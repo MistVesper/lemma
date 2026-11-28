@@ -1,7 +1,7 @@
-import type {
+import {
     BrowserWindow,
-    OpenDialogOptions,
-    OpenDialogReturnValue,
+    type OpenDialogOptions,
+    type OpenDialogReturnValue,
 } from "electron";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -18,11 +18,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
+    BrowserWindow: class {
+        id = 1;
+    },
     dialog: { showOpenDialog: mocks.showOpenDialog },
 }));
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the dialog mock only observes the parent window identity
-const window = { id: 1 } as BrowserWindow;
+const window = new BrowserWindow();
 
 beforeEach(() => {
     mocks.showOpenDialog.mockReset();

@@ -15,21 +15,17 @@ const TOKENS_PATH = path.join(ROOT_DIR, "design/tokens.json");
 void test("renderTileRgba produces opaque interior pixels and transparent corners", () => {
     const colors = readBrandColors(TOKENS_PATH);
     const size = 64;
-    const rgba = renderTileRgba(size, colors, "squircle");
+    const rgba = renderTileRgba(size, colors);
     assert.equal(rgba.length, size * size * 4);
     assert.equal(rgba[3], 0);
     const centerAlpha = rgba[(32 * size + 32) * 4 + 3];
     assert.equal(centerAlpha, 255);
-
-    const circle = renderTileRgba(48, colors, "circle");
-    assert.equal(circle[3], 0);
-    assert.equal(circle[(24 * 48 + 24) * 4 + 3], 255);
 });
 
 void test("encodePng, encodeIco, and encodeIcns emit valid binary headers", () => {
     const colors = readBrandColors(TOKENS_PATH);
-    const png16 = encodePng(16, 16, renderTileRgba(16, colors, "squircle"));
-    const png256 = encodePng(32, 32, renderTileRgba(32, colors, "squircle"));
+    const png16 = encodePng(16, 16, renderTileRgba(16, colors));
+    const png256 = encodePng(32, 32, renderTileRgba(32, colors));
 
     assert.deepEqual([...png16.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 

@@ -20,14 +20,6 @@ import { renderTileRgba } from "./raster-icon.ts";
 
 const TOKENS_PATH = path.join(ROOT_DIR, "design/tokens.json");
 
-const ANDROID_DENSITIES: readonly { dir: string; size: number }[] = [
-    { dir: "mipmap-mdpi", size: 48 },
-    { dir: "mipmap-hdpi", size: 72 },
-    { dir: "mipmap-xhdpi", size: 96 },
-    { dir: "mipmap-xxhdpi", size: 144 },
-    { dir: "mipmap-xxxhdpi", size: 192 },
-];
-
 const ICO_SIZES = [16, 24, 32, 48, 256] as const;
 
 const ICNS_ENTRIES: readonly { type: string; size: number }[] = [
@@ -60,7 +52,7 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
     const getSquirclePng = (size: number): Buffer => {
         const cached = squircleCache.get(size);
         if (cached !== undefined) return cached;
-        const png = encodePng(size, size, renderTileRgba(size, colors, "squircle"));
+        const png = encodePng(size, size, renderTileRgba(size, colors));
         squircleCache.set(size, png);
         return png;
     };
@@ -79,16 +71,6 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
             })),
         ),
     );
-
-    for (const { dir, size } of ANDROID_DENSITIES) {
-        files.set(`${resBase}/${dir}/ic_launcher.png`, getSquirclePng(size));
-        const roundPng = encodePng(
-            size,
-            size,
-            renderTileRgba(size, colors, "circle"),
-        );
-        files.set(`${resBase}/${dir}/ic_launcher_round.png`, roundPng);
-    }
     return files;
 }
 

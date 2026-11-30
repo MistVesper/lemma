@@ -83,7 +83,7 @@ web_search tool specs invited arguments whose responses were discarded.
 
 ## Pull requests
 
-Write the pull request title and body in one language without a manual `<details>` translation block; [`.github/workflows/translation.yml`](../../../docs/i18n/README.md#github-issues-and-pull-requests) translates between English and Chinese automatically and leaves fenced code blocks untouched. Single-concern pull requests use the [subject line](#subject-line) format as the title; multi-commit pull requests use a concise imperative English summary.
+Write the pull request title and body in one language without a manual `<details>` translation block; [`.github/workflows/translation.yml`](../../../docs/i18n/README.md#github-issues-and-pull-requests) translates between English and Chinese automatically and leaves fenced code blocks untouched. Single-concern pull requests use the [subject line](#subject-line) format as the title; multi-commit pull requests use a concise imperative English summary. When a pull request resolves an issue, include `Closes #<n>` (or `Refs #<n>` when partial) in the body so GitHub links the issue and advances its project status.
 
 Skip preambles, use domain terms from [glossary.md](../../../docs/glossary.md), and organize the body into three sections:
 

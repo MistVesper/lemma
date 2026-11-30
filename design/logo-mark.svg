@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180">
+    <defs>
+        <mask id="mark-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="180" height="180">
+            <path d="M 42 28 H 88 L 150 152 H 120 L 87 86 L 62 136 H 32 L 72 56 H 42 Z" fill="#ffffff" />
+        </mask>
+        <filter id="blur-lg" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+            <feGaussianBlur stdDeviation="20" />
+        </filter>
+        <filter id="blur-md" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+            <feGaussianBlur stdDeviation="14" />
+        </filter>
+    </defs>
+    <g mask="url(#mark-mask)">
+        <rect width="180" height="180" fill="#2164c2" />
+        <circle cx="52" cy="42" r="58" fill="#8bbcfb" filter="url(#blur-lg)" />
+        <circle cx="138" cy="144" r="62" fill="#16509f" filter="url(#blur-lg)" />
+        <circle cx="48" cy="136" r="46" fill="#e385a9" filter="url(#blur-md)" />
+        <circle cx="128" cy="56" r="38" fill="#96ceb4" opacity="0.55" filter="url(#blur-md)" />
+    </g>
+</svg>

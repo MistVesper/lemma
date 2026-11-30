@@ -88,6 +88,9 @@ jobs:
       - name: Generate design tokens
         run: just design-gen
 
+      - name: Check brand assets
+        run: just brand-check
+
   i18n:
     name: I18n
     runs-on: ubuntu-latest

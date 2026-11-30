@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 580" width="1600" height="580">
+    <defs>
+        <radialGradient id="bg-base" cx="50%" cy="50%" r="70%">
+            <stop offset="0%" stop-color="#14151c" />
+            <stop offset="55%" stop-color="#0e0f13" />
+            <stop offset="100%" stop-color="#090a0d" />
+        </radialGradient>
+        <pattern id="minor-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#ffffff" stroke-opacity="0.026" stroke-width="1" />
+        </pattern>
+        <pattern id="major-grid" width="160" height="160" patternUnits="userSpaceOnUse">
+            <rect width="160" height="160" fill="url(#minor-grid)" />
+            <path d="M 160 0 L 0 0 0 160" fill="none" stroke="#8bbcfb" stroke-opacity="0.045" stroke-width="1" />
+        </pattern>
+        <radialGradient id="grid-fade" cx="50%" cy="50%" r="62%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+            <stop offset="68%" stop-color="#ffffff" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.08" />
+        </radialGradient>
+        <mask id="grid-mask">
+            <rect width="1600" height="580" fill="url(#grid-fade)" />
+        </mask>
+        <radialGradient id="aura-blue" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#3c81de" stop-opacity="0.34" />
+            <stop offset="38%" stop-color="#2164c2" stop-opacity="0.16" />
+            <stop offset="72%" stop-color="#16509f" stop-opacity="0.04" />
+            <stop offset="100%" stop-color="#16509f" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="aura-rose" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#e385a9" stop-opacity="0.24" />
+            <stop offset="45%" stop-color="#cb648e" stop-opacity="0.09" />
+            <stop offset="100%" stop-color="#cb648e" stop-opacity="0" />
+        </radialGradient>
+        <mask id="hero-mark-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="180" height="180">
+            <path d="M 42 28 H 88 L 150 152 H 120 L 87 86 L 62 136 H 32 L 72 56 H 42 Z" fill="#ffffff" />
+        </mask>
+        <filter id="hero-blur-lg" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
+            <feGaussianBlur stdDeviation="20" />
+        </filter>
+        <filter id="hero-blur-md" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
+            <feGaussianBlur stdDeviation="14" />
+        </filter>
+        <filter id="hero-glow" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+            <feDropShadow dx="0" dy="8" stdDeviation="22" flood-color="#3c81de" flood-opacity="0.32" />
+        </filter>
+    </defs>
+    <rect width="1600" height="580" fill="url(#bg-base)" />
+    <rect width="1600" height="580" fill="url(#major-grid)" mask="url(#grid-mask)" />
+    <ellipse cx="818" cy="284" rx="340" ry="250" fill="url(#aura-blue)" />
+    <ellipse cx="752" cy="324" rx="250" ry="190" fill="url(#aura-rose)" />
+    <g stroke="#8bbcfb" stroke-opacity="0.24" stroke-width="1.25" fill="none">
+        <path d="M 36 68 V 36 H 68" />
+        <path d="M 1532 36 H 1564 V 68" />
+        <path d="M 36 512 V 544 H 68" />
+        <path d="M 1532 544 H 1564 V 512" />
+    </g>
+    <path d="M 36 188 V 274 L 43 281 L 30 291 L 39 299 L 36 304 V 392" fill="none" stroke="#64a2f3" stroke-opacity="0.32" stroke-width="1.25" stroke-linejoin="round" />
+    <path d="M 1564 188 V 274 L 1557 281 L 1570 291 L 1561 299 L 1564 304 V 392" fill="none" stroke="#e385a9" stroke-opacity="0.30" stroke-width="1.25" stroke-linejoin="round" />
+    <g transform="translate(675.8, 165.8) scale(1.38)" filter="url(#hero-glow)">
+        <g mask="url(#hero-mark-mask)">
+            <rect width="180" height="180" fill="#2164c2" />
+            <circle cx="52" cy="42" r="58" fill="#8bbcfb" filter="url(#hero-blur-lg)" />
+            <circle cx="138" cy="144" r="62" fill="#16509f" filter="url(#hero-blur-lg)" />
+            <circle cx="48" cy="136" r="46" fill="#e385a9" filter="url(#hero-blur-md)" />
+            <circle cx="128" cy="56" r="38" fill="#96ceb4" opacity="0.55" filter="url(#hero-blur-md)" />
+        </g>
+    </g>
+</svg>

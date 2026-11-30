@@ -25,8 +25,8 @@ const TOKENS_PATH = fileURLToPath(
 const themes = readThemes(readTokenFile(TOKENS_PATH), TOKENS_PATH);
 
 const BOOT_STYLE = `body { margin: 0; }
-html { background: ${themes.light.get("background")}; color: ${themes.light.get("foreground")}; }
-html.dark { background: ${themes.dark.get("background")}; color: ${themes.dark.get("foreground")}; }`;
+html { background: ${themes.light.get("background")}; color: ${themes.light.get("foreground")}; --brand: ${themes.light.get("brand")}; }
+html.dark { background: ${themes.dark.get("background")}; color: ${themes.dark.get("foreground")}; --brand: ${themes.dark.get("brand")}; }`;
 
 /** Applies the stored theme and its page colors before the first paint, so the boot markup in `index.html` matches the app before any stylesheet loads. */
 function themeBootScript(): Plugin {

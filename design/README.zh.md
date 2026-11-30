@@ -33,3 +33,7 @@
 | `packages/ui/src/styles/tokens.gen.css`                        | 由 `packages/ui/src/styles/tokens.css` 导入（Tailwind `@theme` 的 `rem` 圆角/字体变量、动效变量及明暗/预览色值变量） |
 | `desktop/src/gen/theme-colors.ts`                              | 由 `desktop/src/main-window.ts` 读取（各主题的 `background`、`sidebar`、`foreground`）                               |
 | `mobile/shared/build/generated/source/tokens/…/LemmaTokens.kt` | 通过 `LemmaTheme` 提供（`LemmaColorScheme`、`sp` 单位 `LemmaTypography`、`dp` 单位 `LemmaShapes`）                   |
+
+## 品牌资源
+
+[`gen-brand.ts`](../scripts/brand/gen-brand.ts)（`just brand-gen`，由 `just brand-check` 校验一致性）读取 `tokens.json`，生成入库的矢量母版（`logo-mark.svg`、`logo-mark-mono.svg`、`hero-banner.svg`）以及各端派生图标（`web/public/favicon.svg`、`desktop/icons/icon.{png,ico,icns}`，以及 `mobile/androidApp/src/main/res/` 下的 Android 自适应矢量与 `mipmap-*` 启动器 PNG）。

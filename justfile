@@ -255,6 +255,16 @@ mobile-android-cov:
 design-gen:
     node scripts/design-token/gen-tokens.ts
 
+# Generate the brand vector masters and platform icons from design tokens
+[group('design')]
+brand-gen:
+    node scripts/brand/gen-brand.ts
+
+# Check that committed brand masters and platform icons match design tokens
+[group('design')]
+brand-check:
+    node scripts/brand/gen-brand.ts --check
+
 # Generate client strings from the platform-neutral sources
 [group('i18n')]
 i18n-gen:

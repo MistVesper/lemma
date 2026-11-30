@@ -42,6 +42,7 @@ jobs:
           token: ${{ secrets.MISE_UPGRADE_PAT }}
           branch: chore/mise-upgrade
           delete-branch: true
+          labels: dependencies
           commit-message: "chore: bump mise tool versions"
           title: "chore: bump mise tool versions"
           body: |

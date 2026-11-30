@@ -2,6 +2,8 @@
 
 [English](README.md) | 中文
 
+![Lemma](design/hero-banner.svg)
+
 Lemma 用同一套 Rust 核心为 Web、桌面与 Android 客户端运行 LLM agent，提供消息树会话、可配置的模型与 Web provider，以及本地文件与 shell 工具。
 
 ## 快速开始

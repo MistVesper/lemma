@@ -46,6 +46,7 @@ export function generateWebCss(
     motion: Motion,
     radii: Map<string, number>,
     typography: Map<string, TextStyle>,
+    palette: ReadonlyMap<string, string>,
 ): string {
     const themeVariables: [string, string][] = [
         ...[...radii].map(([name, pixels]): [string, string] => [
@@ -54,7 +55,11 @@ export function generateWebCss(
         ]),
         ...typographyVariables(typography),
     ];
-    const motionVariables: [string, string][] = [
+    const rootVariables: [string, string][] = [
+        ...[...palette].map(([name, hex]): [string, string] => [
+            `palette-${name.replaceAll(".", "-")}`,
+            hex,
+        ]),
         ...[...motion.durations].map(
             ([name, milliseconds]): [string, string] => [
                 `motion-duration-${name}`,
@@ -69,7 +74,7 @@ export function generateWebCss(
     return `/* ${NOTICE} */
 
 ${cssBlock("@theme", themeVariables)}
-${cssBlock(":root", motionVariables)}
+${cssBlock(":root", rootVariables)}
 ${cssBlock(':root, [data-theme-preview="light"]', themes.light)}
 ${cssBlock('.dark, [data-theme-preview="dark"]', themes.dark)}`;
 }

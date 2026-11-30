@@ -10,16 +10,24 @@ export type Theme = Map<string, string>;
 const HEX_COLOR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/iu;
 const PALETTE_REFERENCE = /^\{palette\.(.+)\}$/u;
 
+/** Reads the flat `palette` map (`<group>.<step>` -> `#rrggbb[aa]`) from `tokens.json`. */
+export function readPalette(
+    tokens: object,
+    tokensPath: string,
+): Map<string, string> {
+    return collectColors(
+        readGroup(tokens, "palette", tokensPath),
+        [],
+        new Map(),
+    );
+}
+
 /** Reads the palette and resolves both themes' roles to hex colors; throws when a role misses the palette or the themes define different roles. */
 export function readThemes(
     tokens: object,
     tokensPath: string,
 ): Record<ThemeName, Theme> {
-    const palette = collectColors(
-        readGroup(tokens, "palette", tokensPath),
-        [],
-        new Map(),
-    );
+    const palette = readPalette(tokens, tokensPath);
     const themes = {
         light: resolveTheme(readGroup(tokens, "light", tokensPath), "light", palette),
         dark: resolveTheme(readGroup(tokens, "dark", tokensPath), "dark", palette),

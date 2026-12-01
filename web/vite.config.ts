@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
-import { readThemes } from "../scripts/design-token/read-theme.ts";
+import { readPalette, readThemes } from "../scripts/design-token/read-theme.ts";
 import { readTokenFile } from "../scripts/design-token/token-tree.ts";
 import {
     DEFAULT_THEME,
@@ -22,9 +22,22 @@ const THEME_BOOT_SCRIPT = `(() => {
 const TOKENS_PATH = fileURLToPath(
     new URL("../design/tokens.json", import.meta.url),
 );
-const themes = readThemes(readTokenFile(TOKENS_PATH), TOKENS_PATH);
+const tokenRoot = readTokenFile(TOKENS_PATH);
+const palette = readPalette(tokenRoot, TOKENS_PATH);
+const themes = readThemes(tokenRoot, TOKENS_PATH);
+const BOOT_PALETTE = [
+    "white",
+    "blue.300",
+    "blue.600",
+    "blue.700",
+    "rose.400",
+    "green.300",
+]
+    .map((key) => `--palette-${key.replaceAll(".", "-")}: ${palette.get(key)};`)
+    .join(" ");
 
-const BOOT_STYLE = `body { margin: 0; }
+const BOOT_STYLE = `:root { ${BOOT_PALETTE} }
+body { margin: 0; }
 html { background: ${themes.light.get("background")}; color: ${themes.light.get("foreground")}; }
 html.dark { background: ${themes.dark.get("background")}; color: ${themes.dark.get("foreground")}; }`;
 

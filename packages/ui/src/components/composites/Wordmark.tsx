@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { cn } from "#lib/cn";
 
 type WordmarkSize = "default" | "lg" | "splash";
@@ -8,42 +10,122 @@ const SIZE_CLASSES: Record<WordmarkSize, string> = {
     splash: "h-6",
 };
 
-const PATH_L =
-    "M14.67-4.72V-38.32C14.67-39.15 14.73-39.66 14.86-39.98C15.18-40.68 17.02-41.06 20.4-41.06H22.7V-43.55C21.04-43.42 17.47-43.36 11.92-43.36C7.01-43.36 3.76-43.42 2.1-43.55V-41.06H3.89C6.12-41.06 7.46-40.93 7.91-40.62S8.61-39.53 8.61-38.38V-5.16C8.61-4.02 8.35-3.32 7.91-3S6.12-2.49 3.89-2.49H2.1V0H35.32L37.11-16.77H35.07C34.75-13.52 34.18-10.9 33.47-8.86C32.07-4.85 28.31-2.49 22.64-2.49H17.47C15.05-2.49 14.67-2.49 14.67-4.72Z";
+const MARK_PATH =
+    "M 42 28 H 88 L 150 152 H 120 L 87 86 L 62 136 H 32 L 72 56 H 42 Z";
+
+const PATH_L = "M 0 16 H 13.5 V 76 H 44 V 88 H 0 Z";
 const PATH_E =
-    "M26.46-16C26.46-23.34 22.19-28.56 15.05-28.56C11.22-28.56 8.03-27.1 5.42-24.1C3-21.3 1.79-17.92 1.79-14.03C1.79-10.01 3.12-6.57 5.8-3.63S11.8 .7 15.75 .7C19.38 .7 22.19-.57 24.1-3.06C25.7-5.16 26.46-6.69 26.46-7.72C26.46-8.35 26.08-8.67 25.38-8.67C24.87-8.67 24.55-8.35 24.36-7.65C22.95-3.44 20.21-1.34 16.13-1.34C13.26-1.34 11.03-2.68 9.31-5.42C8.1-7.4 7.52-10.39 7.46-14.47H24.68C26.08-14.47 26.46-14.6 26.46-16ZM20.79-22.25C21.49-20.15 21.81-18.11 21.81-16.26H7.52C7.72-20.47 8.8-23.34 10.71-24.8C12.31-26.08 13.71-26.72 15.05-26.72C17.92-26.72 19.83-25.25 20.79-22.25Z";
+    "M 50.8 65.5 H 13.4 C 14.2 74.2, 19.6 79.2, 27.4 79.2 C 33.4 79.2, 37.8 76.6, 40.5 72.2 L 49.8 77.4 C 45.2 85.0, 37.4 89.4, 27.0 89.4 C 11.4 89.4, 1.0 78.2, 1.0 62.0 C 1.0 45.8, 11.4 34.6, 26.4 34.6 C 41.6 34.6, 51.2 45.6, 51.2 61.2 C 51.2 62.8, 51.0 64.2, 50.8 65.5 Z M 13.6 56.2 H 38.8 C 38.0 48.6, 33.2 44.4, 26.4 44.4 C 19.6 44.4, 14.6 48.8, 13.6 56.2 Z";
 const PATH_M =
-    "M20.08-26.33C23.02-26.33 24.48-24.1 24.48-19.57V-5.04C24.48-3.83 24.29-3.06 23.85-2.81S21.93-2.42 19.57-2.42V0L26.97-.19L34.3 0V-2.42C31.94-2.42 30.54-2.55 30.1-2.81S29.39-3.83 29.39-5.04V-16.51C29.39-21.61 32.71-26.33 37.62-26.33C40.62-26.33 42.08-24.1 42.08-19.57V-5.04C42.08-3.83 41.83-3.06 41.38-2.81S39.47-2.42 37.11-2.42V0L44.51-.19L51.84 0V-2.42C49.8-2.42 48.52-2.49 47.88-2.68S46.93-3.32 46.93-4.08V-16C46.93-19 46.8-21.1 46.61-22.32C45.97-26.21 43.1-28.18 38.07-28.18C34.05-28.18 31.05-26.33 29.01-22.57C28.12-26.33 25.31-28.18 20.53-28.18C16.51-28.18 13.45-26.27 11.41-22.44V-28.18L2.04-27.48V-25.06C4.34-25.06 5.74-24.87 6.25-24.48S6.95-23.27 6.95-21.81V-5.04C6.95-3.83 6.69-3.06 6.25-2.81S4.4-2.42 2.04-2.42V0L9.44-.19L16.77 0V-2.42C14.41-2.42 12.94-2.55 12.5-2.81S11.8-3.83 11.8-5.04V-16.51C11.8-21.68 15.18-26.33 20.08-26.33Z";
+    "M 0 36 H 12.2 V 43.2 C 15.6 37.6, 21.4 34.6, 28.4 34.6 C 35.8 34.6, 41.4 38.0, 44.2 44.2 C 48.0 38.0, 54.2 34.6, 61.8 34.6 C 72.2 34.6, 78.4 41.8, 78.4 54.4 V 88 H 65.6 V 56.2 C 65.6 48.6, 61.8 45.0, 56.2 45.0 C 50.2 45.0, 45.6 49.4, 45.6 56.8 V 88 H 32.8 V 56.2 C 32.8 48.6, 29.0 45.0, 23.4 45.0 C 17.4 45.0, 12.8 49.4, 12.8 56.8 V 88 H 0 Z";
 const PATH_A =
-    "M30.8-5.8V-9.56H28.76V-5.8C28.76-3.32 28.05-2.04 26.72-2.04C25.44-2.04 24.68-3.63 24.68-4.91V-17.47C24.68-19.7 24.42-21.36 23.97-22.51C22.44-26.27 18.04-28.56 13.58-28.56C8.67-28.56 3.83-25.82 3.83-21.23C3.83-19.13 4.91-18.04 7.01-18.04S10.14-19.06 10.14-21.17C10.14-23.02 9.18-24.1 7.2-24.29C8.61-25.89 10.71-26.72 13.45-26.72C17.41-26.72 19.83-23.08 19.83-18.94V-16.83C14.86-16.51 11.09-15.75 8.48-14.54C4.21-12.56 2.04-9.82 2.04-6.18C2.04-4.53 2.68-3.12 3.89-2.04C5.93-.19 8.74 .7 12.31 .7C16.07 .7 18.75-.89 20.4-4.14C20.85-1.72 22.64 .38 25.38 .38C28.76 .38 30.8-2.3 30.8-5.8ZM12.75-1.15C9.82-1.15 7.4-3.32 7.4-6.25C7.4-12.18 13.58-14.73 19.83-15.05V-8.99C19.83-4.72 17.02-1.15 12.75-1.15Z";
+    "M 41.2 36 H 53.8 V 88 H 41.2 V 80.6 C 37.4 86.2, 31.0 89.4, 23.4 89.4 C 10.2 89.4, 1.0 78.0, 1.0 62.0 C 1.0 46.0, 10.2 34.6, 23.4 34.6 C 31.0 34.6, 37.4 37.8, 41.2 43.4 Z M 27.4 45.4 C 19.4 45.4, 13.8 52.2, 13.8 62.0 C 13.8 71.8, 19.4 78.6, 27.4 78.6 C 35.4 78.6, 41.2 71.8, 41.2 62.0 C 41.2 52.2, 35.4 45.4, 27.4 45.4 Z";
 
 type WordmarkProps = {
     label: string;
     size?: WordmarkSize | undefined;
 };
 
-/** Vector brand wordmark derived from New Computer Modern outlines with a trailing brand dot. */
+/** Horizontal brand lockup pairing the full-color lambda mark with geometric sans vector outlines. */
 export function Wordmark({ label, size = "default" }: WordmarkProps) {
+    const uid = useId();
+    const maskId = `${uid}-mask`;
+    const blurLgId = `${uid}-lg`;
+    const blurMdId = `${uid}-md`;
+
     return (
         <svg
             role="img"
             aria-label={label}
             data-slot="wordmark"
             data-size={size}
-            viewBox="2 -46 222 48"
+            viewBox="0 0 440 104"
             className={cn(
                 "inline-block w-auto shrink-0 text-foreground select-none",
                 SIZE_CLASSES[size],
             )}
         >
-            <g fill="currentColor">
-                <path d={PATH_L} />
-                <path transform="translate(39.85 0)" d={PATH_E} />
-                <path transform="translate(68.16 0)" d={PATH_M} />
-                <path transform="translate(121.27 0)" d={PATH_M} />
-                <path transform="translate(174.39 0)" d={PATH_A} />
+            <defs>
+                <mask
+                    id={maskId}
+                    maskUnits="userSpaceOnUse"
+                    x="0"
+                    y="0"
+                    width="180"
+                    height="180"
+                >
+                    <path d={MARK_PATH} fill="var(--palette-white)" />
+                </mask>
+                <filter
+                    id={blurLgId}
+                    x="-50%"
+                    y="-50%"
+                    width="200%"
+                    height="200%"
+                    colorInterpolationFilters="sRGB"
+                >
+                    <feGaussianBlur stdDeviation="20" />
+                </filter>
+                <filter
+                    id={blurMdId}
+                    x="-50%"
+                    y="-50%"
+                    width="200%"
+                    height="200%"
+                    colorInterpolationFilters="sRGB"
+                >
+                    <feGaussianBlur stdDeviation="14" />
+                </filter>
+            </defs>
+            <g transform="translate(-8 1.5) scale(0.57)">
+                <g mask={`url(#${maskId})`}>
+                    <rect
+                        width="180"
+                        height="180"
+                        fill="var(--palette-blue-600)"
+                    />
+                    <circle
+                        cx="52"
+                        cy="42"
+                        r="58"
+                        fill="var(--palette-blue-300)"
+                        filter={`url(#${blurLgId})`}
+                    />
+                    <circle
+                        cx="138"
+                        cy="144"
+                        r="62"
+                        fill="var(--palette-blue-700)"
+                        filter={`url(#${blurLgId})`}
+                    />
+                    <circle
+                        cx="48"
+                        cy="136"
+                        r="46"
+                        fill="var(--palette-rose-400)"
+                        filter={`url(#${blurMdId})`}
+                    />
+                    <circle
+                        cx="128"
+                        cy="56"
+                        r="38"
+                        fill="var(--palette-green-300)"
+                        opacity="0.55"
+                        filter={`url(#${blurMdId})`}
+                    />
+                </g>
             </g>
-            <circle cx="216" cy="-38" r="6.8" className="fill-brand" />
+            <g
+                fill="currentColor"
+                fillRule="evenodd"
+                transform="translate(100 0)"
+            >
+                <path d={PATH_L} />
+                <path transform="translate(48 0)" d={PATH_E} />
+                <path transform="translate(107 0)" d={PATH_M} />
+                <path transform="translate(194 0)" d={PATH_M} />
+                <path transform="translate(280 0)" d={PATH_A} />
+            </g>
         </svg>
     );
 }

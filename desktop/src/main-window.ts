@@ -56,6 +56,9 @@ export const createWindow = () => {
         backgroundColor: themeColors[initialState.theme].background,
         titleBarStyle: "hidden",
         titleBarOverlay: titleBarOverlay(initialState),
+        ...(process.platform === "darwin"
+            ? {}
+            : { icon: path.join(__dirname, "..", "..", "icons", "icon.png") }),
         webPreferences: {
             preload: path.join(__dirname, "preload.cjs"),
         },

@@ -33,7 +33,7 @@ Feature code styles exclusively through semantic theme utilities. Exact color, r
 | `text-heading` | Secondary headings and Markdown `h2`                    |
 | `text-display` | Page headings and Markdown `h1`                         |
 
-- **Fonts and wordmark:** `font-sans` uses `Noto Sans` and `font-mono` uses `Maple Mono NF CN`, both with CJK sans-serif fallbacks. `Wordmark` renders the vector brand wordmark with its trailing brand dot.
+- **Fonts and wordmark:** `font-sans` uses `Noto Sans` and `font-mono` uses `Maple Mono NF CN`, both with CJK sans-serif fallbacks. `Wordmark` renders the horizontal brand lockup pairing the full-color lambda mark with geometric sans vector outlines.
 - **Radius:** `rounded-sm` for badges, checkboxes, and controls inside inputs; `rounded-md` for buttons, inputs, list rows, menu items, and code blocks; `rounded-lg` for cards, popovers, dialogs, the composer, and the main panel; `rounded-full` for avatars, switches, and pills.
 - **Sizes:** controls use `h-7`, `h-8` (default), or `h-9` (`h-6` only inside inputs); one row uses one height. List rows use `h-8` with `text-small` (`Button variant="row"`, active state via `data-active`).
 - **Hover and selection:** `bg-accent` for row/menu/ghost/outline hover; `bg-selected` for active rows and pressed filter pills, paired with `text-foreground` or `text-muted-foreground`.

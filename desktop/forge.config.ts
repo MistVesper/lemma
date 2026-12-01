@@ -13,22 +13,29 @@ import { addonFile } from "./src/engine-addon";
 const engineAddonPath = (): string =>
     path.join(__dirname, "..", "target", "release", addonFile());
 
+const iconBase = path.join(__dirname, "icons", "icon");
+
 const config: ForgeConfig = {
     packagerConfig: {
         asar: true,
+        icon: iconBase,
         extraResource: [engineAddonPath()],
         // Mirrors plugin-vite's default ignore (which only keeps .vite) and
-        // additionally keeps the bundled web build.
+        // additionally keeps the bundled web build and window icons.
         ignore: (file) => {
             if (file === "") return false;
-            return !file.startsWith("/.vite") && !file.startsWith("/web-dist");
+            return (
+                !file.startsWith("/.vite") &&
+                !file.startsWith("/web-dist") &&
+                !file.startsWith("/icons")
+            );
         },
     },
     makers: [
-        new MakerSquirrel({ name: "lemma" }),
+        new MakerSquirrel({ name: "lemma", setupIcon: `${iconBase}.ico` }),
         new MakerZIP({}, ["darwin"]),
-        new MakerRpm({}),
-        new MakerDeb({}),
+        new MakerRpm({ options: { icon: `${iconBase}.png` } }),
+        new MakerDeb({ options: { icon: `${iconBase}.png` } }),
     ],
     plugins: [
         new VitePlugin({

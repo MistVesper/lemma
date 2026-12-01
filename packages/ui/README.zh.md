@@ -33,7 +33,7 @@
 | `text-heading` | 次级标题与 Markdown `h2`                 |
 | `text-display` | 页面标题与 Markdown `h1`                 |
 
-- **字体与文字标**：`font-sans` 使用 `Noto Sans`，`font-mono` 使用 `Maple Mono NF CN`，两者均配置中文无衬线回退；`Wordmark` 以矢量形式渲染带右上角品牌圆点的品牌文字标。
+- **字体与文字标**：`font-sans` 使用 `Noto Sans`，`font-mono` 使用 `Maple Mono NF CN`，两者均配置中文无衬线回退；`Wordmark` 以矢量形式渲染全彩 lambda 图形标与几何无衬线轮廓组成的横向品牌组合标。
 - **圆角**：`rounded-sm` 用于徽章、复选框与输入框内控件；`rounded-md` 用于按钮、输入框、列表行、菜单项与代码块；`rounded-lg` 用于卡片、浮层、对话框、输入框面板与主面板；`rounded-full` 用于头像、开关与胶囊标签。
 - **尺寸**：控件高度用 `h-7`、`h-8`（默认）或 `h-9`（`h-6` 仅用于输入框内部）；同一行保持同一高度。列表行使用 `h-8` 搭配 `text-small`（`Button variant="row"`，以 `data-active` 标记当前项）。
 - **悬停与选中**：行、菜单项、幽灵/描边按钮悬停用 `bg-accent`；当前项与按下的筛选胶囊用 `bg-selected`，文字配 `text-foreground` 或 `text-muted-foreground`。

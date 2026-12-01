@@ -2,6 +2,8 @@
 
 English | [中文](README.zh.md)
 
+![Lemma](design/hero-banner.svg)
+
 Lemma runs LLM agents for web, desktop, and Android clients from one Rust core, with message-tree sessions, configurable model and web providers, and local file/shell tools.
 
 ## Quick start

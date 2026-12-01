@@ -50,6 +50,11 @@ style:
     excludes: *tests
   ReturnCount:
     excludeGuardClauses: true
+  StringShouldBeRawString:
+    excludes: *tests
+
+standard-library:
+  excludes: *generated
 
 Compose:
   excludes: *generated

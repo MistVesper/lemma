@@ -4,8 +4,6 @@ import {
     type BrandColors,
 } from "./brand-geometry.ts";
 
-export type TileShape = "squircle" | "circle";
-
 interface Rgb {
     r: number;
     g: number;
@@ -23,11 +21,10 @@ interface ResolvedOrb {
 
 const SUBSAMPLES = [-0.375, -0.125, 0.125, 0.375] as const;
 
-/** Renders an anti-aliased RGBA icon buffer (`size x size`) for a porcelain squircle or circle tile. */
+/** Renders an anti-aliased RGBA icon buffer (`size x size`) for a porcelain squircle tile. */
 export function renderTileRgba(
     size: number,
     colors: BrandColors,
-    shape: TileShape,
 ): Uint8Array {
     const out = new Uint8Array(size * size * 4);
     const white = parseHex(colors.white);
@@ -46,7 +43,7 @@ export function renderTileRgba(
     const scaleTo180 = 180 / size;
     const pad = size <= 24 ? 6 : 15;
     const half = (180 - pad * 2) / 2;
-    const rx = shape === "circle" ? half : half * 0.225;
+    const rx = half * 0.225;
     const strokeWidth = Math.max(1.2, scaleTo180 * 1.0);
     const aaEdge = scaleTo180 * 1.6;
     const markOffset = 27;

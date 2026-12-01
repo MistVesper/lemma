@@ -226,7 +226,7 @@ tasks
     .withType<dev.detekt.gradle.Detekt>()
     .named { it == "detektMainAndroid" }
     .configureEach {
-        classpath.from(
+        libraries.from(
             tasks.named<JavaCompile>("compileAndroidMainJavaWithJavac").flatMap {
                 it.destinationDirectory
             }

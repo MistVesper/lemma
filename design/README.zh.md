@@ -36,4 +36,4 @@
 
 ## 品牌资源
 
-[`gen-brand.ts`](../scripts/brand/gen-brand.ts)（`just brand-gen`，由 `just brand-check` 校验一致性）读取 `tokens.json`，生成入库的矢量母版（`logo-mark.svg`、`logo-mark-mono.svg`、`hero-banner.svg`）以及各端派生图标（`web/public/favicon.svg`、`desktop/icons/icon.{png,ico,icns}`，以及 `mobile/androidApp/src/main/res/` 下的 Android 自适应矢量与 `mipmap-*` 启动器 PNG）。
+[`gen-brand.ts`](../scripts/brand/gen-brand.ts)（`just brand-gen`，由 `just brand-check` 校验一致性）读取 `tokens.json`，生成入库的矢量母版（`logo-mark.svg`、`logo-mark-mono.svg`、`hero-banner.svg`）以及各端派生图标（`web/public/favicon.svg`、`desktop/icons/icon.{png,ico,icns}`，以及 `mobile/androidApp/src/main/res/drawable/` 下的 Android 自适应矢量）。

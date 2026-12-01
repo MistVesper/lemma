@@ -74,7 +74,7 @@ sha2 = "0.11.0"
 thiserror = "2.0.20"
 tokio = { version = "1.53.1", features = ["full"] }
 tower = { version = "0.5.3", features = ["util"] }
-uniffi = { version = "0.32.2", features = ["tokio"] }
+uniffi = { version = "0.33.0", features = ["tokio"] }
 uuid = { version = "1.25.0", features = ["v4", "serde"] }
 
 [workspace.lints.clippy]

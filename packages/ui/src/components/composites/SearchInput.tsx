@@ -33,10 +33,10 @@ export function SearchInput({
             data-slot="search-input"
             data-variant={variant}
             className={cn(
-                "flex items-center gap-2 transition-colors duration-base",
+                "flex items-center gap-2 transition-colors duration-fast",
                 variant === "flush"
                     ? "border-b border-border px-3 py-2"
-                    : "h-8 rounded-md border border-input bg-control px-2.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25",
+                    : "h-8 rounded-md border border-input bg-surface px-2.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/25",
             )}
         >
             <SearchIcon

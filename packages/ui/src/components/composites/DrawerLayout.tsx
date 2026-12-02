@@ -79,7 +79,7 @@ export function DrawerLayout({
                         aria-hidden="true"
                         data-slot="drawer-scrim"
                         onClick={onClose}
-                        className="fade-in-0 animate-in absolute inset-0 z-20 bg-scrim duration-base lg:hidden motion-reduce:animate-none"
+                        className="fade-in-0 animate-in absolute inset-0 z-20 bg-scrim duration-fast lg:hidden motion-reduce:animate-none"
                     />
                     <DrawerHeadingContext value={headingId}>
                         <aside

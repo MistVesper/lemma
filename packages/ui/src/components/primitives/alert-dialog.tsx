@@ -25,7 +25,7 @@ function AlertDialogOverlay({
         <AlertDialogPrimitive.Backdrop
             data-slot="alert-dialog-overlay"
             className={cn(
-                "fixed inset-0 isolate z-50 bg-scrim duration-medium ease-enter data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-base data-closed:ease-exit data-closed:fade-out-0",
+                "fixed inset-0 isolate z-50 bg-scrim duration-base ease-enter data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0",
                 className,
             )}
             {...props}
@@ -47,7 +47,7 @@ function AlertDialogContent({
                 data-slot="alert-dialog-content"
                 data-size={size}
                 className={cn(
-                    "group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-popover p-4 text-body text-popover-foreground shadow-modal duration-medium ease-enter outline-none sm:max-w-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-base data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95",
+                    "group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-surface p-4 text-body text-foreground shadow-modal duration-base ease-enter outline-none sm:max-w-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95",
                     className,
                 )}
                 {...props}

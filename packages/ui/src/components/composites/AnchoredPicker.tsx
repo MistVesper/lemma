@@ -144,7 +144,7 @@ export function AnchoredPicker({
                     <Popover.Popup
                         initialFocus={searchInputRef}
                         onKeyDown={handleKeyDown}
-                        className="w-85 origin-(--transform-origin) overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-overlay duration-base ease-enter outline-none data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95"
+                        className="w-85 origin-(--transform-origin) overflow-hidden rounded-lg border border-border bg-surface text-foreground shadow-overlay duration-fast ease-enter outline-none data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95"
                     >
                         <SearchInput
                             inputRef={searchInputRef}
@@ -197,7 +197,7 @@ export function AnchoredPicker({
                                         footerAction.onSelect();
                                         handleOpenChange(false);
                                     }}
-                                    className="flex w-full cursor-pointer items-center rounded-md px-2 py-1.5 text-left text-small text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+                                    className="flex w-full cursor-pointer items-center rounded-md px-2 py-1.5 text-left text-small text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
                                 >
                                     {footerAction.label}
                                 </button>

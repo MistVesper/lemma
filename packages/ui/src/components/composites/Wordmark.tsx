@@ -54,7 +54,7 @@ export function Wordmark({ label, size = "default" }: WordmarkProps) {
                     width="180"
                     height="180"
                 >
-                    <path d={MARK_PATH} fill="var(--palette-white)" />
+                    <path d={MARK_PATH} fill="#ffffff" />
                 </mask>
                 <filter
                     id={blurLgId}
@@ -79,37 +79,33 @@ export function Wordmark({ label, size = "default" }: WordmarkProps) {
             </defs>
             <g transform="translate(-8 1.5) scale(0.57)">
                 <g mask={`url(#${maskId})`}>
-                    <rect
-                        width="180"
-                        height="180"
-                        fill="var(--palette-blue-600)"
-                    />
+                    <rect width="180" height="180" fill="#2164c2" />
                     <circle
                         cx="52"
                         cy="42"
                         r="58"
-                        fill="var(--palette-blue-300)"
+                        fill="#8bbcfb"
                         filter={`url(#${blurLgId})`}
                     />
                     <circle
                         cx="138"
                         cy="144"
                         r="62"
-                        fill="var(--palette-blue-700)"
+                        fill="#16509f"
                         filter={`url(#${blurLgId})`}
                     />
                     <circle
                         cx="48"
                         cy="136"
                         r="46"
-                        fill="var(--palette-rose-400)"
+                        fill="#e385a9"
                         filter={`url(#${blurMdId})`}
                     />
                     <circle
                         cx="128"
                         cy="56"
                         r="38"
-                        fill="var(--palette-green-300)"
+                        fill="#96ceb4"
                         opacity="0.55"
                         filter={`url(#${blurMdId})`}
                     />

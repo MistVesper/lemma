@@ -19,14 +19,14 @@ function Toaster(props: ToasterProps) {
                 loading: <LoaderCircleIcon animate className="size-4" />,
             }}
             style={{
-                "--normal-bg": "var(--popover)",
-                "--normal-text": "var(--popover-foreground)",
+                "--normal-bg": "var(--surface)",
+                "--normal-text": "var(--foreground)",
                 "--normal-border": "var(--border)",
                 "--border-radius": "var(--radius-lg)",
             }}
             toastOptions={{
                 classNames: {
-                    toast: "inset-x-0! mx-auto! w-fit! max-w-full! justify-center rounded-lg! border! bg-popover! p-1! text-center font-sans text-body! text-popover-foreground! shadow-overlay!",
+                    toast: "inset-x-0! mx-auto! w-fit! max-w-full! justify-center rounded-lg! border! bg-surface! p-1! text-center font-sans text-body! text-foreground! shadow-overlay!",
                     content: "flex-none!",
                 },
             }}

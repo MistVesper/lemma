@@ -5,20 +5,18 @@ import { LoaderCircleIcon } from "#icons/loader-circle";
 import { cn } from "#lib/cn";
 
 const buttonVariants = cva(
-    "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 not-aria-[haspopup]:active:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive-border aria-invalid:ring-3 aria-invalid:ring-destructive-ring [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/25 not-aria-[haspopup]:active:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/25 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     {
         variants: {
             variant: {
                 default:
-                    "bg-primary text-primary-foreground hover:bg-primary-hover",
+                    "bg-primary text-primary-foreground hover:bg-primary/85",
                 outline:
-                    "border-input bg-control hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
-                secondary:
-                    "bg-secondary text-secondary-foreground hover:bg-secondary-hover aria-expanded:bg-secondary-hover",
-                ghost: "hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+                    "border-input bg-surface hover:bg-accent aria-expanded:bg-accent",
+                ghost: "hover:bg-accent aria-expanded:bg-accent",
                 row: "w-full justify-start text-left font-normal text-foreground hover:bg-accent data-active:bg-selected data-active:font-medium",
                 destructive:
-                    "bg-destructive-subtle text-destructive hover:bg-destructive-subtle-hover focus-visible:border-destructive-border focus-visible:ring-destructive-ring",
+                    "bg-destructive/12 text-destructive hover:bg-destructive/18 focus-visible:border-destructive focus-visible:ring-destructive/25",
                 link: "text-primary underline-offset-4 hover:underline",
             },
             size: {
@@ -34,7 +32,7 @@ const buttonVariants = cva(
             tone: {
                 default: "",
                 success: "border-success text-success",
-                destructive: "border-destructive-border text-destructive",
+                destructive: "border-destructive text-destructive",
             },
         },
         compoundVariants: [

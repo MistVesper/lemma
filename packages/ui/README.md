@@ -23,21 +23,20 @@ Two control pairs are easy to confuse:
 
 Feature code styles exclusively through semantic theme utilities. Exact color, radius, type-scale, and motion values live in [design/tokens.json](../../design/README.md); `src/styles/tokens.css` adds font stacks and shadows and maps them into Tailwind.
 
-| Type role      | Use                                                     |
-| -------------- | ------------------------------------------------------- |
-| `text-caption` | Timestamps, group labels, shortcut badges, code labels  |
-| `text-small`   | List rows, sidebar items, picker triggers, descriptions |
-| `text-body`    | Default interface text, buttons, menu items, inputs     |
-| `text-reading` | Message text and composer                               |
-| `text-title`   | Section and dialog titles, Markdown `h3`                |
-| `text-heading` | Secondary headings and Markdown `h2`                    |
-| `text-display` | Page headings and Markdown `h1`                         |
+| Type role      | Use                                                                |
+| -------------- | ------------------------------------------------------------------ |
+| `text-caption` | Timestamps, shortcut badges, group labels, code headers            |
+| `text-small`   | Sidebar rows, pickers, timelines, descriptions, and monospace code |
+| `text-body`    | Controls, menu items, settings labels, and toast messages          |
+| `text-reading` | Markdown prose, user messages, and composer input                  |
+| `text-title`   | Section and dialog titles, Markdown `h2` and `h3`                  |
+| `text-display` | Page headings and Markdown `h1`                                    |
 
-- **Fonts and wordmark:** `font-sans` uses `Noto Sans` and `font-mono` uses `Maple Mono NF CN`, both with CJK sans-serif fallbacks. `Wordmark` renders the horizontal brand lockup pairing the full-color lambda mark with geometric sans vector outlines.
+- **Fonts and wordmark:** `font-sans` uses `Noto Sans` and `font-mono` uses `Maple Mono NF CN`, both with CJK sans-serif fallbacks; weights use `font-normal` (`400`) for prose and unselected rows, `font-medium` (`500`) for controls, active rows, and field labels, and `font-semibold` (`600`) for headings and Markdown emphasis. `Wordmark` renders the horizontal brand lockup pairing the full-color lambda mark with geometric sans vector outlines.
 - **Radius:** `rounded-sm` for badges, checkboxes, and controls inside inputs; `rounded-md` for buttons, inputs, list rows, menu items, and code blocks; `rounded-lg` for cards, popovers, dialogs, the composer, and the main panel; `rounded-full` for avatars, switches, and pills.
-- **Sizes:** controls use `h-7`, `h-8` (default), or `h-9` (`h-6` only inside inputs); one row uses one height. List rows use `h-8` with `text-small` (`Button variant="row"`, active state via `data-active`).
-- **Hover and selection:** `bg-accent` for row/menu/ghost/outline hover; `bg-selected` for active rows and pressed filter pills, paired with `text-foreground` or `text-muted-foreground`.
-- **Surfaces:** content containers use a border with no shadow; floating surfaces (menus, popups, pickers, toasts) use opaque `bg-popover` with border and `shadow-overlay`; dialogs and sheets use `shadow-modal` over `bg-scrim`; `shadow-raised` is reserved for the composer and floating toolbar.
+- **Sizes:** controls use `h-7`, `h-8` (default), or `h-9` (`h-6` only inside inputs); one row uses one height. List rows use `h-8` with `text-small` or `text-body` (`Button variant="row"`, active state via `data-active`).
+- **Hover, selection, and strokes:** `bg-accent` for row/menu/ghost/outline hover; `bg-selected` for active rows and pressed filter pills, paired with `text-foreground`, `text-muted-foreground`, or `text-subtle-foreground`; `border-border` draws layout hairlines while `border-input` frames interactive controls.
+- **Surfaces:** content containers use a border with no shadow; floating surfaces (menus, popups, pickers, toasts) use opaque `bg-surface` with border and `shadow-overlay`; dialogs and sheets use `shadow-modal` over `bg-scrim`; `shadow-raised` is reserved for the composer and floating toolbar.
 - **Theme preview:** `[data-theme-preview="light"]` or `[data-theme-preview="dark"]` scopes that mode's semantic tokens onto a subtree.
 
 ## Settings pages
@@ -55,7 +54,7 @@ Compose settings pages from `SettingsPage`, `SettingsSection`, `SettingsSectionC
 - **Tailwind utilities:** `animate-draw` (SVG path with `pathLength="1"`), `animate-spin-once` (remount to replay), `live-dot` (active status indicator), `qed-mark` (reply completion square), `grid-collapse` (`data-open="true"`).
 - **Motion classes:** `swap-layer` (cross-fades stacked layers via `data-on="true"`), `stagger-children`.
 - **View transition classes** (for React `<ViewTransition>` `share`/`enter`/`exit`): `ui-rise`, `ui-from-start`, `ui-from-end`.
-- **Theme switch:** `html.theme-transition` animates color, background, border, and shadow changes. Motion tokens provide `duration-{fast,base,medium,slow,reveal}` and `ease-{enter,exit,move,spring}`.
+- **Theme switch:** `html.theme-transition` animates color, background, border, and shadow changes. Motion tokens provide `duration-{fast,base,slow}` and `ease-{enter,exit}`.
 
 ## Conventions
 

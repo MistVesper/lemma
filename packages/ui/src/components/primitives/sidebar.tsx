@@ -139,7 +139,7 @@ function Sidebar({
         >
             <div
                 data-slot="sidebar-gap"
-                className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-reveal ease-enter group-data-[collapsible=offcanvas]:w-0 motion-reduce:transition-none"
+                className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-slow ease-enter group-data-[collapsible=offcanvas]:w-0 motion-reduce:transition-none"
             />
             <div
                 data-slot="sidebar-container"

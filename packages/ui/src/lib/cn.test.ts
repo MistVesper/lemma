@@ -15,6 +15,6 @@ describe("cn", () => {
     });
 
     it("merges competing typography roles in favor of the last one", () => {
-        expect(cn("text-body", "text-heading")).toBe("text-heading");
+        expect(cn("text-body", "text-title")).toBe("text-title");
     });
 });

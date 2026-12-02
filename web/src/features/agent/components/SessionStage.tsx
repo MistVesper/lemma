@@ -41,7 +41,7 @@ function TurnOutline({ turns }: { turns: StageTurn[] }) {
                             />
                         }
                     >
-                        <span className="h-0.5 w-3 rounded-full bg-input transition-all duration-base group-hover:w-5 group-hover:bg-foreground group-focus-visible:w-5 group-focus-visible:bg-foreground" />
+                        <span className="h-0.5 w-3 rounded-full bg-input transition-all duration-fast group-hover:w-5 group-hover:bg-foreground group-focus-visible:w-5 group-focus-visible:bg-foreground" />
                     </TooltipTrigger>
                     <TooltipContent side="left">{turn.label}</TooltipContent>
                 </Tooltip>

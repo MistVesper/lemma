@@ -35,7 +35,7 @@ function ProviderGroup({
 }) {
     return (
         <div className={cn("flex flex-col gap-0.5", spaced && "mt-3.5")}>
-            <div className="px-2 pb-1 text-caption text-subtle-foreground">
+            <div className="px-2 pb-1 text-caption font-medium text-subtle-foreground">
                 {label}
             </div>
             {providers.map((provider) => {

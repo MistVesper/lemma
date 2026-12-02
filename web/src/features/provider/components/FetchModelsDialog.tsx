@@ -114,7 +114,7 @@ function RemoteModelPicker({
                 aria-label={t("provider.modelSearchPlaceholder")}
                 placeholder={t("provider.modelSearchPlaceholder")}
             />
-            <label className="flex items-center gap-2 px-2 text-muted-foreground">
+            <label className="flex items-center gap-2 px-2 text-small text-muted-foreground">
                 <Checkbox
                     checked={allPicked}
                     indeterminate={somePicked && !allPicked}
@@ -149,7 +149,7 @@ function RemoteModelPicker({
                         );
                     })
                 ) : (
-                    <p className="px-3 py-6 text-center text-muted-foreground">
+                    <p className="px-3 py-6 text-center text-small text-muted-foreground">
                         {t("provider.noModels")}
                     </p>
                 )}

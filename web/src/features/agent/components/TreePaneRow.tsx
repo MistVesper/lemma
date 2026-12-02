@@ -43,7 +43,7 @@ function TreeRowRail({ row }: { row: SessionTreeRow }) {
                     <span
                         className={cn(
                             "relative z-10 size-1.5 rounded-full",
-                            row.onPath ? "bg-brand" : "bg-muted-foreground",
+                            row.onPath ? "bg-brand" : "bg-subtle-foreground",
                         )}
                     />
                 )}
@@ -80,13 +80,13 @@ export function TreePaneRow({
     return (
         <div
             data-active={active ? "" : undefined}
-            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-base hover:bg-accent data-active:bg-accent"
+            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-fast hover:bg-accent data-active:bg-accent"
         >
             <TreeRowRail row={row} />
             <button
                 type="button"
                 onClick={onSelect}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
             >
                 <span
                     className={cn(
@@ -129,13 +129,13 @@ export function TreePaneRow({
                     }}
                     placeholder={t("session.treeLabelPlaceholder")}
                     aria-label={t("session.treeLabelPlaceholder")}
-                    className="w-28 shrink-0 rounded-sm border border-input bg-control px-1.5 py-0.5 text-caption text-foreground outline-none focus:border-ring"
+                    className="w-28 shrink-0 rounded-sm border border-input bg-surface px-1.5 py-0.5 text-caption text-foreground outline-none focus:border-brand"
                 />
             ) : (
                 <button
                     type="button"
                     onClick={onStartEdit}
-                    className="shrink-0 cursor-pointer rounded-sm px-1 text-caption text-subtle-foreground opacity-0 transition-opacity duration-base outline-none group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60"
+                    className="shrink-0 cursor-pointer rounded-sm px-1 text-caption text-subtle-foreground opacity-0 transition-opacity duration-fast outline-none group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60"
                 >
                     {hasLabel
                         ? t("session.treeEditLabel")

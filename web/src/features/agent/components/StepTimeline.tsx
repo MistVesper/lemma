@@ -42,11 +42,11 @@ export function StepTimeline({
                 aria-expanded={open}
                 aria-controls={listId}
                 onClick={() => onOpenChange(!open)}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-muted-foreground transition-colors duration-base outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-muted-foreground transition-colors duration-fast outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
             >
                 <span
                     className={cn(
-                        "inline-flex shrink-0 transition-transform duration-base ease-enter motion-reduce:transition-none",
+                        "inline-flex shrink-0 transition-transform duration-fast ease-enter motion-reduce:transition-none",
                         open && "rotate-90",
                     )}
                 >
@@ -106,7 +106,7 @@ export function StepTimeline({
                             );
 
                             const rowClass =
-                                "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-base data-active:bg-selected";
+                                "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-fast data-active:bg-selected";
 
                             if (row.onSelect !== undefined) {
                                 return (
@@ -119,7 +119,7 @@ export function StepTimeline({
                                         onClick={row.onSelect}
                                         className={cn(
                                             rowClass,
-                                            "cursor-pointer outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60",
+                                            "cursor-pointer outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60",
                                         )}
                                     >
                                         {content}

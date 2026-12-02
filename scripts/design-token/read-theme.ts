@@ -10,28 +10,37 @@ export type Theme = Map<string, string>;
 const HEX_COLOR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/iu;
 const PALETTE_REFERENCE = /^\{palette\.(.+)\}$/u;
 
-/** Reads the flat `palette` map (`<group>.<step>` -> `#rrggbb[aa]`) from `tokens.json`. */
-export function readPalette(
-    tokens: object,
-    tokensPath: string,
-): Map<string, string> {
-    return collectColors(
-        readGroup(tokens, "palette", tokensPath),
-        [],
-        new Map(),
-    );
-}
-
-/** Reads the palette and resolves both themes' roles to hex colors; throws when a role misses the palette or the themes define different roles. */
+/** Reads the palette and resolves both themes' roles to hex colors; throws on unreferenced palette entries, missing references, or mismatched roles. */
 export function readThemes(
     tokens: object,
     tokensPath: string,
 ): Record<ThemeName, Theme> {
-    const palette = readPalette(tokens, tokensPath);
+    const palette = collectColors(
+        readGroup(tokens, "palette", tokensPath),
+        [],
+        new Map(),
+    );
+    const used = new Set<string>();
     const themes = {
-        light: resolveTheme(readGroup(tokens, "light", tokensPath), "light", palette),
-        dark: resolveTheme(readGroup(tokens, "dark", tokensPath), "dark", palette),
+        light: resolveTheme(
+            readGroup(tokens, "light", tokensPath),
+            "light",
+            palette,
+            used,
+        ),
+        dark: resolveTheme(
+            readGroup(tokens, "dark", tokensPath),
+            "dark",
+            palette,
+            used,
+        ),
     };
+    const unused = [...palette.keys()].filter((key) => !used.has(key));
+    if (unused.length > 0) {
+        throw new Error(
+            `palette entries must be referenced by light or dark; unused: ${unused.join(", ")}`,
+        );
+    }
     checkThemesMatch(themes.light, themes.dark);
     checkThemeContrast(themes);
     return themes;
@@ -67,6 +76,7 @@ function resolveTheme(
     group: object,
     themeName: ThemeName,
     palette: Map<string, string>,
+    used: Set<string>,
 ): Theme {
     const theme: Theme = new Map();
     for (const role of tokenKeys(group)) {
@@ -81,11 +91,12 @@ function resolveTheme(
                 : undefined;
         const hex =
             reference === undefined ? undefined : palette.get(reference);
-        if (hex === undefined) {
+        if (reference === undefined || hex === undefined) {
             throw new Error(
                 `${themeName}.${role} must reference a palette color as {palette.<name>}`,
             );
         }
+        used.add(reference);
         theme.set(role, hex);
     }
     return theme;

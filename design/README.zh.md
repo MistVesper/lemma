@@ -16,13 +16,13 @@
 
 颜色角色分为五类：
 
-- **表面**：`background`、`card`、`popover`、`muted`、`sidebar`、`control`。
-- **文本**：`foreground`、`muted-foreground`、`subtle-foreground`、`link`。
-- **交互**：`primary`/`primary-hover`、`secondary`/`secondary-hover`、`accent`、`selected`、`ring`。
-- **状态**：`destructive`（及其 `-border`、`-ring`、`-subtle`、`-subtle-hover` 变体）、`completion`、`success`、`warning`。
-- **其他**：`border`、`input`、`track`、`thumb`、`brand`、`scrim`、`shadow`。
+- **表面**：`background`、`sidebar`、`surface`、`muted`。
+- **文本**：`foreground`、`muted-foreground`、`subtle-foreground`。
+- **交互**：`primary`/`primary-foreground`、`accent`、`selected`。
+- **状态与品牌**：`brand`、`completion`、`destructive`、`success`、`warning`。
+- **其他**：`border`、`input`、`thumb`、`scrim`、`shadow`。
 
-**对比度标准**：在明暗两套主题下，所有文本角色（`foreground`、`muted-foreground`、`subtle-foreground`、`link`）、`primary` 及文本状态角色（`destructive`、`success`、`warning`）在 `background`、`card`、`popover`、`muted`、`sidebar`、`control`、`accent` 与 `selected` 上必须达到至少 **4.5:1** 的对比度（`brand` 与 `completion` 仅用于非文本标记）；`primary-foreground` 在 `primary` 与 `primary-hover` 上同样须达到 4.5:1。[`check-contrast.ts`](../scripts/design-token/check-contrast.ts) 在执行 `just design-gen` 时强制校验该标准。
+**对比度标准**：在明暗两套主题下，主次文本（`foreground`、`muted-foreground`）、`primary`、`brand` 及文本状态角色（`destructive`、`success`、`warning`）在 `background`、`sidebar`、`surface`、`muted`、`accent` 与 `selected` 上必须达到至少 **4.5:1** 的对比度；`subtle-foreground` 在 `background` 与 `surface` 上必须达到至少 **4.5:1**，在交互表面（`sidebar`、`muted`、`accent`、`selected`）上达到至少 **3.5:1**；`primary-foreground` 在 `primary` 上须达到 **4.5:1**（`completion` 仅用于非文本标记）。[`check-contrast.ts`](../scripts/design-token/check-contrast.ts) 在执行 `just design-gen` 时强制校验该标准，[`read-theme.ts`](../scripts/design-token/read-theme.ts) 同时拒绝任何未被语义角色引用的色板条目。
 
 ## 生成产物
 
@@ -36,4 +36,4 @@
 
 ## 品牌资源
 
-[`gen-brand.ts`](../scripts/brand/gen-brand.ts)（`just brand-gen`，由 `just brand-check` 校验一致性）读取 `tokens.json`，生成入库的矢量母版（`logo-mark.svg`、`logo-mark-mono.svg`、`hero-banner.svg`）以及各端派生图标（`web/public/favicon.svg`、`desktop/icons/icon.{png,ico,icns}`，以及 `mobile/androidApp/src/main/res/drawable/` 下的 Android 自适应矢量）。
+[`gen-brand.ts`](../scripts/brand/gen-brand.ts)（`just brand-gen`，由 `just brand-check` 校验一致性）读取 [`brand-geometry.ts`](../scripts/brand/brand-geometry.ts) 中的固定插画色，生成入库的矢量母版（`logo-mark.svg`、`logo-mark-mono.svg`、`hero-banner.svg`）以及各端派生图标（`web/public/favicon.svg`、`desktop/icons/icon.{png,ico,icns}`，以及 `mobile/androidApp/src/main/res/drawable/` 下的 Android 自适应矢量）。

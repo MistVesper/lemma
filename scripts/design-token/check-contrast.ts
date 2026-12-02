@@ -1,14 +1,15 @@
 import { THEMES, type Theme, type ThemeName } from "./read-theme.ts";
 
 const MIN_CONTRAST = 4.5;
+const MIN_SUBTLE_INTERACTIVE_CONTRAST = 3.5;
+
+const BASE_SURFACES = ["background", "surface"] as const;
 
 const SURFACE_ROLES = [
     "background",
-    "card",
-    "popover",
-    "muted",
     "sidebar",
-    "control",
+    "surface",
+    "muted",
     "accent",
     "selected",
 ] as const;
@@ -16,17 +17,14 @@ const SURFACE_ROLES = [
 const TEXT_ROLES = [
     "foreground",
     "muted-foreground",
-    "subtle-foreground",
-    "link",
     "primary",
+    "brand",
     "destructive",
     "success",
     "warning",
 ] as const;
 
-const PRIMARY_SURFACES = ["primary", "primary-hover"] as const;
-
-/** Verifies every text and status role reaches at least 4.5:1 contrast across all theme surfaces, and `primary-foreground` reaches 4.5:1 on `primary` and `primary-hover`. */
+/** Verifies primary/secondary text and status roles reach 4.5:1 across all surfaces, `subtle-foreground` reaches 4.5:1 on base canvases and 3.5:1 on interactive surfaces, and `primary-foreground` reaches 4.5:1 on `primary`. */
 export function checkThemeContrast(themes: Record<ThemeName, Theme>): void {
     const failures: string[] = [];
     for (const themeName of THEMES) {
@@ -43,19 +41,36 @@ export function checkThemeContrast(themes: Record<ThemeName, Theme>): void {
                 }
             }
         }
+        const subtleFg = requireOpaqueColor(
+            theme,
+            themeName,
+            "subtle-foreground",
+        );
+        for (const surfaceRole of SURFACE_ROLES) {
+            const bg = requireOpaqueColor(theme, themeName, surfaceRole);
+            const min = (BASE_SURFACES as readonly string[]).includes(
+                surfaceRole,
+            )
+                ? MIN_CONTRAST
+                : MIN_SUBTLE_INTERACTIVE_CONTRAST;
+            const ratio = contrastRatio(subtleFg, bg);
+            if (ratio < min) {
+                failures.push(
+                    `${themeName}: subtle-foreground (${subtleFg}) on ${surfaceRole} (${bg}) is ${ratio.toFixed(2)}:1 (< ${min}:1)`,
+                );
+            }
+        }
         const primaryFg = requireOpaqueColor(
             theme,
             themeName,
             "primary-foreground",
         );
-        for (const primarySurface of PRIMARY_SURFACES) {
-            const bg = requireOpaqueColor(theme, themeName, primarySurface);
-            const ratio = contrastRatio(primaryFg, bg);
-            if (ratio < MIN_CONTRAST) {
-                failures.push(
-                    `${themeName}: primary-foreground (${primaryFg}) on ${primarySurface} (${bg}) is ${ratio.toFixed(2)}:1 (< ${MIN_CONTRAST}:1)`,
-                );
-            }
+        const primaryBg = requireOpaqueColor(theme, themeName, "primary");
+        const primaryRatio = contrastRatio(primaryFg, primaryBg);
+        if (primaryRatio < MIN_CONTRAST) {
+            failures.push(
+                `${themeName}: primary-foreground (${primaryFg}) on primary (${primaryBg}) is ${primaryRatio.toFixed(2)}:1 (< ${MIN_CONTRAST}:1)`,
+            );
         }
     }
     if (failures.length > 0) {

@@ -16,13 +16,13 @@ English | [中文](README.zh.md)
 
 Color roles fall into five families:
 
-- **Surfaces:** `background`, `card`, `popover`, `muted`, `sidebar`, `control`.
-- **Text:** `foreground`, `muted-foreground`, `subtle-foreground`, `link`.
-- **Interaction:** `primary`/`primary-hover`, `secondary`/`secondary-hover`, `accent`, `selected`, `ring`.
-- **Status:** `destructive` (and its `-border`, `-ring`, `-subtle`, `-subtle-hover` tints), `completion`, `success`, `warning`.
-- **Other:** `border`, `input`, `track`, `thumb`, `brand`, `scrim`, `shadow`.
+- **Surfaces:** `background`, `sidebar`, `surface`, `muted`.
+- **Text:** `foreground`, `muted-foreground`, `subtle-foreground`.
+- **Interaction:** `primary`/`primary-foreground`, `accent`, `selected`.
+- **Status and brand:** `brand`, `completion`, `destructive`, `success`, `warning`.
+- **Other:** `border`, `input`, `thumb`, `scrim`, `shadow`.
 
-**Contrast standard:** every text role (`foreground`, `muted-foreground`, `subtle-foreground`, `link`), `primary`, and text status roles (`destructive`, `success`, `warning`) must reach at least a **4.5:1** contrast ratio on `background`, `card`, `popover`, `muted`, `sidebar`, `control`, `accent`, and `selected` in both themes (`brand` and `completion` are for non-text markers); `primary-foreground` must reach 4.5:1 on `primary` and `primary-hover`. [`check-contrast.ts`](../scripts/design-token/check-contrast.ts) enforces this during `just design-gen`.
+**Contrast standard:** primary and secondary text (`foreground`, `muted-foreground`), `primary`, `brand`, and text status roles (`destructive`, `success`, `warning`) must reach at least a **4.5:1** contrast ratio on `background`, `sidebar`, `surface`, `muted`, `accent`, and `selected` in both themes; `subtle-foreground` must reach at least **4.5:1** on `background` and `surface` and **3.5:1** on interactive surfaces (`sidebar`, `muted`, `accent`, `selected`); `primary-foreground` must reach **4.5:1** on `primary` (`completion` is for non-text markers). [`check-contrast.ts`](../scripts/design-token/check-contrast.ts) enforces this during `just design-gen`, and [`read-theme.ts`](../scripts/design-token/read-theme.ts) rejects any unreferenced palette entry.
 
 ## Outputs
 
@@ -36,4 +36,4 @@ Color roles fall into five families:
 
 ## Brand assets
 
-[`gen-brand.ts`](../scripts/brand/gen-brand.ts) (`just brand-gen`, verified by `just brand-check`) reads `tokens.json` and writes the committed vector masters (`logo-mark.svg`, `logo-mark-mono.svg`, `hero-banner.svg`) together with the derived client icons (`web/public/favicon.svg`, `desktop/icons/icon.{png,ico,icns}`, and the Android adaptive vectors under `mobile/androidApp/src/main/res/drawable/`).
+[`gen-brand.ts`](../scripts/brand/gen-brand.ts) (`just brand-gen`, verified by `just brand-check`) reads the fixed artwork colors in [`brand-geometry.ts`](../scripts/brand/brand-geometry.ts) and writes the committed vector masters (`logo-mark.svg`, `logo-mark-mono.svg`, `hero-banner.svg`) together with the derived client icons (`web/public/favicon.svg`, `desktop/icons/icon.{png,ico,icns}`, and the Android adaptive vectors under `mobile/androidApp/src/main/res/drawable/`).

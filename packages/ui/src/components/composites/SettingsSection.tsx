@@ -96,7 +96,7 @@ export function SettingsSectionCompact({
                     {title !== undefined && (
                         <h2
                             id={titleId}
-                            className="min-w-0 flex-auto truncate text-caption text-subtle-foreground"
+                            className="min-w-0 flex-auto truncate text-caption font-medium text-subtle-foreground"
                         >
                             {title}
                         </h2>

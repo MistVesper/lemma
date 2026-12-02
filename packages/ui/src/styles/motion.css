@@ -93,7 +93,7 @@
 
 @utility animate-draw {
     stroke-dasharray: 1;
-    animation: ui-draw var(--motion-duration-reveal) var(--motion-easing-enter)
+    animation: ui-draw var(--motion-duration-slow) var(--motion-easing-enter)
         80ms both;
 }
 
@@ -117,7 +117,7 @@
     margin-left: 0.5rem;
     vertical-align: 1px;
     background: var(--completion);
-    animation: ui-pop var(--motion-duration-reveal) var(--motion-easing-spring)
+    animation: ui-pop var(--motion-duration-slow) var(--motion-easing-enter)
         both;
 }
 
@@ -126,9 +126,9 @@
     grid-template-rows: 0fr;
     opacity: 0;
     transition:
-        grid-template-rows var(--motion-duration-reveal)
+        grid-template-rows var(--motion-duration-slow)
             var(--motion-easing-enter),
-        opacity var(--motion-duration-reveal) var(--motion-easing-enter);
+        opacity var(--motion-duration-slow) var(--motion-easing-enter);
 
     & > * {
         min-height: 0;
@@ -148,25 +148,25 @@
         both;
 }
 ::view-transition-new(*.ui-rise) {
-    animation: ui-rise var(--motion-duration-medium) var(--motion-easing-enter)
+    animation: ui-rise var(--motion-duration-base) var(--motion-easing-enter)
         both;
 }
 
 ::view-transition-new(*.ui-from-start) {
-    animation: ui-from-start var(--motion-duration-medium)
+    animation: ui-from-start var(--motion-duration-base)
         var(--motion-easing-enter) both;
 }
 
 ::view-transition-new(*.ui-from-end) {
-    animation: ui-from-end var(--motion-duration-medium)
+    animation: ui-from-end var(--motion-duration-base)
         var(--motion-easing-enter) both;
 }
 
 .swap-layer {
     transition:
-        opacity var(--motion-duration-medium) var(--motion-easing-enter),
+        opacity var(--motion-duration-base) var(--motion-easing-enter),
         transform var(--motion-duration-slow) var(--motion-easing-enter),
-        filter var(--motion-duration-medium) var(--motion-easing-enter);
+        filter var(--motion-duration-base) var(--motion-easing-enter);
 
     &:not([data-on="true"]) {
         opacity: 0;
@@ -195,10 +195,10 @@
 html.theme-transition,
 html.theme-transition * {
     transition:
-        color var(--motion-duration-medium) var(--motion-easing-move),
-        background-color var(--motion-duration-medium) var(--motion-easing-move),
-        border-color var(--motion-duration-medium) var(--motion-easing-move),
-        box-shadow var(--motion-duration-medium) var(--motion-easing-move) !important;
+        color var(--motion-duration-base) var(--motion-easing-enter),
+        background-color var(--motion-duration-base) var(--motion-easing-enter),
+        border-color var(--motion-duration-base) var(--motion-easing-enter),
+        box-shadow var(--motion-duration-base) var(--motion-easing-enter) !important;
 }
 @media (prefers-reduced-motion: reduce) {
     *,

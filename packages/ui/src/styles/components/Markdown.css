@@ -19,12 +19,7 @@
         line-height: var(--text-display--line-height);
     }
 
-    & [data-streamdown="heading-2"] {
-        font-size: var(--text-heading);
-        font-weight: 600;
-        line-height: var(--text-heading--line-height);
-    }
-
+    & [data-streamdown="heading-2"],
     & [data-streamdown="heading-3"] {
         font-size: var(--text-title);
         font-weight: 600;
@@ -83,7 +78,7 @@
     }
 
     & [data-streamdown="link"] {
-        color: var(--link);
+        color: var(--brand);
         text-underline-offset: 3px;
     }
 }

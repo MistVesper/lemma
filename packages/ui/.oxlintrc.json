@@ -57,15 +57,19 @@
                     },
                     {
                         "pattern": "(^|:)duration-\\d+$",
-                        "message": "use a motion duration: duration-fast, duration-base, duration-medium, duration-slow, or duration-reveal"
+                        "message": "use a motion duration: duration-fast, duration-base, or duration-slow"
                     },
                     {
                         "pattern": "(^|:)ease-(in|out|in-out|linear)$",
-                        "message": "use a motion easing: ease-enter, ease-exit, ease-move, or ease-spring"
+                        "message": "use a motion easing: ease-enter or ease-exit"
                     },
                     {
                         "pattern": "(^|:)text-(xs|sm|base|lg|xl|[2-9]xl)(/|$)",
-                        "message": "use a type role: text-caption, text-small, text-body, text-reading, text-title, text-heading, or text-display"
+                        "message": "use a type role: text-caption, text-small, text-body, text-reading, text-title, or text-display"
+                    },
+                    {
+                        "pattern": "(^|:)font-(thin|extralight|light|bold|extrabold|black)$",
+                        "message": "use standard (font-normal), UI control (font-medium), or heading (font-semibold) weight"
                     },
                     {
                         "pattern": "(^|:)rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?-(xs|xl|2xl|3xl|4xl|\\[(?!inherit\\]).*\\])$",
@@ -97,6 +101,12 @@
                 "shadcn/no-arbitrary-values": "off",
                 "jsx-a11y/prefer-tag-over-role": "off",
                 "shadcn/require-static-classes": "off"
+            }
+        },
+        {
+            "files": ["src/components/composites/Wordmark.tsx"],
+            "rules": {
+                "shadcn/no-raw-colors": "off"
             }
         }
     ]

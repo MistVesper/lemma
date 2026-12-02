@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.client.ClientSession
@@ -63,7 +64,12 @@ internal fun SessionRow(
     ) {
         Text(
             text = session.title.ifBlank { stringResource(Res.string.sidebar_new_session) },
-            style = LemmaTheme.typography.body,
+            style =
+                if (selected) {
+                    LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium)
+                } else {
+                    LemmaTheme.typography.body
+                },
             color =
                 if (selected) LemmaTheme.colors.foreground else LemmaTheme.colors.mutedForeground,
             maxLines = 1,

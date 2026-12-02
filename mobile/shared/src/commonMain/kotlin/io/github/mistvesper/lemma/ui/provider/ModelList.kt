@@ -124,7 +124,7 @@ internal fun ModelList(
             Text(
                 text = stringResource(Res.string.provider_no_models),
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.mutedForeground,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {

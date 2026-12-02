@@ -87,7 +87,7 @@ export function SessionTreePane({
                 title={t("session.treeTitle")}
                 closeLabel={t("common.close")}
                 meta={
-                    <span className="text-caption text-muted-foreground tabular-nums">
+                    <span className="text-caption text-subtle-foreground tabular-nums">
                         {t("session.treePaths", { count: pathCount })}
                     </span>
                 }
@@ -121,7 +121,7 @@ export function SessionTreePane({
                                     setCursor(0);
                                 }}
                                 className={cn(
-                                    "cursor-pointer rounded-full px-2.5 py-0.5 text-caption transition-colors duration-base outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                                    "cursor-pointer rounded-full px-2.5 py-0.5 text-caption transition-colors duration-fast outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
                                     active
                                         ? "bg-selected font-medium text-foreground"
                                         : "text-muted-foreground hover:bg-accent hover:text-foreground",

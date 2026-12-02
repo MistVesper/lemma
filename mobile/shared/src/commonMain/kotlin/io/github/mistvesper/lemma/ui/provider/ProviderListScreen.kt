@@ -93,7 +93,7 @@ internal fun ProviderListScreen(
                     Text(
                         text = stringResource(Res.string.provider_empty_list),
                         style = LemmaTheme.typography.body,
-                        color = LemmaTheme.colors.subtleForeground,
+                        color = LemmaTheme.colors.mutedForeground,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                 else -> {
@@ -149,13 +149,13 @@ private fun ProviderRow(provider: ClientProvider, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier.size(32.dp).clip(CircleShape).background(LemmaTheme.colors.card),
+            modifier = Modifier.size(32.dp).clip(CircleShape).background(LemmaTheme.colors.surface),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = (provider.source.name.firstOrNull() ?: '?').uppercase(),
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.cardForeground,
+                color = LemmaTheme.colors.foreground,
             )
         }
         Spacer(modifier = Modifier.width(12.dp))

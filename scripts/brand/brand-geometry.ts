@@ -1,6 +1,3 @@
-import { readPalette } from "../design-token/read-theme.ts";
-import { readTokenFile } from "../design-token/token-tree.ts";
-
 export interface BrandColors {
     white: string;
     tileBottom: string;
@@ -14,6 +11,21 @@ export interface BrandColors {
     rose500: string;
     green300: string;
 }
+
+/** Fixed artwork colors for the brand mesh mark, hero banner, and app icons. */
+export const BRAND_COLORS: BrandColors = {
+    white: "#ffffff",
+    tileBottom: "#f9f9f8",
+    tileBorder: "#dad9d6",
+    blue300: "#8bbcfb",
+    blue400: "#64a2f3",
+    blue500: "#3c81de",
+    blue600: "#2164c2",
+    blue700: "#16509f",
+    rose400: "#e385a9",
+    rose500: "#cb648e",
+    green300: "#96ceb4",
+};
 
 export const LAMBDA_VERTICES: readonly (readonly [number, number])[] = [
     [42, 28],
@@ -45,31 +57,6 @@ export const MESH_ORBS: readonly MeshOrb[] = [
     { cx: 48, cy: 136, r: 46, sigma: 14, opacity: 1, color: (c) => c.rose400 },
     { cx: 128, cy: 56, r: 38, sigma: 14, opacity: 0.55, color: (c) => c.green300 },
 ];
-
-/** Reads the brand palette colors directly from `design/tokens.json`. */
-export function readBrandColors(tokensPath: string): BrandColors {
-    const palette = readPalette(readTokenFile(tokensPath), tokensPath);
-    const pick = (key: string): string => {
-        const hex = palette.get(key);
-        if (hex === undefined) {
-            throw new Error(`Missing palette.${key} in ${tokensPath}`);
-        }
-        return hex.toLowerCase();
-    };
-    return {
-        white: pick("white"),
-        tileBottom: pick("neutral-light.2"),
-        tileBorder: pick("neutral-light.6"),
-        blue300: pick("blue.300"),
-        blue400: pick("blue.400"),
-        blue500: pick("blue.500"),
-        blue600: pick("blue.600"),
-        blue700: pick("blue.700"),
-        rose400: pick("rose.400"),
-        rose500: pick("rose.500"),
-        green300: pick("green.300"),
-    };
-}
 
 /** Renders the full-color mesh lambda mark SVG (`180x180` transparent canvas). */
 export function renderMarkSvg(colors: BrandColors): string {

@@ -6,7 +6,6 @@ export const TYPE_ROLES = [
     "body",
     "reading",
     "title",
-    "heading",
     "display",
 ] as const;
 

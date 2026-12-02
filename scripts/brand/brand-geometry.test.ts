@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import path from "node:path";
 import test from "node:test";
-import { ROOT_DIR } from "../shared/repository.ts";
 import {
+    BRAND_COLORS,
     LAMBDA_PATH,
     LAMBDA_VERTICES,
-    readBrandColors,
     renderAndroidBackgroundXml,
     renderAndroidForegroundXml,
     renderAndroidMonochromeXml,
@@ -13,8 +11,6 @@ import {
     renderMarkSvg,
     renderMonoMarkSvg,
 } from "./brand-geometry.ts";
-
-const TOKENS_PATH = path.join(ROOT_DIR, "design/tokens.json");
 
 function slope(
     a: readonly [number, number],
@@ -33,23 +29,22 @@ void test("LAMBDA_VERTICES maintains exact ±2:1 diagonal slopes and collinear i
     assert.equal(slope(LAMBDA_VERTICES[4]!, LAMBDA_VERTICES[5]!), -2);
 });
 
-void test("brand SVG and Android vector outputs reference tokens.json colors", () => {
-    const colors = readBrandColors(TOKENS_PATH);
-    const mark = renderMarkSvg(colors);
-    assert.match(mark, new RegExp(colors.blue600, "u"));
-    assert.match(mark, new RegExp(colors.rose400, "u"));
+void test("brand SVG and Android vector outputs reference BRAND_COLORS", () => {
+    const mark = renderMarkSvg(BRAND_COLORS);
+    assert.match(mark, new RegExp(BRAND_COLORS.blue600, "u"));
+    assert.match(mark, new RegExp(BRAND_COLORS.rose400, "u"));
 
     const mono = renderMonoMarkSvg();
     assert.ok(mono.includes(LAMBDA_PATH));
     assert.ok(mono.includes('fill="currentColor"'));
 
-    const hero = renderHeroBannerSvg(colors);
+    const hero = renderHeroBannerSvg(BRAND_COLORS);
     assert.ok(hero.includes('viewBox="0 0 1600 580"'));
 
-    const bgXml = renderAndroidBackgroundXml(colors);
-    const fgXml = renderAndroidForegroundXml(colors);
+    const bgXml = renderAndroidBackgroundXml(BRAND_COLORS);
+    const fgXml = renderAndroidForegroundXml(BRAND_COLORS);
     const monoXml = renderAndroidMonochromeXml();
-    assert.ok(bgXml.includes(colors.white.toUpperCase()));
+    assert.ok(bgXml.includes(BRAND_COLORS.white.toUpperCase()));
     assert.ok(fgXml.includes(`android:pathData="${LAMBDA_PATH}"`));
     assert.ok(monoXml.includes(`android:pathData="${LAMBDA_PATH}"`));
 });

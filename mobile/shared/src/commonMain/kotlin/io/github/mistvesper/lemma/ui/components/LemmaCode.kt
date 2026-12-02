@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,12 +36,7 @@ fun LemmaCode(code: String, language: String?, modifier: Modifier = Modifier) {
     Text(
         text = shown,
         color = codeTextColor(dark),
-        style =
-            LemmaTheme.typography.body.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-            ),
+        style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
         softWrap = false,
         modifier =
             modifier

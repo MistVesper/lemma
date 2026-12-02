@@ -143,13 +143,13 @@ private fun ScrollToNewestButton(
                 Modifier.size(40.dp)
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(LemmaTheme.colors.card)
+                    .background(LemmaTheme.colors.surface)
                     .border(1.dp, LemmaTheme.colors.border, CircleShape),
         ) {
             Icon(
                 painter = painterResource(Res.drawable.icon_arrow_down),
                 contentDescription = stringResource(Res.string.session_scroll_to_bottom),
-                tint = LemmaTheme.colors.cardForeground,
+                tint = LemmaTheme.colors.foreground,
                 modifier = Modifier.size(18.dp),
             )
         }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
@@ -17,7 +18,12 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 internal fun ComposerAction(text: String, primary: Boolean, onClick: () -> Unit) {
     Text(
         text = text,
-        style = LemmaTheme.typography.small,
+        style =
+            if (primary) {
+                LemmaTheme.typography.small.copy(fontWeight = FontWeight.Medium)
+            } else {
+                LemmaTheme.typography.small
+            },
         color = if (primary) LemmaTheme.colors.primaryForeground else LemmaTheme.colors.foreground,
         maxLines = 1,
         modifier =

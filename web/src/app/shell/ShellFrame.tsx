@@ -41,7 +41,7 @@ function CollapsedSidebarTrigger() {
         return null;
     }
     return (
-        <div className="absolute top-3 left-3 z-20 rounded-md border border-border bg-card p-0.5 shadow-raised">
+        <div className="absolute top-3 left-3 z-20 rounded-md border border-border bg-surface p-0.5 shadow-raised">
             <SidebarToggleButton />
         </div>
     );

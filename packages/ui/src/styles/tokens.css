@@ -33,7 +33,21 @@
         local("Maple Mono Medium"),
         url("@fontsource/maple-mono/files/maple-mono-latin-500-normal.woff2")
             format("woff2");
-    font-weight: 500 600;
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Maple Mono Web";
+    src:
+        local("Maple Mono NF CN SemiBold"),
+        local("Maple Mono NF CN"),
+        local("Maple Mono CN SemiBold"),
+        local("Maple Mono SemiBold"),
+        url("@fontsource/maple-mono/files/maple-mono-latin-600-normal.woff2")
+            format("woff2");
+    font-weight: 600;
     font-style: normal;
     font-display: swap;
 }
@@ -46,53 +60,33 @@
     --font-mono:
         "Maple Mono NF CN", "Maple Mono CN", "Maple Mono Web", "Maple Mono",
         "Noto Sans Mono CJK SC", "PingFang SC", "Microsoft YaHei UI", monospace;
-    --color-completion: var(--completion);
+    --color-background: var(--background);
     --color-sidebar: var(--sidebar);
+    --color-surface: var(--surface);
+    --color-muted: var(--muted);
+    --color-foreground: var(--foreground);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-subtle-foreground: var(--subtle-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-accent: var(--accent);
+    --color-selected: var(--selected);
     --color-brand: var(--brand);
-    --color-link: var(--link);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
+    --color-completion: var(--completion);
     --color-destructive: var(--destructive);
     --color-success: var(--success);
     --color-warning: var(--warning);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-selected: var(--selected);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-subtle-foreground: var(--subtle-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-secondary-hover: var(--secondary-hover);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-primary-hover: var(--primary-hover);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-    --color-control: var(--control);
-    --color-track: var(--track);
+    --color-border: var(--border);
+    --color-input: var(--input);
     --color-thumb: var(--thumb);
-    --color-destructive-border: var(--destructive-border);
-    --color-destructive-ring: var(--destructive-ring);
-    --color-destructive-subtle: var(--destructive-subtle);
-    --color-destructive-subtle-hover: var(--destructive-subtle-hover);
     --color-scrim: var(--scrim);
     --duration-fast: var(--motion-duration-fast);
     --duration-base: var(--motion-duration-base);
-    --duration-medium: var(--motion-duration-medium);
     --duration-slow: var(--motion-duration-slow);
-    --duration-reveal: var(--motion-duration-reveal);
     --ease-enter: var(--motion-easing-enter);
     --ease-exit: var(--motion-easing-exit);
-    --ease-move: var(--motion-easing-move);
-    --ease-spring: var(--motion-easing-spring);
-    --default-transition-duration: var(--motion-duration-base);
-    --default-transition-timing-function: var(--motion-easing-move);
+    --default-transition-duration: var(--motion-duration-fast);
+    --default-transition-timing-function: var(--motion-easing-enter);
     --shadow-raised:
         0 1px 2px color-mix(in oklab, var(--shadow) 45%, transparent),
         0 4px 16px color-mix(in oklab, var(--shadow) 55%, transparent);
@@ -107,11 +101,11 @@
 :root {
     --sidebar-width-default: 244px;
     --sidebar-show:
-        opacity var(--motion-duration-slow) var(--motion-easing-move),
-        translate var(--motion-duration-reveal) var(--motion-easing-enter),
+        opacity var(--motion-duration-slow) var(--motion-easing-enter),
+        translate var(--motion-duration-slow) var(--motion-easing-enter),
         visibility 0s;
     --sidebar-hide:
-        opacity var(--motion-duration-medium) var(--motion-easing-move),
-        translate var(--motion-duration-reveal) var(--motion-easing-enter),
-        visibility 0s var(--motion-duration-reveal);
+        opacity var(--motion-duration-base) var(--motion-easing-enter),
+        translate var(--motion-duration-slow) var(--motion-easing-enter),
+        visibility 0s var(--motion-duration-slow);
 }

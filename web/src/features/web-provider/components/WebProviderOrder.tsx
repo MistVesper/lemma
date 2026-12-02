@@ -127,14 +127,14 @@ export function WebProviderOrder({
                         dropTargetId === provider.id && "bg-accent",
                     )}
                 >
-                    <span className="w-5 shrink-0 text-center font-mono text-caption text-muted-foreground tabular-nums">
+                    <span className="w-5 shrink-0 text-center font-mono text-caption text-subtle-foreground tabular-nums">
                         {rank ?? "–"}
                     </span>
                     <div className="flex min-w-0 flex-1 items-baseline gap-2">
                         <span className="truncate text-body font-medium text-foreground">
                             {provider.name}
                         </span>
-                        <span className="shrink-0 text-caption text-muted-foreground">
+                        <span className="shrink-0 text-caption text-subtle-foreground">
                             {roleLabel(rank, t)}
                         </span>
                     </div>

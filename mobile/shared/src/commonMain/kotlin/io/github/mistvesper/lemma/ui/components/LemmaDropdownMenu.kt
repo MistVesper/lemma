@@ -18,7 +18,7 @@ fun LemmaDropdownMenu(
         onDismissRequest = onDismiss,
         modifier = modifier,
         shape = LemmaTheme.shapes.lg,
-        containerColor = LemmaTheme.colors.popover,
+        containerColor = LemmaTheme.colors.surface,
         content = content,
     )
 }

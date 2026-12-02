@@ -28,7 +28,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 /**
- * An input on the control surface; [trailingContent] takes the place of the end and vertical
+ * An input on the elevated surface; [trailingContent] takes the place of the end and vertical
  * padding.
  */
 @Composable
@@ -51,7 +51,7 @@ fun LemmaTextField(
                 .heightIn(min = 52.dp)
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .clip(LemmaTheme.shapes.md)
-                .background(LemmaTheme.colors.control)
+                .background(LemmaTheme.colors.surface)
                 .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
                 .padding(start = 16.dp, end = if (trailingContent == null) 16.dp else 4.dp)
                 .padding(vertical = if (trailingContent == null) 14.dp else 0.dp),
@@ -71,7 +71,7 @@ fun LemmaTextField(
                 Text(
                     text = placeholder,
                     color = LemmaTheme.colors.subtleForeground,
-                    style = LemmaTheme.typography.reading,
+                    style = LemmaTheme.typography.body,
                     maxLines = 1,
                 )
             }
@@ -82,8 +82,7 @@ fun LemmaTextField(
                 singleLine = singleLine,
                 visualTransformation = visualTransformation,
                 keyboardOptions = keyboardOptions,
-                textStyle =
-                    LemmaTheme.typography.reading.copy(color = LemmaTheme.colors.foreground),
+                textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.foreground),
                 cursorBrush = SolidColor(LemmaTheme.colors.brand),
                 modifier = Modifier.fillMaxWidth(),
             )

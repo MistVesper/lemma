@@ -22,10 +22,12 @@ export function PredefinedModelList({ models }: PredefinedModelListProps) {
                 <SettingsRow
                     key={model.id}
                     label={
-                        <span className="font-mono text-small">{model.id}</span>
+                        <span className="font-mono text-small font-normal">
+                            {model.id}
+                        </span>
                     }
                 >
-                    <span className="text-caption text-muted-foreground">
+                    <span className="text-caption text-subtle-foreground">
                         {model.toolCalling
                             ? t("provider.toolsSupported")
                             : t("provider.toolsUnsupported")}

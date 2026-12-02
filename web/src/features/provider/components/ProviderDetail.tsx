@@ -131,7 +131,7 @@ export function ProviderDetail({
                         <span className="mx-2 text-subtle-foreground">·</span>
                         <span>
                             ID{" "}
-                            <code className="font-mono text-foreground">
+                            <code className="font-mono text-small text-foreground">
                                 {provider.identifier}
                             </code>
                         </span>

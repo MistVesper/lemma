@@ -62,7 +62,7 @@ export function ThemePreviewTiles({
                         <span
                             aria-hidden="true"
                             className={cn(
-                                "relative flex h-14.5 w-23 overflow-hidden rounded-md transition-shadow duration-base peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
+                                "relative flex h-14.5 w-23 overflow-hidden rounded-md transition-shadow duration-fast peer-focus-visible:ring-2 peer-focus-visible:ring-brand",
                                 checked
                                     ? "ring-2 ring-foreground"
                                     : "ring-1 ring-input group-hover:ring-muted-foreground",

@@ -76,7 +76,7 @@ internal fun ConnectionCheck(
                         Modifier.fillMaxWidth()
                             .heightIn(min = 52.dp)
                             .clip(LemmaTheme.shapes.md)
-                            .background(LemmaTheme.colors.control)
+                            .background(LemmaTheme.colors.surface)
                             .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
                             .clickable(enabled = models.isNotEmpty(), role = Role.DropdownList) {
                                 picking = true
@@ -86,7 +86,7 @@ internal fun ConnectionCheck(
                 ) {
                     Text(
                         text = model ?: stringResource(Res.string.provider_check_no_models),
-                        style = LemmaTheme.typography.reading,
+                        style = LemmaTheme.typography.body,
                         color =
                             if (model == null) LemmaTheme.colors.subtleForeground
                             else LemmaTheme.colors.foreground,
@@ -97,7 +97,7 @@ internal fun ConnectionCheck(
                     Icon(
                         painter = painterResource(Res.drawable.icon_chevron_down),
                         contentDescription = null,
-                        tint = LemmaTheme.colors.mutedForeground,
+                        tint = LemmaTheme.colors.subtleForeground,
                         modifier = Modifier.size(18.dp),
                     )
                 }

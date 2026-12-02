@@ -23,21 +23,20 @@
 
 业务功能代码仅使用主题语义工具类。颜色、圆角、字号刻度与动效的具体数值以 [design/tokens.json](../../design/README.zh.md) 为唯一真源；`src/styles/tokens.css` 补充字体栈与阴影并映射到 Tailwind。
 
-| 字体角色       | 用途                                     |
-| -------------- | ---------------------------------------- |
-| `text-caption` | 时间戳、分组标签、快捷键徽章、代码块标签 |
-| `text-small`   | 列表行、侧边栏项、选择器触发器、说明文字 |
-| `text-body`    | 默认界面文本、按钮、菜单项、输入框       |
-| `text-reading` | 消息正文与输入框面板                     |
-| `text-title`   | 分区与对话框标题、Markdown `h3`          |
-| `text-heading` | 次级标题与 Markdown `h2`                 |
-| `text-display` | 页面标题与 Markdown `h1`                 |
+| 字体角色       | 用途                                       |
+| -------------- | ------------------------------------------ |
+| `text-caption` | 时间戳、快捷键徽章、分组标签、代码块标题   |
+| `text-small`   | 侧栏行、选择器、时间线、说明文字与等宽代码 |
+| `text-body`    | 控件、菜单项、设置标签与提示消息           |
+| `text-reading` | Markdown 正文、用户消息与输入框面板        |
+| `text-title`   | 分区与对话框标题、Markdown `h2` 与 `h3`    |
+| `text-display` | 页面标题与 Markdown `h1`                   |
 
-- **字体与文字标**：`font-sans` 使用 `Noto Sans`，`font-mono` 使用 `Maple Mono NF CN`，两者均配置中文无衬线回退；`Wordmark` 以矢量形式渲染全彩 lambda 图形标与几何无衬线轮廓组成的横向品牌组合标。
+- **字体与文字标**：`font-sans` 使用 `Noto Sans`，`font-mono` 使用 `Maple Mono NF CN`，两者均配置中文无衬线回退；字重分三档：`font-normal`（`400`）用于正文与未选中列表行，`font-medium`（`500`）用于控件、当前项与字段标签，`font-semibold`（`600`）用于标题与 Markdown 强调；`Wordmark` 以矢量形式渲染全彩 lambda 图形标与几何无衬线轮廓组成的横向品牌组合标。
 - **圆角**：`rounded-sm` 用于徽章、复选框与输入框内控件；`rounded-md` 用于按钮、输入框、列表行、菜单项与代码块；`rounded-lg` 用于卡片、浮层、对话框、输入框面板与主面板；`rounded-full` 用于头像、开关与胶囊标签。
-- **尺寸**：控件高度用 `h-7`、`h-8`（默认）或 `h-9`（`h-6` 仅用于输入框内部）；同一行保持同一高度。列表行使用 `h-8` 搭配 `text-small`（`Button variant="row"`，以 `data-active` 标记当前项）。
-- **悬停与选中**：行、菜单项、幽灵/描边按钮悬停用 `bg-accent`；当前项与按下的筛选胶囊用 `bg-selected`，文字配 `text-foreground` 或 `text-muted-foreground`。
-- **表面层级**：内容容器加边框不加阴影；浮动表面（菜单、弹出框、选择器、提示消息）使用不透明 `bg-popover` 配边框与 `shadow-overlay`；对话框与抽屉在 `bg-scrim` 上使用 `shadow-modal`；`shadow-raised` 仅用于输入框面板与浮动工具栏。
+- **尺寸**：控件高度用 `h-7`、`h-8`（默认）或 `h-9`（`h-6` 仅用于输入框内部）；同一行保持同一高度。列表行使用 `h-8` 搭配 `text-small` 或 `text-body`（`Button variant="row"`，以 `data-active` 标记当前项）。
+- **悬停、选中与描边**：行、菜单项、幽灵/描边按钮悬停用 `bg-accent`；当前项与按下的筛选胶囊用 `bg-selected`，文字配 `text-foreground`、`text-muted-foreground` 或 `text-subtle-foreground`；`border-border` 绘制布局细线，`border-input` 勾勒交互控件边框。
+- **表面层级**：内容容器加边框不加阴影；浮动表面（菜单、弹出框、选择器、提示消息）使用不透明 `bg-surface` 配边框与 `shadow-overlay`；对话框与抽屉在 `bg-scrim` 上使用 `shadow-modal`；`shadow-raised` 仅用于输入框面板与浮动工具栏。
 - **主题预览**：`[data-theme-preview="light"]` 或 `[data-theme-preview="dark"]` 将对应模式的语义 token 作用域限定在子树内。
 
 ## 设置页
@@ -55,7 +54,7 @@
 - **Tailwind 工具类**：`animate-draw`（`pathLength="1"` 的 SVG 路径）、`animate-spin-once`（重新挂载以再次旋转）、`live-dot`（运行状态脉冲点）、`qed-mark`（回复结束方块）、`grid-collapse`（`data-open="true"` 展开）。
 - **动效类**：`swap-layer`（按 `data-on="true"` 交叉淡入淡出叠层）、`stagger-children`。
 - **视图过渡类**（传给 React `<ViewTransition>` 的 `share`/`enter`/`exit`）：`ui-rise`、`ui-from-start`、`ui-from-end`。
-- **主题切换**：`html.theme-transition` 为颜色、背景、边框与阴影切换提供过渡。动效 token 提供 `duration-{fast,base,medium,slow,reveal}` 与 `ease-{enter,exit,move,spring}`。
+- **主题切换**：`html.theme-transition` 为颜色、背景、边框与阴影切换提供过渡。动效 token 提供 `duration-{fast,base,slow}` 与 `ease-{enter,exit}`。
 
 ## 约定
 

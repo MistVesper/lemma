@@ -3,7 +3,7 @@ import path from "node:path";
 import { ROOT_DIR } from "../shared/repository.ts";
 import { readMotion } from "./read-motion.ts";
 import { readRadii } from "./read-radius.ts";
-import { readPalette, readThemes } from "./read-theme.ts";
+import { readThemes } from "./read-theme.ts";
 import { readTypography } from "./read-typography.ts";
 import { readTokenFile } from "./token-tree.ts";
 import {
@@ -25,13 +25,12 @@ const ANDROID_KT_PATH = path.join(
 
 function main(): void {
     const tokens = readTokenFile(TOKENS_PATH);
-    const palette = readPalette(tokens, TOKENS_PATH);
     const themes = readThemes(tokens, TOKENS_PATH);
     const motion = readMotion(tokens, TOKENS_PATH);
     const radii = readRadii(tokens, TOKENS_PATH);
     const typography = readTypography(tokens, TOKENS_PATH);
     const outputs: [string, string][] = [
-        [UI_CSS_PATH, generateWebCss(themes, motion, radii, typography, palette)],
+        [UI_CSS_PATH, generateWebCss(themes, motion, radii, typography)],
         [DESKTOP_TS_PATH, generateDesktopTs(themes)],
         [ANDROID_KT_PATH, generateAndroidKt(themes, typography, radii)],
     ];

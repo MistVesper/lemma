@@ -111,7 +111,7 @@ export function SessionComposer({
     };
 
     return (
-        <div className="w-full max-w-170 overflow-hidden rounded-lg border border-input bg-card shadow-raised transition-colors duration-base focus-within:border-ring/70">
+        <div className="w-full max-w-170 overflow-hidden rounded-lg border border-input bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
             <div
                 className="grid-collapse"
                 data-open={dock !== undefined}

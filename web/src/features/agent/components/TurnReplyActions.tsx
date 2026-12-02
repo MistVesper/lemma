@@ -71,7 +71,7 @@ export function TurnReplyActions({
     const { t } = useTranslation();
 
     return (
-        <div className="stagger-children flex items-center gap-1 text-caption text-subtle-foreground opacity-60 transition-opacity duration-medium ease-enter group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 motion-reduce:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
+        <div className="stagger-children flex items-center gap-1 text-caption text-subtle-foreground opacity-60 transition-opacity duration-base ease-enter group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 motion-reduce:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
             {text !== "" && (
                 <CopyButton
                     text={text}

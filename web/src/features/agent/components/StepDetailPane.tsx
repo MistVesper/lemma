@@ -60,12 +60,12 @@ function DetailBody({
                             href={hit.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="flex flex-col gap-1 rounded-md border border-border p-3 transition-colors duration-base hover:bg-accent"
+                            className="flex flex-col gap-1 rounded-md border border-border p-3 transition-colors duration-fast hover:bg-accent"
                         >
                             <span className="text-body font-medium text-foreground">
                                 {hit.title}
                             </span>
-                            <span className="truncate font-mono text-caption text-link">
+                            <span className="truncate font-mono text-caption text-brand">
                                 {hit.url}
                             </span>
                             {hit.snippet !== "" && (

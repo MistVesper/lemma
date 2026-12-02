@@ -83,7 +83,7 @@ export function TurnView({
                     {turn.userMessage.content}
                 </div>
                 {timeLabel !== undefined && (
-                    <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-base group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
+                    <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
                         {timeLabel}
                     </time>
                 )}

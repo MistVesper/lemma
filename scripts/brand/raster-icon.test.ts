@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import path from "node:path";
 import test from "node:test";
-import { ROOT_DIR } from "../shared/repository.ts";
-import { readBrandColors } from "./brand-geometry.ts";
+import { BRAND_COLORS } from "./brand-geometry.ts";
 import {
     encodeIcns,
     encodeIco,
@@ -10,12 +8,9 @@ import {
 } from "./icon-containers.ts";
 import { renderTileRgba } from "./raster-icon.ts";
 
-const TOKENS_PATH = path.join(ROOT_DIR, "design/tokens.json");
-
 void test("renderTileRgba produces opaque interior pixels and transparent corners", () => {
-    const colors = readBrandColors(TOKENS_PATH);
     const size = 64;
-    const rgba = renderTileRgba(size, colors);
+    const rgba = renderTileRgba(size, BRAND_COLORS);
     assert.equal(rgba.length, size * size * 4);
     assert.equal(rgba[3], 0);
     const centerAlpha = rgba[(32 * size + 32) * 4 + 3];
@@ -23,9 +18,8 @@ void test("renderTileRgba produces opaque interior pixels and transparent corner
 });
 
 void test("encodePng, encodeIco, and encodeIcns emit valid binary headers", () => {
-    const colors = readBrandColors(TOKENS_PATH);
-    const png16 = encodePng(16, 16, renderTileRgba(16, colors));
-    const png256 = encodePng(32, 32, renderTileRgba(32, colors));
+    const png16 = encodePng(16, 16, renderTileRgba(16, BRAND_COLORS));
+    const png256 = encodePng(32, 32, renderTileRgba(32, BRAND_COLORS));
 
     assert.deepEqual([...png16.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 

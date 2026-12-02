@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT_DIR } from "../shared/repository.ts";
 import {
-    readBrandColors,
+    BRAND_COLORS,
     renderAndroidBackgroundXml,
     renderAndroidForegroundXml,
     renderAndroidMonochromeXml,
@@ -17,8 +17,6 @@ import {
     encodePng,
 } from "./icon-containers.ts";
 import { renderTileRgba } from "./raster-icon.ts";
-
-const TOKENS_PATH = path.join(ROOT_DIR, "design/tokens.json");
 
 const ICO_SIZES = [16, 24, 32, 48, 256] as const;
 
@@ -76,8 +74,7 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
 
 function main(): void {
     const checkOnly = process.argv.includes("--check");
-    const colors = readBrandColors(TOKENS_PATH);
-    const targets = buildAllTargets(colors);
+    const targets = buildAllTargets(BRAND_COLORS);
     const stale: string[] = [];
 
     for (const [rel, expected] of targets) {

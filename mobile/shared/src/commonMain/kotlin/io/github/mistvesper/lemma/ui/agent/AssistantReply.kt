@@ -60,7 +60,7 @@ internal fun AssistantReply(
         if (message.status == MessageStatus.Aborted) {
             Text(
                 text = stringResource(Res.string.agent_aborted_notice),
-                style = LemmaTheme.typography.caption,
+                style = LemmaTheme.typography.small,
                 color = LemmaTheme.colors.subtleForeground,
             )
         }
@@ -90,7 +90,7 @@ private fun MessageActions(content: String, source: String?, onRegenerate: (() -
                 Icon(
                     painter = painterResource(Res.drawable.icon_refresh_cw),
                     contentDescription = stringResource(Res.string.session_regenerate),
-                    tint = LemmaTheme.colors.mutedForeground,
+                    tint = LemmaTheme.colors.subtleForeground,
                     modifier = Modifier.size(18.dp),
                 )
             }

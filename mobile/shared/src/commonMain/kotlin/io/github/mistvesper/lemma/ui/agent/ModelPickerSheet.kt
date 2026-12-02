@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.client.ClientProvider
 import io.github.mistvesper.lemma.data.ModelSelection
@@ -60,7 +61,8 @@ internal fun ModelPickerSheet(
                     item(key = "header_${provider.id}") {
                         Text(
                             text = provider.source.name,
-                            style = LemmaTheme.typography.caption,
+                            style =
+                                LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
                             color = LemmaTheme.colors.subtleForeground,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )

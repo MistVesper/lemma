@@ -138,7 +138,7 @@ internal fun FetchModelsDialog(
                     Text(
                         text = stringResource(Res.string.provider_no_models),
                         style = LemmaTheme.typography.body,
-                        color = LemmaTheme.colors.subtleForeground,
+                        color = LemmaTheme.colors.mutedForeground,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
@@ -170,7 +170,7 @@ internal fun FetchModelsDialog(
                                 text = model,
                                 style = LemmaTheme.typography.body,
                                 color =
-                                    if (added) LemmaTheme.colors.subtleForeground
+                                    if (added) LemmaTheme.colors.mutedForeground
                                     else LemmaTheme.colors.foreground,
                                 modifier = Modifier.weight(1f),
                             )

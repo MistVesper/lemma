@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBlockQuote
@@ -58,8 +57,7 @@ fun LemmaMarkdown(
     style: TextStyle = LemmaTheme.typography.reading,
     onOpenCode: ((code: String, language: String?) -> Unit)? = null,
 ) {
-    val inlineCode =
-        LemmaTheme.typography.body.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+    val inlineCode = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace)
     val quoteColors = markdownColors(LemmaTheme.colors.mutedForeground)
     Markdown(
         markdownState = rememberMarkdownState(content, retainState = true),
@@ -80,7 +78,6 @@ fun LemmaMarkdown(
                         style =
                             SpanStyle(
                                 color = LemmaTheme.colors.brand,
-                                fontWeight = FontWeight.Bold,
                                 textDecoration = TextDecoration.Underline,
                             )
                     ),

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.client.ClientSession
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -88,7 +89,8 @@ internal fun SessionDrawer(
                     item(key = group.period.name) {
                         Text(
                             text = group.period.label(),
-                            style = LemmaTheme.typography.caption,
+                            style =
+                                LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
                             color = LemmaTheme.colors.subtleForeground,
                             modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
                         )

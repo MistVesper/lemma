@@ -114,7 +114,7 @@ internal fun SessionStage(
                 Snackbar(
                     snackbarData = it,
                     shape = LemmaTheme.shapes.md,
-                    containerColor = LemmaTheme.colors.popover,
+                    containerColor = LemmaTheme.colors.surface,
                     contentColor = LemmaTheme.colors.destructive,
                 )
             }

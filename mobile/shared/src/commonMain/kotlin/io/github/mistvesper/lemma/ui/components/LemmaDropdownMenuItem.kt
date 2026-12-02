@@ -20,8 +20,7 @@ fun LemmaDropdownMenuItem(
     icon: DrawableResource? = null,
     destructive: Boolean = false,
 ) {
-    val color =
-        if (destructive) LemmaTheme.colors.destructive else LemmaTheme.colors.popoverForeground
+    val color = if (destructive) LemmaTheme.colors.destructive else LemmaTheme.colors.foreground
     DropdownMenuItem(
         text = {
             Text(

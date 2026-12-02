@@ -29,7 +29,7 @@ fun LemmaField(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = description,
-            style = LemmaTheme.typography.body,
+            style = LemmaTheme.typography.small,
             color = LemmaTheme.colors.mutedForeground,
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -38,7 +38,7 @@ fun LemmaField(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = error,
-                style = LemmaTheme.typography.body,
+                style = LemmaTheme.typography.small,
                 color = LemmaTheme.colors.destructive,
             )
         }

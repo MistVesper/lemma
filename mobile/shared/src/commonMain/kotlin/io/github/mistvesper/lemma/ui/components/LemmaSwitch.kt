@@ -24,15 +24,15 @@ fun LemmaSwitch(
         enabled = enabled,
         colors =
             SwitchDefaults.colors(
-                checkedThumbColor = LemmaTheme.colors.thumb,
+                checkedThumbColor = LemmaTheme.colors.primaryForeground,
                 checkedTrackColor = LemmaTheme.colors.primary,
                 uncheckedThumbColor = LemmaTheme.colors.thumb,
-                uncheckedTrackColor = LemmaTheme.colors.track,
+                uncheckedTrackColor = LemmaTheme.colors.input,
                 uncheckedBorderColor = Color.Transparent,
-                disabledCheckedThumbColor = LemmaTheme.colors.thumb,
+                disabledCheckedThumbColor = LemmaTheme.colors.primaryForeground,
                 disabledCheckedTrackColor = LemmaTheme.colors.primary,
                 disabledUncheckedThumbColor = LemmaTheme.colors.thumb,
-                disabledUncheckedTrackColor = LemmaTheme.colors.track,
+                disabledUncheckedTrackColor = LemmaTheme.colors.input,
                 disabledUncheckedBorderColor = Color.Transparent,
             ),
     )

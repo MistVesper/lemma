@@ -133,7 +133,7 @@ private fun StepRow(step: TurnStep, onClick: () -> Unit) {
     }
 }
 
-/** The style of [step]'s argument: body text for prose, monospaced captions for code. */
+/** The style of [step]'s argument: small text for prose, monospaced captions for code. */
 @Composable
 @ReadOnlyComposable
 internal fun stepArgumentStyle(step: TurnStep) =

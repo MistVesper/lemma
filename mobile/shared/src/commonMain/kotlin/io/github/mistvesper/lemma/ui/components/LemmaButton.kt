@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -40,6 +42,13 @@ fun LemmaButton(
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .clip(LemmaTheme.shapes.md)
                 .background(backgroundColor)
+                .then(
+                    if (variant == LemmaButtonVariant.Secondary) {
+                        Modifier.border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -53,6 +62,10 @@ fun LemmaButton(
                 modifier = Modifier.size(16.dp),
             )
         }
-        Text(text = text, color = textColor, style = LemmaTheme.typography.body)
+        Text(
+            text = text,
+            color = textColor,
+            style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
+        )
     }
 }

@@ -73,7 +73,7 @@ private fun ProseDetail(text: String) {
         LemmaMarkdown(
             content = text,
             color = LemmaTheme.colors.mutedForeground,
-            style = LemmaTheme.typography.body,
+            style = LemmaTheme.typography.reading,
         )
     }
 }
@@ -163,7 +163,7 @@ private fun OutputDetail(step: TurnStep, text: String) {
         Text(
             text = stringResource(Res.string.agent_tool_call_waiting),
             style = LemmaTheme.typography.small,
-            color = LemmaTheme.colors.subtleForeground,
+            color = LemmaTheme.colors.mutedForeground,
         )
     } else {
         SelectionContainer {

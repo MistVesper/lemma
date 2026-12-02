@@ -56,7 +56,7 @@ fun LemmaInput(
             modifier
                 .fillMaxWidth()
                 .clip(LemmaTheme.shapes.lg)
-                .background(LemmaTheme.colors.background)
+                .background(LemmaTheme.colors.surface)
                 .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.lg)
     ) {
         header()

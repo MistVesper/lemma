@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,7 +136,12 @@ internal fun SessionTreeSheet(
 private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         text = text,
-        style = LemmaTheme.typography.caption,
+        style =
+            if (selected) {
+                LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium)
+            } else {
+                LemmaTheme.typography.caption
+            },
         color = if (selected) LemmaTheme.colors.foreground else LemmaTheme.colors.mutedForeground,
         modifier =
             Modifier.clip(LemmaTheme.shapes.sm)
@@ -172,7 +178,7 @@ private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLong
                     .clip(if (row.isLeaf && row.onPath) RectangleShape else CircleShape)
                     .background(
                         when {
-                            !row.onPath -> LemmaTheme.colors.input
+                            !row.onPath -> LemmaTheme.colors.subtleForeground
                             row.isLeaf -> LemmaTheme.colors.completion
                             else -> LemmaTheme.colors.brand
                         }
@@ -180,7 +186,12 @@ private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLong
         )
         Text(
             text = title,
-            style = LemmaTheme.typography.small,
+            style =
+                if (row.onPath) {
+                    LemmaTheme.typography.small.copy(fontWeight = FontWeight.Medium)
+                } else {
+                    LemmaTheme.typography.small
+                },
             color =
                 when {
                     !row.onPath -> LemmaTheme.colors.subtleForeground

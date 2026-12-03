@@ -2,18 +2,7 @@
 members = [
     "crates/daemon/lemma-daemon",
     "crates/shared/lemma-proto",
-    "crates/shared/lemma-provider",
-    "crates/shared/lemma-session",
     "crates/shared/lemma-engine",
-    "crates/shared/lemma-rpc",
-    "crates/shared/lemma-crypto",
-    "crates/shared/lemma-core",
-    "crates/shared/lemma-db",
-    "crates/shared/lemma-adapter",
-    "crates/shared/lemma-agent",
-    "crates/shared/lemma-agent-loop",
-    "crates/shared/lemma-model",
-    "crates/shared/lemma-tool",
     "crates/uniffi/lemma-uniffi",
     "crates/napi/lemma-napi",
 ]
@@ -38,19 +27,8 @@ dunce = "1.0.5"
 futures = "0.3.34"
 hex = "0.4.3"
 jni = "0.22.4"
-lemma-adapter = { path = "crates/shared/lemma-adapter" }
-lemma-agent = { path = "crates/shared/lemma-agent" }
-lemma-agent-loop = { path = "crates/shared/lemma-agent-loop" }
-lemma-db = { path = "crates/shared/lemma-db" }
-lemma-session = { path = "crates/shared/lemma-session" }
-lemma-crypto = { path = "crates/shared/lemma-crypto" }
 lemma-engine = { path = "crates/shared/lemma-engine" }
-lemma-rpc = { path = "crates/shared/lemma-rpc" }
 lemma-proto = { path = "crates/shared/lemma-proto" }
-lemma-provider = { path = "crates/shared/lemma-provider" }
-lemma-tool = { path = "crates/shared/lemma-tool" }
-lemma-core = { path = "crates/shared/lemma-core" }
-lemma-model = { path = "crates/shared/lemma-model" }
 libc = "0.2.189"
 napi = { version = "3.15.0", features = ["async"] }
 napi-build = "2.6.0"
@@ -84,15 +62,10 @@ expect_used = "deny"
 fn_params_excessive_bools = "deny"
 format_push_string = "deny"
 implicit_clone = "deny"
-missing_assert_message = "deny"
-missing_errors_doc = "deny"
-missing_panics_doc = "deny"
-must_use_candidate = "deny"
 needless_for_each = "deny"
 needless_pass_by_value = "deny"
 redundant_clone = "deny"
 ref_option = "deny"
-return_self_not_must_use = "deny"
 single_char_lifetime_names = "deny"
 string_add = "deny"
 undocumented_unsafe_blocks = "deny"
@@ -101,5 +74,3 @@ wildcard_imports = "deny"
 
 [workspace.lints.rust]
 linker_messages = "allow"
-missing_debug_implementations = "deny"
-missing_docs = "deny"

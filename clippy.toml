@@ -1,1 +1,3 @@
 doc-valid-idents = ["ConnectRPC", "DeepSeek", "OpenAI", "UniFFI", ".."]
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

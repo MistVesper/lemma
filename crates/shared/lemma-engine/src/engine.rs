@@ -6,6 +6,7 @@ use sqlx::SqlitePool;
 
 use crate::engine_open_error::EngineOpenError;
 use crate::secrets::Secrets;
+use crate::{db, rpc};
 
 /// The Connect services over one SQLite database, with the secrets, the
 /// database, and the workspaces under one data directory.
@@ -25,14 +26,13 @@ impl Engine {
     /// [`EngineOpenError`] naming the startup step that failed.
     pub async fn open(data_dir: &Path) -> Result<Self, EngineOpenError> {
         let secrets = load_or_create_secrets(data_dir)?;
-        let db = lemma_db::open(&data_dir.join("lemma.db"))
+        let db = db::open(&data_dir.join("lemma.db"))
             .await
             .map_err(|e| match e {
                 sqlx::Error::Migrate(migrate) => EngineOpenError::Migration(*migrate),
                 other => EngineOpenError::Database(other),
             })?;
-        let router =
-            lemma_rpc::router(db.clone(), &secrets.secret_key, data_dir.join("workspaces"));
+        let router = rpc::router(db.clone(), &secrets.secret_key, data_dir.join("workspaces"));
         Ok(Self { router, db })
     }
 

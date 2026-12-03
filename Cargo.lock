@@ -1573,80 +1573,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lemma-adapter"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures",
- "lemma-core",
- "lemma-model",
- "lemma-tool",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "lemma-agent"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dashmap",
- "futures",
- "lemma-adapter",
- "lemma-agent-loop",
- "lemma-core",
- "lemma-db",
- "lemma-model",
- "lemma-provider",
- "lemma-session",
- "lemma-tool",
- "serde_json",
- "sqlx",
- "thiserror",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "lemma-agent-loop"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "futures",
- "lemma-core",
- "lemma-db",
- "lemma-model",
- "lemma-session",
- "lemma-tool",
- "serde_json",
- "sqlx",
- "thiserror",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "lemma-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lemma-crypto"
-version = "0.1.0"
-dependencies = [
- "aes-gcm",
- "base64 0.23.1",
- "sha2",
- "thiserror",
-]
-
-[[package]]
 name = "lemma-daemon"
 version = "0.1.0"
 dependencies = [
@@ -1660,41 +1586,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "lemma-db"
-version = "0.1.0"
-dependencies = [
- "sqlx",
- "tokio",
-]
-
-[[package]]
 name = "lemma-engine"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm",
  "axum",
+ "base64 0.23.1",
+ "buffa",
+ "buffa-types",
+ "chrono",
+ "connectrpc",
+ "dashmap",
  "dunce",
  "futures",
  "hex",
- "lemma-db",
  "lemma-proto",
- "lemma-rpc",
+ "libc",
  "rand",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "thiserror",
  "tokio",
  "tower",
  "uuid",
-]
-
-[[package]]
-name = "lemma-model"
-version = "0.1.0"
-dependencies = [
- "futures",
- "lemma-core",
- "thiserror",
 ]
 
 [[package]]
@@ -1716,76 +1633,6 @@ dependencies = [
  "connectrpc",
  "connectrpc-build",
  "serde",
-]
-
-[[package]]
-name = "lemma-provider"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "futures",
- "lemma-core",
- "lemma-crypto",
- "lemma-db",
- "lemma-model",
- "serde",
- "sqlx",
- "thiserror",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "lemma-rpc"
-version = "0.1.0"
-dependencies = [
- "axum",
- "buffa",
- "buffa-types",
- "connectrpc",
- "futures",
- "lemma-adapter",
- "lemma-agent",
- "lemma-core",
- "lemma-model",
- "lemma-proto",
- "lemma-provider",
- "lemma-session",
- "serde_json",
- "sqlx",
- "uuid",
-]
-
-[[package]]
-name = "lemma-session"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dunce",
- "lemma-adapter",
- "lemma-core",
- "lemma-db",
- "lemma-model",
- "lemma-provider",
- "serde",
- "sqlx",
- "thiserror",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "lemma-tool"
-version = "0.1.0"
-dependencies = [
- "dunce",
- "lemma-core",
- "libc",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "uuid",
 ]
 
 [[package]]

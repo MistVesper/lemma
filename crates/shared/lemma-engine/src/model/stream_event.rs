@@ -1,0 +1,60 @@
+use serde::{Deserialize, Serialize};
+
+use crate::model::StopReason;
+use crate::model::content_block::ToolCall;
+use crate::model::usage::Usage;
+
+/// One incremental event from a streaming provider call.
+///
+/// Adapters emit this closed set; consumers (UI, persistence, agent loop)
+/// consume standardized event streams uniformly. `tool_call_delta` carries raw
+/// argument JSON fragments so UIs can preview arguments before they parse.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum StreamEvent {
+    /// A text block started.
+    TextStart,
+    /// A fragment of generated text.
+    TextDelta {
+        /// New text since the previous event.
+        delta: String,
+    },
+    /// The current text block finished.
+    TextEnd,
+    /// A thinking block started.
+    ThinkingStart,
+    /// A fragment of reasoning text.
+    ThinkingDelta {
+        /// New reasoning text since the previous event.
+        delta: String,
+    },
+    /// The current thinking block finished.
+    ThinkingEnd {
+        /// Opaque replay signature, when the provider issues one.
+        signature: Option<String>,
+    },
+    /// A tool call started.
+    ToolCallStart {
+        /// Provider-assigned call id.
+        id: String,
+        /// Tool name.
+        name: String,
+    },
+    /// A fragment of the tool call's argument JSON.
+    ToolCallDelta {
+        /// Raw JSON fragment.
+        delta: String,
+    },
+    /// A tool call completed with fully parsed arguments.
+    ToolCallEnd {
+        /// The completed call.
+        call: ToolCall,
+    },
+    /// Generation finished successfully.
+    Done {
+        /// Why generation stopped.
+        stop_reason: StopReason,
+        /// Token usage, when the provider reports it.
+        usage: Option<Usage>,
+    },
+}

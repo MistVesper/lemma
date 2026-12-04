@@ -23,7 +23,7 @@ fn session_id(reply: &Reply) -> Result<String, Box<dyn Error>> {
 
 #[tokio::test]
 async fn sessions_are_created_in_a_directory_renamed_listed_and_deleted() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
+    let engine = TestEngine::open().await?;
     let dir = DataDir::new();
     fs::create_dir_all(&dir.0)?;
     let canonical = dunce::canonicalize(&dir.0)?;
@@ -55,7 +55,7 @@ async fn sessions_are_created_in_a_directory_renamed_listed_and_deleted() -> Res
 
 #[tokio::test]
 async fn invalid_requests_carry_their_reasons_and_change_nothing() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
+    let engine = TestEngine::open().await?;
     let id = session_id(&engine.call(CREATE, &json!({})).await?)?;
     let unknown = "00000000-0000-4000-8000-000000000000";
     let dir = DataDir::new();
@@ -94,7 +94,7 @@ async fn invalid_requests_carry_their_reasons_and_change_nothing() -> Result<(),
 
 #[tokio::test]
 async fn a_database_failure_is_an_internal_error() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
+    let engine = TestEngine::open().await?;
     engine.close().await;
 
     assert_internal(&engine.call(LIST, &json!({})).await?, "db: ");

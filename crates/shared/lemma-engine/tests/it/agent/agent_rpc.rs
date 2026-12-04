@@ -175,7 +175,7 @@ fn labels(events: &[Value]) -> Vec<String> {
 
 #[tokio::test]
 async fn a_turn_streams_thinking_and_text_and_persists_the_answer() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
 
     let (events, end) = setup.run(SEND, &setup.turn("answer")).await?;
     let tree = setup.tree().await?;
@@ -206,7 +206,7 @@ async fn a_turn_streams_thinking_and_text_and_persists_the_answer() -> Result<()
 
 #[tokio::test]
 async fn tool_calls_run_in_the_session_workspace_and_chain_their_results() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
 
     let (events, _) = setup.run(SEND, &setup.turn("tools")).await?;
     let tree = setup.tree().await?;
@@ -253,7 +253,7 @@ async fn tool_calls_run_in_the_session_workspace_and_chain_their_results() -> Re
 
 #[tokio::test]
 async fn a_failing_model_ends_the_turn_with_its_error() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
 
     let (events, _) = setup.run(SEND, &setup.turn("fail")).await?;
     let tree = setup.tree().await?;
@@ -271,7 +271,7 @@ async fn a_failing_model_ends_the_turn_with_its_error() -> Result<(), Box<dyn Er
 
 #[tokio::test]
 async fn a_running_turn_resumes_from_an_offset_and_aborts() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
     let mut frames = setup.send("hang").await?;
     let mut seen = Vec::new();
     while seen.len() < 3 {
@@ -315,7 +315,7 @@ async fn a_running_turn_resumes_from_an_offset_and_aborts() -> Result<(), Box<dy
 
 #[tokio::test]
 async fn aborting_while_a_tool_runs_keeps_its_result_and_calls_the_model_no_more() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
     let mut frames = setup.send("wait").await?;
     let seen = setup.until_tool_started(&mut frames).await?;
     let message_id = seen[0]["event"]["started"]["messageId"].clone();
@@ -337,7 +337,7 @@ async fn aborting_while_a_tool_runs_keeps_its_result_and_calls_the_model_no_more
 
 #[tokio::test]
 async fn a_model_without_tool_calling_sees_no_tools_and_no_earlier_tool_calls() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
     setup.run(SEND, &setup.turn("tools")).await?;
     let models = json!({ "models": [{ "id": "plain", "toolCalling": false }] });
     let updated = setup.engine.call(UPDATE_PROVIDER, &json!({ "id": setup.provider_id, "models": models })).await?;
@@ -402,7 +402,7 @@ async fn a_store_failure_during_a_turn_ends_it_with_an_error_event() -> Result<(
 
 #[tokio::test]
 async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
     let unknown = "00000000-0000-4000-8000-000000000000";
     let with = |field: &str, value: &str| {
         let mut body = setup.turn("answer");
@@ -460,7 +460,7 @@ async fn turns_that_cannot_be_prepared_fail_as_internal_errors() -> Result<(), B
 
 #[tokio::test]
 async fn branching_labels_and_leaf_updates_operate_on_the_message_tree() -> Result<(), Box<dyn Error>> {
-    let mut setup = Setup::new().await?;
+    let setup = Setup::new().await?;
     let under = |parent_id: &str| {
         let mut body = setup.turn("answer");
         body["parentId"] = json!(parent_id);

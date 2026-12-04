@@ -71,7 +71,7 @@ fn web_provider<'body>(body: &'body Value, kind: &str) -> Result<&'body Value, B
 
 #[tokio::test]
 async fn providers_round_trip_over_connect() -> TestResult {
-    let mut engine = TestEngine::open().await?;
+    let engine = TestEngine::open().await?;
     let created = engine.call(CREATE, &provider("https://api.example.com/v1/")).await?;
     let id = id_of(&created.body["provider"])?;
     let listed = engine.call(LIST, &json!({})).await?;
@@ -158,7 +158,7 @@ async fn providers_round_trip_over_connect() -> TestResult {
 
 #[tokio::test]
 async fn invalid_provider_requests_carry_their_reasons() -> TestResult {
-    let mut engine = TestEngine::open().await?;
+    let engine = TestEngine::open().await?;
     create(&engine, &provider("https://api.example.com")).await?;
     let mut unspecified = provider("https://api.example.com");
     unspecified["apiFormat"] = json!("API_FORMAT_UNSPECIFIED");
@@ -192,7 +192,7 @@ async fn invalid_provider_requests_carry_their_reasons() -> TestResult {
 
 #[tokio::test]
 async fn web_providers_round_trip_and_reject_invalid_requests() -> TestResult {
-    let mut engine = TestEngine::open().await?;
+    let engine = TestEngine::open().await?;
     let listed = engine.call(LIST_WEB, &json!({})).await?;
     let native = id_of(web_provider(&listed.body, "KIND_NATIVE")?)?;
     let exa = id_of(web_provider(&listed.body, "KIND_EXA")?)?;

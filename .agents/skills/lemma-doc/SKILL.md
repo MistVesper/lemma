@@ -10,7 +10,7 @@ Write enough to preserve the contract, then remove reasoning transcripts, repeti
 ## Inputs and exclusions
 
 - Require an explicit scope for audits or trimming; default to `automatic` mode (report findings in review tasks, apply clear changes in edit tasks; ask calibration questions only when the user requests interactive mode).
-- Search tracked files only (`git ls-files`), excluding gitignored build outputs and `.agents/skills/lemma-code-style/references/` (quoted upstream guides).
+- Search tracked files only (`git ls-files`), excluding gitignored build outputs.
 - Update owners before derivatives: [proto/AGENTS.md](../../../proto/AGENTS.md) for RPC contracts, [design/README.md](../../../design/README.md) for design tokens, `lemma-uniffi` for UniFFI bindings, and [i18n/README.md](../../../i18n/README.md) for UI strings.
 
 ## Documentation workflow

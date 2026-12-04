@@ -4,10 +4,10 @@ import path from "node:path";
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import { reportProblems } from "./report-problems.ts";
 
-const EXCLUDED = /^\.agents\/skills\/lemma-code-style\/references\//u;
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w-]*)/u;
 const SHELL_FENCES = new Set(["sh", "bash", "shell", "console"]);
 const CODE_SPAN = /(`+)(?!`)(.+?)(?<!`)\1(?!`)/gu;
+const MD_LINK = /!?\[[^\]]*\]\(([^)]+)\)/gu;
 const RECIPE_CALL = /(?<![\w-])just\s+([a-z][a-z0-9-]*)/gu;
 const RECIPE_SPAN = /^just\s+([a-z][a-z0-9-]*)/u;
 const PLACEHOLDER = /[<>*{}$…]|\.\.\./u;
@@ -77,7 +77,7 @@ function ignoredPaths(paths: string[]): Set<string> {
 }
 
 const files = tracked
-    .filter((file) => file.endsWith(".md") && !EXCLUDED.test(file))
+    .filter((file) => file.endsWith(".md"))
     .toSorted();
 const problems: string[] = [];
 const pathRefs: { where: string; target: string }[] = [];
@@ -118,6 +118,61 @@ function checkCodeSpans(where: string, line: string): void {
     }
 }
 
+function checkMarkdownLinks(file: string, index: number, line: string): void {
+    const where = `${file}:${index + 1}`;
+    const stripped = line.replaceAll(CODE_SPAN, "");
+    for (const [, rawHref] of stripped.matchAll(MD_LINK)) {
+        const href = rawHref?.trim().split(/\s+/u)[0];
+        if (href === undefined || /^(?:https?:|mailto:|#)/u.test(href)) continue;
+        const rel = href.split("#")[0] ?? "";
+        if (rel === "") continue;
+        const resolved = path.posix
+            .normalize(path.posix.join(path.posix.dirname(file), rel))
+            .replace(/\/$/u, "");
+        if (!existing.has(resolved)) {
+            problems.push(`${where}: broken Markdown link \`${href}\``);
+            continue;
+        }
+        if (
+            file.endsWith(".zh.md") &&
+            index >= 3 &&
+            resolved.endsWith(".md") &&
+            !resolved.endsWith(".zh.md") &&
+            existing.has(resolved.replace(/\.md$/u, ".zh.md"))
+        ) {
+            problems.push(
+                `${where}: Chinese doc link \`${href}\` must target its .zh.md pair`,
+            );
+        }
+    }
+}
+
+function checkSkills(): void {
+    const skillFiles = tracked.filter((file) =>
+        /^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(file),
+    );
+    for (const file of skillFiles) {
+        const dirName = file.split("/")[2] ?? "";
+        if (!dirName.startsWith("lemma-")) {
+            problems.push(`${file}: skill directory must use the lemma- prefix`);
+        }
+        const text = readText(file) ?? "";
+        const fm = /^---\n([\s\S]*?)\n---\n/u.exec(text)?.[1];
+        if (fm === undefined) {
+            problems.push(`${file}: missing YAML frontmatter`);
+            continue;
+        }
+        const name = /^name:\s*(\S+)\s*$/mu.exec(fm)?.[1];
+        const desc = /^description:\s*(.+)$/mu.exec(fm)?.[1]?.trim();
+        if (name !== dirName) {
+            problems.push(`${file}: frontmatter name "${name ?? ""}" must match directory "${dirName}"`);
+        }
+        if (desc === undefined || desc === "") {
+            problems.push(`${file}: frontmatter description must be non-empty`);
+        }
+    }
+}
+
 for (const file of files) {
     const text = readText(file);
     if (text === null) continue;
@@ -128,7 +183,10 @@ for (const file of files) {
         const fenceMatch = line.match(FENCE);
         if (fence === null) {
             fence = openingFence(fenceMatch);
-            if (fence === null) checkCodeSpans(where, line);
+            if (fence === null) {
+                checkCodeSpans(where, line);
+                checkMarkdownLinks(file, index, line);
+            }
         } else if (
             fenceMatch !== null &&
             line.trim().startsWith(fence.marker)
@@ -145,5 +203,7 @@ for (const { where, target } of pathRefs) {
     if (!ignored.has(target))
         problems.push(`${where}: missing path \`${target}\``);
 }
+
+checkSkills();
 
 reportProblems(problems, `${files.length} files`);

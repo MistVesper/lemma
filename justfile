@@ -333,7 +333,13 @@ deadcode-check:
     npm --workspace=@lemma/web run gen
     npx --no-install knip
 
-# Check source file length, names, re-export modules, and test placement
+# Check source file length, names, re-export modules, test placement, and architecture boundaries
 [group('source')]
 source-check:
     node scripts/repo-check/verify-source-files.ts
+    node scripts/repo-check/verify-architecture.ts
+
+# Print pre-push check recipes for the outgoing diff (or a custom git diff range)
+[group('source')]
+check-plan *range="origin/main...HEAD":
+    node scripts/repo-check/gen-check-plan.ts {{ range }}

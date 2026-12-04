@@ -13,7 +13,7 @@ npx --no-install jscpd --reporters ai --no-tips --max-gap-lines 1 --similarity 0
 
 1. Rank by large files with high `dup%`, read only the reported line ranges, and diff what diverges in `(renamed)`, `[~N gap]`, and `[~N ast]` pairs.
 2. **Skip and record why** when: the blocks operate on distinct domain types/enums despite shared structure; the repetition is intentional boilerplate (proto-to-domain mappings, SeaORM entities/migrations, vendor provider adapters, per-feature store setup in `web/src/features/*/store.ts`, route/RPC registration); the file is generated (`web/src/gen`, `desktop/src/gen`, proto/UniFFI bindings, `LemmaTokens.kt`); the abstraction would force a vague name (`processData`); or the pair is under ~10 lines.
-3. **Refactor by clone kind** (place shared code per [lemma-code-style](../../lemma-code-style/SKILL.md#source-files), using an existing shared crate rather than creating a new crate):
+3. **Refactor by clone kind** (place shared code per [AGENTS.md](../../../../AGENTS.md#conventions), using an existing shared crate rather than creating a new crate):
    - **Exact block:** extract a function named for its behavior, or a module when spanning features.
    - **Literal-only `(renamed)`:** extract a constant; **identifier `(renamed)`:** parameterize what varies (many in one file usually signal one missing data structure or helper).
    - **`[~N gap]`:** extract the shared body and pass the divergent step in or hoist it to callers; if the gap changes semantics, extract only the shared halves.
@@ -47,6 +47,6 @@ npx --no-install jscpd --reporters ai --summary --summary-by complexity --no-tip
 - **Deep nesting:** guard clauses and early returns (`?` and `let ... else` in Rust; keep braces on `if`).
 - **Multi-responsibility function:** extract one function per responsibility.
 - **Repeated branching over fixed cases:** exhaustive `match` / union `switch` or a lookup table.
-- **Multi-concern file:** split along responsibility seams per [lemma-code-style](../../lemma-code-style/SKILL.md#source-files).
+- **Multi-concern file:** split along responsibility seams per [AGENTS.md](../../../../AGENTS.md#conventions).
 
 Re-run `--complexity` on touched files and confirm per-function `cx` dropped rather than merely moving across files.

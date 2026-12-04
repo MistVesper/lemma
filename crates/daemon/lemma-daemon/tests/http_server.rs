@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use axum::Router;
-use axum::body::{Body, to_bytes};
+use axum::body::{Body, Bytes, to_bytes};
 use axum::http::{HeaderName, Request, Response, StatusCode, header};
 use axum::routing::post;
 use tokio::net::TcpListener;
@@ -26,71 +26,43 @@ async fn get(uri: &str) -> Result<Response<Body>, Box<dyn Error>> {
     send(Request::get(uri).body(Body::empty())?).await
 }
 
+async fn body(response: Response<Body>) -> Result<Bytes, Box<dyn Error>> {
+    Ok(to_bytes(response.into_body(), usize::MAX).await?)
+}
+
 fn header_of(response: &Response<Body>, name: HeaderName) -> Option<&str> {
-    response
-        .headers()
-        .get(name)
-        .and_then(|value| value.to_str().ok())
+    response.headers().get(name).and_then(|value| value.to_str().ok())
 }
 
 #[tokio::test]
-async fn the_root_serves_the_index_without_caching() -> Result<(), Box<dyn Error>> {
-    let response = get("/").await?;
+async fn the_root_and_client_routes_serve_the_index_without_caching() -> Result<(), Box<dyn Error>> {
+    let root = get("/").await?;
+    let route = get("/sessions/42").await?;
 
-    assert_eq!(response.status(), StatusCode::OK, "status");
-    assert_eq!(
-        header_of(&response, header::CACHE_CONTROL),
-        Some("no-cache"),
-        "cache-control"
-    );
-    assert!(
-        header_of(&response, header::CONTENT_TYPE).is_some_and(|t| t.starts_with("text/html")),
-        "{:?}",
-        response.headers()
-    );
+    assert_eq!((root.status(), route.status()), (StatusCode::OK, StatusCode::OK), "statuses");
+    assert_eq!(header_of(&root, header::CACHE_CONTROL), Some("no-cache"), "cache-control");
+    assert!(header_of(&root, header::CONTENT_TYPE).is_some_and(|t| t.starts_with("text/html")), "{:?}", root.headers());
+    assert_eq!(body(route).await?, body(root).await?, "a client route serves the index");
     Ok(())
 }
 
 #[tokio::test]
 async fn hashed_assets_are_cached_as_immutable() -> Result<(), Box<dyn Error>> {
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../web/dist/assets");
-    let asset = fs::read_dir(assets)?
-        .next()
-        .ok_or("web/dist/assets is empty")??
-        .file_name();
+    let asset = fs::read_dir(assets)?.next().ok_or("web/dist/assets is empty")??.file_name();
     let asset = asset.to_str().ok_or("the asset name is not UTF-8")?;
 
     let response = get(&format!("/assets/{asset}")).await?;
 
     assert_eq!(response.status(), StatusCode::OK, "status");
-    assert_eq!(
-        header_of(&response, header::CACHE_CONTROL),
-        Some("public, max-age=31536000, immutable"),
-        "cache-control"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_client_route_falls_back_to_the_index() -> Result<(), Box<dyn Error>> {
-    let index = to_bytes(get("/").await?.into_body(), usize::MAX).await?;
-
-    let route = get("/sessions/42").await?;
-
-    assert_eq!(route.status(), StatusCode::OK, "status");
-    assert_eq!(
-        to_bytes(route.into_body(), usize::MAX).await?,
-        index,
-        "body"
-    );
+    let cache_control = header_of(&response, header::CACHE_CONTROL);
+    assert_eq!(cache_control, Some("public, max-age=31536000, immutable"), "cache-control");
     Ok(())
 }
 
 #[tokio::test]
 async fn a_missing_file_is_not_found() -> Result<(), Box<dyn Error>> {
-    let response = get("/missing.png").await?;
-
-    assert_eq!(response.status(), StatusCode::NOT_FOUND, "status");
+    assert_eq!(get("/missing.png").await?.status(), StatusCode::NOT_FOUND, "status");
     Ok(())
 }
 
@@ -99,11 +71,7 @@ async fn api_routes_answer_before_the_web_build() -> Result<(), Box<dyn Error>> 
     let response = send(Request::post(API).body(Body::empty())?).await?;
 
     assert_eq!(response.status(), StatusCode::OK, "status");
-    assert_eq!(
-        to_bytes(response.into_body(), usize::MAX).await?,
-        "api",
-        "body"
-    );
+    assert_eq!(body(response).await?, "api", "body");
     Ok(())
 }
 
@@ -116,12 +84,7 @@ async fn serve_answers_until_shutdown() -> Result<(), Box<dyn Error>> {
         stopped.await.ok();
     }));
 
-    let body = reqwest::Client::new()
-        .post(format!("http://{address}{API}"))
-        .send()
-        .await?
-        .text()
-        .await?;
+    let body = reqwest::Client::new().post(format!("http://{address}{API}")).send().await?.text().await?;
     stop.send(()).map_err(|()| "the server stopped early")?;
 
     assert_eq!(body, "api", "body");

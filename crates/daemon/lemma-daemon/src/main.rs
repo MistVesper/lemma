@@ -1,9 +1,7 @@
-//! The Lemma daemon binary: serves the Connect router from `lemma-engine`
-//! and the embedded web build.
+//! The Lemma daemon binary: serves the Connect router from `lemma-engine` and the embedded web build.
 
 use std::error::Error;
 
-mod config;
 mod daemon;
 
 #[tokio::main]

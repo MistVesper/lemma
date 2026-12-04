@@ -18,7 +18,7 @@ Lemma 是一个 Rust workspace。每个 crate 只依赖同层或上层的 crate�
 | 引擎  | `lemma-engine`                                                | 基于数据目录的引擎装配与进程内传输                                  |
 | 宿主  | `lemma-daemon`、`lemma-napi`、`lemma-uniffi`                  | 守护进程二进制、Electron Node-API addon 与 Android UniFFI 门面      |
 
-执行层与 agent 层只能通过 `lemma-session` 与 `lemma-provider` 访问持久化数据，只能通过 `lemma-model` 的 trait 访问模型。`crates/shared/` 下的 crate 为所有运行时构建（含 Android）；`daemon/`、`napi/` 与 `uniffi/` 下的 crate 只编入各自的宿主（[crates/AGENTS.md](../crates/AGENTS.md#layout)）。
+执行层与 agent 层只能通过 `lemma-session` 与 `lemma-provider` 访问持久化数据，只能通过 `lemma-model` 的 trait 访问模型。`crates/shared/` 下的 crate 为所有运行时构建（含 Android）；`daemon/`、`napi/` 与 `uniffi/` 下的 crate 只编入各自的宿主（[crates/AGENTS.md](../crates/AGENTS.md)）。
 
 ## 运行时
 

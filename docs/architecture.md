@@ -18,7 +18,7 @@ Lemma is one Rust workspace. Each crate depends only on crates in its own layer 
 | Engine    | `lemma-engine`                                                | Data-directory engine assembly and in-process transport                                      |
 | Hosts     | `lemma-daemon`, `lemma-napi`, `lemma-uniffi`                  | Daemon binary, Electron Node-API addon, and Android UniFFI facade                            |
 
-Execution and agent crates access persistence only through `lemma-session` and `lemma-provider`, and reach models only through `lemma-model` traits. Crates under `crates/shared/` build for every runtime including Android; crates under `daemon/`, `napi/`, and `uniffi/` build only into their host ([crates/AGENTS.md](../crates/AGENTS.md#layout)).
+Execution and agent crates access persistence only through `lemma-session` and `lemma-provider`, and reach models only through `lemma-model` traits. Crates under `crates/shared/` build for every runtime including Android; crates under `daemon/`, `napi/`, and `uniffi/` build only into their host ([crates/AGENTS.md](../crates/AGENTS.md)).
 
 ## Runtimes
 

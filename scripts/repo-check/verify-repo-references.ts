@@ -2,12 +2,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
+import {
+    checkMarkdownAnchor,
+    extractHeadingAnchors,
+} from "./markdown-anchors.ts";
 import { reportProblems } from "./report-problems.ts";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w-]*)/u;
 const SHELL_FENCES = new Set(["sh", "bash", "shell", "console"]);
 const CODE_SPAN = /(`+)(?!`)(.+?)(?<!`)\1(?!`)/gu;
 const MD_LINK = /!?\[[^\]]*\]\(([^)]+)\)/gu;
+const REF_DEF = /^ {0,3}\[[^\]]+\]:\s*(\S+)/u;
 const RECIPE_CALL = /(?<![\w-])just\s+([a-z][a-z0-9-]*)/gu;
 const RECIPE_SPAN = /^just\s+([a-z][a-z0-9-]*)/u;
 const PLACEHOLDER = /[<>*{}$…]|\.\.\./u;
@@ -79,6 +84,14 @@ function ignoredPaths(paths: string[]): Set<string> {
 const files = tracked
     .filter((file) => file.endsWith(".md"))
     .toSorted();
+const fileTexts = new Map<string, string>();
+const anchorsByFile = new Map<string, Set<string>>();
+for (const file of files) {
+    const text = readText(file);
+    if (text === null) continue;
+    fileTexts.set(file, text);
+    anchorsByFile.set(file, extractHeadingAnchors(text));
+}
 const problems: string[] = [];
 const pathRefs: { where: string; target: string }[] = [];
 
@@ -118,20 +131,23 @@ function checkCodeSpans(where: string, line: string): void {
     }
 }
 
-function checkMarkdownLinks(file: string, index: number, line: string): void {
+function checkHref(file: string, index: number, rawHref: string): void {
     const where = `${file}:${index + 1}`;
-    const stripped = line.replaceAll(CODE_SPAN, "");
-    for (const [, rawHref] of stripped.matchAll(MD_LINK)) {
-        const href = rawHref?.trim().split(/\s+/u)[0];
-        if (href === undefined || /^(?:https?:|mailto:|#)/u.test(href)) continue;
-        const rel = href.split("#")[0] ?? "";
-        if (rel === "") continue;
+    const href = rawHref.trim().replaceAll(/^<|>$/gu, "").split(/\s+/u)[0];
+    if (href === undefined || href === "" || /^(?:https?:|mailto:)/u.test(href))
+        return;
+    const hashIdx = href.indexOf("#");
+    const rel = hashIdx === -1 ? href : href.slice(0, hashIdx);
+    const fragment = hashIdx === -1 ? "" : href.slice(hashIdx + 1);
+
+    let targetFile = file;
+    if (rel !== "") {
         const resolved = path.posix
             .normalize(path.posix.join(path.posix.dirname(file), rel))
             .replace(/\/$/u, "");
         if (!existing.has(resolved)) {
             problems.push(`${where}: broken Markdown link \`${href}\``);
-            continue;
+            return;
         }
         if (
             file.endsWith(".zh.md") &&
@@ -144,6 +160,30 @@ function checkMarkdownLinks(file: string, index: number, line: string): void {
                 `${where}: Chinese doc link \`${href}\` must target its .zh.md pair`,
             );
         }
+        targetFile = resolved;
+    }
+
+    if (fragment !== "") {
+        const anchorProblem = checkMarkdownAnchor(
+            where,
+            href,
+            targetFile,
+            fragment,
+            anchorsByFile,
+        );
+        if (anchorProblem !== null) problems.push(anchorProblem);
+    }
+}
+
+function checkMarkdownLinks(file: string, index: number, line: string): void {
+    const refMatch = line.match(REF_DEF);
+    if (refMatch?.[1] !== undefined) {
+        checkHref(file, index, refMatch[1]);
+        return;
+    }
+    const stripped = line.replaceAll(CODE_SPAN, "");
+    for (const [, rawHref] of stripped.matchAll(MD_LINK)) {
+        if (rawHref !== undefined) checkHref(file, index, rawHref);
     }
 }
 
@@ -173,9 +213,7 @@ function checkSkills(): void {
     }
 }
 
-for (const file of files) {
-    const text = readText(file);
-    if (text === null) continue;
+for (const [file, text] of fileTexts) {
     const lines = text.split("\n");
     let fence: Fence | null = null;
     for (const [index, line] of lines.entries()) {

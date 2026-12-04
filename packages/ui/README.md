@@ -12,7 +12,7 @@ English | [中文](README.zh.md)
 - `icons/` — Animate UI Lucide icons (`kebab-case.tsx`).
 - `composites/` — Lemma-authored components (`PascalCase.tsx` with sibling tests and hooks).
 
-`src/hooks/` holds hooks written by the shadcn CLI under their upstream names. [packages/AGENTS.md](../AGENTS.md#packages) defines what belongs in this package.
+`src/hooks/` holds hooks written by the shadcn CLI under their upstream names. [packages/AGENTS.md](../AGENTS.md) defines what belongs in this package.
 
 Two control pairs are easy to confuse:
 

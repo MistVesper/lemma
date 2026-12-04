@@ -23,7 +23,7 @@ For broad surveys, split independent domains across subagents (turn loop and ses
 
 ## Reachability, ownership, and dependencies
 
-Search exact symbols, field reads/writes, enum variants, generated proto fields across Rust/TypeScript/Kotlin, config keys, environment variables, and `justfile` recipes across the full [repository layout](../../../AGENTS.md#repository-layout), including `.github/workflows/` and `scripts/`. Tests and type declarations prove a contract, not a shipped producer or consumer. Removing a proto field requires `reserved` on its field number.
+Search exact symbols, field reads/writes, enum variants, generated proto fields across Rust/TypeScript/Kotlin, config keys, environment variables, and `justfile` recipes across the full repository layout, including `.github/workflows/` and `scripts/`. Tests and type declarations prove a contract, not a shipped producer or consumer. Removing a proto field requires `reserved` on its field number.
 
 Classify each candidate with its owner, producer/consumer path, removed cost, remaining surface, and strongest retention argument:
 

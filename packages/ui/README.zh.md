@@ -12,7 +12,7 @@
 - `icons/` — Animate UI 的 Lucide 图标（`kebab-case.tsx`）。
 - `composites/` — Lemma 自研组合组件（`PascalCase.tsx`，测试与配套 hook 置于同级）。
 
-`src/hooks/` 存放 shadcn CLI 生成的 hook 并保留上游文件名。哪些组件应放入本包见 [packages/AGENTS.md](../AGENTS.md#packages)。
+`src/hooks/` 存放 shadcn CLI 生成的 hook 并保留上游文件名。哪些组件应放入本包见 [packages/AGENTS.md](../AGENTS.md)。
 
 两组容易混淆的控件：
 

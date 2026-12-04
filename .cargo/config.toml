@@ -8,3 +8,6 @@ cov = [
     "--fail-uncovered-lines", "0",
     "--fail-uncovered-functions", "0",
 ]
+
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"

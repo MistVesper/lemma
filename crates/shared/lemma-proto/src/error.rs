@@ -1,69 +1,36 @@
-//! Coded business errors carried as Connect error details.
-//!
-//! Every business error must go through [`app_error`]: the reason comes
-//! from the closed set in `errors.proto`, the English message here is only
-//! a fallback, and the frontend localizes by reason code. Internal
-//! operational errors remain code-free and retain their raw diagnostic strings.
+//! Coded business errors carried as Connect error details. Every business error goes through [`app_error`]: the
+//! reason comes from the closed set in `errors.proto`, the English message is only a fallback, and the frontend
+//! localizes by reason code. Internal operational errors stay code-free with their raw diagnostic strings.
 
 use connectrpc::{ConnectError, ErrorCode, ErrorDetail};
 
 use crate::lemma::v1::{ErrorInfo, ErrorReason};
 
-const ERROR_INFO_TYPE: &str = "lemma.v1.ErrorInfo";
-
-fn transport_code(reason: ErrorReason) -> ErrorCode {
-    match reason {
-        ErrorReason::ProviderNotFound
-        | ErrorReason::SessionNotFound
-        | ErrorReason::DirectoryNotFound
-        | ErrorReason::MessageNotFound
-        | ErrorReason::TurnNotRunning => ErrorCode::NotFound,
-        ErrorReason::SessionBusy => ErrorCode::FailedPrecondition,
-        ErrorReason::Unspecified
-        | ErrorReason::ProviderFieldsRequired
-        | ErrorReason::ApiFormatInvalid
-        | ErrorReason::ProviderKeyRequired
-        | ErrorReason::ProviderIdentifierInvalid
-        | ErrorReason::ProviderIdentifierTaken
-        | ErrorReason::ProviderBaseUrlInvalid
-        | ErrorReason::IdInvalid
-        | ErrorReason::TitleRequired
-        | ErrorReason::InvalidBranchPoint
-        | ErrorReason::ContentRequired
-        | ErrorReason::ModelRequired => ErrorCode::InvalidArgument,
-    }
-}
-
-fn message(reason: ErrorReason) -> &'static str {
-    match reason {
-        ErrorReason::Unspecified => "unspecified error",
-        ErrorReason::ProviderFieldsRequired => "name, base_url and api_key required",
-        ErrorReason::ApiFormatInvalid => "invalid API format",
-        ErrorReason::ProviderKeyRequired => "save an API key before enabling this provider",
-        ErrorReason::ProviderNotFound => "provider not found",
-        ErrorReason::ProviderIdentifierInvalid => "identifier must be non-empty printable ASCII",
-        ErrorReason::ProviderIdentifierTaken => "identifier already taken",
-        ErrorReason::ProviderBaseUrlInvalid => "base_url must start with http:// or https://",
-        ErrorReason::IdInvalid => "invalid id",
-        ErrorReason::TitleRequired => "title required",
-        ErrorReason::SessionNotFound => "session not found",
-        ErrorReason::DirectoryNotFound => "directory not found",
-        ErrorReason::MessageNotFound => "message not found",
-        ErrorReason::InvalidBranchPoint => "invalid branch point",
-        ErrorReason::ContentRequired => "content required",
-        ErrorReason::ModelRequired => "model required",
-        ErrorReason::TurnNotRunning => "turn not running",
-        ErrorReason::SessionBusy => "session already has a running turn",
-    }
-}
-
 /// Builds a coded business error with the fallback message.
 #[must_use]
 pub fn app_error(reason: ErrorReason) -> ConnectError {
-    let info = ErrorInfo {
-        reason: reason.into(),
-        ..Default::default()
+    use ErrorCode::{FailedPrecondition, InvalidArgument, NotFound};
+
+    let (code, message) = match reason {
+        ErrorReason::Unspecified => (InvalidArgument, "unspecified error"),
+        ErrorReason::ProviderFieldsRequired => (InvalidArgument, "name, base_url and api_key required"),
+        ErrorReason::ApiFormatInvalid => (InvalidArgument, "invalid API format"),
+        ErrorReason::ProviderKeyRequired => (InvalidArgument, "save an API key before enabling this provider"),
+        ErrorReason::ProviderNotFound => (NotFound, "provider not found"),
+        ErrorReason::ProviderIdentifierInvalid => (InvalidArgument, "identifier must be non-empty printable ASCII"),
+        ErrorReason::ProviderIdentifierTaken => (InvalidArgument, "identifier already taken"),
+        ErrorReason::ProviderBaseUrlInvalid => (InvalidArgument, "base_url must start with http:// or https://"),
+        ErrorReason::IdInvalid => (InvalidArgument, "invalid id"),
+        ErrorReason::TitleRequired => (InvalidArgument, "title required"),
+        ErrorReason::SessionNotFound => (NotFound, "session not found"),
+        ErrorReason::DirectoryNotFound => (NotFound, "directory not found"),
+        ErrorReason::MessageNotFound => (NotFound, "message not found"),
+        ErrorReason::InvalidBranchPoint => (InvalidArgument, "invalid branch point"),
+        ErrorReason::ContentRequired => (InvalidArgument, "content required"),
+        ErrorReason::ModelRequired => (InvalidArgument, "model required"),
+        ErrorReason::TurnNotRunning => (NotFound, "turn not running"),
+        ErrorReason::SessionBusy => (FailedPrecondition, "session already has a running turn"),
     };
-    ConnectError::new(transport_code(reason), message(reason))
-        .with_detail(ErrorDetail::from_message(ERROR_INFO_TYPE, &info))
+    let info = ErrorInfo { reason: reason.into(), ..Default::default() };
+    ConnectError::new(code, message).with_detail(ErrorDetail::from_message("lemma.v1.ErrorInfo", &info))
 }

@@ -1,19 +1,21 @@
 use std::fmt::Debug;
 
-use crate::tool::{BoxToolFuture, ToolError, WebFetchBackend};
 use serde_json::json;
 
 use crate::adapter::http_transport::HttpTransport;
+use crate::tool::{BoxToolFuture, ToolError, WebFetchBackend};
 
-/// Native fetch using a plain GET and local HTML text extraction.
+const LINE_BREAKS: [&str; 15] =
+    ["article", "blockquote", "br", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "p", "pre", "section", "tr"];
+
+/// Fetches with a plain GET and extracts the page text locally, skipping `script`, `style`, `nav`,
+/// and `title` elements.
 #[derive(Debug, Clone)]
 pub struct NativeWebBackend<T> {
     transport: T,
 }
 
 impl<T: HttpTransport> NativeWebBackend<T> {
-    /// Creates a native backend over `transport`.
-    #[must_use]
     pub fn new(transport: T) -> Self {
         Self { transport }
     }
@@ -32,12 +34,7 @@ impl<T: HttpTransport + Debug> WebFetchBackend for NativeWebBackend<T> {
                 .await
                 .map_err(|error| ToolError::Execution(error.to_string()))?;
             let (title, content) = extract_html(&html);
-            Ok(json!({
-                "provider": self.name(),
-                "url": url,
-                "title": title,
-                "content": content,
-            }))
+            Ok(json!({"provider": self.name(), "url": url, "title": title, "content": content}))
         })
     }
 }
@@ -65,19 +62,15 @@ fn extract_html(html: &str) -> (String, String) {
         };
         let tag = folded[start + 1..start + end].trim();
         let closing = tag.starts_with('/');
-        let name = tag
-            .trim_start_matches('/')
-            .trim_start()
-            .chars()
-            .take_while(char::is_ascii_alphanumeric)
-            .collect::<String>();
+        let name: String =
+            tag.trim_start_matches('/').trim_start().chars().take_while(char::is_ascii_alphanumeric).collect();
         if let Some(blocked) = suppressed.as_deref() {
             if closing && name == blocked {
                 suppressed = None;
             }
         } else if !closing && matches!(name.as_str(), "script" | "style" | "nav" | "title") {
             suppressed = Some(name);
-        } else if is_line_break(&name) {
+        } else if LINE_BREAKS.contains(&name.as_str()) {
             raw.push(' ');
         }
         cursor = start + end + 1;
@@ -89,42 +82,20 @@ fn extract_html(html: &str) -> (String, String) {
 }
 
 fn element_text<'html>(html: &'html str, folded: &str, name: &str) -> &'html str {
-    let open = format!("<{name}");
-    let Some(start) = folded.find(&open) else {
+    let Some(start) = folded.find(&format!("<{name}")) else {
         return "";
     };
     let Some(open_end) = folded[start..].find('>') else {
         return "";
     };
     let content_start = start + open_end + 1;
-    let close = format!("</{name}>");
-    let Some(content_end) = folded[content_start..].find(&close) else {
+    let Some(content_end) = folded[content_start..].find(&format!("</{name}>")) else {
         return "";
     };
     &html[content_start..content_start + content_end]
 }
 
-fn is_line_break(name: &str) -> bool {
-    matches!(
-        name,
-        "article"
-            | "blockquote"
-            | "br"
-            | "div"
-            | "h1"
-            | "h2"
-            | "h3"
-            | "h4"
-            | "h5"
-            | "h6"
-            | "li"
-            | "p"
-            | "pre"
-            | "section"
-            | "tr"
-    )
-}
-
+/// Decodes character references and collapses whitespace runs to single spaces.
 fn decode_text(text: &str) -> String {
     let mut decoded = String::new();
     let mut cursor = 0;
@@ -132,19 +103,17 @@ fn decode_text(text: &str) -> String {
         let start = cursor + relative;
         decoded.push_str(&text[cursor..start]);
         let Some(end) = text[start..].find(';') else {
-            decoded.push_str(&text[start..]);
-            return normalize(&decoded);
+            cursor = start;
+            break;
         };
-        let entity = &text[start + 1..start + end];
-        if let Some(character) = entity_char(entity) {
-            decoded.push(character);
-        } else {
-            decoded.push_str(&text[start..=start + end]);
+        match entity_char(&text[start + 1..start + end]) {
+            Some(character) => decoded.push(character),
+            None => decoded.push_str(&text[start..=start + end]),
         }
         cursor = start + end + 1;
     }
     decoded.push_str(&text[cursor..]);
-    normalize(&decoded)
+    decoded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn entity_char(entity: &str) -> Option<char> {
@@ -159,22 +128,7 @@ fn entity_char(entity: &str) -> Option<char> {
             .strip_prefix("#x")
             .or_else(|| entity.strip_prefix("#X"))
             .and_then(|digits| u32::from_str_radix(digits, 16).ok())
-            .or_else(|| {
-                entity
-                    .strip_prefix('#')
-                    .and_then(|digits| digits.parse().ok())
-            })
+            .or_else(|| entity.strip_prefix('#').and_then(|digits| digits.parse().ok()))
             .and_then(char::from_u32),
     }
-}
-
-fn normalize(text: &str) -> String {
-    let mut normalized = String::new();
-    for word in text.split_whitespace() {
-        if !normalized.is_empty() {
-            normalized.push(' ');
-        }
-        normalized.push_str(word);
-    }
-    normalized
 }

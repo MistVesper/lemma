@@ -1,39 +1,20 @@
 use std::fmt::Debug;
 
-use crate::model::ToolSpec;
-use crate::tool::{BoxToolFuture, ToolError, WebFetchBackend, WebSearchBackend};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::adapter::http_transport::HttpTransport;
-use crate::adapter::web::post_json::post_json;
+use crate::adapter::web::web_api::WebApi;
+use crate::model::ToolSpec;
+use crate::tool::{BoxToolFuture, WebFetchBackend, WebSearchBackend};
 
-/// DeepSeek search and fetch over the DeepSeek tools API.
 #[derive(Debug, Clone)]
-pub struct DeepSeekWebBackend<T> {
-    base_url: String,
-    api_key: String,
-    transport: T,
-}
+pub struct DeepSeekWebBackend<T>(WebApi<T>);
 
 impl<T: HttpTransport> DeepSeekWebBackend<T> {
-    /// Creates a DeepSeek backend with its API base URL and opened key.
-    #[must_use]
-    pub fn new(mut base_url: String, api_key: String, transport: T) -> Self {
-        let trimmed = base_url.trim_end_matches('/').len();
-        base_url.truncate(trimmed);
-        Self {
-            base_url,
-            api_key,
-            transport,
-        }
-    }
-
-    fn headers(&self) -> Vec<(String, String)> {
-        vec![(
-            "authorization".to_owned(),
-            format!("Bearer {}", self.api_key),
-        )]
+    pub fn new(base_url: String, mut api_key: String, transport: T) -> Self {
+        api_key.insert_str(0, "Bearer ");
+        Self(WebApi::new(base_url, ("authorization".to_owned(), api_key), transport))
     }
 }
 
@@ -45,9 +26,7 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "web_search".to_owned(),
-            description:
-                "Searches the web with DeepSeek and returns titles, URLs, dates, and summaries."
-                    .to_owned(),
+            description: "Searches the web with DeepSeek and returns titles, URLs, dates, and summaries.".to_owned(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -63,18 +42,8 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
 
     fn search<'exec>(&'exec self, args: Value) -> BoxToolFuture<'exec> {
         Box::pin(async move {
-            let response = post_json(
-                &self.transport,
-                format!("{}/v1/tools/search", self.base_url),
-                self.headers(),
-                args,
-            )
-            .await?;
-            let response: DeepSeekSearchResponse =
-                serde_json::from_value(response).map_err(|error| {
-                    ToolError::Execution(format!("bad DeepSeek search response: {error}"))
-                })?;
-            let results = response
+            let response: DeepSeekSearchResponse = self.0.post("/v1/tools/search", args, "DeepSeek search").await?;
+            let results: Vec<Value> = response
                 .results
                 .into_iter()
                 .map(|result| {
@@ -85,17 +54,14 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
                         "text": result.summary.unwrap_or_default(),
                     })
                 })
-                .collect::<Vec<_>>();
+                .collect();
             Ok(json!({"provider": "deepseek", "results": results}))
         })
     }
 
     fn fallback_args(&self, args: &Value) -> Value {
         let mut translated = Map::new();
-        translated.insert(
-            "query".to_owned(),
-            args.get("query").cloned().unwrap_or(Value::Null),
-        );
+        translated.insert("query".to_owned(), args.get("query").cloned().unwrap_or(Value::Null));
         if let Some(count) = args.get("numResults") {
             translated.insert("count".to_owned(), count.clone());
         }
@@ -110,23 +76,9 @@ impl<T: HttpTransport + Debug> WebFetchBackend for DeepSeekWebBackend<T> {
 
     fn fetch<'exec>(&'exec self, url: String) -> BoxToolFuture<'exec> {
         Box::pin(async move {
-            let response = post_json(
-                &self.transport,
-                format!("{}/v1/tools/fetch", self.base_url),
-                self.headers(),
-                json!({"url": url}),
-            )
-            .await?;
-            let response: DeepSeekFetchResponse =
-                serde_json::from_value(response).map_err(|error| {
-                    ToolError::Execution(format!("bad DeepSeek fetch response: {error}"))
-                })?;
-            Ok(json!({
-                "provider": "deepseek",
-                "url": url,
-                "title": response.title,
-                "content": response.content,
-            }))
+            let body = json!({"url": url});
+            let response: DeepSeekFetchResponse = self.0.post("/v1/tools/fetch", body, "DeepSeek fetch").await?;
+            Ok(json!({"provider": "deepseek", "url": url, "title": response.title, "content": response.content}))
         })
     }
 }

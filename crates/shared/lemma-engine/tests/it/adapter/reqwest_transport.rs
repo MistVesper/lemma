@@ -1,73 +1,75 @@
-//! `ReqwestTransport` against a real HTTP server on the loopback interface.
-
-use std::error::Error;
+//! `ReqwestTransport` against real HTTP servers on the loopback interface.
 
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use futures::StreamExt;
 use lemma_engine::adapter::{HttpTransport, ReqwestTransport};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let address = listener.local_addr()?;
-    tokio::spawn(async move { axum::serve(listener, router).await });
-    Ok(format!("http://{address}"))
+use crate::common::serve;
+
+fn key(headers: &HeaderMap) -> String {
+    headers.get("x-api-key").and_then(|value| value.to_str().ok()).unwrap_or_default().to_owned()
 }
 
-async fn echo_stream(headers: HeaderMap, body: String) -> (StatusCode, String) {
-    if headers.get("x-api-key").is_none_or(|key| key != "key") {
-        return (StatusCode::UNAUTHORIZED, "missing key".to_owned());
-    }
-    (StatusCode::OK, format!("data: {body}\n\n"))
+async fn server() -> String {
+    let router = Router::new()
+        .route(
+            "/stream",
+            post(|headers: HeaderMap, body: String| async move {
+                match key(&headers).as_str() {
+                    "key" => (StatusCode::OK, format!("data: {body}\n\n")),
+                    _ => (StatusCode::UNAUTHORIZED, "missing key".to_owned()),
+                }
+            }),
+        )
+        .route("/models", get(|headers: HeaderMap| async move { axum::Json(json!({ "key": key(&headers) })) }))
+        .route("/page", get(|headers: HeaderMap| async move { format!("<p>{}</p>", key(&headers)) }));
+    serve(router).await.unwrap()
 }
 
-fn key() -> Vec<(String, String)> {
+fn credentials() -> Vec<(String, String)> {
     vec![("x-api-key".to_owned(), "key".to_owned())]
 }
 
 #[tokio::test]
-async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn Error>> {
-    let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
+async fn a_post_streams_the_body_of_a_success_and_fails_with_the_status_otherwise() {
+    let base = server().await;
+    let transport = ReqwestTransport::new();
 
-    let mut stream = ReqwestTransport::new()
-        .post_stream(format!("{base}/stream"), key(), json!({ "model": "m" }))
-        .await?;
+    let mut stream =
+        transport.post_stream(format!("{base}/stream"), credentials(), json!({ "model": "m" })).await.unwrap();
     let mut body = Vec::new();
     while let Some(chunk) = stream.next().await {
-        body.extend(chunk?);
+        body.extend(chunk.unwrap());
     }
+    let rejected = transport.post_stream(format!("{base}/stream"), Vec::new(), json!({})).await;
 
-    assert_eq!(
-        String::from_utf8(body)?,
-        "data: {\"model\":\"m\"}\n\n",
-        "streamed body, echoing the JSON request with its headers accepted"
-    );
-    Ok(())
+    assert_eq!(String::from_utf8(body).unwrap(), "data: {\"model\":\"m\"}\n\n", "echoed request");
+    assert_eq!(rejected.err().map(|e| e.message), Some("upstream 401: missing key".to_owned()), "rejected request");
 }
 
 #[tokio::test]
-async fn an_error_status_fails_with_the_status_and_body() -> Result<(), Box<dyn Error>> {
-    let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
+async fn gets_return_json_or_text_bodies() {
+    let base = server().await;
+    let transport = ReqwestTransport::new();
 
-    let result = ReqwestTransport::new()
-        .post_stream(format!("{base}/stream"), Vec::new(), json!({}))
-        .await;
+    let listing = transport.get_json(format!("{base}/models"), credentials()).await.unwrap();
+    let page = transport.get_text(format!("{base}/page"), credentials()).await.unwrap();
+    let not_json = transport.get_json(format!("{base}/page"), Vec::new()).await.unwrap_err();
 
-    let Err(error) = result else {
-        return Err("a rejected request streamed".into());
-    };
-    assert_eq!(error.message, "upstream 401: missing key", "error");
-    Ok(())
+    assert_eq!(listing, json!({ "key": "key" }), "JSON body");
+    assert_eq!(page, "<p>key</p>", "text body");
+    assert!(not_json.message.starts_with("transport: "), "{not_json}");
 }
 
 #[tokio::test]
-async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(), Box<dyn Error>> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let address = listener.local_addr()?;
+async fn broken_connections_fail_as_transport_errors() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await?;
         let mut request = Vec::new();
@@ -79,103 +81,16 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
             }
             request.extend_from_slice(&chunk[..read]);
         }
-        socket
-            .write_all(b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 64\r\n\r\npartial")
-            .await?;
+        socket.write_all(b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 64\r\n\r\npartial").await?;
         socket.shutdown().await
     });
+    let transport = ReqwestTransport::new();
 
-    let result = ReqwestTransport::new()
-        .post_stream(format!("http://{address}/stream"), Vec::new(), json!({}))
-        .await;
+    let cut_off = transport.post_stream(format!("http://{address}/stream"), Vec::new(), json!({})).await.err().unwrap();
+    server.await.unwrap().unwrap();
+    let unreachable =
+        transport.post_stream(format!("http://{address}/stream"), Vec::new(), json!({})).await.err().unwrap();
 
-    let Err(error) = result else {
-        return Err("a cut-off error body streamed".into());
-    };
-    assert!(
-        error
-            .message
-            .starts_with("transport: error decoding response body"),
-        "{error}"
-    );
-    server.await??;
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_get_returns_the_json_body() -> Result<(), Box<dyn Error>> {
-    let router = Router::new().route(
-        "/models",
-        get(|headers: HeaderMap| async move {
-            let key = headers
-                .get("x-api-key")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or_default()
-                .to_owned();
-            axum::Json(json!({ "key": key }))
-        }),
-    );
-    let base = serve(router).await?;
-
-    let body: Value = ReqwestTransport::new()
-        .get_json(format!("{base}/models"), key())
-        .await?;
-
-    assert_eq!(body, json!({ "key": "key" }), "body");
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_get_returns_the_text_body() -> Result<(), Box<dyn Error>> {
-    let router = Router::new().route(
-        "/page",
-        get(|headers: HeaderMap| async move {
-            let key = headers
-                .get("x-api-key")
-                .and_then(|value| value.to_str().ok())
-                .unwrap_or_default()
-                .to_owned();
-            format!("<p>{key}</p>")
-        }),
-    );
-    let base = serve(router).await?;
-
-    let body = ReqwestTransport::new()
-        .get_text(format!("{base}/page"), key())
-        .await?;
-
-    assert_eq!(body, "<p>key</p>");
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> {
-    let base = serve(Router::new().route("/models", get(|| async { "<html>" }))).await?;
-
-    let result = ReqwestTransport::new()
-        .get_json(format!("{base}/models"), Vec::new())
-        .await;
-
-    let Err(error) = result else {
-        return Err("an HTML body parsed as JSON".into());
-    };
-    assert!(error.message.starts_with("transport: "), "{error}");
-    Ok(())
-}
-
-#[tokio::test]
-async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dyn Error>> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let address = listener.local_addr()?;
-    drop(listener);
-
-    let result = ReqwestTransport::new()
-        .post_stream(format!("http://{address}/stream"), Vec::new(), json!({}))
-        .await;
-
-    let Err(error) = result else {
-        return Err("a closed port accepted the request".into());
-    };
-    assert!(error.message.starts_with("transport: "), "{error}");
-    Ok(())
+    assert!(cut_off.message.starts_with("transport: error decoding response body"), "{cut_off}");
+    assert!(unreachable.message.starts_with("transport: "), "{unreachable}");
 }

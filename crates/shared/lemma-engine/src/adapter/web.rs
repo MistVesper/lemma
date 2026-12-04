@@ -1,7 +1,7 @@
 mod deepseek;
 mod exa;
 mod native;
-mod post_json;
+mod web_api;
 
 pub use self::deepseek::DeepSeekWebBackend;
 pub use self::exa::ExaWebBackend;

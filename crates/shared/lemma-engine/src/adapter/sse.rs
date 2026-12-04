@@ -1,14 +1,13 @@
+use std::collections::VecDeque;
 use std::mem;
-use std::pin::Pin;
 
-use crate::model::{BoxEventStream, ModelError};
-use crate::model::{StopReason, StreamEvent, Usage};
-use futures::{Stream, StreamExt, stream};
+use futures::{StreamExt, stream};
+use serde_json::Value;
 
 use crate::adapter::http_transport::ByteStream;
+use crate::model::{BoxEventStream, ModelError, StreamEvent, ToolCall};
 
-/// Output produced by an [`SseParser`]: either a stream event or a signature
-/// fragment attached to the current thinking block.
+/// A parser output: a stream event or a signature fragment of the current thinking block.
 pub(crate) enum SseEvent {
     Stream(StreamEvent),
     ThinkingSignature(String),
@@ -20,188 +19,149 @@ impl From<StreamEvent> for SseEvent {
     }
 }
 
-/// Parses a provider's SSE `data:` payloads into canonical events.
-pub(crate) trait SseParser: Send + 'static {
+/// Parses one vendor's SSE `data:` payloads.
+pub(crate) trait SseParser: Send {
     fn parse_line(&mut self, data: &str) -> Result<Vec<SseEvent>, ModelError>;
-    /// Flushes pending state when the stream reaches EOF directly;
-    /// extracts token usage from APIs providing usage metrics on the last chunk.
-    fn on_eof(&mut self) -> Option<Usage>;
-    /// Events emitted at stream closure, ahead of the synthesized `Done`.
-    fn flush(&mut self) -> Vec<SseEvent> {
-        Vec::new()
-    }
-    /// Stop reason reported for the EOF-synthesized `Done`; APIs with a
-    /// terminal event leave the default.
-    fn on_stop_reason(&self) -> StopReason {
-        StopReason::Stop
-    }
+
+    /// Events for a body that closed without a terminal event, ending with `Done`.
+    fn finish(&mut self) -> Vec<SseEvent>;
 }
 
-type ByteLines = Pin<Box<dyn Stream<Item = Result<String, ModelError>> + Send>>;
+pub(crate) fn tool_end(id: String, name: String, arguments: Value) -> SseEvent {
+    StreamEvent::ToolCallEnd { call: ToolCall { id, name, arguments, started_at: None, finished_at: None } }.into()
+}
 
-fn lines(bytes: ByteStream) -> ByteLines {
-    Box::pin(stream::try_unfold(
-        (bytes, Vec::<u8>::new()),
-        |(mut bytes, mut buf)| async move {
-            loop {
-                if let Some(pos) = buf.iter().position(|b| *b == b'\n') {
-                    let raw: Vec<u8> = buf.drain(..=pos).collect();
-                    let line = String::from_utf8_lossy(&raw)
-                        .trim_end_matches('\r')
-                        .to_string();
-                    return Ok(Some((line, (bytes, buf))));
-                }
-                match bytes.next().await {
-                    Some(Ok(chunk)) => buf.extend_from_slice(&chunk),
-                    Some(Err(e)) => return Err(e),
-                    None if buf.is_empty() => return Ok(None),
-                    None => {
-                        let line = String::from_utf8_lossy(&buf).trim().to_string();
-                        buf.clear();
-                        return Ok(Some((line, (bytes, buf))));
-                    }
-                }
+/// Raw tool arguments parsed as JSON, or kept as a string when they do not parse.
+pub(crate) fn arguments(raw: String) -> Value {
+    serde_json::from_str(&raw).unwrap_or(Value::String(raw))
+}
+
+/// Turns an upstream byte stream into canonical events, reading only `data:` lines.
+///
+/// Beyond the parser's events, the stream owns the block lifecycle: a delta opens its block when
+/// none is open, an open block closes before another kind starts, and any open block closes ahead
+/// of `Done`. A parser's `ThinkingEnd` is replaced by one carrying the signature fragments
+/// collected for the block. `Done` is emitted exactly once, at the terminal event or at EOF.
+pub(crate) fn events_from_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEventStream {
+    let state = State {
+        bytes,
+        buf: Vec::new(),
+        parser,
+        pending: VecDeque::new(),
+        text_open: false,
+        thinking_open: false,
+        signature: String::new(),
+        done: false,
+    };
+    Box::pin(stream::try_unfold(state, |mut state| async move {
+        loop {
+            if let Some(event) = state.pending.pop_front() {
+                return Ok(Some((event, state)));
             }
-        },
-    ))
+            if state.done {
+                return Ok(None);
+            }
+            let events = match state.next_line().await? {
+                Some(line) => match line.strip_prefix("data:") {
+                    Some(data) => state.parser.parse_line(data.trim())?,
+                    None => continue,
+                },
+                None => state.parser.finish(),
+            };
+            state.wrap(events);
+        }
+    }))
 }
 
 struct State {
-    lines: ByteLines,
+    bytes: ByteStream,
+    buf: Vec<u8>,
     parser: Box<dyn SseParser>,
+    pending: VecDeque<StreamEvent>,
     text_open: bool,
     thinking_open: bool,
-    thinking_signature: String,
-    done_seen: bool,
+    signature: String,
+    done: bool,
 }
 
 impl State {
-    fn new(bytes: ByteStream, parser: impl SseParser) -> Self {
-        Self {
-            lines: lines(bytes),
-            parser: Box::new(parser),
-            text_open: false,
-            thinking_open: false,
-            thinking_signature: String::new(),
-            done_seen: false,
+    async fn next_line(&mut self) -> Result<Option<String>, ModelError> {
+        loop {
+            if let Some(pos) = self.buf.iter().position(|b| *b == b'\n') {
+                let line = String::from_utf8_lossy(&self.buf[..pos]).into_owned();
+                self.buf.drain(..=pos);
+                return Ok(Some(line));
+            }
+            match self.bytes.next().await {
+                Some(chunk) => self.buf.extend_from_slice(&chunk?),
+                None if self.buf.is_empty() => return Ok(None),
+                None => {
+                    let line = String::from_utf8_lossy(&self.buf).trim().to_owned();
+                    self.buf.clear();
+                    return Ok(Some(line));
+                }
+            }
         }
     }
 
-    fn close_text(&mut self, out: &mut Vec<StreamEvent>) {
-        if self.text_open {
-            self.text_open = false;
-            out.push(StreamEvent::TextEnd);
-        }
-    }
-
-    fn close_thinking(&mut self, out: &mut Vec<StreamEvent>) {
-        if self.thinking_open {
-            self.thinking_open = false;
-            let signature = (!self.thinking_signature.is_empty())
-                .then(|| mem::take(&mut self.thinking_signature));
-            out.push(StreamEvent::ThinkingEnd { signature });
-        }
-    }
-
-    fn wrap(&mut self, events: Vec<SseEvent>) -> Vec<StreamEvent> {
-        let mut out = Vec::with_capacity(events.len() + 2);
-        for item in events {
-            let event = match item {
+    fn wrap(&mut self, events: Vec<SseEvent>) {
+        for event in events {
+            let event = match event {
                 SseEvent::ThinkingSignature(signature) => {
-                    self.thinking_signature.push_str(&signature);
+                    self.signature.push_str(&signature);
                     continue;
                 }
                 SseEvent::Stream(event) => event,
             };
             match &event {
                 StreamEvent::TextStart => {
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
+                    self.close_thinking();
+                    self.signature.clear();
                     self.text_open = true;
                 }
                 StreamEvent::TextEnd => self.text_open = false,
                 StreamEvent::TextDelta { .. } if !self.text_open => {
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
+                    self.close_thinking();
+                    self.signature.clear();
                     self.text_open = true;
-                    out.push(StreamEvent::TextStart);
+                    self.pending.push_back(StreamEvent::TextStart);
                 }
                 StreamEvent::ThinkingStart => {
-                    self.close_text(&mut out);
+                    self.close_text();
                     self.thinking_open = true;
-                    self.thinking_signature.clear();
+                    self.signature.clear();
                 }
                 StreamEvent::ThinkingEnd { .. } => {
-                    self.close_thinking(&mut out);
+                    self.close_thinking();
                     continue;
                 }
                 StreamEvent::ThinkingDelta { .. } if !self.thinking_open => {
-                    self.close_text(&mut out);
+                    self.close_text();
                     self.thinking_open = true;
-                    out.push(StreamEvent::ThinkingStart);
+                    self.pending.push_back(StreamEvent::ThinkingStart);
                 }
-                StreamEvent::ToolCallStart { .. } => {
-                    self.close_text(&mut out);
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
-                }
-                StreamEvent::Done { .. } => {
-                    self.close_text(&mut out);
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
-                    self.done_seen = true;
+                StreamEvent::ToolCallStart { .. } | StreamEvent::Done { .. } => {
+                    self.close_text();
+                    self.close_thinking();
+                    self.signature.clear();
+                    self.done |= matches!(event, StreamEvent::Done { .. });
                 }
                 _ => {}
             }
-            out.push(event);
+            self.pending.push_back(event);
         }
-        out
     }
-}
 
-/// Turns an upstream byte stream into canonical events. Only `data:` lines
-/// are considered.
-///
-/// Beyond the parser's events, the stream synthesizes the canonical block
-/// lifecycle: `TextDelta` opens a text block with `TextStart`,
-/// `ThinkingDelta` opens a thinking block with `ThinkingStart` (collecting
-/// any emitted signature fragments), an open block closes before a different
-/// block kind starts, and any open block closes ahead of the terminal `Done`.
-/// `Done` is emitted exactly once, at the terminal event or at EOF.
-pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxEventStream {
-    let s = stream::try_unfold(
-        (
-            State::new(bytes, parser),
-            Vec::<StreamEvent>::new().into_iter(),
-        ),
-        |(mut state, mut pending)| async move {
-            loop {
-                if let Some(event) = pending.next() {
-                    return Ok(Some((event, (state, pending))));
-                }
-                if state.done_seen {
-                    return Ok(None);
-                }
-                match state.lines.next().await {
-                    Some(Ok(line)) => {
-                        let data = match line.strip_prefix("data:") {
-                            Some(d) => d.trim(),
-                            None => continue,
-                        };
-                        let events = state.parser.parse_line(data)?;
-                        pending = state.wrap(events).into_iter();
-                    }
-                    Some(Err(e)) => return Err(e),
-                    None => {
-                        let usage = state.parser.on_eof();
-                        let stop_reason = state.parser.on_stop_reason();
-                        let mut events = state.parser.flush();
-                        events.push(StreamEvent::Done { stop_reason, usage }.into());
-                        pending = state.wrap(events).into_iter();
-                    }
-                }
-            }
-        },
-    );
-    Box::pin(s)
+    fn close_text(&mut self) {
+        if mem::take(&mut self.text_open) {
+            self.pending.push_back(StreamEvent::TextEnd);
+        }
+    }
+
+    fn close_thinking(&mut self) {
+        if mem::take(&mut self.thinking_open) {
+            let signature = (!self.signature.is_empty()).then(|| mem::take(&mut self.signature));
+            self.pending.push_back(StreamEvent::ThinkingEnd { signature });
+        }
+    }
 }

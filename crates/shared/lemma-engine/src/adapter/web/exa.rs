@@ -1,36 +1,19 @@
 use std::fmt::Debug;
 
-use crate::model::ToolSpec;
-use crate::tool::{BoxToolFuture, ToolError, WebFetchBackend, WebSearchBackend};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::adapter::http_transport::HttpTransport;
-use crate::adapter::web::post_json::post_json;
+use crate::adapter::web::web_api::WebApi;
+use crate::model::ToolSpec;
+use crate::tool::{BoxToolFuture, ToolError, WebFetchBackend, WebSearchBackend};
 
-/// Exa search and fetch over the Exa HTTP API.
 #[derive(Debug, Clone)]
-pub struct ExaWebBackend<T> {
-    base_url: String,
-    api_key: String,
-    transport: T,
-}
+pub struct ExaWebBackend<T>(WebApi<T>);
 
 impl<T: HttpTransport> ExaWebBackend<T> {
-    /// Creates an Exa backend with its API base URL and opened key.
-    #[must_use]
-    pub fn new(mut base_url: String, api_key: String, transport: T) -> Self {
-        let trimmed = base_url.trim_end_matches('/').len();
-        base_url.truncate(trimmed);
-        Self {
-            base_url,
-            api_key,
-            transport,
-        }
-    }
-
-    fn headers(&self) -> Vec<(String, String)> {
-        vec![("x-api-key".to_owned(), self.api_key.clone())]
+    pub fn new(base_url: String, api_key: String, transport: T) -> Self {
+        Self(WebApi::new(base_url, ("x-api-key".to_owned(), api_key), transport))
     }
 }
 
@@ -42,9 +25,7 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "web_search".to_owned(),
-            description:
-                "Searches the web with Exa and returns titles, URLs, dates, and highlights."
-                    .to_owned(),
+            description: "Searches the web with Exa and returns titles, URLs, dates, and highlights.".to_owned(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -73,22 +54,11 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
 
     fn search<'exec>(&'exec self, args: Value) -> BoxToolFuture<'exec> {
         Box::pin(async move {
-            let mut body = args.as_object().cloned().unwrap_or_default();
+            let mut body = if let Value::Object(map) = args { map } else { Map::new() };
             body.entry("type").or_insert_with(|| json!("auto"));
-            body.entry("contents")
-                .or_insert_with(|| json!({"highlights": true}));
-            let response = post_json(
-                &self.transport,
-                format!("{}/search", self.base_url),
-                self.headers(),
-                Value::Object(body),
-            )
-            .await?;
-            let response: ExaSearchResponse =
-                serde_json::from_value(response).map_err(|error| {
-                    ToolError::Execution(format!("bad Exa search response: {error}"))
-                })?;
-            let results = response
+            body.entry("contents").or_insert_with(|| json!({"highlights": true}));
+            let response: ExaSearchResponse = self.0.post("/search", Value::Object(body), "Exa search").await?;
+            let results: Vec<Value> = response
                 .results
                 .into_iter()
                 .map(|result| {
@@ -99,17 +69,14 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
                         "text": result.highlights.join("\n"),
                     })
                 })
-                .collect::<Vec<_>>();
+                .collect();
             Ok(json!({"provider": "exa", "results": results}))
         })
     }
 
     fn fallback_args(&self, args: &Value) -> Value {
         let mut translated = Map::new();
-        translated.insert(
-            "query".to_owned(),
-            args.get("query").cloned().unwrap_or(Value::Null),
-        );
+        translated.insert("query".to_owned(), args.get("query").cloned().unwrap_or(Value::Null));
         if let Some(count) = args.get("count") {
             translated.insert("numResults".to_owned(), count.clone());
         }
@@ -122,35 +89,24 @@ impl<T: HttpTransport + Debug> WebFetchBackend for ExaWebBackend<T> {
         "exa"
     }
 
+    /// Fails on the first non-success status, a missing result, or empty text.
     fn fetch<'exec>(&'exec self, url: String) -> BoxToolFuture<'exec> {
         Box::pin(async move {
-            let response = post_json(
-                &self.transport,
-                format!("{}/contents", self.base_url),
-                self.headers(),
-                json!({"ids": [url], "text": {}}),
-            )
-            .await?;
-            let response: ExaFetchResponse = serde_json::from_value(response).map_err(|error| {
-                ToolError::Execution(format!("bad Exa fetch response: {error}"))
-            })?;
-            if let Some(status) = response
-                .statuses
-                .iter()
-                .find(|status| status.status != "success")
-            {
-                return Err(ToolError::Execution(format!(
-                    "Exa fetch failed: {}",
-                    status.error.clone().unwrap_or_else(|| json!(status.status))
-                )));
+            let body = json!({"ids": [url], "text": {}});
+            let response: ExaFetchResponse = self.0.post("/contents", body, "Exa fetch").await?;
+            if let Some(status) = response.statuses.into_iter().find(|status| status.status != "success") {
+                let error = status.error.unwrap_or_else(|| json!(status.status));
+                return Err(ToolError::Execution(format!("Exa fetch failed: {error}")));
             }
-            let result =
-                response.results.into_iter().next().ok_or_else(|| {
-                    ToolError::Execution("Exa fetch returned no result".to_owned())
-                })?;
-            let content = result.text.filter(|text| !text.is_empty()).ok_or_else(|| {
-                ToolError::Execution("Exa fetch returned empty content".to_owned())
-            })?;
+            let result = response
+                .results
+                .into_iter()
+                .next()
+                .ok_or_else(|| ToolError::Execution("Exa fetch returned no result".to_owned()))?;
+            let content = result
+                .text
+                .filter(|text| !text.is_empty())
+                .ok_or_else(|| ToolError::Execution("Exa fetch returned empty content".to_owned()))?;
             Ok(json!({
                 "provider": "exa",
                 "url": result.url.unwrap_or(url),

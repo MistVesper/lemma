@@ -18,6 +18,19 @@ const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*$/gmu;
 const RE_EXPORT =
     /export\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+["'][^"']+["']\s*;?/gu;
 const RUST_TEST_MODULE = /^#\[cfg\(test\)\]\nmod tests \{\n/mu;
+const DEFERRED_MARKER = new RegExp(
+    [String.raw`\b(?:T`, "ODO|F", "IXME|X", "XX|H", String.raw`ACK)\b|\[D`, "EBUG-"].join(""),
+    "u",
+);
+const CATCH_ALL_SEGMENT = /^(?:utils?|helpers?|misc|common)$/iu;
+const RUST_INTEGRATION_COMMON = /^crates\/.*\/tests\/common\/mod\.rs$/u;
+const ENCAPSULATED_COMPONENT =
+    /^(?:web\/src\/|packages\/ui\/src\/components\/composites\/).+\.tsx$/u;
+const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
+const OXLINT_DISABLE = /^\s*\/\/\s*oxlint-disable(?:-next-line|-line)?\b(.*)$/gmu;
+const KOTLIN_PACKAGE = /^package\s+([A-Za-z0-9_.]+)/mu;
+const VALID_KOTLIN_PACKAGE = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*$/u;
+const KOTLIN_UNDERSCORE_PROP = /\b(private\s+)?(?:val|var)\s+(_\w+)/gu;
 
 export function checkSourceFile(
     file: string,
@@ -28,15 +41,25 @@ export function checkSourceFile(
 ): void {
     checkLength(file, text, isTest, problems);
     checkName(file, text, isTest, problems);
+    checkBannedSegments(file, problems);
+    checkMarkers(file, text, problems);
     if (SCRIPT.test(file)) {
+        checkOxlintSuppression(file, text, problems);
         if (isTest) {
             checkTestPlacement(file, problems);
         } else {
             checkReExport(file, text, packageEntries, problems);
+            checkComponentProps(file, text, problems);
         }
-    } else if (file.endsWith("Test.kt") && !isTest) {
-        problems.push(`${file}: a Kotlin test belongs in a test source set`);
+    } else if (file.endsWith(".kt")) {
+        if (file.endsWith("Test.kt") && !isTest) {
+            problems.push(`${file}: a Kotlin test belongs in a test source set`);
+        }
+        checkKotlin(file, text, problems);
     } else if (file.endsWith(".rs")) {
+        if (/\/src\/(?:.+\/)?mod\.rs$/u.test(file)) {
+            problems.push(`${file}: use foo.rs beside foo/ instead of mod.rs`);
+        }
         checkRustTests(file, text, problems);
     }
 }
@@ -175,5 +198,77 @@ function checkRustTests(file: string, text: string, problems: string[]): void {
         problems.push(
             `${file}: unit tests belong in one #[cfg(test)] mod tests, the last item in the file`,
         );
+    }
+}
+
+function checkBannedSegments(file: string, problems: string[]): void {
+    if (RUST_INTEGRATION_COMMON.test(file)) {
+        return;
+    }
+    const parts = file.split("/");
+    const stem = (parts.at(-1) ?? "").split(".")[0] ?? "";
+    const dirs = parts.slice(0, -1);
+    if ([...dirs, stem].some((part) => CATCH_ALL_SEGMENT.test(part))) {
+        problems.push(
+            `${file}: name modules and directories after their responsibility instead of utils, helpers, misc, or common`,
+        );
+    }
+}
+
+function checkMarkers(file: string, text: string, problems: string[]): void {
+    const match = DEFERRED_MARKER.exec(text);
+    if (match !== null) {
+        problems.push(
+            `${file}: remove ${match[0]} marker; track deferred work in GitHub issues`,
+        );
+    }
+}
+
+function checkOxlintSuppression(
+    file: string,
+    text: string,
+    problems: string[],
+): void {
+    for (const match of text.matchAll(OXLINT_DISABLE)) {
+        const rest = match[1] ?? "";
+        if (!/--\s+\S/u.test(rest)) {
+            problems.push(
+                `${file}: oxlint-disable comment must state a reason after --`,
+            );
+        }
+    }
+}
+
+function checkComponentProps(
+    file: string,
+    text: string,
+    problems: string[],
+): void {
+    if (
+        ENCAPSULATED_COMPONENT.test(file) &&
+        STYLE_PROP.test(text.replaceAll(COMMENT, ""))
+    ) {
+        problems.push(
+            `${file}: feature and composite components take no className or style prop`,
+        );
+    }
+}
+
+function checkKotlin(file: string, text: string, problems: string[]): void {
+    const pkg = KOTLIN_PACKAGE.exec(text)?.[1];
+    if (pkg !== undefined && !VALID_KOTLIN_PACKAGE.test(pkg)) {
+        problems.push(
+            `${file}: Kotlin package name must use lowercase concatenated words`,
+        );
+    }
+    for (const match of text.matchAll(KOTLIN_UNDERSCORE_PROP)) {
+        const isPrivate = match[1] !== undefined;
+        const prop = (match[2] ?? "").slice(1);
+        const backing = new RegExp(String.raw`\bval\s+${prop}\b`, "u");
+        if (!isPrivate || prop === "" || !backing.test(text)) {
+            problems.push(
+                `${file}: underscore prefix is reserved for a private backing property _${prop} paired with val ${prop}`,
+            );
+        }
     }
 }

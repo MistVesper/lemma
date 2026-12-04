@@ -25,6 +25,22 @@
             "error",
             { "allow": ["**/*.css", "./i18n"] }
         ],
+        "no-console": "error",
+        "no-restricted-imports": [
+            "error",
+            {
+                "paths": [
+                    {
+                        "name": "clsx",
+                        "message": "import cn from #lib/cn"
+                    },
+                    {
+                        "name": "tailwind-merge",
+                        "message": "import cn from #lib/cn"
+                    }
+                ]
+            }
+        ],
         "react/react-in-jsx-scope": "off",
         "react/rules-of-hooks": "error",
         "react/exhaustive-deps": "error",
@@ -101,6 +117,12 @@
                 "shadcn/no-arbitrary-values": "off",
                 "jsx-a11y/prefer-tag-over-role": "off",
                 "shadcn/require-static-classes": "off"
+            }
+        },
+        {
+            "files": ["src/lib/**"],
+            "rules": {
+                "no-restricted-imports": "off"
             }
         },
         {

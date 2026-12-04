@@ -7,6 +7,11 @@ use tokio::signal;
 
 use crate::config::Config;
 
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "daemon lifecycle status on stdio"
+)]
 pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
     let engine = Engine::open(&config.data_dir).await?;

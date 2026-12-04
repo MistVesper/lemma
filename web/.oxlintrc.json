@@ -29,6 +29,7 @@
             "error",
             { "allow": ["**/*.css", "./i18n"] }
         ],
+        "no-console": "error",
         "react/react-in-jsx-scope": "off",
         "react/rules-of-hooks": "error",
         "react/exhaustive-deps": "error",
@@ -125,6 +126,54 @@
     },
     "overrides": [
         {
+            "files": ["src/platform/**"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["@/rpc/**", "@/store/**", "@/features/**", "@/app/**"],
+                                "message": "platform sits at the bottom of the dependency graph"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/rpc/**"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["@/store/**", "@/features/**", "@/app/**"],
+                                "message": "rpc may depend only on platform and gen"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/store/**"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["@/features/**", "@/app/**"],
+                                "message": "shared store utilities cannot import features or app"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
             "files": ["src/app/**", "src/features/**"],
             "rules": {
                 "no-restricted-imports": [
@@ -160,12 +209,55 @@
             }
         },
         {
+            "files": ["src/features/**"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["@/app/**"],
+                                "message": "features cannot import app routes or shells"
+                            },
+                            {
+                                "group": ["@/features/*/**"],
+                                "message": "import a feature through its index, @/features/<name>"
+                            },
+                            {
+                                "group": [
+                                    "@base-ui/*",
+                                    "@animate-ui/*",
+                                    "@streamdown/*",
+                                    "class-variance-authority",
+                                    "cn",
+                                    "motion",
+                                    "motion/*",
+                                    "sonner",
+                                    "streamdown",
+                                    "use-stick-to-bottom"
+                                ],
+                                "message": "import UI building blocks from @lemma/ui"
+                            },
+                            {
+                                "group": ["@/rpc/*", "!@/rpc/errors"],
+                                "message": "only a feature's store.ts calls RPC; read the store instead"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
             "files": ["src/features/*/store.ts"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
                     {
                         "patterns": [
+                            {
+                                "group": ["@/app/**"],
+                                "message": "features cannot import app routes or shells"
+                            },
                             {
                                 "group": ["@/features/*/**"],
                                 "message": "import a feature through its index, @/features/<name>"

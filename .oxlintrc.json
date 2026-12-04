@@ -26,6 +26,8 @@
         "import/no-named-as-default-member": "off",
         "typescript/prefer-readonly-parameter-types": "off",
         "no-var": "error",
+        "no-debugger": "error",
+        "no-console": ["error", { "allow": ["error"] }],
         "prefer-const": "error",
         "prefer-rest-params": "error",
         "prefer-spread": "error",
@@ -99,6 +101,12 @@
         "unicorn/no-useless-undefined": ["error", { "checkArguments": false }]
     },
     "overrides": [
+        {
+            "files": ["scripts/**/*.ts"],
+            "rules": {
+                "no-console": "off"
+            }
+        },
         {
             "files": ["**/*.test.ts", "**/*.test.tsx"],
             "plugins": ["vitest"],

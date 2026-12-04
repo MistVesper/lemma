@@ -4,6 +4,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 
 const KEPT_BYTES: usize = 16 * 1024;
 
+/// The first and last `KEPT_BYTES` of a stream, counting what lies between.
 #[derive(Debug, Default)]
 pub(crate) struct OutputCapture {
     head: Vec<u8>,
@@ -14,7 +15,7 @@ pub(crate) struct OutputCapture {
 impl OutputCapture {
     pub(crate) async fn read<R: AsyncRead + Unpin>(mut stream: Option<R>) -> Self {
         let mut capture = Self::default();
-        let mut buf = [0u8; 8192];
+        let mut buf = [0_u8; 8192];
         while let Some(stream) = stream.as_mut()
             && let Ok(read @ 1..) = stream.read(&mut buf).await
         {
@@ -24,8 +25,7 @@ impl OutputCapture {
     }
 
     fn push(&mut self, bytes: &[u8]) {
-        let head_room = KEPT_BYTES - self.head.len();
-        let (head, rest) = bytes.split_at(head_room.min(bytes.len()));
+        let (head, rest) = bytes.split_at((KEPT_BYTES - self.head.len()).min(bytes.len()));
         self.head.extend_from_slice(head);
         self.tail.extend(rest);
         let excess = self.tail.len().saturating_sub(KEPT_BYTES);
@@ -38,9 +38,10 @@ impl OutputCapture {
         let tail = Vec::from(self.tail);
         let tail = String::from_utf8_lossy(&tail);
         if self.omitted == 0 {
-            return format!("{head}{tail}");
+            format!("{head}{tail}")
+        } else {
+            format!("{head}\n[{} bytes omitted]\n{tail}", self.omitted)
         }
-        format!("{head}\n[{} bytes omitted]\n{tail}", self.omitted)
     }
 }
 
@@ -49,32 +50,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn output_within_both_ends_is_kept_whole() {
-        let mut capture = OutputCapture::default();
-        capture.push(&[b'a'; KEPT_BYTES]);
-        capture.push(&[b'b'; KEPT_BYTES]);
+    fn output_keeps_both_ends_and_counts_what_it_omits() {
+        let mut whole = OutputCapture::default();
+        whole.push(&[b'a'; KEPT_BYTES]);
+        whole.push(&[b'b'; KEPT_BYTES]);
+        let mut cut = OutputCapture::default();
+        cut.push(&[b'a'; KEPT_BYTES + 10]);
+        cut.push(&[b'b'; KEPT_BYTES]);
+        cut.push(b"end");
 
-        let text = capture.into_text();
-
-        assert_eq!(text.len(), 2 * KEPT_BYTES, "nothing omitted");
-        assert!(!text.contains("omitted"), "no marker");
-    }
-
-    #[test]
-    fn output_past_both_ends_keeps_the_first_and_last_bytes() {
-        let mut capture = OutputCapture::default();
-        capture.push(&[b'a'; KEPT_BYTES + 10]);
-        capture.push(&[b'b'; KEPT_BYTES]);
-        capture.push(b"end");
-
-        let text = capture.into_text();
-
-        let head = "a".repeat(KEPT_BYTES);
+        assert_eq!(whole.into_text(), format!("{}{}", "a".repeat(KEPT_BYTES), "b".repeat(KEPT_BYTES)), "kept whole");
         let tail = format!("{}end", "b".repeat(KEPT_BYTES - 3));
-        assert_eq!(
-            text,
-            format!("{head}\n[13 bytes omitted]\n{tail}"),
-            "kept ends"
-        );
+        assert_eq!(cut.into_text(), format!("{}\n[13 bytes omitted]\n{tail}", "a".repeat(KEPT_BYTES)), "kept ends");
     }
 }

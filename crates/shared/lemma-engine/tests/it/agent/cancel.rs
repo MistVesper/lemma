@@ -7,7 +7,7 @@ use lemma_engine::agent::{AgentLoop, TurnEvent};
 use lemma_engine::model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_engine::model::{ContentBlock, Message, StopReason, StreamEvent, TextContent};
 use lemma_engine::session::MessageStatus;
-use lemma_engine::tool::{CancelToken, LocalExecEnv};
+use lemma_engine::tool::CancelToken;
 use tokio::sync::mpsc;
 
 use super::common::{input, new_session};
@@ -31,7 +31,7 @@ impl Adapter for StalledAdapter {
 async fn cancel_mid_stream_settles_placeholder_as_aborted() -> Result<(), Box<dyn Error>> {
     let db = db::in_memory().await?;
     let (sessions, session_id) = new_session(&db).await?;
-    let agent_loop: AgentLoop<_, LocalExecEnv> =
+    let agent_loop: AgentLoop<_> =
         AgentLoop::new(sessions.clone(), StalledAdapter, None);
     let cancel = CancelToken::new();
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -80,7 +80,7 @@ async fn cancel_mid_stream_settles_placeholder_as_aborted() -> Result<(), Box<dy
 async fn cancel_before_run_appends_only_the_user_message() -> Result<(), Box<dyn Error>> {
     let db = db::in_memory().await?;
     let (sessions, session_id) = new_session(&db).await?;
-    let agent_loop: AgentLoop<_, LocalExecEnv> =
+    let agent_loop: AgentLoop<_> =
         AgentLoop::new(sessions.clone(), StalledAdapter, None);
     let cancel = CancelToken::new();
     cancel.cancel();

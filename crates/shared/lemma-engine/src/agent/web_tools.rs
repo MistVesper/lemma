@@ -3,10 +3,10 @@ use std::fmt::Debug;
 use crate::adapter::{DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend};
 use crate::model::Connector;
 use crate::provider::{ProviderError, ProviderService, WebFunction, WebProviderKind};
-use crate::tool::{LocalExecEnv, ToolRegistry, WebFetchBackend, WebFetchTool, WebSearchBackend, WebSearchTool};
+use crate::tool::{Tool, WebFetchBackend, WebFetchTool, WebSearchBackend, WebSearchTool};
 
 pub(crate) async fn register_web_tools<C: Connector, T: HttpTransport + Debug>(
-    registry: &mut ToolRegistry<LocalExecEnv>,
+    tools: &mut Vec<Tool>,
     providers: &ProviderService<C>,
     transport: &T,
 ) -> Result<(), ProviderError> {
@@ -30,10 +30,10 @@ pub(crate) async fn register_web_tools<C: Connector, T: HttpTransport + Debug>(
         });
     }
     if !search.is_empty() {
-        registry.register(WebSearchTool::new(search));
+        tools.push(Tool::WebSearch(WebSearchTool::new(search)));
     }
     if !fetch.is_empty() {
-        registry.register(WebFetchTool::new(fetch));
+        tools.push(Tool::WebFetch(WebFetchTool::new(fetch)));
     }
     Ok(())
 }

@@ -10,7 +10,7 @@ use crate::model::Connector;
 use crate::model::{ContentBlock, Message, TextContent};
 use crate::provider::ProviderService;
 use crate::session::{BranchTarget, LastModel, Session, SessionService};
-use crate::tool::{BashTool, CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry, WriteFileTool};
+use crate::tool::{CancelToken, LocalExecEnv, Tool};
 use chrono::Utc;
 use futures::Stream;
 use tokio::fs;
@@ -197,7 +197,7 @@ async fn session_tools<C: Connector, T: HttpTransport + Debug>(
     cancel: &CancelToken,
     providers: &ProviderService<C>,
     web_http: Option<&T>,
-) -> Result<ToolRuntime<LocalExecEnv>, AgentError> {
+) -> Result<ToolRuntime, AgentError> {
     let env = match &session.directory {
         Some(directory) => LocalExecEnv::open(Path::new(directory), cancel.clone())
             .await
@@ -206,14 +206,11 @@ async fn session_tools<C: Connector, T: HttpTransport + Debug>(
             .await
             .map_err(|e| AgentError::Workspace(e.to_string()))?,
     };
-    let mut registry = ToolRegistry::new();
-    registry.register(ReadFileTool);
-    registry.register(WriteFileTool);
-    registry.register(BashTool);
+    let mut tools = vec![Tool::ReadFile, Tool::WriteFile, Tool::Bash];
     if let Some(transport) = web_http {
-        web_tools::register_web_tools(&mut registry, providers, transport).await?;
+        web_tools::register_web_tools(&mut tools, providers, transport).await?;
     }
-    Ok(ToolRuntime::new(registry, env))
+    Ok(ToolRuntime::new(tools, env))
 }
 
 async fn open_workspace(workspace: &Path, cancel: &CancelToken) -> io::Result<LocalExecEnv> {

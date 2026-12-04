@@ -10,7 +10,7 @@ use lemma_engine::agent::{AgentLoop, ToolRuntime};
 use lemma_engine::model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_engine::model::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
 use lemma_engine::session::MessageStatus;
-use lemma_engine::tool::{CancelToken, LocalExecEnv, ToolRegistry};
+use lemma_engine::tool::{CancelToken, LocalExecEnv};
 use serde_json::json;
 
 use super::common::{input, new_session};
@@ -75,7 +75,7 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
         second_context: Arc::clone(&second_context),
     };
     let env = LocalExecEnv::open(&env::temp_dir(), CancelToken::new()).await?;
-    let runtime = ToolRuntime::new(ToolRegistry::new(), env);
+    let runtime = ToolRuntime::new(Vec::new(), env);
     let agent_loop = AgentLoop::new(sessions.clone(), adapter, Some(runtime));
 
     agent_loop

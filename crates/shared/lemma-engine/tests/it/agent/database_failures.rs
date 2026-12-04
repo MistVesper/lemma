@@ -14,7 +14,7 @@ use lemma_engine::agent::{AgentLoop, LoopError, ToolRuntime, TurnEvent};
 use lemma_engine::model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_engine::model::{StopReason, StreamEvent, ToolCall};
 use lemma_engine::session::MessageStatus;
-use lemma_engine::tool::{CancelToken, LocalExecEnv, ToolRegistry};
+use lemma_engine::tool::{CancelToken, LocalExecEnv};
 
 use super::common::{input, new_session};
 use lemma_engine::db;
@@ -148,7 +148,7 @@ async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(
             step: AtomicUsize::new(0),
         };
         let env = LocalExecEnv::open(&env::temp_dir(), CancelToken::new()).await?;
-        let runtime = ToolRuntime::new(ToolRegistry::new(), env);
+        let runtime = ToolRuntime::new(Vec::new(), env);
         let agent_loop = AgentLoop::new(sessions.clone(), adapter, Some(runtime));
         let turn_input = input(session_id);
         let user_message_id = turn_input.user_message_id;

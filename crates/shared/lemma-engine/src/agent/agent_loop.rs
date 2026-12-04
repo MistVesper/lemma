@@ -1,7 +1,7 @@
 use crate::model::{Adapter, ApiFormat, ModelRequest};
 use crate::model::{ContentBlock, Message, StopReason};
 use crate::session::{LastModel, Message as StoredMessage, SessionService};
-use crate::tool::{CancelToken, ExecEnv};
+use crate::tool::{CancelToken, Tool};
 use chrono::Utc;
 use uuid::Uuid;
 
@@ -35,19 +35,19 @@ pub struct TurnInput {
 }
 
 /// Runs turns: assembles each step's context from the message tree, streams
-/// the model through its adapter, executes requested tool calls in an `E`
-/// environment, and persists every message as it settles.
+/// the model through its adapter, executes requested tool calls in the
+/// session directory, and persists every message as it settles.
 #[derive(Debug)]
-pub struct AgentLoop<A, E> {
+pub struct AgentLoop<A> {
     sessions: SessionService,
     adapter: A,
-    tools: Option<ToolRuntime<E>>,
+    tools: Option<ToolRuntime>,
 }
 
-impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
+impl<A: Adapter> AgentLoop<A> {
     /// Creates a loop that runs tool calls with `tools`, or calls the model
     /// without tools when it is `None`.
-    pub fn new(sessions: SessionService, adapter: A, tools: Option<ToolRuntime<E>>) -> Self {
+    pub fn new(sessions: SessionService, adapter: A, tools: Option<ToolRuntime>) -> Self {
         Self {
             sessions,
             adapter,
@@ -99,7 +99,7 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
         let tool_specs = if tool_calling {
             self.tools
                 .as_ref()
-                .map(|runtime| runtime.registry.specs())
+                .map(|runtime| runtime.tools.iter().map(Tool::spec).collect())
                 .unwrap_or_default()
         } else {
             Vec::new()
@@ -189,7 +189,7 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
 
     async fn run_tools<O: Fn(TurnEvent) + Sync>(
         &self,
-        runtime: &ToolRuntime<E>,
+        runtime: &ToolRuntime,
         session_id: Uuid,
         assistant_id: Uuid,
         outcome: &mut StepOutcome,

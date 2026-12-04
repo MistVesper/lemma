@@ -7,7 +7,7 @@ use lemma_engine::agent::{AgentLoop, LoopError};
 use lemma_engine::model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_engine::model::{ContentBlock, StopReason, StreamEvent, TextContent, ToolCall};
 use lemma_engine::session::{Message as StoredMessage, MessageStatus};
-use lemma_engine::tool::{CancelToken, LocalExecEnv};
+use lemma_engine::tool::CancelToken;
 use serde_json::json;
 use sqlx::SqlitePool;
 
@@ -34,7 +34,7 @@ async fn answer(
     events: Vec<Result<StreamEvent, String>>,
 ) -> Result<(Result<(), LoopError>, StoredMessage), Box<dyn Error>> {
     let (sessions, session_id) = new_session(db).await?;
-    let agent_loop: AgentLoop<_, LocalExecEnv> =
+    let agent_loop: AgentLoop<_> =
         AgentLoop::new(sessions.clone(), Scripted(events), None);
 
     let turn = agent_loop

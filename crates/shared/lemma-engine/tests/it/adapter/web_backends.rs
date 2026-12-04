@@ -1,7 +1,7 @@
 //! Web backend requests, normalized results, failures, and HTML extraction.
 
 use lemma_engine::adapter::{DeepSeekWebBackend, ExaWebBackend, NativeWebBackend};
-use lemma_engine::tool::{Tool, ToolError, WebFetchBackend, WebSearchBackend, WebSearchTool};
+use lemma_engine::tool::{ToolError, WebFetchBackend, WebSearchBackend, WebSearchTool};
 use serde_json::{Value, json};
 
 use super::scripted_transport::{Reply, ScriptedTransport, Sent};
@@ -85,7 +85,7 @@ async fn search_fallback_translates_arguments_for_the_next_backend() {
             backends.reverse();
         }
 
-        let result = WebSearchTool::new(backends).execute(args.clone(), &()).await.unwrap();
+        let result = WebSearchTool::new(backends).execute(args.clone()).await.unwrap();
 
         assert_eq!(result["provider"], provider);
         let bodies: Vec<_> = transport.sent().into_iter().map(|sent| sent.body).collect();

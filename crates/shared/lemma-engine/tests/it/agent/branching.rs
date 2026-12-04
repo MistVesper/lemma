@@ -13,7 +13,7 @@ use lemma_engine::model::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
 };
 use lemma_engine::session::{Message as StoredMessage, MessageStatus};
-use lemma_engine::tool::{CancelToken, LocalExecEnv};
+use lemma_engine::tool::CancelToken;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -83,7 +83,7 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
     let db = db::in_memory().await?;
     let (sessions, session_id) = new_session(&db).await?;
     let recorded = Arc::new(Mutex::new(Vec::new()));
-    let agent_loop: AgentLoop<_, LocalExecEnv> = AgentLoop::new(
+    let agent_loop: AgentLoop<_> = AgentLoop::new(
         sessions.clone(),
         RecordingAdapter(Arc::clone(&recorded)),
         None,
@@ -301,7 +301,7 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
     }
 
     let recorded = Arc::new(Mutex::new(Vec::new()));
-    let agent_loop: AgentLoop<_, LocalExecEnv> =
+    let agent_loop: AgentLoop<_> =
         AgentLoop::new(sessions, RecordingAdapter(Arc::clone(&recorded)), None);
     let turn = TurnInput {
         parent_id: Some(empty_placeholder.id),

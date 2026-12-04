@@ -13,7 +13,7 @@ use lemma_engine::model::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
 };
 use lemma_engine::session::{Message as StoredMessage, MessageStatus};
-use lemma_engine::tool::{CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry};
+use lemma_engine::tool::{CancelToken, LocalExecEnv, Tool};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -150,10 +150,8 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
     }
     sessions.update_leaf(session_id, last_result.id).await?;
     let recorded = Arc::new(Mutex::new(None));
-    let mut registry = ToolRegistry::new();
-    registry.register(ReadFileTool);
     let env = LocalExecEnv::open(&env::temp_dir(), CancelToken::new()).await?;
-    let runtime = ToolRuntime::new(registry, env);
+    let runtime = ToolRuntime::new(vec![Tool::ReadFile], env);
     let agent_loop = AgentLoop::new(
         sessions.clone(),
         RecordingAdapter(Arc::clone(&recorded)),

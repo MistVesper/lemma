@@ -35,7 +35,7 @@ impl AppState {
             Some(transport),
         ));
         Self {
-            providers: ProviderRpc::new(provider_service),
+            providers: ProviderRpc { domain: provider_service },
             sessions: SessionRpc { domain: session_service, active_turns: agent.active_turns() },
             agent: AgentRpc::new(agent),
         }

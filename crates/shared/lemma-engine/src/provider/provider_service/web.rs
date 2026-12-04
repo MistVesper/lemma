@@ -4,17 +4,11 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use crate::model::Connector;
-
-use crate::provider::provider_error::ProviderError;
-use crate::provider::web_provider_kind::{WebProviderKind, WebSearchKind};
-
-use super::providers::ProviderService;
-use super::web_provider::{
-    UpdateWebInput, WebBackend, WebFunction, WebProviderView, WebSearchBackend,
+use crate::provider::{
+    ProviderError, ProviderService, UpdateWebInput, WebBackend, WebFunction, WebProviderKind, WebProviderView,
 };
 
-type WebTuple = (Uuid, String, String, bool, i32, i32);
-
+#[derive(sqlx::FromRow)]
 struct WebRow {
     id: Uuid,
     kind: WebProviderKind,
@@ -24,218 +18,103 @@ struct WebRow {
     fetch_rank: i32,
 }
 
-fn web_row_from_tuple(
-    (id, kind, api_key, enabled, search_rank, fetch_rank): WebTuple,
-) -> Result<WebRow, ProviderError> {
-    Ok(WebRow {
-        id,
-        kind: WebProviderKind::parse(&kind)?,
-        api_key,
-        enabled,
-        search_rank,
-        fetch_rank,
-    })
+impl WebRow {
+    fn rank(&self, function: WebFunction) -> (i32, WebProviderKind) {
+        match function {
+            WebFunction::Search => (self.search_rank, self.kind),
+            WebFunction::Fetch => (self.fetch_rank, self.kind),
+        }
+    }
 }
 
 impl<C: Connector> ProviderService<C> {
-    /// Lists every web provider, inserting missing built-in rows first.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::Crypto`] when opening a stored key fails and
-    /// [`ProviderError::Store`] when the database fails.
     pub async fn list_web(&self) -> Result<Vec<WebProviderView>, ProviderError> {
-        self.insert_missing_web().await?;
         let mut rows = self.web_rows().await?;
         rows.sort_by_key(|row| row.kind);
         rows.iter().map(|row| self.web_view(row)).collect()
     }
 
-    /// Updates a web provider's API key or enabled flag.
-    ///
-    /// Clearing the key disables the provider in the same statement. Enabling
-    /// a non-native provider against its saved key requires that key to remain
-    /// present at write time.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::NotFound`] when the provider is absent,
-    /// [`ProviderError::KeyRequired`] when enabling a non-native provider
-    /// without a key, [`ProviderError::Crypto`] when sealing or opening a key
-    /// fails, and [`ProviderError::Store`] when the database fails.
-    pub async fn update_web(
-        &self,
-        id: Uuid,
-        input: UpdateWebInput,
-    ) -> Result<WebProviderView, ProviderError> {
-        let row = sqlx::query_as::<_, WebTuple>(
-            "SELECT id, kind, api_key, enabled, search_rank, fetch_rank
-             FROM web_providers
-             WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_optional(&self.db)
-        .await?
-        .map(web_row_from_tuple)
-        .transpose()?
-        .ok_or(ProviderError::NotFound)?;
-        let clearing_key = input.api_key.as_deref() == Some("");
-        let has_key = input
-            .api_key
-            .as_ref()
-            .map_or(!row.api_key.is_empty(), |key| !key.is_empty());
-        let enabled = !clearing_key && input.enabled.unwrap_or(row.enabled);
-        if row.kind != WebProviderKind::Native && enabled && !has_key {
+    /// Clearing the key disables the provider, and enabling it with its saved key requires the key at
+    /// write time, both in the same statement. Native needs no key.
+    pub async fn update_web(&self, id: Uuid, input: UpdateWebInput) -> Result<WebProviderView, ProviderError> {
+        let query = sqlx::query_as("SELECT * FROM web_providers WHERE id = ?");
+        let row: WebRow = query.bind(id).fetch_optional(&self.db).await?.ok_or(ProviderError::NotFound)?;
+        let needs_key = row.kind != WebProviderKind::Native;
+        let has_key = input.api_key.as_ref().map_or(!row.api_key.is_empty(), |key| !key.is_empty());
+        let enabled = input.api_key.as_deref() != Some("") && input.enabled.unwrap_or(row.enabled);
+        if needs_key && enabled && !has_key {
             return Err(ProviderError::KeyRequired);
         }
         if input.api_key.is_none() && input.enabled.is_none() {
             return self.web_view(&row);
         }
-        let enabling_saved_key = input.enabled == Some(true)
-            && input.api_key.is_none()
-            && row.kind != WebProviderKind::Native;
-        let api_key = match input.api_key.as_deref() {
-            Some(key) => Some(self.seal_key(key)?),
-            None => None,
-        };
-        let enabled = if clearing_key {
-            Some(false)
-        } else {
-            input.enabled
-        };
-        let missing_error = if enabling_saved_key {
-            ProviderError::KeyRequired
-        } else {
-            ProviderError::NotFound
-        };
-        let updated = sqlx::query_as::<_, WebTuple>(
-            "UPDATE web_providers
-             SET api_key = COALESCE(?, api_key),
-                 enabled = COALESCE(?, enabled)
-             WHERE id = ? AND (NOT ? OR api_key != '')
-             RETURNING id, kind, api_key, enabled, search_rank, fetch_rank",
+        let enabling_saved_key = needs_key && input.enabled == Some(true) && input.api_key.is_none();
+        let (api_key, enabled) = self.credentials(input.api_key.as_deref(), input.enabled)?;
+        let updated: Option<WebRow> = sqlx::query_as(
+            "UPDATE web_providers SET api_key = COALESCE(?, api_key), enabled = COALESCE(?, enabled)
+             WHERE id = ? AND (NOT ? OR api_key != '') RETURNING *",
         )
         .bind(api_key)
         .bind(enabled)
         .bind(id)
         .bind(enabling_saved_key)
         .fetch_optional(&self.db)
-        .await?
-        .ok_or(missing_error)?;
-        self.web_view(&web_row_from_tuple(updated)?)
+        .await?;
+        let missing = if enabling_saved_key { ProviderError::KeyRequired } else { ProviderError::NotFound };
+        self.web_view(&updated.ok_or(missing)?)
     }
 
-    /// Replaces the complete fallback order for a web function.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::NotFound`] when the ids are not exactly the
-    /// providers supporting the function, [`ProviderError::Crypto`] when
-    /// opening a stored key fails, and [`ProviderError::Store`] when the
-    /// database fails.
+    /// `ids` must name each provider supporting `function` exactly once.
     pub async fn set_web_order(
         &self,
         function: WebFunction,
         ids: &[Uuid],
     ) -> Result<Vec<WebProviderView>, ProviderError> {
-        self.insert_missing_web().await?;
         let rows = self.web_rows().await?;
-        let expected: HashSet<_> = rows
-            .iter()
-            .filter(|row| row.kind.supports(function))
-            .map(|row| row.id)
-            .collect();
-        let supplied: HashSet<_> = ids.iter().copied().collect();
+        let expected: HashSet<Uuid> = rows.iter().filter(|row| row.kind.supports(function)).map(|row| row.id).collect();
+        let supplied: HashSet<Uuid> = ids.iter().copied().collect();
         if supplied.len() != ids.len() || supplied != expected {
             return Err(ProviderError::NotFound);
         }
-        let mut tx = self.db.begin().await?;
         let sql = match function {
             WebFunction::Search => "UPDATE web_providers SET search_rank = ? WHERE id = ?",
             WebFunction::Fetch => "UPDATE web_providers SET fetch_rank = ? WHERE id = ?",
         };
+        let mut tx = self.db.begin().await?;
         for (rank, id) in ids.iter().enumerate() {
-            sqlx::query(sql)
-                .bind(rank as i32)
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(sql).bind(rank as i32).bind(id).execute(&mut *tx).await?;
         }
         tx.commit().await?;
         self.list_web().await
     }
 
-    /// Resolves enabled web search backends in fallback order, excluding
-    /// keyless accounts and native fetch.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::Crypto`] when a stored key cannot be opened and
-    /// [`ProviderError::Store`] when the database fails.
-    pub async fn web_search_backends(&self) -> Result<Vec<WebSearchBackend>, ProviderError> {
-        self.insert_missing_web().await?;
+    /// Enabled backends for `function` in fallback order; every backend but native needs a key.
+    pub async fn web_backends(&self, function: WebFunction) -> Result<Vec<WebBackend>, ProviderError> {
         let mut rows = self.web_rows().await?;
-        rows.sort_by_key(|row| (row.search_rank, row.kind));
+        rows.sort_by_key(|row| row.rank(function));
         let mut backends = Vec::new();
-        for row in rows {
-            let kind = match row.kind {
-                WebProviderKind::Native => continue,
-                WebProviderKind::Exa => WebSearchKind::Exa,
-                WebProviderKind::DeepSeek => WebSearchKind::DeepSeek,
-            };
-            if !row.enabled || row.api_key.is_empty() {
-                continue;
-            }
-            backends.push(WebSearchBackend {
-                kind,
-                base_url: row.kind.base_url().to_owned(),
-                api_key: self.open_web_key(&row)?,
-            });
+        let keyed = |row: &WebRow| row.kind == WebProviderKind::Native || !row.api_key.is_empty();
+        for row in rows.iter().filter(|row| row.kind.supports(function) && row.enabled && keyed(row)) {
+            let base_url = row.kind.base_url().to_owned();
+            backends.push(WebBackend { kind: row.kind, base_url, api_key: self.web_key(row)? });
         }
         Ok(backends)
     }
 
-    /// Resolves enabled web fetch backends in fallback order, excluding
-    /// keyless accounts.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::Crypto`] when a stored key cannot be opened and
-    /// [`ProviderError::Store`] when the database fails.
-    pub async fn web_fetch_backends(&self) -> Result<Vec<WebBackend>, ProviderError> {
-        self.insert_missing_web().await?;
-        let mut rows = self.web_rows().await?;
-        rows.sort_by_key(|row| (row.fetch_rank, row.kind));
-        let mut backends = Vec::new();
-        for row in rows {
-            if !row.enabled || (row.kind != WebProviderKind::Native && row.api_key.is_empty()) {
-                continue;
-            }
-            backends.push(WebBackend {
-                kind: row.kind,
-                base_url: row.kind.base_url().to_owned(),
-                api_key: self.open_web_key(&row)?,
-            });
-        }
-        Ok(backends)
-    }
-
-    async fn insert_missing_web(&self) -> Result<(), ProviderError> {
+    /// Every row, after inserting the missing built-in ones: native enabled first, the others disabled.
+    async fn web_rows(&self) -> Result<Vec<WebRow>, ProviderError> {
         let now = Utc::now();
         for (kind, enabled, rank) in [
-            (WebProviderKind::Native, true, 0_i32),
-            (WebProviderKind::Exa, false, 1_i32),
-            (WebProviderKind::DeepSeek, false, 2_i32),
+            (WebProviderKind::Native, true, 0),
+            (WebProviderKind::Exa, false, 1),
+            (WebProviderKind::DeepSeek, false, 2),
         ] {
             sqlx::query(
-                "INSERT INTO web_providers (
-                     id, kind, api_key, enabled, search_rank, fetch_rank, created_at
-                 )
-                 VALUES (?, ?, '', ?, ?, ?, ?)
-                 ON CONFLICT (kind) DO NOTHING",
+                "INSERT INTO web_providers (id, kind, api_key, enabled, search_rank, fetch_rank, created_at)
+                 VALUES (?, ?, '', ?, ?, ?, ?) ON CONFLICT (kind) DO NOTHING",
             )
             .bind(Uuid::new_v4())
-            .bind(kind.as_str())
+            .bind(kind)
             .bind(enabled)
             .bind(rank)
             .bind(rank)
@@ -243,16 +122,7 @@ impl<C: Connector> ProviderService<C> {
             .execute(&self.db)
             .await?;
         }
-        Ok(())
-    }
-
-    async fn web_rows(&self) -> Result<Vec<WebRow>, ProviderError> {
-        let tuples = sqlx::query_as::<_, WebTuple>(
-            "SELECT id, kind, api_key, enabled, search_rank, fetch_rank FROM web_providers",
-        )
-        .fetch_all(&self.db)
-        .await?;
-        tuples.into_iter().map(web_row_from_tuple).collect()
+        Ok(sqlx::query_as("SELECT * FROM web_providers").fetch_all(&self.db).await?)
     }
 
     fn web_view(&self, row: &WebRow) -> Result<WebProviderView, ProviderError> {
@@ -261,17 +131,14 @@ impl<C: Connector> ProviderService<C> {
             kind: row.kind,
             name: row.kind.name().to_owned(),
             enabled: row.enabled,
-            api_key: self.open_web_key(row)?,
+            api_key: self.web_key(row)?,
             search_rank: row.search_rank,
             fetch_rank: row.fetch_rank,
         })
     }
 
-    fn open_web_key(&self, row: &WebRow) -> Result<String, ProviderError> {
-        if row.kind == WebProviderKind::Native {
-            Ok(String::new())
-        } else {
-            self.open_key(&row.api_key)
-        }
+    /// Native never surfaces a key.
+    fn web_key(&self, row: &WebRow) -> Result<String, ProviderError> {
+        if row.kind == WebProviderKind::Native { Ok(String::new()) } else { self.open_key(&row.api_key) }
     }
 }

@@ -1,79 +1,50 @@
 use crate::model::ApiFormat;
+use crate::provider::{ProviderModel, ProviderView};
 
+/// A provider built into the catalog; users set only its key, enabled flag, and default format.
 pub(crate) struct PredefinedProvider {
     pub(crate) identifier: &'static str,
-    pub(crate) name: &'static str,
-    pub(crate) formats: &'static [PredefinedFormat],
+    name: &'static str,
+    /// Served formats with their base URLs, in listing order.
+    formats: &'static [(ApiFormat, &'static str)],
     pub(crate) default_api_format: ApiFormat,
-    pub(crate) models: &'static [PredefinedModel],
+    /// Model ids with their tool-calling support.
+    models: &'static [(&'static str, bool)],
 }
 
-pub(crate) struct PredefinedFormat {
-    pub(crate) api_format: ApiFormat,
-    pub(crate) base_url: &'static str,
-}
-
-pub(crate) struct PredefinedModel {
-    pub(crate) id: &'static str,
-    pub(crate) tool_calling: bool,
-}
-
-const DEEPSEEK: PredefinedProvider = PredefinedProvider {
+pub(crate) const CATALOG: &[PredefinedProvider] = &[PredefinedProvider {
     identifier: "deepseek",
     name: "DeepSeek",
     formats: &[
-        PredefinedFormat {
-            api_format: ApiFormat::Anthropic,
-            base_url: "https://api.deepseek.com/anthropic",
-        },
-        PredefinedFormat {
-            api_format: ApiFormat::OpenAiCompatible,
-            base_url: "https://api.deepseek.com",
-        },
+        (ApiFormat::Anthropic, "https://api.deepseek.com/anthropic"),
+        (ApiFormat::OpenAiCompatible, "https://api.deepseek.com"),
     ],
     default_api_format: ApiFormat::Anthropic,
-    models: &[
-        PredefinedModel {
-            id: "deepseek-flash",
-            tool_calling: true,
-        },
-        PredefinedModel {
-            id: "deepseek-v4-pro",
-            tool_calling: true,
-        },
-    ],
-};
-
-const CATALOG: &[PredefinedProvider] = &[DEEPSEEK];
-
-pub(crate) fn catalog() -> &'static [PredefinedProvider] {
-    CATALOG
-}
+    models: &[("deepseek-flash", true), ("deepseek-v4-pro", true)],
+}];
 
 pub(crate) fn find(identifier: &str) -> Option<&'static PredefinedProvider> {
-    CATALOG
-        .iter()
-        .find(|preset| preset.identifier == identifier)
+    CATALOG.iter().find(|preset| preset.identifier == identifier)
 }
 
 impl PredefinedProvider {
-    pub(crate) fn serves(&self, api_format: ApiFormat) -> bool {
-        self.formats
-            .iter()
-            .any(|format| format.api_format == api_format)
-    }
-
     pub(crate) fn base_url(&self, api_format: ApiFormat) -> Option<&'static str> {
-        self.formats
-            .iter()
-            .find(|format| format.api_format == api_format)
-            .map(|format| format.base_url)
+        self.formats.iter().find(|(format, _)| *format == api_format).map(|(_, base_url)| *base_url)
     }
 
+    /// A model the catalog does not list calls tools.
     pub(crate) fn tool_calling(&self, model: &str) -> bool {
-        self.models
-            .iter()
-            .find(|entry| entry.id == model)
-            .is_none_or(|entry| entry.tool_calling)
+        self.models.iter().find(|(id, _)| *id == model).is_none_or(|(_, tool_calling)| *tool_calling)
+    }
+
+    /// Completes a stored row's view with the catalog's name, formats, and models.
+    pub(crate) fn view(&self, stored: ProviderView) -> ProviderView {
+        let models = self.models.iter().map(|&(id, tool_calling)| ProviderModel { id: id.to_owned(), tool_calling });
+        ProviderView {
+            name: self.name.to_owned(),
+            api_formats: self.formats.iter().map(|(format, _)| *format).collect(),
+            models: models.collect(),
+            ..stored
+        }
     }
 }

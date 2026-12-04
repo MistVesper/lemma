@@ -140,6 +140,7 @@ pub struct ModelRequest {
     pub tools: Vec<ToolSpec>,
 }
 
+/// Stored as `openai`, `anthropic`, or `gemini`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 pub enum ApiFormat {
@@ -147,16 +148,6 @@ pub enum ApiFormat {
     OpenAiCompatible,
     Anthropic,
     Gemini,
-}
-
-impl ApiFormat {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::OpenAiCompatible => "openai",
-            Self::Anthropic => "anthropic",
-            Self::Gemini => "gemini",
-        }
-    }
 }
 
 /// Connection details of one provider. Empty `base_url`, `api_path`, and `models_path` select the

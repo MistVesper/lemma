@@ -70,8 +70,6 @@ pub fn open(key: &[u8; 32], sealed: &str) -> Result<String, CryptoError> {
     let (nonce, ct) = raw.split_first_chunk::<12>().ok_or(CryptoError::Encoding)?;
     let cipher = Aes256Gcm::new(&Key::<Aes256Gcm>::from(*key));
     let nonce = Nonce::<Aes256Gcm>::from(*nonce);
-    let pt = cipher
-        .decrypt(&nonce, ct)
-        .map_err(|_| CryptoError::Decrypt)?;
+    let pt = cipher.decrypt(&nonce, ct).map_err(|_| CryptoError::Decrypt)?;
     String::from_utf8(pt).map_err(|_| CryptoError::Encoding)
 }

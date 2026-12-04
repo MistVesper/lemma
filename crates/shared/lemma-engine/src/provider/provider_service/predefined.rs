@@ -1,31 +1,21 @@
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::model::{ApiFormat, Connector};
-
-use crate::provider::preset::{self, PredefinedProvider};
-use crate::provider::provider_error::ProviderError;
-use crate::provider::provider_model::ProviderModel;
-use crate::provider::provider_row::{self, ProviderRow, ProviderSource, ProviderTuple};
-
-use super::provider_view::PredefinedProviderView;
-use super::providers::ProviderService;
-use super::update_input::UpdatePredefinedInput;
+use crate::model::Connector;
+use crate::provider::provider_service::providers::ProviderRow;
+use crate::provider::{ProviderError, ProviderService, ProviderSource, ProviderView, UpdatePredefinedInput, preset};
 
 impl<C: Connector> ProviderService<C> {
     pub(super) async fn insert_missing_predefined(&self) -> Result<(), ProviderError> {
         let now = Utc::now();
-        for preset in preset::catalog() {
+        for preset in preset::CATALOG {
             sqlx::query(
-                "INSERT INTO providers (
-                     id, api_format, source, identifier, name, base_url,
-                     api_key, api_path, models_path, models, enabled, created_at
-                 )
-                 VALUES (?, ?, 'predefined', ?, '', '', '', '', '', '[]', 0, ?)
+                "INSERT INTO providers (id, api_format, source, identifier, name, base_url, api_key, api_path,
+                 models_path, models, enabled, created_at) VALUES (?, ?, 'predefined', ?, '', '', '', '', '', '[]', 0, ?)
                  ON CONFLICT (source, identifier) DO NOTHING",
             )
             .bind(Uuid::new_v4())
-            .bind(preset.default_api_format.as_str())
+            .bind(preset.default_api_format)
             .bind(preset.identifier)
             .bind(now)
             .execute(&self.db)
@@ -34,111 +24,43 @@ impl<C: Connector> ProviderService<C> {
         Ok(())
     }
 
-    /// Updates a predefined provider's key, enabled flag, or default format.
-    ///
-    /// Clearing the key also disables the provider in the same statement, and
-    /// enabling against the saved key requires the key to still be present at
-    /// write time, so a concurrent clear and enable cannot leave the provider
-    /// enabled without a key.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::NotFound`] when no such predefined provider exists,
-    /// [`ProviderError::ApiFormatInvalid`] when the catalog does not serve the
-    /// requested default, [`ProviderError::KeyRequired`] when the resulting
-    /// provider would be enabled without a key, [`ProviderError::Crypto`] when
-    /// sealing or opening a key fails, and [`ProviderError::Store`] when the
-    /// database fails.
+    /// Clearing the key disables the provider, and enabling it with its saved key requires the key at
+    /// write time, both in the same statement: a concurrent clear and enable cannot leave the
+    /// provider enabled without a key.
     pub async fn update_predefined(
         &self,
         id: Uuid,
         input: UpdatePredefinedInput,
-    ) -> Result<PredefinedProviderView, ProviderError> {
+    ) -> Result<ProviderView, ProviderError> {
         let row = self.find_row(id).await?;
-        if row.source != ProviderSource::Predefined {
-            return Err(ProviderError::NotFound);
-        }
-        let preset = preset::find(&row.identifier).ok_or(ProviderError::NotFound)?;
-        if input
-            .default_api_format
-            .is_some_and(|format| !preset.serves(format))
-        {
+        let preset = preset::find(&row.identifier).filter(|_| row.source == ProviderSource::Predefined);
+        let preset = preset.ok_or(ProviderError::NotFound)?;
+        if input.default_api_format.is_some_and(|format| preset.base_url(format).is_none()) {
             return Err(ProviderError::ApiFormatInvalid);
         }
-        let has_key = input
-            .api_key
-            .as_ref()
-            .map_or(!row.api_key.is_empty(), |key| !key.is_empty());
+        let has_key = input.api_key.as_ref().map_or(!row.api_key.is_empty(), |key| !key.is_empty());
         if input.enabled.unwrap_or(row.enabled) && !has_key {
             return Err(ProviderError::KeyRequired);
         }
-        if input.api_key.is_none() && input.enabled.is_none() && input.default_api_format.is_none()
-        {
-            return self.predefined_view(&row, preset);
+        if input.api_key.is_none() && input.enabled.is_none() && input.default_api_format.is_none() {
+            return Ok(preset.view(self.view(row)?));
         }
-        let clearing_key = input.api_key.as_deref() == Some("");
         let enabling_saved_key = input.enabled == Some(true) && input.api_key.is_none();
-        let api_key = match input.api_key.as_deref() {
-            Some(key) => Some(self.seal_key(key)?),
-            None => None,
-        };
-        let enabled = if clearing_key {
-            Some(false)
-        } else {
-            input.enabled
-        };
-        let api_format = input.default_api_format.map(ApiFormat::as_str);
-        let missing_error = if enabling_saved_key {
-            ProviderError::KeyRequired
-        } else {
-            ProviderError::NotFound
-        };
-        let updated = sqlx::query_as::<_, ProviderTuple>(
+        let (api_key, enabled) = self.credentials(input.api_key.as_deref(), input.enabled)?;
+        let updated: Option<ProviderRow> = sqlx::query_as(
             "UPDATE providers
-             SET api_key = COALESCE(?, api_key),
-                 enabled = COALESCE(?, enabled),
-                 api_format = COALESCE(?, api_format)
+             SET api_key = COALESCE(?, api_key), enabled = COALESCE(?, enabled), api_format = COALESCE(?, api_format)
              WHERE id = ? AND source = 'predefined' AND (NOT ? OR api_key != '')
-             RETURNING id, api_format, source, identifier, name, base_url,
-                       api_key, api_path, models_path, models, enabled",
+             RETURNING *",
         )
         .bind(api_key)
         .bind(enabled)
-        .bind(api_format)
+        .bind(input.default_api_format)
         .bind(id)
         .bind(enabling_saved_key)
         .fetch_optional(&self.db)
-        .await?
-        .ok_or(missing_error)?;
-        let updated = provider_row::from_tuple(updated)?;
-        self.predefined_view(&updated, preset)
-    }
-
-    pub(super) fn predefined_view(
-        &self,
-        row: &ProviderRow,
-        preset: &PredefinedProvider,
-    ) -> Result<PredefinedProviderView, ProviderError> {
-        Ok(PredefinedProviderView {
-            id: row.id,
-            identifier: preset.identifier.to_owned(),
-            name: preset.name.to_owned(),
-            api_formats: preset
-                .formats
-                .iter()
-                .map(|format| format.api_format)
-                .collect(),
-            default_api_format: row.api_format,
-            models: preset
-                .models
-                .iter()
-                .map(|model| ProviderModel {
-                    id: model.id.to_owned(),
-                    tool_calling: model.tool_calling,
-                })
-                .collect(),
-            api_key: self.open_key(&row.api_key)?,
-            enabled: row.enabled,
-        })
+        .await?;
+        let missing = if enabling_saved_key { ProviderError::KeyRequired } else { ProviderError::NotFound };
+        Ok(preset.view(self.view(updated.ok_or(missing)?)?))
     }
 }

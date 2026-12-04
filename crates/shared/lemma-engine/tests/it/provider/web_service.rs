@@ -1,16 +1,16 @@
-//! Web provider storage, ordering, and backend resolution flows.
+//! Web provider storage, ordering, and backend resolution.
 
 use std::error::Error;
-
-use sqlx::SqlitePool;
-use uuid::Uuid;
 
 use lemma_engine::db;
 use lemma_engine::model::{Adapter, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest};
 use lemma_engine::provider::{
-    ProviderError, ProviderService, UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
-    WebSearchKind,
+    ProviderError, ProviderService, UpdateWebInput, WebBackend, WebFunction, WebProviderKind, WebProviderView,
 };
+use sqlx::SqlitePool;
+use uuid::Uuid;
+
+type TestResult = Result<(), Box<dyn Error>>;
 
 #[derive(Debug)]
 struct NoAdapter;
@@ -40,453 +40,172 @@ fn service(db: SqlitePool) -> ProviderService<NoConnector> {
     ProviderService::new(db, "test-secret-key", NoConnector)
 }
 
-fn view(
-    views: &[WebProviderView],
-    kind: WebProviderKind,
-) -> Result<&WebProviderView, Box<dyn Error>> {
-    views
+fn patch(api_key: Option<&str>, enabled: Option<bool>) -> UpdateWebInput {
+    UpdateWebInput { api_key: api_key.map(str::to_owned), enabled }
+}
+
+async fn web_id(providers: &ProviderService<NoConnector>, kind: WebProviderKind) -> Result<Uuid, Box<dyn Error>> {
+    let listed = providers.list_web().await?;
+    Ok(listed.iter().find(|view| view.kind == kind).ok_or(format!("{kind:?} missing"))?.id)
+}
+
+fn kinds(backends: &[WebBackend]) -> Vec<WebProviderKind> {
+    backends.iter().map(|backend| backend.kind).collect()
+}
+
+fn rank(views: &[WebProviderView], kind: WebProviderKind) -> Option<(i32, i32)> {
+    views.iter().find(|view| view.kind == kind).map(|view| (view.search_rank, view.fetch_rank))
+}
+
+#[tokio::test]
+async fn web_providers_are_seeded_once_and_guard_their_keys() -> TestResult {
+    let providers = service(db::in_memory().await?);
+    let seeded = providers.list_web().await?;
+    let fetch = providers.web_backends(WebFunction::Fetch).await?;
+
+    assert_eq!(providers.list_web().await?, seeded, "idempotent seed");
+    let seed: Vec<_> = seeded
         .iter()
-        .find(|view| view.kind == kind)
-        .ok_or_else(|| format!("{kind:?} missing").into())
-}
+        .map(|v| (v.kind, v.name.as_str(), v.enabled, v.api_key.as_str(), v.search_rank, v.fetch_rank))
+        .collect();
+    let expected = [
+        (WebProviderKind::Native, "Native", true, "", 0, 0),
+        (WebProviderKind::Exa, "Exa", false, "", 1, 1),
+        (WebProviderKind::DeepSeek, "DeepSeek", false, "", 2, 2),
+    ];
+    assert_eq!(seed, expected, "seeded providers");
+    assert!(providers.web_backends(WebFunction::Search).await?.is_empty(), "native does not search");
+    let native_fetch = WebBackend { kind: WebProviderKind::Native, base_url: String::new(), api_key: String::new() };
+    assert_eq!(fetch, [native_fetch], "only native fetches");
 
-async fn enable(
-    providers: &ProviderService<NoConnector>,
-    kind: WebProviderKind,
-    key: &str,
-) -> Result<WebProviderView, Box<dyn Error>> {
-    let id = view(&providers.list_web().await?, kind)?.id;
-    Ok(providers
-        .update_web(
-            id,
-            UpdateWebInput {
-                api_key: Some(key.to_owned()),
-                enabled: Some(true),
-            },
-        )
-        .await?)
-}
-
-#[tokio::test]
-async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
-
-    let first = providers.list_web().await?;
-    let second = providers.list_web().await?;
-    let search = providers.web_search_backends().await?;
-    let fetch = providers.web_fetch_backends().await?;
-
-    assert_eq!(second, first, "idempotent seed");
+    let (native, exa) = (seeded[0].id, seeded[1].id);
     assert_eq!(
-        first.iter().map(|view| view.kind).collect::<Vec<_>>(),
-        [
-            WebProviderKind::Native,
-            WebProviderKind::Exa,
-            WebProviderKind::DeepSeek,
-        ],
-        "seeded kinds in order"
+        providers.update_web(exa, patch(None, None)).await?,
+        seeded[1],
+        "an empty patch returns the stored provider"
     );
-    assert!(first[0].enabled, "native fetch starts enabled");
-    assert!(
-        !first[1].enabled && !first[2].enabled,
-        "accounts start disabled"
-    );
-    assert!(
-        first.iter().all(|view| view.api_key.is_empty()),
-        "no initial keys"
-    );
-    assert_eq!(first[0].name, "Native", "native display name");
-    assert_eq!(first[1].name, "Exa", "exa display name");
-    assert_eq!(first[2].name, "DeepSeek", "deepseek display name");
-    for (index, view) in first.iter().enumerate() {
-        assert_eq!(view.search_rank, index as i32, "initial search rank");
-        assert_eq!(view.fetch_rank, index as i32, "initial fetch rank");
+    let updates = [
+        (exa, patch(None, Some(true)), Err("provider key required")),
+        (native, patch(None, Some(false)), Ok((false, ""))),
+        (native, patch(None, Some(true)), Ok((true, ""))),
+        (exa, patch(Some("sk-exa"), Some(true)), Ok((true, "sk-exa"))),
+        (exa, patch(Some(""), Some(true)), Ok((false, ""))),
+        (exa, patch(Some("sk-next"), None), Ok((false, "sk-next"))),
+        (exa, patch(None, Some(true)), Ok((true, "sk-next"))),
+        (Uuid::new_v4(), patch(None, None), Err("provider not found")),
+    ];
+    for (id, input, expected) in updates {
+        let label = format!("{input:?}");
+        let updated = providers.update_web(id, input).await;
+        let updated = updated.as_ref().map(|view| (view.enabled, view.api_key.as_str())).map_err(ToString::to_string);
+        assert_eq!(updated, expected.map_err(str::to_owned), "{label}");
     }
-    assert!(search.is_empty(), "native does not search");
-    assert_eq!(fetch.len(), 1, "only native fetch is configured");
-    assert_eq!(
-        fetch[0].kind,
-        WebProviderKind::Native,
-        "native backend kind"
+
+    providers.update_web(exa, patch(None, Some(false))).await?;
+    let racing = tokio::join!(
+        providers.update_web(exa, patch(None, Some(true))),
+        providers.update_web(exa, patch(Some(""), None))
     );
-    assert_eq!(fetch[0].base_url, "", "native backend base URL");
-    assert_eq!(fetch[0].api_key, "", "native backend api key");
+    let listed = providers.list_web().await?;
+    let after = listed.iter().find(|view| view.id == exa).ok_or("exa vanished")?;
+    assert!(!after.enabled || !after.api_key.is_empty(), "never enabled without a key: {after:?} after {racing:?}");
     Ok(())
 }
 
 #[tokio::test]
-async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
-    let listed = providers.list_web().await?;
-    let native = view(&listed, WebProviderKind::Native)?;
-    let exa = view(&listed, WebProviderKind::Exa)?;
+async fn web_orders_validate_exact_sets_and_resolve_backends() -> TestResult {
+    let providers = service(db::in_memory().await?);
+    let (native, exa, deepseek) = (
+        web_id(&providers, WebProviderKind::Native).await?,
+        web_id(&providers, WebProviderKind::Exa).await?,
+        web_id(&providers, WebProviderKind::DeepSeek).await?,
+    );
+    providers.update_web(exa, patch(Some("sk-exa"), Some(true))).await?;
+    providers.update_web(deepseek, patch(Some("sk-deepseek"), Some(true))).await?;
+    let initial_search = providers.web_backends(WebFunction::Search).await?;
+    let initial_fetch = providers.web_backends(WebFunction::Fetch).await?;
 
-    let unchanged = providers
-        .update_web(exa.id, UpdateWebInput::default())
-        .await?;
-    let without_key = providers
-        .update_web(
-            exa.id,
-            UpdateWebInput {
-                enabled: Some(true),
-                ..Default::default()
-            },
-        )
-        .await;
-    let disabled_native = providers
-        .update_web(
-            native.id,
-            UpdateWebInput {
-                enabled: Some(false),
-                ..Default::default()
-            },
-        )
-        .await?;
-    let enabled_native = providers
-        .update_web(
-            native.id,
-            UpdateWebInput {
-                enabled: Some(true),
-                ..Default::default()
-            },
-        )
-        .await?;
-    let enabled = providers
-        .update_web(
-            exa.id,
-            UpdateWebInput {
-                api_key: Some("sk-exa".to_owned()),
-                enabled: Some(true),
-            },
-        )
-        .await?;
-    let cleared = providers
-        .update_web(
-            exa.id,
-            UpdateWebInput {
-                api_key: Some(String::new()),
-                enabled: Some(true),
-            },
-        )
-        .await?;
-    let keyed = providers
-        .update_web(
-            exa.id,
-            UpdateWebInput {
-                api_key: Some("sk-next".to_owned()),
-                enabled: None,
-            },
-        )
-        .await?;
-    let reenabled = providers
-        .update_web(
-            exa.id,
-            UpdateWebInput {
-                enabled: Some(true),
-                api_key: None,
-            },
-        )
-        .await?;
-    let missing = providers
-        .update_web(Uuid::new_v4(), UpdateWebInput::default())
-        .await;
+    let search_order = providers.set_web_order(WebFunction::Search, &[deepseek, exa]).await?;
+    let fetch_order = providers.set_web_order(WebFunction::Fetch, &[deepseek, exa, native]).await?;
+    let search = providers.web_backends(WebFunction::Search).await?;
+    let fetch = providers.web_backends(WebFunction::Fetch).await?;
 
-    assert_eq!(&unchanged, exa, "empty patch");
-    assert!(
-        matches!(without_key, Err(ProviderError::KeyRequired)),
-        "enable without key: {without_key:?}"
-    );
-    assert!(!disabled_native.enabled, "native disabled");
-    assert!(
-        enabled_native.enabled && enabled_native.api_key.is_empty(),
-        "native needs no key"
-    );
-    assert!(
-        enabled.enabled && enabled.api_key == "sk-exa",
-        "key enables account"
-    );
-    assert!(
-        !cleared.enabled && cleared.api_key.is_empty(),
-        "clear overrides enable"
-    );
-    assert!(
-        !keyed.enabled && keyed.api_key == "sk-next",
-        "key patch retains disabled state"
-    );
-    assert!(
-        reenabled.enabled && reenabled.api_key == "sk-next",
-        "saved key enables account"
-    );
-    assert!(
-        matches!(missing, Err(ProviderError::NotFound)),
-        "missing web provider: {missing:?}"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
-    let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
-    let deepseek = enable(&providers, WebProviderKind::DeepSeek, "sk-deepseek").await?;
-    let listed = providers.list_web().await?;
-    let native = view(&listed, WebProviderKind::Native)?;
-
-    let initial_search = providers.web_search_backends().await?;
-    let initial_fetch = providers.web_fetch_backends().await?;
-    let search_order = providers
-        .set_web_order(WebFunction::Search, &[deepseek.id, exa.id])
-        .await?;
-    let fetch_order = providers
-        .set_web_order(WebFunction::Fetch, &[deepseek.id, exa.id, native.id])
-        .await?;
-    let search = providers.web_search_backends().await?;
-    let fetch = providers.web_fetch_backends().await?;
-
+    assert_eq!(kinds(&initial_search), [WebProviderKind::Exa, WebProviderKind::DeepSeek], "initial search order");
+    let all = [WebProviderKind::Native, WebProviderKind::Exa, WebProviderKind::DeepSeek];
+    assert_eq!(kinds(&initial_fetch), all, "initial fetch order");
+    assert_eq!(rank(&search_order, WebProviderKind::DeepSeek).map(|r| r.0), Some(0), "deepseek searches first");
+    assert_eq!(rank(&search_order, WebProviderKind::Exa).map(|r| r.0), Some(1), "exa searches second");
+    let fetch_ranks: Vec<_> = all.iter().map(|&kind| rank(&fetch_order, kind).map(|r| r.1)).collect();
+    assert_eq!(fetch_ranks, [Some(2), Some(1), Some(0)], "fetch ranks");
+    let search_backends = [
+        WebBackend {
+            kind: WebProviderKind::DeepSeek,
+            base_url: "https://api.deepseek.com".to_owned(),
+            api_key: "sk-deepseek".to_owned(),
+        },
+        WebBackend {
+            kind: WebProviderKind::Exa,
+            base_url: "https://api.exa.ai".to_owned(),
+            api_key: "sk-exa".to_owned(),
+        },
+    ];
+    assert_eq!(search, search_backends, "updated search backends");
     assert_eq!(
-        initial_search
-            .iter()
-            .map(|backend| backend.kind)
-            .collect::<Vec<_>>(),
-        [WebSearchKind::Exa, WebSearchKind::DeepSeek],
-        "initial search backend order"
-    );
-    assert_eq!(
-        initial_fetch
-            .iter()
-            .map(|backend| backend.kind)
-            .collect::<Vec<_>>(),
-        [
-            WebProviderKind::Native,
-            WebProviderKind::Exa,
-            WebProviderKind::DeepSeek,
-        ],
-        "initial fetch backend order"
-    );
-    assert_eq!(
-        view(&search_order, WebProviderKind::DeepSeek)?.search_rank,
-        0,
-        "deepseek search rank"
-    );
-    assert_eq!(
-        view(&search_order, WebProviderKind::Exa)?.search_rank,
-        1,
-        "exa search rank"
-    );
-    assert_eq!(
-        view(&fetch_order, WebProviderKind::DeepSeek)?.fetch_rank,
-        0,
-        "deepseek fetch rank"
-    );
-    assert_eq!(
-        view(&fetch_order, WebProviderKind::Exa)?.fetch_rank,
-        1,
-        "exa fetch rank"
-    );
-    assert_eq!(
-        view(&fetch_order, WebProviderKind::Native)?.fetch_rank,
-        2,
-        "native fetch rank"
-    );
-    assert_eq!(
-        search
-            .iter()
-            .map(|backend| backend.kind)
-            .collect::<Vec<_>>(),
-        [WebSearchKind::DeepSeek, WebSearchKind::Exa],
-        "updated search backend order"
-    );
-    assert_eq!(
-        search[0].base_url, "https://api.deepseek.com",
-        "deepseek base URL"
-    );
-    assert_eq!(search[0].api_key, "sk-deepseek", "deepseek key");
-    assert_eq!(search[1].base_url, "https://api.exa.ai", "exa base URL");
-    assert_eq!(search[1].api_key, "sk-exa", "exa key");
-    assert_eq!(
-        fetch.iter().map(|backend| backend.kind).collect::<Vec<_>>(),
-        [
-            WebProviderKind::DeepSeek,
-            WebProviderKind::Exa,
-            WebProviderKind::Native,
-        ],
-        "updated fetch backend order"
+        kinds(&fetch),
+        [WebProviderKind::DeepSeek, WebProviderKind::Exa, WebProviderKind::Native],
+        "updated fetch order"
     );
 
     for (function, ids) in [
         (WebFunction::Search, Vec::new()),
-        (WebFunction::Search, vec![exa.id, exa.id]),
-        (WebFunction::Search, vec![exa.id, deepseek.id, native.id]),
-        (WebFunction::Fetch, vec![exa.id, deepseek.id]),
-        (
-            WebFunction::Fetch,
-            vec![exa.id, deepseek.id, Uuid::new_v4()],
-        ),
+        (WebFunction::Search, vec![exa, exa]),
+        (WebFunction::Search, vec![exa, deepseek, native]),
+        (WebFunction::Fetch, vec![exa, deepseek]),
+        (WebFunction::Fetch, vec![exa, deepseek, Uuid::new_v4()]),
     ] {
-        let result = providers.set_web_order(function, &ids).await;
-        assert!(
-            matches!(result, Err(ProviderError::NotFound)),
-            "invalid order: {result:?}"
-        );
+        let ordered = providers.set_web_order(function, &ids).await;
+        assert!(matches!(ordered, Err(ProviderError::NotFound)), "invalid order {function:?} {ids:?}: {ordered:?}");
     }
     let unchanged = providers.list_web().await?;
-    assert_eq!(
-        view(&unchanged, WebProviderKind::DeepSeek)?.search_rank,
-        0,
-        "search rank preserved after invalid update"
-    );
-    assert_eq!(
-        view(&unchanged, WebProviderKind::Native)?.fetch_rank,
-        2,
-        "fetch rank preserved after invalid update"
-    );
+    assert_eq!(rank(&unchanged, WebProviderKind::DeepSeek), Some((0, 0)), "ranks kept after invalid orders");
 
-    providers
-        .update_web(
-            exa.id,
-            UpdateWebInput {
-                enabled: Some(false),
-                ..Default::default()
-            },
-        )
-        .await?;
-    providers
-        .update_web(
-            deepseek.id,
-            UpdateWebInput {
-                api_key: Some(String::new()),
-                ..Default::default()
-            },
-        )
-        .await?;
-    providers
-        .update_web(
-            native.id,
-            UpdateWebInput {
-                enabled: Some(false),
-                ..Default::default()
-            },
-        )
-        .await?;
-    assert!(
-        providers.web_search_backends().await?.is_empty(),
-        "no enabled search backends"
-    );
-    assert!(
-        providers.web_fetch_backends().await?.is_empty(),
-        "no enabled fetch backends"
-    );
+    providers.update_web(exa, patch(None, Some(false))).await?;
+    providers.update_web(deepseek, patch(Some(""), None)).await?;
+    providers.update_web(native, patch(None, Some(false))).await?;
+    assert!(providers.web_backends(WebFunction::Search).await?.is_empty(), "no enabled search backends");
+    assert!(providers.web_backends(WebFunction::Fetch).await?.is_empty(), "no enabled fetch backends");
     Ok(())
 }
 
 #[tokio::test]
-async fn web_key_races_and_open_failures_never_return_invalid_backends()
--> Result<(), Box<dyn Error>> {
+async fn web_failures_are_crypto_or_store_errors() -> TestResult {
     let db = db::in_memory().await?;
     let providers = service(db.clone());
-    let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
-    providers
-        .update_web(
-            exa.id,
-            UpdateWebInput {
-                enabled: Some(false),
-                ..Default::default()
-            },
-        )
-        .await?;
-
-    let enabling = providers.update_web(
-        exa.id,
-        UpdateWebInput {
-            enabled: Some(true),
-            ..Default::default()
-        },
-    );
-    let clear = providers.update_web(
-        exa.id,
-        UpdateWebInput {
-            api_key: Some(String::new()),
-            ..Default::default()
-        },
-    );
-    let (enabled, cleared) = tokio::join!(enabling, clear);
-    let listed = providers.list_web().await?;
-    let after = view(&listed, WebProviderKind::Exa)?;
-    assert!(
-        !after.enabled || !after.api_key.is_empty(),
-        "enabled={} api_key={} enable={enabled:?} clear={cleared:?}",
-        after.enabled,
-        after.api_key
-    );
-
-    enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
+    let exa = web_id(&providers, WebProviderKind::Exa).await?;
+    providers.update_web(exa, patch(Some("sk-exa"), Some(true))).await?;
     let rotated = ProviderService::new(db.clone(), "rotated", NoConnector);
-    let opened = rotated.web_search_backends().await;
-    let listed_rotated = rotated.list_web().await;
-    sqlx::query("UPDATE web_providers SET api_key = 'not sealed' WHERE kind = 'exa'")
-        .execute(&db)
-        .await?;
-    let listed_corrupted = service(db).list_web().await;
-    assert!(
-        matches!(opened, Err(ProviderError::Crypto(_))),
-        "key open failure: {opened:?}"
-    );
-    assert!(
-        matches!(listed_rotated, Err(ProviderError::Crypto(_))),
-        "list_web with rotated secret: {listed_rotated:?}"
-    );
-    assert!(
-        matches!(listed_corrupted, Err(ProviderError::Crypto(_))),
-        "list_web with corrupted ciphertext: {listed_corrupted:?}"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn web_methods_report_database_failures() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    db.close().await;
-    let providers = service(db);
-    let id = Uuid::new_v4();
-    let listed = providers.list_web().await;
-    let updated = providers.update_web(id, UpdateWebInput::default()).await;
-    let ordered = providers.set_web_order(WebFunction::Search, &[]).await;
-    let search_backends = providers.web_search_backends().await;
-    let fetch_backends = providers.web_fetch_backends().await;
-
-    for result in [
-        listed.err().map(|error| error.to_string()),
-        updated.err().map(|error| error.to_string()),
-        ordered.err().map(|error| error.to_string()),
-        search_backends.err().map(|error| error.to_string()),
-        fetch_backends.err().map(|error| error.to_string()),
-    ] {
-        assert!(
-            result.is_some_and(|error| error.starts_with("store:")),
-            "store error"
-        );
+    let mut failures = vec![
+        ("search with a rotated secret", rotated.web_backends(WebFunction::Search).await.err()),
+        ("list with a rotated secret", rotated.list_web().await.err()),
+    ];
+    sqlx::query("UPDATE web_providers SET api_key = 'not sealed' WHERE kind = 'exa'").execute(&db).await?;
+    failures.push(("list a corrupt key", providers.list_web().await.err()));
+    for (operation, failure) in failures {
+        assert!(matches!(failure, Some(ProviderError::Crypto(_))), "{operation}: {failure:?}");
     }
-    Ok(())
-}
 
-#[tokio::test]
-async fn an_unknown_stored_kind_fails_an_update_as_store_error() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db.clone());
-    let id = view(&providers.list_web().await?, WebProviderKind::Exa)?.id;
-    sqlx::query("UPDATE web_providers SET kind = 'bogus' WHERE id = ?")
-        .bind(id)
-        .execute(&db)
-        .await?;
-
-    let updated = providers.update_web(id, UpdateWebInput::default()).await;
-
-    assert!(
-        matches!(updated, Err(ProviderError::Store(_))),
-        "unknown kind: {updated:?}"
-    );
+    sqlx::query("UPDATE web_providers SET kind = 'bogus' WHERE id = ?").bind(exa).execute(&db).await?;
+    let mut failures = vec![("unknown kind", providers.update_web(exa, UpdateWebInput::default()).await.err())];
+    db.close().await;
+    failures.extend([
+        ("list", providers.list_web().await.err()),
+        ("update", providers.update_web(exa, UpdateWebInput::default()).await.err()),
+        ("order", providers.set_web_order(WebFunction::Search, &[]).await.err()),
+        ("search backends", providers.web_backends(WebFunction::Search).await.err()),
+        ("fetch backends", providers.web_backends(WebFunction::Fetch).await.err()),
+    ]);
+    for (operation, failure) in failures {
+        assert!(failure.as_ref().is_some_and(|e| e.to_string().starts_with("store:")), "{operation}: {failure:?}");
+    }
     Ok(())
 }

@@ -7,53 +7,25 @@ use base64::engine::general_purpose::STANDARD;
 use lemma_engine::provider::crypto::{CryptoError, derive_key, open, seal};
 
 #[test]
-fn a_sealed_secret_opens_under_the_same_master_secret() -> Result<(), Box<dyn Error>> {
+fn sealed_secrets_open_only_under_their_master_secret() -> Result<(), Box<dyn Error>> {
     let key = derive_key("master");
-
-    let first = seal(&key, "sk-ключ")?;
-    let second = seal(&key, "sk-ключ")?;
+    let (first, second) = (seal(&key, "sk-ключ")?, seal(&key, "sk-ключ")?);
+    let mut tampered = STANDARD.decode(&first)?;
+    *tampered.last_mut().ok_or("empty sealed payload")? ^= 1;
 
     assert_ne!(first, second, "each seal uses a fresh nonce");
-    assert_eq!(open(&derive_key("master"), &first)?, "sk-ключ", "first");
-    assert_eq!(open(&key, &second)?, "sk-ключ", "second");
+    assert_eq!(
+        (open(&derive_key("master"), &first)?, open(&key, &second)?),
+        ("sk-ключ".to_owned(), "sk-ключ".to_owned())
+    );
+    let failures = [
+        (open(&derive_key("rotated"), &first), CryptoError::Decrypt, "rotated master secret"),
+        (open(&key, &STANDARD.encode(tampered)), CryptoError::Decrypt, "tampered payload"),
+        (open(&key, "not base64!"), CryptoError::Encoding, "not base64"),
+        (open(&key, &STANDARD.encode([0_u8; 11])), CryptoError::Encoding, "shorter than a nonce"),
+    ];
+    for (opened, error, case) in failures {
+        assert_eq!(opened, Err(error), "{case}");
+    }
     Ok(())
-}
-
-#[test]
-fn another_master_secret_or_a_tampered_payload_fails_to_decrypt() -> Result<(), Box<dyn Error>> {
-    let sealed = seal(&derive_key("master"), "sk-1")?;
-    let mut raw = STANDARD.decode(&sealed)?;
-    let Some(last) = raw.last_mut() else {
-        return Err("empty sealed payload".into());
-    };
-    *last ^= 1;
-    let tampered = STANDARD.encode(raw);
-
-    assert_eq!(
-        open(&derive_key("rotated"), &sealed),
-        Err(CryptoError::Decrypt),
-        "rotated master secret"
-    );
-    assert_eq!(
-        open(&derive_key("master"), &tampered),
-        Err(CryptoError::Decrypt),
-        "tampered payload"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_payload_that_is_not_a_sealed_value_is_an_encoding_error() {
-    let key = derive_key("master");
-
-    assert_eq!(
-        open(&key, "not base64!"),
-        Err(CryptoError::Encoding),
-        "not base64"
-    );
-    assert_eq!(
-        open(&key, &STANDARD.encode([0u8; 11])),
-        Err(CryptoError::Encoding),
-        "shorter than a nonce"
-    );
 }

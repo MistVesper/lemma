@@ -1,81 +1,20 @@
-use crate::model::Usage;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-/// Progress of a running turn, reported to its observer.
+/// Progress of a running turn, reported to its observer; `at` is the server instant of the event.
+///
+/// `UserAppended` reports the stored user message, whose `parent_id` is `None` at the root; `AssistantStarted` an
+/// assistant message that started streaming; `ToolStarted` a tool call about to run, with its arguments as JSON;
+/// `TurnFailed` the failure of a model stream; and `AssistantDone` the stored final assistant message.
 #[derive(Debug, Clone)]
 pub enum TurnEvent {
-    /// The user message has been committed to the tree.
-    UserAppended {
-        /// Message ID.
-        id: Uuid,
-        /// Parent message ID under which the user message was committed; `None` at the root.
-        parent_id: Option<Uuid>,
-        /// Server instant at which the user message was committed.
-        at: DateTime<Utc>,
-    },
-    /// A new assistant message node started streaming.
-    AssistantStarted {
-        /// Message ID.
-        id: Uuid,
-        /// Parent message ID under which the assistant message started.
-        parent_id: Uuid,
-        /// Server instant at which the assistant message started.
-        at: DateTime<Utc>,
-    },
-    /// A text delta received from the model stream.
-    Delta {
-        /// Incremental chunk.
-        delta: String,
-        /// Server instant at which the delta arrived.
-        at: DateTime<Utc>,
-    },
-    /// A reasoning delta received from the model stream.
-    ThinkingDelta {
-        /// Incremental reasoning chunk.
-        delta: String,
-        /// Server instant at which the delta arrived.
-        at: DateTime<Utc>,
-    },
-    /// A tool call is about to be executed.
-    ToolStarted {
-        /// Provider-assigned call ID.
-        id: String,
-        /// Tool name.
-        name: String,
-        /// Call arguments as serialized JSON.
-        arguments: String,
-        /// Server instant at which execution started.
-        at: DateTime<Utc>,
-    },
-    /// A tool call finished executing.
-    ToolFinished {
-        /// Provider-assigned call ID.
-        id: String,
-        /// Tool output text.
-        content: String,
-        /// True when the tool reported a failure.
-        is_error: bool,
-        /// Server instant at which the result arrived.
-        at: DateTime<Utc>,
-    },
-    /// The turn was cancelled.
-    TurnAborted {
-        /// Server instant at which the turn stopped.
-        at: DateTime<Utc>,
-    },
-    /// The model stream failed.
-    TurnFailed {
-        /// Model failure text.
-        message: String,
-        /// Server instant at which the stream failed.
-        at: DateTime<Utc>,
-    },
-    /// The final assistant message has been completed and persisted.
-    AssistantDone {
-        /// Token usage if provided.
-        usage: Option<Usage>,
-        /// Server instant at which generation ended.
-        at: DateTime<Utc>,
-    },
+    UserAppended { id: Uuid, parent_id: Option<Uuid>, at: DateTime<Utc> },
+    AssistantStarted { id: Uuid, parent_id: Uuid, at: DateTime<Utc> },
+    Delta { delta: String, at: DateTime<Utc> },
+    ThinkingDelta { delta: String, at: DateTime<Utc> },
+    ToolStarted { id: String, name: String, arguments: String, at: DateTime<Utc> },
+    ToolFinished { id: String, content: String, is_error: bool, at: DateTime<Utc> },
+    TurnAborted { at: DateTime<Utc> },
+    TurnFailed { message: String, at: DateTime<Utc> },
+    AssistantDone { at: DateTime<Utc> },
 }

@@ -1,16 +1,16 @@
-use crate::session::SessionError;
 use thiserror::Error;
+
+use crate::session::SessionError;
 
 /// Failure that ends a turn.
 #[derive(Debug, Error)]
 pub enum LoopError {
-    /// The model stream failed; the step's placeholder carries the message.
+    /// The model stream failed; the step's message carries the failure.
     #[error("model error: {0}")]
     Model(String),
-    /// The session database failed.
     #[error("store error: {0}")]
     Store(String),
-    /// The session or a message on its path is absent.
+    /// The session or a message on its context path is absent.
     #[error("not found: {0}")]
     NotFound(String),
 }
@@ -18,7 +18,7 @@ pub enum LoopError {
 impl From<SessionError> for LoopError {
     fn from(err: SessionError) -> Self {
         match err {
-            SessionError::Missing(e) => Self::NotFound(e),
+            SessionError::Missing(message) => Self::NotFound(message),
             other => Self::Store(other.to_string()),
         }
     }

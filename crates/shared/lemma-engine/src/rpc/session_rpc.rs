@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use buffa::MessageField;
 use buffa_types::google::protobuf::Timestamp;
@@ -13,7 +14,7 @@ use lemma_proto::lemma::v1::{
 };
 use uuid::Uuid;
 
-use crate::agent::ActiveTurns;
+use crate::agent::RunningTurns;
 use crate::model::{ContentBlock, Message as CoreMessage, ToolCall as CoreToolCall};
 use crate::rpc::parse_id::parse_id;
 use crate::session;
@@ -22,7 +23,7 @@ use crate::session::{SessionError, SessionService};
 #[derive(Debug)]
 pub(crate) struct SessionRpc {
     pub(crate) domain: SessionService,
-    pub(crate) active_turns: ActiveTurns,
+    pub(crate) running: Arc<RunningTurns>,
 }
 
 impl From<SessionError> for ConnectError {
@@ -46,7 +47,7 @@ impl v1::SessionService for SessionRpc {
         _request: ServiceRequest<'_, ListSessionsRequest>,
     ) -> ServiceResult<ListSessionsResponse> {
         let sessions = self.domain.list_sessions().await?;
-        let sessions = sessions.iter().map(|s| session_to_proto(s, self.active_turns.active_turn(s.id))).collect();
+        let sessions = sessions.iter().map(|s| session_to_proto(s, self.running.active_turn(s.id))).collect();
         Response::ok(ListSessionsResponse { sessions, ..Default::default() })
     }
 
@@ -56,7 +57,7 @@ impl v1::SessionService for SessionRpc {
         request: ServiceRequest<'_, CreateSessionRequest>,
     ) -> ServiceResult<CreateSessionResponse> {
         let created = self.domain.create(request.directory.map(Path::new)).await?;
-        let session = session_to_proto(&created, self.active_turns.active_turn(created.id)).into();
+        let session = session_to_proto(&created, self.running.active_turn(created.id)).into();
         Response::ok(CreateSessionResponse { session, ..Default::default() })
     }
 
@@ -66,7 +67,7 @@ impl v1::SessionService for SessionRpc {
         request: ServiceRequest<'_, RenameSessionRequest>,
     ) -> ServiceResult<RenameSessionResponse> {
         let renamed = self.domain.rename(parse_id(request.id)?, request.title).await?;
-        let session = session_to_proto(&renamed, self.active_turns.active_turn(renamed.id)).into();
+        let session = session_to_proto(&renamed, self.running.active_turn(renamed.id)).into();
         Response::ok(RenameSessionResponse { session, ..Default::default() })
     }
 
@@ -80,7 +81,7 @@ impl v1::SessionService for SessionRpc {
         Response::ok(ListMessagesResponse {
             messages: tree.messages.iter().map(message_to_proto).collect(),
             leaf_id: tree.leaf_id.map(|id| id.to_string()),
-            active_message_id: self.active_turns.active_turn(session_id).map(|id| id.to_string()),
+            active_message_id: self.running.active_turn(session_id).map(|id| id.to_string()),
             ..Default::default()
         })
     }
@@ -91,7 +92,7 @@ impl v1::SessionService for SessionRpc {
         request: ServiceRequest<'_, SetSessionLeafRequest>,
     ) -> ServiceResult<SetSessionLeafResponse> {
         let session_id = parse_id(request.session_id)?;
-        if self.active_turns.active_turn(session_id).is_some() {
+        if self.running.active_turn(session_id).is_some() {
             return Err(app_error(ErrorReason::SessionBusy));
         }
         let leaf_id = match request.leaf_id {

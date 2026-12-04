@@ -11,7 +11,6 @@ buffa.workspace = true
 buffa-types.workspace = true
 chrono.workspace = true
 connectrpc.workspace = true
-dashmap.workspace = true
 dunce.workspace = true
 futures.workspace = true
 hex.workspace = true

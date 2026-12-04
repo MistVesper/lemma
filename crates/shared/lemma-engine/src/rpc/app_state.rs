@@ -28,16 +28,12 @@ impl AppState {
         let connector = HttpConnector::new(transport.clone());
         let provider_service = Arc::new(ProviderService::new(db.clone(), secret_key, connector));
         let session_service = SessionService::new(db);
-        let agent = Arc::new(Agent::new(
-            session_service.clone(),
-            Arc::clone(&provider_service),
-            workspaces_dir,
-            Some(transport),
-        ));
+        let agent =
+            Arc::new(Agent::new(session_service.clone(), Arc::clone(&provider_service), workspaces_dir, transport));
         Self {
             providers: ProviderRpc { domain: provider_service },
-            sessions: SessionRpc { domain: session_service, active_turns: agent.active_turns() },
-            agent: AgentRpc::new(agent),
+            sessions: SessionRpc { domain: session_service, running: Arc::clone(&agent.running) },
+            agent: AgentRpc { agent },
         }
     }
 }

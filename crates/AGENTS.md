@@ -1,25 +1,15 @@
 # AGENTS.md — Rust workspace
 
-These rules supplement the repo-wide [conventions](../AGENTS.md#conventions) and follow the Google Rust Style Guide in [lemma-code-style](../.agents/skills/lemma-code-style/SKILL.md), which treats all Rust code as library code.
+Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints and `just source-check` enforce doc sections, `SAFETY` comments, `unwrap`/`dbg!`/`println!` bans, `mod.rs` bans, and crate layer boundaries).
 
 ## Code
 
-- **Expression-driven flow:** keep computation chains short and direct; a chain that branches or mutates outside state becomes a `for` loop.
-- **Guards use `let-else`;** complex branching uses an exhaustive `match`.
-- **Imports:** `use` groups run standard library, external crates, then workspace crates, and each `use` imports from one module. Types and traits are imported and named unqualified; free functions are called through their module (`persist::settle()`); a trait used in one function is imported inside it; the only glob import is `use super::*` in a test module.
-- **Modules** use `foo.rs` beside a `foo/` directory. A module with submodules, crate roots included, holds only `mod` declarations, re-exports, and a binary's `fn main`; a leaf file is named after its primary item (`InProcessEngine` lives in `in_process_engine.rs`). A type's methods split across files take one file per resource (`session_service/messages.rs`).
-- **Ownership:** pass data by borrow (`&str`, `&[T]`, `Option<&T>`) and avoid copies. `Arc` holds only values that spawned tasks or request handlers share. Parameters are generic instead of `dyn Trait` and take concrete types instead of `impl Into<T>`; `dyn` remains only for heterogeneous collections such as the tool registry and at the UniFFI boundary.
-- **Lifetimes** appear only where inference needs them and carry descriptive names (`'conn`, not `'a`).
-- **Workspace lints** live in the root `Cargo.toml`; every crate opts in with `[lints] workspace = true`.
+- **Control flow:** keep iterator chains short and pure; use a `for` loop when branching or mutating outer state, `let-else` for guards, and exhaustive `match` for multi-way branching.
+- **Imports:** group `std`, external crates, then workspace crates, one module per `use`. Import types/traits unqualified; call free functions via their module (`persist::settle()`); import single-use traits inside the function; allow `use super::*` only in `#[cfg(test)] mod tests`.
+- **Module layout:** parent modules (crate roots included) hold only `mod` declarations, re-exports, and `fn main`; leaf files match their primary item (`InProcessEngine` in `in_process_engine.rs`), or split methods one file per resource (`session_service/messages.rs`).
+- **Ownership and polymorphism:** borrow inputs (`&str`, `&[T]`, `Option<&T>`), reserve `Arc` for values shared across tasks or handlers, and prefer generics and concrete parameters over `dyn Trait` and `impl Into<T>` (`dyn` stays only for heterogeneous registries and UniFFI).
 
 ## Doc comments
 
-- `//!` appears only at a crate root or a top-level public module, as a compact statement of its role and crate-level invariants.
-- `///` is a compact contract on `pub` APIs and traits. Keep crate-internal items `pub(crate)` instead of writing filler docs.
-- A public function returning `Result` adds an `# Errors` section listing the errors it raises itself; a function that only propagates another call's error names that source in one line. A public function that can panic adds a `# Panics` section.
-- An `unsafe` block carries only a compact `// SAFETY: <proof of the preconditions>`.
-
-## Layout
-
-- `shared/` crates build for every runtime, Android included; crates under a host directory (`daemon/`, `napi/`, `uniffi/`) build only into that host.
-- Crates are named `lemma-<concept>`; a binding crate is named after its binding technology (`lemma-napi`, `lemma-uniffi`).
+- `//!` appears only at crate roots or top-level public modules to state role and invariants.
+- Narrow crate-internal items to `pub(crate)` instead of writing filler `///` docs; functions that merely propagate a callee's error name that source in one `# Errors` line.

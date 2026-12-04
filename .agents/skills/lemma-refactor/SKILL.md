@@ -12,14 +12,14 @@ Restructuring modules across interfaces belongs to [lemma-improve-architecture](
 ## Modes
 
 - **Diff or file cleanup** (default after finishing a change, `git diff` against base, or when the user names files): inspect each block's responsibility, callers, callees, tests, and `git log` rationale first. Target deep nesting, multi-responsibility functions, boolean mode flags, forwarding wrappers, single-implementation indirection, checks already excluded by types, vague names, and orphaned code.
-- **Measured passes** (when cleaning up accumulated debt across a directory or the repository): run `npx --no-install jscpd --health --reporters ai --no-tips` from the repository root (`.jscpd.json`), then run one pass at a time — duplication, dead code, complexity — per [references/passes.md](references/passes.md) and [references/jscpd.md](references/jscpd.md). Merging clones first updates the call sites dead-code tracing follows, and removing dead code first keeps complexity rankings on live files. Defer findings of another kind to their own pass so every edit has one cause.
+- **Measured passes** (when cleaning up accumulated debt across a directory or the repository): run `npx --no-install jscpd --health --reporters ai --no-tips` from the repository root (`.jscpd.json`; `npx --no-install jscpd --help` lists CLI flags), then run one pass at a time — duplication, dead code, complexity — per [references/passes.md](references/passes.md). Merging clones first updates the call sites dead-code tracing follows, and removing dead code first keeps complexity rankings on live files. Defer findings of another kind to their own pass so every edit has one cause.
 
 Entry points outside `package.json` must appear in both `.jscpd.json` (`deadCode.entry`) and `knip.json`, or Electron and `scripts/` files and their imports report as dead. No tool detects dead Kotlin code in `mobile/`; search by hand or state that `mobile/` was skipped.
 
 ## Invariants
 
 - **Preserve behavior and contracts.** Outputs, errors, side effects, ordering, and validation, authorization, error-propagation, or cancellation guards stay unchanged. Skip any step whose equivalence is uncertain; stop and ask the user if cleanup exposes a behavior question.
-- **Clarity over fewer lines.** Keep helpers whose names carry domain concepts, prefer flat `if` / `match` control flow over dense one-liners, and follow [lemma-code-style](../lemma-code-style/SKILL.md) and the subtree `AGENTS.md` rather than personal preference.
+- **Clarity over fewer lines.** Keep helpers whose names carry domain concepts, prefer flat `if` / `match` control flow over dense one-liners, and follow [AGENTS.md](../../../AGENTS.md) and the subtree `AGENTS.md` rather than personal preference.
 - **Keep tests behavioral.** Existing tests pass unmodified; changing a test to pass signals a behavior change. Extracted helpers stay covered through caller tests unless edge cases warrant dedicated tests ([testing.md](../../../docs/testing.md)).
 
 ## Workflow

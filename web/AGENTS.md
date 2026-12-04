@@ -1,41 +1,18 @@
 # AGENTS.md — Web client
 
-These rules supplement the repo-wide [conventions](../AGENTS.md#conventions). The TypeScript rules also govern [desktop/](../desktop/AGENTS.md) and [packages/](../packages/AGENTS.md).
+Supplements [AGENTS.md](../AGENTS.md); TypeScript and component rules also govern [desktop/](../desktop/AGENTS.md) and [packages/](../packages/AGENTS.md). `.oxlintrc.json` and `just source-check` enforce layer imports (`platform` → `rpc` → `store` → `features` → `app`), `store.ts`-only RPC calls, semantic Tailwind tokens, `@lemma/ui` imports, and `className`/`style` prop bans.
 
-## TypeScript
+## Architecture and styling
 
-- **Modules use ES named exports;** types move through `import type` and `export type`.
-- **Unknown input is typed `unknown`** and narrowed to a concrete type.
-- **JSDoc** is a compact contract on exported public interfaces, without JSDoc type annotations. A call passing several arguments of one type may label them inline: `/* paramName= */`.
-- **Compiler options** shared across TypeScript projects live in the root `tsconfig.base.json`; each project extends it with only runtime-specific settings. Scripts under `scripts/` run directly on Node.
-- **oxlint** (type-aware) uses the root `.oxlintrc.json` extended by per-project `.oxlintrc.json`. Any suppression names one rule and a reason: `// oxlint-disable-next-line <rule> -- <reason>`.
-
-## Layout
-
-- Dependencies point one way: `src/platform/` → `src/rpc/` → `src/store/` → `src/features/` → `src/app/`. `src/i18n/` holds generated locales and `error-text.ts`.
-- `src/platform/` exports the `platform` adapter for browser or desktop; code outside it reaches desktop capabilities only through that adapter.
-- `src/features/<domain>/` keeps one layout: `index.ts` exports public components and hooks, `store.ts` is the sole RPC caller and proto-to-view mapper, logic modules and tests sit beside it, and components live in `components/`. Outside code imports features only via `@/features/<domain>`. Features take route paths as props instead of naming routes.
-- `src/app/` owns the router, layout shells, and pages assembling feature components.
-- oxlint enforces feature boundaries, `store.ts`-only RPC access (other than `src/rpc/errors.ts`), and `@lemma/ui`-only imports of underlying UI libraries.
-- Shared controls, icons, `AnimateIcon`, `cn`, and `toast` come from `@lemma/ui` ([packages/ui/README.md](../packages/ui/README.md)). User-facing text goes through i18next from [i18n/](../i18n/README.md).
-
-## Styling
-
-- **Feature code uses only semantic theme utilities** — no hex colors, arbitrary values, or `dark:` variants; oxlint and `@shadcn/lint` enforce the rules in `.oxlintrc.json` ([packages/ui/README.md](../packages/ui/README.md#styling)).
-- **Reuse `@lemma/ui` controls** before writing new ones (`packages/ui/src/index.ts`); promote shared visual differences to a variant instead of restyling a copy.
-- **Settings pages** compose `SettingsPage`, `SettingsSection`, `SettingsSectionCompact`, `SettingsField`, and `SettingsRow` without adding outer layout ([settings rules](../packages/ui/README.md#settings-pages)).
+- **Platform boundary:** reach desktop capabilities only through `src/platform/`.
+- **Feature layout:** `src/features/<domain>/` exposes public components and hooks from `index.ts`, centralizes RPC calls and proto-to-view mapping in `store.ts`, and takes route paths as props instead of naming routes; `src/app/` owns routing and page shells.
+- **UI and strings:** reuse `@lemma/ui` controls (`packages/ui/src/index.ts`, [packages/ui/README.md](../packages/ui/README.md)) and compose settings pages from `SettingsPage`/`SettingsSection`/`SettingsField`/`SettingsRow`; route all user-facing strings through `i18n/` ([i18n/README.md](../i18n/README.md)).
+- **Boot sync:** `index.html` boot markup mirrors `src/app/shell/SplashScreen.tsx` and changes together with it.
 
 ## Components and state
 
-- **Encapsulation and spacing:** components in `src/` (and `packages/ui/src/components/composites/`) take no `className` or `style` prop unless headless. Parents own outer margin, `gap`, and conditional mounting when they already know a child is empty; components own only internal padding and content spacing.
-- **Single presentation and workflow:** split distinct presentations or workflows (such as create vs. edit forms) into separate components instead of switching with a `mode` prop; extract shared stateful behavior into a hook and JSX-free logic into a pure function.
-- **Explicit props and states:** keep props required unless callers omit them, avoid overlapping handlers or enable flags beside nullable handlers, type element spreads with `Pick<>` excluding props the component sets itself (never `Omit<>`), and model multi-state outcomes as discriminated unions.
-- **Store-owned loading and seeding:** load daemon data through the feature's `store.ts` and `createLoadedHook` (`src/store/loaded-hook.ts`). Gate stateful forms on `loaded` in the parent (rendering `Skeleton` until ready) so children mount with complete initial values; pass `key` only when entity switches should discard drafts.
-- **Render derivation and event actions:** compute derived values during render instead of mirroring state in effects, and run submits, RPC mutations, navigation, and toasts in event handlers calling async store actions (or `getState()` outside React).
-- **Effects and memoization:** reserve `useEffect` for external systems (DOM, browser listeners, timers, `platform` bridge calls; use `useSyncExternalStore` for rendered subscriptions) with symmetric cleanup and never hidden behind a wrapper hook. Add `useMemo` or `useCallback` only for measured cost or required referential stability.
-
-## Boot sync and generated files
-
-`src/gen/`, `src/i18n/locales/`, and `@lemma/ui`'s generated tokens are Git-ignored and regenerated automatically by npm scripts; edit `proto/`, `design/tokens.json`, or `i18n/` instead.
-
-`vite.config.ts` injects the pre-first-paint theme script (using `THEME_STORAGE_KEY` and `DEFAULT_THEME` from `src/features/preferences/theme.ts`) and theme colors (from `design/tokens.json`) into `index.html`. The boot markup in `index.html` mirrors `src/app/shell/SplashScreen.tsx` with inline styles and must change together with it.
+- **Spacing ownership:** parents own outer margin, `gap`, and empty-child conditional mounting; components own only internal padding and content spacing.
+- **Single workflow per component:** split distinct workflows (create vs. edit) into separate components instead of `mode` props; extract stateful logic into hooks and pure logic into functions.
+- **Explicit props and unions:** keep props required unless callers omit them, type element spreads with `Pick<>` (never `Omit<>`), and model multi-state outcomes as discriminated unions.
+- **Store loading and render derivation:** load daemon data via `store.ts` and `createLoadedHook`, gate stateful forms on `loaded` with `Skeleton` (passing `key` only when entity switches discard drafts), derive computed values during render rather than in `useEffect`, and trigger mutations/navigation/toasts in event handlers.
+- **Effects and memoization:** reserve `useEffect` for external systems with symmetric cleanup (never wrapped in a custom hook; use `useSyncExternalStore` for rendered subscriptions); add `useMemo`/`useCallback` only for measured cost or required referential stability.

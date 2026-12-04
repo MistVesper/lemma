@@ -40,7 +40,7 @@ pub(crate) struct ProviderRow {
 
 pub(crate) type ProviderTuple = (
     Uuid,
-    String,
+    ApiFormat,
     String,
     String,
     String,
@@ -67,11 +67,6 @@ pub(crate) fn from_tuple(
         enabled,
     ): ProviderTuple,
 ) -> Result<ProviderRow, ProviderError> {
-    let Some(api_format) = ApiFormat::parse(&api_format) else {
-        return Err(ProviderError::Store(format!(
-            "unknown api format: {api_format}"
-        )));
-    };
     Ok(ProviderRow {
         id,
         api_format,

@@ -12,7 +12,7 @@ use lemma_engine::model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_engine::model::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
 };
-use lemma_engine::session::{Message as StoredMessage, MessageBody, MessageStatus};
+use lemma_engine::session::{Message as StoredMessage, MessageStatus};
 use lemma_engine::tool::{CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry};
 use serde_json::json;
 use uuid::Uuid;
@@ -57,7 +57,7 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
         id: Uuid::new_v4(),
         session_id,
         parent_id,
-        body: MessageBody(body),
+        body,
         status: MessageStatus::Done,
         error: None,
         provider_id: None,
@@ -187,12 +187,12 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
     let stored = sessions.all_messages(session_id).await?;
     assert_eq!(stored.len(), 7, "stored history remains unchanged");
     assert_eq!(
-        stored[1].body.0.tool_calls().count(),
+        stored[1].body.tool_calls().count(),
         1,
         "stored call remains"
     );
     assert_eq!(
-        stored[3].body.0.tool_calls().count(),
+        stored[3].body.tool_calls().count(),
         1,
         "empty projection remains stored"
     );

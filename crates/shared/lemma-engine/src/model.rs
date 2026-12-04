@@ -140,8 +140,10 @@ pub struct ModelRequest {
     pub tools: Vec<ToolSpec>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(rename_all = "lowercase")]
 pub enum ApiFormat {
+    #[sqlx(rename = "openai")]
     OpenAiCompatible,
     Anthropic,
     Gemini,
@@ -153,15 +155,6 @@ impl ApiFormat {
             Self::OpenAiCompatible => "openai",
             Self::Anthropic => "anthropic",
             Self::Gemini => "gemini",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "openai" => Some(Self::OpenAiCompatible),
-            "anthropic" => Some(Self::Anthropic),
-            "gemini" => Some(Self::Gemini),
-            _ => None,
         }
     }
 }

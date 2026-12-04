@@ -12,7 +12,7 @@ use lemma_engine::model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_engine::model::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
 };
-use lemma_engine::session::{Message as StoredMessage, MessageBody, MessageStatus};
+use lemma_engine::session::{Message as StoredMessage, MessageStatus};
 use lemma_engine::tool::{CancelToken, LocalExecEnv};
 use serde_json::json;
 use uuid::Uuid;
@@ -49,7 +49,7 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
         id: Uuid::new_v4(),
         session_id,
         parent_id,
-        body: MessageBody(body),
+        body,
         status: MessageStatus::Done,
         error: None,
         provider_id: None,

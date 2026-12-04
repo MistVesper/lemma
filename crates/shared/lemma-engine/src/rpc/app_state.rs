@@ -36,7 +36,7 @@ impl AppState {
         ));
         Self {
             providers: ProviderRpc::new(provider_service),
-            sessions: SessionRpc::new(session_service, agent.active_turns()),
+            sessions: SessionRpc { domain: session_service, active_turns: agent.active_turns() },
             agent: AgentRpc::new(agent),
         }
     }

@@ -399,7 +399,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
         "system prompt describes directory and OS"
     );
     let messages = setup.sessions.all_messages(session.id).await?;
-    let tool_output = messages.iter().find_map(|m| match &m.body.0 {
+    let tool_output = messages.iter().find_map(|m| match &m.body {
         Message::ToolResult { content, .. } => match content.first() {
             Some(ContentBlock::Text(TextContent { text })) => Some(text.clone()),
             _ => None,

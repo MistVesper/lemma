@@ -1,16 +1,10 @@
-//! Session domain: lifecycle (create, rename, delete), message tree
-//! loading, and turn persistence over the `sessions` and `messages`
-//! tables. Contains the in-memory message tree projection, branching
-//! navigation, and context assembly.
+//! Sessions and their message trees in the `sessions` and `messages` tables. A turn continues from a
+//! parent message; the path from the root to a leaf is the turn's context.
 
-mod message;
 mod session;
-mod session_error;
 mod session_service;
 mod tree;
 
-pub use message::{Message, MessageBody, MessageStatus};
-pub use session::{LastModel, Session};
-pub use session_error::SessionError;
-pub use session_service::{BranchTarget, MessageUpdate, SessionService, SessionTree};
-pub use tree::{build_context_path, is_valid_turn_boundary};
+pub use session::{BranchTarget, LastModel, Message, MessageStatus, MessageUpdate, Session, SessionError, SessionTree};
+pub use session_service::SessionService;
+pub use tree::build_context_path;

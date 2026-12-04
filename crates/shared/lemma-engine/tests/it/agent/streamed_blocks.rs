@@ -87,7 +87,7 @@ async fn a_tool_call_streamed_from_start_to_end_is_stored_once() -> Result<(), B
 
     turn?;
     assert_eq!(
-        answer.body.0.content(),
+        answer.body.content(),
         [ContentBlock::ToolCall(call)],
         "one block for the streamed call"
     );
@@ -115,7 +115,7 @@ async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result
     let (turn, answer) = answer(&db, events).await?;
 
     turn?;
-    assert_eq!(answer.body.0.content(), [text("Hi there")], "content");
+    assert_eq!(answer.body.content(), [text("Hi there")], "content");
     Ok(())
 }
 
@@ -136,6 +136,6 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
     );
     assert_eq!(answer.status, MessageStatus::Error, "status");
     assert_eq!(answer.error.as_deref(), Some("connection reset"), "error");
-    assert_eq!(answer.body.0.content(), [text("Hi")], "partial answer");
+    assert_eq!(answer.body.content(), [text("Hi")], "partial answer");
     Ok(())
 }

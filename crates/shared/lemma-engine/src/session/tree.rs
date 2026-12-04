@@ -1,64 +1,51 @@
 use std::collections::HashMap;
+use std::iter;
 
 use uuid::Uuid;
 
 use crate::model::Message as CoreMessage;
+use crate::session::{Message, MessageStatus, SessionError};
 
-use crate::session::message::{Message, MessageStatus};
-use crate::session::session_error::SessionError;
-
-/// Follows parent pointers from `leaf_id` to the root and returns the canonical
-/// messages on that path, root first.
-///
-/// # Errors
-///
-/// [`SessionError::Missing`] when a message on the path is absent from
-/// `entries`.
-pub fn build_context_path(
-    entries: &[Message],
-    leaf_id: Uuid,
-) -> Result<Vec<CoreMessage>, SessionError> {
-    let by_id: HashMap<Uuid, &Message> = entries.iter().map(|m| (m.id, m)).collect();
-    let mut path = Vec::new();
-    let mut current = Some(leaf_id);
-    while let Some(id) = current {
-        let Some(entry) = by_id.get(&id) else {
-            return Err(SessionError::Missing(format!("node {id} missing in tree")));
-        };
-        path.push(entry.body.0.clone());
-        current = entry.parent_id;
-    }
+/// The bodies on the path from the root to `leaf_id`, root first.
+pub fn build_context_path(entries: &[Message], leaf_id: Uuid) -> Result<Vec<CoreMessage>, SessionError> {
+    let tree = Tree::new(entries);
+    let mut path =
+        tree.ancestry(Some(leaf_id)).map(|entry| entry.map(|m| m.body.clone())).collect::<Result<Vec<_>, _>>()?;
     path.reverse();
     Ok(path)
 }
 
-/// Validates whether `target_id` is a valid turn boundary for branching or
-/// setting a session's active leaf.
-///
-/// # Errors
-///
-/// [`SessionError::MessageNotFound`] when `target_id` is absent from `entries`,
-/// and [`SessionError::InvalidBranchPoint`] when the message is still streaming,
-/// is a user message, or has a `ToolResult` child that would split a tool call
-/// or sibling tool results.
-pub fn is_valid_turn_boundary(target_id: Uuid, entries: &[Message]) -> Result<(), SessionError> {
-    let Some(entry) = entries.iter().find(|m| m.id == target_id) else {
-        return Err(SessionError::MessageNotFound);
-    };
-    if entry.status == MessageStatus::Streaming {
-        return Err(SessionError::InvalidBranchPoint);
+/// The messages of one session by id.
+pub(super) struct Tree<'entries>(HashMap<Uuid, &'entries Message>);
+
+impl<'entries> Tree<'entries> {
+    pub(super) fn new(entries: &'entries [Message]) -> Self {
+        Self(entries.iter().map(|m| (m.id, m)).collect())
     }
-    match &entry.body.0 {
-        CoreMessage::Assistant { .. } | CoreMessage::ToolResult { .. } => {
-            let has_tool_result_child = entries.iter().any(|child| {
-                child.parent_id == Some(target_id)
-                    && matches!(child.body.0, CoreMessage::ToolResult { .. })
-            });
-            if has_tool_result_child {
-                return Err(SessionError::InvalidBranchPoint);
-            }
-            Ok(())
+
+    pub(super) fn get(&self, id: Uuid) -> Result<&'entries Message, SessionError> {
+        self.0.get(&id).copied().ok_or_else(|| SessionError::Missing(format!("node {id} missing in tree")))
+    }
+
+    /// `start` and its ancestors; an absent message ends the walk with its error.
+    pub(super) fn ancestry(
+        &self,
+        start: Option<Uuid>,
+    ) -> impl Iterator<Item = Result<&'entries Message, SessionError>> {
+        iter::successors(start.map(|id| self.get(id)), |entry| entry.as_ref().ok()?.parent_id.map(|id| self.get(id)))
+    }
+
+    /// A turn continues from a settled assistant message or tool result, unless a tool result hangs
+    /// below it: continuing there would split a tool round.
+    pub(super) fn check_turn_boundary(&self, id: Uuid) -> Result<(), SessionError> {
+        let target = self.0.get(&id).ok_or(SessionError::MessageNotFound)?;
+        let is_tool_result = |m: &Message| matches!(m.body, CoreMessage::ToolResult { .. });
+        let splits_tool_round = self.0.values().any(|m| m.parent_id == Some(id) && is_tool_result(m));
+        let settled_reply =
+            target.status != MessageStatus::Streaming && !matches!(target.body, CoreMessage::User { .. });
+        if !settled_reply || splits_tool_round {
+            return Err(SessionError::InvalidBranchPoint);
         }
-        CoreMessage::User { .. } => Err(SessionError::InvalidBranchPoint),
+        Ok(())
     }
 }

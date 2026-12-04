@@ -104,7 +104,7 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
         messages.iter().all(|m| m.status == MessageStatus::Done),
         "statuses: {messages:?}"
     );
-    let Some(call) = messages[1].body.0.tool_calls().next() else {
+    let Some(call) = messages[1].body.tool_calls().next() else {
         return Err("assistant message has no tool call".into());
     };
     let (Some(tool_started), Some(tool_finished)) = (call.started_at, call.finished_at) else {
@@ -117,7 +117,6 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
     for index in [1, 3] {
         let thinking = messages[index]
             .body
-            .0
             .content()
             .iter()
             .find_map(|block| match block {
@@ -136,14 +135,14 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
         tool_call_id,
         is_error,
         ..
-    } = &messages[2].body.0
+    } = &messages[2].body
     else {
         return Err(format!("not a tool result: {:?}", messages[2].body).into());
     };
     assert_eq!(tool_call_id, "call-1", "the result answers the call");
     assert!(is_error, "an unknown tool reports an error");
     assert_eq!(
-        messages[3].body.0.visible_text(),
+        messages[3].body.visible_text(),
         "all done",
         "final answer"
     );

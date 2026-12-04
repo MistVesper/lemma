@@ -1,6 +1,6 @@
 use crate::model::ApiFormat;
 use crate::model::{ContentBlock, Message, StopReason, TextContent, ToolCall};
-use crate::session::{Message as StoredMessage, MessageBody, MessageStatus, MessageUpdate};
+use crate::session::{Message as StoredMessage, MessageStatus, MessageUpdate};
 use chrono::Utc;
 use uuid::Uuid;
 
@@ -18,7 +18,7 @@ pub(crate) fn settled(
         id,
         session_id,
         parent_id,
-        body: MessageBody(message),
+        body: message,
         status: MessageStatus::Done,
         error: None,
         model: None,
@@ -43,13 +43,13 @@ pub(crate) fn placeholder(
         id,
         session_id,
         parent_id: Some(parent_id),
-        body: MessageBody(Message::Assistant {
+        body: Message::Assistant {
             content: vec![ContentBlock::Text(TextContent {
                 text: String::new(),
             })],
             stop_reason: StopReason::Stop,
             usage: None,
-        }),
+        },
         status: MessageStatus::Streaming,
         error: None,
         model: Some(model.to_string()),
@@ -68,11 +68,11 @@ pub(crate) fn settle(outcome: &StepOutcome) -> MessageUpdate {
         StepEnd::Aborted => (MessageStatus::Aborted, None),
     };
     MessageUpdate {
-        body: MessageBody(Message::Assistant {
+        body: Message::Assistant {
             content: outcome.content(),
             stop_reason: outcome.stop_reason,
             usage: outcome.usage,
-        }),
+        },
         status,
         error,
     }

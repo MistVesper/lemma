@@ -6,7 +6,7 @@ use futures::{FutureExt, stream};
 use lemma_engine::agent::{AgentLoop, TurnEvent};
 use lemma_engine::model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_engine::model::{ContentBlock, Message, StopReason, StreamEvent, TextContent};
-use lemma_engine::session::{MessageBody, MessageStatus};
+use lemma_engine::session::MessageStatus;
 use lemma_engine::tool::{CancelToken, LocalExecEnv};
 use tokio::sync::mpsc;
 
@@ -62,13 +62,13 @@ async fn cancel_mid_stream_settles_placeholder_as_aborted() -> Result<(), Box<dy
     );
     assert_eq!(
         assistant.body,
-        MessageBody(Message::Assistant {
+        Message::Assistant {
             content: vec![ContentBlock::Text(TextContent {
                 text: "partial".into()
             })],
             stop_reason: StopReason::Aborted,
             usage: None,
-        }),
+        },
         "settled body keeps the streamed text"
     );
     let session = sessions.find(session_id).await?;

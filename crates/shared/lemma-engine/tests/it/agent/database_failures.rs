@@ -215,7 +215,6 @@ async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(
                 assert!(
                     messages[1]
                         .body
-                        .0
                         .tool_calls()
                         .all(|call| call.finished_at.is_none())
                 );
@@ -226,7 +225,6 @@ async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(
                 assert!(
                     messages[1]
                         .body
-                        .0
                         .tool_calls()
                         .all(|call| call.finished_at.is_some())
                 );

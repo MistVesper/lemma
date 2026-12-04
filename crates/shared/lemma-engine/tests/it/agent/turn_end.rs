@@ -89,7 +89,6 @@ async fn a_tool_use_stop_without_tools_ends_the_turn_on_that_step() -> Result<()
     assert_eq!(
         assistant
             .body
-            .0
             .tool_calls()
             .map(|call| &call.id)
             .collect::<Vec<_>>(),
@@ -98,7 +97,6 @@ async fn a_tool_use_stop_without_tools_ends_the_turn_on_that_step() -> Result<()
     );
     let thinking = assistant
         .body
-        .0
         .content()
         .iter()
         .find_map(|block| match block {

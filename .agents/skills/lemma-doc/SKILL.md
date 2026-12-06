@@ -18,7 +18,7 @@ Write enough to preserve the contract, then remove reasoning transcripts, repeti
 1. Read the root and subtree `AGENTS.md`, [docs/AGENTS.md](../../../docs/AGENTS.md), the target page, the code and tests it describes, and its pairing record if paired.
 2. Place the page at its owning tier. Keep crate and package contracts beside their code; use `docs/` for cross-crate architecture, workflow, and shared conventions. A fact with an existing home gets a link, not a second copy.
 3. Classify the page as tutorial or reference, then follow [document structure](../../../docs/AGENTS.md#document-structure).
-4. For paired documents, update the counterpart in the same pass with [terminology.md](../../../docs/i18n/terminology.md) loaded ([lemma-translate-docs](../lemma-translate-docs/SKILL.md)).
+4. For paired documents, update the counterpart in the same pass with [glossary.yaml](../../../docs/glossary.yaml) loaded ([lemma-translate-docs](../lemma-translate-docs/SKILL.md)).
 5. Fact-check every operation, command, default, error, and platform difference against the current checkout: read the authoritative source (`justfile`, `package.json`, `Cargo.toml`, `.proto`, `design/tokens.json`), run claimed commands when permitted (or state how to verify commands needing keys, devices, or unapproved workspace builds), and delete anything that fails to reproduce.
 6. Run the checks in [Validation](#validation), then re-read the diff for accuracy and brevity.
 
@@ -44,7 +44,7 @@ Add or restore prose when code, types, and structure do not communicate a requir
 - **Skills and agent instructions:** state behavioral guardrails and explicit scope limits; link sources of truth instead of repeating them.
 - **Configuration comments** (`justfile`, workflows, Gradle, Vite): explain access limits, non-obvious wiring or load order, and build workarounds. A `justfile` recipe comment is its `just --list` summary.
 - **Model-visible text:** `ToolSpec` descriptions reach model requests; treat wording changes as behavior, note them in the commit body, and verify against a real provider when tool use can shift.
-- **UI strings:** wording is behavior; inspect text, accessible names, tooltips, and placeholders together in [i18n/](../../../i18n/README.md) with [terminology.md](../../../docs/i18n/terminology.md).
+- **UI strings:** wording is behavior; inspect text, accessible names, tooltips, and placeholders together in [i18n/](../../../i18n/README.md) with [glossary.yaml](../../../docs/glossary.yaml).
 - **Diagnostics and errors:** name the failing subject, violated rule, and non-obvious fix. Client-visible failures carry an `ErrorReason` translated by clients, with English as fallback.
 
 ## Auditing docs and chain-of-thought leakage

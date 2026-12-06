@@ -5,7 +5,7 @@ description: Use when translating a Lemma document into its counterpart language
 
 # Translating Lemma docs
 
-**This skill is guidance, not a translation memory.** [docs/i18n/README.md](../../../docs/i18n/README.md) owns the pairing contract, consistency records, language switcher, scope, and exclusions; [docs/i18n/terminology.md](../../../docs/i18n/terminology.md) owns binding terminology in both directions (load it before translating, not when a term feels uncertain); [lemma-doc](../lemma-doc/SKILL.md) owns prose coverage and editorial judgment.
+**This skill is guidance, not a translation memory.** [docs/i18n/README.md](../../../docs/i18n/README.md) owns the pairing contract, consistency records, language switcher, scope, and exclusions; [docs/glossary.yaml](../../../docs/glossary.yaml) owns binding terminology in both directions (load it before translating, not when a term feels uncertain); [lemma-doc](../lemma-doc/SKILL.md) owns prose coverage and editorial judgment.
 
 ## Triage by change type
 
@@ -26,13 +26,13 @@ description: Use when translating a Lemma document into its counterpart language
 Translate section by section, keeping each section's structure aligned to the source as you go:
 
 - **Pass 1: write natively.** Restate each semantic unit as a native technical author would without forcing sentence-by-sentence correspondence.
-- **Pass 2: verify clause by clause.** Confirm nothing was added or dropped, every term follows [terminology.md](../../../docs/i18n/terminology.md), and every code span survived verbatim. Fix mismatches by rewriting natively.
+- **Pass 2: verify clause by clause.** Confirm nothing was added or dropped, every term follows [glossary.yaml](../../../docs/glossary.yaml), and every code span survived verbatim. Fix mismatches by rewriting natively.
 - **Read in isolation.** Re-read the finished counterpart alone and smooth phrasing that reads awkwardly without the source. Write only final text, never drafts or notes.
 
 ## Authoring conventions
 
-- **Unlisted terms:** follow precedent in surrounding documents; with no precedent, keep the English term and note it in the commit body for addition to `terminology.md`. Never invent a rendering inline.
+- **Unlisted terms:** follow precedent in surrounding documents; with no precedent, keep the English term and note it in the commit body for addition to `docs/glossary.yaml`. Never invent a rendering inline.
 - **Chinese links and typography:** links to paired documents target `.zh.md` with the Chinese heading slug; use full-width punctuation in Chinese prose (`just docs-lint` owns CJK-Latin spacing); keep one physical line per paragraph.
 - **Verify and report:** run `just docs-pairing-check <file>` and `just docs-lint-check` after recording. State in the report and commit body which pairs are new or minimally updated and any unlisted terms kept in English.
 
-When the user corrects a rendering, update [terminology.md](../../../docs/i18n/terminology.md) and every affected document, not just one file.
+When the user corrects a rendering, update [glossary.yaml](../../../docs/glossary.yaml) (`just glossary-gen`) and every affected document, not just one file.

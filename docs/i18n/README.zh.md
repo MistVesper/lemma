@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-Lemma 的文档以英文与简体中文两种语言维护。本页定义配对契约、它的检查及适用范围，以及 GitHub issue 与 PR 的翻译；[terminology.md](terminology.md) 是术语的权威来源。
+Lemma 的文档以英文与简体中文两种语言维护。本页定义配对契约、它的检查及适用范围，以及 GitHub issue 与 PR 的翻译；[glossary.yaml](../glossary.yaml)（渲染为 [glossary.zh.md](../glossary.zh.md#术语译法)）是术语的权威来源。
 
 ## 配对契约
 
@@ -27,7 +27,7 @@ Lemma 的文档以英文与简体中文两种语言维护。本页定义配对�
 1. 范围内的每份文档都有对应文件与记录。
 2. 两侧的标题层级与顺序相同。
 3. 记录等于由当前内容计算出的记录，因此任一侧改动后未重新记录即失败。
-4. 例外文档没有 `.zh.md`，也没有 `.i18n.yaml`。
+4. 单语例外文档没有 `.zh.md` 也没有 `.i18n.yaml`；生成配对文档没有 `.i18n.yaml`。
 
 `just docs-pairing-check <file>...` 只检查指定的配对；一对文件中的任一文件都可以指代这一对。Spec CI 运行完整检查。
 
@@ -35,7 +35,7 @@ Lemma 的文档以英文与简体中文两种语言维护。本页定义配对�
 
 ## 更新一对文件
 
-1. 运行 `just docs-brief`，或用 `just docs-brief <file>...` 指定配对。它为每对不同步的文件打印一份翻译简报。若只有一侧修改了部分小节，简报包含每个改动小节最近一次与记录相符的已提交原文、当前原文、带行号的当前对应文本，以及改动涉及的[术语](terminology.md)行。新配对、未记录的配对、两侧都有改动，或增删了小节时，简报改为整篇文档的任务。
+1. 运行 `just docs-brief`，或用 `just docs-brief <file>...` 指定配对。它为每对不同步的文件打印一份翻译简报。若只有一侧修改了部分小节，简报包含每个改动小节最近一次与记录相符的已提交原文、当前原文、带行号的当前对应文本，以及改动涉及的[术语](../glossary.zh.md#术语译法)行。新配对、未记录的配对、两侧都有改动，或增删了小节时，简报改为整篇文档的任务。
 2. 修改对应文件。只改原文改动涉及的内容，其余部分保留已审阅的措辞。
 3. 用 `just docs-pairing <file>` 记录这对文件，再用 `just docs-pairing-check <file>` 检查。`just docs-pairing --all` 一次记录全部配对。
 
@@ -43,12 +43,11 @@ Lemma 的文档以英文与简体中文两种语言维护。本页定义配对�
 
 **范围**：面向人类读者的 Markdown 文档——`README.md`（`.agents/skills/` 除外）与 `docs/`。
 
-**例外**（不配对；检查会拒绝它们的 `.zh.md` 或 `.i18n.yaml`）：
+**例外**（不使用 `.i18n.yaml` 记录）：
 
 - 全部 `AGENTS.md` 文件（根目录与子目录），它们是纯英文的 agent 指令。
 - `.agents/skills/` 下的全部文件（`README.md`、`SKILL.md` 及 `references/`），工具与 agent 按英文原样读取。
-- 生成文件。
-- [terminology.md](terminology.md)，它本身就是双语的。
+- 生成文件，包括 `docs/glossary.md` 与 [glossary.zh.md](../glossary.zh.md)（由 [glossary.yaml](../glossary.yaml) 生成，经 `just glossary-check` 校验）。
 
 ## GitHub issue 与 PR
 

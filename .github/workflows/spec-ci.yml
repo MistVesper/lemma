@@ -122,6 +122,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --workspaces=false
 
+      - name: Check glossary
+        run: just glossary-check
+
       - name: Lint docs formatting
         run: just docs-lint-check
 

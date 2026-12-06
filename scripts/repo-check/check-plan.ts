@@ -29,10 +29,11 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const web = proto || design || packages || tsShared || touches(/^web\//u);
     const desktop = design || packages || tsShared || web || touches(/^desktop\//u);
     const mobile = proto || design || touches(/^mobile\//u);
-    const docs = touches(/(?:\.md$|\.i18n\.yaml$|^scripts\/|^docs\/i18n\/terminology\.md$|^justfile$)/u);
+    const docs = touches(/(?:\.md$|\.i18n\.yaml$|^docs\/glossary\.yaml$|^scripts\/|^justfile$)/u);
     const scripts = touches(/^(?:scripts\/|\.oxlintrc\.json$|tsconfig\.base\.json$)/u);
     const source = touches(/^(?:crates\/|web\/src\/|desktop\/src\/|packages\/ui\/src\/|mobile\/|scripts\/|\.jscpd\.json$)/u);
     const deadcode = touches(/^(?:web\/|desktop\/|packages\/|scripts\/|knip\.json$|package\.json$)/u);
+    const glossary = docs || source || proto;
 
     if (proto) add("proto-lint-check", "proto-fmt-check", "proto-build");
     if (design) add("design-gen");
@@ -51,6 +52,7 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     if (mobile) {
         add("mobile-fmt-check", "mobile-android-lint-check", "mobile-android-build", "mobile-android-test");
     }
+    if (glossary) add("glossary-check");
     if (docs) add("docs-pairing-check", "docs-lint-check", "docs-refs-check");
     if (scripts) {
         add("scripts-type-check", "scripts-lint-check");

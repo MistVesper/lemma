@@ -15,7 +15,7 @@ Ask for every suspect passage: **could a reader at HEAD, with no access to any s
 5. **Reviewer-addressed justification:** "the cast is safe — it simply…", "this is correct because…". Encode the invariant in a name, type, or caller doc comment, or delete it if the code shows it.
 6. **Restatement and derivation transcripts:** control-flow narration ("first we X, then we Y"), test walkthroughs, proofs of obvious branches. Delete; keep only non-obvious contracts.
 7. **Hedges and planning residue:** "probably fine for now", "should be enough", "we may want to". State the actual bound or open an issue; delete the hedge.
-8. **Authoring-language slips:** Chinese working fragments in English prose, or unlisted English fragments in Chinese prose. Translate per [terminology.md](../../../../docs/i18n/terminology.md) or delete.
+8. **Authoring-language slips:** Chinese working fragments in English prose, or unlisted English fragments in Chinese prose. Translate per [glossary.yaml](../../../../docs/glossary.yaml) or delete.
 
 ## What is not leakage
 

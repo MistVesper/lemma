@@ -8,14 +8,19 @@ export interface Pair {
     record: string;
 }
 
+const GENERATED_PAIRS = [/^docs\/glossary\.md$/u];
+
 const EXCLUDED = [
     /^\.agents\/skills\//u,
     /(^|\/)AGENTS\.md$/u,
-    /^docs\/i18n\/terminology\.md$/u,
+    ...GENERATED_PAIRS,
 ];
 
 export const isExcluded = (file: string): boolean =>
     EXCLUDED.some((pattern) => pattern.test(file));
+
+export const isGeneratedPair = (file: string): boolean =>
+    GENERATED_PAIRS.some((pattern) => pattern.test(file));
 
 export function pairOf(arg: string): Pair {
     const file = path

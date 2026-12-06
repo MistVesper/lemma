@@ -11,7 +11,6 @@ members = [
     "crates/shared/lemma-db",
     "crates/shared/lemma-adapter",
     "crates/shared/lemma-agent",
-    "crates/shared/lemma-agent-loop",
     "crates/shared/lemma-model",
     "crates/shared/lemma-tool",
     "crates/uniffi/lemma-uniffi",
@@ -40,7 +39,6 @@ hex = "0.4.3"
 jni = "0.22.4"
 lemma-adapter = { path = "crates/shared/lemma-adapter" }
 lemma-agent = { path = "crates/shared/lemma-agent" }
-lemma-agent-loop = { path = "crates/shared/lemma-agent-loop" }
 lemma-db = { path = "crates/shared/lemma-db" }
 lemma-session = { path = "crates/shared/lemma-session" }
 lemma-crypto = { path = "crates/shared/lemma-crypto" }

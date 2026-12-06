@@ -1,48 +1,32 @@
-//! Every turn persistence failure is returned without advancing later state.
+//! Every turn persistence failure emits `TurnFailed` without advancing later state.
 
 mod common;
 
-use std::env;
 use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use futures::stream;
+use futures::{StreamExt, stream};
 use serde_json::json;
 use sqlx::{AssertSqlSafe, SqlitePool};
-use tokio::runtime::Handle;
-use tokio::task;
 
-use lemma_agent_loop::{AgentLoop, LoopError, ToolRuntime, TurnEvent};
+use lemma_agent::TurnEvent;
 use lemma_core::{StopReason, StreamEvent, ToolCall};
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::MessageStatus;
-use lemma_tool::{CancelToken, LocalExecEnv, ToolRegistry};
 
-use crate::common::{input, new_session};
+use crate::common::setup;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Failure {
     UserInsert,
     UserLeaf,
     LastModel,
+    CorruptMessages,
     AssistantInsert,
     AssistantSettle,
     ToolSettle,
     ToolInsert,
     ToolLeaf,
-    DroppedMessages,
-}
-
-struct Trigger {
-    table: &'static str,
-    event: &'static str,
-    when: &'static str,
-}
-
-impl Trigger {
-    const fn on(table: &'static str, event: &'static str, when: &'static str) -> Self {
-        Self { table, event, when }
-    }
 }
 
 impl Failure {
@@ -50,15 +34,15 @@ impl Failure {
         Self::UserInsert,
         Self::UserLeaf,
         Self::LastModel,
+        Self::CorruptMessages,
         Self::AssistantInsert,
         Self::AssistantSettle,
         Self::ToolSettle,
         Self::ToolInsert,
         Self::ToolLeaf,
-        Self::DroppedMessages,
     ];
 
-    fn trigger(self) -> Option<Trigger> {
+    fn trigger_sql(self) -> String {
         let user = "json_extract(NEW.body, '$.role') = 'user'";
         let tool = "json_extract(NEW.body, '$.role') = 'tool_result'";
         let user_leaf = "EXISTS (SELECT 1 FROM messages WHERE id = NEW.leaf_id AND json_extract(body, '$.role') = 'user')";
@@ -66,19 +50,19 @@ impl Failure {
         let settled = "OLD.status = 'streaming' AND NEW.status = 'done'";
         let tool_settled = "EXISTS (SELECT 1 FROM json_each(NEW.body, '$.content') WHERE json_extract(value, '$.type') = 'tool_call' AND json_extract(value, '$.finished_at') IS NOT NULL)";
         match self {
-            Self::UserInsert => Some(Trigger::on("messages", "INSERT", user)),
-            Self::UserLeaf => Some(Trigger::on("sessions", "UPDATE OF leaf_id", user_leaf)),
-            Self::LastModel => Some(Trigger::on("sessions", "UPDATE OF last_model", "TRUE")),
-            Self::AssistantInsert => Some(Trigger::on(
-                "messages",
-                "INSERT",
-                "NEW.status = 'streaming'",
-            )),
-            Self::AssistantSettle => Some(Trigger::on("messages", "UPDATE", settled)),
-            Self::ToolSettle => Some(Trigger::on("messages", "UPDATE", tool_settled)),
-            Self::ToolInsert => Some(Trigger::on("messages", "INSERT", tool)),
-            Self::ToolLeaf => Some(Trigger::on("sessions", "UPDATE OF leaf_id", tool_leaf)),
-            Self::DroppedMessages => None,
+            Self::UserInsert => refuse("messages", "INSERT", user),
+            Self::UserLeaf => refuse("sessions", "UPDATE OF leaf_id", user_leaf),
+            Self::LastModel => refuse("sessions", "UPDATE OF last_model", "TRUE"),
+            Self::CorruptMessages => {
+                "CREATE TRIGGER corrupt_after_last_model AFTER UPDATE OF last_model ON sessions \
+                 BEGIN UPDATE messages SET status = 'corrupt' WHERE session_id = NEW.id; END"
+                    .to_owned()
+            }
+            Self::AssistantInsert => refuse("messages", "INSERT", "NEW.status = 'streaming'"),
+            Self::AssistantSettle => refuse("messages", "UPDATE", settled),
+            Self::ToolSettle => refuse("messages", "UPDATE", tool_settled),
+            Self::ToolInsert => refuse("messages", "INSERT", tool),
+            Self::ToolLeaf => refuse("sessions", "UPDATE OF leaf_id", tool_leaf),
         }
     }
 
@@ -87,6 +71,14 @@ impl Failure {
     }
 }
 
+fn refuse(table: &str, event: &str, when: &str) -> String {
+    format!(
+        "CREATE TRIGGER refuse_turn_write BEFORE {event} ON {table} WHEN {when} \
+         BEGIN SELECT RAISE(ABORT, 'turn write refused'); END"
+    )
+}
+
+#[derive(Debug)]
 struct Scripted {
     tools: bool,
     step: AtomicUsize,
@@ -127,67 +119,49 @@ impl Adapter for Scripted {
 }
 
 async fn install(db: &SqlitePool, failure: Failure) -> Result<(), Box<dyn Error>> {
-    let Some(Trigger { table, event, when }) = failure.trigger() else {
-        return Ok(());
-    };
-    let sql = format!(
-        "CREATE TRIGGER refuse_turn_write BEFORE {event} ON {table} WHEN {when} \
-         BEGIN SELECT RAISE(ABORT, 'turn write refused'); END"
-    );
-    sqlx::raw_sql(AssertSqlSafe(sql)).execute(db).await?;
+    sqlx::raw_sql(AssertSqlSafe(failure.trigger_sql()))
+        .execute(db)
+        .await?;
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(), Box<dyn Error>> {
     for failure in Failure::ALL {
         let db = lemma_db::in_memory().await?;
-        let (sessions, session_id) = new_session(&db).await?;
+        let env = setup(
+            &db,
+            Scripted {
+                tools: failure.uses_tools(),
+                step: AtomicUsize::new(0),
+            },
+            failure.uses_tools(),
+        )
+        .await?;
         install(&db, failure).await?;
-        let adapter = Scripted {
-            tools: failure.uses_tools(),
-            step: AtomicUsize::new(0),
-        };
-        let env = LocalExecEnv::open(&env::temp_dir(), CancelToken::new()).await?;
-        let runtime = ToolRuntime::new(ToolRegistry::new(), env);
-        let agent_loop = AgentLoop::new(sessions.clone(), adapter, Some(runtime));
-        let turn_input = input(session_id);
-        let user_message_id = turn_input.user_message_id;
-        let drop_db = db.clone();
-        let observer = |event| {
-            if failure == Failure::DroppedMessages
-                && matches!(event, TurnEvent::UserAppended { .. })
-            {
-                let dropped = task::block_in_place(|| {
-                    Handle::current().block_on(sqlx::query("DROP TABLE messages").execute(&drop_db))
-                });
-                assert!(dropped.is_ok(), "drop messages: {dropped:?}");
-            }
-        };
-        let turn = agent_loop
-            .run_turn(turn_input, &observer, &CancelToken::new())
-            .await;
 
-        let cause = match turn {
-            Err(LoopError::Store(cause)) => cause,
-            other => return Err(format!("{failure:?}: {other:?}").into()),
+        let events: Vec<_> = env.agent.start(env.request()).await?.collect().await;
+        let Some(TurnEvent::TurnFailed { message: cause, .. }) = events.last() else {
+            return Err(format!("{failure:?}: expected TurnFailed, got {events:?}").into());
         };
-        let expected = if failure == Failure::DroppedMessages {
-            "messages"
+        let expected = if failure == Failure::CorruptMessages {
+            "corrupt"
         } else {
             "turn write refused"
         };
         assert!(cause.contains(expected), "{failure:?}: {cause}");
-        let session = sessions
-            .find(session_id)
+
+        let session = env
+            .sessions
+            .find(env.session_id)
             .await?
             .ok_or("session disappeared")?;
-        if failure == Failure::DroppedMessages {
-            assert_eq!(session.leaf_id, Some(user_message_id), "{failure:?}");
+        if failure == Failure::CorruptMessages {
+            assert!(session.leaf_id.is_some(), "{failure:?}");
             assert!(session.last_model.is_some(), "{failure:?}");
             continue;
         }
-        let messages = sessions.all_messages(session_id).await?;
+        let messages = env.sessions.all_messages(env.session_id).await?;
         let roles: Vec<_> = messages.iter().map(|message| message.role()).collect();
         let leaf = messages
             .iter()
@@ -195,45 +169,47 @@ async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(
         match failure {
             Failure::UserInsert => {
                 assert!(messages.is_empty(), "{failure:?}: {messages:?}");
-                assert_eq!(session.leaf_id, None);
+                assert_eq!(session.leaf_id, None, "{failure:?}");
             }
             Failure::UserLeaf => {
                 assert_eq!(roles, ["user"], "{failure:?}");
-                assert_eq!(session.leaf_id, None);
+                assert_eq!(session.leaf_id, None, "{failure:?}");
             }
             Failure::LastModel | Failure::AssistantInsert => {
                 assert_eq!(roles, ["user"], "{failure:?}");
-                assert_eq!(leaf.map(|message| message.role()), Some("user"));
+                assert_eq!(leaf.map(|m| m.role()), Some("user"), "{failure:?}");
             }
             Failure::AssistantSettle => {
                 assert_eq!(roles, ["user", "assistant"], "{failure:?}");
-                assert_eq!(messages[1].status, MessageStatus::Streaming);
-                assert_eq!(leaf.map(|message| message.role()), Some("assistant"));
+                assert_eq!(messages[1].status, MessageStatus::Streaming, "{failure:?}");
+                assert_eq!(leaf.map(|m| m.role()), Some("assistant"), "{failure:?}");
             }
             Failure::ToolSettle => {
                 assert_eq!(roles, ["user", "assistant"], "{failure:?}");
-                assert_eq!(messages[1].status, MessageStatus::Done);
+                assert_eq!(messages[1].status, MessageStatus::Done, "{failure:?}");
                 assert!(
                     messages[1]
                         .body
                         .0
                         .tool_calls()
-                        .all(|call| call.finished_at.is_none())
+                        .all(|call| call.finished_at.is_none()),
+                    "{failure:?}"
                 );
             }
             Failure::ToolInsert | Failure::ToolLeaf => {
-                let expected = if failure == Failure::ToolInsert { 2 } else { 3 };
-                assert_eq!(messages.len(), expected, "{failure:?}: {roles:?}");
+                let expected_len = if failure == Failure::ToolInsert { 2 } else { 3 };
+                assert_eq!(messages.len(), expected_len, "{failure:?}: {roles:?}");
                 assert!(
                     messages[1]
                         .body
                         .0
                         .tool_calls()
-                        .all(|call| call.finished_at.is_some())
+                        .all(|call| call.finished_at.is_some()),
+                    "{failure:?}"
                 );
-                assert_eq!(leaf.map(|message| message.role()), Some("assistant"));
+                assert_eq!(leaf.map(|m| m.role()), Some("assistant"), "{failure:?}");
             }
-            Failure::DroppedMessages => unreachable!(),
+            Failure::CorruptMessages => unreachable!(),
         }
     }
     Ok(())

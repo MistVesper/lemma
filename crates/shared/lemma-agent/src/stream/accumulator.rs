@@ -1,12 +1,12 @@
 use chrono::{DateTime, Utc};
+use serde_json::Value;
+
 use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall, Usage,
 };
-use serde_json::Value;
 
 use crate::turn_event::TurnEvent;
 
-/// The currently open content block while accumulating a stream.
 pub(super) enum OpenBlock {
     Text(String),
     Thinking {
@@ -50,7 +50,6 @@ impl OpenBlock {
     }
 }
 
-/// Folds stream events into content blocks.
 pub(super) struct Accumulator {
     pub(super) blocks: Vec<ContentBlock>,
     pub(super) open: Option<OpenBlock>,

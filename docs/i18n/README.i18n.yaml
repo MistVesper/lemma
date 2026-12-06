@@ -3,20 +3,20 @@
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/i18n/README.md
 /bilingual-documentation:
-  en: e69150d24c71312a
-  zh: e7ae9eefb5ccda8c
+  en: 1f27656b6c6b49b5
+  zh: 2a1c74f47315c228
 /bilingual-documentation/the-pairing-contract:
   en: 216a07e26cb4526f
   zh: 32fcb1de500ab043
 /bilingual-documentation/the-check:
-  en: d7ca1a3c8631e539
-  zh: b97fb05a9133ebce
+  en: 88851e888fde6ecd
+  zh: 4260833258af33b5
 /bilingual-documentation/updating-a-pair:
-  en: 2f38cc598cf34aeb
-  zh: 12f7550e1a0de15d
+  en: 42fa8685a68a2ad5
+  zh: ea7ae24a9b20cf42
 /bilingual-documentation/scope-and-exclusions:
-  en: d0f1f0f441d06dfc
-  zh: 849f202785b2f02e
+  en: e2a9cd4778ac6e06
+  zh: 77c966a141b177d4
 /bilingual-documentation/github-issues-and-pull-requests:
   en: d748a9bf5260746b
   zh: fd482f47b90d8bad

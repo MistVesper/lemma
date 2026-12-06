@@ -19,6 +19,11 @@
 //!   SSE layer emits a final `Done` from what was observed.
 //! - **No retries:** adapters never retry failed requests; every transport,
 //!   non-2xx upstream, or parse failure surfaces as `ModelError`.
+//! - **History timestamps and web backends:** outgoing
+//!   [`ModelRequest`](lemma_model::ModelRequest) payloads omit persisted
+//!   thinking and tool-call `started_at`/`finished_at` timestamps;
+//!   [`NativeWebBackend`], [`ExaWebBackend`], and [`DeepSeekWebBackend`]
+//!   implement `lemma-tool` search and fetch backends over [`HttpTransport`].
 
 mod anthropic_messages;
 mod connection;

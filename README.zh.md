@@ -4,7 +4,9 @@
 
 ![Lemma](design/hero-banner.svg)
 
-Lemma 用同一套 Rust 核心为 Web、桌面与 Android 客户端运行 LLM agent，提供消息树会话、可配置的模型与 Web provider，以及本地文件与 shell 工具。
+**开放的全平台 agent 工作台——开箱即用，从工具到跨设备互联完全归你掌控。**
+
+Lemma 用单一 Rust 引擎驱动 Web、桌面与移动客户端：既能在任意设备上独立离线对话与执行任务，也致力于通过无服务器的点对点网络在你的设备间自由同步会话并远程接管运行中的工作流。
 
 ## 快速开始
 
@@ -22,7 +24,7 @@ just rust-dev
 
 ## 文档
 
-- [架构](docs/architecture.zh.md)：crate 分层、运行时与一次 turn 的完整链路。
+- [架构](docs/architecture.zh.md)：crate 分层、运行时、传输层契约与持久化。
 - [术语表](docs/glossary.zh.md)：共用的领域术语。
 - [开发指南](docs/development.zh.md)：环境搭建、桌面与 Android 构建、Windows 说明与环境变量。
 - [测试](docs/testing.zh.md)：测试分层与覆盖率。

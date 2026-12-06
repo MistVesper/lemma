@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
-use lemma_core::Usage;
 use uuid::Uuid;
+
+use lemma_core::Usage;
 
 /// Progress of a running turn, reported to its observer.
 #[derive(Debug, Clone)]
@@ -64,11 +65,11 @@ pub enum TurnEvent {
         /// Server instant at which the turn stopped.
         at: DateTime<Utc>,
     },
-    /// The model stream failed.
+    /// The model stream or mid-turn persistence failed.
     TurnFailed {
-        /// Model failure text.
+        /// Failure text.
         message: String,
-        /// Server instant at which the stream failed.
+        /// Server instant at which the failure occurred.
         at: DateTime<Utc>,
     },
     /// The final assistant message has been completed and persisted.

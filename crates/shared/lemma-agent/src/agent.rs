@@ -7,8 +7,6 @@ use std::sync::Arc;
 use chrono::Utc;
 use futures::Stream;
 use lemma_adapter::{HttpTransport, ReqwestTransport};
-use lemma_agent_loop::{AgentLoop, LoopError, ToolRuntime, TurnEvent, TurnInput};
-use lemma_core::{ContentBlock, Message, TextContent};
 use lemma_model::Connector;
 use lemma_provider::ProviderService;
 use lemma_session::{BranchTarget, LastModel, Session, SessionService};
@@ -18,7 +16,10 @@ use uuid::Uuid;
 
 use crate::active_turns::ActiveTurns;
 use crate::agent_error::AgentError;
+use crate::agent_loop::{AgentLoop, TurnInput};
 use crate::running_turns::RunningTurns;
+use crate::tool_runtime::ToolRuntime;
+use crate::turn_event::TurnEvent;
 use crate::web_tools;
 
 /// What a user asks one turn to do.
@@ -125,16 +126,14 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             self.web_http.as_ref(),
         )
         .await?;
-        let system_prompt = Some(system_prompt(tools.env.root()));
-        let agent_loop = AgentLoop::new(self.sessions.clone(), adapter, Some(tools));
+        let system_prompt = system_prompt(tools.env.root());
+        let agent_loop = AgentLoop::new(self.sessions.clone(), adapter, tools);
 
         let input = TurnInput {
             session_id: req.session_id,
             user_message_id,
             parent_id,
-            user_message: Message::User {
-                content: vec![ContentBlock::Text(TextContent { text: req.content })],
-            },
+            content: req.content,
             model: LastModel {
                 provider_id: req.provider_id,
                 model: req.model,
@@ -145,15 +144,14 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         };
         let (writer, events) = claim.into_turn(cancel.clone());
         tokio::spawn(async move {
-            match agent_loop
+            if let Err(err) = agent_loop
                 .run_turn(input, &|ev| writer.push(ev), &cancel)
                 .await
             {
-                Ok(()) | Err(LoopError::Model(_)) => {}
-                Err(err) => writer.push(TurnEvent::TurnFailed {
+                writer.push(TurnEvent::TurnFailed {
                     message: err.to_string(),
                     at: Utc::now(),
-                }),
+                });
             }
         });
         Ok(events)

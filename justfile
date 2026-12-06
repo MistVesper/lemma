@@ -1,4 +1,4 @@
-md_files := "git ls-files '*.md'"
+md_files := "for f in $(git ls-files '*.md'); do [ -e \"$f\" ] && echo \"$f\"; done"
 
 # List all recipes
 default:
@@ -269,6 +269,16 @@ brand-check:
 [group('i18n')]
 i18n-gen:
     node scripts/i18n/gen-i18n.ts
+
+# Generate glossary Markdown pages from docs/glossary.yaml
+[group('docs')]
+glossary-gen:
+    node scripts/glossary/gen-glossary.ts
+
+# Check glossary anchors and generated Markdown pages against docs/glossary.yaml
+[group('docs')]
+glossary-check:
+    node scripts/glossary/gen-glossary.ts --check
 
 # Lint Markdown (markdownlint + autocorrect)
 [group('docs')]

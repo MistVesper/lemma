@@ -10,7 +10,6 @@ const CRATE_LAYERS: Readonly<Record<string, number>> = {
     "lemma-crypto": 1,
     "lemma-adapter": 2,
     "lemma-tool": 2,
-    "lemma-agent-loop": 2,
     "lemma-agent": 3,
     "lemma-rpc": 4,
     "lemma-engine": 5,

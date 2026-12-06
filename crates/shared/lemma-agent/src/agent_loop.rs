@@ -1,9 +1,10 @@
 use chrono::Utc;
-use lemma_core::{ContentBlock, Message, StopReason};
+use uuid::Uuid;
+
+use lemma_core::{ContentBlock, Message, StopReason, TextContent};
 use lemma_model::{Adapter, ApiFormat, ModelRequest};
 use lemma_session::{LastModel, Message as StoredMessage, SessionService};
 use lemma_tool::{CancelToken, ExecEnv};
-use uuid::Uuid;
 
 use crate::history;
 use crate::loop_error::LoopError;
@@ -12,41 +13,27 @@ use crate::stream::{self, StepEnd, StepOutcome};
 use crate::tool_runtime::ToolRuntime;
 use crate::turn_event::TurnEvent;
 
-/// One user message and where it goes.
 #[derive(Debug)]
-pub struct TurnInput {
-    /// Session the turn belongs to.
-    pub session_id: Uuid,
-    /// Id the user message is stored under.
-    pub user_message_id: Uuid,
-    /// Parent message id under which the user message is appended; `None` starts a root branch.
-    pub parent_id: Option<Uuid>,
-    /// The user message.
-    pub user_message: Message,
-    /// Model selection, also recorded as the session's last model.
-    pub model: LastModel,
-    /// API format that produces this turn's assistant messages.
-    pub api_format: ApiFormat,
-    /// Whether this model receives tools and earlier tool calls.
-    pub tool_calling: bool,
-    /// Instructions sent ahead of the history on every step.
-    pub system_prompt: Option<String>,
+pub(crate) struct TurnInput {
+    pub(crate) session_id: Uuid,
+    pub(crate) user_message_id: Uuid,
+    pub(crate) parent_id: Option<Uuid>,
+    pub(crate) content: String,
+    pub(crate) model: LastModel,
+    pub(crate) api_format: ApiFormat,
+    pub(crate) tool_calling: bool,
+    pub(crate) system_prompt: String,
 }
 
-/// Runs turns: assembles each step's context from the message tree, streams
-/// the model through its adapter, executes requested tool calls in an `E`
-/// environment, and persists every message as it settles.
 #[derive(Debug)]
-pub struct AgentLoop<A, E> {
+pub(crate) struct AgentLoop<A, E> {
     sessions: SessionService,
     adapter: A,
-    tools: Option<ToolRuntime<E>>,
+    tools: ToolRuntime<E>,
 }
 
 impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
-    /// Creates a loop that runs tool calls with `tools`, or calls the model
-    /// without tools when it is `None`.
-    pub fn new(sessions: SessionService, adapter: A, tools: Option<ToolRuntime<E>>) -> Self {
+    pub(crate) fn new(sessions: SessionService, adapter: A, tools: ToolRuntime<E>) -> Self {
         Self {
             sessions,
             adapter,
@@ -54,18 +41,7 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
         }
     }
 
-    /// Appends the user message under `input.parent_id` and runs steps until
-    /// one requests no tools, a stream fails, or `cancel` fires. Cancelling
-    /// interrupts a model stream and stops before the next step; a running
-    /// tool call completes first, and an environment holding the same token,
-    /// such as `LocalExecEnv`, stops its running command.
-    ///
-    /// # Errors
-    ///
-    /// [`LoopError::NotFound`] when the session or a message on the context
-    /// path is missing, [`LoopError::Model`] when a model stream fails, and
-    /// [`LoopError::Store`] when the database fails.
-    pub async fn run_turn<O: Fn(TurnEvent) + Sync>(
+    pub(crate) async fn run_turn<O: Fn(TurnEvent) + Sync>(
         &self,
         input: TurnInput,
         observer: &O,
@@ -75,14 +51,16 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
             session_id,
             user_message_id,
             parent_id,
-            user_message,
+            content,
             model,
             api_format,
             tool_calling,
             system_prompt,
         } = input;
-        find_session(&self.sessions, session_id).await?;
 
+        let user_message = Message::User {
+            content: vec![ContentBlock::Text(TextContent { text: content })],
+        };
         let user_entry = persist::settled(user_message_id, session_id, parent_id, user_message);
         let user_at = user_entry.created_at;
         self.append(user_entry).await?;
@@ -96,10 +74,7 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
             .update_last_model(session_id, model.clone())
             .await?;
         let tool_specs = if tool_calling {
-            self.tools
-                .as_ref()
-                .map(|runtime| runtime.registry.specs())
-                .unwrap_or_default()
+            self.tools.registry.specs()
         } else {
             Vec::new()
         };
@@ -133,24 +108,18 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
 
             let req = ModelRequest {
                 model: model.model.clone(),
-                system_prompt: system_prompt.clone(),
+                system_prompt: Some(system_prompt.clone()),
                 messages,
                 tools: tool_specs.clone(),
             };
-            let has_tools = tool_calling && self.tools.is_some();
             let mut outcome =
-                stream::run_stream(&self.adapter, req, has_tools, observer, cancel).await;
-            let calls_tools = has_tools
+                stream::run_stream(&self.adapter, req, tool_calling, observer, cancel).await;
+            let calls_tools = tool_calling
                 && outcome.stop_reason == StopReason::ToolUse
                 && outcome
                     .blocks
                     .iter()
                     .any(|block| matches!(block, ContentBlock::ToolCall(_)));
-            let tool_runtime = if calls_tools {
-                self.tools.as_ref()
-            } else {
-                None
-            };
             self.sessions
                 .update_message(assistant_id, persist::settle(&outcome))
                 .await?;
@@ -159,10 +128,10 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
                 StepEnd::Completed => {}
                 StepEnd::Failed(message) => {
                     observer(TurnEvent::TurnFailed {
-                        message: message.clone(),
+                        message,
                         at: outcome.ended_at,
                     });
-                    return Err(LoopError::Model(message));
+                    return Ok(());
                 }
                 StepEnd::Aborted => {
                     observer(TurnEvent::TurnAborted {
@@ -172,23 +141,22 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
                 }
             }
 
-            let Some(runtime) = tool_runtime else {
+            if !calls_tools {
                 observer(TurnEvent::AssistantDone {
                     usage: outcome.usage,
                     at: outcome.ended_at,
                 });
                 return Ok(());
-            };
+            }
 
             leaf_id = self
-                .run_tools(runtime, session_id, assistant_id, &mut outcome, observer)
+                .run_tools(session_id, assistant_id, &mut outcome, observer)
                 .await?;
         }
     }
 
     async fn run_tools<O: Fn(TurnEvent) + Sync>(
         &self,
-        runtime: &ToolRuntime<E>,
         session_id: Uuid,
         assistant_id: Uuid,
         outcome: &mut StepOutcome,
@@ -208,7 +176,7 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
                 arguments: serde_json::to_string(&call.arguments).unwrap_or_default(),
                 at: started_at,
             });
-            let tool_outcome = runtime.run(call).await;
+            let tool_outcome = self.tools.run(call).await;
             let finished_at = Utc::now();
             call.finished_at = Some(finished_at);
             observer(TurnEvent::ToolFinished {
@@ -238,13 +206,4 @@ impl<A: Adapter, E: ExecEnv> AgentLoop<A, E> {
         self.sessions.update_leaf(session_id, id).await?;
         Ok(())
     }
-}
-
-async fn find_session(sessions: &SessionService, session_id: Uuid) -> Result<(), LoopError> {
-    if sessions.find(session_id).await?.is_none() {
-        return Err(LoopError::NotFound(format!(
-            "session {session_id} not found"
-        )));
-    }
-    Ok(())
 }

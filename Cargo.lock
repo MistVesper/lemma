@@ -1595,29 +1595,10 @@ dependencies = [
  "dashmap",
  "futures",
  "lemma-adapter",
- "lemma-agent-loop",
  "lemma-core",
  "lemma-db",
  "lemma-model",
  "lemma-provider",
- "lemma-session",
- "lemma-tool",
- "serde_json",
- "sqlx",
- "thiserror",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "lemma-agent-loop"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "futures",
- "lemma-core",
- "lemma-db",
- "lemma-model",
  "lemma-session",
  "lemma-tool",
  "serde_json",

@@ -17,10 +17,14 @@ void test("checkCrateArchitecture enforces layer ordering, sqlx isolation, and w
                 path: "crates/shared/lemma-agent/Cargo.toml",
                 text: '[package]\nname = "lemma-agent"\n[dependencies]\nlemma-rpc.workspace = true\nsqlx.workspace = true\n',
             },
+            {
+                path: "crates/shared/lemma-unknown/Cargo.toml",
+                text: '[package]\nname = "lemma-unknown"\n[lints]\nworkspace = true\n',
+            },
         ],
         problems,
     );
-    assert.equal(problems.length, 4);
+    assert.equal(problems.length, 5);
 });
 
 void test("checkSqlOwnership restricts SQL table access and cross-file duplicate queries", () => {

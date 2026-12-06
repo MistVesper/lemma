@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT_DIR, readText } from "../shared/repository.ts";
-import { isExcluded } from "./translation-pairing.ts";
+import { isExcluded, isGeneratedPair } from "./translation-pairing.ts";
 import type { Pair } from "./translation-pairing.ts";
 import { computeEntries } from "./translation-sections.ts";
 import type { Entry } from "./translation-sections.ts";
@@ -53,6 +53,11 @@ export function checkPair(pair: Pair): string[] {
   const enText = readText(pair.en);
   const zhText = readText(pair.zh);
   const recordText = readText(pair.record);
+  if (isGeneratedPair(pair.en)) {
+    return recordText === null
+      ? []
+      : [`${pair.en} is generated and must not have ${pair.record}`];
+  }
   if (isExcluded(pair.en)) {
     return zhText !== null || recordText !== null
       ? [

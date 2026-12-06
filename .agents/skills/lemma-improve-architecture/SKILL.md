@@ -45,11 +45,11 @@ Once the user picks a candidate, interview the user through its decision tree un
 
 Place decisions as they settle, after the user approves each write:
 
-- A new domain term the deepened module is named after goes into `docs/glossary.md` and its Chinese pair through [lemma-translate-docs](../lemma-translate-docs/SKILL.md).
+- A new domain term the deepened module is named after goes into `docs/glossary.yaml` (regenerated with `just glossary-gen`).
 - A rejection with rationale a future review would need belongs in `docs/architecture.md` when it constrains a design, or in the commit body that settles it.
 
 ## Implementing
 
 Implementation is a separate request. Before editing, write the plan in the conversation from the settled decisions: modules merged or moved, the agreed interface, migrated call sites, shallow-module tests replaced by tests at the new interface ([references/deepening.md](references/deepening.md#testing-replace-dont-layer)), and the verification check per step ([lemma-pre-push-checks](../lemma-pre-push-checks/SKILL.md)).
 
-When done, hand the diff, plan, and executed checks to a fresh read-only pass (a subagent when available) to verify the agreed interface, complete caller migration, replaced tests, and updated docs and `docs/glossary.md`; route follow-ups back to a writing pass.
+When done, hand the diff, plan, and executed checks to a fresh read-only pass (a subagent when available) to verify the agreed interface, complete caller migration, replaced tests, and updated docs and `docs/glossary.yaml`; route follow-ups back to a writing pass.

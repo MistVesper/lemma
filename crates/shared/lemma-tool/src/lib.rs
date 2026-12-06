@@ -12,6 +12,10 @@
 //!   and last 16 KB of each output stream. On timeout or cancellation it
 //!   terminates the entire process tree: `SIGTERM` followed 2 s later by
 //!   `SIGKILL` to the process group on Unix, and `taskkill /T /F` on Windows.
+//! - [`WebSearchTool`] and [`WebFetchTool`] try configured backends in rank
+//!   order and fall back on any error; [`WebSearchTool`] advertises its first
+//!   backend's [`ToolSpec`] and forwards only normalized `query` and
+//!   `num_results` arguments (`fallback_args`) to fallback backends.
 
 mod builtin;
 mod cancel_token;

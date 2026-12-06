@@ -2,23 +2,20 @@
 
 mod common;
 
-use std::env;
 use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use futures::stream;
-use lemma_agent_loop::{AgentLoop, ToolRuntime};
+use futures::{StreamExt, stream};
+use serde_json::json;
+
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::MessageStatus;
-use lemma_tool::{CancelToken, LocalExecEnv, ToolRegistry};
-use serde_json::json;
 
-use crate::common::{input, new_session};
+use crate::common::setup;
 
-/// Calls a tool on its first step and answers in text on the next, noting
-/// how many messages that second request carried.
+#[derive(Debug)]
 struct ToolThenText {
     steps: AtomicUsize,
     second_context: Arc<AtomicUsize>,
@@ -69,21 +66,16 @@ impl Adapter for ToolThenText {
 async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
 -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
-    let (sessions, session_id) = new_session(&db).await?;
     let second_context = Arc::new(AtomicUsize::new(0));
     let adapter = ToolThenText {
         steps: AtomicUsize::new(0),
         second_context: Arc::clone(&second_context),
     };
-    let env = LocalExecEnv::open(&env::temp_dir(), CancelToken::new()).await?;
-    let runtime = ToolRuntime::new(ToolRegistry::new(), env);
-    let agent_loop = AgentLoop::new(sessions.clone(), adapter, Some(runtime));
+    let env = setup(&db, adapter, true).await?;
 
-    agent_loop
-        .run_turn(input(session_id), &|_| {}, &CancelToken::new())
-        .await?;
+    let _: Vec<_> = env.agent.start(env.request()).await?.collect().await;
 
-    let messages = sessions.all_messages(session_id).await?;
+    let messages = env.sessions.all_messages(env.session_id).await?;
     let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
     assert_eq!(
         roles,
@@ -153,7 +145,7 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
         3,
         "the second step sees the user message, the call, and its result"
     );
-    let session = sessions.find(session_id).await?;
+    let session = env.sessions.find(env.session_id).await?;
     assert_eq!(
         session.and_then(|c| c.leaf_id),
         Some(messages[3].id),

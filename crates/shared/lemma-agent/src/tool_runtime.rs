@@ -1,13 +1,10 @@
 use lemma_core::ToolCall;
 use lemma_tool::{ExecEnv, ToolRegistry};
 
-/// Tool execution wiring available to the loop.
 #[derive(Debug)]
-pub struct ToolRuntime<E> {
-    /// Tools advertised to the model and dispatched on calls.
-    pub registry: ToolRegistry<E>,
-    /// Environment tool executions run inside.
-    pub env: E,
+pub(crate) struct ToolRuntime<E> {
+    pub(crate) registry: ToolRegistry<E>,
+    pub(crate) env: E,
 }
 
 pub(crate) struct ToolOutcome {
@@ -25,8 +22,7 @@ impl ToolOutcome {
 }
 
 impl<E: ExecEnv> ToolRuntime<E> {
-    /// Creates a tool runtime pairing `registry` with `env`.
-    pub fn new(registry: ToolRegistry<E>, env: E) -> Self {
+    pub(crate) fn new(registry: ToolRegistry<E>, env: E) -> Self {
         Self { registry, env }
     }
 

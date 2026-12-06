@@ -2,24 +2,22 @@
 
 mod common;
 
-use std::env;
 use std::error::Error;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::DateTime;
-use futures::stream;
-use lemma_agent_loop::{AgentLoop, ToolRuntime};
-use lemma_core::{
-    ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
-};
-use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
-use lemma_session::{Message as StoredMessage, MessageBody, MessageStatus};
-use lemma_tool::{CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry};
+use futures::{StreamExt, stream};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::common::{input, new_session};
+use lemma_core::{
+    ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
+};
+use lemma_model::{Adapter, ApiFormat, BoxEventStream, ModelError, ModelRequest};
+use lemma_session::{Message as StoredMessage, MessageBody, MessageStatus};
+
+use crate::common::setup;
 
 static NEXT_MILLIS: AtomicI64 = AtomicI64::new(1_700_000_000_000);
 
@@ -29,6 +27,7 @@ struct Recorded {
     messages: Vec<Message>,
 }
 
+#[derive(Debug)]
 struct RecordingAdapter(Arc<Mutex<Option<Recorded>>>);
 
 impl Adapter for RecordingAdapter {
@@ -81,9 +80,11 @@ fn call(id: &str) -> ContentBlock {
 #[tokio::test]
 async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
-    let (sessions, session_id) = new_session(&db).await?;
+    let recorded = Arc::new(Mutex::new(None));
+    let env = setup(&db, RecordingAdapter(Arc::clone(&recorded)), false).await?;
+
     let root = stored(
-        session_id,
+        env.session_id,
         None,
         Message::User {
             content: vec![ContentBlock::Text(TextContent {
@@ -92,7 +93,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let mixed = stored(
-        session_id,
+        env.session_id,
         Some(root.id),
         Message::Assistant {
             content: vec![
@@ -106,7 +107,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let result = stored(
-        session_id,
+        env.session_id,
         Some(mixed.id),
         Message::ToolResult {
             tool_call_id: "c1".to_owned(),
@@ -118,7 +119,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let calls_only = stored(
-        session_id,
+        env.session_id,
         Some(result.id),
         Message::Assistant {
             content: vec![
@@ -135,7 +136,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let last_result = stored(
-        session_id,
+        env.session_id,
         Some(calls_only.id),
         Message::ToolResult {
             tool_call_id: "c2".to_owned(),
@@ -145,28 +146,13 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     for message in [&root, &mixed, &result, &calls_only, &last_result] {
-        sessions.append_message(message.clone()).await?;
+        env.sessions.append_message(message.clone()).await?;
     }
-    sessions.update_leaf(session_id, last_result.id).await?;
-    let recorded = Arc::new(Mutex::new(None));
-    let mut registry = ToolRegistry::new();
-    registry.register(ReadFileTool);
-    let env = LocalExecEnv::open(&env::temp_dir(), CancelToken::new()).await?;
-    let runtime = ToolRuntime::new(registry, env);
-    let agent_loop = AgentLoop::new(
-        sessions.clone(),
-        RecordingAdapter(Arc::clone(&recorded)),
-        Some(runtime),
-    );
-    let turn = input(session_id);
-    let turn = lemma_agent_loop::TurnInput {
-        parent_id: Some(last_result.id),
-        tool_calling: false,
-        ..turn
-    };
-    agent_loop
-        .run_turn(turn, &|_| {}, &CancelToken::new())
+    env.sessions
+        .update_leaf(env.session_id, last_result.id)
         .await?;
+
+    let _: Vec<_> = env.agent.start(env.request()).await?.collect().await;
 
     let recorded = recorded
         .lock()
@@ -183,7 +169,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         "call stripped"
     );
     assert_eq!(recorded.messages[2].visible_text(), "hello", "new user");
-    let stored = sessions.all_messages(session_id).await?;
+    let stored = env.sessions.all_messages(env.session_id).await?;
     assert_eq!(stored.len(), 7, "stored history remains unchanged");
     assert_eq!(
         stored[1].body.0.tool_calls().count(),
@@ -195,9 +181,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         1,
         "empty projection remains stored"
     );
-    assert_eq!(
-        stored[6].api_format,
-        Some(lemma_model::ApiFormat::OpenAiCompatible)
-    );
+    assert_eq!(stored[6].api_format, Some(ApiFormat::OpenAiCompatible));
     Ok(())
 }

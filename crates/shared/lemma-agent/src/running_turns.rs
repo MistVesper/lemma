@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use dashmap::{DashMap, Entry};
 use futures::{Stream, stream};
-use lemma_agent_loop::TurnEvent;
 use lemma_tool::CancelToken;
 use tokio::sync::watch;
 use uuid::Uuid;
+
+use crate::turn_event::TurnEvent;
 
 #[derive(Debug)]
 struct RunningTurn {

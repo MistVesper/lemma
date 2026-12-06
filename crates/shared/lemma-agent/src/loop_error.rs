@@ -1,16 +1,11 @@
-use lemma_session::SessionError;
 use thiserror::Error;
 
-/// Failure that ends a turn.
+use lemma_session::SessionError;
+
 #[derive(Debug, Error)]
-pub enum LoopError {
-    /// The model stream failed; the step's placeholder carries the message.
-    #[error("model error: {0}")]
-    Model(String),
-    /// The session database failed.
+pub(crate) enum LoopError {
     #[error("store error: {0}")]
     Store(String),
-    /// The session or a message on its path is absent.
     #[error("not found: {0}")]
     NotFound(String),
 }

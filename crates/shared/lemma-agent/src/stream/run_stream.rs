@@ -1,4 +1,5 @@
 use chrono::Utc;
+
 use lemma_core::{ContentBlock, StopReason};
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_tool::CancelToken;
@@ -7,21 +8,6 @@ use crate::turn_event::TurnEvent;
 
 use super::accumulator::Accumulator;
 use super::step_outcome::{StepEnd, StepOutcome};
-
-async fn drain<O: Fn(TurnEvent)>(
-    acc: &mut Accumulator,
-    mut stream: BoxEventStream,
-    observer: &O,
-) -> Result<(), String> {
-    use futures::StreamExt;
-
-    while let Some(event) = stream.next().await {
-        if let Some(delta) = acc.apply(event.map_err(|e: ModelError| e.message)?) {
-            observer(delta);
-        }
-    }
-    Ok(())
-}
 
 pub(crate) async fn run_stream<A: Adapter, O: Fn(TurnEvent)>(
     adapter: &A,
@@ -73,4 +59,19 @@ pub(crate) async fn run_stream<A: Adapter, O: Fn(TurnEvent)>(
         outcome.finish_thinking(ended_at);
     }
     outcome
+}
+
+async fn drain<O: Fn(TurnEvent)>(
+    acc: &mut Accumulator,
+    mut stream: BoxEventStream,
+    observer: &O,
+) -> Result<(), String> {
+    use futures::StreamExt;
+
+    while let Some(event) = stream.next().await {
+        if let Some(delta) = acc.apply(event.map_err(|e: ModelError| e.message)?) {
+            observer(delta);
+        }
+    }
+    Ok(())
 }

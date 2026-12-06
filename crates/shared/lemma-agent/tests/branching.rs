@@ -1,4 +1,4 @@
-//! Branching with `parent_id` and sanitizing unanswered tool calls in
+//! Branching with `BranchTarget` and sanitizing unanswered tool calls in
 //! model history.
 
 mod common;
@@ -8,21 +8,22 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::DateTime;
-use futures::stream;
-use lemma_agent_loop::{AgentLoop, TurnEvent, TurnInput};
+use futures::{StreamExt, stream};
+use serde_json::json;
+use uuid::Uuid;
+
+use lemma_agent::{BranchTarget, TurnEvent, TurnRequest};
 use lemma_core::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
 };
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::{Message as StoredMessage, MessageBody, MessageStatus};
-use lemma_tool::{CancelToken, LocalExecEnv};
-use serde_json::json;
-use uuid::Uuid;
 
-use crate::common::{input, new_session};
+use crate::common::setup;
 
 static NEXT_MILLIS: AtomicI64 = AtomicI64::new(1_710_000_000_000);
 
+#[derive(Debug)]
 struct RecordingAdapter(Arc<Mutex<Vec<Vec<Message>>>>);
 
 impl Adapter for RecordingAdapter {
@@ -82,39 +83,23 @@ fn text(text: &str) -> ContentBlock {
 async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
 -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
-    let (sessions, session_id) = new_session(&db).await?;
     let recorded = Arc::new(Mutex::new(Vec::new()));
-    let agent_loop: AgentLoop<_, LocalExecEnv> = AgentLoop::new(
-        sessions.clone(),
-        RecordingAdapter(Arc::clone(&recorded)),
-        None,
-    );
+    let env = setup(&db, RecordingAdapter(Arc::clone(&recorded)), true).await?;
 
-    let first_events = Mutex::new(Vec::new());
-    let mut first = input(session_id);
-    first.user_message = Message::User {
-        content: vec![text("root one")],
-    };
-    agent_loop
-        .run_turn(
-            first,
-            &|ev| {
-                first_events
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(ev);
-            },
-            &CancelToken::new(),
-        )
-        .await?;
+    let first_events: Vec<_> = env
+        .agent
+        .start(TurnRequest {
+            content: "root one".to_owned(),
+            ..env.request()
+        })
+        .await?
+        .collect()
+        .await;
 
-    let first_messages = sessions.all_messages(session_id).await?;
+    let first_messages = env.sessions.all_messages(env.session_id).await?;
     let root_user_id = first_messages[0].id;
     let first_assistant_id = first_messages[1].id;
 
-    let first_events = first_events
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner);
     assert!(
         matches!(
             first_events.first(),
@@ -139,43 +124,35 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
     );
 
     let sibling = stored(
-        session_id,
+        env.session_id,
         Some(first_assistant_id),
         Message::User {
             content: vec![text("sibling user")],
         },
     );
-    sessions.append_message(sibling).await?;
+    env.sessions.append_message(sibling).await?;
 
-    let branch_events = Mutex::new(Vec::new());
-    let mut branch = TurnInput {
-        parent_id: Some(first_assistant_id),
-        ..input(session_id)
-    };
-    branch.user_message = Message::User {
-        content: vec![text("branched question")],
-    };
-    let branch_user_id = branch.user_message_id;
-    agent_loop
-        .run_turn(
-            branch,
-            &|ev| {
-                branch_events
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(ev);
-            },
-            &CancelToken::new(),
-        )
-        .await?;
+    let branch_events: Vec<_> = env
+        .agent
+        .start(TurnRequest {
+            content: "branched question".to_owned(),
+            branch: BranchTarget::Message(first_assistant_id),
+            ..env.request()
+        })
+        .await?
+        .collect()
+        .await;
 
-    let mut fresh_root = input(session_id);
-    fresh_root.user_message = Message::User {
-        content: vec![text("fresh root")],
-    };
-    agent_loop
-        .run_turn(fresh_root, &|_| {}, &CancelToken::new())
-        .await?;
+    let _: Vec<_> = env
+        .agent
+        .start(TurnRequest {
+            content: "fresh root".to_owned(),
+            branch: BranchTarget::Root,
+            ..env.request()
+        })
+        .await?
+        .collect()
+        .await;
 
     let requests = recorded.lock().unwrap_or_else(PoisonError::into_inner);
     assert_eq!(requests.len(), 3, "three turns recorded");
@@ -196,17 +173,13 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
         "root branch sees no earlier history"
     );
 
-    let branch_events = branch_events
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner);
     assert!(
         matches!(
             branch_events.first(),
             Some(TurnEvent::UserAppended {
-                id,
                 parent_id: Some(parent),
                 ..
-            }) if *id == branch_user_id && *parent == first_assistant_id
+            }) if *parent == first_assistant_id
         ),
         "branched UserAppended carries parent_id: {branch_events:?}"
     );
@@ -217,17 +190,18 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
 async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool_calling()
 -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
-    let (sessions, session_id) = new_session(&db).await?;
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let env = setup(&db, RecordingAdapter(Arc::clone(&recorded)), true).await?;
 
     let user = stored(
-        session_id,
+        env.session_id,
         None,
         Message::User {
             content: vec![text("start")],
         },
     );
     let answered_assistant = stored(
-        session_id,
+        env.session_id,
         Some(user.id),
         Message::Assistant {
             content: vec![call("a1"), call("u_partial")],
@@ -236,7 +210,7 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
         },
     );
     let tool_result = stored(
-        session_id,
+        env.session_id,
         Some(answered_assistant.id),
         Message::ToolResult {
             tool_call_id: "a1".to_owned(),
@@ -246,7 +220,7 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
         },
     );
     let text_plus_unanswered = stored(
-        session_id,
+        env.session_id,
         Some(tool_result.id),
         Message::Assistant {
             content: vec![text("partial text"), call("u_text")],
@@ -255,7 +229,7 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
         },
     );
     let thinking_plus_unanswered = stored(
-        session_id,
+        env.session_id,
         Some(text_plus_unanswered.id),
         Message::Assistant {
             content: vec![
@@ -272,7 +246,7 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
         },
     );
     let empty_and_unanswered = stored(
-        session_id,
+        env.session_id,
         Some(thinking_plus_unanswered.id),
         Message::Assistant {
             content: vec![text(""), call("u_only")],
@@ -281,7 +255,7 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
         },
     );
     let empty_placeholder = stored(
-        session_id,
+        env.session_id,
         Some(empty_and_unanswered.id),
         Message::Assistant {
             content: vec![text("")],
@@ -298,20 +272,18 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
         &empty_and_unanswered,
         &empty_placeholder,
     ] {
-        sessions.append_message(entry.clone()).await?;
+        env.sessions.append_message(entry.clone()).await?;
     }
 
-    let recorded = Arc::new(Mutex::new(Vec::new()));
-    let agent_loop: AgentLoop<_, LocalExecEnv> =
-        AgentLoop::new(sessions, RecordingAdapter(Arc::clone(&recorded)), None);
-    let turn = TurnInput {
-        parent_id: Some(empty_placeholder.id),
-        tool_calling: true,
-        ..input(session_id)
-    };
-    agent_loop
-        .run_turn(turn, &|_| {}, &CancelToken::new())
-        .await?;
+    let _: Vec<_> = env
+        .agent
+        .start(TurnRequest {
+            branch: BranchTarget::Message(empty_placeholder.id),
+            ..env.request()
+        })
+        .await?
+        .collect()
+        .await;
 
     let requests = recorded.lock().unwrap_or_else(PoisonError::into_inner);
     let sent = &requests[0];

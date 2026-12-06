@@ -1,8 +1,9 @@
 use chrono::Utc;
+use uuid::Uuid;
+
 use lemma_core::{ContentBlock, Message, StopReason, TextContent, ToolCall};
 use lemma_model::ApiFormat;
 use lemma_session::{Message as StoredMessage, MessageBody, MessageStatus, MessageUpdate};
-use uuid::Uuid;
 
 use crate::stream::{StepEnd, StepOutcome};
 use crate::tool_runtime::ToolOutcome;

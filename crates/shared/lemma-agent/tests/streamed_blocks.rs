@@ -4,18 +4,18 @@ mod common;
 
 use std::error::Error;
 
-use futures::stream;
-use lemma_agent_loop::{AgentLoop, LoopError};
-use lemma_core::{ContentBlock, StopReason, StreamEvent, TextContent, ToolCall};
-use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
-use lemma_session::{Message as StoredMessage, MessageStatus};
-use lemma_tool::{CancelToken, LocalExecEnv};
+use futures::{StreamExt, stream};
 use serde_json::json;
 use sqlx::SqlitePool;
 
-use crate::common::{input, new_session};
+use lemma_agent::TurnEvent;
+use lemma_core::{ContentBlock, StopReason, StreamEvent, TextContent, ToolCall};
+use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
+use lemma_session::{Message as StoredMessage, MessageStatus};
 
-/// Replays one scripted stream; an `Err` item fails it at that point.
+use crate::common::setup;
+
+#[derive(Debug)]
 struct Scripted(Vec<Result<StreamEvent, String>>);
 
 impl Adapter for Scripted {
@@ -33,21 +33,16 @@ impl Adapter for Scripted {
 async fn answer(
     db: &SqlitePool,
     events: Vec<Result<StreamEvent, String>>,
-) -> Result<(Result<(), LoopError>, StoredMessage), Box<dyn Error>> {
-    let (sessions, session_id) = new_session(db).await?;
-    let agent_loop: AgentLoop<_, LocalExecEnv> =
-        AgentLoop::new(sessions.clone(), Scripted(events), None);
-
-    let turn = agent_loop
-        .run_turn(input(session_id), &|_| {}, &CancelToken::new())
-        .await;
-
-    let answer = sessions
-        .all_messages(session_id)
+) -> Result<(Vec<TurnEvent>, StoredMessage), Box<dyn Error>> {
+    let env = setup(db, Scripted(events), false).await?;
+    let turn_events: Vec<_> = env.agent.start(env.request()).await?.collect().await;
+    let answer = env
+        .sessions
+        .all_messages(env.session_id)
         .await?
         .pop()
         .ok_or("the session has no messages")?;
-    Ok((turn, answer))
+    Ok((turn_events, answer))
 }
 
 fn text(text: &str) -> ContentBlock {
@@ -84,9 +79,12 @@ async fn a_tool_call_streamed_from_start_to_end_is_stored_once() -> Result<(), B
         }),
     ];
 
-    let (turn, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(&db, events).await?;
 
-    turn?;
+    assert!(
+        matches!(turn_events.last(), Some(TurnEvent::AssistantDone { .. })),
+        "{turn_events:?}"
+    );
     assert_eq!(
         answer.body.0.content(),
         [ContentBlock::ToolCall(call)],
@@ -113,9 +111,12 @@ async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result
         }),
     ];
 
-    let (turn, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(&db, events).await?;
 
-    turn?;
+    assert!(
+        matches!(turn_events.last(), Some(TurnEvent::AssistantDone { .. })),
+        "{turn_events:?}"
+    );
     assert_eq!(answer.body.0.content(), [text("Hi there")], "content");
     Ok(())
 }
@@ -129,11 +130,14 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
         Err("connection reset".to_owned()),
     ];
 
-    let (turn, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(&db, events).await?;
 
     assert!(
-        matches!(&turn, Err(LoopError::Model(message)) if message == "connection reset"),
-        "{turn:?}"
+        matches!(
+            turn_events.last(),
+            Some(TurnEvent::TurnFailed { message, .. }) if message == "connection reset"
+        ),
+        "{turn_events:?}"
     );
     assert_eq!(answer.status, MessageStatus::Error, "status");
     assert_eq!(answer.error.as_deref(), Some("connection reset"), "error");

@@ -3,20 +3,17 @@
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/architecture.md
 /lemma-architecture:
-  en: b50a8e266657521f
-  zh: 3639e4dd9b3766b6
+  en: 736d25b958235081
+  zh: cb8ad308675622f7
 /lemma-architecture/crate-layers:
-  en: 4a9e1637a8da8e3b
-  zh: 40c483a674c7fd88
+  en: b5d480b367ebd645
+  zh: 9d65a5cb67607ca6
 /lemma-architecture/runtimes:
-  en: 2256169d6c135f15
-  zh: 191dd83e5cb19a5f
+  en: 60f569415710a3e0
+  zh: e5926b3089b298ac
 /lemma-architecture/contracts-across-the-wire:
-  en: 15aadffbd9415e74
-  zh: 4286944d6bec9a5d
-/lemma-architecture/the-path-of-one-turn:
-  en: 8838292a82b4de4a
-  zh: ef654b2afaee469b
+  en: 6ea946b8baa81ad6
+  zh: 296aa772db17f9e6
 /lemma-architecture/persistence:
-  en: abad377f9f6998a7
-  zh: 4d5efb84586f3129
+  en: 58a813b74b55bbbc
+  zh: 0ab843c41824ec7a

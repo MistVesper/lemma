@@ -39,7 +39,7 @@ export function extractHeadingAnchors(text: string): Set<string> {
     return anchors;
 }
 
-export function decodeAnchor(fragment: string): string {
+function decodeAnchor(fragment: string): string {
     try {
         return decodeURIComponent(fragment);
     } catch {

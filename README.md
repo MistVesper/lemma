@@ -4,7 +4,9 @@ English | [中文](README.zh.md)
 
 ![Lemma](design/hero-banner.svg)
 
-Lemma runs LLM agents for web, desktop, and Android clients from one Rust core, with message-tree sessions, configurable model and web providers, and local file/shell tools.
+**An open, cross-platform agent workbench — complete out of the box, yours from tools to cross-device connectivity.**
+
+Lemma drives web, desktop, and mobile clients from a single Rust engine: run conversations and tasks standalone on any device today, while building toward serverless peer-to-peer session sync and remote workflow handoff across your machines.
 
 ## Quick start
 
@@ -22,7 +24,7 @@ just rust-dev
 
 ## Documentation
 
-- [Architecture](docs/architecture.md): crate layers, runtimes, and the path of one turn.
+- [Architecture](docs/architecture.md): crate layers, runtimes, wire contracts, and persistence.
 - [Glossary](docs/glossary.md): shared domain terms.
 - [Development](docs/development.md): setup, desktop and Android builds, Windows notes, and environment variables.
 - [Testing](docs/testing.md): test tiers and coverage.

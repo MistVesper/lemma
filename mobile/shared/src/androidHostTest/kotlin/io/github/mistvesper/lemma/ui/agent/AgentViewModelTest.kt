@@ -3,10 +3,14 @@ package io.github.mistvesper.lemma.ui.agent
 import androidx.lifecycle.SavedStateHandle
 import com.russhwolf.settings.MapSettings
 import io.github.mistvesper.lemma.client.AgentStreamEvent
+import io.github.mistvesper.lemma.client.ClientContentBlock
+import io.github.mistvesper.lemma.client.ClientInputDelivery
+import io.github.mistvesper.lemma.client.ClientInputDisposition
 import io.github.mistvesper.lemma.client.ClientMessage
 import io.github.mistvesper.lemma.client.ClientMessageTree
+import io.github.mistvesper.lemma.client.ClientQueuedInput
+import io.github.mistvesper.lemma.client.ClientSendInputResult
 import io.github.mistvesper.lemma.client.ClientSession
-import io.github.mistvesper.lemma.client.ClientToolCall
 import io.github.mistvesper.lemma.client.ClientToolResult
 import io.github.mistvesper.lemma.client.FakeLemmaClient
 import io.github.mistvesper.lemma.client.FakeLemmaClient.Call
@@ -125,23 +129,27 @@ class AgentViewModelTest {
 
     @Test
     fun theFirstTurnCreatesTheSessionAndStreamsIntoItsReply() = runTest {
+        val creating = CompletableDeferred<ClientSession>()
+        client.onCreateSession = { creating.await() }
         val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
-        client.onSendMessage = { _, _, _, _, _ -> events.consumeAsFlow() }
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
         val viewModel = viewModel()
 
         viewModel.changeInput("  Hello  ")
         viewModel.send(sessions::createSession)
         assertEquals("  Hello  ", viewModel.input)
         assertTrue(viewModel.turnRunning)
-        events.send(AgentStreamEvent.Started("q1"))
+        viewModel.send(sessions::createSession)
+        creating.complete(ClientSession("session-1", "", updatedAt = 0))
+        events.send(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
         advanceUntilIdle()
         assertEquals("", viewModel.input)
         assertEquals(sampleSession("session-1", ""), sessions.currentSession)
         assertEquals(listOf(sampleSession("session-1", "")), sessions.sessions)
 
-        events.send(AgentStreamEvent.TurnStarted("a1"))
-        events.send(AgentStreamEvent.TextDelta("Hi"))
-        events.send(AgentStreamEvent.TextDelta(" there"))
+        events.send(AgentStreamEvent.StepStarted(2, "a1", "q1", "openai", "gpt-4o"))
+        events.send(AgentStreamEvent.TextDelta(3, 0, "Hi"))
+        events.send(AgentStreamEvent.TextDelta(4, 0, " there"))
         advanceUntilIdle()
         assertEquals(
             listOf(
@@ -154,69 +162,184 @@ class AgentViewModelTest {
         client.onListMessages = {
             ClientMessageTree(
                 listOf(
-                    ClientMessage("q1", "user", "Hello"),
-                    ClientMessage("a1", "assistant", "Hi there", parentId = "q1"),
+                    sampleMessage("q1", "user"),
+                    sampleMessage("a1", "assistant", parentId = "q1"),
                 ),
                 leafId = "a1",
             )
         }
-        events.send(AgentStreamEvent.Done())
+        events.send(AgentStreamEvent.TurnDone(5))
         events.close()
         advanceUntilIdle()
         assertEquals(listOf("q1", "a1"), viewModel.messages.map { it.id })
         assertEquals(MessageStatus.Done, viewModel.messages.last().status)
         assertFalse(viewModel.turnRunning)
         assertEquals(
-            listOf(
-                Call("sendMessage", "session-1", "Hello", "openai", "gpt-4o", null),
-                Call("listMessages", "session-1"),
-            ),
-            client.calls.takeLast(2),
+            listOf("sendInput", "watchSession", "listMessages"),
+            client.calls.takeLast(3).map { it.name },
         )
     }
 
     @Test
-    fun aTurnWithToolsShowsEachStepWithItsCalls() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
+    fun aTurnWithToolsStreamsLiveToolOutputAndShowsEachStep() = runTest {
+        val cmd = """{"cmd":"date"}"""
+        val details = """{"stdout":"Fri"}"""
+        client.onWatchSession = { _, _ ->
             flow {
-                emit(AgentStreamEvent.Started("q1"))
-                emit(AgentStreamEvent.TurnStarted("a1"))
-                emit(AgentStreamEvent.ThinkingDelta("Need the date", occurredAt = 1_000))
-                emit(AgentStreamEvent.ToolCallStarted("c1", "bash", """{"cmd":"date"}""", 2_000))
-                emit(AgentStreamEvent.ToolCallFinished("c1", "Fri", isError = false, 2_500))
-                emit(AgentStreamEvent.TurnStarted("a2"))
-                emit(AgentStreamEvent.TextDelta("It is Friday", occurredAt = 3_000))
+                emit(AgentStreamEvent.TurnStarted(1, "q1", null, "Day?", "openai", "gpt-4o"))
+                emit(AgentStreamEvent.StepStarted(2, "a1", "q1", "openai", "gpt-4o"))
+                emit(AgentStreamEvent.ThinkingDelta(3, 0, "Need the date", occurredAt = 1_000))
+                emit(AgentStreamEvent.ToolCallStarted(4, 1, "c1", "bash", cmd, 2_000))
+                emit(AgentStreamEvent.ToolCallUpdated(5, "c1", "Fr", 2_200))
+                emit(AgentStreamEvent.ToolCallFinished(6, "c1", "Fri", false, details, 2_500))
+                emit(AgentStreamEvent.StepStarted(7, "a2", "t1", "openai", "gpt-4o"))
+                emit(AgentStreamEvent.TextDelta(8, 0, "It is Friday", occurredAt = 3_000))
                 awaitCancellation()
             }
         }
         val viewModel = viewModel()
 
-        send(viewModel, "What day is it?")
+        send(viewModel, "Day?")
 
         val (_, toolStep, answer) = viewModel.messages
-        assertEquals("Need the date", toolStep.thinking)
-        assertEquals(1_000L to 2_000L, toolStep.thinkingStartedAt to toolStep.thinkingFinishedAt)
+        val expectedCall = UiToolCall("c1", "bash", cmd, false, "Fri", details, false, 2_000, 2_500)
         assertEquals(
-            listOf(
-                UiToolCall("c1", "bash", """{"cmd":"date"}""", false, "Fri", false, 2_000, 2_500)
-            ),
-            toolStep.toolCalls,
+            listOf(UiBlock.Thinking("Need the date", 1_000, 2_000), expectedCall),
+            toolStep.blocks,
         )
         assertEquals(MessageStatus.Done, toolStep.status)
         assertEquals("It is Friday" to MessageStatus.Streaming, answer.content to answer.status)
     }
 
     @Test
-    fun blankInputAndASecondTurnAreIgnored() = runTest {
-        client.onSendMessage = { _, _, _, _, _ -> flow { awaitCancellation() } }
+    fun runningSessionQueuesFollowUpAndSteerAndTracksQueuedCount() = runTest {
+        val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
         val viewModel = viewModel()
 
         send(viewModel, "  ")
         send(viewModel, "Hello")
-        send(viewModel, "Again")
+        events.send(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
+        advanceUntilIdle()
 
-        assertEquals(1, client.calls.count { it.name == "sendMessage" })
-        assertEquals("Again", viewModel.input)
+        send(viewModel, "Follow up question")
+        assertEquals("", viewModel.input)
+
+        viewModel.changeInput("Steer right now")
+        viewModel.steer()
+        advanceUntilIdle()
+        assertEquals("", viewModel.input)
+
+        val queuedItem =
+            ClientQueuedInput("q2", "Follow", "openai", "gpt-4o", ClientInputDelivery.FollowUp)
+        events.send(AgentStreamEvent.QueueUpdated(2, listOf(queuedItem)))
+        advanceUntilIdle()
+        assertEquals(1, viewModel.queuedCount)
+
+        assertEquals(
+            listOf(
+                ClientInputDelivery.Start to "Hello",
+                ClientInputDelivery.FollowUp to "Follow up question",
+                ClientInputDelivery.Steer to "Steer right now",
+            ),
+            client.calls
+                .filter { it.name == "sendInput" }
+                .map { (it.args[4] as ClientInputDelivery) to (it.args[1] as String) },
+        )
+
+        events.send(AgentStreamEvent.TurnDone(3))
+        events.close()
+        advanceUntilIdle()
+        assertEquals(0, viewModel.queuedCount)
+    }
+
+    @Test
+    fun steerIgnoresInvalidStatesAndReportsServiceOrModelErrors() = runTest {
+        val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
+        val viewModel = viewModel()
+
+        viewModel.changeInput("Before session")
+        viewModel.steer()
+        assertEquals("Before session", viewModel.input)
+
+        send(viewModel, "Hello")
+        events.send(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
+        advanceUntilIdle()
+
+        viewModel.changeInput("   ")
+        viewModel.steer()
+        assertEquals("   ", viewModel.input)
+
+        client.onSendInput = { _, _, _, _, _, _ -> throw ServiceException(ServiceFailure.Network) }
+        viewModel.changeInput("Failing steer")
+        viewModel.steer()
+        advanceUntilIdle()
+        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        viewModel.dismissError()
+
+        client.onListProviders = { emptyList() }
+        viewModel.loadProviders()
+        advanceUntilIdle()
+        viewModel.changeInput("No model")
+        viewModel.steer()
+        assertEquals(UiText.Resource(Res.string.errors_model_required), viewModel.error)
+        assertEquals("No model", viewModel.input)
+
+        events.send(AgentStreamEvent.TurnDone(2))
+        events.close()
+        advanceUntilIdle()
+        viewModel.changeInput("Idle steer")
+        viewModel.steer()
+        assertEquals("Idle steer", viewModel.input)
+    }
+
+    @Test
+    fun followUpThatStartsOnRecentlyDrainedSessionOpensANewWatchStream() = runTest {
+        val firstEvents = Channel<AgentStreamEvent>(Channel.UNLIMITED)
+        val secondEvents = Channel<AgentStreamEvent>(Channel.UNLIMITED)
+        var watchCalls = 0
+        client.onWatchSession = { _, _ ->
+            watchCalls++
+            if (watchCalls == 1) firstEvents.consumeAsFlow() else secondEvents.consumeAsFlow()
+        }
+        val viewModel = viewModel()
+
+        send(viewModel, "First")
+        firstEvents.send(AgentStreamEvent.TurnStarted(1, "q1", null, "First", "openai", "gpt-4o"))
+        advanceUntilIdle()
+
+        client.onListMessages = {
+            ClientMessageTree(
+                listOf(
+                    sampleMessage("q1", "user"),
+                    sampleMessage("a1", "assistant", "openai", "gpt-4o", parentId = "q1"),
+                ),
+                leafId = "a1",
+            )
+        }
+        client.onSendInput = { _, _, _, _, _, _ ->
+            firstEvents.send(AgentStreamEvent.TurnDone(2))
+            firstEvents.close()
+            ClientSendInputResult("q2", ClientInputDisposition.Started)
+        }
+
+        viewModel.changeInput("Second")
+        viewModel.send(sessions::createSession)
+        advanceUntilIdle()
+
+        assertEquals(2, watchCalls)
+        assertTrue(viewModel.turnRunning)
+        secondEvents.send(AgentStreamEvent.TurnStarted(1, "q2", "a1", "Second", "openai", "gpt-4o"))
+        secondEvents.send(AgentStreamEvent.StepStarted(2, "a2", "q2", "openai", "gpt-4o"))
+        secondEvents.send(AgentStreamEvent.TextDelta(3, 0, "Answered"))
+        advanceUntilIdle()
+        assertEquals(
+            listOf("q1", "a1", "Second", "Answered"),
+            viewModel.messages.map { it.content },
+        )
+        secondEvents.close()
+        advanceUntilIdle()
     }
 
     @Test
@@ -233,11 +356,11 @@ class AgentViewModelTest {
                 leafId = "a2",
             )
         }
-        client.onSendMessage = { _, _, _, _, _ ->
+        client.onWatchSession = { _, _ ->
             flow {
-                emit(AgentStreamEvent.Started("q3"))
-                emit(AgentStreamEvent.TurnStarted("a3"))
-                emit(AgentStreamEvent.TextDelta("again"))
+                emit(AgentStreamEvent.TurnStarted(1, "q3", "a1", "q2", "openai", "gpt-4o"))
+                emit(AgentStreamEvent.StepStarted(2, "a3", "q3", "openai", "gpt-4o"))
+                emit(AgentStreamEvent.TextDelta(3, 0, "again"))
                 awaitCancellation()
             }
         }
@@ -250,30 +373,28 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf(Call("sendMessage", "trip", "q2", "openai", "gpt-4o", "a1")),
-            client.calls.filter { it.name == "sendMessage" },
+            listOf(
+                Call("sendInput", "trip", "q2", "openai", "gpt-4o", ClientInputDelivery.Start, "a1")
+            ),
+            client.calls.filter { it.name == "sendInput" },
         )
         assertEquals(listOf("q1", "a1", "q2", "again"), viewModel.messages.map { it.content })
     }
 
     @Test
-    fun stoppingAbortsTheStartedTurn() = runTest {
+    fun stoppingAbortsTheRunningSession() = runTest {
         val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
-        client.onSendMessage = { _, _, _, _, _ -> events.consumeAsFlow() }
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
         val viewModel = viewModel()
         send(viewModel, "Hello")
 
-        viewModel.stop()
-        advanceUntilIdle()
-        assertFalse(client.calls.any { it.name == "abortMessage" })
-
-        events.send(AgentStreamEvent.Started("q1"))
+        events.send(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
         advanceUntilIdle()
         viewModel.stop()
         advanceUntilIdle()
-        assertEquals(Call("abortMessage", "q1"), client.calls.last())
+        assertEquals(Call("abortSession", "session-1"), client.calls.last())
 
-        events.send(AgentStreamEvent.Aborted())
+        events.send(AgentStreamEvent.TurnAborted(2))
         advanceUntilIdle()
         assertEquals(MessageStatus.Aborted, viewModel.messages.last().status)
         events.close()
@@ -283,35 +404,37 @@ class AgentViewModelTest {
 
     @Test
     fun aFailedAbortShowsItsReason() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
+        client.onWatchSession = { _, _ ->
             flow {
-                emit(AgentStreamEvent.Started("q1"))
+                emit(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
                 awaitCancellation()
             }
         }
-        client.onAbortMessage = { throw ServiceException(ServiceFailure.TurnNotRunning) }
+        client.onAbortSession = { throw ServiceException(ServiceFailure.SessionNotFound) }
         val viewModel = viewModel()
         send(viewModel, "Hello")
 
         viewModel.stop()
         advanceUntilIdle()
 
-        assertEquals(errorText(ServiceFailure.TurnNotRunning), viewModel.error)
+        assertEquals(errorText(ServiceFailure.SessionNotFound), viewModel.error)
     }
 
     @Test
     fun anErrorEventFailsTheReplyWithItsMessage() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
-            flowOf(AgentStreamEvent.Started("q1"), AgentStreamEvent.Error("upstream returned 500"))
+        client.onWatchSession = { _, _ ->
+            flowOf(
+                AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"),
+                AgentStreamEvent.TurnError(2, "upstream returned 500"),
+            )
         }
         client.onListMessages = {
             ClientMessageTree(
                 listOf(
-                    ClientMessage("q1", "user", "Hello"),
+                    ClientMessage("q1", "user", listOf(ClientContentBlock.Text("Hello"))),
                     ClientMessage(
                         "a1",
                         "assistant",
-                        "",
                         status = MessageStatus.Error,
                         error = "upstream returned 500",
                         parentId = "q1",
@@ -332,9 +455,7 @@ class AgentViewModelTest {
 
     @Test
     fun aTurnThatFailsBeforeItStartsDocksItsFailureAndIsRetriedAsANewRootBranch() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
-            flow { throw ServiceException(ServiceFailure.Network) }
-        }
+        client.onSendInput = { _, _, _, _, _, _ -> throw ServiceException(ServiceFailure.Network) }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
@@ -344,16 +465,22 @@ class AgentViewModelTest {
         assertEquals(errorText(ServiceFailure.Network), reply.error)
         assertEquals(reply, viewModel.turnFailure)
         assertNull(viewModel.error)
-        assertFalse(client.calls.any { it.name == "resumeStream" })
+        assertFalse(client.calls.any { it.name == "watchSession" })
 
-        client.onSendMessage = { _, _, _, _, _ ->
-            flowOf(AgentStreamEvent.Started("q2"), AgentStreamEvent.Done())
+        client.onSendInput = { _, _, _, _, _, _ ->
+            ClientSendInputResult("q2", ClientInputDisposition.Started)
+        }
+        client.onWatchSession = { _, _ ->
+            flowOf(
+                AgentStreamEvent.TurnStarted(1, "q2", null, "Hello", "openai", "gpt-4o"),
+                AgentStreamEvent.TurnDone(2),
+            )
         }
         client.onListMessages = {
             ClientMessageTree(
                 listOf(
-                    ClientMessage("q2", "user", "Hello"),
-                    ClientMessage("a2", "assistant", "", parentId = "q2"),
+                    ClientMessage("q2", "user", listOf(ClientContentBlock.Text("Hello"))),
+                    ClientMessage("a2", "assistant", parentId = "q2"),
                 ),
                 leafId = "a2",
             )
@@ -363,8 +490,16 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            Call("sendMessage", "session-1", "Hello", "openai", "gpt-4o", ""),
-            client.calls.last { it.name == "sendMessage" },
+            Call(
+                "sendInput",
+                "session-1",
+                "Hello",
+                "openai",
+                "gpt-4o",
+                ClientInputDelivery.Start,
+                "",
+            ),
+            client.calls.last { it.name == "sendInput" },
         )
         assertEquals(
             listOf(
@@ -387,7 +522,6 @@ class AgentViewModelTest {
                     ClientMessage(
                         "a2",
                         "assistant",
-                        "",
                         status = MessageStatus.Error,
                         error = "upstream returned 500",
                         providerId = "openai",
@@ -398,7 +532,7 @@ class AgentViewModelTest {
                 leafId = "a2",
             )
         }
-        client.onSendMessage = { _, _, _, _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
         open(viewModel, trip)
         assertEquals(UiText.Raw("upstream returned 500"), viewModel.turnFailure?.error)
@@ -408,49 +542,65 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            Call("sendMessage", "trip", "q2", "openai", "gpt-4o-mini", "a1"),
-            client.calls.last(),
+            Call(
+                "sendInput",
+                "trip",
+                "q2",
+                "openai",
+                "gpt-4o-mini",
+                ClientInputDelivery.Start,
+                "a1",
+            ),
+            client.calls.first { it.name == "sendInput" },
         )
         assertEquals(listOf("q1", "a1", "q2", ""), viewModel.messages.map { it.content })
         assertNull(viewModel.turnFailure)
     }
 
     @Test
-    fun aBrokenStreamResumesAfterTheEventsReceived() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
-            flow {
-                emit(AgentStreamEvent.Started("q1"))
-                emit(AgentStreamEvent.TurnStarted("a1"))
-                emit(AgentStreamEvent.TextDelta("Hi"))
-                throw ServiceException(ServiceFailure.Network)
+    fun aBrokenStreamReconnectsAfterLastSeq() = runTest {
+        val resumed = Channel<AgentStreamEvent>(Channel.UNLIMITED)
+        client.onWatchSession = { _, afterSeq ->
+            if (afterSeq == 0L) {
+                flow {
+                    emit(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
+                    emit(AgentStreamEvent.StepStarted(2, "a1", "q1", "openai", "gpt-4o"))
+                    emit(AgentStreamEvent.TextDelta(3, 0, "Hi"))
+                    throw ServiceException(ServiceFailure.Network)
+                }
+            } else {
+                resumed.consumeAsFlow()
             }
         }
-        val resumed = Channel<AgentStreamEvent>(Channel.UNLIMITED)
-        client.onResumeStream = { _, _ -> resumed.consumeAsFlow() }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
         assertEquals(3L, viewModel.reconnectOffset)
-        resumed.send(AgentStreamEvent.TextDelta(" there"))
+        resumed.send(AgentStreamEvent.TextDelta(4, 0, " there"))
         advanceUntilIdle()
         assertNull(viewModel.reconnectOffset)
         assertEquals("Hi there", viewModel.messages.last().content)
         client.onListMessages = {
             ClientMessageTree(
                 listOf(
-                    ClientMessage("q1", "user", "Hello"),
-                    ClientMessage("a1", "assistant", "Hi there", parentId = "q1"),
+                    ClientMessage("q1", "user", listOf(ClientContentBlock.Text("Hello"))),
+                    ClientMessage(
+                        "a1",
+                        "assistant",
+                        listOf(ClientContentBlock.Text("Hi there")),
+                        parentId = "q1",
+                    ),
                 ),
                 leafId = "a1",
             )
         }
-        resumed.send(AgentStreamEvent.Done())
+        resumed.send(AgentStreamEvent.TurnDone(5))
         resumed.close()
         advanceUntilIdle()
 
         assertEquals(
-            listOf(Call("resumeStream", "q1", 3L)),
-            client.calls.filter { it.name == "resumeStream" },
+            listOf(Call("watchSession", "session-1", 0L), Call("watchSession", "session-1", 3L)),
+            client.calls.filter { it.name == "watchSession" },
         )
         assertEquals(
             listOf(
@@ -463,19 +613,22 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun resumingStopsAfterThreeBrokenStreams() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
-            flow {
-                emit(AgentStreamEvent.Started("q1"))
-                throw ServiceException(ServiceFailure.Network)
+    fun reconnectingStopsAfterThreeBrokenStreams() = runTest {
+        client.onWatchSession = { _, afterSeq ->
+            if (afterSeq == 0L) {
+                flow {
+                    emit(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
+                    throw ServiceException(ServiceFailure.Network)
+                }
+            } else {
+                flow { throw ServiceException(ServiceFailure.Timeout) }
             }
         }
-        client.onResumeStream = { _, _ -> flow { throw ServiceException(ServiceFailure.Timeout) } }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
 
-        assertEquals(3, client.calls.count { it.name == "resumeStream" })
+        assertEquals(4, client.calls.count { it.name == "watchSession" })
         assertEquals(errorText(ServiceFailure.Timeout), viewModel.turnFailure?.error)
         assertNull(viewModel.error)
         assertNull(viewModel.reconnectOffset)
@@ -483,11 +636,15 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun aTurnThatEndedWhileTheStreamWasBrokenReloadsTheTree() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
-            flow {
-                emit(AgentStreamEvent.Started("q1"))
-                throw ServiceException(ServiceFailure.Network)
+    fun aTurnThatEndedWhileTheStreamWasBrokenDrainsAndReloadsTheTree() = runTest {
+        client.onWatchSession = { _, afterSeq ->
+            if (afterSeq == 0L) {
+                flow {
+                    emit(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
+                    throw ServiceException(ServiceFailure.Network)
+                }
+            } else {
+                flowOf()
             }
         }
         val settled =
@@ -506,12 +663,12 @@ class AgentViewModelTest {
     fun openingASessionFollowsTheTurnItIsRunning() = runTest {
         client.onListMessages = { runningMultiStepTree() }
         val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
-        client.onResumeStream = { _, _ -> events.consumeAsFlow() }
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
         val viewModel = viewModel()
 
         open(viewModel, trip)
 
-        assertEquals(Call("resumeStream", "q1", 0L), client.calls.last())
+        assertEquals(Call("watchSession", "trip", 0L), client.calls.last())
         assertTrue(viewModel.turnRunning)
         assertEquals(
             listOf(
@@ -523,12 +680,12 @@ class AgentViewModelTest {
             viewModel.shown,
         )
 
-        events.send(AgentStreamEvent.Started("q1"))
-        events.send(AgentStreamEvent.TurnStarted("a05"))
-        events.send(AgentStreamEvent.ToolCallStarted("c1", "bash", "{}"))
-        events.send(AgentStreamEvent.ToolCallFinished("c1", "ok", isError = false))
-        events.send(AgentStreamEvent.TurnStarted("a1"))
-        events.send(AgentStreamEvent.TextDelta("Sunny"))
+        events.send(AgentStreamEvent.TurnStarted(1, "q1", "a0", "q1", "openai", "gpt-4o"))
+        events.send(AgentStreamEvent.StepStarted(2, "a05", "q1", "openai", "gpt-4o"))
+        events.send(AgentStreamEvent.ToolCallStarted(3, 0, "c1", "bash", "{}"))
+        events.send(AgentStreamEvent.ToolCallFinished(4, "c1", "ok", isError = false))
+        events.send(AgentStreamEvent.StepStarted(5, "a1", "t1", "openai", "gpt-4o"))
+        events.send(AgentStreamEvent.TextDelta(6, 0, "Sunny"))
         advanceUntilIdle()
         assertEquals(listOf("q0", "a0", "q1", "a05", "a1"), viewModel.messages.map { it.id })
 
@@ -538,7 +695,10 @@ class AgentViewModelTest {
                     messages =
                         tree.messages.map {
                             if (it.id == "a1") {
-                                it.copy(content = "Sunny", status = MessageStatus.Done)
+                                it.copy(
+                                    blocks = listOf(ClientContentBlock.Text("Sunny")),
+                                    status = MessageStatus.Done,
+                                )
                             } else {
                                 it
                             }
@@ -547,14 +707,14 @@ class AgentViewModelTest {
                 )
             }
         }
-        events.send(AgentStreamEvent.Done())
+        events.send(AgentStreamEvent.TurnDone(7))
         events.close()
         advanceUntilIdle()
 
         assertEquals(listOf("q0", "a0", "q1", "a05", "a1"), viewModel.messages.map { it.id })
         assertEquals(Triple(Assistant, "Sunny", MessageStatus.Done), viewModel.shown.last())
         assertEquals(
-            listOf(UiToolCall("c1", "bash", "{}", running = false, "ok", false)),
+            listOf(UiToolCall("c1", "bash", "{}", running = false, output = "ok")),
             viewModel.messages[3].toolCalls,
         )
         assertFalse(viewModel.turnRunning)
@@ -565,26 +725,23 @@ class AgentViewModelTest {
             ClientMessage(
                 "a05",
                 "assistant",
-                "",
+                blocks = listOf(ClientContentBlock.ToolCall("c1", "bash", "{}")),
                 providerId = "openai",
                 model = "gpt-4o",
-                toolCalls = listOf(ClientToolCall("c1", "bash", "{}")),
                 parentId = "q1",
             )
         val toolOut =
             ClientMessage(
                 "t1",
                 "tool",
-                "ok",
-                toolResult = ClientToolResult("c1", isError = false),
+                blocks = listOf(ClientContentBlock.Text("ok")),
+                toolResult = ClientToolResult("c1", "bash", isError = false),
                 parentId = "a05",
             )
         val running =
             ClientMessage(
                 "a1",
                 "assistant",
-                "",
-                status = MessageStatus.Streaming,
                 providerId = "openai",
                 model = "gpt-4o",
                 parentId = "t1",
@@ -610,12 +767,12 @@ class AgentViewModelTest {
                 tree.copy(messages = tree.messages.filter { it.id != "a1" }, leafId = "t1")
             }
         }
-        client.onResumeStream = { _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
 
         open(viewModel, trip)
 
-        assertEquals(Call("resumeStream", "q1", 0L), client.calls.last())
+        assertEquals(Call("watchSession", "trip", 0L), client.calls.last())
         val reply = viewModel.messages.last()
         assertEquals(MessageStatus.Streaming, reply.status)
         assertEquals("openai" to "gpt-4o", reply.providerId to reply.model)
@@ -624,10 +781,10 @@ class AgentViewModelTest {
     @Test
     fun leavingASessionStopsFollowingItsTurn() = runTest {
         var following = false
-        client.onSendMessage = { sessionId, _, _, _, _ ->
+        client.onWatchSession = { sessionId, _ ->
             if (sessionId == "trip") {
                 flow {
-                    emit(AgentStreamEvent.Started("q1"))
+                    emit(AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"))
                     following = true
                     try {
                         awaitCancellation()
@@ -636,7 +793,7 @@ class AgentViewModelTest {
                     }
                 }
             } else {
-                flowOf(AgentStreamEvent.Done())
+                flowOf(AgentStreamEvent.TurnDone(1))
             }
         }
         val viewModel = viewModel()
@@ -651,8 +808,8 @@ class AgentViewModelTest {
         assertEquals(emptyList(), viewModel.messages)
         send(viewModel, "Again")
         assertEquals(
-            Call("sendMessage", "work", "Again", "openai", "gpt-4o", null),
-            client.calls.last { it.name == "sendMessage" },
+            Call("sendInput", "work", "Again", "openai", "gpt-4o", ClientInputDelivery.Start, null),
+            client.calls.last { it.name == "sendInput" },
         )
     }
 
@@ -713,15 +870,15 @@ class AgentViewModelTest {
 
     @Test
     fun toolMessagesAreHiddenAndTheirResultsJoinTheCallsAlongTheActivePath() = runTest {
-        val call = ClientToolCall("c1", "bash", """{"cmd":"date"}""")
+        val call = ClientContentBlock.ToolCall("c1", "bash", """{"cmd":"date"}""")
         val q1 = sampleMessage("q1", "user")
-        val a1 = ClientMessage("a1", "assistant", "", toolCalls = listOf(call), parentId = "q1")
+        val a1 = ClientMessage("a1", "assistant", blocks = listOf(call), parentId = "q1")
         val result =
             ClientMessage(
                 "t1",
                 "tool",
-                "Fri",
-                toolResult = ClientToolResult("c1", isError = true),
+                blocks = listOf(ClientContentBlock.Text("Fri")),
+                toolResult = ClientToolResult("c1", "bash", isError = true),
                 parentId = "a1",
             )
         val a2 = sampleMessage("a2", "assistant", parentId = "t1")
@@ -731,30 +888,42 @@ class AgentViewModelTest {
 
         assertEquals(listOf("q1", "a1", "a2"), viewModel.messages.map { it.id })
         assertEquals(
-            listOf(UiToolCall("c1", "bash", """{"cmd":"date"}""", running = false, "Fri", true)),
+            listOf(
+                UiToolCall(
+                    "c1",
+                    "bash",
+                    """{"cmd":"date"}""",
+                    running = false,
+                    output = "Fri",
+                    isError = true,
+                )
+            ),
             viewModel.messages[1].toolCalls,
         )
     }
 
     @Test
-    fun activeMessageIdResumesEvenBeforeAssistantReplyAndIgnoresOtherBranches() = runTest {
+    fun activeMessageIdWatchesSessionEvenBeforeAssistantReplyOrBeforePersistedOnPath() = runTest {
         val q1 = sampleMessage("q1", "user")
-        val q2 = sampleMessage("q2", "user")
+        val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
         client.onListMessages = {
-            ClientMessageTree(listOf(q1, q2), leafId = "q1", activeMessageId = "q2")
+            ClientMessageTree(listOf(q1), leafId = "q1", activeMessageId = "q2")
         }
         val viewModel = viewModel()
         open(viewModel, trip)
-        assertFalse(client.calls.any { it.name == "resumeStream" })
-        assertFalse(viewModel.turnRunning)
+        assertTrue(viewModel.turnRunning)
+        events.send(AgentStreamEvent.TurnStarted(1, "q2", "q1", "Pending", "openai", "gpt-4o"))
+        advanceUntilIdle()
+        assertEquals(listOf("q1", "Pending", ""), viewModel.messages.map { it.content })
 
         client.onListMessages = {
-            ClientMessageTree(listOf(q1, q2), leafId = "q1", activeMessageId = "q1")
+            ClientMessageTree(listOf(q1), leafId = "q1", activeMessageId = "q1")
         }
-        client.onResumeStream = { _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         open(viewModel, work)
 
-        assertEquals(Call("resumeStream", "q1", 0L), client.calls.last())
+        assertEquals(Call("watchSession", "work", 0L), client.calls.last())
         assertTrue(viewModel.turnRunning)
         assertEquals(Triple(Assistant, "", MessageStatus.Streaming), viewModel.shown.last())
     }
@@ -845,6 +1014,7 @@ class AgentViewModelTest {
 
         assertEquals(listOf(Call("listSessions"), Call("listProviders")), client.calls)
         assertEquals("", viewModel.input)
+        assertEquals(0, viewModel.queuedCount)
         assertNull(sessions.currentSession)
         assertNull(viewModel.turnFailure)
         assertNull(viewModel.reconnectOffset)
@@ -867,7 +1037,7 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         assertNull(sessions.currentSession)
-        assertFalse(client.calls.any { it.name == "sendMessage" || it.name == "abortMessage" })
+        assertFalse(client.calls.any { it.name == "sendInput" || it.name == "abortSession" })
     }
 
     @Test
@@ -882,14 +1052,17 @@ class AgentViewModelTest {
                 leafId = "a2",
             )
         }
-        client.onSendMessage = { _, _, _, _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
         open(viewModel, trip)
 
         viewModel.regenerate("a2")
         advanceUntilIdle()
 
-        assertEquals(Call("sendMessage", "trip", "q1", "openai", "gpt-4o", ""), client.calls.last())
+        assertEquals(
+            Call("sendInput", "trip", "q1", "openai", "gpt-4o", ClientInputDelivery.Start, ""),
+            client.calls.first { it.name == "sendInput" },
+        )
         assertEquals(listOf(User, Assistant), viewModel.messages.map { it.role })
         assertEquals("q1", viewModel.messages.first().content)
     }
@@ -906,13 +1079,7 @@ class AgentViewModelTest {
             ClientMessageTree(
                 listOf(
                     sampleMessage("q0", "user"),
-                    ClientMessage(
-                        "a0",
-                        "assistant",
-                        "",
-                        status = MessageStatus.Streaming,
-                        parentId = "q0",
-                    ),
+                    ClientMessage("a0", "assistant", parentId = "q0"),
                 ),
                 leafId = "a0",
                 activeMessageId = "q0",
@@ -920,10 +1087,10 @@ class AgentViewModelTest {
         )
         advanceUntilIdle()
 
-        assertFalse(client.calls.any { it.name == "resumeStream" })
+        assertEquals(1, client.calls.count { it.name == "watchSession" })
         assertEquals(
-            Call("sendMessage", "trip", "Hello", "openai", "gpt-4o", null),
-            client.calls.last { it.name == "sendMessage" },
+            Call("sendInput", "trip", "Hello", "openai", "gpt-4o", ClientInputDelivery.Start, null),
+            client.calls.last { it.name == "sendInput" },
         )
     }
 
@@ -933,24 +1100,19 @@ class AgentViewModelTest {
             ClientMessageTree(
                 listOf(
                     sampleMessage("q1", "user"),
-                    ClientMessage(
-                        "a1",
-                        "assistant",
-                        "",
-                        status = MessageStatus.Streaming,
-                        parentId = "q1",
-                    ),
+                    ClientMessage("a1", "assistant", parentId = "q1"),
                 ),
                 leafId = "a1",
+                activeMessageId = "q1",
             )
         }
-        client.onResumeStream = { _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
         val before = Clock.System.now().toEpochMilliseconds()
 
         open(viewModel, trip)
 
-        assertEquals(Call("resumeStream", "q1", 0L), client.calls.last())
+        assertEquals(Call("watchSession", "trip", 0L), client.calls.last())
         assertTrue(viewModel.turnRunning)
         assertEquals(Triple(Assistant, "", MessageStatus.Streaming), viewModel.shown.last())
         val startedAt = assertNotNull(viewModel.turnStartedAt)
@@ -963,18 +1125,13 @@ class AgentViewModelTest {
             ClientMessageTree(
                 listOf(
                     sampleMessage("q1", "user").copy(createdAt = 1_000L),
-                    ClientMessage(
-                        "a1",
-                        "assistant",
-                        "",
-                        status = MessageStatus.Streaming,
-                        parentId = "q1",
-                    ),
+                    ClientMessage("a1", "assistant", parentId = "q1"),
                 ),
                 leafId = "a1",
+                activeMessageId = "q1",
             )
         }
-        client.onResumeStream = { _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
 
         open(viewModel, trip)
@@ -984,11 +1141,11 @@ class AgentViewModelTest {
 
     @Test
     fun aFailedReloadAfterAnEndedTurnShowsItsReason() = runTest {
-        client.onSendMessage = { _, _, _, _, _ ->
-            flow {
-                emit(AgentStreamEvent.Started("q1"))
-                throw ServiceException(ServiceFailure.Network)
-            }
+        client.onWatchSession = { _, _ ->
+            flowOf(
+                AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"),
+                AgentStreamEvent.TurnDone(2),
+            )
         }
         client.onListMessages = { throw ServiceException(ServiceFailure.Timeout) }
         val viewModel = viewModel()
@@ -1007,7 +1164,7 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         send(viewModel, "Hello")
-        client.onSendMessage = { _, _, _, _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         send(viewModel, "Again")
         viewModel.newSession()
         advanceUntilIdle()
@@ -1101,7 +1258,7 @@ class AgentViewModelTest {
     @Test
     fun aTurnSentDuringARewindBranchesBesideTheRewoundQuestion() = runTest {
         client.onListMessages = { forkedTree() }
-        client.onSendMessage = { _, _, _, _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
         open(viewModel, trip)
 
@@ -1112,8 +1269,16 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            Call("sendMessage", "trip", "q3 again", "openai", "gpt-4o", "a1"),
-            client.calls.last(),
+            Call(
+                "sendInput",
+                "trip",
+                "q3 again",
+                "openai",
+                "gpt-4o",
+                ClientInputDelivery.Start,
+                "a1",
+            ),
+            client.calls.first { it.name == "sendInput" },
         )
         assertEquals(listOf("q1", "a1", "q3 again", ""), viewModel.messages.map { it.content })
         assertEquals(3, viewModel.sessionTree?.pathCount)
@@ -1122,7 +1287,7 @@ class AgentViewModelTest {
     @Test
     fun aTurnSentDuringARewindOfARootQuestionStartsANewRootBranch() = runTest {
         client.onListMessages = { forkedTree() }
-        client.onSendMessage = { _, _, _, _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
         open(viewModel, trip)
 
@@ -1130,8 +1295,8 @@ class AgentViewModelTest {
         send(viewModel, "fresh")
 
         assertEquals(
-            Call("sendMessage", "trip", "fresh", "openai", "gpt-4o", ""),
-            client.calls.last(),
+            Call("sendInput", "trip", "fresh", "openai", "gpt-4o", ClientInputDelivery.Start, ""),
+            client.calls.first { it.name == "sendInput" },
         )
         assertEquals(listOf("fresh", ""), viewModel.messages.map { it.content })
     }
@@ -1181,14 +1346,14 @@ class AgentViewModelTest {
     fun theTreeFollowsAStreamingTurnAndNavigationWaitsForItToEnd() = runTest {
         client.onListMessages = { forkedTree() }
         val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
-        client.onSendMessage = { _, _, _, _, _ -> events.consumeAsFlow() }
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
         val viewModel = viewModel()
         open(viewModel, trip)
 
         send(viewModel, "Again")
-        events.send(AgentStreamEvent.Started("q4"))
-        events.send(AgentStreamEvent.TurnStarted("a4"))
-        events.send(AgentStreamEvent.TextDelta("Sure"))
+        events.send(AgentStreamEvent.TurnStarted(1, "q4", "a3", "Again", "openai", "gpt-4o"))
+        events.send(AgentStreamEvent.StepStarted(2, "a4", "q4", "openai", "gpt-4o"))
+        events.send(AgentStreamEvent.TextDelta(3, 0, "Sure"))
         advanceUntilIdle()
 
         val rows = assertNotNull(viewModel.sessionTree).rows
@@ -1204,31 +1369,8 @@ class AgentViewModelTest {
         assertFalse(viewModel.rewinding)
         assertEquals("draft", viewModel.input)
 
-        client.onListMessages = {
-            val stored = forkedTree()
-            stored.copy(
-                messages =
-                    stored.messages +
-                        ClientMessage("q4", "user", "Again", parentId = "a3") +
-                        ClientMessage(
-                            "a4",
-                            "assistant",
-                            "",
-                            toolCalls = listOf(ClientToolCall("c1", "bash", "{}")),
-                            parentId = "q4",
-                        ) +
-                        ClientMessage(
-                            "t4",
-                            "tool",
-                            "ok",
-                            toolResult = ClientToolResult("c1", isError = false),
-                            parentId = "a4",
-                        ) +
-                        ClientMessage("a5", "assistant", "Sure", parentId = "t4"),
-                leafId = "a5",
-            )
-        }
-        events.send(AgentStreamEvent.Done())
+        client.onListMessages = { forkedTreeWithToolStep() }
+        events.send(AgentStreamEvent.TurnDone(4))
         events.close()
         advanceUntilIdle()
 
@@ -1240,6 +1382,34 @@ class AgentViewModelTest {
 
         assertEquals(listOf("q1", "a1", "q3", "a3"), viewModel.shownIds)
         assertEquals("Again", viewModel.input)
+    }
+
+    private fun forkedTreeWithToolStep(): ClientMessageTree {
+        val stored = forkedTree()
+        val appended =
+            listOf(
+                ClientMessage(
+                    "q4",
+                    "user",
+                    listOf(ClientContentBlock.Text("Again")),
+                    parentId = "a3",
+                ),
+                ClientMessage(
+                    "a4",
+                    "assistant",
+                    listOf(ClientContentBlock.ToolCall("c1", "bash", "{}")),
+                    parentId = "q4",
+                ),
+                ClientMessage(
+                    "t4",
+                    "tool",
+                    listOf(ClientContentBlock.Text("ok")),
+                    toolResult = ClientToolResult("c1", "bash", false),
+                    parentId = "a4",
+                ),
+                sampleMessage("a5", "assistant", parentId = "t4"),
+            )
+        return stored.copy(messages = stored.messages + appended, leafId = "a5")
     }
 
     @Test

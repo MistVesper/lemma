@@ -21,18 +21,26 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import lemma.mobile.shared.generated.resources.Res
+import lemma.mobile.shared.generated.resources.agent_queued_count
 import lemma.mobile.shared.generated.resources.agent_stop_short
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val TICK_MILLIS = 100L
 
 /**
- * The running turn's [step] with the time since [startedAt], in epoch milliseconds, ticking on the
- * frame clock, and an action that stops the turn; [warn] marks a stream that resumes after it
- * broke.
+ * The running turn's [step] with any positive [queuedCount], the time since [startedAt], in epoch
+ * milliseconds, ticking on the frame clock, and an action that stops the turn; [warn] marks a
+ * stream that reconnects after it broke.
  */
 @Composable
-internal fun RunningStatusRow(step: String, startedAt: Long, warn: Boolean, onStop: () -> Unit) {
+internal fun RunningStatusRow(
+    step: String,
+    startedAt: Long,
+    queuedCount: Int,
+    warn: Boolean,
+    onStop: () -> Unit,
+) {
     val elapsed by
         produceState(0L, startedAt) {
             val before = Clock.System.now().toEpochMilliseconds() - startedAt
@@ -64,6 +72,19 @@ internal fun RunningStatusRow(step: String, startedAt: Long, warn: Boolean, onSt
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (queuedCount > 0) {
+                Text(
+                    text =
+                        pluralStringResource(
+                            Res.plurals.agent_queued_count,
+                            queuedCount,
+                            queuedCount,
+                        ),
+                    style = LemmaTheme.typography.caption,
+                    color = LemmaTheme.colors.mutedForeground,
+                    maxLines = 1,
+                )
+            }
             Text(
                 text = formatDuration(elapsed, live = true),
                 style = LemmaTheme.typography.caption.copy(fontFeatureSettings = "tnum"),

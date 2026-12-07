@@ -9,17 +9,8 @@ class TurnStepTest {
     private fun assistant(
         id: String,
         status: MessageStatus = MessageStatus.Done,
-        thinking: String = "",
-        toolCalls: List<UiToolCall> = emptyList(),
-    ) =
-        UiMessage(
-            id,
-            MessageRole.Assistant,
-            "",
-            thinking = thinking,
-            status = status,
-            toolCalls = toolCalls,
-        )
+        blocks: List<UiBlock> = emptyList(),
+    ) = UiMessage(id, MessageRole.Assistant, blocks = blocks, status = status)
 
     private fun call(
         id: String,
@@ -65,23 +56,31 @@ class TurnStepTest {
             buildTurnSteps(
                 listOf(
                     assistant(
-                            "a1",
-                            status = MessageStatus.Streaming,
-                            thinking = "\n  First line\nSecond line",
-                        )
-                        .copy(thinkingStartedAt = 1_000),
-                    assistant("a2", thinking = "   \n  ")
-                        .copy(thinkingStartedAt = 1_000, thinkingFinishedAt = 2_000),
-                    assistant("a3", status = MessageStatus.Streaming)
-                        .copy(thinkingStartedAt = 3_000),
-                    assistant("a4", status = MessageStatus.Streaming),
+                        "a1",
+                        status = MessageStatus.Streaming,
+                        blocks =
+                            listOf(
+                                UiBlock.Thinking("\n  First line\nSecond line", startedAt = 1_000)
+                            ),
+                    ),
+                    assistant("a2", blocks = listOf(UiBlock.Thinking("   \n  ", 1_000, 2_000))),
+                    assistant(
+                        "a3",
+                        status = MessageStatus.Streaming,
+                        blocks = listOf(UiBlock.Thinking("", startedAt = 3_000)),
+                    ),
+                    assistant(
+                        "a4",
+                        status = MessageStatus.Streaming,
+                        blocks = listOf(UiBlock.Thinking(""), UiBlock.Text("ignored")),
+                    ),
                 )
             )
 
         assertEquals(
             listOf(
                 TurnStep(
-                    "a1:thinking",
+                    "a1:thinking:0",
                     null,
                     "First line",
                     1_000,
@@ -89,8 +88,16 @@ class TurnStepTest {
                     true,
                     StepDetail.Prose("\n  First line\nSecond line"),
                 ),
-                TurnStep("a2:thinking", null, "", 1_000, 2_000, false, StepDetail.Prose("   \n  ")),
-                TurnStep("a3:thinking", null, "", 3_000, null, true, StepDetail.Prose("")),
+                TurnStep(
+                    "a2:thinking:0",
+                    null,
+                    "",
+                    1_000,
+                    2_000,
+                    false,
+                    StepDetail.Prose("   \n  "),
+                ),
+                TurnStep("a3:thinking:0", null, "", 3_000, null, true, StepDetail.Prose("")),
             ),
             steps,
         )
@@ -98,22 +105,38 @@ class TurnStepTest {
     }
 
     @Test
-    fun stepsFollowTheOrderTheyHappenedAcrossMessages() {
+    fun stepsPreserveInterleavedThinkingAndToolCallOrderWithinAndAcrossMessages() {
         val steps =
             buildTurnSteps(
                 listOf(
-                    assistant("a1", thinking = "Plan", toolCalls = listOf(call("c1"))),
+                    assistant(
+                        "a1",
+                        blocks =
+                            listOf(
+                                UiBlock.Thinking("Plan 1", 100, 200),
+                                call("c1"),
+                                UiBlock.Text("Intermediate"),
+                                UiBlock.Thinking("Plan 2", 300, 400),
+                                call("c2", "read_file"),
+                            ),
+                    ),
                     assistant(
                         "a2",
                         status = MessageStatus.Streaming,
-                        thinking = "More",
-                        toolCalls = listOf(call("c2", "web_search", running = true)),
+                        blocks =
+                            listOf(
+                                UiBlock.Thinking("More", startedAt = 500),
+                                call("c3", "web_search", running = true),
+                            ),
                     ),
                 )
             )
 
-        assertEquals(listOf("a1:thinking", "c1", "a2:thinking", "c2"), steps.map { it.id })
-        assertEquals(listOf(true, false, true, true), steps.map { it.plainArgument })
+        assertEquals(
+            listOf("a1:thinking:0", "c1", "a1:thinking:1", "c2", "a2:thinking:0", "c3"),
+            steps.map { it.id },
+        )
+        assertEquals(listOf(true, false, true, false, true, true), steps.map { it.plainArgument })
         assertEquals(StepDetail.Output("out"), steps[1].detail)
         assertEquals(emptyList<TurnStep>(), buildTurnSteps(emptyList()))
     }
@@ -125,19 +148,19 @@ class TurnStepTest {
 
         assertEquals(
             listOf(true to true, false to false),
-            healed(assistant("a1", toolCalls = listOf(call("c1", isError = true), call("c2")))),
+            healed(assistant("a1", blocks = listOf(call("c1", isError = true), call("c2")))),
         )
         assertEquals(
             listOf(true to true),
             healed(
-                assistant("a1", toolCalls = listOf(call("c1", isError = true))),
+                assistant("a1", blocks = listOf(call("c1", isError = true))),
                 assistant("a2"),
             ),
         )
         assertEquals(
             listOf(true to false),
             healed(
-                assistant("a1", toolCalls = listOf(call("c1", isError = true))),
+                assistant("a1", blocks = listOf(call("c1", isError = true))),
                 assistant("a2", status = MessageStatus.Error),
             ),
         )
@@ -147,7 +170,7 @@ class TurnStepTest {
                 assistant(
                     "a1",
                     status = MessageStatus.Streaming,
-                    toolCalls = listOf(call("c1", isError = true), call("c2", running = true)),
+                    blocks = listOf(call("c1", isError = true), call("c2", running = true)),
                 )
             ),
         )

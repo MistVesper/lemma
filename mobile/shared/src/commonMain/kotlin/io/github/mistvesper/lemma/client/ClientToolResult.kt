@@ -1,4 +1,14 @@
 package io.github.mistvesper.lemma.client
 
-/** What a tool message answers: the call [toolCallId], and whether the tool failed. */
-data class ClientToolResult(val toolCallId: String, val isError: Boolean)
+/**
+ * Execution metadata of a tool message answering [toolCallId] of [toolName]: whether it failed,
+ * structured UI [details] as JSON text (empty when absent), and its epoch-millisecond instants.
+ */
+data class ClientToolResult(
+    val toolCallId: String,
+    val toolName: String,
+    val isError: Boolean,
+    val details: String = "",
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+)

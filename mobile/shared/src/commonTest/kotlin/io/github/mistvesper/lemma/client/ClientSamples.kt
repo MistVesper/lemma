@@ -44,7 +44,7 @@ fun samplePredefinedProvider(
             ),
     )
 
-/** A settled message whose content is its [id]; a reply names the model that wrote it. */
+/** A settled message whose text block is its [id]; a reply names the model that wrote it. */
 fun sampleMessage(
     id: String,
     role: String,
@@ -55,7 +55,7 @@ fun sampleMessage(
     ClientMessage(
         id = id,
         role = role,
-        content = id,
+        blocks = listOf(ClientContentBlock.Text(id)),
         providerId = providerId,
         model = model,
         parentId = parentId,

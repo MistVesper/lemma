@@ -20,13 +20,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import com.russhwolf.settings.MapSettings
 import io.github.mistvesper.lemma.client.AgentStreamEvent
+import io.github.mistvesper.lemma.client.ClientContentBlock
 import io.github.mistvesper.lemma.client.ClientMessage
 import io.github.mistvesper.lemma.client.ClientMessageTree
 import io.github.mistvesper.lemma.client.ClientSession
-import io.github.mistvesper.lemma.client.ClientToolCall
 import io.github.mistvesper.lemma.client.FakeLemmaClient
 import io.github.mistvesper.lemma.client.FakeLemmaClient.Call
-import io.github.mistvesper.lemma.client.MessageStatus
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.sampleSession
@@ -192,8 +191,7 @@ class SessionScreenTest {
                     ClientMessage(
                         "$sessionId-a",
                         "assistant",
-                        "",
-                        toolCalls = listOf(ClientToolCall("c1", "bash", "{}", startedAt = 1_000)),
+                        blocks = listOf(ClientContentBlock.ToolCall("c1", "bash", "{}")),
                         parentId = "$sessionId-q",
                     ),
                 ),
@@ -225,14 +223,7 @@ class SessionScreenTest {
                 )
             }
         val q31 = sampleMessage("q31", "user", parentId = "a30")
-        val running =
-            ClientMessage(
-                "a31",
-                "assistant",
-                "",
-                status = MessageStatus.Streaming,
-                parentId = "q31",
-            )
+        val running = ClientMessage("a31", "assistant", parentId = "q31")
         client.onListSessions = { listOf(sampleSession("long", "Long")) }
         client.onListMessages = {
             ClientMessageTree(
@@ -242,7 +233,7 @@ class SessionScreenTest {
             )
         }
         val events = Channel<AgentStreamEvent>(Channel.UNLIMITED)
-        client.onResumeStream = { _, _ -> events.consumeAsFlow() }
+        client.onWatchSession = { _, _ -> events.consumeAsFlow() }
         showSession()
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("Long").performClick()
@@ -254,10 +245,10 @@ class SessionScreenTest {
                 swipeDown()
                 swipeDown()
             }
-        events.trySend(AgentStreamEvent.Started("q31"))
-        events.trySend(AgentStreamEvent.TurnStarted("a31"))
-        events.trySend(AgentStreamEvent.TurnStarted("a32"))
-        events.trySend(AgentStreamEvent.TextDelta("Still here"))
+        events.trySend(AgentStreamEvent.TurnStarted(1, "q31", "a30", "q31", "openai", "gpt-4o"))
+        events.trySend(AgentStreamEvent.StepStarted(2, "a31", "q31", "openai", "gpt-4o"))
+        events.trySend(AgentStreamEvent.StepStarted(3, "a32", "a31", "openai", "gpt-4o"))
+        events.trySend(AgentStreamEvent.TextDelta(4, 0, "Still here"))
         compose.onNodeWithText("Still here").assertDoesNotExist()
 
         compose.onNodeWithContentDescription("Scroll to latest").performClick()

@@ -2,16 +2,18 @@ package io.github.mistvesper.lemma.network
 
 import io.github.mistvesper.lemma.client.AgentStreamEvent
 import io.github.mistvesper.lemma.client.ApiFormat
+import io.github.mistvesper.lemma.client.ClientContentBlock
 import io.github.mistvesper.lemma.client.ClientCustomProvider
 import io.github.mistvesper.lemma.client.ClientCustomProviderInput
 import io.github.mistvesper.lemma.client.ClientCustomProviderPatch
+import io.github.mistvesper.lemma.client.ClientInputDelivery
+import io.github.mistvesper.lemma.client.ClientInputDisposition
 import io.github.mistvesper.lemma.client.ClientMessage
 import io.github.mistvesper.lemma.client.ClientMessageTree
 import io.github.mistvesper.lemma.client.ClientModel
 import io.github.mistvesper.lemma.client.ClientPredefinedProvider
 import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
 import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.ClientToolResult
 import io.github.mistvesper.lemma.client.ClientWebFunction
 import io.github.mistvesper.lemma.client.ClientWebProviderKind
 import io.github.mistvesper.lemma.client.ClientWebProviderPatch
@@ -30,10 +32,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -265,17 +267,21 @@ class ConnectLemmaClientTest {
 
         assertEquals(ClientMessageTree(emptyList()), client.listMessages(session.id))
 
-        val events = client.sendMessage(session.id, "hi", provider.id, "answer", null).toList()
+        val sent =
+            client.sendInput(session.id, "hi", provider.id, "answer", ClientInputDelivery.Start)
+        assertEquals(ClientInputDisposition.Started, sent.disposition)
+        val events = client.watchSession(session.id).toList()
         val tree = client.listMessages(session.id)
 
-        val started = events.first() as AgentStreamEvent.Started
-        val reply = events[1] as AgentStreamEvent.TurnStarted
+        val started = events[0] as AgentStreamEvent.TurnStarted
+        val reply = events[1] as AgentStreamEvent.StepStarted
+        assertEquals(sent.messageId, started.messageId)
         assertEquals(
             listOf(
                     started,
                     reply,
-                    AgentStreamEvent.TextDelta("pong"),
-                    AgentStreamEvent.Done(),
+                    AgentStreamEvent.TextDelta(3, 0, "pong"),
+                    AgentStreamEvent.TurnDone(4),
                 )
                 .map { it.withoutTime() },
             events.map { it.withoutTime() },
@@ -285,11 +291,15 @@ class ConnectLemmaClientTest {
         assertNull(tree.activeMessageId)
         assertEquals(
             listOf(
-                ClientMessage(started.messageId, "user", "hi"),
+                ClientMessage(
+                    started.messageId,
+                    "user",
+                    blocks = listOf(ClientContentBlock.Text("hi")),
+                ),
                 ClientMessage(
                     reply.messageId,
                     "assistant",
-                    "pong",
+                    blocks = listOf(ClientContentBlock.Text("pong")),
                     providerId = provider.id,
                     model = "answer",
                     parentId = started.messageId,
@@ -306,10 +316,13 @@ class ConnectLemmaClientTest {
         val client = client()
         val provider = client.createCustomProvider(vendorInput("answer"))
         val session = client.createSession()
-        val first = client.sendMessage(session.id, "hi", provider.id, "answer", null).toList()
-        val branch = client.sendMessage(session.id, "hi", provider.id, "answer", "").toList()
-        val firstReply = (first[1] as AgentStreamEvent.TurnStarted).messageId
-        val branchUser = (branch.first() as AgentStreamEvent.Started).messageId
+        client.sendInput(session.id, "hi", provider.id, "answer", ClientInputDelivery.Start, null)
+        val first = client.watchSession(session.id).toList()
+        val branchSent =
+            client.sendInput(session.id, "hi", provider.id, "answer", ClientInputDelivery.Start, "")
+        client.watchSession(session.id).toList()
+        val firstReply = (first[1] as AgentStreamEvent.StepStarted).messageId
+        val branchUser = branchSent.messageId
         val tree = client.listMessages(session.id)
 
         assertEquals(
@@ -326,26 +339,26 @@ class ConnectLemmaClientTest {
     }
 
     @Test
-    fun aTurnWithAToolCallStreamsAndStoresEachStep() = runTest {
+    fun aTurnWithAToolCallStreamsAndStoresOrderedBlocksAndDetails() = runTest {
         val client = client()
         val provider = client.createCustomProvider(vendorInput("tool"))
         val session = client.createSession()
 
-        val events =
-            client.sendMessage(session.id, "save a note", provider.id, "tool", null).toList()
+        client.sendInput(session.id, "save a note", provider.id, "tool", ClientInputDelivery.Start)
+        val events = client.watchSession(session.id).toList()
         val tree = client.listMessages(session.id)
         val messages = tree.messages
 
         assertEquals(
             listOf(
-                "Started",
                 "TurnStarted",
+                "StepStarted",
                 "ThinkingDelta",
                 "ToolCallStarted",
                 "ToolCallFinished",
-                "TurnStarted",
+                "StepStarted",
                 "TextDelta",
-                "Done",
+                "TurnDone",
             ),
             events.map { it::class.simpleName },
         )
@@ -354,56 +367,72 @@ class ConnectLemmaClientTest {
         assertEquals("write_file", call.name)
         assertTrue("a.txt" in call.arguments)
         assertEquals(call.callId to false, finished.callId to finished.isError)
+        assertTrue("a.txt" in finished.details)
         assertEquals(listOf("user", "assistant", "tool", "assistant"), messages.map { it.role })
         val (toolStep, result, answer) = messages.drop(1)
         assertEquals(answer.id, tree.leafId)
-        assertEquals("saved", answer.content)
-        assertEquals(ClientToolResult(call.callId, isError = false), result.toolResult)
-        assertEquals(finished.content, result.content)
-        assertEquals("plan", toolStep.thinking)
-        assertEquals(
-            listOf(call.callId to "write_file"),
-            toolStep.toolCalls.map { it.id to it.name },
-        )
-        assertTrue(
-            toolStep.toolCalls.single().let { it.startedAt != null && it.finishedAt != null }
-        )
-        assertTrue(toolStep.thinkingStartedAt != null && toolStep.thinkingFinishedAt != null)
+        assertEquals(listOf(ClientContentBlock.Text("saved")), answer.blocks)
+        val toolResult = assertNotNull(result.toolResult)
+        assertEquals(call.callId to "write_file", toolResult.toolCallId to toolResult.toolName)
+        assertFalse(toolResult.isError)
+        assertEquals(finished.details, toolResult.details)
+        assertTrue(toolResult.startedAt != null && toolResult.finishedAt != null)
+        assertEquals(listOf(ClientContentBlock.Text(finished.content)), result.blocks)
+        val thinkingBlock = toolStep.blocks[0] as ClientContentBlock.Thinking
+        val callBlock = toolStep.blocks[1] as ClientContentBlock.ToolCall
+        assertEquals("plan", thinkingBlock.thinking)
+        assertTrue(thinkingBlock.startedAt != null && thinkingBlock.finishedAt != null)
+        assertEquals(call.callId to "write_file", callBlock.id to callBlock.name)
         assertEquals(MessageStatus.Done, toolStep.status)
     }
 
     @Test
-    fun aRunningTurnResumesAfterTheEventsAlreadyReceived() = runTest {
+    fun aRunningTurnReplaysAfterSeqQueuesInputsAndClosesCleanlyOnceAborted() = runTest {
         val client = client()
-        val provider = client.createCustomProvider(vendorInput("hang"))
+        val provider = client.createCustomProvider(vendorInput("hang", "answer"))
         val session = client.createSession()
         val started =
-            client.sendMessage(session.id, "hi", provider.id, "hang", null).first()
-                as AgentStreamEvent.Started
+            client.sendInput(session.id, "hi", provider.id, "hang", ClientInputDelivery.Start)
+        assertTrue(withContext(Dispatchers.IO) { vendorCalled.await(30, TimeUnit.SECONDS) })
         assertEquals(started.messageId, client.listMessages(session.id).activeMessageId)
 
-        val resumed =
+        val busy =
+            assertFailsWith<ServiceException> {
+                client.sendInput(session.id, "busy", provider.id, "hang", ClientInputDelivery.Start)
+            }
+        assertEquals(ServiceFailure.SessionBusy, busy.failure)
+
+        val follow =
+            client.sendInput(
+                session.id,
+                "follow",
+                provider.id,
+                "answer",
+                ClientInputDelivery.FollowUp,
+            )
+        val steer =
+            client.sendInput(session.id, "steer", provider.id, "answer", ClientInputDelivery.Steer)
+        assertEquals(ClientInputDisposition.QueuedFollowUp, follow.disposition)
+        assertEquals(ClientInputDisposition.QueuedSteer, steer.disposition)
+
+        val replayed =
             client
-                .resumeStream(started.messageId, offset = 1)
+                .watchSession(session.id, afterSeq = 1)
                 .onEach { event ->
-                    if (event is AgentStreamEvent.TurnStarted) {
-                        assertTrue(
-                            withContext(Dispatchers.IO) { vendorCalled.await(30, TimeUnit.SECONDS) }
-                        )
-                        client.abortMessage(started.messageId)
+                    if (event is AgentStreamEvent.QueueUpdated && event.items.size == 2) {
+                        client.abortSession(session.id)
                     }
                 }
                 .toList()
 
         assertEquals(
-            listOf("TurnStarted", "Aborted"),
-            resumed.map { it::class.simpleName },
+            listOf("StepStarted", "QueueUpdated", "QueueUpdated", "QueueUpdated", "TurnAborted"),
+            replayed.map { it::class.simpleName },
         )
-        val ended =
-            assertFailsWith<ServiceException> {
-                client.resumeStream(started.messageId, offset = 0).toList()
-            }
-        assertEquals(ServiceFailure.TurnNotRunning, ended.failure)
+        assertEquals(
+            emptyList(),
+            client.watchSession(session.id, afterSeq = replayed.last().seq).toList(),
+        )
     }
 
     @Test
@@ -421,6 +450,9 @@ class ConnectLemmaClientTest {
         assertEquals(emptyList(), client.listSessions())
         val missing = assertFailsWith<ServiceException> { client.listMessages(session.id) }
         assertEquals(ServiceFailure.SessionNotFound, missing.failure)
+        val missingWatch =
+            assertFailsWith<ServiceException> { client.watchSession(session.id).toList() }
+        assertEquals(ServiceFailure.SessionNotFound, missingWatch.failure)
     }
 
     @Test
@@ -454,9 +486,11 @@ class ConnectLemmaClientTest {
         val provider = client.createCustomProvider(vendorInput("broken"))
         val session = client.createSession()
 
-        val events = client.sendMessage(session.id, "hi", provider.id, "broken", null).toList()
+        client.sendInput(session.id, "hi", provider.id, "broken", ClientInputDelivery.Start)
+        val events = client.watchSession(session.id).toList()
 
-        assertEquals(AgentStreamEvent.Error("upstream 500: boom"), events.last().withoutTime())
+        val last = events.last() as AgentStreamEvent.TurnError
+        assertEquals("upstream 500: boom", last.message)
     }
 
     @Test
@@ -465,20 +499,21 @@ class ConnectLemmaClientTest {
         val provider = client.createCustomProvider(vendorInput("hang"))
         val session = client.createSession()
 
+        client.sendInput(session.id, "hi", provider.id, "hang", ClientInputDelivery.Start)
         val events =
             client
-                .sendMessage(session.id, "hi", provider.id, "hang", null)
+                .watchSession(session.id)
                 .onEach { event ->
-                    if (event is AgentStreamEvent.Started) {
+                    if (event is AgentStreamEvent.TurnStarted) {
                         assertTrue(
                             withContext(Dispatchers.IO) { vendorCalled.await(30, TimeUnit.SECONDS) }
                         )
-                        client.abortMessage(event.messageId)
+                        client.abortSession(session.id)
                     }
                 }
                 .toList()
 
-        assertEquals(AgentStreamEvent.Aborted(), events.last().withoutTime())
+        assertTrue(events.last() is AgentStreamEvent.TurnAborted)
     }
 
     private suspend fun client(): ConnectLemmaClient {
@@ -556,15 +591,17 @@ private fun ClientProvider.withCustom(change: ClientCustomProvider.() -> ClientC
 
 private fun AgentStreamEvent.withoutTime(): AgentStreamEvent =
     when (this) {
-        is AgentStreamEvent.Started -> copy(occurredAt = null)
         is AgentStreamEvent.TurnStarted -> copy(occurredAt = null)
+        is AgentStreamEvent.StepStarted -> copy(occurredAt = null)
         is AgentStreamEvent.TextDelta -> copy(occurredAt = null)
         is AgentStreamEvent.ThinkingDelta -> copy(occurredAt = null)
         is AgentStreamEvent.ToolCallStarted -> copy(occurredAt = null)
+        is AgentStreamEvent.ToolCallUpdated -> copy(occurredAt = null)
         is AgentStreamEvent.ToolCallFinished -> copy(occurredAt = null)
-        is AgentStreamEvent.Done -> copy(occurredAt = null)
-        is AgentStreamEvent.Aborted -> copy(occurredAt = null)
-        is AgentStreamEvent.Error -> copy(occurredAt = null)
+        is AgentStreamEvent.QueueUpdated -> copy(occurredAt = null)
+        is AgentStreamEvent.TurnDone -> copy(occurredAt = null)
+        is AgentStreamEvent.TurnAborted -> copy(occurredAt = null)
+        is AgentStreamEvent.TurnError -> copy(occurredAt = null)
         is AgentStreamEvent.Unknown -> copy(occurredAt = null)
     }
 

@@ -132,6 +132,7 @@ internal fun SessionStage(
             onValueChange = viewModel::changeInput,
             turnRunning = viewModel.turnRunning,
             onSend = { viewModel.send(createSession) },
+            onSteer = viewModel::steer,
             modelLabel =
                 if (viewModel.providers.any { it.enabled }) {
                     viewModel.selection?.model ?: stringResource(Res.string.session_select_model)
@@ -154,6 +155,7 @@ internal fun SessionStage(
                 RunningStatusRow(
                     step = runningStep(viewModel.messages.lastOrNull(), offset).text(),
                     startedAt = startedAt,
+                    queuedCount = viewModel.queuedCount,
                     warn = offset != null,
                     onStop = viewModel::stop,
                 )

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,7 +83,6 @@ fun LemmaInput(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             footer()
-            Spacer(modifier = Modifier.weight(1f))
             SendButton(description = sendDescription, enabled = canSend, onClick = onSend)
         }
     }

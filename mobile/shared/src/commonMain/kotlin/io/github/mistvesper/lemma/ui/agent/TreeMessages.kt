@@ -1,7 +1,5 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.MessageStatus
-
 /**
  * Walks these tree messages upward from [leafId] to the root and returns the path oldest first;
  * empty for a null or unknown leaf.
@@ -27,18 +25,42 @@ internal fun List<UiMessage>.withoutDescendantsOf(id: String): List<UiMessage> {
     }
 }
 
+/** Snapshot prepared to watch an already-running turn [activeMessageId] on this message tree. */
+internal data class RunningTurnSnapshot(
+    val tree: List<UiMessage>,
+    val leafId: String?,
+    val replyId: String,
+    val startedAt: Long?,
+)
+
 /**
- * The question on this path whose turn still runs: [activeMessageId] when the path holds it,
- * otherwise, while the service names none, the last question when a reply after it still streams.
+ * Replaces descendants of [activeMessageId] with a streaming placeholder reply when it lies on the
+ * path to [leafId], keeping the model of its latest assistant step.
  */
-internal fun List<UiMessage>.runningQuestionId(activeMessageId: String?): String? =
-    if (activeMessageId != null) {
-        activeMessageId.takeIf { id -> any { it.id == id } }
-    } else {
-        val userIndex = indexOfLast { it.role == MessageRole.User }
-        if (userIndex >= 0 && drop(userIndex + 1).any { it.status == MessageStatus.Streaming }) {
-            this[userIndex].id
-        } else {
-            null
-        }
+internal fun List<UiMessage>.prepareRunningTurn(
+    leafId: String?,
+    activeMessageId: String,
+    placeholderId: String,
+): RunningTurnSnapshot {
+    val path = activePath(leafId)
+    val userIndex = path.indexOfFirst { it.id == activeMessageId }
+    if (userIndex < 0) {
+        return RunningTurnSnapshot(this, leafId, leafId.orEmpty(), startedAt = null)
     }
+    val running = path.drop(userIndex + 1).lastOrNull { it.role == MessageRole.Assistant }
+    val reply =
+        UiMessage(
+            id = placeholderId,
+            role = MessageRole.Assistant,
+            status = io.github.mistvesper.lemma.client.MessageStatus.Streaming,
+            providerId = running?.providerId.orEmpty(),
+            model = running?.model.orEmpty(),
+            parentId = activeMessageId,
+        )
+    return RunningTurnSnapshot(
+        tree = withoutDescendantsOf(activeMessageId) + reply,
+        leafId = reply.id,
+        replyId = reply.id,
+        startedAt = path[userIndex].createdAt,
+    )
+}

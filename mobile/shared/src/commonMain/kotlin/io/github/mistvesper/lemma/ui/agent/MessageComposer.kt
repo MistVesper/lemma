@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaInput
 import lemma.mobile.shared.generated.resources.Res
+import lemma.mobile.shared.generated.resources.agent_follow_up
+import lemma.mobile.shared.generated.resources.agent_steer
 import lemma.mobile.shared.generated.resources.session_input_placeholder
 import lemma.mobile.shared.generated.resources.session_select_model
 import lemma.mobile.shared.generated.resources.session_send
@@ -28,8 +31,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The composer box: the [header] sections that take over its top, the message field, and a footer
- * holding the [modelLabel] button, hidden when null, that opens the model picker, and the send
- * button, which waits while [turnRunning].
+ * holding the [modelLabel] button, hidden when null, that opens the model picker, a steer action
+ * while [turnRunning] with non-blank text, and the send button, which queues a follow-up while
+ * [turnRunning].
  */
 @Composable
 internal fun MessageComposer(
@@ -37,25 +41,38 @@ internal fun MessageComposer(
     onValueChange: (String) -> Unit,
     turnRunning: Boolean,
     onSend: () -> Unit,
+    onSteer: () -> Unit,
     modelLabel: String?,
     onOpenModelPicker: () -> Unit,
     focusRequester: FocusRequester,
     header: @Composable ColumnScope.() -> Unit,
 ) {
+    val hasText = value.isNotBlank()
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
         LemmaInput(
             value = value,
             onValueChange = onValueChange,
             placeholder = stringResource(Res.string.session_input_placeholder),
-            sendDescription = stringResource(Res.string.session_send),
-            canSend = value.isNotBlank() && !turnRunning,
+            sendDescription =
+                stringResource(
+                    if (turnRunning) Res.string.agent_follow_up else Res.string.session_send
+                ),
+            canSend = hasText,
             onSend = onSend,
             focusRequester = focusRequester,
             header = header,
             modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
         ) {
             modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
+            Spacer(modifier = Modifier.weight(1f))
+            if (turnRunning && hasText) {
+                ComposerAction(
+                    text = stringResource(Res.string.agent_steer),
+                    primary = false,
+                    onClick = onSteer,
+                )
+            }
         }
     }
 }

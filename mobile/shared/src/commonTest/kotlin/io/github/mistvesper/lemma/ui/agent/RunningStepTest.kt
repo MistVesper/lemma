@@ -15,8 +15,7 @@ class RunningStepTest {
         UiMessage(
             "a1",
             MessageRole.Assistant,
-            "",
-            toolCalls =
+            blocks =
                 listOf(
                     UiToolCall("c1", "read_file", "{}", running = false),
                     UiToolCall("c2", "bash", "{}", running = true),
@@ -32,7 +31,7 @@ class RunningStepTest {
                 thinking,
                 thinking,
             ),
-            listOf(reply, reply.copy(toolCalls = emptyList()), null).map { runningStep(it, null) },
+            listOf(reply, reply.copy(blocks = emptyList()), null).map { runningStep(it, null) },
         )
     }
 

@@ -41,17 +41,11 @@ provider:
 ## 新增文案
 
 1. 在对应命名空间文件与嵌套键下添加包含 `en` 与 `zh` 的条目，按需声明 `params`、`platforms` 或 `plural`。
-2. 运行 `just i18n-gen`，再运行 `just scripts-test` 及受影响的客户端测试（`just web-test`、`just mobile-android-test`）。
+2. 运行 `just scripts-test` 及受影响的客户端测试（`just web-test`、`just mobile-android-test`）；客户端构建会自动重新生成产物，也可以直接运行 `just i18n-gen` 做校验与刷新。
 
 ## 生成产物
 
-`just i18n-gen` 为各平台写出 Git 忽略的产物文件：
+Web 构建/测试脚本与 Android Gradle 构建会自动运行 [`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts)（也可直接运行 `just i18n-gen`），按脚本配置的路径写出 Git 忽略的语言文件：
 
-| 文件                                                                  | 内容                          |
-| --------------------------------------------------------------------- | ----------------------------- |
-| `web/src/i18n/locales/en.json`                                        | 英文 i18next 文案             |
-| `web/src/i18n/locales/zh.json`                                        | 中文 i18next 文案             |
-| `mobile/shared/src/commonMain/composeResources/values/strings.xml`    | 英文 Android 字符串与复数资源 |
-| `mobile/shared/src/commonMain/composeResources/values-zh/strings.xml` | 中文 Android 字符串与复数资源 |
-
-Android 资源名将键路径各段从 camelCase 转为 snake_case 并以下划线连接（`provider.apiKeyDesc` → `provider_api_key_desc`），若两条文案映射到同一个资源名则生成失败。Kotlin 通过 Compose 生成的 `Res.string` 与 `Res.plurals` 访问器读取资源。
+- **Web**：i18next JSON 语言包，由 [`web/src/i18n/index.ts`](../web/src/i18n/index.ts) 加载，并通过 [`web/src/i18n/i18next.d.ts`](../web/src/i18n/i18next.d.ts) 提供编译期键名校验。
+- **Android**：`strings.xml` 字符串与复数资源，由 Compose 编译为 `Res.string` 与 `Res.plurals` 访问器。资源名将键路径各段从 `camelCase` 转为 `snake_case` 并以下划线连接（`provider.apiKeyDesc` → `provider_api_key_desc`），若两条文案映射到同一资源名则生成失败。

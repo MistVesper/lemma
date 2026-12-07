@@ -41,17 +41,11 @@ provider:
 ## Adding a string
 
 1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms.
-2. Run `just i18n-gen`, then `just scripts-test` and the affected client tests (`just web-test`, `just mobile-android-test`).
+2. Run `just scripts-test` and the affected client tests (`just web-test`, `just mobile-android-test`); client builds regenerate outputs automatically, or run `just i18n-gen` directly to validate and refresh them without building.
 
 ## Outputs
 
-`just i18n-gen` writes Git-ignored files for each platform:
+Web build/test scripts and the Android Gradle build run [`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts) automatically (`just i18n-gen` invokes it directly), writing Git-ignored locale files at the paths configured in that script:
 
-| File                                                                  | Content                                 |
-| --------------------------------------------------------------------- | --------------------------------------- |
-| `web/src/i18n/locales/en.json`                                        | English i18next messages                |
-| `web/src/i18n/locales/zh.json`                                        | Chinese i18next messages                |
-| `mobile/shared/src/commonMain/composeResources/values/strings.xml`    | English Android string/plural resources |
-| `mobile/shared/src/commonMain/composeResources/values-zh/strings.xml` | Chinese Android string/plural resources |
-
-Android resource names join camelCase-to-snake_case key segments with underscores (`provider.apiKeyDesc` → `provider_api_key_desc`), and generation fails if two entries collide on the same resource name. Kotlin reads resources through Compose's generated `Res.string` and `Res.plurals` accessors.
+- **Web:** i18next JSON locale bundles loaded by [`web/src/i18n/index.ts`](../web/src/i18n/index.ts) (with compile-time key checking in [`web/src/i18n/i18next.d.ts`](../web/src/i18n/i18next.d.ts)).
+- **Android:** `strings.xml` string and plural resources compiled by Compose into `Res.string` and `Res.plurals` accessors. Resource names convert each key segment from `camelCase` to `snake_case` joined with underscores (`provider.apiKeyDesc` → `provider_api_key_desc`), and generation fails if two entries map to the same name.

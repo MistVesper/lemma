@@ -51,10 +51,8 @@ Lemma 的文档以英文与简体中文两种语言维护。本页定义配对�
 
 ## GitHub issue 与 PR
 
-Translation 工作流（`.github/workflows/translation.yml`）让每个 issue 与 PR 的标题和正文，以及其下的每条评论，都同时具备两种语言：
+[Translation 工作流](../../.github/workflows/translation.yml)将 issue、PR 的标题与正文以及每条评论维护为英中双语（围栏代码块、行内代码与 URL 原样保留）：
 
-- **触发**：打开或编辑 issue 或 PR、创建或编辑评论时，翻译对应条目。手动触发（`gh workflow run translation.yml`）翻译所有未关闭的 issue 与 PR 及其全部评论。跳过 bot 撰写的条目；从 fork 打开的 PR，其标题与正文只在手动触发时翻译。
-- **布局**：工作流把 issue 或 PR 的标题设为英文，并把正文改写为英文正文、一条 `---` 分隔线、包含中文标题与正文的折叠区块 `🌐 中文`，以及记录两侧哈希的隐藏注释 `<!-- lemma-translation … -->`。用中文撰写的内容移入区块，原位置换成其英文译文；用其他语言撰写的内容替换为英文与中文两份译文。
-- **编辑**：标题与区块上方的正文构成英文侧，区块构成中文侧，标题与正文分别跟踪。英文侧与记录的哈希不一致时，它按实际书写的语言成为新的源文本，两侧都从它重新生成，区块内的修改随之丢弃。只有中文侧变化时，英文侧由中文侧翻译生成。两侧都与记录一致的条目保持不变。
-- **失败**：围栏代码块原样保留，不参与翻译。任何翻译错误，包括译文丢失或多出行内代码或 URL，以及译成英文的结果重试一次后仍是中文，都会让该条目保持不变并使本次运行失败；同一次运行中的其他条目照常改写。
-- **配置**：工作流通过 OpenAI 兼容的 `/chat/completions` 端点访问模型，端点由 Actions 变量 `TRANSLATE_BASE_URL`、`TRANSLATE_MODEL` 与 Actions secret `TRANSLATE_API_KEY` 配置。它始终从默认分支运行脚本，因此 `scripts/github-translation/` 的修改合入默认分支后才生效。
+- **读写规则**：可以用中文、英文或其他语言撰写；工作流会将主标题和主正文统一为英文，并在分隔线下方附上 `🌐 中文` 折叠区块。后续编辑时，修改上方主正文会以其为新源重译两侧（覆盖折叠区块内的改动）；仅修改 `🌐 中文` 折叠区块则会反向更新上方英文。
+- **触发范围**：issue、PR 与评论在创建或编辑时自动翻译（跳过 bot 条目）。来自 fork 的 PR 受权限限制，仅在维护者手动运行 `gh workflow run translation.yml` 时与所有未关闭条目一并补译。
+- **仓库配置**：配置 Actions 变量 `TRANSLATE_BASE_URL`（OpenAI 兼容 API 的 base URL，脚本自动拼接 `/chat/completions`）与 `TRANSLATE_MODEL`，以及 Actions secret `TRANSLATE_API_KEY`。工作流始终执行默认分支上的 `scripts/github-translation/`。

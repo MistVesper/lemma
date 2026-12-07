@@ -1,18 +1,23 @@
-import { isShortcutIgnored, PickerTrigger, toast } from "@lemma/ui";
+import { PickerTrigger, toast } from "@lemma/ui";
 import type { TFunction } from "i18next";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
 
-import { groupTurns, type TurnStoreSlice } from "../active-path";
+import { groupTurns } from "../active-path";
+import type { TurnStoreSlice } from "../active-path";
 import { buildSessionTree } from "../session-tree";
 import { useActiveSession } from "../useActiveSession";
-import { useModelSelection, type ModelSelection } from "../useModelSelection";
-import { ComposerDock, type ComposerDockState } from "./ComposerDock";
-import { SessionComposer, type SessionProviderGroup } from "./SessionComposer";
+import { useModelSelection } from "../useModelSelection";
+import type { ModelSelection } from "../useModelSelection";
+import { useSessionRightPane } from "../useSessionRightPane";
+import { ComposerDock } from "./ComposerDock";
+import type { ComposerDockState } from "./ComposerDock";
+import { SessionComposer } from "./SessionComposer";
+import type { SessionProviderGroup } from "./SessionComposer";
 import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
-import { SessionRightPane, type ActiveRightPane } from "./SessionRightPane";
+import { SessionRightPane } from "./SessionRightPane";
 import { SessionStage } from "./SessionStage";
 import { TurnView } from "./TurnView";
 
@@ -24,22 +29,10 @@ export interface ActiveSessionViewProps {
     onOpenProviders: () => void;
 }
 
-type RightPaneState =
-    | { mode: "closed" }
-    | { mode: "step"; sessionId: string; stepId: string }
-    | { mode: "code"; sessionId: string; code: string; language: string }
-    | { mode: "tree"; sessionId: string };
-
-function toggleTreeForSession(
-    current: RightPaneState,
-    sessionId: string,
-): RightPaneState {
-    return current.mode === "tree" && current.sessionId === sessionId
-        ? { mode: "closed" }
-        : { mode: "tree", sessionId };
-}
-
-/** Active session stage with turns, step/code/tree right pane, rewind, regenerate, and error retry. */
+/**
+ * Active session stage with turns, step/code/tree right pane, rewind,
+ * regenerate, and error retry.
+ */
 export function ActiveSessionView({
     sessionId,
     directory,
@@ -53,50 +46,10 @@ export function ActiveSessionView({
     const { model, selectModel } = useModelSelection(modelOptions);
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [focusTrigger, setFocusTrigger] = useState(0);
-    const [pane, setPane] = useState<RightPaneState>({ mode: "closed" });
-
-    useEffect(() => {
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (
-                !isShortcutIgnored(event) &&
-                (event.metaKey || event.ctrlKey) &&
-                !event.altKey &&
-                !event.shiftKey &&
-                event.key.toLowerCase() === "k"
-            ) {
-                event.preventDefault();
-                setPane((c) => toggleTreeForSession(c, sessionId));
-            }
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [sessionId]);
 
     const turns = groupTurns(session.items);
     const tree = buildSessionTree(session.treeMessages, session.leafId);
-    const effectivePane =
-        pane.mode !== "closed" && pane.sessionId === sessionId
-            ? pane
-            : ({ mode: "closed" } as const);
-    const inspectedStep =
-        effectivePane.mode === "step"
-            ? turns
-                  .flatMap((turn) => turn.steps)
-                  .find((step) => step.id === effectivePane.stepId)
-            : undefined;
-
-    let activePane: ActiveRightPane | undefined;
-    if (effectivePane.mode === "step" && inspectedStep !== undefined) {
-        activePane = { mode: "step", step: inspectedStep };
-    } else if (effectivePane.mode === "code") {
-        activePane = {
-            mode: "code",
-            code: effectivePane.code,
-            language: effectivePane.language,
-        };
-    } else if (effectivePane.mode === "tree") {
-        activePane = { mode: "tree", ...tree };
-    }
+    const rightPane = useSessionRightPane(sessionId, turns, tree);
 
     const sendBranch = (
         providerId: string,
@@ -116,7 +69,7 @@ export function ActiveSessionView({
         if (tree.rows.some((row) => row.id === id && row.kind === "question")) {
             session.startRewind(id);
             setFocusTrigger((count) => count + 1);
-            setPane({ mode: "closed" });
+            rightPane.close();
             return;
         }
         void session
@@ -157,11 +110,11 @@ export function ActiveSessionView({
             }))}
             followTrigger={lastTurn?.id ?? null}
             drawerId={drawerId}
-            onCloseDrawer={() => setPane({ mode: "closed" })}
+            onCloseDrawer={rightPane.close}
             drawer={
-                activePane === undefined ? undefined : (
+                rightPane.activePane === undefined ? undefined : (
                     <SessionRightPane
-                        pane={activePane}
+                        pane={rightPane.activePane}
                         onSelectTreeRow={handleSelectTreeRow}
                         onSaveLabel={(id, label) =>
                             void session
@@ -170,7 +123,7 @@ export function ActiveSessionView({
                                     toast.error(errorText(e, t)),
                                 )
                         }
-                        onClose={() => setPane({ mode: "closed" })}
+                        onClose={rightPane.close}
                     />
                 )
             }
@@ -214,15 +167,13 @@ export function ActiveSessionView({
                             leading={
                                 <span className="size-1.5 rounded-full bg-brand" />
                             }
-                            aria-expanded={effectivePane.mode === "tree"}
+                            aria-expanded={rightPane.isTreeOpen}
                             aria-controls={
-                                activePane === undefined ? undefined : drawerId
+                                rightPane.activePane === undefined
+                                    ? undefined
+                                    : drawerId
                             }
-                            onClick={() =>
-                                setPane((c) =>
-                                    toggleTreeForSession(c, sessionId),
-                                )
-                            }
+                            onClick={rightPane.toggleTree}
                         />
                     }
                 />
@@ -233,18 +184,10 @@ export function ActiveSessionView({
                     <TurnView
                         key={turn.id}
                         turn={turn}
-                        activePaneStepId={inspectedStep?.id}
+                        activePaneStepId={rightPane.inspectedStepId}
                         streaming={session.streaming}
-                        onInspectStep={(step) =>
-                            setPane({
-                                mode: "step",
-                                sessionId,
-                                stepId: step.id,
-                            })
-                        }
-                        onInspectCode={(code, language) =>
-                            setPane({ mode: "code", sessionId, code, language })
-                        }
+                        onInspectStep={(step) => rightPane.openStep(step.id)}
+                        onInspectCode={rightPane.openCode}
                         onRegenerate={(targetTurn, reply) => {
                             const p = model?.providerId ?? reply.providerId;
                             const m = model?.model ?? reply.model;

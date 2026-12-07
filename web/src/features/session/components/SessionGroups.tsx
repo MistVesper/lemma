@@ -1,29 +1,24 @@
 import {
-    AnimateIcon,
-    ChevronRightIcon,
-    cn,
-    PlusIcon,
     SidebarGroup,
     SidebarGroupContent,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
     Skeleton,
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
     useSidebar,
 } from "@lemma/ui";
-import { useId, useState, type Dispatch, type SetStateAction } from "react";
+import { useId, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
     directoryBasename,
     groupSessions,
     visibleDirectorySessions,
-    type SessionSummary,
 } from "../grouping";
+import type { SessionSummary } from "../grouping";
 import { useSessions } from "../useSessions";
+import { DirectoryGroupHeader } from "./DirectoryGroupHeader";
 import { SessionItem } from "./SessionItem";
 
 interface SessionGroupsProps {
@@ -51,58 +46,6 @@ function toggleSet(
         }
         return next;
     });
-}
-
-function DirectoryToggle({
-    directory,
-    label,
-    panelId,
-    collapsed,
-    highlighted,
-    onToggle,
-}: {
-    directory: string;
-    label: string;
-    panelId: string;
-    collapsed: boolean;
-    highlighted: boolean;
-    onToggle: () => void;
-}) {
-    const button = (
-        <button
-            type="button"
-            aria-expanded={!collapsed}
-            aria-controls={panelId}
-            onClick={onToggle}
-            className={cn(
-                "flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-caption ring-brand/60 outline-hidden hover:text-foreground focus-visible:ring-2",
-                highlighted
-                    ? "font-medium text-foreground"
-                    : "text-muted-foreground",
-            )}
-        >
-            <span
-                className={cn(
-                    "inline-flex shrink-0 transition-transform duration-fast ease-enter motion-reduce:transition-none",
-                    !collapsed && "rotate-90",
-                )}
-            >
-                <ChevronRightIcon className="size-3.5" />
-            </span>
-            <span className="truncate">{label}</span>
-        </button>
-    );
-
-    if (directory === "") {
-        return button;
-    }
-
-    return (
-        <Tooltip>
-            <TooltipTrigger render={button} />
-            <TooltipContent side="right">{directory}</TooltipContent>
-        </Tooltip>
-    );
 }
 
 /** Session groups by directory; skeleton rows until the first load ends. */
@@ -145,9 +88,15 @@ export function SessionGroups({
                 className="flex flex-col p-2 pt-10"
             >
                 {SKELETON_ROW_WIDTHS.map((width) => (
-                    <div key={width} className="flex h-8 items-center px-2">
+                    <div
+                        key={width}
+                        className="flex h-8 items-center px-2"
+                    >
                         <div className={width}>
-                            <Skeleton surface="sidebar" className="h-3.5" />
+                            <Skeleton
+                                surface="sidebar"
+                                className="h-3.5"
+                            />
                         </div>
                     </div>
                 ))}
@@ -177,51 +126,17 @@ export function SessionGroups({
 
                 return (
                     <SidebarGroup key={group.directory}>
-                        <div className="group/dir flex h-7 items-center gap-1 rounded-md px-2">
-                            <DirectoryToggle
-                                directory={group.directory}
-                                label={label}
-                                panelId={panelId}
-                                collapsed={collapsed}
-                                highlighted={highlighted}
-                                onToggle={() =>
-                                    toggleSet(setCollapsedDirs, group.directory)
-                                }
-                            />
-                            {onNewInDirectory !== undefined && (
-                                <Tooltip>
-                                    <AnimateIcon animateOnHover asChild>
-                                        <TooltipTrigger
-                                            render={
-                                                <button
-                                                    type="button"
-                                                    aria-label={t(
-                                                        "sidebar.newInDirectory",
-                                                        { directory: label },
-                                                    )}
-                                                    onClick={() =>
-                                                        onNewInDirectory(
-                                                            group.directory ===
-                                                                ""
-                                                                ? undefined
-                                                                : group.directory,
-                                                        )
-                                                    }
-                                                    className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-100 ring-brand/60 outline-hidden transition-opacity duration-fast group-focus-within/dir:opacity-100 group-hover/dir:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 md:opacity-0"
-                                                />
-                                            }
-                                        >
-                                            <PlusIcon className="size-3.5" />
-                                        </TooltipTrigger>
-                                    </AnimateIcon>
-                                    <TooltipContent>
-                                        {t("sidebar.newInDirectory", {
-                                            directory: label,
-                                        })}
-                                    </TooltipContent>
-                                </Tooltip>
-                            )}
-                        </div>
+                        <DirectoryGroupHeader
+                            directory={group.directory}
+                            label={label}
+                            panelId={panelId}
+                            collapsed={collapsed}
+                            highlighted={highlighted}
+                            onToggle={() =>
+                                toggleSet(setCollapsedDirs, group.directory)
+                            }
+                            onNewInDirectory={onNewInDirectory}
+                        />
                         <div
                             id={panelId}
                             className="grid-collapse"

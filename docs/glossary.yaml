@@ -6,7 +6,7 @@ sections:
     entries:
       - en: session
         zh: 会话
-        forbid_zh: [对话]
+        forbid_zh: ["对话"]
         anchors:
           - crates/shared/lemma-session/src/session.rs
         def:
@@ -48,7 +48,7 @@ sections:
     entries:
       - en: turn
         zh: turn
-        forbid_zh: [轮次, 回合]
+        forbid_zh: ["轮次", "回合"]
         anchors:
           - crates/shared/lemma-agent/src/agent.rs
           - crates/shared/lemma-agent/src/agent_loop.rs
@@ -57,7 +57,7 @@ sections:
           zh: 由一条用户消息启动的工作：包含一个或多个 step，在模型不再请求工具、流失败或被中止时结束（`lemma-agent`）。
       - en: step
         zh: step
-        forbid_zh: [步骤]
+        forbid_zh: ["步骤"]
         anchors:
           - crates/shared/lemma-agent/src/agent_loop.rs
         def:
@@ -86,7 +86,7 @@ sections:
     entries:
       - en: predefined provider
         zh: 预定义 provider
-        forbid_zh: [内置 provider]
+        forbid_zh: ["内置 provider"]
         anchors:
           - crates/shared/lemma-provider/src/preset.rs
         def:
@@ -108,7 +108,7 @@ sections:
           zh: Web 搜索或抓取后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选加密 key 以及在搜索/抓取回退链中的顺序。
       - en: API format
         zh: API 格式
-        forbid_zh: [方言, 协议]
+        forbid_zh: ["方言", "协议"]
         anchors:
           - crates/shared/lemma-model/src/endpoint.rs
         def:
@@ -116,7 +116,7 @@ sections:
           zh: 模型请求的线上协议（`openai`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。
       - en: model feature
         zh: 模型特性
-        forbid_zh: [模型能力, 模型功能]
+        forbid_zh: ["模型能力", "模型功能"]
         anchors:
           - crates/shared/lemma-provider/src/provider_model.rs
         def:
@@ -216,7 +216,7 @@ terminology:
         zh: CSS
       - en: LLM
         zh: LLM
-        forbid_zh: [大模型]
+        forbid_zh: ["大模型"]
       - en: RPC
         zh: RPC
       - en: UI
@@ -237,19 +237,19 @@ terminology:
     entries:
       - en: agent
         zh: agent
-        forbid_zh: [智能体, 代理]
+        forbid_zh: ["智能体", "代理"]
       - en: commit message
         zh: commit message
-        forbid_zh: [提交消息]
+        forbid_zh: ["提交消息"]
         note:
           en: "The commit text itself; the action or commit object is 'commit'"
           zh: '指文本本身；动作与提交对象写作"提交"'
       - en: crate
         zh: crate
-        forbid_zh: [包, 箱]
+        forbid_zh: ["包", "箱"]
       - en: Developer Mode
         zh: Developer Mode
-        forbid_zh: [开发者模式]
+        forbid_zh: ["开发者模式"]
         note:
           en: "Windows system setting; keep title case"
           zh: "Windows 系统设置项，保留首字母大写"
@@ -257,40 +257,40 @@ terminology:
         zh: fixture
       - en: mock
         zh: mock
-        forbid_zh: [模拟]
+        forbid_zh: ["模拟"]
         note:
           en: "Test double"
           zh: "指测试替身"
       - en: provider
         zh: provider
-        forbid_zh: [供应商, 提供商]
+        forbid_zh: ["供应商", "提供商"]
         note:
           en: "Keep English in docs prose; see Interface strings below"
           zh: '文档正文保留英文；界面文案见下方"界面文案"'
       - en: recipe
         zh: recipe
-        forbid_zh: [配方]
+        forbid_zh: ["配方"]
         note:
           en: "`justfile` command"
           zh: "`justfile` 命令"
       - en: shim
         zh: shim
-        forbid_zh: [垫片]
+        forbid_zh: ["垫片"]
       - en: skill
         zh: skill
-        forbid_zh: [技能]
+        forbid_zh: ["技能"]
       - en: token
         zh: token
-        forbid_zh: [令牌, 标记]
+        forbid_zh: ["令牌", "标记"]
         note:
           en: "Design tokens and model usage tokens"
           zh: "设计 token 与模型用量 token"
       - en: toolchain
         zh: toolchain
-        forbid_zh: [工具链]
+        forbid_zh: ["工具链"]
       - en: trait
         zh: trait
-        forbid_zh: [特征, 特质]
+        forbid_zh: ["特征", "特质"]
       - en: workspace
         zh: workspace
         note:
@@ -298,10 +298,10 @@ terminology:
           zh: 'Cargo/npm workspace 保留英文；`workspaces/<session id>` 目录译作"工作区"'
       - en: worktree
         zh: worktree
-        forbid_zh: [工作树]
+        forbid_zh: ["工作树"]
       - en: wrapper
         zh: wrapper
-        forbid_zh: [包装器, 封装器]
+        forbid_zh: ["包装器", "封装器"]
 
   - id: chinese_terms
     title:
@@ -310,22 +310,22 @@ terminology:
     entries:
       - en: alert dialog
         zh: 确认对话框
-        forbid_zh: [警告框]
+        forbid_zh: ["警告框"]
         note:
           en: "`AlertDialog` component"
           zh: "`AlertDialog` 组件"
       - en: composer
         zh: 输入框面板
-        forbid_zh: [编辑器]
+        forbid_zh: ["编辑器"]
       - en: elevation
         zh: 层级
-        forbid_zh: [海拔, 高度]
+        forbid_zh: ["海拔", "高度"]
       - en: hairline
         zh: 细线
-        forbid_zh: [发丝线]
+        forbid_zh: ["发丝线"]
       - en: overlay
         zh: 浮层
-        forbid_zh: [覆盖层]
+        forbid_zh: ["覆盖层"]
       - en: pair
         zh: 配对
         note:
@@ -333,7 +333,7 @@ terminology:
           zh: "中英文对照文件组"
       - en: palette
         zh: 色板
-        forbid_zh: [调色板]
+        forbid_zh: ["调色板"]
       - en: primitive
         zh: 原语
         note:
@@ -341,34 +341,34 @@ terminology:
           zh: "Base UI 原语"
       - en: secret key
         zh: 主密钥
-        forbid_zh: [加密密钥]
+        forbid_zh: ["加密密钥"]
         note:
           en: "`secret_key` in `secrets.json`"
           zh: "`secrets.json` 中的 `secret_key`"
       - en: toast
         zh: 提示消息
-        forbid_zh: [吐司]
+        forbid_zh: ["吐司"]
         note:
           en: "`sonner` `toast`"
           zh: "`sonner` 的 `toast`"
       - en: tool calling
         zh: 工具调用
-        forbid_zh: [函数调用]
+        forbid_zh: ["函数调用"]
       - en: tooltip
         zh: 工具提示
-        forbid_zh: [提示, 气泡提示]
+        forbid_zh: ["提示", "气泡提示"]
         note:
           en: "`Tooltip` component"
           zh: "`Tooltip` 组件"
       - en: utility class
         zh: 工具类
-        forbid_zh: [实用类]
+        forbid_zh: ["实用类"]
         note:
           en: "Tailwind utility class"
           zh: "Tailwind 工具类"
       - en: vendor
         zh: 厂商
-        forbid_zh: [供应商]
+        forbid_zh: ["供应商"]
 
   - id: ui_terms
     title:
@@ -377,7 +377,7 @@ terminology:
     entries:
       - en: provider
         zh: 服务商
-        forbid_zh: [供应商, 提供商]
+        forbid_zh: ["供应商", "提供商"]
         note:
           en: "UI strings only; keep `provider` in docs prose"
           zh: "只用于界面文案；文档正文保留 provider"

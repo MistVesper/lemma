@@ -4,16 +4,16 @@
 #   just docs-pairing docs/architecture.md
 /lemma-architecture:
   en: 970b8ae00c4a66d9
-  zh: 95ef4c43b9da58d0
+  zh: 47fe5e849530f176
 /lemma-architecture/crate-layers:
   en: b5d480b367ebd645
-  zh: 9d65a5cb67607ca6
+  zh: b5fa4e30842a17ba
 /lemma-architecture/runtimes:
   en: 60f569415710a3e0
   zh: e5926b3089b298ac
 /lemma-architecture/contracts-across-the-wire:
   en: 6ea946b8baa81ad6
-  zh: 296aa772db17f9e6
+  zh: cb4be3c97067cb96
 /lemma-architecture/persistence:
   en: 58a813b74b55bbbc
-  zh: 0ab843c41824ec7a
+  zh: b9358bc6a3c08973

@@ -1,18 +1,18 @@
-# 设计 token
+# 设计令牌
 
 [English](README.md) | 中文
 
 ## 概述
 
-`design/` 是 Web、桌面与 Android 三端颜色、圆角、字号刻度与动效 token 的唯一真源。[`tokens.json`](tokens.json) 定义具体取值，[`gen-tokens.ts`](../scripts/design-token/gen-tokens.ts)（`just design-gen`）生成三端产物。
+`design/` 是网页端、桌面与 Android 三端颜色、圆角、字号刻度与动效设计令牌的唯一真源。[`tokens.json`](tokens.json) 定义具体取值，[`gen-tokens.ts`](../scripts/design-token/gen-tokens.ts)（`just design-gen`）生成三端产物。
 
 ## 格式与颜色角色
 
-`tokens.json` 遵循 [W3C Design Tokens Community Group 格式](https://www.designtokens.org/tr/drafts/format/)（token 使用 `$value`，分组通过 `$type` 向下继承）：
+`tokens.json` 遵循 [W3C Design Tokens Community Group 格式](https://www.designtokens.org/tr/drafts/format/)（设计令牌使用 `$value`，分组通过 `$type` 向下继承）：
 
 - `palette` 存放静态 `#rrggbb` 或 `#rrggbbaa` 色值；`light` 与 `dark` 定义一一对应的语义颜色角色并引用色板条目。
 - `radius` 与 `typography` 均以像素为单位（`lineHeight` 为像素尺寸而非无单位倍率）；字体族由各端自行定义。
-- `motion` 存放毫秒级时长与三次贝塞尔曲线 `[x1, y1, x2, y2]`（仅 Web 消费）。
+- `motion` 存放毫秒级时长与三次贝塞尔曲线 `[x1, y1, x2, y2]`（仅网页端消费）。
 
 颜色角色分为五类：
 

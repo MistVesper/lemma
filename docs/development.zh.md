@@ -16,7 +16,7 @@
 
 原生 Windows 是主要开发环境。`just` 通过 `sh` 执行 recipe，因此 `PATH` 上需要有 POSIX `sh`（例如 Git for Windows 的 `bin` 目录）。
 
-`mbx` 会把 `target/` 链接到 `%LOCALAPPDATA%\mbx`，这需要开启 Windows 的 Developer Mode（否则 Cargo 退回普通 `target/` 目录，见 [mbx on Windows](https://mr-boxington.jdx.dev/installation#windows)）。编辑器、Android Studio 与编程 agent 只有在用户 `Path` 中 `%LOCALAPPDATA%\mise\command-wrappers\bin` 排在 `%USERPROFILE%\.cargo\bin` 之前时才会用到 mise 的 `cargo` wrapper；修改 `Path` 后需重启这些程序。
+`mbx` 会把 `target/` 链接到 `%LOCALAPPDATA%\mbx`，这需要开启 Windows 的开发者模式（否则 Cargo 退回普通 `target/` 目录，见 [mbx on Windows](https://mr-boxington.jdx.dev/installation#windows)）。编辑器、Android Studio 与编程智能体只有在用户 `Path` 中 `%LOCALAPPDATA%\mise\command-wrappers\bin` 排在 `%USERPROFILE%\.cargo\bin` 之前时才会用到 mise 的 `cargo` wrapper；修改 `Path` 后需重启这些程序。
 
 ### 首次安装
 
@@ -30,8 +30,8 @@ npm ci
 
 ### 运行各客户端
 
-- **守护进程与 Web**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。Web 热重载开发可配合已启动的守护进程运行 `just web-dev`。
-- **桌面端**：`just desktop-dev` 构建 `lemma-napi` 与 Web 渲染层并启动 Electron（[desktop/AGENTS.md](../desktop/AGENTS.md)）。`just desktop-package` 打包 release 构建的应用，`just desktop-make` 还会为当前平台生成安装包。
+- **守护进程与网页端**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。网页端热重载开发可配合已启动的守护进程运行 `just web-dev`。
+- **桌面端**：`just desktop-dev` 构建 `lemma-napi` 与网页端渲染层并启动 Electron（[desktop/AGENTS.md](../desktop/AGENTS.md)）。`just desktop-package` 打包 release 构建的应用，`just desktop-make` 还会为当前平台生成安装包。
 - **Android**：`just mobile-android-build` 打包 debug APK（加 `-Plemma.rust.profile=release` 构建 release JNI 库，见 [mobile/AGENTS.md](../mobile/AGENTS.md)）。
 
 ## 参考

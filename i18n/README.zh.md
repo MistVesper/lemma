@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-`i18n/` 以平台无关的 YAML 源文件存放 Lemma 客户端的中英文界面文案。[`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts)（`just i18n-gen`）校验源文件并生成 Web 的 i18next 语言包与 Android 字符串资源。只编辑 YAML 源文件，不要手改生成文件。
+`i18n/` 以平台无关的 YAML 源文件存放 Lemma 客户端的中英文界面文案。[`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts)（`just i18n-gen`）校验源文件并生成网页端的 i18next 语言包与 Android 字符串资源。只编辑 YAML 源文件，不要手改生成文件。
 
 ## 源文件
 

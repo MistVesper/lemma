@@ -5,10 +5,14 @@ edition.workspace = true
 
 [dependencies]
 chrono.workspace = true
+dashmap.workspace = true
 dunce.workspace = true
+hex.workspace = true
 lemma-core.workspace = true
 lemma-model.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

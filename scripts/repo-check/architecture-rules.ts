@@ -20,7 +20,7 @@ const CRATE_LAYERS: Readonly<Record<string, number>> = {
 
 const NPM_RANGE = /^\^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
-const SESSION_SQL = /\b(?:FROM|INTO|UPDATE)\s+(?:sessions|messages)\b/u;
+const SESSION_SQL = /\b(?:FROM|INTO|UPDATE)\s+session_index\b/u;
 const PROVIDER_SQL = /\b(?:FROM|INTO|UPDATE)\s+(?:providers|web_providers)\b/u;
 const MULTI_COLUMN_SQL = /"((?:SELECT|INSERT\s+INTO)\s+[^"]{45,})"/gsu;
 const MOBILE_FEATURE =
@@ -112,7 +112,7 @@ export function checkSqlOwnership(
             !path.startsWith("crates/shared/lemma-session/")
         ) {
             problems.push(
-                `${path}: only lemma-session may query sessions or messages tables`,
+                `${path}: only lemma-session may query session_index table`,
             );
         }
         if (

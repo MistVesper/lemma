@@ -31,33 +31,50 @@ impl Drop for TempDir {
 }
 
 async fn assert_foreign_keys_enforced(pool: &SqlitePool) -> Result<(), Box<dyn Error>> {
-    let result = sqlx::query(
-        "INSERT INTO messages (id, session_id, body, status, created_at, updated_at)
-         VALUES (X'01', X'02', '{}', 'done', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
-    )
-    .execute(pool)
-    .await;
-    assert!(result.is_err(), "foreign keys reject an orphan message");
+    let enabled: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+        .fetch_one(pool)
+        .await?;
+    assert_eq!(enabled, 1, "foreign_keys pragma is enabled");
     Ok(())
 }
 
-async fn assert_message_tree_schema(pool: &SqlitePool) -> Result<(), Box<dyn Error>> {
-    let label_columns: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = 'label' AND type = 'TEXT'",
-    )
-    .fetch_one(pool)
-    .await?;
-    assert_eq!(label_columns, 1, "messages.label column exists");
+async fn assert_session_index_schema(pool: &SqlitePool) -> Result<(), Box<dyn Error>> {
+    let columns: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, type FROM pragma_table_info('session_index') ORDER BY cid")
+            .fetch_all(pool)
+            .await?;
+    assert_eq!(
+        columns,
+        vec![
+            ("id".to_owned(), "BLOB".to_owned()),
+            ("title".to_owned(), "TEXT".to_owned()),
+            ("leaf_id".to_owned(), "BLOB".to_owned()),
+            ("directory".to_owned(), "TEXT".to_owned()),
+            ("created_at".to_owned(), "TEXT".to_owned()),
+            ("updated_at".to_owned(), "TEXT".to_owned()),
+        ],
+        "session_index columns match schema"
+    );
 
-    let parent_index: Option<String> = sqlx::query_scalar(
-        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'messages' AND name = 'idx_messages_session_id_parent_id'",
+    let updated_index: Option<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'session_index' AND name = 'idx_session_index_updated_at'",
     )
     .fetch_optional(pool)
     .await?;
     assert_eq!(
-        parent_index.as_deref(),
-        Some("idx_messages_session_id_parent_id"),
-        "messages(session_id, parent_id) index exists"
+        updated_index.as_deref(),
+        Some("idx_session_index_updated_at"),
+        "session_index(updated_at) index exists"
+    );
+
+    let legacy_tables: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('sessions', 'messages')",
+    )
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(
+        legacy_tables, 0,
+        "legacy sessions and messages tables are absent"
     );
     Ok(())
 }
@@ -66,7 +83,7 @@ async fn assert_message_tree_schema(pool: &SqlitePool) -> Result<(), Box<dyn Err
 async fn in_memory_migrates_schema_and_enforces_foreign_keys() -> Result<(), Box<dyn Error>> {
     let pool = lemma_db::in_memory().await?;
     assert_foreign_keys_enforced(&pool).await?;
-    assert_message_tree_schema(&pool).await?;
+    assert_session_index_schema(&pool).await?;
     pool.close().await;
     Ok(())
 }
@@ -78,7 +95,7 @@ async fn open_creates_migrates_and_enforces_foreign_keys() -> Result<(), Box<dyn
     let pool = lemma_db::open(&path).await?;
     assert!(path.is_file(), "database file was created");
     assert_foreign_keys_enforced(&pool).await?;
-    assert_message_tree_schema(&pool).await?;
+    assert_session_index_schema(&pool).await?;
     pool.close().await;
     Ok(())
 }

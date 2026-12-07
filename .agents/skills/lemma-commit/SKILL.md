@@ -9,7 +9,7 @@ Write signal-dense commit messages and pull request bodies in English that recor
 
 ## Format
 
-```
+```text
 <type>(<scope>): <imperative summary, ≤72 chars, no trailing period>
 
 <why this change exists — motivation, 1-2 sentences>
@@ -65,7 +65,7 @@ Recommended for non-trivial changes; wrap at 72 chars (up to 100 for URLs/paths)
 
 ## Examples
 
-```
+```text
 fix(agent): escape turn ids in the outline scroll selector
 
 Turn ids can contain characters outside CSS identifier syntax, which
@@ -73,7 +73,7 @@ threw SyntaxError in querySelector when jumping from the outline. Wrap
 the id in CSS.escape before building the attribute selector.
 ```
 
-```
+```text
 refactor(adapter): drop unparsed web_search ToolSpec parameters
 
 ExaSearchResult only parses highlights and DeepSeekSearchResult only

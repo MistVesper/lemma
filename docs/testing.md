@@ -32,8 +32,8 @@ Prefer shipping implementations and fake only the model network boundary:
 - On Android, run `SettingsRepository` over `MapSettings` and test `ConnectLemmaClient` against the host `lemma-uniffi` engine with a loopback mock model server.
 - Use vitest fake timers for time-dependent web logic.
 
-## Behavioral tests
+## Writing tests
 
-- **Observable behavior at public interfaces:** assert caller- or user-visible outcomes through the module's public API rather than private helpers, internal call counts, or side-channel storage reads, so internal refactors keep tests green.
-- **Independent expected values:** write expected outputs as concrete literals or spec-derived fixtures instead of recomputing them with the logic under test.
-- **Vertical test-first slices:** when working test-first, advance one behavior per red-green cycle — one failing test at the public interface, minimal passing code, then the next slice — rather than writing a batch of speculative tests up front.
+- **Verify outcomes through public APIs:** assert return values or user-visible results at the module's public interface, keeping tests decoupled from private helpers, internal call details, and underlying storage so internal refactors keep tests green.
+- **Define expected outputs independently:** write expected values as explicit literals or standalone fixtures, keeping them independent from the code under test rather than recomputing them with the same logic.
+- **Advance one behavior at a time:** when writing tests first, add one failing test for a single concrete behavior, write the minimal code to make it pass, and then move to the next behavior.

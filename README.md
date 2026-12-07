@@ -25,7 +25,7 @@ just rust-dev
 ## Documentation
 
 - [Architecture](docs/architecture.md): crate layers, runtimes, wire contracts, and persistence.
-- [Glossary](docs/glossary.md): shared domain terms.
+- [Glossary](docs/glossary/README.md): shared domain terms.
 - [Development](docs/development.md): setup, desktop and Android builds, Windows notes, and environment variables.
 - [Testing](docs/testing.md): test tiers and coverage.
 - [Bilingual documentation](docs/i18n/README.md): English and Chinese document pairs, their check, and translation of GitHub issues and pull requests.

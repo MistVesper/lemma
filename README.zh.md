@@ -25,7 +25,7 @@ just rust-dev
 ## 文档
 
 - [架构](docs/architecture.zh.md)：crate 分层、运行时、传输层契约与持久化。
-- [术语表](docs/glossary.zh.md)：共用的领域术语。
+- [术语表](docs/glossary/README.zh.md)：共用的领域术语。
 - [开发指南](docs/development.zh.md)：环境搭建、桌面与 Android 构建、Windows 说明与环境变量。
 - [测试](docs/testing.zh.md)：测试分层与覆盖率。
 - [双语文档](docs/i18n/README.zh.md)：中英文配对文档及其检查，以及 GitHub issue 与 PR 的翻译。

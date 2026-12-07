@@ -7,7 +7,7 @@ description: Use when diagnosing hard, flaky, or cross-layer bugs and performanc
 
 Discipline for hard bugs and performance regressions: build a failing check before theorizing, isolate the cause through falsifiable predictions, and lock the fix at a public interface. Adapted from `diagnosing-bugs` in [mattpocock/skills](https://github.com/mattpocock/skills) (MIT).
 
-Read [architecture.md](../../../docs/architecture.md), [glossary.md](../../../docs/glossary.md), the subtree `AGENTS.md`, and `git log` on the involved files before forming hypotheses. Redact secrets, tokens, and auth headers as `<REDACTED>` in every command, captured payload, and log snippet shown; pass credentials through environment variables, and ask the user if redaction hides the needed signal.
+Read [architecture.md](../../../docs/architecture.md), [docs/glossary/README.md](../../../docs/glossary/README.md), the subtree `AGENTS.md`, and `git log` on the involved files before forming hypotheses. Redact secrets, tokens, and auth headers as `<REDACTED>` in every command, captured payload, and log snippet shown; pass credentials through environment variables, and ask the user if redaction hides the needed signal.
 
 ## Workflow
 

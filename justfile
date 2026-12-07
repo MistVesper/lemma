@@ -270,12 +270,12 @@ brand-check:
 i18n-gen:
     node scripts/i18n/gen-i18n.ts
 
-# Generate glossary Markdown pages from docs/glossary.yaml
+# Generate glossary Markdown pages from docs/glossary/glossary.yaml
 [group('docs')]
 glossary-gen:
     node scripts/glossary/gen-glossary.ts
 
-# Check glossary anchors and generated Markdown pages against docs/glossary.yaml
+# Check glossary anchors and generated Markdown pages against docs/glossary/glossary.yaml
 [group('docs')]
 glossary-check:
     node scripts/glossary/gen-glossary.ts --check

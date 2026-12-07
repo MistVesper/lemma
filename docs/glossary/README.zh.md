@@ -1,8 +1,8 @@
 # 术语表
 
-[English](glossary.md) | 中文
+[English](README.md) | 中文
 
-由 [glossary.yaml](glossary.yaml) 生成（`just glossary-gen`）。跨 crate 契约见 [architecture.zh.md](architecture.zh.md)；单个 crate 的契约见对应 crate 的 `//!` 与 `///` 文档注释。
+由 [glossary.yaml](glossary.yaml) 生成（`just glossary-gen`）。跨 crate 契约见 [architecture.zh.md](../architecture.zh.md)；单个 crate 的契约见对应 crate 的 `//!` 与 `///` 文档注释。
 
 ## 会话树
 

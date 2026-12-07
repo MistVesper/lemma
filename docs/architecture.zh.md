@@ -2,7 +2,7 @@
 
 [English](architecture.md) | 中文
 
-修改 `crates/` 下的任何内容之前先读本文。术语以[术语表](glossary.zh.md)为准；单个 crate 的契约（含 turn 多步循环、中止与续传、工具路径限制、Web 回退顺序及预定义 provider 格式粘性）写在对应 crate 的 `//!` 与 `///` 文档注释中。
+修改 `crates/` 下的任何内容之前先读本文。术语以[术语表](glossary/README.zh.md)为准；单个 crate 的契约（含 turn 多步循环、中止与续传、工具路径限制、Web 回退顺序及预定义 provider 格式粘性）写在对应 crate 的 `//!` 与 `///` 文档注释中。
 
 ## Crate 分层
 

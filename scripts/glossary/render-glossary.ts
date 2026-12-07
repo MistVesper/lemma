@@ -16,16 +16,16 @@ export function renderGlossaryMarkdown(
             ? [
                   "# Glossary",
                   "",
-                  "English | [中文](glossary.zh.md)",
+                  "English | [中文](README.zh.md)",
                   "",
-                  "Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate contracts live in [architecture.md](architecture.md); single-crate contracts live in each crate's `//!` and `///` doc comments.",
+                  "Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate contracts live in [architecture.md](../architecture.md); single-crate contracts live in each crate's `//!` and `///` doc comments.",
               ]
             : [
                   "# 术语表",
                   "",
-                  "[English](glossary.md) | 中文",
+                  "[English](README.md) | 中文",
                   "",
-                  "由 [glossary.yaml](glossary.yaml) 生成（`just glossary-gen`）。跨 crate 契约见 [architecture.zh.md](architecture.zh.md)；单个 crate 的契约见对应 crate 的 `//!` 与 `///` 文档注释。",
+                  "由 [glossary.yaml](glossary.yaml) 生成（`just glossary-gen`）。跨 crate 契约见 [architecture.zh.md](../architecture.zh.md)；单个 crate 的契约见对应 crate 的 `//!` 与 `///` 文档注释。",
               ];
 
     for (const section of glossary.sections) {

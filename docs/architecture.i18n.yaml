@@ -3,8 +3,8 @@
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/architecture.md
 /lemma-architecture:
-  en: 736d25b958235081
-  zh: cb8ad308675622f7
+  en: 970b8ae00c4a66d9
+  zh: 95ef4c43b9da58d0
 /lemma-architecture/crate-layers:
   en: b5d480b367ebd645
   zh: 9d65a5cb67607ca6

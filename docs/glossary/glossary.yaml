@@ -1,3 +1,6 @@
+# Glossary source of truth for domain terms and bilingual terminology.
+# Regenerate docs/glossary/README.md and README.zh.md with `just glossary-gen` (scripts/glossary/).
+
 sections:
   - id: session_tree
     title:

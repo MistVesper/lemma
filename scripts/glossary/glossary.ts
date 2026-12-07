@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { ROOT_DIR, readText } from "../shared/repository.ts";
 import { isRecord } from "../shared/type-guards.ts";
 
-export const GLOSSARY_YAML = "docs/glossary.yaml";
+export const GLOSSARY_YAML = "docs/glossary/glossary.yaml";
 
 export interface BilingualText {
     en: string;

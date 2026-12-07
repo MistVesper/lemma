@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-Lemma's documentation is maintained in English and Simplified Chinese. This page defines the pairing contract, its check, and its scope, and the translation of GitHub issues and pull requests; [glossary.yaml](../glossary.yaml) (rendered in [glossary.md](../glossary.md#terminology)) is the terminology source of truth.
+Lemma's documentation is maintained in English and Simplified Chinese. This page defines the pairing contract, its check, and its scope, and the translation of GitHub issues and pull requests; [glossary.yaml](../glossary/glossary.yaml) (rendered in [docs/glossary/README.md](../glossary/README.md#terminology)) is the terminology source of truth.
 
 ## The pairing contract
 
@@ -35,7 +35,7 @@ The check compares hashes and heading structure only. A recorded pair can still 
 
 ## Updating a pair
 
-1. Run `just docs-brief`, or `just docs-brief <file>...` for named pairs. For each pair out of sync it prints a translation brief. When one side changed some sections, the brief holds each changed section's last committed source text that matched the record, its current source text, the current counterpart text with line numbers, and the [terminology](../glossary.md#terminology) rows the change touches. A new pair, an unrecorded pair, a change on both sides, or added and removed sections get a whole-document brief instead.
+1. Run `just docs-brief`, or `just docs-brief <file>...` for named pairs. For each pair out of sync it prints a translation brief. When one side changed some sections, the brief holds each changed section's last committed source text that matched the record, its current source text, the current counterpart text with line numbers, and the [terminology](../glossary/README.md#terminology) rows the change touches. A new pair, an unrecorded pair, a change on both sides, or added and removed sections get a whole-document brief instead.
 2. Edit the counterpart. Change only what the source change covers, and keep the reviewed wording elsewhere.
 3. Record the pair with `just docs-pairing <file>`, then check it with `just docs-pairing-check <file>`. `just docs-pairing --all` records every pair at once.
 
@@ -47,7 +47,7 @@ The check compares hashes and heading structure only. A recorded pair can still 
 
 - All `AGENTS.md` files (root and subtree), which are English-only agent instructions.
 - Everything under `.agents/skills/` (`README.md`, `SKILL.md`, and `references/`), which tools and agents consume verbatim in English.
-- Generated files, including [glossary.md](../glossary.md) and `docs/glossary.zh.md` (generated from [glossary.yaml](../glossary.yaml) and verified by `just glossary-check`).
+- Generated files, including [docs/glossary/README.md](../glossary/README.md) and `docs/glossary/README.zh.md` (generated from [glossary.yaml](../glossary/glossary.yaml) and verified by `just glossary-check`).
 
 ## GitHub issues and pull requests
 

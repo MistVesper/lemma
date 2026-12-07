@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import { ROOT_DIR } from "../shared/repository.ts";
 import {
     checkGlossaryAnchors,
@@ -11,7 +12,7 @@ import {
     terminologyMatches,
 } from "./render-glossary.ts";
 
-void test("readGlossary loads docs/glossary.yaml and validates all repo anchors", () => {
+void test("readGlossary loads docs/glossary/glossary.yaml and validates all repo anchors", () => {
     const glossary = readGlossary();
     assert.ok(glossary.sections.length >= 5);
     assert.equal(glossary.terminology.length, 4);
@@ -52,7 +53,11 @@ void test("renderGlossaryMarkdown projects domain terms into terminology tables 
     const enDoc = renderGlossaryMarkdown(glossary, "en");
     const zhDoc = renderGlossaryMarkdown(glossary, "zh");
     assert.ok(enDoc.includes("| **turn** | turn |"));
-    assert.ok(enDoc.includes("| predefined provider | 预定义 provider | 内置 provider |"));
+    assert.ok(
+        enDoc.includes(
+            "| predefined provider | 预定义 provider | 内置 provider |",
+        ),
+    );
     assert.ok(zhDoc.includes("| **预定义 provider** | predefined provider |"));
     assert.ok(zhDoc.includes("| provider | 服务商 | 供应商、提供商 |"));
 

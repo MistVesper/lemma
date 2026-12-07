@@ -1,8 +1,8 @@
 # Glossary
 
-English | [中文](glossary.zh.md)
+English | [中文](README.zh.md)
 
-Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate contracts live in [architecture.md](architecture.md); single-crate contracts live in each crate's `//!` and `///` doc comments.
+Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate contracts live in [architecture.md](../architecture.md); single-crate contracts live in each crate's `//!` and `///` doc comments.
 
 ## Session tree
 

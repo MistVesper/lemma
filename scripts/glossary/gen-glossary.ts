@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { ROOT_DIR } from "../shared/repository.ts";
 import { checkGlossaryAnchors, readGlossary } from "./glossary.ts";
 import { renderGlossaryMarkdown } from "./render-glossary.ts";
 
 const TARGETS = [
-    { rel: "docs/glossary.md", lang: "en" },
-    { rel: "docs/glossary.zh.md", lang: "zh" },
+    { rel: "docs/glossary/README.md", lang: "en" },
+    { rel: "docs/glossary/README.zh.md", lang: "zh" },
 ] as const;
 
 function main(): void {

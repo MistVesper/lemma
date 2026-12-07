@@ -29,7 +29,7 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const web = proto || design || packages || tsShared || touches(/^web\//u);
     const desktop = design || packages || tsShared || web || touches(/^desktop\//u);
     const mobile = proto || design || touches(/^mobile\//u);
-    const docs = touches(/(?:\.md$|\.i18n\.yaml$|^docs\/glossary\.yaml$|^scripts\/|^justfile$)/u);
+    const docs = touches(/(?:\.md$|\.i18n\.yaml$|^docs\/glossary\/glossary\.yaml$|^scripts\/|^justfile$)/u);
     const scripts = touches(/^(?:scripts\/|\.oxlintrc\.json$|tsconfig\.base\.json$)/u);
     const source = touches(/^(?:crates\/|web\/src\/|desktop\/src\/|packages\/ui\/src\/|mobile\/|scripts\/|\.jscpd\.json$)/u);
     const deadcode = touches(/^(?:web\/|desktop\/|packages\/|scripts\/|knip\.json$|package\.json$)/u);

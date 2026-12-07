@@ -268,9 +268,13 @@ async fn concrete_search_fallback_translates_exa_arguments_for_deepseek()
         "contents": {"text": true}
     });
 
-    let result = tool.execute(args.clone(), &()).await?;
+    let result = tool.execute(args.clone(), &(), &|_| {}).await?;
 
-    assert_eq!(result["provider"], "deepseek");
+    assert_eq!(
+        result.details.as_ref().map(|d| &d["provider"]),
+        Some(&json!("deepseek")),
+        "fallback provider details"
+    );
     let sent = transport.sent();
     assert_eq!(sent[0].body, Some(args));
     assert_eq!(sent[1].body, Some(json!({"query": "lemma", "count": 2})));
@@ -293,9 +297,13 @@ async fn concrete_search_fallback_translates_deepseek_arguments_for_exa()
         "freshness": "week"
     });
 
-    let result = tool.execute(args.clone(), &()).await?;
+    let result = tool.execute(args.clone(), &(), &|_| {}).await?;
 
-    assert_eq!(result["provider"], "exa");
+    assert_eq!(
+        result.details.as_ref().map(|d| &d["provider"]),
+        Some(&json!("exa")),
+        "fallback provider details"
+    );
     let sent = transport.sent();
     assert_eq!(sent[0].body, Some(args));
     assert_eq!(

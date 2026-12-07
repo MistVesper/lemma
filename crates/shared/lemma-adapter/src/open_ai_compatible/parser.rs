@@ -38,8 +38,6 @@ impl Parser {
                 id: acc.id.clone(),
                 name: acc.name.clone(),
                 arguments,
-                started_at: None,
-                finished_at: None,
             },
         }
         .into()

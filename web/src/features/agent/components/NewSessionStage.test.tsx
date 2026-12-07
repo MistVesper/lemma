@@ -5,7 +5,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
+import { InputDisposition, SessionEventSchema } from "@/gen/lemma/v1/agent_pb";
 import { ListMessagesResponseSchema } from "@/gen/lemma/v1/session_pb";
 import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
 
@@ -19,19 +19,26 @@ import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 const rpc = vi.hoisted(() => ({
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesResponse>>(),
-    sendMessage:
+    sendInput:
         vi.fn<
             (req: {
                 sessionId: string;
                 content: string;
                 providerId: string;
                 model: string;
+            }) => Promise<{ messageId: string; disposition: InputDisposition }>
+        >(),
+    watchSession:
+        vi.fn<
+            (req: {
+                sessionId: string;
+                afterSeq: bigint;
             }) => AsyncIterable<{ event?: unknown }>
         >(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
-    agentClient: { sendMessage: rpc.sendMessage },
+    agentClient: { sendInput: rpc.sendInput, watchSession: rpc.watchSession },
     sessionClient: { listMessages: rpc.listMessages },
 }));
 
@@ -50,7 +57,10 @@ const defaultDirectoryControl: SessionDirectoryControl = {
 const doneStream = async function* () {
     await Promise.resolve();
     yield {
-        event: create(AgentEventSchema, { kind: { case: "done", value: {} } }),
+        event: create(SessionEventSchema, {
+            seq: 1n,
+            kind: { case: "turnDone", value: {} },
+        }),
     };
 };
 
@@ -76,7 +86,11 @@ beforeEach(() => {
     rpc.listMessages.mockResolvedValue(
         create(ListMessagesResponseSchema, { messages: [] }),
     );
-    rpc.sendMessage.mockImplementation(doneStream);
+    rpc.sendInput.mockResolvedValue({
+        messageId: "u1",
+        disposition: InputDisposition.STARTED,
+    });
+    rpc.watchSession.mockImplementation(doneStream);
 });
 
 it("creates a new session without pre-send listMessages, preserves draft on failure, and disables without models", async () => {
@@ -98,11 +112,11 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
     await user.type(composer, "start here");
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => {
-        expect(rpc.sendMessage).toHaveBeenCalled();
+        expect(rpc.sendInput).toHaveBeenCalled();
     });
     expect(onCreateSession).toHaveBeenCalledWith("/work/custom");
     expect(rpc.listMessages).toHaveBeenCalledTimes(1);
-    expect(rpc.sendMessage.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
         content: "start here",
     });

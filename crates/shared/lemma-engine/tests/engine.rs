@@ -96,3 +96,23 @@ async fn a_migration_failure_fails_the_migration_step() -> Result<(), Box<dyn Er
     assert!(error.to_string().contains("lemma.db"), "{error}");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_sessions_path_that_is_a_file_fails_the_session_index_step() -> Result<(), Box<dyn Error>>
+{
+    let dir = DataDir::new();
+    fs::create_dir_all(&dir.0)?;
+    fs::write(dir.0.join("sessions"), "not a directory")?;
+
+    let error = open_error(Engine::open(&dir.0).await);
+
+    assert!(
+        matches!(error, EngineOpenError::SessionIndex(_)),
+        "{error:?}"
+    );
+    assert!(
+        error.to_string().contains("rebuild session index"),
+        "{error}"
+    );
+    Ok(())
+}

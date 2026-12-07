@@ -37,11 +37,13 @@ beforeEach(() => {
     useActiveSessionStore.getState().reset();
 });
 
-it("submits the trimmed draft on Enter and holds it during Shift+Enter and IME composition", async () => {
+it("submits trimmed draft on Enter, supports follow-up and steer while streaming, and guards IME/Shift+Enter", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<(text: string) => void>();
+    const onSteer = vi.fn<(text: string) => void>();
     const { rerender } = renderComposer({
         onSubmit,
+        onSteer,
         trailingFooter: <span>Tree</span>,
     });
 
@@ -50,6 +52,7 @@ it("submits the trimmed draft on Enter and holds it during Shift+Enter and IME c
         "disabled",
         true,
     );
+    expect(screen.queryByRole("button", { name: "Steer" })).toBeNull();
     expect(screen.getByText("Directory")).toBeDefined();
     expect(screen.getByText("Tree")).toBeDefined();
 
@@ -69,12 +72,21 @@ it("submits the trimmed draft on Enter and holds it during Shift+Enter and IME c
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(onSubmit).toHaveBeenCalledTimes(2);
 
-    rerender({});
+    rerender({ onSubmit, onSteer, streaming: true });
+    await user.click(screen.getByRole("button", { name: "Steer" }));
+    expect(onSteer).toHaveBeenCalledWith("hello");
+
+    await user.click(screen.getByRole("button", { name: "Follow up" }));
+    expect(onSubmit).toHaveBeenCalledTimes(3);
+
+    rerender({ streaming: true });
+    expect(screen.queryByRole("button", { name: "Steer" })).toBeNull();
     fireEvent.keyDown(textarea, { key: "Enter" });
-    expect(onSubmit).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", { name: "Follow up" }));
+    expect(onSubmit).toHaveBeenCalledTimes(3);
 });
 
-it("focuses the input when the focus trigger changes and shows the dock and running bar", async () => {
+it("focuses the input when the focus trigger changes and shows the dock, running bar, and queued count", async () => {
     const user = userEvent.setup();
     const onStop = vi.fn<() => void>();
     const { rerender } = renderComposer({ focusTrigger: 0 });
@@ -87,6 +99,7 @@ it("focuses the input when the focus trigger changes and shows the dock and runn
         dock: <span>Retry dock</span>,
         running: {
             stepLabel: "Thinking",
+            queuedCount: 2,
             startedAtMs: Date.now() - 1500,
             warn: false,
             onStop,
@@ -95,13 +108,22 @@ it("focuses the input when the focus trigger changes and shows the dock and runn
     expect(document.activeElement).toBe(textarea);
     expect(screen.getByText("Retry dock")).toBeDefined();
     expect(screen.getByText("Thinking")).toBeDefined();
+    expect(screen.getByText("2 queued")).toBeDefined();
     expect(screen.getByText(/^\d+\.\ds$/u)).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(onStop).toHaveBeenCalledTimes(1);
 
-    rerender({ running: { stepLabel: "Reconnecting", warn: true, onStop } });
+    rerender({
+        running: {
+            stepLabel: "Reconnecting",
+            queuedCount: 0,
+            warn: true,
+            onStop,
+        },
+    });
     expect(screen.getByText("Reconnecting")).toBeDefined();
+    expect(screen.queryByText(/queued/u)).toBeNull();
     expect(screen.queryByText(/^\d+\.\ds$/u)).toBeNull();
 });
 

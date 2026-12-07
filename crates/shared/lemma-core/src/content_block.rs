@@ -49,12 +49,6 @@ pub struct ToolCall {
     pub name: String,
     /// Call arguments, already parsed from the wire form.
     pub arguments: serde_json::Value,
-    /// Server instant at which tool execution started.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_at: Option<DateTime<Utc>>,
-    /// Server instant at which the tool result arrived.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub finished_at: Option<DateTime<Utc>>,
 }
 
 impl ContentBlock {

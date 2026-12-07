@@ -4,9 +4,7 @@ use lemma_model::ApiFormat;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::session_error::SessionError;
-
-/// One persisted message node in a session's tree.
+/// One settled message node in a session's tree.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {
     /// Message id.
@@ -17,7 +15,7 @@ pub struct Message {
     pub parent_id: Option<Uuid>,
     /// Canonical message body.
     pub body: MessageBody,
-    /// Lifecycle status.
+    /// Settled lifecycle status.
     pub status: MessageStatus,
     /// Failure reason when `status` is [`MessageStatus::Error`].
     pub error: Option<String>,
@@ -27,12 +25,10 @@ pub struct Message {
     pub model: Option<String>,
     /// API format used to generate this message, when applicable.
     pub api_format: Option<ApiFormat>,
-    /// Optional user-assigned branch label.
+    /// Optional user-assigned branch label, projected from label entries.
     pub label: Option<String>,
     /// Creation timestamp.
     pub created_at: DateTime<Utc>,
-    /// Last modification timestamp.
-    pub updated_at: DateTime<Utc>,
 }
 
 /// Canonical message payload stored as JSON.
@@ -40,11 +36,10 @@ pub struct Message {
 #[serde(transparent)]
 pub struct MessageBody(pub CoreMessage);
 
-/// Lifecycle status of a stored message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Settled lifecycle status of a stored message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MessageStatus {
-    /// Assistant turn is actively streaming.
-    Streaming,
     /// Assistant turn completed or user/tool message is settled.
     Done,
     /// Assistant turn was aborted before completion.
@@ -65,29 +60,6 @@ impl Message {
     }
 }
 
-impl MessageStatus {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Streaming => "streaming",
-            Self::Done => "done",
-            Self::Aborted => "aborted",
-            Self::Error => "error",
-        }
-    }
-
-    pub(crate) fn parse(raw: &str) -> Result<Self, SessionError> {
-        match raw {
-            "streaming" => Ok(Self::Streaming),
-            "done" => Ok(Self::Done),
-            "aborted" => Ok(Self::Aborted),
-            "error" => Ok(Self::Error),
-            other => Err(SessionError::Store(format!(
-                "unknown message status: {other}"
-            ))),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
@@ -97,7 +69,6 @@ mod tests {
     use super::{Message, MessageBody, MessageStatus};
 
     fn sample(body: CoreMessage) -> Message {
-        let now = Utc::now();
         Message {
             id: Uuid::new_v4(),
             session_id: Uuid::new_v4(),
@@ -109,13 +80,12 @@ mod tests {
             model: None,
             api_format: None,
             label: None,
-            created_at: now,
-            updated_at: now,
+            created_at: Utc::now(),
         }
     }
 
     #[test]
-    fn message_roles_and_wire_encodings_round_trip() {
+    fn message_roles_and_wire_encodings_round_trip() -> Result<(), serde_json::Error> {
         let user = sample(CoreMessage::User {
             content: Vec::new(),
         });
@@ -129,6 +99,9 @@ mod tests {
             tool_name: "read_file".to_owned(),
             content: Vec::new(),
             is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
         });
 
         assert_eq!(user.role(), "user", "user role");
@@ -136,20 +109,18 @@ mod tests {
         assert_eq!(tool.role(), "tool", "tool role");
 
         for status in [
-            MessageStatus::Streaming,
             MessageStatus::Done,
             MessageStatus::Aborted,
             MessageStatus::Error,
         ] {
-            assert_eq!(
-                MessageStatus::parse(status.as_str()).ok(),
-                Some(status),
-                "status round-trip"
-            );
+            let encoded = serde_json::to_string(&status)?;
+            let decoded: MessageStatus = serde_json::from_str(&encoded)?;
+            assert_eq!(decoded, status, "status round-trip");
         }
         assert!(
-            MessageStatus::parse("bogus").is_err(),
+            serde_json::from_str::<MessageStatus>("\"bogus\"").is_err(),
             "unknown status rejected"
         );
+        Ok(())
     }
 }

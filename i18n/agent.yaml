@@ -3,6 +3,19 @@ agent:
     platforms: [web, android]
     en: "Generation stopped."
     zh: "生成已停止。"
+  followUp:
+    platforms: [web, android]
+    en: "Follow up"
+    zh: "排队追问"
+  queuedCount:
+    platforms: [web, android]
+    plural: count
+    params: { count: number }
+    en:
+      one: "{count} queued"
+      other: "{count} queued"
+    zh:
+      other: "{count} 条排队中"
   reconnecting:
     platforms: [web, android]
     params: { offset: number }
@@ -13,6 +26,10 @@ agent:
     params: { name: string }
     en: "Running {name}…"
     zh: "正在运行 {name}…"
+  steer:
+    platforms: [web, android]
+    en: "Steer"
+    zh: "插话转向"
   selfHealed:
     platforms: [web, android]
     en: "Failed · fixed later"

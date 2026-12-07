@@ -57,6 +57,7 @@ impl From<SessionError> for AgentError {
             SessionError::InvalidBranchPoint => Self::InvalidBranchPoint,
             SessionError::DirectoryNotFound(dir) => Self::DirectoryNotFound(dir),
             other @ (SessionError::TitleRequired
+            | SessionError::InvalidBlobHash(_)
             | SessionError::Missing(_)
             | SessionError::Store(_)) => Self::Store(other.to_string()),
         }

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use lemma_core::Message as CoreMessage;
 
-use crate::message::{Message, MessageStatus};
+use crate::message::Message;
 use crate::session_error::SessionError;
 
 /// Follows parent pointers from `leaf_id` to the root and returns the canonical
@@ -38,16 +38,13 @@ pub fn build_context_path(
 /// # Errors
 ///
 /// [`SessionError::MessageNotFound`] when `target_id` is absent from `entries`,
-/// and [`SessionError::InvalidBranchPoint`] when the message is still streaming,
-/// is a user message, or has a `ToolResult` child that would split a tool call
-/// or sibling tool results.
+/// and [`SessionError::InvalidBranchPoint`] when the message is a user message
+/// or has a `ToolResult` child that would split a tool call or sibling tool
+/// results.
 pub fn is_valid_turn_boundary(target_id: Uuid, entries: &[Message]) -> Result<(), SessionError> {
     let Some(entry) = entries.iter().find(|m| m.id == target_id) else {
         return Err(SessionError::MessageNotFound);
     };
-    if entry.status == MessageStatus::Streaming {
-        return Err(SessionError::InvalidBranchPoint);
-    }
     match &entry.body.0 {
         CoreMessage::Assistant { .. } | CoreMessage::ToolResult { .. } => {
             let has_tool_result_child = entries.iter().any(|child| {

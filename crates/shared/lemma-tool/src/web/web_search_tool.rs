@@ -1,7 +1,7 @@
 use lemma_core::ToolSpec;
 use serde_json::Value;
 
-use crate::tool::{BoxToolFuture, Tool};
+use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 use crate::tool_error::ToolError;
 use crate::web::WebSearchBackend;
 
@@ -23,6 +23,33 @@ impl WebSearchTool {
         assert!(!backends.is_empty(), "web_search requires a backend");
         Self { backends }
     }
+
+    async fn search_backends(&self, args: Value) -> Result<Value, ToolError> {
+        validate_query(&args)?;
+        let first = &self.backends[0];
+        let mut failures = Vec::new();
+        let mut last_error = match first.search(args.clone()).await {
+            Ok(result) => return Ok(result),
+            Err(error) => {
+                failures.push(format!("{}: {error}", first.name()));
+                error
+            }
+        };
+        for backend in &self.backends[1..] {
+            match backend.search(backend.fallback_args(&args)).await {
+                Ok(result) => return Ok(result),
+                Err(error) => {
+                    failures.push(format!("{}: {error}", backend.name()));
+                    last_error = error;
+                }
+            }
+        }
+        let message = format!("all search backends failed: {}", failures.join("; "));
+        match last_error {
+            ToolError::Validation(_) => Err(ToolError::Validation(message)),
+            ToolError::Execution(_) => Err(ToolError::Execution(message)),
+        }
+    }
 }
 
 impl<E> Tool<E> for WebSearchTool {
@@ -30,32 +57,18 @@ impl<E> Tool<E> for WebSearchTool {
         self.backends[0].spec()
     }
 
-    fn execute<'exec>(&'exec self, args: Value, _env: &'exec E) -> BoxToolFuture<'exec> {
+    fn execute<'exec>(
+        &'exec self,
+        args: Value,
+        _env: &'exec E,
+        _on_update: ToolProgress<'exec>,
+    ) -> BoxToolFuture<'exec> {
         Box::pin(async move {
-            validate_query(&args)?;
-            let first = &self.backends[0];
-            let mut failures = Vec::new();
-            let mut last_error = match first.search(args.clone()).await {
-                Ok(result) => return Ok(result),
-                Err(error) => {
-                    failures.push(format!("{}: {error}", first.name()));
-                    error
-                }
-            };
-            for backend in &self.backends[1..] {
-                match backend.search(backend.fallback_args(&args)).await {
-                    Ok(result) => return Ok(result),
-                    Err(error) => {
-                        failures.push(format!("{}: {error}", backend.name()));
-                        last_error = error;
-                    }
-                }
-            }
-            let message = format!("all search backends failed: {}", failures.join("; "));
-            match last_error {
-                ToolError::Validation(_) => Err(ToolError::Validation(message)),
-                ToolError::Execution(_) => Err(ToolError::Execution(message)),
-            }
+            let result = self.search_backends(args).await?;
+            Ok(ToolOutput {
+                content: format_search_content(&result),
+                details: Some(result),
+            })
         })
     }
 }
@@ -69,4 +82,45 @@ fn validate_query(args: &Value) -> Result<(), ToolError> {
             "query must be a nonempty string".to_owned(),
         ))
     }
+}
+
+fn format_search_content(result: &Value) -> String {
+    let mut blocks = Vec::new();
+    if let Some(note) = result
+        .get("note")
+        .and_then(Value::as_str)
+        .filter(|note| !note.is_empty())
+    {
+        blocks.push(note.to_owned());
+    }
+    let items = result
+        .get("results")
+        .and_then(Value::as_array)
+        .map_or_default(Vec::as_slice);
+    for item in items {
+        let title = item
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let url = item.get("url").and_then(Value::as_str).unwrap_or_default();
+        let snippet = item
+            .get("text")
+            .or(item.get("snippet"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let mut lines = Vec::new();
+        if !title.is_empty() {
+            lines.push(title.to_owned());
+        }
+        if !url.is_empty() {
+            lines.push(url.to_owned());
+        }
+        if !snippet.is_empty() {
+            lines.push(snippet.to_owned());
+        }
+        if !lines.is_empty() {
+            blocks.push(lines.join("\n"));
+        }
+    }
+    blocks.join("\n\n")
 }

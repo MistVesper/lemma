@@ -55,26 +55,28 @@ interface LemmaClient {
     suspend fun setMessageLabel(sessionId: String, messageId: String, label: String?): ClientMessage
 
     /**
-     * Streams one agent turn from its [AgentStreamEvent.Started] event; the turn keeps running on
-     * the service when the stream breaks. The user message goes under [parentId]: null continues
-     * from the active leaf, empty starts a new root branch.
+     * Submits [content] to [sessionId] with [delivery]: starts a new run when idle or queues onto
+     * the active run. When starting idle, [parentId] branches under that message, starts a new root
+     * branch when empty, or continues from the active leaf when null.
      */
-    fun sendMessage(
+    @Suppress("LongParameterList")
+    suspend fun sendInput(
         sessionId: String,
         content: String,
         providerId: String,
         model: String,
-        parentId: String?,
-    ): Flow<AgentStreamEvent>
+        delivery: ClientInputDelivery,
+        parentId: String? = null,
+    ): ClientSendInputResult
 
     /**
-     * Streams the running turn started by the user message [messageId], skipping its first [offset]
-     * events; fails with [ServiceFailure.TurnNotRunning] once the turn has ended.
+     * Streams session events on [sessionId] with sequence numbers greater than [afterSeq], closing
+     * once the session drains back to idle.
      */
-    fun resumeStream(messageId: String, offset: Long): Flow<AgentStreamEvent>
+    fun watchSession(sessionId: String, afterSeq: Long = 0L): Flow<AgentStreamEvent>
 
     /**
-     * Aborts the running turn started by the user message [messageId]; a settled turn is a no-op.
+     * Clears pending queues and aborts any active run on [sessionId]; idle sessions are a no-op.
      */
-    suspend fun abortMessage(messageId: String)
+    suspend fun abortSession(sessionId: String)
 }

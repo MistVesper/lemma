@@ -7,11 +7,11 @@ import kotlin.test.assertNull
 class MessageEntryTest {
 
     private val call = UiToolCall("c1", "bash", """{"command":"date"}""", running = false)
-    private val orphan = UiMessage("a0", MessageRole.Assistant, "Hello")
-    private val question = UiMessage("q1", MessageRole.User, "Day?")
-    private val first = UiMessage("a1", MessageRole.Assistant, "", toolCalls = listOf(call))
-    private val second = UiMessage("a2", MessageRole.Assistant, "Friday")
-    private val followUp = UiMessage("q2", MessageRole.User, "Sure?")
+    private val orphan = UiMessage("a0", MessageRole.Assistant, listOf(UiBlock.Text("Hello")))
+    private val question = UiMessage("q1", MessageRole.User, listOf(UiBlock.Text("Day?")))
+    private val first = UiMessage("a1", MessageRole.Assistant, listOf(call))
+    private val second = UiMessage("a2", MessageRole.Assistant, listOf(UiBlock.Text("Friday")))
+    private val followUp = UiMessage("q2", MessageRole.User, listOf(UiBlock.Text("Sure?")))
 
     @Test
     fun eachQuestionIsFollowedByOneReplyOfTheMessagesThatAnswerIt() {

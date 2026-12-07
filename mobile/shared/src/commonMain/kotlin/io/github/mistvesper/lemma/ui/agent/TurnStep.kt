@@ -12,10 +12,10 @@ private val ARGUMENT_KEYS =
     )
 
 /**
- * One row of a reply's step timeline: an assistant message's thinking, or a tool call when
- * [toolName] is set. [argument] is the short text the row shows; [detail] the full content it
- * opens. A failed call is [selfHealed] when a later call succeeded or a later step settled the
- * reply. Instants are epoch milliseconds.
+ * One row of a reply's step timeline: a thinking block, or a tool call when [toolName] is set.
+ * [argument] is the short text the row shows; [detail] the full content it opens. A failed call is
+ * [selfHealed] when a later call succeeded or a later step settled the reply. Instants are epoch
+ * milliseconds.
  */
 internal data class TurnStep(
     val id: String,
@@ -34,7 +34,7 @@ internal data class TurnStep(
         get() = toolName == null || toolName == "web_search"
 }
 
-/** The steps of a reply's assistant [messages] in the order they happened. */
+/** The steps of a reply's assistant [messages] in exact block generation order. */
 internal fun buildTurnSteps(messages: List<UiMessage>): List<TurnStep> {
     val calls = messages.flatMap { it.toolCalls }
     val lastSuccess = calls.indexOfLast { !it.running && !it.isError }
@@ -42,13 +42,23 @@ internal fun buildTurnSteps(messages: List<UiMessage>): List<TurnStep> {
     return buildList {
         var callIndex = 0
         messages.forEachIndexed { index, message ->
-            if (message.thinking.isNotEmpty() || message.thinkingStartedAt != null) {
-                add(thinkingStep(message))
-            }
             val laterStepSettled = settled && index < messages.lastIndex
-            for (call in message.toolCalls) {
-                add(toolStep(call, call.isError && (laterStepSettled || callIndex < lastSuccess)))
-                callIndex++
+            var thinkingIndex = 0
+            for (block in message.blocks) {
+                if (block is UiBlock.Thinking) {
+                    if (block.thinking.isNotEmpty() || block.startedAt != null) {
+                        add(thinkingStep(message, block, thinkingIndex))
+                    }
+                    thinkingIndex++
+                } else if (block is UiToolCall) {
+                    add(
+                        toolStep(
+                            block,
+                            block.isError && (laterStepSettled || callIndex < lastSuccess),
+                        )
+                    )
+                    callIndex++
+                }
             }
         }
     }
@@ -60,16 +70,15 @@ internal fun formatToolArgument(name: String, arguments: String): String {
     return parseJsonObject(arguments)?.nonEmptyString(key) ?: arguments
 }
 
-private fun thinkingStep(message: UiMessage) =
+private fun thinkingStep(message: UiMessage, block: UiBlock.Thinking, index: Int) =
     TurnStep(
-        id = "${message.id}:thinking",
+        id = "${message.id}:thinking:$index",
         toolName = null,
-        argument =
-            message.thinking.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
-        startedAt = message.thinkingStartedAt,
-        finishedAt = message.thinkingFinishedAt,
-        running = message.status == MessageStatus.Streaming && message.thinkingFinishedAt == null,
-        detail = StepDetail.Prose(message.thinking),
+        argument = block.thinking.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
+        startedAt = block.startedAt,
+        finishedAt = block.finishedAt,
+        running = message.status == MessageStatus.Streaming && block.finishedAt == null,
+        detail = StepDetail.Prose(block.thinking),
     )
 
 private fun toolStep(call: UiToolCall, selfHealed: Boolean): TurnStep {

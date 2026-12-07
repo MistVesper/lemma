@@ -46,11 +46,7 @@ internal fun AssistantReply(
 ) {
     val message = reply.messages.last()
     val streaming = message.status == MessageStatus.Streaming
-    val pending =
-        streaming &&
-            message.thinking.isEmpty() &&
-            message.content.isEmpty() &&
-            message.toolCalls.isEmpty()
+    val pending = streaming && message.blocks.isEmpty()
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (reply.steps.isNotEmpty()) StepTimeline(reply.steps, reply.key, onOpenStep)
         if (pending) ThinkingLoader()

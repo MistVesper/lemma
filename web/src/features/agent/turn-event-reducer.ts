@@ -1,9 +1,31 @@
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 
-import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
+import type {
+    SessionEvent,
+    StepStarted,
+    TurnStarted,
+} from "@/gen/lemma/v1/agent_pb";
 
-import { isBlankReply } from "./ui-message";
+import {
+    appendStartedTurn,
+    appendToolOutputDelta,
+    applyStartedStep,
+    bindPlaceholderTurn,
+    nextRunningToolStep,
+    normalizeId,
+    settleToolCall,
+    toUiQueuedInput,
+} from "./turn-step-transition";
+import type { UiQueuedInput } from "./turn-step-transition";
+import {
+    appendToolCall,
+    applyTextBlockDelta,
+    applyThinkingBlockDelta,
+    settleStreamingMessage,
+} from "./ui-message";
 import type { UiMessage } from "./ui-message";
+
+export type { UiQueuedInput };
 
 /** Live execution phase shown while an assistant turn is streaming. */
 export type LiveStep =
@@ -16,6 +38,7 @@ export interface TurnEventSlice {
     items: UiMessage[];
     currentStep: LiveStep;
     reconnectingOffset: number | null;
+    queuedInputs: UiQueuedInput[];
 }
 
 /** Applies a patch computed from the current slice. */
@@ -23,39 +46,42 @@ export type TurnEventSet = (
     fn: (s: TurnEventSlice) => Partial<TurnEventSlice> & { items: UiMessage[] },
 ) => void;
 
-/** Reads the current slice. */
-export type TurnEventGet = () => TurnEventSlice;
-
-/** Applies one send's turn events to the session items. */
+/**
+ * Applies a session watch stream's events to the active session items and
+ * queue.
+ */
 export interface TurnEventReducer {
-    applyEvent: (event?: AgentEvent) => void;
+    applyEvent: (event?: SessionEvent) => void;
     updateCurrent: (patch: Partial<UiMessage>) => void;
 }
 
 export interface TurnEventReducerOptions {
     set: TurnEventSet;
-    get: TurnEventGet;
     providerId: string;
     model: string;
     initialId: string;
     userPlaceholderId?: string | undefined;
-    onStarted: (messageId: string, parentId?: string) => void;
-    onTurnStarted?: ((messageId: string) => void) | undefined;
+    onUserStarted: (messageId: string, parentId?: string) => void;
+    onStepStarted?: ((messageId: string) => void) | undefined;
 }
 
-/** Creates the reducer for one send call, tracking its current item. */
+/**
+ * Creates the reducer for one session watch lifecycle, tracking active turns
+ * and steps.
+ */
 export function createTurnEventReducer({
     set,
-    get,
-    providerId,
-    model,
+    providerId: initialProviderId,
+    model: initialModel,
     initialId,
     userPlaceholderId,
-    onStarted,
-    onTurnStarted,
+    onUserStarted,
+    onStepStarted,
 }: TurnEventReducerOptions): TurnEventReducer {
     let currentId = initialId;
-    let currentUserId = userPlaceholderId;
+    let pendingPlaceholderId = userPlaceholderId;
+    let activeProviderId = initialProviderId;
+    let activeModel = initialModel;
 
     const patchCurrent = (
         fn: (it: UiMessage) => UiMessage,
@@ -89,115 +115,115 @@ export function createTurnEventReducer({
         patch: Partial<UiMessage> = {},
     ) => {
         patchCurrent(
-            (it) => ({
-                ...it,
-                status,
-                ...patch,
-                thinkingFinishedAt: closedThinkingAt(it, at),
-            }),
+            (it) => settleStreamingMessage(it, status, at, patch),
             () => ({ currentStep: null }),
         );
     };
 
-    const startUser = (messageId: string, rawParentId: string | undefined) => {
-        const parentId =
-            rawParentId === undefined || rawParentId === ""
-                ? undefined
-                : rawParentId;
-        if (currentUserId !== undefined) {
-            const prevUserId = currentUserId;
-            currentUserId = messageId;
-            set((s) => ({
-                items: s.items.map((it) => {
-                    if (it.id === prevUserId) {
-                        return { ...it, id: messageId, parentId };
-                    }
-                    if (it.parentId === prevUserId) {
-                        return { ...it, parentId: messageId };
-                    }
-                    return it;
-                }),
-            }));
+    const syncModel = (providerId: string, model: string) => {
+        if (providerId !== "") {
+            activeProviderId = providerId;
         }
-        onStarted(messageId, parentId);
+        if (model !== "") {
+            activeModel = model;
+        }
     };
 
-    const startTurn = (messageId: string, rawParentId: string) => {
-        const parentId = rawParentId === "" ? undefined : rawParentId;
-        const current = get().items.find((it) => it.id === currentId);
-        if (
-            current !== undefined &&
-            current.role === "assistant" &&
-            isBlankReply(current)
-        ) {
+    const startTurn = (value: TurnStarted, at: number | undefined) => {
+        const parentId = normalizeId(value.parentId);
+        syncModel(value.providerId, value.model);
+        if (pendingPlaceholderId !== undefined) {
+            const placeholderId = pendingPlaceholderId;
+            pendingPlaceholderId = undefined;
             set((s) => ({
                 currentStep: null,
-                items: s.items.map((it) =>
-                    it.id === currentId
-                        ? { ...it, id: messageId, parentId }
-                        : it,
+                items: bindPlaceholderTurn(
+                    s.items,
+                    placeholderId,
+                    value,
+                    activeProviderId,
+                    activeModel,
+                    at,
                 ),
             }));
-            currentId = messageId;
-            onTurnStarted?.(messageId);
+            onUserStarted(value.messageId, parentId);
             return;
         }
+        const aiTempId = `${value.messageId}:ai`;
+        const prevAssistantId = currentId;
+        currentId = aiTempId;
         set((s) => ({
             currentStep: null,
-            items: [
-                ...s.items,
-                {
-                    id: messageId,
-                    parentId,
-                    role: "assistant",
-                    content: "",
-                    thinking: "",
-                    status: "streaming",
-                    providerId,
-                    model,
-                    toolCalls: [],
-                },
-            ],
+            items: appendStartedTurn(
+                s.items,
+                prevAssistantId,
+                aiTempId,
+                value,
+                activeProviderId,
+                activeModel,
+                at,
+            ),
         }));
-        currentId = messageId;
-        onTurnStarted?.(messageId);
+        onUserStarted(value.messageId, parentId);
+        onStepStarted?.(aiTempId);
     };
 
-    const applyEvent = (event?: AgentEvent) => {
+    const startStep = (value: StepStarted, at: number | undefined) => {
+        syncModel(value.providerId, value.model);
+        const prevId = currentId;
+        currentId = value.messageId;
+        set((s) => ({
+            currentStep: null,
+            items: applyStartedStep(
+                s.items,
+                prevId,
+                value,
+                activeProviderId,
+                activeModel,
+                at,
+            ),
+        }));
+        onStepStarted?.(value.messageId);
+    };
+
+    const applyEvent = (event?: SessionEvent) => {
         const kind = event?.kind;
         if (kind === undefined) {
             return;
         }
-        const occurredAt = event?.occurredAt;
         const at =
-            occurredAt === undefined
+            event?.occurredAt === undefined
                 ? undefined
-                : timestampDate(occurredAt).getTime();
+                : timestampDate(event.occurredAt).getTime();
         switch (kind.case) {
-            case "started":
-                startUser(kind.value.messageId, kind.value.parentId);
-                break;
             case "turnStarted":
-                startTurn(kind.value.messageId, kind.value.parentId);
+                startTurn(kind.value, at);
                 break;
-            case "delta": {
-                const part = kind.value.part;
+            case "stepStarted":
+                startStep(kind.value, at);
+                break;
+            case "blockDelta": {
+                const { blockIndex, part } = kind.value;
                 if (part.case === "text") {
                     patchCurrent(
-                        (it) => ({
-                            ...it,
-                            content: it.content + part.value.content,
-                            thinkingFinishedAt: closedThinkingAt(it, at),
-                        }),
+                        (it) =>
+                            applyTextBlockDelta(
+                                it,
+                                blockIndex,
+                                part.value.content,
+                                at,
+                            ),
                         () => ({ currentStep: null }),
                     );
                 } else if (part.case === "thinking") {
                     patchCurrent(
-                        (it) => ({
-                            ...it,
-                            thinking: it.thinking + part.value.content,
-                            thinkingStartedAt: it.thinkingStartedAt ?? at,
-                        }),
+                        (it) =>
+                            applyThinkingBlockDelta(
+                                it,
+                                blockIndex,
+                                part.value.content,
+                                at,
+                            ),
                         () => ({ currentStep: { kind: "thinking" } }),
                     );
                 }
@@ -205,65 +231,51 @@ export function createTurnEventReducer({
             }
             case "toolCallStarted":
                 patchCurrent(
-                    (it) => ({
-                        ...it,
-                        thinkingFinishedAt: closedThinkingAt(it, at),
-                        toolCalls: [
-                            ...it.toolCalls,
+                    (it) =>
+                        appendToolCall(
+                            it,
                             {
                                 id: kind.value.callId,
                                 name: kind.value.name,
                                 arguments: kind.value.arguments,
-                                output: "",
-                                isError: false,
-                                state: "running",
-                                startedAt: at,
                             },
-                        ],
-                    }),
+                            at,
+                        ),
                     () => ({
                         currentStep: { kind: "tool", name: kind.value.name },
                     }),
                 );
                 break;
-            case "toolCallFinished": {
-                const { callId, content, isError } = kind.value;
+            case "toolCallUpdated":
                 patchCurrent(
-                    (it) => ({
-                        ...it,
-                        toolCalls: it.toolCalls.map((tc) =>
-                            tc.id === callId
-                                ? {
-                                      ...tc,
-                                      output: content,
-                                      isError,
-                                      state: "done",
-                                      finishedAt: at,
-                                  }
-                                : tc,
+                    (it) =>
+                        appendToolOutputDelta(
+                            it,
+                            kind.value.callId,
+                            kind.value.outputDelta,
                         ),
-                    }),
-                    (next) => {
-                        const running = next.toolCalls.find(
-                            (tc) => tc.state === "running",
-                        );
-                        return {
-                            currentStep:
-                                running === undefined
-                                    ? null
-                                    : { kind: "tool", name: running.name },
-                        };
-                    },
+                    () => ({}),
                 );
                 break;
-            }
-            case "done":
+            case "toolCallFinished":
+                patchCurrent(
+                    (it) => settleToolCall(it, kind.value, at),
+                    (next) => ({ currentStep: nextRunningToolStep(next) }),
+                );
+                break;
+            case "queueUpdated":
+                set((s) => ({
+                    items: s.items,
+                    queuedInputs: kind.value.items.map(toUiQueuedInput),
+                }));
+                break;
+            case "turnDone":
                 finishReply(at, "done");
                 break;
-            case "aborted":
+            case "turnAborted":
                 finishReply(at, "aborted");
                 break;
-            case "error":
+            case "turnError":
                 finishReply(at, "error", {
                     error:
                         kind.value.message === ""
@@ -277,13 +289,4 @@ export function createTurnEventReducer({
     };
 
     return { applyEvent, updateCurrent };
-}
-
-function closedThinkingAt(
-    item: UiMessage,
-    at: number | undefined,
-): number | undefined {
-    return item.thinkingStartedAt === undefined
-        ? undefined
-        : (item.thinkingFinishedAt ?? at);
 }

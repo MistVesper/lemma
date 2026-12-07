@@ -1,39 +1,55 @@
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use sqlx::SqlitePool;
-use sqlx::types::Json;
+use dashmap::DashMap;
+use sqlx::{SqliteExecutor, SqlitePool};
 use tokio::fs;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::session::{LastModel, Session};
+use crate::blob_store::BlobStore;
+use crate::session::Session;
+use crate::session_entry::{self, SessionEntry};
 use crate::session_error::SessionError;
-use crate::tree;
 
-type SessionRow = (
+pub(super) type SessionRow = (
     Uuid,
     String,
     Option<Uuid>,
-    Option<Json<LastModel>>,
     Option<String>,
     DateTime<Utc>,
     DateTime<Utc>,
 );
 
-/// Session domain service over a SQLite pool holding the `sessions`
-/// and `messages` tables. Clones share one connection pool.
-///
-/// Deletion removes a session together with its messages.
+/// Session domain service over the `session_index` SQLite table, `.jsonl`
+/// session logs under `<data_dir>/sessions/`, and content-addressed binary
+/// blobs under `<data_dir>/blobs/`.
 #[derive(Debug, Clone)]
 pub struct SessionService {
     pub(super) db: SqlitePool,
+    pub(super) sessions_dir: PathBuf,
+    blobs: BlobStore,
+    locks: Arc<DashMap<Uuid, Arc<Mutex<()>>>>,
 }
 
 impl SessionService {
-    /// Creates the service over a SQLite pool.
+    /// Creates the service over `db` and `data_dir` (`sessions/` and `blobs/`).
     #[must_use]
-    pub fn new(db: SqlitePool) -> Self {
-        Self { db }
+    pub fn new(db: SqlitePool, data_dir: &Path) -> Self {
+        Self {
+            db,
+            sessions_dir: data_dir.join("sessions"),
+            blobs: BlobStore::new(data_dir.join("blobs")),
+            locks: Arc::default(),
+        }
+    }
+
+    /// Content-addressed binary blob store for this data directory.
+    #[must_use]
+    pub fn blobs(&self) -> &BlobStore {
+        &self.blobs
     }
 
     /// Lists every session, most recently updated first.
@@ -43,8 +59,8 @@ impl SessionService {
     /// [`SessionError::Store`] when the database fails.
     pub async fn list_sessions(&self) -> Result<Vec<Session>, SessionError> {
         let rows = sqlx::query_as::<_, SessionRow>(
-            "SELECT id, title, leaf_id, last_model, directory, created_at, updated_at
-             FROM sessions
+            "SELECT id, title, leaf_id, directory, created_at, updated_at
+             FROM session_index
              ORDER BY updated_at DESC, id DESC",
         )
         .fetch_all(&self.db)
@@ -52,14 +68,14 @@ impl SessionService {
         Ok(rows.into_iter().map(session_from_row).collect())
     }
 
-    /// Creates an empty session, bound to `directory` when given; the
-    /// session stores the directory's canonical path.
+    /// Creates an empty session, bound to `directory` when given; writes the
+    /// session `.jsonl` header and inserts its `session_index` row.
     ///
     /// # Errors
     ///
     /// [`SessionError::DirectoryNotFound`] when `directory` is not an
     /// absolute path to an existing directory, and
-    /// [`SessionError::Store`] when the database fails.
+    /// [`SessionError::Store`] when the database or session log fails.
     pub async fn create(&self, directory: Option<&Path>) -> Result<Session, SessionError> {
         let directory = match directory {
             Some(path) => Some(canonical_directory(path).await?),
@@ -67,25 +83,27 @@ impl SessionService {
         };
         let id = Uuid::new_v4();
         let now = Utc::now();
-        sqlx::query(
-            "INSERT INTO sessions (id, title, leaf_id, last_model, directory, created_at, updated_at)
-             VALUES (?, '', NULL, NULL, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(&directory)
-        .bind(now)
-        .bind(now)
-        .execute(&self.db)
-        .await?;
-        Ok(Session {
+        let session = Session {
             id,
             title: String::new(),
             leaf_id: None,
-            last_model: None,
-            directory,
+            directory: directory.clone(),
             created_at: now,
             updated_at: now,
-        })
+        };
+        let header = SessionEntry::Header {
+            version: 1,
+            id,
+            directory,
+            created_at: now,
+        };
+        let lock = self.session_lock(id);
+        let _guard = lock.lock().await;
+        let mut tx = self.db.begin().await?;
+        insert_session_row(&mut *tx, &session).await?;
+        session_entry::write_new_log(&self.sessions_dir, &self.session_path(id), &header).await?;
+        tx.commit().await?;
+        Ok(session)
     }
 
     /// Finds a session by id.
@@ -94,9 +112,80 @@ impl SessionService {
     ///
     /// [`SessionError::Store`] when the database fails.
     pub async fn find(&self, id: Uuid) -> Result<Option<Session>, SessionError> {
+        self.find_unlocked(id).await
+    }
+
+    /// Renames a session, appending a `session_info` entry to its log.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::TitleRequired`] for a blank title,
+    /// [`SessionError::NotFound`] when no such session exists, and
+    /// [`SessionError::Store`] when the database or session log fails.
+    pub async fn rename(&self, id: Uuid, title: &str) -> Result<Session, SessionError> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(SessionError::TitleRequired);
+        }
+        let lock = self.session_lock(id);
+        let _guard = lock.lock().await;
+        let now = Utc::now();
+        let mut tx = self.db.begin().await?;
+        let Some(row) = sqlx::query_as::<_, SessionRow>(
+            "UPDATE session_index
+             SET title = ?, updated_at = ?
+             WHERE id = ?
+             RETURNING id, title, leaf_id, directory, created_at, updated_at",
+        )
+        .bind(title)
+        .bind(now)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Err(SessionError::NotFound);
+        };
+        let entry = SessionEntry::SessionInfo {
+            title: title.to_owned(),
+            updated_at: now,
+        };
+        session_entry::append_entry(&self.session_path(id), &entry).await?;
+        tx.commit().await?;
+        Ok(session_from_row(row))
+    }
+
+    /// Permanently deletes a session's index row and `.jsonl` log file.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NotFound`] when no such session exists and
+    /// [`SessionError::Store`] when the database or filesystem fails.
+    pub async fn delete(&self, id: Uuid) -> Result<(), SessionError> {
+        let lock = self.session_lock(id);
+        let guard = lock.lock().await;
+        let result = sqlx::query("DELETE FROM session_index WHERE id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        if result.rows_affected() == 0 {
+            drop(guard);
+            self.locks.remove(&id);
+            return Err(SessionError::NotFound);
+        }
+        match fs::remove_file(self.session_path(id)).await {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(SessionError::from(e)),
+        }
+        drop(guard);
+        self.locks.remove(&id);
+        Ok(())
+    }
+
+    pub(super) async fn find_unlocked(&self, id: Uuid) -> Result<Option<Session>, SessionError> {
         let row = sqlx::query_as::<_, SessionRow>(
-            "SELECT id, title, leaf_id, last_model, directory, created_at, updated_at
-             FROM sessions
+            "SELECT id, title, leaf_id, directory, created_at, updated_at
+             FROM session_index
              WHERE id = ?",
         )
         .bind(id)
@@ -105,121 +194,46 @@ impl SessionService {
         Ok(row.map(session_from_row))
     }
 
-    /// Renames a session.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::TitleRequired`] for a blank title,
-    /// [`SessionError::NotFound`] when no such session exists, and
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn rename(&self, id: Uuid, title: &str) -> Result<Session, SessionError> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err(SessionError::TitleRequired);
-        }
-        let row = sqlx::query_as::<_, SessionRow>(
-            "UPDATE sessions
-             SET title = ?, updated_at = ?
-             WHERE id = ?
-             RETURNING id, title, leaf_id, last_model, directory, created_at, updated_at",
+    pub(super) fn session_path(&self, id: Uuid) -> PathBuf {
+        self.sessions_dir.join(format!("{id}.jsonl"))
+    }
+
+    pub(super) fn session_lock(&self, id: Uuid) -> Arc<Mutex<()>> {
+        Arc::clone(
+            self.locks
+                .entry(id)
+                .or_insert_with(|| Arc::new(Mutex::new(())))
+                .value(),
         )
-        .bind(title)
-        .bind(Utc::now())
-        .bind(id)
-        .fetch_optional(&self.db)
-        .await?;
-        row.map(session_from_row).ok_or(SessionError::NotFound)
-    }
-
-    /// Permanently deletes a session together with its messages.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::NotFound`] when no such session exists and
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn delete(&self, id: Uuid) -> Result<(), SessionError> {
-        let result = sqlx::query("DELETE FROM sessions WHERE id = ?")
-            .bind(id)
-            .execute(&self.db)
-            .await?;
-        if result.rows_affected() == 0 {
-            return Err(SessionError::NotFound);
-        }
-        Ok(())
-    }
-
-    /// Sets the active leaf of a session after validating the target boundary.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::NotFound`] when no such session exists,
-    /// [`SessionError::MessageNotFound`] when `leaf_id` is absent from the
-    /// session, [`SessionError::InvalidBranchPoint`] when `leaf_id` cannot
-    /// serve as a turn boundary, and [`SessionError::Store`] when the database
-    /// fails.
-    pub async fn set_leaf(&self, id: Uuid, leaf_id: Option<Uuid>) -> Result<Session, SessionError> {
-        self.find(id).await?.ok_or(SessionError::NotFound)?;
-        if let Some(target_id) = leaf_id {
-            let entries = self.all_messages(id).await?;
-            tree::is_valid_turn_boundary(target_id, &entries)?;
-        }
-        let row = sqlx::query_as::<_, SessionRow>(
-            "UPDATE sessions
-             SET leaf_id = ?, updated_at = ?
-             WHERE id = ?
-             RETURNING id, title, leaf_id, last_model, directory, created_at, updated_at",
-        )
-        .bind(leaf_id)
-        .bind(Utc::now())
-        .bind(id)
-        .fetch_optional(&self.db)
-        .await?;
-        row.map(session_from_row).ok_or(SessionError::NotFound)
-    }
-
-    /// Moves the active leaf of a session.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn update_leaf(&self, id: Uuid, leaf_id: Uuid) -> Result<(), SessionError> {
-        sqlx::query("UPDATE sessions SET leaf_id = ?, updated_at = ? WHERE id = ?")
-            .bind(leaf_id)
-            .bind(Utc::now())
-            .bind(id)
-            .execute(&self.db)
-            .await?;
-        Ok(())
-    }
-
-    /// Records the model selection used by a turn on a session.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn update_last_model(
-        &self,
-        id: Uuid,
-        last_model: LastModel,
-    ) -> Result<(), SessionError> {
-        sqlx::query("UPDATE sessions SET last_model = ?, updated_at = ? WHERE id = ?")
-            .bind(Json(last_model))
-            .bind(Utc::now())
-            .bind(id)
-            .execute(&self.db)
-            .await?;
-        Ok(())
     }
 }
 
-fn session_from_row(
-    (id, title, leaf_id, last_model, directory, created_at, updated_at): SessionRow,
+pub(super) async fn insert_session_row<'exec, E: SqliteExecutor<'exec>>(
+    executor: E,
+    session: &Session,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO session_index (id, title, leaf_id, directory, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(session.id)
+    .bind(&session.title)
+    .bind(session.leaf_id)
+    .bind(&session.directory)
+    .bind(session.created_at)
+    .bind(session.updated_at)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub(super) fn session_from_row(
+    (id, title, leaf_id, directory, created_at, updated_at): SessionRow,
 ) -> Session {
     Session {
         id,
         title,
         leaf_id,
-        last_model: last_model.map(|json| json.0),
         directory,
         created_at,
         updated_at,

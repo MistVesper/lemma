@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::content_block::{ContentBlock, ToolCall};
@@ -45,6 +46,15 @@ pub enum Message {
         content: Vec<ContentBlock>,
         /// True when the tool reported a failure.
         is_error: bool,
+        /// UI-only structured metadata omitted from model prompts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<serde_json::Value>,
+        /// Server instant at which tool execution started.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        started_at: Option<DateTime<Utc>>,
+        /// Server instant at which the tool result arrived.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        finished_at: Option<DateTime<Utc>>,
     },
 }
 

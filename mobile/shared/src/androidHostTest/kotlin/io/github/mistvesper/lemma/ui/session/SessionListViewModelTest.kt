@@ -139,7 +139,7 @@ class SessionListViewModelTest {
     @Test
     fun runningMarkersComeFromEachLoadAndTheTurnsInBetween() = runTest {
         client.onListSessions = { listOf(trip.copy(activeMessageId = "q1"), work) }
-        client.onSendMessage = { _, _, _, _, _ -> flow { awaitCancellation() } }
+        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
         val agent = agent()
         val viewModel = viewModel(agent)
         assertEquals(Running, viewModel.markerOf(trip))
@@ -172,10 +172,10 @@ class SessionListViewModelTest {
         send(agent, viewModel)
         assertNull(viewModel.markerOf(trip))
 
-        client.onSendMessage = { _, _, _, _, _ ->
+        client.onWatchSession = { _, _ ->
             flow {
-                emit(AgentStreamEvent.Started("q2"))
-                emit(AgentStreamEvent.Done())
+                emit(AgentStreamEvent.TurnStarted(1, "q2", null, "Hello", "openai", "gpt-4o"))
+                emit(AgentStreamEvent.TurnDone(2))
                 agent.selectSession(work)
             }
         }
@@ -186,10 +186,10 @@ class SessionListViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.markerOf(trip))
 
-        client.onSendMessage = { _, _, _, _, _ ->
+        client.onWatchSession = { _, _ ->
             flow {
-                emit(AgentStreamEvent.Started("q3"))
-                emit(AgentStreamEvent.Done())
+                emit(AgentStreamEvent.TurnStarted(1, "q3", null, "Hello", "openai", "gpt-4o"))
+                emit(AgentStreamEvent.TurnDone(2))
                 agent.newSession()
             }
         }
@@ -205,25 +205,26 @@ class SessionListViewModelTest {
         viewModel.selectSession(trip)
         advanceUntilIdle()
 
-        client.onSendMessage = { _, _, _, _, _ ->
-            flowOf(AgentStreamEvent.Started("q1"), AgentStreamEvent.Error("boom"))
+        client.onWatchSession = { _, _ ->
+            flowOf(
+                AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"),
+                AgentStreamEvent.TurnError(2, "boom"),
+            )
         }
         send(agent, viewModel)
         assertEquals(Failed, viewModel.markerOf(trip))
 
-        client.onSendMessage = { _, _, _, _, _ ->
+        client.onWatchSession = { _, _ ->
             flowOf(
-                AgentStreamEvent.Started("q2"),
-                AgentStreamEvent.TextDelta("Hi"),
-                AgentStreamEvent.Done(),
+                AgentStreamEvent.TurnStarted(1, "q2", null, "Hello", "openai", "gpt-4o"),
+                AgentStreamEvent.TextDelta(2, 0, "Hi"),
+                AgentStreamEvent.TurnDone(3),
             )
         }
         send(agent, viewModel)
         assertNull(viewModel.markerOf(trip))
 
-        client.onSendMessage = { _, _, _, _, _ ->
-            flow { throw ServiceException(ServiceFailure.Network) }
-        }
+        client.onSendInput = { _, _, _, _, _, _ -> throw ServiceException(ServiceFailure.Network) }
         send(agent, viewModel)
         assertEquals(Failed, viewModel.markerOf(trip))
 
@@ -234,8 +235,11 @@ class SessionListViewModelTest {
     @Test
     fun anAbortedTurnOnlyEndsTheRunningMarker() = runTest {
         client.onListSessions = { listOf(trip, work) }
-        client.onSendMessage = { _, _, _, _, _ ->
-            flowOf(AgentStreamEvent.Started("q1"), AgentStreamEvent.Aborted())
+        client.onWatchSession = { _, _ ->
+            flowOf(
+                AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"),
+                AgentStreamEvent.TurnAborted(2),
+            )
         }
         val agent = agent()
         val viewModel = viewModel(agent)

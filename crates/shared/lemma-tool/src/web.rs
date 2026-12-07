@@ -5,5 +5,5 @@ mod web_search_tool;
 
 pub use self::web_fetch_backend::WebFetchBackend;
 pub use self::web_fetch_tool::WebFetchTool;
-pub use self::web_search_backend::WebSearchBackend;
+pub use self::web_search_backend::{BoxWebFuture, WebSearchBackend};
 pub use self::web_search_tool::WebSearchTool;

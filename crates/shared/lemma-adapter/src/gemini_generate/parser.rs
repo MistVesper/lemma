@@ -41,8 +41,6 @@ impl Parser {
                         id,
                         name: call.name,
                         arguments: call.args,
-                        started_at: None,
-                        finished_at: None,
                     },
                 }
                 .into(),

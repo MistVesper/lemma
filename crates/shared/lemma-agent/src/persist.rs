@@ -1,12 +1,28 @@
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use lemma_core::{ContentBlock, Message, StopReason, TextContent, ToolCall};
+use lemma_core::{ContentBlock, Message, TextContent, ToolCall};
 use lemma_model::ApiFormat;
-use lemma_session::{Message as StoredMessage, MessageBody, MessageStatus, MessageUpdate};
+use lemma_session::{Message as StoredMessage, MessageBody, MessageStatus};
 
 use crate::stream::{StepEnd, StepOutcome};
 use crate::tool_runtime::ToolOutcome;
+
+pub(crate) fn user(
+    id: Uuid,
+    session_id: Uuid,
+    parent_id: Option<Uuid>,
+    text: String,
+) -> StoredMessage {
+    settled(
+        id,
+        session_id,
+        parent_id,
+        Message::User {
+            content: vec![ContentBlock::Text(TextContent { text })],
+        },
+    )
+}
 
 pub(crate) fn settled(
     id: Uuid,
@@ -14,7 +30,6 @@ pub(crate) fn settled(
     parent_id: Option<Uuid>,
     message: Message,
 ) -> StoredMessage {
-    let now = Utc::now();
     StoredMessage {
         id,
         session_id,
@@ -26,64 +41,63 @@ pub(crate) fn settled(
         provider_id: None,
         api_format: None,
         label: None,
-        created_at: now,
-        updated_at: now,
+        created_at: Utc::now(),
     }
 }
 
-pub(crate) fn placeholder(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "maps every immutable assistant record column directly"
+)]
+pub(crate) fn assistant(
     id: Uuid,
     session_id: Uuid,
     parent_id: Uuid,
-    model: &str,
     provider_id: Uuid,
+    model: &str,
     api_format: ApiFormat,
+    created_at: DateTime<Utc>,
+    outcome: &StepOutcome,
 ) -> StoredMessage {
-    let now = Utc::now();
-    StoredMessage {
-        id,
-        session_id,
-        parent_id: Some(parent_id),
-        body: MessageBody(Message::Assistant {
-            content: vec![ContentBlock::Text(TextContent {
-                text: String::new(),
-            })],
-            stop_reason: StopReason::Stop,
-            usage: None,
-        }),
-        status: MessageStatus::Streaming,
-        error: None,
-        model: Some(model.to_string()),
-        provider_id: Some(provider_id),
-        api_format: Some(api_format),
-        label: None,
-        created_at: now,
-        updated_at: now,
-    }
-}
-
-pub(crate) fn settle(outcome: &StepOutcome) -> MessageUpdate {
     let (status, error) = match &outcome.end {
         StepEnd::Completed => (MessageStatus::Done, None),
         StepEnd::Failed(message) => (MessageStatus::Error, Some(message.clone())),
         StepEnd::Aborted => (MessageStatus::Aborted, None),
     };
-    MessageUpdate {
+    StoredMessage {
+        id,
+        session_id,
+        parent_id: Some(parent_id),
         body: MessageBody(Message::Assistant {
-            content: outcome.content(),
+            content: outcome.blocks.clone(),
             stop_reason: outcome.stop_reason,
             usage: outcome.usage,
         }),
         status,
         error,
+        model: Some(model.to_owned()),
+        provider_id: Some(provider_id),
+        api_format: Some(api_format),
+        label: None,
+        created_at,
     }
 }
 
-pub(crate) fn tool_result(call: &ToolCall, outcome: ToolOutcome) -> Message {
+pub(crate) fn tool_result(
+    call: &ToolCall,
+    outcome: ToolOutcome,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Message {
     Message::ToolResult {
         tool_call_id: call.id.clone(),
         tool_name: call.name.clone(),
-        content: vec![ContentBlock::Text(TextContent { text: outcome.text })],
+        content: vec![ContentBlock::Text(TextContent {
+            text: outcome.content,
+        })],
         is_error: outcome.is_error,
+        details: outcome.details,
+        started_at: Some(started_at),
+        finished_at: Some(finished_at),
     }
 }

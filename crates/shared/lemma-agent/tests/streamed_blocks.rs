@@ -1,15 +1,15 @@
-//! Model stream events folded into the persisted assistant message.
+//! Model stream events folded into ordered content blocks with 0-based block indices.
 
 mod common;
 
 use std::error::Error;
 
-use futures::{StreamExt, stream};
+use futures::stream;
 use serde_json::json;
 use sqlx::SqlitePool;
 
-use lemma_agent::TurnEvent;
-use lemma_core::{ContentBlock, StopReason, StreamEvent, TextContent, ToolCall};
+use lemma_agent::{SessionEvent, SessionEventKind};
+use lemma_core::{ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall};
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::{Message as StoredMessage, MessageStatus};
 
@@ -33,9 +33,9 @@ impl Adapter for Scripted {
 async fn answer(
     db: &SqlitePool,
     events: Vec<Result<StreamEvent, String>>,
-) -> Result<(Vec<TurnEvent>, StoredMessage), Box<dyn Error>> {
+) -> Result<(Vec<SessionEvent>, StoredMessage), Box<dyn Error>> {
     let env = setup(db, Scripted(events), false).await?;
-    let turn_events: Vec<_> = env.agent.start(env.request()).await?.collect().await;
+    let turn_events = env.run(env.request()).await?;
     let answer = env
         .sessions
         .all_messages(env.session_id)
@@ -52,16 +52,32 @@ fn text(text: &str) -> ContentBlock {
 }
 
 #[tokio::test]
-async fn a_tool_call_streamed_from_start_to_end_is_stored_once() -> Result<(), Box<dyn Error>> {
+async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_indices()
+-> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
-    let call = ToolCall {
+    let call1 = ToolCall {
         id: "call-1".into(),
         name: "read_file".into(),
-        arguments: json!({ "path": "notes.txt" }),
-        started_at: None,
-        finished_at: None,
+        arguments: json!({ "path": "a.txt" }),
+    };
+    let call2 = ToolCall {
+        id: "call-2".into(),
+        name: "read_file".into(),
+        arguments: json!({ "path": "b.txt" }),
     };
     let events = vec![
+        Ok(StreamEvent::ThinkingStart),
+        Ok(StreamEvent::ThinkingDelta {
+            delta: "plan".into(),
+        }),
+        Ok(StreamEvent::ThinkingEnd {
+            signature: Some("sig-1".into()),
+        }),
+        Ok(StreamEvent::TextStart),
+        Ok(StreamEvent::TextDelta {
+            delta: "intro".into(),
+        }),
+        Ok(StreamEvent::TextEnd),
         Ok(StreamEvent::ToolCallStart {
             id: "call-1".into(),
             name: "read_file".into(),
@@ -69,10 +85,22 @@ async fn a_tool_call_streamed_from_start_to_end_is_stored_once() -> Result<(), B
         Ok(StreamEvent::ToolCallDelta {
             delta: "{\"path\":".into(),
         }),
-        Ok(StreamEvent::ToolCallDelta {
-            delta: "\"notes.txt\"}".into(),
+        Ok(StreamEvent::ToolCallStart {
+            id: "call-2".into(),
+            name: "read_file".into(),
         }),
-        Ok(StreamEvent::ToolCallEnd { call: call.clone() }),
+        Ok(StreamEvent::ToolCallEnd {
+            call: call1.clone(),
+        }),
+        Ok(StreamEvent::ToolCallEnd {
+            call: call2.clone(),
+        }),
+        Ok(StreamEvent::ThinkingDelta {
+            delta: "wrap".into(),
+        }),
+        Ok(StreamEvent::TextDelta {
+            delta: "outro".into(),
+        }),
         Ok(StreamEvent::Done {
             stop_reason: StopReason::ToolUse,
             usage: None,
@@ -81,15 +109,58 @@ async fn a_tool_call_streamed_from_start_to_end_is_stored_once() -> Result<(), B
 
     let (turn_events, answer) = answer(&db, events).await?;
 
+    let deltas: Vec<_> = turn_events
+        .iter()
+        .filter_map(|ev| match &ev.kind {
+            SessionEventKind::ThinkingDelta {
+                block_index,
+                content,
+            } => Some((true, *block_index, content.as_str())),
+            SessionEventKind::TextDelta {
+                block_index,
+                content,
+            } => Some((false, *block_index, content.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        deltas,
+        [
+            (true, 0, "plan"),
+            (false, 1, "intro"),
+            (true, 4, "wrap"),
+            (false, 5, "outro"),
+        ],
+        "0-based block indices match stored ContentBlock slots"
+    );
     assert!(
-        matches!(turn_events.last(), Some(TurnEvent::AssistantDone { .. })),
+        matches!(
+            turn_events.last().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnDone)
+        ),
         "{turn_events:?}"
     );
-    assert_eq!(
-        answer.body.0.content(),
-        [ContentBlock::ToolCall(call)],
-        "one block for the streamed call"
+    let blocks = answer.body.0.content();
+    assert_eq!(blocks.len(), 6, "6 ordered blocks: {blocks:?}");
+    assert!(
+        matches!(
+            &blocks[0],
+            ContentBlock::Thinking(ThinkingContent { thinking, signature, .. })
+                if thinking == "plan" && signature.as_deref() == Some("sig-1")
+        ),
+        "block 0 thinking"
     );
+    assert_eq!(blocks[1], text("intro"), "block 1 text");
+    assert_eq!(blocks[2], ContentBlock::ToolCall(call1), "block 2 call-1");
+    assert_eq!(blocks[3], ContentBlock::ToolCall(call2), "block 3 call-2");
+    assert!(
+        matches!(
+            &blocks[4],
+            ContentBlock::Thinking(ThinkingContent { thinking, .. }) if thinking == "wrap"
+        ),
+        "block 4 thinking"
+    );
+    assert_eq!(blocks[5], text("outro"), "block 5 text");
     Ok(())
 }
 
@@ -114,7 +185,10 @@ async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result
     let (turn_events, answer) = answer(&db, events).await?;
 
     assert!(
-        matches!(turn_events.last(), Some(TurnEvent::AssistantDone { .. })),
+        matches!(
+            turn_events.last().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnDone)
+        ),
         "{turn_events:?}"
     );
     assert_eq!(answer.body.0.content(), [text("Hi there")], "content");
@@ -134,8 +208,8 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
 
     assert!(
         matches!(
-            turn_events.last(),
-            Some(TurnEvent::TurnFailed { message, .. }) if message == "connection reset"
+            turn_events.last().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnError { message }) if message == "connection reset"
         ),
         "{turn_events:?}"
     );

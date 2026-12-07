@@ -8,7 +8,7 @@ import {
     parseToolOutput,
 } from "./tool-output";
 import type { DetailPayload } from "./tool-output";
-import type { UiMessage } from "./ui-message";
+import type { UiContentBlock, UiMessage, UiToolCall } from "./ui-message";
 
 export type { DetailPayload };
 
@@ -47,69 +47,98 @@ export function formatToolArgument(name: string, rawArgs: string): string {
 }
 
 /**
- * Builds structured timeline steps and detail payloads across all assistant
- * items of a turn.
+ * Builds structured timeline steps and detail payloads in exact interleaved
+ * block order across a turn.
  */
 export function buildTurnSteps(assistantSteps: UiMessage[]): TurnStep[] {
-    const toolFlat = assistantSteps.flatMap((step) => step.toolCalls);
+    const orderedCalls = assistantSteps.flatMap((step) =>
+        step.blocks.flatMap((block) =>
+            block.kind === "tool_call" ? [resolveToolCall(step, block)] : [],
+        ),
+    );
     const finalStatus = assistantSteps.at(-1)?.status;
     const steps: TurnStep[] = [];
-    let flatCursor = 0;
+    let callCursor = 0;
 
     for (const [stepIndex, item] of assistantSteps.entries()) {
-        if (item.thinking !== "" || item.thinkingStartedAt !== undefined) {
-            steps.push(thinkingStep(item));
-        }
-        for (const call of item.toolCalls) {
-            const hasLaterSuccess =
-                (stepIndex < assistantSteps.length - 1 &&
-                    finalStatus === "done") ||
-                toolFlat
-                    .slice(flatCursor + 1)
-                    .some((later) => later.state === "done" && !later.isError);
-            const argument = formatToolArgument(call.name, call.arguments);
-            const parsed = parseToolOutput(call, argument);
-            steps.push({
-                id: call.id,
-                kind: "tool",
-                toolName: call.name,
-                argument,
-                plainArgument: call.name === "web_search",
-                startedAt: call.startedAt,
-                finishedAt: call.finishedAt,
-                via: parsed.via,
-                isError: call.isError,
-                selfHealed: call.isError && hasLaterSuccess,
-                state: call.state,
-                detail: parsed.detail,
-            });
-            flatCursor += 1;
+        for (const [blockIndex, block] of item.blocks.entries()) {
+            if (block.kind === "thinking") {
+                steps.push(thinkingStep(item, block, blockIndex));
+            } else if (block.kind === "tool_call") {
+                const call = resolveToolCall(item, block);
+                const hasLaterSuccess =
+                    (stepIndex < assistantSteps.length - 1 &&
+                        finalStatus === "done") ||
+                    orderedCalls
+                        .slice(callCursor + 1)
+                        .some(
+                            (later) => later.state === "done" && !later.isError,
+                        );
+                const argument = formatToolArgument(call.name, call.arguments);
+                const parsed = parseToolOutput(call, argument);
+                steps.push({
+                    id: call.id,
+                    kind: "tool",
+                    toolName: call.name,
+                    argument,
+                    plainArgument: call.name === "web_search",
+                    startedAt: call.startedAt,
+                    finishedAt: call.finishedAt,
+                    via: parsed.via,
+                    isError: call.isError,
+                    selfHealed: call.isError && hasLaterSuccess,
+                    state: call.state,
+                    detail: parsed.detail,
+                });
+                callCursor += 1;
+            }
         }
     }
     return steps;
 }
 
-function thinkingStep(item: UiMessage): TurnStep {
+function resolveToolCall(
+    item: UiMessage,
+    block: Extract<UiContentBlock, { kind: "tool_call" }>,
+): UiToolCall {
+    return (
+        item.toolCalls.find((tc) => tc.id === block.id) ?? {
+            id: block.id,
+            name: block.name,
+            arguments: block.arguments,
+            output: "",
+            details: "",
+            isError: false,
+            state: "done",
+        }
+    );
+}
+
+function thinkingStep(
+    item: UiMessage,
+    block: Extract<UiContentBlock, { kind: "thinking" }>,
+    blockIndex: number,
+): TurnStep {
     const argument =
-        item.thinking
+        block.thinking
             .split("\n")
             .find((line) => line.trim() !== "")
             ?.trim() ?? "";
     const state =
-        item.status === "streaming" && item.thinkingFinishedAt === undefined
+        item.status === "streaming" && block.finishedAt === undefined
             ? "running"
             : "done";
     return {
-        id: `${item.id}:thinking`,
+        id: `${item.id}:thinking:${blockIndex}`,
         kind: "thinking",
         argument,
         plainArgument: true,
-        startedAt: item.thinkingStartedAt,
-        finishedAt: item.thinkingFinishedAt,
+        startedAt: block.startedAt,
+        finishedAt: block.finishedAt,
         isError: false,
         selfHealed: false,
         state,
-        detail: { kind: "prose", text: item.thinking },
+        detail: { kind: "prose", text: block.thinking },
     };
 }
 

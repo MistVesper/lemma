@@ -1,0 +1,100 @@
+use buffa::MessageField;
+use buffa_types::google::protobuf::Timestamp;
+use uuid::Uuid;
+
+use lemma_core::ContentBlock as CoreContentBlock;
+use lemma_proto::lemma::v1::{
+    ContentBlock, Message, MessageStatus, Session, TextBlock, ThinkingBlock, ToolCallBlock,
+    ToolResult, content_block,
+};
+use lemma_session::{
+    Message as DomainMessage, MessageStatus as DomainMessageStatus, Session as DomainSession,
+};
+
+pub(crate) fn session_to_proto(c: &DomainSession, active_message_id: Option<Uuid>) -> Session {
+    Session {
+        id: c.id.to_string(),
+        title: c.title.clone(),
+        leaf_id: c.leaf_id.map(|id| id.to_string()),
+        updated_at: Timestamp::from(c.updated_at).into(),
+        directory: c.directory.clone(),
+        active_message_id: active_message_id.map(|id| id.to_string()),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn message_to_proto(m: &DomainMessage) -> Message {
+    let core_msg = &m.body.0;
+    Message {
+        id: m.id.to_string(),
+        parent_id: m.parent_id.map(|id| id.to_string()),
+        role: m.role().to_string(),
+        blocks: core_msg.content().iter().map(block_to_proto).collect(),
+        provider_id: m.provider_id.map_or_default(|p| p.to_string()),
+        model: m.model.clone().unwrap_or_default(),
+        status: match m.status {
+            DomainMessageStatus::Aborted => MessageStatus::Aborted,
+            DomainMessageStatus::Error => MessageStatus::Error,
+            DomainMessageStatus::Done => MessageStatus::Done,
+        }
+        .into(),
+        created_at: Timestamp::from(m.created_at).into(),
+        error: m.error.clone().unwrap_or_default(),
+        tool_result: match core_msg {
+            lemma_core::Message::ToolResult {
+                tool_call_id,
+                tool_name,
+                is_error,
+                details,
+                started_at,
+                finished_at,
+                ..
+            } => MessageField::some(ToolResult {
+                tool_call_id: tool_call_id.clone(),
+                tool_name: tool_name.clone(),
+                is_error: *is_error,
+                details: details
+                    .as_ref()
+                    .and_then(|value| serde_json::to_string(value).ok())
+                    .unwrap_or_default(),
+                started_at: started_at.map(Timestamp::from).into(),
+                finished_at: finished_at.map(Timestamp::from).into(),
+                ..Default::default()
+            }),
+            lemma_core::Message::User { .. } | lemma_core::Message::Assistant { .. } => {
+                MessageField::none()
+            }
+        },
+        label: m.label.clone(),
+        ..Default::default()
+    }
+}
+
+fn block_to_proto(block: &CoreContentBlock) -> ContentBlock {
+    let kind = match block {
+        CoreContentBlock::Text(text) => content_block::Kind::Text(Box::new(TextBlock {
+            text: text.text.clone(),
+            ..Default::default()
+        })),
+        CoreContentBlock::Thinking(thinking) => {
+            content_block::Kind::Thinking(Box::new(ThinkingBlock {
+                thinking: thinking.thinking.clone(),
+                started_at: thinking.started_at.map(Timestamp::from).into(),
+                finished_at: thinking.finished_at.map(Timestamp::from).into(),
+                ..Default::default()
+            }))
+        }
+        CoreContentBlock::ToolCall(call) => {
+            content_block::Kind::ToolCall(Box::new(ToolCallBlock {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                arguments: serde_json::to_string(&call.arguments).unwrap_or_default(),
+                ..Default::default()
+            }))
+        }
+    };
+    ContentBlock {
+        kind: Some(kind),
+        ..Default::default()
+    }
+}

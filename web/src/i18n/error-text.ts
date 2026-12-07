@@ -21,7 +21,6 @@ const reasonKeys: Partial<Record<ErrorReason, ParseKeys>> = {
     [ErrorReason.INVALID_BRANCH_POINT]: "errors.invalidBranchPoint",
     [ErrorReason.CONTENT_REQUIRED]: "errors.contentRequired",
     [ErrorReason.MODEL_REQUIRED]: "errors.modelRequired",
-    [ErrorReason.TURN_NOT_RUNNING]: "errors.turnNotRunning",
     [ErrorReason.SESSION_BUSY]: "errors.sessionBusy",
 } satisfies Record<ErrorReason, ParseKeys>;
 

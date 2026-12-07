@@ -20,7 +20,6 @@ import lemma.mobile.shared.generated.resources.errors_session_busy
 import lemma.mobile.shared.generated.resources.errors_session_not_found
 import lemma.mobile.shared.generated.resources.errors_timeout
 import lemma.mobile.shared.generated.resources.errors_title_required
-import lemma.mobile.shared.generated.resources.errors_turn_not_running
 import lemma.mobile.shared.generated.resources.errors_unspecified
 
 /** The localized message for a service call that failed for [failure]. */
@@ -43,7 +42,6 @@ fun errorText(failure: ServiceFailure): UiText =
             ServiceFailure.InvalidBranchPoint -> Res.string.errors_invalid_branch_point
             ServiceFailure.ContentRequired -> Res.string.errors_content_required
             ServiceFailure.ModelRequired -> Res.string.errors_model_required
-            ServiceFailure.TurnNotRunning -> Res.string.errors_turn_not_running
             ServiceFailure.SessionBusy -> Res.string.errors_session_busy
             ServiceFailure.Network -> Res.string.errors_network
             ServiceFailure.Timeout -> Res.string.errors_timeout

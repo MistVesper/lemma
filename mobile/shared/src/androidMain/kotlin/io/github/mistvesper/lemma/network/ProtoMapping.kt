@@ -1,25 +1,23 @@
 package io.github.mistvesper.lemma.network
 
 import com.google.protobuf.Timestamp
-import io.github.mistvesper.gen.lemma.v1.AgentDelta
-import io.github.mistvesper.gen.lemma.v1.AgentEvent
 import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
+import io.github.mistvesper.gen.lemma.v1.ContentBlock
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
 import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.gen.lemma.v1.ToolCall
+import io.github.mistvesper.gen.lemma.v1.ToolResult
 import io.github.mistvesper.gen.lemma.v1.WebProvider
-import io.github.mistvesper.lemma.client.AgentStreamEvent
 import io.github.mistvesper.lemma.client.ApiFormat
+import io.github.mistvesper.lemma.client.ClientContentBlock
 import io.github.mistvesper.lemma.client.ClientCustomProvider
 import io.github.mistvesper.lemma.client.ClientMessage
 import io.github.mistvesper.lemma.client.ClientModel
 import io.github.mistvesper.lemma.client.ClientPredefinedProvider
 import io.github.mistvesper.lemma.client.ClientProvider
 import io.github.mistvesper.lemma.client.ClientSession
-import io.github.mistvesper.lemma.client.ClientToolCall
 import io.github.mistvesper.lemma.client.ClientToolResult
 import io.github.mistvesper.lemma.client.ClientWebProvider
 import io.github.mistvesper.lemma.client.ClientWebProviderKind
@@ -88,59 +86,50 @@ internal fun Message.toClient(): ClientMessage =
     ClientMessage(
         id = id,
         role = role,
-        content = content,
-        thinking = thinking,
+        blocks = blocksList.mapNotNull { it.toClientOrNull() },
         status = status.toClient(),
         error = error,
         providerId = providerId.ifBlank { null },
         model = model.ifBlank { null },
-        toolCalls = toolCallsList.map { it.toClient() },
-        toolResult =
-            if (hasToolResult()) ClientToolResult(toolResult.toolCallId, toolResult.isError)
-            else null,
-        thinkingStartedAt = if (hasThinkingStartedAt()) thinkingStartedAt.epochMillis() else null,
-        thinkingFinishedAt =
-            if (hasThinkingFinishedAt()) thinkingFinishedAt.epochMillis() else null,
+        toolResult = if (hasToolResult()) toolResult.toClient() else null,
         parentId = if (hasParentId()) parentId else null,
         label = label.ifBlank { null },
         createdAt = if (hasCreatedAt()) createdAt.epochMillis() else null,
     )
 
-internal fun AgentEvent.toStreamEvent(): AgentStreamEvent {
-    val at = if (hasOccurredAt()) occurredAt.epochMillis() else null
-    val kind: AgentEvent.KindCase = kindCase
+internal fun Timestamp.epochMillis(): Long =
+    (seconds.seconds + nanos.nanoseconds).inWholeMilliseconds
+
+private fun ContentBlock.toClientOrNull(): ClientContentBlock? {
+    val kind: ContentBlock.KindCase = kindCase
     return when (kind) {
-        AgentEvent.KindCase.STARTED ->
-            AgentStreamEvent.Started(messageId = started.messageId, occurredAt = at)
-        AgentEvent.KindCase.TURN_STARTED ->
-            AgentStreamEvent.TurnStarted(messageId = turnStarted.messageId, occurredAt = at)
-        AgentEvent.KindCase.DELTA ->
-            when (delta.partCase) {
-                AgentDelta.PartCase.TEXT -> AgentStreamEvent.TextDelta(delta.text.content, at)
-                AgentDelta.PartCase.THINKING ->
-                    AgentStreamEvent.ThinkingDelta(delta.thinking.content, at)
-                AgentDelta.PartCase.PART_NOT_SET -> AgentStreamEvent.Unknown(at)
-            }
-        AgentEvent.KindCase.TOOL_CALL_STARTED ->
-            AgentStreamEvent.ToolCallStarted(
-                callId = toolCallStarted.callId,
-                name = toolCallStarted.name,
-                arguments = toolCallStarted.arguments,
-                occurredAt = at,
+        ContentBlock.KindCase.TEXT -> ClientContentBlock.Text(text.text)
+        ContentBlock.KindCase.THINKING ->
+            ClientContentBlock.Thinking(
+                thinking = thinking.thinking,
+                startedAt = if (thinking.hasStartedAt()) thinking.startedAt.epochMillis() else null,
+                finishedAt =
+                    if (thinking.hasFinishedAt()) thinking.finishedAt.epochMillis() else null,
             )
-        AgentEvent.KindCase.TOOL_CALL_FINISHED ->
-            AgentStreamEvent.ToolCallFinished(
-                callId = toolCallFinished.callId,
-                content = toolCallFinished.content,
-                isError = toolCallFinished.isError,
-                occurredAt = at,
+        ContentBlock.KindCase.TOOL_CALL ->
+            ClientContentBlock.ToolCall(
+                id = toolCall.id,
+                name = toolCall.name,
+                arguments = toolCall.arguments,
             )
-        AgentEvent.KindCase.DONE -> AgentStreamEvent.Done(at)
-        AgentEvent.KindCase.ABORTED -> AgentStreamEvent.Aborted(at)
-        AgentEvent.KindCase.ERROR -> AgentStreamEvent.Error(error.message, at)
-        AgentEvent.KindCase.KIND_NOT_SET -> AgentStreamEvent.Unknown(at)
+        ContentBlock.KindCase.KIND_NOT_SET -> null
     }
 }
+
+private fun ToolResult.toClient(): ClientToolResult =
+    ClientToolResult(
+        toolCallId = toolCallId,
+        toolName = toolName,
+        isError = isError,
+        details = details,
+        startedAt = if (hasStartedAt()) startedAt.epochMillis() else null,
+        finishedAt = if (hasFinishedAt()) finishedAt.epochMillis() else null,
+    )
 
 private fun ProtoApiFormat.toClient(): ApiFormat =
     when (this) {
@@ -165,22 +154,9 @@ private fun Model.toClient(): ClientModel = ClientModel(id = id, toolCalling = t
 
 private fun ProtoMessageStatus.toClient(): MessageStatus =
     when (this) {
-        ProtoMessageStatus.MESSAGE_STATUS_STREAMING -> MessageStatus.Streaming
         ProtoMessageStatus.MESSAGE_STATUS_ABORTED -> MessageStatus.Aborted
         ProtoMessageStatus.MESSAGE_STATUS_ERROR -> MessageStatus.Error
         ProtoMessageStatus.MESSAGE_STATUS_DONE,
         ProtoMessageStatus.MESSAGE_STATUS_UNSPECIFIED,
         ProtoMessageStatus.UNRECOGNIZED -> MessageStatus.Done
     }
-
-private fun ToolCall.toClient(): ClientToolCall =
-    ClientToolCall(
-        id = id,
-        name = name,
-        arguments = arguments,
-        startedAt = if (hasStartedAt()) startedAt.epochMillis() else null,
-        finishedAt = if (hasFinishedAt()) finishedAt.epochMillis() else null,
-    )
-
-private fun Timestamp.epochMillis(): Long =
-    (seconds.seconds + nanos.nanoseconds).inWholeMilliseconds

@@ -6,10 +6,11 @@ use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use lemma_tool::{
-    BashTool, CancelToken, CommandStop, ExecEnv, LocalExecEnv, ReadFileTool, ToolError,
+    BashTool, CancelToken, CommandStop, ExecEnv, LocalExecEnv, ReadFileTool, ToolError, ToolOutput,
     ToolRegistry, WriteFileTool,
 };
 use serde_json::{Value, json};
@@ -55,11 +56,11 @@ async fn run(
     env: &LocalExecEnv,
     name: &str,
     args: Value,
-) -> Result<Value, ToolError> {
+) -> Result<ToolOutput, ToolError> {
     let Some(tool) = registry.get(name) else {
         return Err(ToolError::Validation(format!("no tool {name}")));
     };
-    tool.execute(args, env).await
+    tool.execute(args, env, &|_| {}).await
 }
 
 async fn assert_outside(env: &LocalExecEnv, path: &Path) {
@@ -224,18 +225,37 @@ async fn an_environment_over_a_missing_root_fails_to_open() {
 }
 
 #[tokio::test]
-async fn a_command_reports_its_exit_code_and_output() -> Result<(), Box<dyn Error>> {
+async fn a_command_reports_its_exit_code_and_streams_incremental_output()
+-> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let env = workspace.env().await?;
+    let chunks = Mutex::new(Vec::new());
 
     let result = env
-        .exec_command("echo out&& echo err 1>&2&& exit 3", Duration::from_secs(30))
+        .exec_command(
+            "echo out&& echo err 1>&2&& exit 3",
+            Duration::from_secs(30),
+            &|chunk| {
+                chunks
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(chunk.to_owned());
+            },
+        )
         .await?;
 
     assert_eq!(result.exit_code, Some(3), "exit code");
     assert_eq!(result.stdout.trim(), "out", "stdout");
     assert_eq!(result.stderr.trim(), "err", "stderr");
     assert_eq!(result.stop, None, "ran to its end");
+    let streamed = chunks
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .concat();
+    assert!(
+        streamed.contains("out") && streamed.contains("err"),
+        "live output streamed: {streamed:?}"
+    );
     Ok(())
 }
 
@@ -250,7 +270,9 @@ async fn a_command_runs_in_the_root() -> Result<(), Box<dyn Error>> {
         "cat marker.txt"
     };
 
-    let result = env.exec_command(print, Duration::from_secs(30)).await?;
+    let result = env
+        .exec_command(print, Duration::from_secs(30), &|_| {})
+        .await?;
 
     assert_eq!(
         (result.exit_code, result.stdout.as_str()),
@@ -279,11 +301,17 @@ async fn a_command_past_its_timeout_is_stopped_with_its_output_so_far() -> Resul
         started.elapsed() < Duration::from_secs(30),
         "process tree stopped"
     );
-    assert_eq!(ran["stopped"], "timed out after 1 s", "{ran}");
+    assert!(
+        ran.content.contains("stopped: timed out after 1 s"),
+        "model content reports timeout: {}",
+        ran.content
+    );
+    let details = ran.details.ok_or("missing bash details")?;
+    assert_eq!(details["stopped"], "timed out after 1 s", "{details}");
     assert_eq!(
-        ran["stdout"].as_str().map(str::trim),
+        details["stdout"].as_str().map(str::trim),
         Some("started"),
-        "{ran}"
+        "{details}"
     );
     Ok(())
 }
@@ -299,7 +327,7 @@ async fn cancelling_the_turn_stops_a_running_command() -> Result<(), Box<dyn Err
     });
 
     let result = env
-        .exec_command(STARTED_THEN_WAITS, Duration::from_secs(60))
+        .exec_command(STARTED_THEN_WAITS, Duration::from_secs(60), &|_| {})
         .await?;
 
     assert_eq!(result.stop, Some(CommandStop::Aborted), "{result:?}");
@@ -315,7 +343,7 @@ async fn a_command_that_ignores_sigterm_is_killed() -> Result<(), Box<dyn Error>
     let started = Instant::now();
 
     let result = env
-        .exec_command("trap '' TERM; sleep 60", Duration::from_secs(1))
+        .exec_command("trap '' TERM; sleep 60", Duration::from_secs(1), &|_| {})
         .await?;
 
     assert_eq!(
@@ -396,17 +424,49 @@ async fn the_tools_write_read_and_run_in_the_root() -> Result<(), Box<dyn Error>
     )
     .await?;
     let read = run(&registry, &env, "read_file", json!({ "path": "a.txt" })).await?;
-    let ran = run(&registry, &env, "bash", json!({ "command": "echo ran" })).await?;
+    let ran = run(
+        &registry,
+        &env,
+        "bash",
+        json!({ "command": "echo ran&& echo warn 1>&2" }),
+    )
+    .await?;
 
-    assert_eq!(written, json!({ "success": true }), "write result");
-    assert_eq!(read, json!("text"), "read result");
     assert_eq!(
-        ran,
-        json!({ "exit_code": 0, "stdout": ran["stdout"], "stderr": "" }),
-        "bash result without a stop"
+        written,
+        ToolOutput {
+            content: "wrote 4 bytes to a.txt".to_owned(),
+            details: Some(json!({ "path": "a.txt", "bytes": 4 })),
+        },
+        "write result"
     );
     assert_eq!(
-        ran["stdout"].as_str().map(str::trim),
+        read,
+        ToolOutput {
+            content: "text".to_owned(),
+            details: Some(json!({ "path": "a.txt" })),
+        },
+        "read result"
+    );
+    assert!(
+        ran.content.contains("ran")
+            && ran.content.contains("stderr:\nwarn")
+            && ran.content.contains("exit_code: 0"),
+        "bash plain-text content: {}",
+        ran.content
+    );
+    let ran_details = ran.details.ok_or("missing bash details")?;
+    assert_eq!(
+        ran_details,
+        json!({
+            "exit_code": 0,
+            "stdout": ran_details["stdout"],
+            "stderr": ran_details["stderr"],
+        }),
+        "bash details without a stop"
+    );
+    assert_eq!(
+        ran_details["stdout"].as_str().map(str::trim),
         Some("ran"),
         "bash stdout"
     );
@@ -485,5 +545,56 @@ async fn an_execution_error_tells_the_model_what_failed() -> Result<(), Box<dyn 
         };
         assert!(error.to_string().starts_with(prefix), "{error}");
     }
+    Ok(())
+}
+
+struct AbortedEmptyEnv;
+
+impl lemma_tool::ExecEnv for AbortedEmptyEnv {
+    async fn read_file(&self, _path: &Path) -> Result<String, ToolError> {
+        Err(ToolError::Execution("unused".to_string()))
+    }
+
+    async fn write_file(&self, _path: &Path, _content: &str) -> Result<(), ToolError> {
+        Err(ToolError::Execution("unused".to_string()))
+    }
+
+    async fn exec_command(
+        &self,
+        _command: &str,
+        _timeout: Duration,
+        _on_output: &(dyn Fn(&str) + Send + Sync),
+    ) -> Result<lemma_tool::ExecCommandResult, ToolError> {
+        Ok(lemma_tool::ExecCommandResult {
+            exit_code: None,
+            stdout: String::new(),
+            stderr: String::new(),
+            stop: Some(lemma_tool::CommandStop::Aborted),
+        })
+    }
+}
+
+#[tokio::test]
+async fn signal_termination_without_output_or_exit_code_formats_stop_reason()
+-> Result<(), Box<dyn Error>> {
+    use lemma_tool::Tool;
+
+    let out = BashTool
+        .execute(json!({ "command": "noop" }), &AbortedEmptyEnv, &|_| {})
+        .await?;
+    assert_eq!(
+        out.content, "stopped: aborted",
+        "empty streams and signal stop"
+    );
+    assert_eq!(
+        out.details,
+        Some(json!({
+            "exit_code": null,
+            "stdout": "",
+            "stderr": "",
+            "stopped": "aborted",
+        })),
+        "signal stop details"
+    );
     Ok(())
 }

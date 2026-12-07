@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.mistvesper.lemma.client.ClientInputDelivery
 import io.github.mistvesper.lemma.client.ClientProvider
 import io.github.mistvesper.lemma.client.ClientSession
 import io.github.mistvesper.lemma.client.LemmaClient
@@ -71,9 +72,13 @@ internal class AgentViewModel(
     val turnStartedAt: Long?
         get() = openSession?.turnStartedAt
 
-    /** The event the running turn resumes its broken stream from; null while the stream flows. */
+    /** The sequence number the watch stream reconnects after; null while the stream flows. */
     val reconnectOffset: Long?
         get() = openSession?.reconnectOffset
+
+    /** Number of pending steer and follow-up inputs queued on the open session's active run. */
+    val queuedCount: Int
+        get() = openSession?.queuedCount ?: 0
 
     /**
      * The failed reply that ends the shown path while no turn runs; [retry] asks its turn again.
@@ -139,22 +144,26 @@ internal class AgentViewModel(
     }
 
     /**
-     * Sends [input] as a turn with the selected model, opening a session from [createSession] first
-     * when none is open; [input] stays when that fails. During a rewind the turn branches beside
-     * the rewound question. Does nothing while a turn runs.
+     * Sends [input] with the selected model: opens a session from [createSession] first when none
+     * is open, starts a new turn when idle (branching beside any rewound question), or queues a
+     * follow-up while the open session runs.
      */
     fun send(createSession: suspend () -> ClientSession) {
         val text = input.trim()
-        if (text.isEmpty() || turnRunning) return
+        if (text.isEmpty() || startingTurn) return
         val model =
             selection
                 ?: run {
                     error = UiText.Resource(Res.string.errors_model_required)
                     return
                 }
-        openSession?.let {
+        openSession?.let { session ->
             input = ""
-            it.send(text, model)
+            if (session.turnRunning) {
+                session.enqueue(text, model, ClientInputDelivery.FollowUp)
+            } else {
+                session.send(text, model)
+            }
             return
         }
         startingTurn = true
@@ -169,6 +178,24 @@ internal class AgentViewModel(
                 startingTurn = false
             }
         }
+    }
+
+    /**
+     * Interrupts the running turn on the open session with [input] after any active tool call
+     * finishes; does nothing without an open running session or non-blank text.
+     */
+    fun steer() {
+        val session = openSession?.takeIf { it.turnRunning } ?: return
+        val text = input.trim()
+        if (text.isEmpty()) return
+        val model =
+            selection
+                ?: run {
+                    error = UiText.Resource(Res.string.errors_model_required)
+                    return
+                }
+        input = ""
+        session.enqueue(text, model, ClientInputDelivery.Steer)
     }
 
     fun stop() {

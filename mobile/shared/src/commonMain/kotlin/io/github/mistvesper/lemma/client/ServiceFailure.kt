@@ -20,7 +20,6 @@ enum class ServiceFailure {
     InvalidBranchPoint,
     ContentRequired,
     ModelRequired,
-    TurnNotRunning,
     SessionBusy,
     Network,
     Timeout,

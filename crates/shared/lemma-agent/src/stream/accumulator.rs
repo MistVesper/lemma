@@ -5,7 +5,7 @@ use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall, Usage,
 };
 
-use crate::turn_event::TurnEvent;
+use crate::session_event::SessionEventKind;
 
 pub(super) enum OpenBlock {
     Text(String),
@@ -43,8 +43,6 @@ impl OpenBlock {
                 id,
                 name,
                 arguments: serde_json::from_str(&arguments).unwrap_or(Value::String(arguments)),
-                started_at: None,
-                finished_at: None,
             }),
         }
     }
@@ -98,7 +96,10 @@ impl Accumulator {
         self.open = Some(block);
     }
 
-    pub(super) fn apply(&mut self, event: StreamEvent) -> Option<TurnEvent> {
+    pub(super) fn apply(
+        &mut self,
+        event: StreamEvent,
+    ) -> Option<(DateTime<Utc>, SessionEventKind)> {
         match event {
             StreamEvent::TextStart => self.reopen(OpenBlock::Text(String::new())),
             StreamEvent::TextDelta { delta } => return Some(self.text_delta(delta)),
@@ -124,17 +125,24 @@ impl Accumulator {
         None
     }
 
-    fn text_delta(&mut self, delta: String) -> TurnEvent {
+    fn text_delta(&mut self, delta: String) -> (DateTime<Utc>, SessionEventKind) {
         let at = Utc::now();
         self.finish_thinking(at);
         match &mut self.open {
             Some(OpenBlock::Text(text)) => text.push_str(&delta),
             _ => self.reopen(OpenBlock::Text(delta.clone())),
         }
-        TurnEvent::Delta { delta, at }
+        let block_index = u32::try_from(self.blocks.len()).unwrap_or(u32::MAX);
+        (
+            at,
+            SessionEventKind::TextDelta {
+                block_index,
+                content: delta,
+            },
+        )
     }
 
-    fn thinking_delta(&mut self, delta: String) -> TurnEvent {
+    fn thinking_delta(&mut self, delta: String) -> (DateTime<Utc>, SessionEventKind) {
         let at = Utc::now();
         match &mut self.open {
             Some(OpenBlock::Thinking {
@@ -149,7 +157,14 @@ impl Accumulator {
                 finished_at: None,
             }),
         }
-        TurnEvent::ThinkingDelta { delta, at }
+        let block_index = u32::try_from(self.blocks.len()).unwrap_or(u32::MAX);
+        (
+            at,
+            SessionEventKind::ThinkingDelta {
+                block_index,
+                content: delta,
+            },
+        )
     }
 
     fn tool_call_delta(&mut self, delta: &str) {

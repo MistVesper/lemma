@@ -18,7 +18,7 @@ class SessionTreeTest {
         UiMessage(
             id,
             role,
-            content,
+            blocks = if (content.isEmpty()) emptyList() else listOf(UiBlock.Text(content)),
             model = if (role == Assistant) "m1" else null,
             parentId = parentId,
         )

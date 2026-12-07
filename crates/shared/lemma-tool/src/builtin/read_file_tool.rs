@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::exec_env::ExecEnv;
-use crate::tool::{BoxToolFuture, Tool};
+use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 use crate::tool_error::ToolError;
 
 #[derive(Deserialize)]
@@ -35,12 +35,20 @@ impl<E: ExecEnv> Tool<E> for ReadFileTool {
         }
     }
 
-    fn execute<'exec>(&'exec self, args: Value, env: &'exec E) -> BoxToolFuture<'exec> {
+    fn execute<'exec>(
+        &'exec self,
+        args: Value,
+        env: &'exec E,
+        _on_update: ToolProgress<'exec>,
+    ) -> BoxToolFuture<'exec> {
         Box::pin(async move {
             let parsed: ReadFileArgs =
                 serde_json::from_value(args).map_err(|e| ToolError::Validation(e.to_string()))?;
             let content = env.read_file(Path::new(&parsed.path)).await?;
-            Ok(Value::String(content))
+            Ok(ToolOutput {
+                content,
+                details: Some(json!({ "path": parsed.path })),
+            })
         })
     }
 }

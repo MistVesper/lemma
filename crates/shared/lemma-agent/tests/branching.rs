@@ -8,11 +8,11 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::DateTime;
-use futures::{StreamExt, stream};
+use futures::stream;
 use serde_json::json;
 use uuid::Uuid;
 
-use lemma_agent::{BranchTarget, TurnEvent, TurnRequest};
+use lemma_agent::{BranchTarget, SendInputRequest, SessionEventKind};
 use lemma_core::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
 };
@@ -59,7 +59,6 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
         api_format: None,
         label: None,
         created_at: now,
-        updated_at: now,
     }
 }
 
@@ -68,8 +67,6 @@ fn call(id: &str) -> ContentBlock {
         id: id.to_owned(),
         name: "read_file".to_owned(),
         arguments: json!({ "path": "notes.txt" }),
-        started_at: None,
-        finished_at: None,
     })
 }
 
@@ -86,15 +83,12 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
     let recorded = Arc::new(Mutex::new(Vec::new()));
     let env = setup(&db, RecordingAdapter(Arc::clone(&recorded)), true).await?;
 
-    let first_events: Vec<_> = env
-        .agent
-        .start(TurnRequest {
+    let first_events = env
+        .run(SendInputRequest {
             content: "root one".to_owned(),
             ..env.request()
         })
-        .await?
-        .collect()
-        .await;
+        .await?;
 
     let first_messages = env.sessions.all_messages(env.session_id).await?;
     let root_user_id = first_messages[0].id;
@@ -102,25 +96,25 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
 
     assert!(
         matches!(
-            first_events.first(),
-            Some(TurnEvent::UserAppended {
-                id,
+            first_events.first().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnStarted {
+                message_id,
                 parent_id: None,
                 ..
-            }) if *id == root_user_id
+            }) if *message_id == root_user_id
         ),
-        "root UserAppended has None parent: {first_events:?}"
+        "root TurnStarted has None parent: {first_events:?}"
     );
     assert!(
         matches!(
-            first_events.get(1),
-            Some(TurnEvent::AssistantStarted {
-                id,
+            first_events.get(1).map(|ev| &ev.kind),
+            Some(SessionEventKind::StepStarted {
+                message_id,
                 parent_id,
                 ..
-            }) if *id == first_assistant_id && *parent_id == root_user_id
+            }) if *message_id == first_assistant_id && *parent_id == root_user_id
         ),
-        "AssistantStarted carries user parent: {first_events:?}"
+        "StepStarted carries user parent: {first_events:?}"
     );
 
     let sibling = stored(
@@ -132,27 +126,21 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
     );
     env.sessions.append_message(sibling).await?;
 
-    let branch_events: Vec<_> = env
-        .agent
-        .start(TurnRequest {
+    let branch_events = env
+        .run(SendInputRequest {
             content: "branched question".to_owned(),
             branch: BranchTarget::Message(first_assistant_id),
             ..env.request()
         })
-        .await?
-        .collect()
-        .await;
+        .await?;
 
-    let _: Vec<_> = env
-        .agent
-        .start(TurnRequest {
+    let _ = env
+        .run(SendInputRequest {
             content: "fresh root".to_owned(),
             branch: BranchTarget::Root,
             ..env.request()
         })
-        .await?
-        .collect()
-        .await;
+        .await?;
 
     let requests = recorded.lock().unwrap_or_else(PoisonError::into_inner);
     assert_eq!(requests.len(), 3, "three turns recorded");
@@ -175,13 +163,13 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
 
     assert!(
         matches!(
-            branch_events.first(),
-            Some(TurnEvent::UserAppended {
+            branch_events.first().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnStarted {
                 parent_id: Some(parent),
                 ..
             }) if *parent == first_assistant_id
         ),
-        "branched UserAppended carries parent_id: {branch_events:?}"
+        "branched TurnStarted carries parent_id: {branch_events:?}"
     );
     Ok(())
 }
@@ -217,6 +205,9 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
             tool_name: "read_file".to_owned(),
             content: vec![text("ok")],
             is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
         },
     );
     let text_plus_unanswered = stored(
@@ -275,15 +266,12 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
         env.sessions.append_message(entry.clone()).await?;
     }
 
-    let _: Vec<_> = env
-        .agent
-        .start(TurnRequest {
+    let _ = env
+        .run(SendInputRequest {
             branch: BranchTarget::Message(empty_placeholder.id),
             ..env.request()
         })
-        .await?
-        .collect()
-        .await;
+        .await?;
 
     let requests = recorded.lock().unwrap_or_else(PoisonError::into_inner);
     let sent = &requests[0];

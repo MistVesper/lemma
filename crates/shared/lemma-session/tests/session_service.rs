@@ -1,9 +1,9 @@
-//! Session flows against a migrated database.
+//! Session flows against a migrated `session_index` table, `.jsonl` logs, and `BlobStore`.
 
 use std::env;
 use std::error::Error;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use lemma_adapter::{HttpConnector, ReqwestTransport};
@@ -11,10 +11,26 @@ use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent};
 use lemma_model::ApiFormat;
 use lemma_provider::{CreateCustomInput, ProviderModel, ProviderService};
 use lemma_session::{
-    BranchTarget, LastModel, Message, MessageBody, MessageStatus, MessageUpdate, SessionError,
-    SessionService, SessionTree, build_context_path, is_valid_turn_boundary,
+    BranchTarget, Message, MessageBody, MessageStatus, SessionError, SessionService, SessionTree,
+    build_context_path, is_valid_turn_boundary,
 };
 use uuid::Uuid;
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Result<Self, Box<dyn Error>> {
+        let dir = env::temp_dir().join(format!("lemma-session-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
 fn at(millis: i64) -> DateTime<Utc> {
     DateTime::from_timestamp_millis(1_700_000_000_000 + millis).unwrap_or_default()
@@ -42,7 +58,6 @@ fn entry(
         api_format: None,
         label: None,
         created_at,
-        updated_at: created_at,
     }
 }
 
@@ -94,18 +109,21 @@ fn tool_result_entry(
         tool_name: tool_name.to_owned(),
         content: Vec::new(),
         is_error: false,
+        details: None,
+        started_at: None,
+        finished_at: None,
     });
     message
 }
 
 #[tokio::test]
 async fn a_session_stores_the_canonical_path_of_its_directory() -> Result<(), Box<dyn Error>> {
-    let dir = env::temp_dir().join(format!("lemma-session-dir-{}", Uuid::new_v4()));
-    fs::create_dir_all(&dir)?;
-    let canonical = dunce::canonicalize(&dir)?;
-    let spelled = dir.join(".");
+    let data = TempDir::new()?;
+    let dir = TempDir::new()?;
+    let canonical = dunce::canonicalize(&dir.0)?;
+    let spelled = dir.0.join(".");
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
 
     let bound = sessions.create(Some(&spelled)).await?;
     let unbound = sessions.create(None).await?;
@@ -117,19 +135,19 @@ async fn a_session_stores_the_canonical_path_of_its_directory() -> Result<(), Bo
         "canonical directory"
     );
     assert_eq!(unbound.directory, None, "no directory");
-    assert_eq!(found, Some(bound.clone()), "find returns created session");
-    fs::remove_dir_all(&dir)?;
+    assert_eq!(found, Some(bound), "find returns created session");
     Ok(())
 }
 
 #[tokio::test]
 async fn a_directory_must_be_an_absolute_path_to_an_existing_directory()
 -> Result<(), Box<dyn Error>> {
-    let file = env::temp_dir().join(format!("lemma-session-file-{}", Uuid::new_v4()));
+    let data = TempDir::new()?;
+    let file = data.0.join("not-a-dir");
     fs::write(&file, "x")?;
-    let missing = env::temp_dir().join(format!("lemma-session-missing-{}", Uuid::new_v4()));
+    let missing = data.0.join("missing");
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
 
     for path in [Path::new("relative"), missing.as_path(), file.as_path()] {
         let created = sessions.create(Some(path)).await;
@@ -139,21 +157,39 @@ async fn a_directory_must_be_an_absolute_path_to_an_existing_directory()
         );
     }
     assert!(sessions.list_sessions().await?.is_empty(), "no session");
-    fs::remove_file(&file)?;
     Ok(())
 }
 
 #[tokio::test]
-async fn deleting_a_session_deletes_only_its_messages() -> Result<(), Box<dyn Error>> {
+async fn deleting_a_session_deletes_its_log_and_handles_missing_or_directory_logs()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let doomed = sessions.create(None).await?;
+    let unlinked = sessions.create(None).await?;
+    let blocked = sessions.create(None).await?;
     let kept = sessions.create(None).await?;
     append_chain(&sessions, doomed.id, 3).await?;
     append_chain(&sessions, kept.id, 2).await?;
 
     sessions.delete(doomed.id).await?;
     let again = sessions.delete(doomed.id).await;
+
+    fs::remove_file(
+        data.0
+            .join("sessions")
+            .join(format!("{}.jsonl", unlinked.id)),
+    )?;
+    sessions.delete(unlinked.id).await?;
+
+    let blocked_path = data
+        .0
+        .join("sessions")
+        .join(format!("{}.jsonl", blocked.id));
+    fs::remove_file(&blocked_path)?;
+    fs::create_dir_all(&blocked_path)?;
+    let blocked_delete = sessions.delete(blocked.id).await;
 
     assert!(
         sessions.all_messages(doomed.id).await?.is_empty(),
@@ -173,14 +209,19 @@ async fn deleting_a_session_deletes_only_its_messages() -> Result<(), Box<dyn Er
         matches!(again, Err(SessionError::NotFound)),
         "second delete: {again:?}"
     );
+    assert!(
+        matches!(blocked_delete, Err(SessionError::Store(_))),
+        "directory at log path fails delete: {blocked_delete:?}"
+    );
     Ok(())
 }
 
 #[tokio::test]
-async fn list_messages_returns_session_tree_oldest_first_with_active_leaf()
+async fn list_messages_returns_session_tree_in_append_order_with_active_leaf_and_labels()
 -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let session = sessions.create(None).await?;
     let other = sessions.create(None).await?;
 
@@ -194,30 +235,44 @@ async fn list_messages_returns_session_tree_oldest_first_with_active_leaf()
         "empty session tree"
     );
 
-    let mut m0 = entry(session.id, None, "m0", at(0));
-    m0.label = Some("root".to_owned());
+    let m0 = entry(session.id, None, "m0", at(0));
     let m1 = assistant_entry(session.id, Some(m0.id), "a1", None, at(10));
-    let m2 = assistant_entry(session.id, Some(m0.id), "a2", None, at(10));
+    let mut m2 = assistant_entry(session.id, Some(m0.id), "a2", None, at(20));
+    m2.status = MessageStatus::Error;
+    m2.error = Some("upstream closed".to_owned());
     let foreign = entry(other.id, None, "foreign", at(5));
-    let mut tie_ids = [m1.id, m2.id];
-    tie_ids.sort_unstable();
     for msg in [m0.clone(), m1.clone(), m2.clone(), foreign] {
         sessions.append_message(msg).await?;
     }
+    sessions
+        .set_message_label(session.id, m0.id, "root")
+        .await?;
     sessions.set_leaf(session.id, Some(m2.id)).await?;
 
     let tree = sessions.list_messages(session.id).await?;
     let ids: Vec<Uuid> = tree.messages.iter().map(|m| m.id).collect();
     assert_eq!(tree.leaf_id, Some(m2.id), "active leaf");
-    assert_eq!(
-        ids,
-        [m0.id, tie_ids[0], tie_ids[1]],
-        "oldest first, timestamp ties ordered by id"
-    );
+    assert_eq!(ids, [m0.id, m1.id, m2.id], "append order");
     assert_eq!(
         tree.messages[0].label.as_deref(),
         Some("root"),
         "persisted label"
+    );
+    assert_eq!(
+        tree.messages[2].status,
+        MessageStatus::Error,
+        "error status"
+    );
+    assert_eq!(
+        tree.messages[2].error.as_deref(),
+        Some("upstream closed"),
+        "error message"
+    );
+    assert_eq!(tree.messages[2].role(), "assistant", "assistant role");
+    assert_eq!(
+        tree.messages[2],
+        tree.messages[2].clone(),
+        "message clone and eq"
     );
 
     let missing = sessions.list_messages(Uuid::new_v4()).await;
@@ -229,96 +284,22 @@ async fn list_messages_returns_session_tree_oldest_first_with_active_leaf()
 }
 
 #[tokio::test]
-async fn finalizing_a_placeholder_replaces_only_its_body_status_and_error()
+async fn leaf_and_rename_advance_updated_at_and_recent_sessions_come_first()
 -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
-    let session = sessions.create(None).await?;
-    let provider_id = Uuid::new_v4();
-    let parent = entry(session.id, None, "question", at(0));
-    let mut placeholder = entry(session.id, Some(parent.id), "", at(1));
-    placeholder.body = MessageBody(CoreMessage::Assistant {
-        content: Vec::new(),
-        stop_reason: StopReason::Stop,
-        usage: None,
-    });
-    placeholder.status = MessageStatus::Streaming;
-    placeholder.provider_id = Some(provider_id);
-    placeholder.model = Some("m".to_owned());
-    let (parent_id, placeholder_id) = (parent.id, placeholder.id);
-    sessions.append_message(parent).await?;
-    sessions.append_message(placeholder).await?;
-
-    let settled = MessageBody(CoreMessage::Assistant {
-        content: vec![ContentBlock::Text(TextContent {
-            text: "partial".to_owned(),
-        })],
-        stop_reason: StopReason::Aborted,
-        usage: None,
-    });
-    sessions
-        .update_message(
-            placeholder_id,
-            MessageUpdate {
-                body: settled.clone(),
-                status: MessageStatus::Error,
-                error: Some("upstream closed".to_owned()),
-            },
-        )
-        .await?;
-
-    let messages = sessions.all_messages(session.id).await?;
-    let [question, answer] = messages.as_slice() else {
-        return Err(format!("expected two messages: {messages:?}").into());
-    };
-    assert_eq!(question.id, parent_id, "oldest first");
-    assert_eq!(question.status, MessageStatus::Done, "parent untouched");
-    assert_eq!(answer.body, settled, "settled body");
-    assert_eq!(answer.status, MessageStatus::Error, "settled status");
-    assert_eq!(answer.error.as_deref(), Some("upstream closed"), "error");
-    assert_eq!(answer.parent_id, Some(parent_id), "parent link");
-    assert_eq!(answer.provider_id, Some(provider_id), "provider");
-    assert_eq!(answer.model.as_deref(), Some("m"), "model");
-    assert_eq!(answer.role(), "assistant", "role");
-    assert_eq!(*answer, answer.clone(), "message clone and eq");
-    Ok(())
-}
-
-#[tokio::test]
-async fn leaf_and_last_model_follow_the_turn_and_recent_sessions_come_first()
--> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let older = sessions.create(None).await?;
     let newer = sessions.create(None).await?;
     let leaf_id = Uuid::new_v4();
-    let first_model = LastModel {
-        provider_id: Uuid::new_v4(),
-        model: "model-a".to_owned(),
-    };
-    let second_model = LastModel {
-        provider_id: Uuid::new_v4(),
-        model: "model-b".to_owned(),
-    };
 
     sessions.update_leaf(older.id, leaf_id).await?;
-    sessions
-        .update_last_model(older.id, first_model.clone())
-        .await?;
-    let with_first = sessions.find(older.id).await?;
-    sessions
-        .update_last_model(older.id, second_model.clone())
-        .await?;
-    let with_second = sessions.find(older.id).await?;
+    let with_leaf = sessions.find(older.id).await?.ok_or("session vanished")?;
     let renamed = sessions.rename(older.id, "  Renamed  ").await?;
     let listed = sessions.list_sessions().await?;
     let missing_rename = sessions.rename(Uuid::new_v4(), "Missing").await;
 
-    let with_first = with_first.ok_or("session vanished")?;
-    assert_eq!(with_first.leaf_id, Some(leaf_id), "leaf");
-    assert_eq!(with_first.last_model, Some(first_model), "first model");
-    let with_second = with_second.ok_or("session vanished")?;
-    assert_eq!(with_second.last_model, Some(second_model), "second model");
+    assert_eq!(with_leaf.leaf_id, Some(leaf_id), "leaf");
     assert_eq!(renamed.title, "Renamed", "trimmed title");
     let order: Vec<Uuid> = listed.iter().map(|c| c.id).collect();
     assert_eq!(order, [older.id, newer.id], "most recently updated first");
@@ -337,13 +318,14 @@ async fn leaf_and_last_model_follow_the_turn_and_recent_sessions_come_first()
 #[tokio::test]
 async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
 -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
     let providers = ProviderService::new(
         db.clone(),
         "test-secret-key",
         HttpConnector::new(ReqwestTransport::new()),
     );
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let provider = providers
         .create_custom(CreateCustomInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -360,25 +342,17 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
         })
         .await?;
     let session = sessions.create(None).await?;
-    let mut answer = entry(session.id, None, "", at(0));
-    answer.body = MessageBody(CoreMessage::Assistant {
-        content: vec![ContentBlock::Text(TextContent {
-            text: "hello".to_owned(),
-        })],
-        stop_reason: StopReason::Stop,
-        usage: None,
-    });
+    let mut answer = assistant_entry(
+        session.id,
+        None,
+        "hello",
+        Some(ApiFormat::OpenAiCompatible),
+        at(0),
+    );
     answer.provider_id = Some(provider.id);
     answer.model = Some("model-a".to_owned());
     let answer_id = answer.id;
     sessions.append_message(answer).await?;
-    let last_model = LastModel {
-        provider_id: provider.id,
-        model: "model-a".to_owned(),
-    };
-    sessions
-        .update_last_model(session.id, last_model.clone())
-        .await?;
 
     providers.delete_custom(provider.id).await?;
 
@@ -389,19 +363,19 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     assert_eq!(kept.id, answer_id, "message survives");
     assert_eq!(kept.provider_id, Some(provider.id), "message provider id");
     assert_eq!(kept.model.as_deref(), Some("model-a"), "message model");
-    let reread = sessions.find(session.id).await?;
     assert_eq!(
-        reread.and_then(|c| c.last_model),
-        Some(last_model),
-        "session last model"
+        kept.api_format,
+        Some(ApiFormat::OpenAiCompatible),
+        "message api format"
     );
     Ok(())
 }
 
 #[tokio::test]
 async fn the_context_path_runs_from_the_root_to_the_leaf() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let session_id = sessions.create(None).await?.id;
     let ids = append_chain(&sessions, session_id, 3).await?;
     let stored = sessions.all_messages(session_id).await?;
@@ -422,87 +396,53 @@ async fn the_context_path_runs_from_the_root_to_the_leaf() -> Result<(), Box<dyn
 }
 
 #[tokio::test]
-async fn session_methods_report_database_failures() -> Result<(), Box<dyn Error>> {
+async fn session_methods_report_database_and_log_failures() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db.clone());
+    let sessions = SessionService::new(db.clone(), &data.0);
     let id = sessions.create(None).await?.id;
-    let last_model = LastModel {
-        provider_id: Uuid::new_v4(),
-        model: "model-a".to_owned(),
-    };
+    let msg = entry(id, None, "hello", at(0));
+    sessions.append_message(msg.clone()).await?;
 
-    sqlx::query("DROP TABLE messages").execute(&db).await?;
-    let listed_tree_no_messages = sessions.list_messages(id).await;
-    let resolved_no_messages = sessions
-        .resolve_branch_parent(id, BranchTarget::ActiveLeaf)
+    let missing_session_append = sessions
+        .append_message(entry(Uuid::new_v4(), None, "orphan", at(1)))
         .await;
-    let leaf_set_no_messages = sessions.set_leaf(id, Some(Uuid::new_v4())).await;
-    let label_set_no_messages = sessions
-        .set_message_label(id, Uuid::new_v4(), "branch")
-        .await;
-    let appended = sessions
-        .append_message(entry(id, None, "message", at(0)))
-        .await;
-    let message_updated = sessions
-        .update_message(
-            Uuid::new_v4(),
-            MessageUpdate {
-                body: entry(id, None, "settled", at(1)).body,
-                status: MessageStatus::Done,
-                error: None,
-            },
-        )
-        .await;
-    let all_messages = sessions.all_messages(id).await;
+    assert!(
+        matches!(missing_session_append, Err(SessionError::Store(_))),
+        "append to missing log fails: {missing_session_append:?}"
+    );
 
-    sqlx::query("DROP TABLE sessions").execute(&db).await?;
+    sqlx::query("DROP TABLE session_index").execute(&db).await?;
     let listed = sessions.list_sessions().await;
     let found = sessions.find(id).await;
     let renamed = sessions.rename(id, "Plans").await;
     let created = sessions.create(None).await;
     let deleted = sessions.delete(id).await;
-    let leaf_updated = sessions.update_leaf(id, Uuid::new_v4()).await;
-    let leaf_set_no_sessions = sessions.set_leaf(id, None).await;
-    let model_updated = sessions.update_last_model(id, last_model).await;
-    let listed_tree_no_sessions = sessions.list_messages(id).await;
-    let resolved_no_sessions = sessions
+    let leaf_updated = sessions.update_leaf(id, msg.id).await;
+    let leaf_set = sessions.set_leaf(id, None).await;
+    let label_set = sessions.set_message_label(id, msg.id, "branch").await;
+    let listed_tree = sessions.list_messages(id).await;
+    let resolved = sessions
         .resolve_branch_parent(id, BranchTarget::ActiveLeaf)
         .await;
+    let rebuilt = sessions.rebuild_index().await;
 
     for (operation, failed) in [
-        (
-            "list messages without messages",
-            listed_tree_no_messages.err(),
-        ),
-        (
-            "resolve branch parent without messages",
-            resolved_no_messages.err(),
-        ),
-        ("set leaf without messages", leaf_set_no_messages.err()),
-        ("set label without messages", label_set_no_messages.err()),
-        ("append message", appended.err()),
-        ("update message", message_updated.err()),
-        ("all messages", all_messages.err()),
         ("list sessions", listed.err()),
         ("find", found.err()),
         ("rename", renamed.err()),
         ("create", created.err()),
         ("delete", deleted.err()),
         ("update leaf", leaf_updated.err()),
-        ("set leaf without sessions", leaf_set_no_sessions.err()),
-        ("update last model", model_updated.err()),
-        (
-            "list messages without sessions",
-            listed_tree_no_sessions.err(),
-        ),
-        (
-            "resolve branch parent without sessions",
-            resolved_no_sessions.err(),
-        ),
+        ("set leaf", leaf_set.err()),
+        ("set label", label_set.err()),
+        ("list messages", listed_tree.err()),
+        ("resolve branch parent", resolved.err()),
+        ("rebuild index", rebuilt.err()),
     ] {
         assert!(
             matches!(failed, Some(SessionError::Store(_))),
-            "{operation} without tables: {failed:?}"
+            "{operation} without session_index: {failed:?}"
         );
     }
     Ok(())
@@ -511,8 +451,9 @@ async fn session_methods_report_database_failures() -> Result<(), Box<dyn Error>
 #[tokio::test]
 async fn resolve_branch_parent_covers_active_leaf_root_and_message_targets()
 -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let empty = sessions.create(None).await?;
     let session = sessions.create(None).await?;
 
@@ -621,19 +562,6 @@ async fn resolve_branch_parent_covers_active_leaf_root_and_message_targets()
         .await?;
     assert_eq!(legacy_fmt, None, "legacy assistant has no format");
 
-    let mut streaming = assistant_entry(session.id, Some(root_user.id), "", None, at(9));
-    streaming.status = MessageStatus::Streaming;
-    sessions.append_message(streaming.clone()).await?;
-    sessions.update_leaf(session.id, streaming.id).await?;
-    assert!(
-        matches!(
-            sessions
-                .resolve_branch_parent(session.id, BranchTarget::ActiveLeaf)
-                .await,
-            Err(SessionError::InvalidBranchPoint)
-        ),
-        "streaming active leaf rejected"
-    );
     assert!(
         matches!(
             sessions
@@ -697,8 +625,9 @@ async fn resolve_branch_parent_covers_active_leaf_root_and_message_targets()
 
 #[tokio::test]
 async fn set_leaf_validates_turn_boundaries_and_rewinds() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let session = sessions.create(None).await?;
     let other = sessions.create(None).await?;
 
@@ -732,8 +661,6 @@ async fn set_leaf_validates_turn_boundaries_and_rewinds() -> Result<(), Box<dyn 
         at(4),
     );
     assistant_final.status = MessageStatus::Aborted;
-    let mut streaming = assistant_entry(session.id, Some(user.id), "", None, at(5));
-    streaming.status = MessageStatus::Streaming;
     let other_assistant = assistant_entry(other.id, None, "other", None, at(6));
 
     for msg in [
@@ -742,7 +669,6 @@ async fn set_leaf_validates_turn_boundaries_and_rewinds() -> Result<(), Box<dyn 
         tool_res_1.clone(),
         tool_res_2.clone(),
         assistant_final.clone(),
-        streaming.clone(),
         other_assistant.clone(),
     ] {
         sessions.append_message(msg).await?;
@@ -789,7 +715,7 @@ async fn set_leaf_validates_turn_boundaries_and_rewinds() -> Result<(), Box<dyn 
             "unknown or foreign message {invalid_id}"
         );
     }
-    for bad_boundary in [streaming.id, user.id, assistant_tool_call.id, tool_res_1.id] {
+    for bad_boundary in [user.id, assistant_tool_call.id, tool_res_1.id] {
         assert!(
             matches!(
                 sessions.set_leaf(session.id, Some(bad_boundary)).await,
@@ -804,8 +730,9 @@ async fn set_leaf_validates_turn_boundaries_and_rewinds() -> Result<(), Box<dyn 
 #[tokio::test]
 async fn set_message_label_sets_trims_clears_and_rejects_foreign_messages()
 -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db);
+    let sessions = SessionService::new(db, &data.0);
     let session = sessions.create(None).await?;
     let other = sessions.create(None).await?;
     let msg = entry(session.id, None, "hello", at(0));
@@ -854,21 +781,195 @@ async fn set_message_label_sets_trims_clears_and_rejects_foreign_messages()
 }
 
 #[tokio::test]
-async fn unknown_stored_api_format_fails_as_store_error() -> Result<(), Box<dyn Error>> {
+async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db.clone());
+    let sessions = SessionService::new(db, &data.0);
     let session = sessions.create(None).await?;
-    let msg = entry(session.id, None, "hello", at(0));
-    sessions.append_message(msg.clone()).await?;
-    sqlx::query("UPDATE messages SET api_format = 'bogus' WHERE id = ?")
-        .bind(msg.id)
+    let log_path = data
+        .0
+        .join("sessions")
+        .join(format!("{}.jsonl", session.id));
+    let header_line = fs::read_to_string(&log_path)?;
+
+    let msg = assistant_entry(session.id, None, "hello", Some(ApiFormat::Anthropic), at(0));
+    sessions.append_message(msg).await?;
+    let with_msg = fs::read_to_string(&log_path)?;
+
+    let unknown_target_label = format!(
+        "{with_msg}{{\"type\":\"label\",\"target_id\":\"{}\",\"label\":\"dangling\",\"created_at\":\"2026-01-01T00:00:00Z\"}}\n",
+        Uuid::new_v4()
+    );
+    fs::write(&log_path, unknown_target_label)?;
+    assert_eq!(
+        sessions.all_messages(session.id).await?[0].label,
+        None,
+        "label for unknown message id is ignored"
+    );
+
+    let bogus_format = with_msg.replace("\"anthropic\"", "\"bogus\"");
+    let duplicate_header = format!("{header_line}{header_line}");
+    let wrong_version = header_line.replace("\"version\":1", "\"version\":2");
+    for (case, content) in [
+        ("empty log", ""),
+        ("invalid json", "not-json\n"),
+        ("wrong header version", wrong_version.as_str()),
+        ("duplicate header", duplicate_header.as_str()),
+        ("unknown api format", bogus_format.as_str()),
+    ] {
+        fs::write(&log_path, content)?;
+        let err = sessions.list_messages(session.id).await.err();
+        assert!(
+            matches!(err, Some(SessionError::Store(_))),
+            "{case}: expected Store error, got {err:?}"
+        );
+    }
+
+    fs::remove_file(&log_path)?;
+    fs::create_dir_all(&log_path)?;
+    let dir_err = sessions.all_messages(session.id).await.err();
+    assert!(
+        matches!(dir_err, Some(SessionError::Store(_))),
+        "directory at log path fails read: {dir_err:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn rebuild_index_recovers_sessions_preserves_valid_leaves_and_prunes_stale_rows()
+-> Result<(), Box<dyn Error>> {
+    let empty_data = TempDir::new()?;
+    let db = lemma_db::in_memory().await?;
+    let fresh = SessionService::new(db.clone(), &empty_data.0);
+    sqlx::query(
+        "INSERT INTO session_index (id, title, leaf_id, directory, created_at, updated_at)
+         VALUES (?, 'stale', NULL, NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+    )
+    .bind(Uuid::new_v4())
+    .execute(&db)
+    .await?;
+    fresh.rebuild_index().await?;
+    assert!(
+        fresh.list_sessions().await?.is_empty(),
+        "missing sessions dir clears stale rows"
+    );
+
+    let data = TempDir::new()?;
+    let sessions = SessionService::new(db.clone(), &data.0);
+    let branched = sessions.create(None).await?;
+    sessions.rename(branched.id, "Branched").await?;
+    let u0 = entry(branched.id, None, "q", at(1));
+    let a1 = assistant_entry(branched.id, Some(u0.id), "branch 1", None, at(2));
+    let a2 = assistant_entry(branched.id, Some(u0.id), "branch 2", None, at(3));
+    for m in [u0.clone(), a1.clone(), a2.clone()] {
+        sessions.append_message(m).await?;
+    }
+    sessions
+        .set_message_label(branched.id, a1.id, "kept")
+        .await?;
+    sessions.set_leaf(branched.id, Some(a1.id)).await?;
+
+    let fallback = sessions.create(None).await?;
+    let fu = entry(fallback.id, None, "q2", at(4));
+    let fa = assistant_entry(fallback.id, Some(fu.id), "a2", None, at(5));
+    sessions.append_message(fu.clone()).await?;
+    sessions.append_message(fa.clone()).await?;
+    sessions.update_leaf(fallback.id, fu.id).await?;
+
+    let empty_session = sessions.create(None).await?;
+    let stale = sessions.create(None).await?;
+    fs::remove_file(data.0.join("sessions").join(format!("{}.jsonl", stale.id)))?;
+    fs::write(data.0.join("sessions").join("ignore.tmp"), "scratch")?;
+    sqlx::query("DELETE FROM session_index WHERE id = ?")
+        .bind(empty_session.id)
         .execute(&db)
         .await?;
 
-    let err = sessions.list_messages(session.id).await.err();
+    sessions.rebuild_index().await?;
+
+    assert_eq!(
+        sessions.find(stale.id).await?,
+        None,
+        "stale row without jsonl removed"
+    );
+    let rebuilt_branched = sessions
+        .find(branched.id)
+        .await?
+        .ok_or("branched missing")?;
+    assert_eq!(rebuilt_branched.title, "Branched", "title restored");
+    assert_eq!(
+        rebuilt_branched.leaf_id,
+        Some(a1.id),
+        "valid non-last branch leaf preserved"
+    );
+    let rebuilt_fallback = sessions
+        .find(fallback.id)
+        .await?
+        .ok_or("fallback missing")?;
+    assert_eq!(
+        rebuilt_fallback.leaf_id,
+        Some(fa.id),
+        "invalid user leaf falls back to last message"
+    );
+    let rebuilt_empty = sessions
+        .find(empty_session.id)
+        .await?
+        .ok_or("empty session missing")?;
+    assert_eq!(rebuilt_empty.leaf_id, None, "empty session leaf is None");
+
+    let file_data = TempDir::new()?;
+    fs::write(file_data.0.join("sessions"), "not a directory")?;
+    let broken = SessionService::new(db, &file_data.0);
     assert!(
-        matches!(err, Some(SessionError::Store(_))),
-        "expected store error, got {err:?}"
+        matches!(broken.rebuild_index().await, Err(SessionError::Store(_))),
+        "file at sessions_dir fails rebuild_index"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn blob_store_deduplicates_validates_hashes_and_reports_io_errors()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let db = lemma_db::in_memory().await?;
+    let sessions = SessionService::new(db.clone(), &data.0);
+    let blobs = sessions.blobs();
+
+    let hash1 = blobs.put(b"binary payload").await?;
+    let hash2 = blobs.put(b"binary payload").await?;
+    assert_eq!(hash1, hash2, "duplicate content yields same sha256");
+    assert_eq!(hash1.len(), 64, "64 hex chars");
+    assert_eq!(
+        blobs.get(&hash1).await?,
+        Some(b"binary payload".to_vec()),
+        "stored blob round-trips"
+    );
+
+    let absent = "0".repeat(64);
+    assert_eq!(blobs.get(&absent).await?, None, "missing blob returns None");
+
+    let upper = "A".repeat(64);
+    for invalid in ["short", "../secrets.json", upper.as_str()] {
+        let err = blobs.get(invalid).await;
+        assert!(
+            matches!(err, Err(SessionError::InvalidBlobHash(_))),
+            "invalid hash {invalid}: {err:?}"
+        );
+    }
+
+    let dir_hash = "f".repeat(64);
+    fs::create_dir_all(data.0.join("blobs").join(&dir_hash))?;
+    assert!(
+        matches!(blobs.get(&dir_hash).await, Err(SessionError::Store(_))),
+        "directory at blob path fails read"
+    );
+
+    let blocked_data = TempDir::new()?;
+    fs::write(blocked_data.0.join("blobs"), "file")?;
+    let blocked = SessionService::new(db, &blocked_data.0);
+    assert!(
+        matches!(blocked.blobs().put(b"x").await, Err(SessionError::Store(_))),
+        "file at blobs_dir fails put"
     );
     Ok(())
 }

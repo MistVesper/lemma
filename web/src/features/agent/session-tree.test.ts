@@ -10,6 +10,7 @@ const msg = (
 ): UiMessage => ({
     id,
     role,
+    blocks: [],
     content: "",
     thinking: "",
     status: "done",

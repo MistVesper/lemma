@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 
 use lemma_core::ToolSpec;
-use lemma_tool::{BoxToolFuture, ToolError, WebFetchBackend, WebSearchBackend};
+use lemma_tool::{BoxWebFuture, ToolError, WebFetchBackend, WebSearchBackend};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -61,7 +61,7 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
         }
     }
 
-    fn search<'exec>(&'exec self, args: Value) -> BoxToolFuture<'exec> {
+    fn search<'exec>(&'exec self, args: Value) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             let response = post_json(
                 &self.transport,
@@ -108,7 +108,7 @@ impl<T: HttpTransport + Debug> WebFetchBackend for DeepSeekWebBackend<T> {
         "deepseek"
     }
 
-    fn fetch<'exec>(&'exec self, url: String) -> BoxToolFuture<'exec> {
+    fn fetch<'exec>(&'exec self, url: String) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             let response = post_json(
                 &self.transport,

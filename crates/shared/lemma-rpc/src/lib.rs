@@ -8,6 +8,7 @@ mod parse_id;
 mod provider_mapping;
 mod provider_rpc;
 mod router;
+mod session_mapping;
 mod session_rpc;
 
 pub use router::router;

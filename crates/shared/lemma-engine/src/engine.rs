@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use axum::Router;
+use lemma_session::SessionService;
 use sqlx::SqlitePool;
 
 use crate::engine_open_error::EngineOpenError;
@@ -17,8 +18,9 @@ pub struct Engine {
 
 impl Engine {
     /// Opens the engine over `data_dir`: loads `secrets.json`, generating it
-    /// on first run, and opens and migrates `lemma.db`. Turns run tools in
-    /// the session's directory, or else in its workspace under `workspaces/`.
+    /// on first run, opens and migrates `lemma.db`, and rebuilds
+    /// `session_index` from `sessions/*.jsonl`. Turns run tools in the
+    /// session's directory, or else in its workspace under `workspaces/`.
     ///
     /// # Errors
     ///
@@ -31,8 +33,11 @@ impl Engine {
                 sqlx::Error::Migrate(migrate) => EngineOpenError::Migration(*migrate),
                 other => EngineOpenError::Database(other),
             })?;
-        let router =
-            lemma_rpc::router(db.clone(), &secrets.secret_key, data_dir.join("workspaces"));
+        SessionService::new(db.clone(), data_dir)
+            .rebuild_index()
+            .await
+            .map_err(EngineOpenError::SessionIndex)?;
+        let router = lemma_rpc::router(db.clone(), &secrets.secret_key, data_dir);
         Ok(Self { router, db })
     }
 

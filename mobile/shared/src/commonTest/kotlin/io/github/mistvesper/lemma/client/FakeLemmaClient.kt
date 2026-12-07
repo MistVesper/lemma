@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.client
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 /** A [LemmaClient] for tests that records calls and delegates answers to replaceable handlers. */
@@ -57,23 +56,33 @@ class FakeLemmaClient : LemmaClient {
     var onSetMessageLabel:
         suspend (sessionId: String, messageId: String, label: String?) -> ClientMessage =
         { _, messageId, label ->
-            ClientMessage(messageId, "user", "", label = label)
+            ClientMessage(messageId, "user", label = label)
         }
-    var onSendMessage:
-        (
+    var onSendInput:
+        suspend (
             sessionId: String,
             content: String,
             providerId: String,
             model: String,
+            delivery: ClientInputDelivery,
             parentId: String?,
-        ) -> Flow<AgentStreamEvent> =
-        { _, _, _, _, _ ->
-            flowOf(AgentStreamEvent.Started("message-1"), AgentStreamEvent.Done())
+        ) -> ClientSendInputResult =
+        { _, _, _, _, delivery, _ ->
+            val disposition =
+                when (delivery) {
+                    ClientInputDelivery.Start -> ClientInputDisposition.Started
+                    ClientInputDelivery.Steer -> ClientInputDisposition.QueuedSteer
+                    ClientInputDelivery.FollowUp -> ClientInputDisposition.QueuedFollowUp
+                }
+            ClientSendInputResult("message-1", disposition)
         }
-    var onResumeStream: (messageId: String, offset: Long) -> Flow<AgentStreamEvent> = { _, _ ->
-        flow { throw ServiceException(ServiceFailure.TurnNotRunning) }
+    var onWatchSession: (sessionId: String, afterSeq: Long) -> Flow<AgentStreamEvent> = { _, _ ->
+        flowOf(
+            AgentStreamEvent.TurnStarted(1, "message-1", null, "", "openai", "gpt-4o"),
+            AgentStreamEvent.TurnDone(2),
+        )
     }
-    var onAbortMessage: suspend (messageId: String) -> Unit = {}
+    var onAbortSession: suspend (sessionId: String) -> Unit = {}
 
     override suspend fun listSessions(): List<ClientSession> {
         calls += Call("listSessions")
@@ -176,24 +185,25 @@ class FakeLemmaClient : LemmaClient {
         return onSetMessageLabel(sessionId, messageId, label)
     }
 
-    override fun sendMessage(
+    override suspend fun sendInput(
         sessionId: String,
         content: String,
         providerId: String,
         model: String,
+        delivery: ClientInputDelivery,
         parentId: String?,
-    ): Flow<AgentStreamEvent> {
-        calls += Call("sendMessage", sessionId, content, providerId, model, parentId)
-        return onSendMessage(sessionId, content, providerId, model, parentId)
+    ): ClientSendInputResult {
+        calls += Call("sendInput", sessionId, content, providerId, model, delivery, parentId)
+        return onSendInput(sessionId, content, providerId, model, delivery, parentId)
     }
 
-    override fun resumeStream(messageId: String, offset: Long): Flow<AgentStreamEvent> {
-        calls += Call("resumeStream", messageId, offset)
-        return onResumeStream(messageId, offset)
+    override fun watchSession(sessionId: String, afterSeq: Long): Flow<AgentStreamEvent> {
+        calls += Call("watchSession", sessionId, afterSeq)
+        return onWatchSession(sessionId, afterSeq)
     }
 
-    override suspend fun abortMessage(messageId: String) {
-        calls += Call("abortMessage", messageId)
-        onAbortMessage(messageId)
+    override suspend fun abortSession(sessionId: String) {
+        calls += Call("abortSession", sessionId)
+        onAbortSession(sessionId)
     }
 }

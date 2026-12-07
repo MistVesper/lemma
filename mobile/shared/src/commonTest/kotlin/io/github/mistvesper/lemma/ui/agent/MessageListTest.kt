@@ -6,7 +6,8 @@ import kotlin.test.assertEquals
 
 class MessageListTest {
 
-    private val reply = UiMessage("a1", MessageRole.Assistant, "Hi", providerId = "openai")
+    private val reply =
+        UiMessage("a1", MessageRole.Assistant, listOf(UiBlock.Text("Hi")), providerId = "openai")
 
     @Test
     fun aReplyNamesItsProviderWhenTheProviderIsKnownAndNamed() {

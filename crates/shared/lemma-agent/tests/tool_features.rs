@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::DateTime;
-use futures::{StreamExt, stream};
+use futures::stream;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -63,7 +63,6 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
         api_format: None,
         label: None,
         created_at: now,
-        updated_at: now,
     }
 }
 
@@ -72,8 +71,6 @@ fn call(id: &str) -> ContentBlock {
         id: id.to_owned(),
         name: "read_file".to_owned(),
         arguments: json!({ "path": "notes.txt" }),
-        started_at: None,
-        finished_at: None,
     })
 }
 
@@ -116,6 +113,9 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
                 text: "old result".to_owned(),
             })],
             is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
         },
     );
     let calls_only = stored(
@@ -143,6 +143,9 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
             tool_name: "read_file".to_owned(),
             content: Vec::new(),
             is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
         },
     );
     for message in [&root, &mixed, &result, &calls_only, &last_result] {
@@ -152,7 +155,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         .update_leaf(env.session_id, last_result.id)
         .await?;
 
-    let _: Vec<_> = env.agent.start(env.request()).await?.collect().await;
+    let _ = env.run(env.request()).await?;
 
     let recorded = recorded
         .lock()

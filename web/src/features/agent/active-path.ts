@@ -39,6 +39,7 @@ export const EMPTY_SESSION_SLICE: TurnStoreSlice & { rewind: null } = {
     turnStartedAtMs: null,
     currentStep: null,
     reconnectingOffset: null,
+    queuedInputs: [],
     rewind: null,
 };
 
@@ -156,20 +157,23 @@ export function prepareNewTurn(
     );
 }
 
-/** Prepares initial live-turn state when resuming an active message after open. */
+/** Prepares initial live-turn state when watching an active session run. */
 export function prepareResumedTurn(
     treeMessages: UiMessage[],
     activeMessageId: string,
+    fallbackParentId?: string,
 ): PreparedTurn {
     const activeUser = treeMessages.find((m) => m.id === activeMessageId);
     const firstReply = treeMessages.find(
         (m) => m.parentId === activeMessageId && m.role === "assistant",
     );
     const preTree = removeSubtree(treeMessages, activeMessageId);
+    const parentId =
+        activeUser === undefined ? fallbackParentId : activeUser.parentId;
     return buildPreparedTurn(
         preTree,
-        resolveActivePath(preTree, activeUser?.parentId),
-        activeUser ?? makeUser(activeMessageId, undefined, ""),
+        resolveActivePath(preTree, parentId),
+        activeUser ?? makeUser(activeMessageId, parentId, ""),
         firstReply?.providerId ?? "",
         firstReply?.model ?? "",
         activeUser?.createdAtMs ?? Date.now(),
@@ -189,6 +193,7 @@ function buildPreparedTurn(
         id: aiTempId,
         parentId: userEntry.id,
         role: "assistant",
+        blocks: [],
         content: "",
         thinking: "",
         status: "streaming",
@@ -212,6 +217,7 @@ function buildPreparedTurn(
             turnStartedAtMs,
             currentStep: null,
             reconnectingOffset: null,
+            queuedInputs: [],
         },
     };
 }
@@ -226,6 +232,7 @@ function makeUser(
         id,
         parentId,
         role: "user",
+        blocks: [{ kind: "text", text: content }],
         content,
         thinking: "",
         status: "done",

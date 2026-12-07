@@ -1,56 +1,51 @@
-//! Turn lifecycle (`start`, `resume`, `abort`) and the multi-step agent loop.
+//! Session-scoped run lifecycle (`send_input`, `watch_session`, `abort_session`),
+//! `steer` and `follow_up` turn queues, and the multi-step agent loop.
 //!
-//! Hosts call [`Agent`] and map its [`TurnEvent`] stream onto transport events.
+//! Hosts call [`Agent`] and map its [`SessionEvent`] stream onto transport events.
 //!
-//! # Turn invariants
+//! # Run invariants
 //!
-//! - **Step loop and settlement order:** [`Agent::start`] validates inputs,
-//!   claims the session's single active turn slot, resolves the branch parent
-//!   and inherited API format, binds the provider adapter, opens tools, and
-//!   spawns the turn. Before the first step, the loop appends the settled user
-//!   message, advances `leaf_id`, emits [`TurnEvent::UserAppended`], and
-//!   updates `last_model`. Each step folds the root-to-leaf context path
-//!   (omitting unanswered tool calls, and omitting all tool calls, tool
-//!   results, and thinking blocks when `tool_calling` is disabled while stored
-//!   messages keep them), appends a `streaming` assistant placeholder
-//!   ([`TurnEvent::AssistantStarted`]), streams the model, and settles the
-//!   placeholder (`done`, `aborted`, or `error` with usage and thinking/tool
-//!   `started_at`/`finished_at` timestamps) before emitting terminal events or
-//!   executing tools.
-//! - **Tool execution:** only `StopReason::ToolUse` with at least one tool call
-//!   on a tool-capable model executes tools ([`TurnEvent::ToolStarted`] /
-//!   [`TurnEvent::ToolFinished`]), records call timestamps on the assistant
-//!   message, appends each settled tool result message while advancing
-//!   `leaf_id`, and starts the next step. Unknown tools and tool execution
-//!   errors become `is_error` tool results for the next step rather than
-//!   failing the turn. File and shell tools run in a `LocalExecEnv` rooted at
-//!   the session's bound directory or `<workspaces_dir>/<session_id>`; web
-//!   tools resolve enabled search/fetch backend order at turn start so settings
-//!   changes apply on the next turn.
-//! - **Detached execution, resume, and abort:** turns run to completion in the
-//!   background even if a caller drops the live stream, retaining an unbounded
-//!   event log and [`lemma_tool::CancelToken`] keyed by the user message ID.
-//!   [`Agent::resume`] replays logged events from `offset` (preserving server
-//!   timestamps) and follows live events until the turn finishes; [`Agent::abort`]
-//!   cancels the token, settling any streaming placeholder as `aborted`,
-//!   terminating a running `bash` process tree while other running tools
-//!   finish, and ending the turn before the next step.
+//! - **Step loop and settled-only persistence:** [`Agent::send_input`] validates
+//!   inputs and either starts a new run when the session is idle (under any
+//!   [`InputDelivery`]) or queues [`InputDelivery::Steer`] /
+//!   [`InputDelivery::FollowUp`] inputs onto the active run. At turn start the
+//!   loop appends the settled user message, advances `leaf_id`, and emits
+//!   [`SessionEventKind::TurnStarted`]. Each step folds the root-to-leaf
+//!   context path, emits [`SessionEventKind::StepStarted`], streams 0-based
+//!   block deltas, and appends the settled assistant message before executing
+//!   tools or finishing the turn.
+//! - **Dual-channel tools and steering:** tool calls execute in block order
+//!   ([`SessionEventKind::ToolCallStarted`], live
+//!   [`SessionEventKind::ToolCallUpdated`] chunks, and
+//!   [`SessionEventKind::ToolCallFinished`]) and persist model-facing `content`
+//!   separately from UI-only `details`. If a `Steer` input is waiting when a
+//!   tool finishes, remaining sibling tool calls are persisted as skipped error
+//!   results (`"Skipped due to user steering."`) so vendor tool pairing stays
+//!   valid, and the steered user turn begins immediately. Queued `FollowUp`
+//!   turns chain after [`SessionEventKind::TurnDone`] within the same run.
+//! - **Session watching and EOF:** [`Agent::watch_session`] replays buffered
+//!   events of the active or latest run with `seq > after_seq`, follows live
+//!   events while the run is active, and terminates cleanly as soon as the run
+//!   is idle so non-streaming HTTP chunk readers never park indefinitely.
 
-mod active_turns;
 mod agent;
 mod agent_error;
 mod agent_loop;
 mod history;
 mod loop_error;
 mod persist;
-mod running_turns;
+mod send_input;
+mod session_event;
+mod session_runs;
+mod session_slot;
 mod stream;
 mod tool_runtime;
-mod turn_event;
 mod web_tools;
 
-pub use active_turns::ActiveTurns;
-pub use agent::{Agent, TurnRequest};
+pub use agent::Agent;
 pub use agent_error::AgentError;
 pub use lemma_session::BranchTarget;
-pub use turn_event::TurnEvent;
+pub use send_input::{
+    InputDelivery, InputDisposition, QueueDelivery, QueuedInput, SendInputRequest, SendInputResult,
+};
+pub use session_event::{SessionEvent, SessionEventKind};

@@ -31,19 +31,19 @@ void test("checkCrateArchitecture enforces layer ordering, sqlx isolation, and w
 void test("checkSqlOwnership restricts SQL table access and cross-file duplicate queries", () => {
     const problems: string[] = [];
     const dupQuery =
-        "SELECT id, title, leaf_id, last_model, directory, created_at FROM sessions WHERE id = ?";
+        "SELECT id, title, leaf_id, directory, created_at, updated_at FROM session_index WHERE id = ?";
     checkSqlOwnership(
         [
             {
                 path: "crates/shared/lemma-rpc/src/session_rpc.rs",
-                text: 'const Q: &str = "SELECT id FROM sessions";',
+                text: 'const Q: &str = "SELECT id FROM session_index";',
             },
             {
                 path: "crates/shared/lemma-session/src/session_service/sessions.rs",
                 text: `const A: &str = "${dupQuery}";`,
             },
             {
-                path: "crates/shared/lemma-session/src/session_service/fork.rs",
+                path: "crates/shared/lemma-session/src/session_service/rebuild.rs",
                 text: `const B: &str = "${dupQuery}";`,
             },
         ],

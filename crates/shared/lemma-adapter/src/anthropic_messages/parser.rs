@@ -119,8 +119,6 @@ impl Parser {
                             id,
                             name,
                             arguments,
-                            started_at: None,
-                            finished_at: None,
                         },
                     }
                     .into(),

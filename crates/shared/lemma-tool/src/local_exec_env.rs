@@ -107,6 +107,7 @@ impl ExecEnv for LocalExecEnv {
         &self,
         command: &str,
         timeout: Duration,
+        on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ExecCommandResult, ToolError> {
         let mut child = shell(command)
             .current_dir(&self.root)
@@ -123,8 +124,8 @@ impl ExecEnv for LocalExecEnv {
         let stderr = child.stderr.take();
         let mut run = pin!(async {
             tokio::join!(
-                OutputCapture::read(stdout),
-                OutputCapture::read(stderr),
+                OutputCapture::read(stdout, on_output),
+                OutputCapture::read(stderr, on_output),
                 child.wait(),
             )
         });

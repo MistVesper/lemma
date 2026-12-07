@@ -2,8 +2,8 @@ package io.github.mistvesper.lemma.network
 
 import com.connectrpc.ConnectException
 import com.connectrpc.ResponseMessage
-import io.github.mistvesper.gen.lemma.v1.AgentEvent
-import io.github.mistvesper.gen.lemma.v1.abortMessageRequest
+import io.github.mistvesper.gen.lemma.v1.SessionEvent
+import io.github.mistvesper.gen.lemma.v1.abortSessionRequest
 import io.github.mistvesper.gen.lemma.v1.createSessionRequest
 import io.github.mistvesper.gen.lemma.v1.deleteCustomProviderRequest
 import io.github.mistvesper.gen.lemma.v1.deleteSessionRequest
@@ -13,17 +13,19 @@ import io.github.mistvesper.gen.lemma.v1.listProvidersRequest
 import io.github.mistvesper.gen.lemma.v1.listSessionsRequest
 import io.github.mistvesper.gen.lemma.v1.listWebProvidersRequest
 import io.github.mistvesper.gen.lemma.v1.renameSessionRequest
-import io.github.mistvesper.gen.lemma.v1.resumeStreamRequest
-import io.github.mistvesper.gen.lemma.v1.sendMessageRequest
+import io.github.mistvesper.gen.lemma.v1.sendInputRequest
 import io.github.mistvesper.gen.lemma.v1.setMessageLabelRequest
 import io.github.mistvesper.gen.lemma.v1.setSessionLeafRequest
+import io.github.mistvesper.gen.lemma.v1.watchSessionRequest
 import io.github.mistvesper.lemma.client.AgentStreamEvent
 import io.github.mistvesper.lemma.client.ClientCustomProviderInput
 import io.github.mistvesper.lemma.client.ClientCustomProviderPatch
+import io.github.mistvesper.lemma.client.ClientInputDelivery
 import io.github.mistvesper.lemma.client.ClientMessage
 import io.github.mistvesper.lemma.client.ClientMessageTree
 import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
 import io.github.mistvesper.lemma.client.ClientProvider
+import io.github.mistvesper.lemma.client.ClientSendInputResult
 import io.github.mistvesper.lemma.client.ClientSession
 import io.github.mistvesper.lemma.client.ClientWebFunction
 import io.github.mistvesper.lemma.client.ClientWebProvider
@@ -178,47 +180,49 @@ class ConnectLemmaClient(private val rpc: LemmaRpcClient) : LemmaClient {
         .message
         .toClient()
 
-    override fun sendMessage(
+    override suspend fun sendInput(
         sessionId: String,
         content: String,
         providerId: String,
         model: String,
+        delivery: ClientInputDelivery,
         parentId: String?,
-    ): Flow<AgentStreamEvent> = flow {
-        val stream = rpc.agent.sendMessage(emptyMap())
-        stream.sendAndClose(
-            sendMessageRequest {
+    ): ClientSendInputResult = call {
+        rpc.agent.sendInput(
+            sendInputRequest {
                 this.sessionId = sessionId
                 this.content = content
                 this.providerId = providerId
                 this.model = model
+                this.delivery = delivery.toProto()
                 parentId?.let { this.parentId = it }
-            }
+            },
+            emptyMap(),
         )
-        emitEvents(stream.responseChannel()) { it.event }
     }
+        .toClient()
 
-    override fun resumeStream(messageId: String, offset: Long): Flow<AgentStreamEvent> = flow {
-        val stream = rpc.agent.resumeStream(emptyMap())
+    override fun watchSession(sessionId: String, afterSeq: Long): Flow<AgentStreamEvent> = flow {
+        val stream = rpc.agent.watchSession(emptyMap())
         stream.sendAndClose(
-            resumeStreamRequest {
-                this.messageId = messageId
-                this.offset = offset
+            watchSessionRequest {
+                this.sessionId = sessionId
+                this.afterSeq = afterSeq
             }
         )
         emitEvents(stream.responseChannel()) { it.event }
     }
 
-    override suspend fun abortMessage(messageId: String) {
+    override suspend fun abortSession(sessionId: String) {
         call {
-            rpc.agent.abortMessage(abortMessageRequest { this.messageId = messageId }, emptyMap())
+            rpc.agent.abortSession(abortSessionRequest { this.sessionId = sessionId }, emptyMap())
         }
     }
 }
 
 private suspend fun <T> FlowCollector<AgentStreamEvent>.emitEvents(
     responses: ReceiveChannel<T>,
-    event: (T) -> AgentEvent,
+    event: (T) -> SessionEvent,
 ) {
     try {
         responses.consumeEach { emit(event(it).toStreamEvent()) }

@@ -1,123 +1,31 @@
 use std::path::Path;
+use std::sync::Arc;
 
-use buffa::MessageField;
-use buffa_types::google::protobuf::Timestamp;
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
-use uuid::Uuid;
 
-use lemma_agent::ActiveTurns;
-use lemma_core::ContentBlock;
+use lemma_agent::Agent;
+use lemma_model::Connector;
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::{
     CreateSessionRequest, CreateSessionResponse, DeleteSessionRequest, DeleteSessionResponse,
     ErrorReason, ListMessagesRequest, ListMessagesResponse, ListSessionsRequest,
-    ListSessionsResponse, Message, MessageStatus, RenameSessionRequest, RenameSessionResponse,
-    Session, SetMessageLabelRequest, SetMessageLabelResponse, SetSessionLeafRequest,
-    SetSessionLeafResponse, ToolCall, ToolResultMeta,
+    ListSessionsResponse, RenameSessionRequest, RenameSessionResponse, SetMessageLabelRequest,
+    SetMessageLabelResponse, SetSessionLeafRequest, SetSessionLeafResponse,
 };
-use lemma_session::{
-    Message as DomainMessage, MessageStatus as DomainMessageStatus, Session as DomainSession,
-    SessionError, SessionService,
-};
+use lemma_session::{SessionError, SessionService};
 
 use crate::parse_id::parse_id;
+use crate::session_mapping::{message_to_proto, session_to_proto};
 
-#[derive(Debug)]
-pub(crate) struct SessionRpc {
+pub(crate) struct SessionRpc<C: Connector> {
     domain: SessionService,
-    active_turns: ActiveTurns,
+    agent: Arc<Agent<C>>,
 }
 
-impl SessionRpc {
+impl<C: Connector> SessionRpc<C> {
     #[must_use]
-    pub(crate) fn new(domain: SessionService, active_turns: ActiveTurns) -> Self {
-        Self {
-            domain,
-            active_turns,
-        }
-    }
-}
-
-fn session_to_proto(c: &DomainSession, active_message_id: Option<Uuid>) -> Session {
-    Session {
-        id: c.id.to_string(),
-        title: c.title.clone(),
-        leaf_id: c.leaf_id.map(|id| id.to_string()),
-        updated_at: Timestamp::from(c.updated_at).into(),
-        directory: c.directory.clone(),
-        active_message_id: active_message_id.map(|id| id.to_string()),
-        ..Default::default()
-    }
-}
-
-fn message_to_proto(m: &DomainMessage) -> Message {
-    let core_msg = &m.body.0;
-    Message {
-        id: m.id.to_string(),
-        parent_id: m.parent_id.map(|id| id.to_string()),
-        role: m.role().to_string(),
-        content: core_msg.visible_text(),
-        thinking: core_msg
-            .content()
-            .iter()
-            .filter_map(|b| match b {
-                ContentBlock::Thinking(t) => Some(t.thinking.as_str()),
-                _ => None,
-            })
-            .collect::<String>(),
-        thinking_started_at: core_msg
-            .content()
-            .iter()
-            .find_map(|b| match b {
-                ContentBlock::Thinking(t) => t.started_at.map(Timestamp::from),
-                _ => None,
-            })
-            .into(),
-        thinking_finished_at: core_msg
-            .content()
-            .iter()
-            .rev()
-            .find_map(|b| match b {
-                ContentBlock::Thinking(t) => t.finished_at.map(Timestamp::from),
-                _ => None,
-            })
-            .into(),
-        provider_id: m.provider_id.map_or_default(|p| p.to_string()),
-        model: m.model.clone().unwrap_or_default(),
-        tool_calls: core_msg
-            .tool_calls()
-            .map(|c| ToolCall {
-                id: c.id.clone(),
-                name: c.name.clone(),
-                arguments: serde_json::to_string(&c.arguments).unwrap_or_default(),
-                started_at: c.started_at.map(Timestamp::from).into(),
-                finished_at: c.finished_at.map(Timestamp::from).into(),
-                ..Default::default()
-            })
-            .collect(),
-        tool_result: match core_msg {
-            lemma_core::Message::ToolResult {
-                tool_call_id,
-                is_error,
-                ..
-            } => MessageField::some(ToolResultMeta {
-                tool_call_id: tool_call_id.clone(),
-                is_error: *is_error,
-                ..Default::default()
-            }),
-            _ => MessageField::none(),
-        },
-        status: match m.status {
-            DomainMessageStatus::Streaming => MessageStatus::Streaming,
-            DomainMessageStatus::Aborted => MessageStatus::Aborted,
-            DomainMessageStatus::Error => MessageStatus::Error,
-            DomainMessageStatus::Done => MessageStatus::Done,
-        }
-        .into(),
-        error: m.error.clone().unwrap_or_default(),
-        label: m.label.clone(),
-        created_at: Timestamp::from(m.created_at).into(),
-        ..Default::default()
+    pub(crate) fn new(domain: SessionService, agent: Arc<Agent<C>>) -> Self {
+        Self { domain, agent }
     }
 }
 
@@ -130,14 +38,14 @@ fn map_domain(e: SessionError) -> ConnectError {
         SessionError::DirectoryNotFound(_) => {
             lemma_proto::app_error(ErrorReason::DirectoryNotFound)
         }
-        e @ (SessionError::Missing(_) | SessionError::Store(_)) => {
-            ConnectError::internal(e.to_string())
-        }
+        e @ (SessionError::InvalidBlobHash(_)
+        | SessionError::Missing(_)
+        | SessionError::Store(_)) => ConnectError::internal(e.to_string()),
     }
 }
 
 #[allow(refining_impl_trait)]
-impl v1::SessionService for SessionRpc {
+impl<C: Connector> v1::SessionService for SessionRpc<C> {
     async fn list_sessions(
         &self,
         _ctx: RequestContext,
@@ -147,7 +55,7 @@ impl v1::SessionService for SessionRpc {
         Response::ok(ListSessionsResponse {
             sessions: list
                 .iter()
-                .map(|c| session_to_proto(c, self.active_turns.active_turn(c.id)))
+                .map(|c| session_to_proto(c, self.agent.active_message_id(c.id)))
                 .collect(),
             ..Default::default()
         })
@@ -161,7 +69,7 @@ impl v1::SessionService for SessionRpc {
         let directory = request.directory.map(Path::new);
         let c = self.domain.create(directory).await.map_err(map_domain)?;
         Response::ok(CreateSessionResponse {
-            session: session_to_proto(&c, self.active_turns.active_turn(c.id)).into(),
+            session: session_to_proto(&c, self.agent.active_message_id(c.id)).into(),
             ..Default::default()
         })
     }
@@ -178,7 +86,7 @@ impl v1::SessionService for SessionRpc {
             .await
             .map_err(map_domain)?;
         Response::ok(RenameSessionResponse {
-            session: session_to_proto(&c, self.active_turns.active_turn(c.id)).into(),
+            session: session_to_proto(&c, self.agent.active_message_id(c.id)).into(),
             ..Default::default()
         })
     }
@@ -198,8 +106,8 @@ impl v1::SessionService for SessionRpc {
             messages: tree.messages.iter().map(message_to_proto).collect(),
             leaf_id: tree.leaf_id.map(|id| id.to_string()),
             active_message_id: self
-                .active_turns
-                .active_turn(session_id)
+                .agent
+                .active_message_id(session_id)
                 .map(|id| id.to_string()),
             ..Default::default()
         })
@@ -211,7 +119,7 @@ impl v1::SessionService for SessionRpc {
         request: ServiceRequest<'_, SetSessionLeafRequest>,
     ) -> ServiceResult<SetSessionLeafResponse> {
         let session_id = parse_id(request.session_id)?;
-        if self.active_turns.active_turn(session_id).is_some() {
+        if self.agent.active_message_id(session_id).is_some() {
             return Err(lemma_proto::app_error(ErrorReason::SessionBusy));
         }
         let leaf_id = match request.leaf_id {
@@ -254,6 +162,7 @@ impl v1::SessionService for SessionRpc {
     ) -> ServiceResult<DeleteSessionResponse> {
         let id = parse_id(request.id)?;
         self.domain.delete(id).await.map_err(map_domain)?;
+        self.agent.remove_session(id);
         Response::ok(DeleteSessionResponse::default())
     }
 }

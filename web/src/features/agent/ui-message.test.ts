@@ -11,101 +11,140 @@ const finishedMs = Date.parse("2026-10-29T10:00:02.500Z");
 const startedAt = timestampFromDate(new Date(startedMs));
 const finishedAt = timestampFromDate(new Date(finishedMs));
 
-it("maps stored thinking and tool timestamps to epoch milliseconds", () => {
-    const item = toUiMessage(
+it("maps ordered blocks, thinking bounds, and hydrated tool-result metadata", () => {
+    const assistant = toUiMessage(
         create(MessageSchema, {
             id: "assistant-1",
             role: "assistant",
-            thinking: "considering",
-            thinkingStartedAt: startedAt,
-            thinkingFinishedAt: finishedAt,
-            toolCalls: [
+            blocks: [
                 {
-                    id: "call-1",
-                    name: "read_file",
-                    arguments: "{}",
-                    startedAt,
-                    finishedAt,
+                    kind: {
+                        case: "thinking",
+                        value: {
+                            thinking: "considering",
+                            startedAt,
+                            finishedAt,
+                        },
+                    },
+                },
+                {
+                    kind: {
+                        case: "toolCall",
+                        value: {
+                            id: "call-1",
+                            name: "bash",
+                            arguments: '{"command":"ls"}',
+                        },
+                    },
+                },
+                {
+                    kind: {
+                        case: "thinking",
+                        value: {
+                            thinking: "checking result",
+                            startedAt,
+                            finishedAt,
+                        },
+                    },
+                },
+                { kind: { case: "text", value: { text: "First line" } } },
+                { kind: { case: "text", value: { text: "Second line" } } },
+                {},
+            ],
+        }),
+    );
+    const toolResultMsg = toUiMessage(
+        create(MessageSchema, {
+            id: "tool-1",
+            role: "tool",
+            blocks: [{ kind: { case: "text", value: { text: "a.txt" } } }],
+            toolResult: {
+                toolCallId: "call-1",
+                toolName: "bash",
+                isError: false,
+                details: '{"exit_code":0,"stdout":"a.txt"}',
+                startedAt,
+                finishedAt,
+            },
+        }),
+    );
+
+    expect(assistant.blocks).toHaveLength(5);
+    expect(assistant.content).toBe("First line\n\nSecond line");
+    expect(assistant.thinking).toBe("considering\n\nchecking result");
+    expect(assistant.thinkingStartedAt).toBe(startedMs);
+    expect(assistant.thinkingFinishedAt).toBe(finishedMs);
+
+    const [hydrated] = hydrateToolResults([assistant, toolResultMsg]);
+    expect(hydrated?.toolCalls[0]).toMatchObject({
+        id: "call-1",
+        output: "a.txt",
+        details: '{"exit_code":0,"stdout":"a.txt"}',
+        isError: false,
+        startedAt: startedMs,
+        finishedAt: finishedMs,
+        state: "done",
+    });
+});
+
+it("keeps timestamps absent when omitted and ignores empty toolCallId", () => {
+    const assistant = toUiMessage(
+        create(MessageSchema, {
+            id: "assistant-1",
+            role: "assistant",
+            blocks: [
+                {
+                    kind: {
+                        case: "toolCall",
+                        value: {
+                            id: "call-1",
+                            name: "read_file",
+                            arguments: "{}",
+                        },
+                    },
                 },
             ],
         }),
     );
-
-    expect(item.thinkingStartedAt).toBe(startedMs);
-    expect(item.thinkingFinishedAt).toBe(finishedMs);
-    expect(item.toolCalls[0]?.startedAt).toBe(startedMs);
-    expect(item.toolCalls[0]?.finishedAt).toBe(finishedMs);
-});
-
-it("hydrates a newer page's tool result into an older page's call", () => {
-    const olderPage = hydrateToolResults([
-        {
-            id: "assistant-1",
-            role: "assistant",
-            content: "",
-            thinking: "",
-            status: "done",
-            providerId: "provider-1",
-            model: "model-1",
-            toolCalls: [
-                {
-                    id: "call-1",
-                    name: "read_file",
-                    arguments: "{}",
-                    output: "",
-                    isError: false,
-                    state: "done",
-                },
-            ],
-        },
-    ]);
-    const currentPage = hydrateToolResults([
-        {
-            id: "tool-1",
-            role: "tool",
-            content: "contents",
-            thinking: "",
-            status: "done",
-            providerId: "",
-            model: "",
-            toolCalls: [],
-            toolCallId: "call-1",
-        },
-    ]);
-
-    const [assistant] = hydrateToolResults([...olderPage, ...currentPage]);
-    expect(assistant?.toolCalls[0]?.output).toBe("contents");
-});
-
-it("keeps timestamps absent for legacy rows and through result hydration", () => {
-    const legacy = toUiMessage(
-        create(MessageSchema, {
-            id: "assistant-1",
-            role: "assistant",
-            toolCalls: [{ id: "call-1", name: "read_file", arguments: "{}" }],
-        }),
-    );
-    const result = toUiMessage(
+    const untimedResult = toUiMessage(
         create(MessageSchema, {
             id: "tool-1",
             role: "tool",
-            content: "contents",
+            blocks: [{ kind: { case: "text", value: { text: "contents" } } }],
             toolResult: { toolCallId: "call-1" },
         }),
     );
-    const [hydrated] = hydrateToolResults([legacy, result]);
+    const emptyToolId = toUiMessage(
+        create(MessageSchema, {
+            id: "tool-2",
+            role: "tool",
+            toolResult: { toolCallId: "" },
+        }),
+    );
+    const orphanTool = toUiMessage(
+        create(MessageSchema, {
+            id: "tool-3",
+            role: "tool",
+            blocks: [{ kind: { case: "text", value: { text: "ignored" } } }],
+        }),
+    );
 
-    expect(legacy.thinkingStartedAt).toBeUndefined();
-    expect(legacy.toolCalls[0]?.startedAt).toBeUndefined();
+    expect(emptyToolId.toolResult).toBeUndefined();
+    expect(orphanTool.toolResult).toBeUndefined();
+    const [unmatched] = hydrateToolResults([assistant, orphanTool]);
+    expect(unmatched?.toolCalls[0]?.output).toBe("");
+
+    const [hydrated] = hydrateToolResults([assistant, untimedResult]);
     expect(hydrated?.toolCalls[0]).toMatchObject({
         output: "contents",
+        details: "",
         startedAt: undefined,
         finishedAt: undefined,
     });
 });
 
 it.each([
-    [MessageStatus.STREAMING, "", "streaming", undefined],
+    [MessageStatus.UNSPECIFIED, "", "done", undefined],
     [MessageStatus.ABORTED, "", "aborted", undefined],
     [MessageStatus.ERROR, "rate limited", "error", "rate limited"],
     [MessageStatus.DONE, "", "done", undefined],
@@ -121,13 +160,13 @@ it.each([
     },
 );
 
-it("maps parentId, label, and createdAtMs in toUiMessage", () => {
+it("maps parentId, label, createdAtMs, and isBlankReply", () => {
     const user = toUiMessage(
         create(MessageSchema, {
             id: "user-1",
             parentId: "root-0",
             role: "user",
-            content: "hello",
+            blocks: [{ kind: { case: "text", value: { text: "hello" } } }],
             createdAt: startedAt,
             label: "checkpoint",
         }),
@@ -145,39 +184,23 @@ it("maps parentId, label, and createdAtMs in toUiMessage", () => {
         id: "user-1",
         parentId: "root-0",
         role: "user",
+        content: "hello",
         createdAtMs: startedMs,
         label: "checkpoint",
     });
     expect(cleared.parentId).toBeUndefined();
     expect(cleared.label).toBeUndefined();
     expect(cleared.createdAtMs).toBeUndefined();
-});
 
-it("computes isBlankReply for blank and non-blank replies", () => {
     const blank = toUiMessage(
-        create(MessageSchema, {
-            id: "a-1",
-            role: "assistant",
-            status: MessageStatus.STREAMING,
-        }),
+        create(MessageSchema, { id: "a-1", role: "assistant" }),
     );
-    const active = { ...blank, content: "hi" };
-
     expect(isBlankReply(blank)).toBe(true);
-    expect(isBlankReply(active)).toBe(false);
-});
-
-it("ignores tool items without toolCallId and leaves unmatched calls untouched", () => {
-    const assistant = toUiMessage(
-        create(MessageSchema, {
-            id: "a-1",
-            role: "assistant",
-            toolCalls: [{ id: "call-1", name: "read_file", arguments: "{}" }],
+    expect(isBlankReply({ ...blank, content: "hi" })).toBe(false);
+    expect(
+        isBlankReply({
+            ...blank,
+            blocks: [{ kind: "thinking", thinking: "" }],
         }),
-    );
-    const orphanTool = toUiMessage(
-        create(MessageSchema, { id: "t-0", role: "tool", content: "ignored" }),
-    );
-    const [hydrated] = hydrateToolResults([assistant, orphanTool]);
-    expect(hydrated?.toolCalls[0]?.output).toBe("");
+    ).toBe(false);
 });

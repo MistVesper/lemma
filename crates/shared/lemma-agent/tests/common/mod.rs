@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use lemma_agent::{Agent, BranchTarget, TurnRequest};
+use lemma_agent::{Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent};
 use lemma_model::{
     Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
 };
@@ -54,23 +54,47 @@ impl Drop for TempDir {
     }
 }
 
-pub(crate) struct TestEnv<A> {
+pub(crate) struct TestEnv<A: Adapter + 'static> {
     pub(crate) agent: Agent<SharedConnector<A>>,
     pub(crate) sessions: SessionService,
     pub(crate) session_id: Uuid,
-    provider_id: Uuid,
-    _workspaces: TempDir,
+    #[allow(dead_code)]
+    pub(crate) provider_id: Uuid,
+    data_dir: TempDir,
 }
 
-impl<A> TestEnv<A> {
-    pub(crate) fn request(&self) -> TurnRequest {
-        TurnRequest {
+impl<A: Adapter + 'static> TestEnv<A> {
+    pub(crate) fn request(&self) -> SendInputRequest {
+        SendInputRequest {
             session_id: self.session_id,
             provider_id: self.provider_id,
             model: "m".to_owned(),
             content: "hello".to_owned(),
+            delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
         }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) async fn run(&self, req: SendInputRequest) -> Result<Vec<SessionEvent>, AgentError> {
+        use futures::StreamExt;
+
+        let session_id = req.session_id;
+        self.agent.send_input(req).await?;
+        Ok(self
+            .agent
+            .watch_session(session_id, 0)
+            .await?
+            .collect()
+            .await)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn session_log(&self) -> PathBuf {
+        self.data_dir
+            .0
+            .join("sessions")
+            .join(format!("{}.jsonl", self.session_id))
     }
 }
 
@@ -79,8 +103,8 @@ pub(crate) async fn setup<A: Adapter + 'static>(
     adapter: A,
     tool_calling: bool,
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
-    let workspaces = TempDir::new()?;
-    let sessions = SessionService::new(db.clone());
+    let data_dir = TempDir::new()?;
+    let sessions = SessionService::new(db.clone(), &data_dir.0);
     let session_id = sessions.create(None).await?.id;
     let providers = Arc::new(ProviderService::new(
         db.clone(),
@@ -103,12 +127,17 @@ pub(crate) async fn setup<A: Adapter + 'static>(
         })
         .await?
         .id;
-    let agent = Agent::new(sessions.clone(), providers, workspaces.0.clone(), None);
+    let agent = Agent::new(
+        sessions.clone(),
+        providers,
+        data_dir.0.join("workspaces"),
+        None,
+    );
     Ok(TestEnv {
         agent,
         sessions,
         session_id,
         provider_id,
-        _workspaces: workspaces,
+        data_dir,
     })
 }

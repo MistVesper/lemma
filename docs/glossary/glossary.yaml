@@ -12,9 +12,17 @@ sections:
         forbid_zh: ["对话"]
         anchors:
           - crates/shared/lemma-session/src/session.rs
+          - crates/shared/lemma-session/src/session_entry.rs
         def:
-          en: A tree of messages with a title, an active leaf, and the last model selection, owned by `lemma-session`. Deleting a session removes all its messages.
-          zh: 带标题、当前叶子与上次模型选择的消息树，由 `lemma-session` 管理。删除会话会一并删除其全部消息。
+          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, indexed in `session_index` and owned by `lemma-session`. Deleting a session removes its log and index row."
+          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，索引于 `session_index` 并由 `lemma-session` 管理。删除会话会一并删除其日志与索引行。"
+      - en: blob store
+        zh: blob 存储
+        anchors:
+          - crates/shared/lemma-session/src/blob_store.rs
+        def:
+          en: "The SHA-256 content-addressed binary store under `blobs/<sha256>` in the data directory, owned by `lemma-session`."
+          zh: "数据目录下 `blobs/<sha256>` 中的 SHA-256 内容寻址二进制存储，由 `lemma-session` 管理。"
       - en: leaf
         zh: 叶子
         anchors:
@@ -42,8 +50,8 @@ sections:
         anchors:
           - crates/shared/lemma-session/src/message.rs
         def:
-          en: "`streaming`, `done`, `aborted`, or `error`."
-          zh: "`streaming`、`done`、`aborted` 或 `error`。"
+          en: "`done`, `aborted`, or `error`."
+          zh: "`done`、`aborted` 或 `error`。"
 
   - id: agent_loop
     title:
@@ -67,14 +75,22 @@ sections:
         def:
           en: One model request plus the tool calls it requests.
           zh: 一次模型请求及其触发的工具调用。
-      - en: placeholder
-        zh: 占位消息
-        term_table: true
+      - en: steer
+        zh: steer
         anchors:
-          - crates/shared/lemma-agent/src/persist.rs
+          - crates/shared/lemma-agent/src/send_input.rs
+          - crates/shared/lemma-agent/src/agent_loop.rs
         def:
-          en: The assistant message appended with status `streaming` before calling the model and settled with final content, status, usage, and timings afterwards.
-          zh: 调用模型前以 `streaming` 状态追加、并在之后以最终内容、状态、用量与计时落定的助手消息。
+          en: Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message.
+          zh: 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。
+      - en: follow-up
+        zh: follow-up
+        anchors:
+          - crates/shared/lemma-agent/src/send_input.rs
+          - crates/shared/lemma-agent/src/agent_loop.rs
+        def:
+          en: Input queued on a running session that starts the next turn automatically right after the active turn finishes.
+          zh: 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。
       - en: stop reason
         zh: 停止原因
         anchors:
@@ -175,8 +191,8 @@ sections:
         anchors:
           - crates/shared/lemma-engine/src/engine.rs
         def:
-          en: "`Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `secrets.json`, `workspaces/`)."
-          zh: "`lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`secrets.json`、`workspaces/`）组装的 Connect 服务。"
+          en: "`Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `sessions/`, `blobs/`, `secrets.json`, `workspaces/`)."
+          zh: "`lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`sessions/`、`blobs/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。"
       - en: in-process engine
         zh: 进程内引擎
         anchors:

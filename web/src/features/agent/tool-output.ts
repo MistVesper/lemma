@@ -69,8 +69,8 @@ export function lastPathSegment(path: string): string {
 }
 
 /**
- * Formats a completed tool call's output and provider metadata into a
- * DetailPayload.
+ * Formats a tool call's live or completed output and structured `details`
+ * metadata into a DetailPayload.
  */
 export function parseToolOutput(
     call: UiToolCall,
@@ -83,11 +83,13 @@ export function parseToolOutput(
         case "read_file": {
             const parsed = parseJsonValue(call.output);
             const code = typeof parsed === "string" ? parsed : call.output;
+            const path =
+                nonEmptyString(parseJsonObject(call.details)?.path) ?? argument;
             return {
                 detail: {
                     kind: "code",
                     code,
-                    language: languageFromPath(argument),
+                    language: languageFromPath(path),
                 },
             };
         }
@@ -105,12 +107,17 @@ export function parseToolOutput(
             return { detail: { kind: "output", text: call.output } };
         }
         case "web_search":
-            return parseWebSearch(call.output);
+            return parseWebSearch(
+                call.details === "" ? call.output : call.details,
+            );
         case "web_fetch":
-            return parseWebFetch(call.output);
+            return parseWebFetch(call.details, call.output);
         case "bash":
             return {
-                detail: { kind: "output", text: formatBashOutput(call.output) },
+                detail: {
+                    kind: "output",
+                    text: formatBashOutput(call.details, call.output),
+                },
             };
         default:
             return { detail: { kind: "output", text: call.output } };
@@ -145,18 +152,20 @@ function parseWebSearch(raw: string): {
     };
 }
 
-function parseWebFetch(raw: string): {
-    via?: string | undefined;
-    detail: DetailPayload;
-} {
+function parseWebFetch(
+    details: string,
+    output: string,
+): { via?: string | undefined; detail: DetailPayload } {
+    const raw = details === "" ? output : details;
     const obj = parseJsonObject(raw);
     if (obj === null) {
-        return { detail: { kind: "output", text: raw } };
+        return { detail: { kind: "output", text: output } };
     }
     const title = nonEmptyString(obj.title);
     const body =
         nonEmptyString(obj.content) ??
-        (typeof obj.text === "string" ? obj.text : undefined);
+        (typeof obj.text === "string" ? obj.text : undefined) ??
+        (details === "" ? undefined : nonEmptyString(output));
     const text =
         title !== undefined && body !== undefined
             ? `${title}\n\n${body}`
@@ -167,10 +176,10 @@ function parseWebFetch(raw: string): {
     };
 }
 
-function formatBashOutput(raw: string): string {
-    const obj = parseJsonObject(raw);
+function formatBashOutput(details: string, fallback: string): string {
+    const obj = parseJsonObject(details);
     if (obj === null) {
-        return raw;
+        return fallback;
     }
     const stopped = nonEmptyString(obj.stopped);
     const parts = [

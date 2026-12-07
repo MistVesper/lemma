@@ -2,34 +2,47 @@ package io.github.mistvesper.lemma.network
 
 import com.google.protobuf.Timestamp
 import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
+import io.github.mistvesper.gen.lemma.v1.InputDelivery
+import io.github.mistvesper.gen.lemma.v1.InputDisposition
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
 import io.github.mistvesper.gen.lemma.v1.WebProvider
-import io.github.mistvesper.gen.lemma.v1.agentAborted
-import io.github.mistvesper.gen.lemma.v1.agentDelta
-import io.github.mistvesper.gen.lemma.v1.agentDone
-import io.github.mistvesper.gen.lemma.v1.agentError
-import io.github.mistvesper.gen.lemma.v1.agentEvent
-import io.github.mistvesper.gen.lemma.v1.agentStarted
-import io.github.mistvesper.gen.lemma.v1.agentTurnStarted
+import io.github.mistvesper.gen.lemma.v1.blockDelta
+import io.github.mistvesper.gen.lemma.v1.contentBlock
 import io.github.mistvesper.gen.lemma.v1.customProvider
 import io.github.mistvesper.gen.lemma.v1.message
 import io.github.mistvesper.gen.lemma.v1.model
 import io.github.mistvesper.gen.lemma.v1.predefinedProvider
 import io.github.mistvesper.gen.lemma.v1.provider
+import io.github.mistvesper.gen.lemma.v1.queueUpdated
+import io.github.mistvesper.gen.lemma.v1.queuedInput
+import io.github.mistvesper.gen.lemma.v1.sendInputResponse
+import io.github.mistvesper.gen.lemma.v1.sessionEvent
+import io.github.mistvesper.gen.lemma.v1.stepStarted
+import io.github.mistvesper.gen.lemma.v1.textBlock
 import io.github.mistvesper.gen.lemma.v1.textDelta
+import io.github.mistvesper.gen.lemma.v1.thinkingBlock
 import io.github.mistvesper.gen.lemma.v1.thinkingDelta
-import io.github.mistvesper.gen.lemma.v1.toolCall
+import io.github.mistvesper.gen.lemma.v1.toolCallBlock
 import io.github.mistvesper.gen.lemma.v1.toolCallFinished
 import io.github.mistvesper.gen.lemma.v1.toolCallStarted
-import io.github.mistvesper.gen.lemma.v1.toolResultMeta
+import io.github.mistvesper.gen.lemma.v1.toolCallUpdated
+import io.github.mistvesper.gen.lemma.v1.toolResult
+import io.github.mistvesper.gen.lemma.v1.turnAborted
+import io.github.mistvesper.gen.lemma.v1.turnDone
+import io.github.mistvesper.gen.lemma.v1.turnError
+import io.github.mistvesper.gen.lemma.v1.turnStarted
 import io.github.mistvesper.gen.lemma.v1.webProvider
 import io.github.mistvesper.lemma.client.AgentStreamEvent
 import io.github.mistvesper.lemma.client.ApiFormat
+import io.github.mistvesper.lemma.client.ClientContentBlock
 import io.github.mistvesper.lemma.client.ClientCustomProvider
+import io.github.mistvesper.lemma.client.ClientInputDelivery
+import io.github.mistvesper.lemma.client.ClientInputDisposition
 import io.github.mistvesper.lemma.client.ClientMessage
 import io.github.mistvesper.lemma.client.ClientModel
 import io.github.mistvesper.lemma.client.ClientPredefinedProvider
-import io.github.mistvesper.lemma.client.ClientToolCall
+import io.github.mistvesper.lemma.client.ClientQueuedInput
+import io.github.mistvesper.lemma.client.ClientSendInputResult
 import io.github.mistvesper.lemma.client.ClientToolResult
 import io.github.mistvesper.lemma.client.ClientWebProvider
 import io.github.mistvesper.lemma.client.ClientWebProviderKind
@@ -156,7 +169,6 @@ class ProtoMappingTest {
         assertEquals(
             listOf(
                 MessageStatus.Done,
-                MessageStatus.Streaming,
                 MessageStatus.Done,
                 MessageStatus.Aborted,
                 MessageStatus.Error,
@@ -169,30 +181,30 @@ class ProtoMappingTest {
     }
 
     @Test
-    fun aMessageKeepsTheTimesAndResultTheServiceRecorded() {
+    fun messagesMapOrderedContentBlocks() {
         val recorded = message {
             id = "a1"
             parentId = "q1"
             role = "assistant"
             providerId = "openai"
             model = "gpt-4o"
-            toolCalls += toolCall {
-                id = "c1"
-                name = "bash"
-                arguments = "{}"
-                startedAt = AT
-                finishedAt = AT
+            blocks += contentBlock {
+                thinking = thinkingBlock {
+                    thinking = "Plan"
+                    startedAt = AT
+                    finishedAt = AT
+                }
             }
-            toolCalls += toolCall {
-                id = "c2"
-                name = "read"
+            blocks += contentBlock { thinking = thinkingBlock { thinking = "Untimed" } }
+            blocks += contentBlock { text = textBlock { text = "Hello" } }
+            blocks += contentBlock {
+                toolCall = toolCallBlock {
+                    id = "c1"
+                    name = "bash"
+                    arguments = "{}"
+                }
             }
-            toolResult = toolResultMeta {
-                toolCallId = "c0"
-                isError = true
-            }
-            thinkingStartedAt = AT
-            thinkingFinishedAt = AT
+            blocks += contentBlock {}
             createdAt = AT
         }
 
@@ -200,78 +212,275 @@ class ProtoMappingTest {
             ClientMessage(
                 id = "a1",
                 role = "assistant",
-                content = "",
+                blocks =
+                    listOf(
+                        ClientContentBlock.Thinking("Plan", AT_MILLIS, AT_MILLIS),
+                        ClientContentBlock.Thinking("Untimed"),
+                        ClientContentBlock.Text("Hello"),
+                        ClientContentBlock.ToolCall("c1", "bash", "{}"),
+                    ),
                 providerId = "openai",
                 model = "gpt-4o",
-                toolCalls =
-                    listOf(
-                        ClientToolCall("c1", "bash", "{}", AT_MILLIS, AT_MILLIS),
-                        ClientToolCall("c2", "read", ""),
-                    ),
-                toolResult = ClientToolResult("c0", isError = true),
-                thinkingStartedAt = AT_MILLIS,
-                thinkingFinishedAt = AT_MILLIS,
                 parentId = "q1",
                 createdAt = AT_MILLIS,
             ),
             recorded.toClient(),
         )
-        assertEquals(
-            ClientMessage(id = "q1", role = "user", content = "Hi"),
-            message {
-                id = "q1"
-                role = "user"
-                content = "Hi"
+    }
+
+    @Test
+    fun messagesMapToolResultDetailsAndTimestamps() {
+        val timed = message {
+            id = "t1"
+            role = "tool"
+            toolResult = toolResult {
+                toolCallId = "c0"
+                toolName = "bash"
+                isError = true
+                details = """{"exit_code":1}"""
+                startedAt = AT
+                finishedAt = AT
             }
-                .toClient(),
+        }
+            .toClient()
+        assertEquals(
+            ClientToolResult("c0", "bash", true, """{"exit_code":1}""", AT_MILLIS, AT_MILLIS),
+            timed.toolResult,
+        )
+        assertEquals("bash", timed.toolResult?.toolName)
+
+        val untimed = message {
+            id = "t2"
+            role = "tool"
+            toolResult = toolResult {
+                toolCallId = "c2"
+                toolName = "read_file"
+            }
+        }
+            .toClient()
+        assertEquals(ClientToolResult("c2", "read_file", isError = false), untimed.toolResult)
+    }
+
+    @Test
+    fun inputDeliveriesAndDispositionsMapCleanly() {
+        assertEquals(
+            listOf(
+                InputDelivery.INPUT_DELIVERY_START,
+                InputDelivery.INPUT_DELIVERY_STEER,
+                InputDelivery.INPUT_DELIVERY_FOLLOW_UP,
+            ),
+            ClientInputDelivery.entries.map { it.toProto() },
+        )
+        assertEquals(
+            listOf(
+                ClientSendInputResult("m", ClientInputDisposition.Started),
+                ClientSendInputResult("m", ClientInputDisposition.Started),
+                ClientSendInputResult("m", ClientInputDisposition.QueuedSteer),
+                ClientSendInputResult("m", ClientInputDisposition.QueuedFollowUp),
+                ClientSendInputResult("m", ClientInputDisposition.Started),
+            ),
+            listOf(
+                    sendInputResponse {
+                        messageId = "m"
+                        disposition = InputDisposition.INPUT_DISPOSITION_UNSPECIFIED
+                    },
+                    sendInputResponse {
+                        messageId = "m"
+                        disposition = InputDisposition.INPUT_DISPOSITION_STARTED
+                    },
+                    sendInputResponse {
+                        messageId = "m"
+                        disposition = InputDisposition.INPUT_DISPOSITION_QUEUED_STEER
+                    },
+                    sendInputResponse {
+                        messageId = "m"
+                        disposition = InputDisposition.INPUT_DISPOSITION_QUEUED_FOLLOW_UP
+                    },
+                    sendInputResponse {
+                        messageId = "m"
+                        dispositionValue = 99
+                    },
+                )
+                .map { it.toClient() },
         )
     }
 
     @Test
-    fun everyEventKindMapsWithTheTimeItOccurred() {
+    fun turnAndStepSessionEventsMapCleanly() {
         val events =
             listOf(
-                agentEvent { started = agentStarted { messageId = "q1" } },
-                agentEvent { turnStarted = agentTurnStarted { messageId = "a1" } },
-                agentEvent { delta = agentDelta { text = textDelta { content = "Hi" } } },
-                agentEvent { delta = agentDelta { thinking = thinkingDelta { content = "Hm" } } },
-                agentEvent { delta = agentDelta {} },
-                agentEvent {
+                sessionEvent {
+                    turnStarted = turnStarted {
+                        messageId = "q1"
+                        parentId = "a0"
+                        content = "Hi"
+                        providerId = "openai"
+                        model = "gpt-4o"
+                    }
+                },
+                sessionEvent {
+                    turnStarted = turnStarted {
+                        messageId = "q0"
+                        content = "Root"
+                        providerId = "openai"
+                        model = "gpt-4o"
+                    }
+                },
+                sessionEvent {
+                    stepStarted = stepStarted {
+                        messageId = "a1"
+                        parentId = "q1"
+                        providerId = "openai"
+                        model = "gpt-4o"
+                    }
+                },
+            )
+
+        assertEquals(
+            listOf(
+                AgentStreamEvent.TurnStarted(1, "q1", "a0", "Hi", "openai", "gpt-4o", AT_MILLIS),
+                AgentStreamEvent.TurnStarted(2, "q0", null, "Root", "openai", "gpt-4o", AT_MILLIS),
+                AgentStreamEvent.StepStarted(3, "a1", "q1", "openai", "gpt-4o", AT_MILLIS),
+            ),
+            events.mapIndexed { idx, ev ->
+                ev.toBuilder().setSeq(idx + 1L).setOccurredAt(AT).build().toStreamEvent()
+            },
+        )
+    }
+
+    @Test
+    fun blockAndTerminalSessionEventsMapCleanly() {
+        val events =
+            listOf(
+                sessionEvent {
+                    blockDelta = blockDelta {
+                        blockIndex = 1
+                        text = textDelta { content = "Hi" }
+                    }
+                },
+                sessionEvent {
+                    blockDelta = blockDelta {
+                        blockIndex = 0
+                        thinking = thinkingDelta { content = "Hm" }
+                    }
+                },
+                sessionEvent { blockDelta = blockDelta { blockIndex = 2 } },
+                sessionEvent { turnDone = turnDone {} },
+                sessionEvent { turnAborted = turnAborted {} },
+                sessionEvent { turnError = turnError { message = "boom" } },
+                sessionEvent {},
+            )
+
+        assertEquals(
+            listOf(
+                AgentStreamEvent.TextDelta(1, 1, "Hi", AT_MILLIS),
+                AgentStreamEvent.ThinkingDelta(2, 0, "Hm", AT_MILLIS),
+                AgentStreamEvent.Unknown(3, AT_MILLIS),
+                AgentStreamEvent.TurnDone(4, AT_MILLIS),
+                AgentStreamEvent.TurnAborted(5, AT_MILLIS),
+                AgentStreamEvent.TurnError(6, "boom", AT_MILLIS),
+                AgentStreamEvent.Unknown(7, AT_MILLIS),
+            ),
+            events.mapIndexed { idx, ev ->
+                ev.toBuilder().setSeq(idx + 1L).setOccurredAt(AT).build().toStreamEvent()
+            },
+        )
+        assertEquals(
+            AgentStreamEvent.TurnDone(5),
+            sessionEvent {
+                seq = 5
+                turnDone = turnDone {}
+            }
+                .toStreamEvent(),
+        )
+    }
+
+    @Test
+    fun toolSessionEventsMapCleanly() {
+        val events =
+            listOf(
+                sessionEvent {
                     toolCallStarted = toolCallStarted {
+                        blockIndex = 1
                         callId = "c1"
                         name = "bash"
                         arguments = "{}"
                     }
                 },
-                agentEvent {
+                sessionEvent {
+                    toolCallUpdated = toolCallUpdated {
+                        callId = "c1"
+                        outputDelta = "line\n"
+                    }
+                },
+                sessionEvent {
                     toolCallFinished = toolCallFinished {
                         callId = "c1"
                         content = "ok"
                         isError = true
+                        details = """{"exit_code":1}"""
                     }
                 },
-                agentEvent { done = agentDone {} },
-                agentEvent { aborted = agentAborted {} },
-                agentEvent { error = agentError { message = "boom" } },
-                agentEvent {},
             )
 
         assertEquals(
             listOf(
-                AgentStreamEvent.Started("q1", AT_MILLIS),
-                AgentStreamEvent.TurnStarted("a1", AT_MILLIS),
-                AgentStreamEvent.TextDelta("Hi", AT_MILLIS),
-                AgentStreamEvent.ThinkingDelta("Hm", AT_MILLIS),
-                AgentStreamEvent.Unknown(AT_MILLIS),
-                AgentStreamEvent.ToolCallStarted("c1", "bash", "{}", AT_MILLIS),
-                AgentStreamEvent.ToolCallFinished("c1", "ok", isError = true, AT_MILLIS),
-                AgentStreamEvent.Done(AT_MILLIS),
-                AgentStreamEvent.Aborted(AT_MILLIS),
-                AgentStreamEvent.Error("boom", AT_MILLIS),
-                AgentStreamEvent.Unknown(AT_MILLIS),
+                AgentStreamEvent.ToolCallStarted(1, 1, "c1", "bash", "{}", AT_MILLIS),
+                AgentStreamEvent.ToolCallUpdated(2, "c1", "line\n", AT_MILLIS),
+                AgentStreamEvent.ToolCallFinished(
+                    3,
+                    "c1",
+                    "ok",
+                    isError = true,
+                    """{"exit_code":1}""",
+                    AT_MILLIS,
+                ),
             ),
-            events.map { it.toBuilder().setOccurredAt(AT).build().toStreamEvent() },
+            events.mapIndexed { idx, ev ->
+                ev.toBuilder().setSeq(idx + 1L).setOccurredAt(AT).build().toStreamEvent()
+            },
         )
-        assertEquals(AgentStreamEvent.Done(), agentEvent { done = agentDone {} }.toStreamEvent())
+    }
+
+    @Test
+    fun queueUpdatedSessionEventMapsEachDeliveryKind() {
+        val event =
+            sessionEvent {
+                seq = 4
+                occurredAt = AT
+                queueUpdated = queueUpdated {
+                    items += queuedInput {
+                        messageId = "q2"
+                        content = "Steer"
+                        providerId = "openai"
+                        model = "gpt-4o"
+                        delivery = InputDelivery.INPUT_DELIVERY_STEER
+                    }
+                    items += queuedInput {
+                        messageId = "q3"
+                        delivery = InputDelivery.INPUT_DELIVERY_FOLLOW_UP
+                    }
+                    items += queuedInput { delivery = InputDelivery.INPUT_DELIVERY_START }
+                    items += queuedInput { delivery = InputDelivery.INPUT_DELIVERY_UNSPECIFIED }
+                    items += queuedInput { deliveryValue = 99 }
+                }
+            }
+                .toStreamEvent() as AgentStreamEvent.QueueUpdated
+
+        assertEquals(
+            listOf(
+                ClientQueuedInput("q2", "Steer", "openai", "gpt-4o", ClientInputDelivery.Steer),
+                ClientQueuedInput("q3", "", "", "", ClientInputDelivery.FollowUp),
+                ClientQueuedInput("", "", "", "", ClientInputDelivery.Start),
+                ClientQueuedInput("", "", "", "", ClientInputDelivery.Start),
+                ClientQueuedInput("", "", "", "", ClientInputDelivery.Start),
+            ),
+            event.items,
+        )
+        val first = event.items.first()
+        assertEquals(
+            listOf("q2", "Steer", "openai", "gpt-4o", ClientInputDelivery.Steer),
+            listOf(first.messageId, first.content, first.providerId, first.model, first.delivery),
+        )
     }
 }

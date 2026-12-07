@@ -4,9 +4,12 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
-import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
-import { ErrorInfoSchema, ErrorReason } from "@/gen/lemma/v1/errors_pb";
+import {
+    InputDelivery,
+    InputDisposition,
+    SessionEventSchema,
+} from "@/gen/lemma/v1/agent_pb";
+import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
 import {
     ListMessagesResponseSchema,
     MessageSchema,
@@ -22,12 +25,14 @@ import {
 } from "./store";
 
 interface StreamResponse {
-    event?: AgentEvent | undefined;
+    event?: SessionEvent | undefined;
 }
 
 type Stream = AsyncIterable<StreamResponse>;
 
-type EventKind = NonNullable<MessageInitShape<typeof AgentEventSchema>["kind"]>;
+type EventKind = NonNullable<
+    MessageInitShape<typeof SessionEventSchema>["kind"]
+>;
 
 type MessageInit = NonNullable<
     MessageInitShape<typeof ListMessagesResponseSchema>["messages"]
@@ -50,7 +55,7 @@ const rpc = vi.hoisted(() => ({
                 message?: { label?: string | undefined } | undefined;
             }>
         >(),
-    sendMessage:
+    sendInput:
         vi.fn<
             (
                 req: {
@@ -58,26 +63,27 @@ const rpc = vi.hoisted(() => ({
                     content: string;
                     providerId: string;
                     model: string;
+                    delivery: InputDelivery;
                     parentId?: string;
                 },
-                options: { signal: AbortSignal },
-            ) => Stream
+                options?: { signal?: AbortSignal },
+            ) => Promise<{ messageId: string; disposition: InputDisposition }>
         >(),
-    resumeStream:
+    watchSession:
         vi.fn<
             (
-                req: { messageId: string; offset: bigint },
+                req: { sessionId: string; afterSeq: bigint },
                 options: { signal: AbortSignal },
             ) => Stream
         >(),
-    abortMessage: vi.fn<(req: { messageId: string }) => Promise<unknown>>(),
+    abortSession: vi.fn<(req: { sessionId: string }) => Promise<unknown>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
     agentClient: {
-        sendMessage: rpc.sendMessage,
-        resumeStream: rpc.resumeStream,
-        abortMessage: rpc.abortMessage,
+        sendInput: rpc.sendInput,
+        watchSession: rpc.watchSession,
+        abortSession: rpc.abortSession,
     },
     sessionClient: {
         listMessages: rpc.listMessages,
@@ -86,28 +92,46 @@ vi.mock("@/rpc/clients", () => ({
     },
 }));
 
-const event = (kind: EventKind): StreamResponse => ({
-    event: create(AgentEventSchema, { kind }),
+const event = (seq: bigint, kind: EventKind): StreamResponse => ({
+    event: create(SessionEventSchema, { seq, kind }),
 });
 
-const started = (messageId: string, parentId?: string) =>
-    event({
-        case: "started",
-        value: parentId === undefined ? { messageId } : { messageId, parentId },
+const turnStarted = (
+    seq: bigint,
+    messageId: string,
+    parentId?: string,
+    content = "hi",
+) =>
+    event(seq, {
+        case: "turnStarted",
+        value: {
+            messageId,
+            content,
+            providerId: "p1",
+            model: "m1",
+            ...(parentId === undefined ? {} : { parentId }),
+        },
     });
-const turnStarted = (messageId: string, parentId: string) =>
-    event({ case: "turnStarted", value: { messageId, parentId } });
-const text = (content: string) =>
-    event({
-        case: "delta",
-        value: { part: { case: "text", value: { content } } },
+const stepStarted = (seq: bigint, messageId: string, parentId: string) =>
+    event(seq, {
+        case: "stepStarted",
+        value: { messageId, parentId, providerId: "p1", model: "m1" },
     });
-const thinking = (content: string) =>
-    event({
-        case: "delta",
-        value: { part: { case: "thinking", value: { content } } },
+const text = (seq: bigint, content: string, blockIndex = 0) =>
+    event(seq, {
+        case: "blockDelta",
+        value: { blockIndex, part: { case: "text", value: { content } } },
     });
-const done = () => event({ case: "done", value: {} });
+const thinking = (seq: bigint, content: string, blockIndex = 0) =>
+    event(seq, {
+        case: "blockDelta",
+        value: { blockIndex, part: { case: "thinking", value: { content } } },
+    });
+const turnDone = (seq: bigint) => event(seq, { case: "turnDone", value: {} });
+
+const textBlocks = (value: string) => [
+    { kind: { case: "text" as const, value: { text: value } } },
+];
 
 async function* stream(
     events: StreamResponse[],
@@ -149,17 +173,13 @@ const treeResponse = (
 
 const state = () => useActiveSessionStore.getState();
 
-const turnNotRunning = () =>
-    new ConnectError("finished", Code.FailedPrecondition, undefined, [
-        {
-            desc: ErrorInfoSchema,
-            value: { reason: ErrorReason.TURN_NOT_RUNNING },
-        },
-    ]);
-
 beforeEach(() => {
     useActiveSessionStore.getState().reset();
     vi.resetAllMocks();
+    rpc.sendInput.mockResolvedValue({
+        messageId: "user-msg",
+        disposition: InputDisposition.STARTED,
+    });
 });
 
 afterEach(() => {
@@ -167,29 +187,51 @@ afterEach(() => {
 });
 
 describe("open", () => {
-    it("loads full tree oldest first, hydrates tools, and derives active path", async () => {
+    it("loads full tree oldest first, hydrates tools and details, and derives active path", async () => {
         rpc.listMessages.mockResolvedValue(
             treeResponse(
                 [
-                    { id: "user-1", role: "user", content: "read it" },
+                    {
+                        id: "user-1",
+                        role: "user",
+                        blocks: textBlocks("read it"),
+                    },
                     {
                         id: "assistant-1",
                         parentId: "user-1",
                         role: "assistant",
                         status: MessageStatus.DONE,
-                        toolCalls: [
-                            { id: "call-1", name: "read_file" },
-                            { id: "call-2", name: "bash" },
+                        blocks: [
+                            {
+                                kind: {
+                                    case: "toolCall",
+                                    value: { id: "call-1", name: "read_file" },
+                                },
+                            },
+                            {
+                                kind: {
+                                    case: "toolCall",
+                                    value: { id: "call-2", name: "bash" },
+                                },
+                            },
                         ],
                     },
                     {
                         id: "tool-1",
                         parentId: "assistant-1",
                         role: "tool",
-                        content: "file contents",
-                        toolResult: { toolCallId: "call-1", isError: true },
+                        blocks: textBlocks("file contents"),
+                        toolResult: {
+                            toolCallId: "call-1",
+                            isError: true,
+                            details: '{"path":"a.txt"}',
+                        },
                     },
-                    { id: "user-alt", role: "user", content: "other root" },
+                    {
+                        id: "user-alt",
+                        role: "user",
+                        blocks: textBlocks("other root"),
+                    },
                 ],
                 "tool-1",
             ),
@@ -208,8 +250,13 @@ describe("open", () => {
             "tool-1",
         ]);
         expect(state().items[1]?.toolCalls).toMatchObject([
-            { id: "call-1", output: "file contents", isError: true },
-            { id: "call-2", output: "" },
+            {
+                id: "call-1",
+                output: "file contents",
+                details: '{"path":"a.txt"}',
+                isError: true,
+            },
+            { id: "call-2", output: "", details: "" },
         ]);
     });
 
@@ -222,7 +269,10 @@ describe("open", () => {
         const openingFirst = state().open("session-1");
         await state().open("session-2");
         first.resolve(
-            treeResponse([{ id: "u1", role: "user", content: "stale" }], "u1"),
+            treeResponse(
+                [{ id: "u1", role: "user", blocks: textBlocks("stale") }],
+                "u1",
+            ),
         );
         await openingFirst;
 
@@ -231,7 +281,7 @@ describe("open", () => {
         expect(state().items).toEqual([]);
     });
 
-    it("automatically resumes activeMessageId on open and avoids duplicate tracking", async () => {
+    it("automatically watches activeMessageId on open and avoids duplicate watchers", async () => {
         const ts = timestampFromDate(new Date(1000));
         rpc.listMessages
             .mockResolvedValueOnce(
@@ -240,20 +290,20 @@ describe("open", () => {
                         {
                             id: "u0",
                             role: "user",
-                            content: "old",
+                            blocks: textBlocks("old"),
                             createdAt: ts,
                         },
                         {
                             id: "a0",
                             parentId: "u0",
                             role: "assistant",
-                            content: "ok",
+                            blocks: textBlocks("ok"),
                         },
                         {
                             id: "u1",
                             parentId: "a0",
                             role: "user",
-                            content: "live q",
+                            blocks: textBlocks("live q"),
                             createdAt: ts,
                         },
                         {
@@ -262,8 +312,8 @@ describe("open", () => {
                             role: "assistant",
                             providerId: "p1",
                             model: "m1",
-                            content: "par",
-                            status: MessageStatus.STREAMING,
+                            blocks: textBlocks("par"),
+                            status: MessageStatus.DONE,
                         },
                     ],
                     "a1",
@@ -276,41 +326,41 @@ describe("open", () => {
             .mockResolvedValueOnce(
                 treeResponse(
                     [
-                        { id: "u0", role: "user", content: "old" },
+                        { id: "u0", role: "user", blocks: textBlocks("old") },
                         {
                             id: "a0",
                             parentId: "u0",
                             role: "assistant",
-                            content: "ok",
+                            blocks: textBlocks("ok"),
                         },
                         {
                             id: "u1",
                             parentId: "a0",
                             role: "user",
-                            content: "live q",
+                            blocks: textBlocks("live q"),
                         },
                         {
                             id: "a1",
                             parentId: "u1",
                             role: "assistant",
-                            content: "partial done",
+                            blocks: textBlocks("partial done"),
                             status: MessageStatus.DONE,
                         },
                     ],
                     "a1",
                 ),
             );
-        rpc.resumeStream.mockImplementation((_req, { signal }) =>
+        rpc.watchSession.mockImplementation((_req, { signal }) =>
             untilAborted(
                 [
-                    started("u1", "a0"),
-                    turnStarted("a1", "u1"),
-                    text("partial done"),
+                    turnStarted(1n, "u1", "a0", "live q"),
+                    stepStarted(2n, "a1", "u1"),
+                    text(3n, "partial done"),
                 ],
                 signal,
             ),
         );
-        rpc.abortMessage.mockResolvedValue({});
+        rpc.abortSession.mockResolvedValue({});
         const opening = state().open("session-1");
         await vi.waitFor(() => {
             expect(state().streaming).toBe(true);
@@ -318,76 +368,90 @@ describe("open", () => {
         });
 
         await state().open("session-1");
-        expect(rpc.resumeStream).toHaveBeenCalledTimes(1);
+        expect(rpc.watchSession).toHaveBeenCalledTimes(1);
 
         await state().abort();
         await opening;
         expect(state().streaming).toBe(false);
     });
 
-    it("resumes activeMessageId even when user message is absent from listMessages", async () => {
+    it("watches activeMessageId even when user message is absent from listMessages", async () => {
         rpc.listMessages
             .mockResolvedValueOnce(treeResponse([], undefined, "u-missing"))
             .mockResolvedValueOnce(
                 treeResponse(
                     [
-                        { id: "u-missing", role: "user", content: "hi" },
+                        {
+                            id: "u-missing",
+                            role: "user",
+                            blocks: textBlocks("hi"),
+                        },
                         {
                             id: "a1",
                             parentId: "u-missing",
                             role: "assistant",
-                            content: "ok",
+                            blocks: textBlocks("ok"),
                         },
                     ],
                     "a1",
                 ),
             );
-        rpc.resumeStream.mockReturnValue(
+        rpc.watchSession.mockReturnValue(
             stream([
-                started("u-missing"),
-                turnStarted("a1", "u-missing"),
-                text("ok"),
-                done(),
+                turnStarted(1n, "u-missing", undefined, "hi"),
+                stepStarted(2n, "a1", "u-missing"),
+                text(3n, "ok"),
+                turnDone(4n),
             ]),
         );
 
         await state().open("session-1");
 
-        expect(rpc.resumeStream.mock.lastCall?.[0]).toEqual({
-            messageId: "u-missing",
-            offset: 0n,
+        expect(rpc.watchSession.mock.lastCall?.[0]).toEqual({
+            sessionId: "session-1",
+            afterSeq: 0n,
         });
-        expect(rpc.resumeStream.mock.lastCall?.[1]?.signal).toBeInstanceOf(
-            AbortSignal,
-        );
         expect(state().leafId).toBe("a1");
         expect(state().items.map((m) => m.id)).toEqual(["u-missing", "a1"]);
     });
 });
 
-describe("send", () => {
+describe("send, steer, and followUp", () => {
     beforeEach(async () => {
         rpc.listMessages.mockResolvedValue(treeResponse([]));
         await state().open("session-1");
     });
 
-    it("streams thinking, text, tool calls, follow-up turn, and reloads DB tree", async () => {
+    it("streams ordered blocks, live tool output, and reloads DB tree", async () => {
         const settled = treeResponse(
             [
-                { id: "user-msg", role: "user", content: "what is in a?" },
+                {
+                    id: "user-msg",
+                    role: "user",
+                    blocks: textBlocks("what is in a?"),
+                },
                 {
                     id: "assistant-1",
                     parentId: "user-msg",
                     role: "assistant",
-                    thinking: "let me look",
-                    content: "Reading.",
                     providerId: "provider-1",
                     model: "model-1",
-                    toolCalls: [
+                    blocks: [
                         {
-                            id: "call-1",
-                            name: "read_file",
-                            arguments: '{"path":"a"}',
+                            kind: {
+                                case: "thinking",
+                                value: { thinking: "let me look" },
+                            },
+                        },
+                        {
+                            kind: {
+                                case: "toolCall",
+                                value: {
+                                    id: "call-1",
+                                    name: "bash",
+                                    arguments: '{"command":"cat a"}',
+                                },
+                            },
                         },
                     ],
                 },
@@ -395,51 +459,65 @@ describe("send", () => {
                     id: "tool-1",
                     parentId: "assistant-1",
                     role: "tool",
-                    content: "A",
-                    toolResult: { toolCallId: "call-1", isError: false },
+                    blocks: textBlocks("A"),
+                    toolResult: {
+                        toolCallId: "call-1",
+                        isError: false,
+                        details: '{"exit_code":0,"stdout":"A"}',
+                    },
                 },
                 {
                     id: "assistant-2",
                     parentId: "tool-1",
                     role: "assistant",
-                    content: "It says A.",
+                    blocks: textBlocks("It says A."),
                     status: MessageStatus.DONE,
                 },
             ],
             "assistant-2",
         );
         rpc.listMessages.mockResolvedValueOnce(settled);
-        rpc.sendMessage.mockReturnValue(
+        rpc.watchSession.mockReturnValue(
             stream([
-                started("user-msg"),
-                turnStarted("assistant-1", "user-msg"),
-                thinking("let me look"),
-                text("Reading."),
-                event({
+                turnStarted(1n, "user-msg", undefined, "what is in a?"),
+                stepStarted(2n, "assistant-1", "user-msg"),
+                thinking(3n, "let me look", 0),
+                event(4n, {
                     case: "toolCallStarted",
                     value: {
+                        blockIndex: 1,
                         callId: "call-1",
-                        name: "read_file",
-                        arguments: '{"path":"a"}',
+                        name: "bash",
+                        arguments: '{"command":"cat a"}',
                     },
                 }),
-                event({
-                    case: "toolCallFinished",
-                    value: { callId: "call-1", content: "A", isError: false },
+                event(5n, {
+                    case: "toolCallUpdated",
+                    value: { callId: "call-1", outputDelta: "A" },
                 }),
-                turnStarted("assistant-2", "tool-1"),
-                text("It says A."),
-                done(),
+                event(6n, {
+                    case: "toolCallFinished",
+                    value: {
+                        callId: "call-1",
+                        content: "A",
+                        isError: false,
+                        details: '{"exit_code":0,"stdout":"A"}',
+                    },
+                }),
+                stepStarted(7n, "assistant-2", "tool-1"),
+                text(8n, "It says A.", 0),
+                turnDone(9n),
             ]),
         );
 
         await state().send("provider-1", "model-1", "what is in a?");
 
-        expect(rpc.sendMessage.mock.lastCall?.[0]).toEqual({
+        expect(rpc.sendInput.mock.lastCall?.[0]).toEqual({
             sessionId: "session-1",
             content: "what is in a?",
             providerId: "provider-1",
             model: "model-1",
+            delivery: InputDelivery.START,
         });
         expect(state().leafId).toBe("assistant-2");
         expect(state().treeMessages.map((m) => m.id)).toEqual([
@@ -451,29 +529,31 @@ describe("send", () => {
         expect(state().items[1]?.toolCalls[0]).toMatchObject({
             id: "call-1",
             output: "A",
+            details: '{"exit_code":0,"stdout":"A"}',
             isError: false,
         });
         expect(state().streaming).toBe(false);
     });
 
     it("supports explicitParentId for root and UUID branches and swallows reload error", async () => {
-        rpc.sendMessage.mockReturnValue(
+        rpc.watchSession.mockReturnValue(
             stream([
-                started("u-root", ""),
-                turnStarted("a-1", "u-root"),
-                text("hi"),
-                done(),
+                turnStarted(1n, "u-root", ""),
+                stepStarted(2n, "a-1", "u-root"),
+                text(3n, "hi"),
+                turnDone(4n),
             ]),
         );
         rpc.listMessages.mockRejectedValueOnce(new Error("reload hiccup"));
 
         await state().send("p1", "m1", "new root", "");
 
-        expect(rpc.sendMessage.mock.lastCall?.[0]).toEqual({
+        expect(rpc.sendInput.mock.lastCall?.[0]).toEqual({
             sessionId: "session-1",
             content: "new root",
             providerId: "p1",
             model: "m1",
+            delivery: InputDelivery.START,
             parentId: "",
         });
         expect(state().items.map((m) => m.id)).toEqual(["u-root", "a-1"]);
@@ -481,55 +561,127 @@ describe("send", () => {
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
                 [
-                    { id: "u-root", role: "user", content: "new root" },
+                    {
+                        id: "u-root",
+                        role: "user",
+                        blocks: textBlocks("new root"),
+                    },
                     {
                         id: "u-branch",
                         parentId: "u-root",
                         role: "user",
-                        content: "fork",
+                        blocks: textBlocks("fork"),
                     },
                     {
                         id: "a-2",
                         parentId: "u-branch",
                         role: "assistant",
-                        content: "forked",
+                        blocks: textBlocks("forked"),
                     },
                 ],
                 "a-2",
             ),
         );
-        rpc.sendMessage.mockReturnValue(
+        rpc.watchSession.mockReturnValue(
             stream([
-                started("u-branch", "u-root"),
-                turnStarted("a-2", "u-branch"),
-                text("forked"),
-                done(),
+                turnStarted(1n, "u-branch", "u-root", "fork"),
+                stepStarted(2n, "a-2", "u-branch"),
+                text(3n, "forked"),
+                turnDone(4n),
             ]),
         );
 
         await state().send("p1", "m1", "fork", "u-root");
 
-        expect(rpc.sendMessage.mock.lastCall?.[0]).toMatchObject({
+        expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
             parentId: "u-root",
         });
         expect(state().leafId).toBe("a-2");
     });
 
-    it("ignores send without open session or while streaming", async () => {
+    it("queues followUp when send is called while streaming and handles steer and STARTED fallback", async () => {
         useActiveSessionStore.getState().reset();
         await state().send("provider-1", "model-1", "hi");
-        useActiveSessionStore.setState({
-            sessionId: "session-1",
-            streaming: true,
-        });
-        await state().send("provider-1", "model-1", "hi");
+        await state().steer("provider-1", "model-1", "hi");
+        await state().followUp("provider-1", "model-1", "hi");
+        expect(rpc.sendInput).not.toHaveBeenCalled();
 
-        expect(rpc.sendMessage).not.toHaveBeenCalled();
+        await state().open("session-1");
+        useActiveSessionStore.setState({ streaming: true });
+        state().setDraft("session-1", "queued draft");
+
+        await state().send("p1", "m1", "ignored branch", "u-other");
+        expect(rpc.sendInput).not.toHaveBeenCalled();
+
+        rpc.sendInput.mockResolvedValueOnce({
+            messageId: "u-follow",
+            disposition: InputDisposition.QUEUED_FOLLOW_UP,
+        });
+        await state().send("p1", "m1", "queued draft");
+        expect(state().drafts["session-1"]).toBeUndefined();
+        expect(rpc.sendInput).toHaveBeenLastCalledWith({
+            sessionId: "session-1",
+            content: "queued draft",
+            providerId: "p1",
+            model: "m1",
+            delivery: InputDelivery.FOLLOW_UP,
+        });
+
+        rpc.sendInput.mockResolvedValueOnce({
+            messageId: "u-steer",
+            disposition: InputDisposition.QUEUED_STEER,
+        });
+        await state().steer("p1", "m1", "steer now");
+        expect(rpc.sendInput).toHaveBeenLastCalledWith({
+            sessionId: "session-1",
+            content: "steer now",
+            providerId: "p1",
+            model: "m1",
+            delivery: InputDelivery.STEER,
+        });
+
+        useActiveSessionStore.setState({ streaming: false });
+        rpc.sendInput.mockResolvedValueOnce({
+            messageId: "u-started",
+            disposition: InputDisposition.STARTED,
+        });
+        rpc.watchSession.mockReturnValueOnce(
+            stream([
+                turnStarted(1n, "u-started", undefined, "race start"),
+                stepStarted(2n, "a-started", "u-started"),
+                text(3n, "ran immediately"),
+                turnDone(4n),
+            ]),
+        );
+        rpc.listMessages.mockResolvedValueOnce(
+            treeResponse(
+                [
+                    {
+                        id: "u-started",
+                        role: "user",
+                        blocks: textBlocks("race start"),
+                    },
+                    {
+                        id: "a-started",
+                        parentId: "u-started",
+                        role: "assistant",
+                        blocks: textBlocks("ran immediately"),
+                    },
+                ],
+                "a-started",
+            ),
+        );
+        await state().followUp("p1", "m1", "race start");
+        expect(rpc.watchSession).toHaveBeenCalledWith(
+            { sessionId: "session-1", afterSeq: 0n },
+            expect.anything(),
+        );
+        expect(state().leafId).toBe("a-started");
     });
 
-    it("shows failure when stream breaks before turn starts", async () => {
-        rpc.sendMessage.mockReturnValue(
-            stream([], new ConnectError("offline", Code.Unavailable)),
+    it("shows failure when sendInput fails before watchSession starts", async () => {
+        rpc.sendInput.mockRejectedValueOnce(
+            new ConnectError("offline", Code.Unavailable),
         );
 
         await state().send("provider-1", "model-1", "hi");
@@ -538,31 +690,32 @@ describe("send", () => {
             status: "error",
             error: "Connection failed, try again",
         });
-        expect(rpc.resumeStream).not.toHaveBeenCalled();
+        expect(rpc.watchSession).not.toHaveBeenCalled();
     });
 
-    it("tracks reconnectingOffset across broken stream resume and settles", async () => {
+    it("tracks reconnectingOffset across broken watchSession resume with afterSeq", async () => {
         vi.useFakeTimers();
-        rpc.sendMessage.mockReturnValue(
-            stream(
-                [
-                    started("user-msg"),
-                    turnStarted("assistant-1", "user-msg"),
-                    text("Hel"),
-                ],
-                new ConnectError("reset", Code.Unavailable),
-            ),
-        );
-        rpc.resumeStream.mockReturnValue(stream([text("lo"), done()]));
+        rpc.watchSession
+            .mockReturnValueOnce(
+                stream(
+                    [
+                        turnStarted(1n, "user-msg"),
+                        stepStarted(2n, "assistant-1", "user-msg"),
+                        text(3n, "Hel"),
+                    ],
+                    new ConnectError("reset", Code.Unavailable),
+                ),
+            )
+            .mockReturnValueOnce(stream([text(4n, "lo"), turnDone(5n)]));
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
                 [
-                    { id: "user-msg", role: "user", content: "hi" },
+                    { id: "user-msg", role: "user", blocks: textBlocks("hi") },
                     {
                         id: "assistant-1",
                         parentId: "user-msg",
                         role: "assistant",
-                        content: "Hello",
+                        blocks: textBlocks("Hello"),
                         status: MessageStatus.DONE,
                     },
                 ],
@@ -577,9 +730,9 @@ describe("send", () => {
         await vi.advanceTimersByTimeAsync(500);
         await sending;
 
-        expect(rpc.resumeStream.mock.lastCall?.[0]).toEqual({
-            messageId: "user-msg",
-            offset: 3n,
+        expect(rpc.watchSession.mock.lastCall?.[0]).toEqual({
+            sessionId: "session-1",
+            afterSeq: 3n,
         });
         expect(state().reconnectingOffset).toBeNull();
         expect(state().items.at(-1)).toMatchObject({
@@ -588,36 +741,39 @@ describe("send", () => {
         });
     });
 
-    it("gives up after three resumes", async () => {
+    it("gives up after three watchSession reconnect attempts and drops stale reloads", async () => {
         vi.useFakeTimers();
         const reset = new ConnectError("reset", Code.Unavailable);
-        rpc.sendMessage.mockReturnValue(
-            stream(
-                [started("user-msg"), turnStarted("assistant-1", "user-msg")],
-                reset,
-            ),
-        );
-        rpc.resumeStream.mockImplementation(() => stream([], reset));
+        rpc.watchSession
+            .mockReturnValueOnce(
+                stream(
+                    [
+                        turnStarted(1n, "user-msg"),
+                        stepStarted(2n, "assistant-1", "user-msg"),
+                    ],
+                    reset,
+                ),
+            )
+            .mockImplementation(() => stream([], reset));
 
         const sending = state().send("provider-1", "model-1", "hi");
         await vi.advanceTimersByTimeAsync(500 + 1000 + 1500);
         await sending;
 
-        expect(rpc.resumeStream).toHaveBeenCalledTimes(3);
+        expect(rpc.watchSession).toHaveBeenCalledTimes(4);
         expect(state().items.at(-1)).toMatchObject({ status: "error" });
         expect(state().reconnectingOffset).toBeNull();
-    });
 
-    it("reloads session when TURN_NOT_RUNNING occurs and drops stale reloads", async () => {
+        vi.useRealTimers();
         const reload = Promise.withResolvers<ListMessagesResponse>();
-        rpc.sendMessage.mockReturnValue(
-            stream([started("user-msg")], turnNotRunning()),
+        rpc.watchSession.mockReturnValueOnce(
+            stream([turnStarted(1n, "user-msg"), turnDone(2n)]),
         );
         rpc.listMessages
             .mockReturnValueOnce(reload.promise)
             .mockResolvedValueOnce(treeResponse([]));
 
-        const sending = state().send("provider-1", "model-1", "hi");
+        const finishing = state().send("provider-1", "model-1", "hi");
         await vi.waitFor(() => {
             expect(rpc.listMessages).toHaveBeenCalledTimes(2);
         });
@@ -625,17 +781,24 @@ describe("send", () => {
         reload.resolve(
             treeResponse([{ id: "user-msg", role: "user" }], "user-msg"),
         );
-        await Promise.all([sending, switching]);
+        await Promise.all([finishing, switching]);
 
         expect(state().items).toEqual([]);
         expect(state().sessionId).toBe("session-2");
     });
 
-    it("aborts before and after server names the message and ignores mid-stream switch", async () => {
-        rpc.sendMessage.mockImplementation((_req, { signal }) =>
-            untilAborted([started("user-msg"), text("partial")], signal),
+    it("aborts via abortSession and ignores mid-stream session switch", async () => {
+        rpc.watchSession.mockImplementation((_req, { signal }) =>
+            untilAborted(
+                [
+                    turnStarted(1n, "user-msg"),
+                    stepStarted(2n, "a-1", "user-msg"),
+                    text(3n, "partial"),
+                ],
+                signal,
+            ),
         );
-        rpc.abortMessage.mockRejectedValue(new Error("already finished"));
+        rpc.abortSession.mockRejectedValue(new Error("already finished"));
 
         const sending = state().send("provider-1", "model-1", "hi");
         await vi.waitFor(() => {
@@ -643,29 +806,22 @@ describe("send", () => {
         });
         await state().abort();
         await sending;
-        expect(rpc.abortMessage).toHaveBeenCalledWith({
-            messageId: "user-msg",
+        expect(rpc.abortSession).toHaveBeenCalledWith({
+            sessionId: "session-1",
         });
         expect(state().items.at(-1)?.status).toBe("aborted");
 
-        rpc.sendMessage.mockImplementation((_req, { signal }) =>
-            untilAborted([], signal),
-        );
-        const preAbort = state().send("provider-1", "model-1", "hi");
         await state().abort();
-        await preAbort;
-        await state().abort();
-        expect(state().items.at(-1)?.status).toBe("aborted");
 
-        rpc.sendMessage.mockImplementation((_req, { signal }) =>
-            untilAborted([started("user-msg")], signal),
+        rpc.watchSession.mockImplementation((_req, { signal }) =>
+            untilAborted([turnStarted(1n, "user-msg")], signal),
         );
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse([{ id: "other-1", role: "user" }], "other-1"),
         );
         const switched = state().send("provider-1", "model-1", "hi");
         await vi.waitFor(() => {
-            expect(rpc.sendMessage).toHaveBeenCalled();
+            expect(rpc.watchSession).toHaveBeenCalled();
         });
         await state().open("session-2");
         await switched;
@@ -682,19 +838,24 @@ const setupTree = async () => {
     rpc.listMessages.mockResolvedValue(
         treeResponse(
             [
-                { id: "u1", role: "user", content: "first q" },
+                { id: "u1", role: "user", blocks: textBlocks("first q") },
                 {
                     id: "a1",
                     parentId: "u1",
                     role: "assistant",
-                    content: "first a",
+                    blocks: textBlocks("first a"),
                 },
-                { id: "u2", parentId: "a1", role: "user", content: "second q" },
+                {
+                    id: "u2",
+                    parentId: "a1",
+                    role: "user",
+                    blocks: textBlocks("second q"),
+                },
                 {
                     id: "a2",
                     parentId: "u2",
                     role: "assistant",
-                    content: "second a",
+                    blocks: textBlocks("second a"),
                 },
             ],
             "a2",
@@ -702,6 +863,7 @@ const setupTree = async () => {
     );
     await state().open("session-1");
 };
+
 describe("branching, rewind, and labeling", () => {
     it("switches active leaf and ignores stale or closed-session calls", async () => {
         await state().switchLeaf("a1");
@@ -741,6 +903,10 @@ describe("branching, rewind, and labeling", () => {
     });
 
     it("rewinds to a user message, preserves backupLeafId, cancels, or sends branch", async () => {
+        useActiveSessionStore.getState().reset();
+        state().startRewind("u1");
+        state().cancelRewind();
+
         await setupTree();
         state().cancelRewind();
         state().startRewind("missing");
@@ -775,29 +941,33 @@ describe("branching, rewind, and labeling", () => {
         ]);
 
         state().startRewind("u1");
-        rpc.sendMessage.mockReturnValue(
+        rpc.watchSession.mockReturnValue(
             stream([
-                started("u-new", ""),
-                turnStarted("a-new", "u-new"),
-                done(),
+                turnStarted(1n, "u-new", ""),
+                stepStarted(2n, "a-new", "u-new"),
+                turnDone(3n),
             ]),
         );
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
                 [
-                    { id: "u-new", role: "user", content: "edited q" },
+                    {
+                        id: "u-new",
+                        role: "user",
+                        blocks: textBlocks("edited q"),
+                    },
                     {
                         id: "a-new",
                         parentId: "u-new",
                         role: "assistant",
-                        content: "ok",
+                        blocks: textBlocks("ok"),
                     },
                 ],
                 "a-new",
             ),
         );
         await state().send("p1", "m1", "edited q");
-        expect(rpc.sendMessage.mock.lastCall?.[0]).toMatchObject({
+        expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
             parentId: "",
         });
         expect(state().rewind).toBeNull();
@@ -860,18 +1030,18 @@ describe("drafts and created session seeding", () => {
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
                 [
-                    { id: "u1", role: "user", content: "first q" },
+                    { id: "u1", role: "user", blocks: textBlocks("first q") },
                     {
                         id: "a1",
                         parentId: "u1",
                         role: "assistant",
-                        content: "r1",
+                        blocks: textBlocks("r1"),
                     },
                     {
                         id: "u2",
                         parentId: "a1",
                         role: "user",
-                        content: "second q",
+                        blocks: textBlocks("second q"),
                     },
                 ],
                 "u2",

@@ -38,13 +38,13 @@ npm ci
 
 ### Environment variables
 
-| Variable               | Read by                      | Meaning                                                                             |
-| ---------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
-| `LEMMA_DATA_DIR`       | `lemma-daemon`               | Data directory for `lemma.db`, `secrets.json`, and `workspaces/` (default `./data`) |
-| `LEMMA_PORT`           | `lemma-daemon`               | TCP port `lemma-daemon` binds on `127.0.0.1` (default `1025`)                       |
-| `LEMMA_ENGINE_PROFILE` | `desktop/`                   | Cargo profile of `lemma-napi` for unpackaged runs (default `debug`)                 |
-| `LEMMA_DEBUG_PORT`     | `desktop/`                   | Chromium remote-debugging port                                                      |
-| `ANDROID_HOME`         | `mobile/shared` Gradle build | Android SDK location (`local.properties` is the alternative)                        |
+| Variable | Read by | Meaning |
+| --- | --- | --- |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.db`, `sessions/`, `blobs/`, `secrets.json`, and `workspaces/` (default `./data`) |
+| `LEMMA_PORT` | `lemma-daemon` | TCP port `lemma-daemon` binds on `127.0.0.1` (default `1025`) |
+| `LEMMA_ENGINE_PROFILE` | `desktop/` | Cargo profile of `lemma-napi` for unpackaged runs (default `debug`) |
+| `LEMMA_DEBUG_PORT` | `desktop/` | Chromium remote-debugging port |
+| `ANDROID_HOME` | `mobile/shared` Gradle build | Android SDK location (`local.properties` is the alternative) |
 
 `lemma-daemon` loads `.env` from its working directory or nearest parent; process environment variables take precedence.
 

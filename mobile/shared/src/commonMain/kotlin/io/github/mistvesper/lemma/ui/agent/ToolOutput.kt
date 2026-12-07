@@ -31,29 +31,24 @@ private val EXTENSION_LANGUAGES =
 internal data class ToolOutput(val detail: StepDetail, val via: String? = null)
 
 /**
- * The [call]'s output as its step shows it: file content as code, web search hits, web pages and
- * command output as text, and the raw output of a failed, running, or unknown call. [argument] is
- * the call's display argument, whose file extension names the code's language.
+ * The [call]'s output as its step shows it: file content as code, structured web search hits,
+ * fetched web pages, and command streams from [UiToolCall.details] when present, or live/raw
+ * [UiToolCall.output] while running, on error, or without structured details. [argument] is the
+ * call's display argument, whose file extension names the code's language.
  */
 internal fun parseToolOutput(call: UiToolCall, argument: String): ToolOutput {
     if (call.isError || call.running) return ToolOutput(StepDetail.Output(call.output))
     return when (call.name) {
-        "read_file" ->
-            ToolOutput(
-                StepDetail.Code(
-                    jsonString(parseJsonOrNull(call.output)) ?: call.output,
-                    languageFromPath(argument),
-                )
-            )
+        "read_file" -> ToolOutput(StepDetail.Code(call.output, languageFromPath(argument)))
         "write_file" ->
             ToolOutput(
                 parseJsonObject(call.arguments)?.string("content")?.let {
                     StepDetail.Code(it, languageFromPath(argument))
                 } ?: StepDetail.Output(call.output)
             )
-        "web_search" -> parseWebSearch(call.output)
-        "web_fetch" -> parseWebFetch(call.output)
-        "bash" -> ToolOutput(StepDetail.Output(formatBashOutput(call.output)))
+        "web_search" -> parseWebSearch(call.details, call.output)
+        "web_fetch" -> parseWebFetch(call.details, call.output)
+        "bash" -> ToolOutput(StepDetail.Output(formatBashOutput(call.details, call.output)))
         else -> ToolOutput(StepDetail.Output(call.output))
     }
 }
@@ -62,10 +57,10 @@ internal fun parseToolOutput(call: UiToolCall, argument: String): ToolOutput {
 internal fun lastPathSegment(path: String): String =
     path.split('/', '\\').lastOrNull { it.isNotEmpty() } ?: path
 
-private fun parseWebSearch(raw: String): ToolOutput {
-    val response = parseJsonObject(raw)
+private fun parseWebSearch(details: String, output: String): ToolOutput {
+    val response = parseJsonObject(details)
     val results = response?.get("results") as? JsonArray
-    if (response == null || results == null) return ToolOutput(StepDetail.Output(raw))
+    if (response == null || results == null) return ToolOutput(StepDetail.Output(output))
     val hits =
         results.filterIsInstance<JsonObject>().map { entry ->
             val url = entry.string("url").orEmpty()
@@ -84,16 +79,16 @@ private fun parseWebSearch(raw: String): ToolOutput {
     )
 }
 
-private fun parseWebFetch(raw: String): ToolOutput {
-    val page = parseJsonObject(raw) ?: return ToolOutput(StepDetail.Output(raw))
+private fun parseWebFetch(details: String, output: String): ToolOutput {
+    val page = parseJsonObject(details) ?: return ToolOutput(StepDetail.Output(output))
     val title = page.nonEmptyString("title")
     val body = page.nonEmptyString("content") ?: page.string("text")
-    val text = if (title != null && body != null) "$title\n\n$body" else body ?: title ?: raw
+    val text = if (title != null && body != null) "$title\n\n$body" else body ?: title ?: output
     return ToolOutput(StepDetail.Output(text), page.nonEmptyString("provider"))
 }
 
-private fun formatBashOutput(raw: String): String {
-    val result = parseJsonObject(raw) ?: return raw
+private fun formatBashOutput(details: String, output: String): String {
+    val result = parseJsonObject(details) ?: return output
     val parts =
         listOfNotNull(
                 result.string("stdout"),

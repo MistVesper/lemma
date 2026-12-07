@@ -8,7 +8,7 @@ export interface Pair {
     record: string;
 }
 
-const GENERATED_PAIRS = [/^docs\/glossary\.md$/u];
+const GENERATED_PAIRS = [/^docs\/glossary\/README\.md$/u];
 
 const EXCLUDED = [
     /^\.agents\/skills\//u,

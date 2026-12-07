@@ -14,7 +14,7 @@ Show it, then continue at once; the user reads while the subagents work.
 
 ## 2. Spawn subagents
 
-Spawn three or more subagents in parallel, each with a fresh context and a separate technical brief: file paths, coupling details, dependency category, what sits behind the seam, the vocabulary terms, and the domain terms from `docs/glossary.md`. Give each a different constraint:
+Spawn three or more subagents in parallel, each with a fresh context and a separate technical brief: file paths, coupling details, dependency category, what sits behind the seam, the vocabulary terms, and the domain terms from `docs/glossary/README.md`. Give each a different constraint:
 
 - Minimize the interface: one to three entry points, maximum leverage per entry point.
 - Maximize flexibility: support many use cases and extension.

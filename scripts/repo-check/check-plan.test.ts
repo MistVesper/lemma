@@ -20,7 +20,7 @@ void test("selectChecks marks workspace Rust and Android checks as requiring con
 });
 
 void test("selectChecks includes glossary-check when glossary.yaml or docs change", () => {
-    const plan = selectChecks(["docs/glossary.yaml"]);
+    const plan = selectChecks(["docs/glossary/glossary.yaml"]);
     assert.ok(plan.recipes.includes("glossary-check"));
     assert.ok(plan.recipes.includes("docs-lint-check"));
     assert.deepEqual(plan.consentRequired, []);

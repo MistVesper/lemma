@@ -3,8 +3,8 @@
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/i18n/README.md
 /bilingual-documentation:
-  en: 1f27656b6c6b49b5
-  zh: 2a1c74f47315c228
+  en: 6d8fa9380abbe3cf
+  zh: 287983522cd7e5cc
 /bilingual-documentation/the-pairing-contract:
   en: 216a07e26cb4526f
   zh: 32fcb1de500ab043
@@ -12,11 +12,11 @@
   en: 88851e888fde6ecd
   zh: 4260833258af33b5
 /bilingual-documentation/updating-a-pair:
-  en: 42fa8685a68a2ad5
-  zh: ea7ae24a9b20cf42
+  en: 25994d54731e0516
+  zh: 4aa308a53d09fa5a
 /bilingual-documentation/scope-and-exclusions:
-  en: e2a9cd4778ac6e06
-  zh: 77c966a141b177d4
+  en: 7f68c7dc671e77e6
+  zh: f2dddfd9b60eed7a
 /bilingual-documentation/github-issues-and-pull-requests:
   en: 0eb941036a7cdc5e
   zh: 3a27d8e967d6dddf

@@ -1,9 +1,14 @@
 use std::fmt::Debug;
+use std::pin::Pin;
 
 use lemma_core::ToolSpec;
 use serde_json::Value;
 
-use crate::tool::BoxToolFuture;
+use crate::tool_error::ToolError;
+
+/// Future returned by a web search or fetch backend.
+pub type BoxWebFuture<'exec> =
+    Pin<Box<dyn Future<Output = Result<Value, ToolError>> + Send + 'exec>>;
 
 /// One provider capable of executing a web search.
 pub trait WebSearchBackend: Debug + Send + Sync {
@@ -14,7 +19,7 @@ pub trait WebSearchBackend: Debug + Send + Sync {
     fn spec(&self) -> ToolSpec;
 
     /// Executes a search and returns normalized result JSON.
-    fn search<'exec>(&'exec self, args: Value) -> BoxToolFuture<'exec>;
+    fn search<'exec>(&'exec self, args: Value) -> BoxWebFuture<'exec>;
 
     /// Translates only the query and result count from the primary arguments.
     fn fallback_args(&self, args: &Value) -> Value;

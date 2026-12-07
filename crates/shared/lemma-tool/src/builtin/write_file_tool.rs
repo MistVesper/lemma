@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::exec_env::ExecEnv;
-use crate::tool::{BoxToolFuture, Tool};
+use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 use crate::tool_error::ToolError;
 
 #[derive(Deserialize)]
@@ -41,13 +41,22 @@ impl<E: ExecEnv> Tool<E> for WriteFileTool {
         }
     }
 
-    fn execute<'exec>(&'exec self, args: Value, env: &'exec E) -> BoxToolFuture<'exec> {
+    fn execute<'exec>(
+        &'exec self,
+        args: Value,
+        env: &'exec E,
+        _on_update: ToolProgress<'exec>,
+    ) -> BoxToolFuture<'exec> {
         Box::pin(async move {
             let parsed: WriteFileArgs =
                 serde_json::from_value(args).map_err(|e| ToolError::Validation(e.to_string()))?;
             env.write_file(Path::new(&parsed.path), &parsed.content)
                 .await?;
-            Ok(json!({ "success": true }))
+            let bytes = parsed.content.len();
+            Ok(ToolOutput {
+                content: format!("wrote {bytes} bytes to {}", parsed.path),
+                details: Some(json!({ "path": parsed.path, "bytes": bytes })),
+            })
         })
     }
 }

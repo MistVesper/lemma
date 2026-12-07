@@ -1,6 +1,6 @@
 use std::fmt::Debug;
 
-use crate::tool::BoxToolFuture;
+use crate::web::BoxWebFuture;
 
 /// One provider capable of fetching a web page.
 pub trait WebFetchBackend: Debug + Send + Sync {
@@ -8,5 +8,5 @@ pub trait WebFetchBackend: Debug + Send + Sync {
     fn name(&self) -> &'static str;
 
     /// Fetches a URL and returns normalized result JSON.
-    fn fetch<'exec>(&'exec self, url: String) -> BoxToolFuture<'exec>;
+    fn fetch<'exec>(&'exec self, url: String) -> BoxWebFuture<'exec>;
 }

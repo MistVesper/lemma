@@ -170,8 +170,6 @@ fn call(id: &str, name: &str, arguments: Value) -> ToolCall {
         id: id.to_owned(),
         name: name.to_owned(),
         arguments,
-        started_at: None,
-        finished_at: None,
     }
 }
 
@@ -181,6 +179,9 @@ fn tool_result(id: &str, name: &str, output: &str, is_error: bool) -> Message {
         tool_name: name.to_owned(),
         content: vec![text(output)],
         is_error,
+        details: Some(json!({ "ui_only": true })),
+        started_at: None,
+        finished_at: None,
     }
 }
 

@@ -1,10 +1,10 @@
-//! Ordered fallback, argument translation, and validation for web tools.
+//! Ordered fallback, argument translation, dual-channel output, and validation for web tools.
 
 use std::error::Error;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use lemma_tool::{
-    BoxToolFuture, Tool, ToolError, ToolSpec, WebFetchBackend, WebFetchTool, WebSearchBackend,
+    BoxWebFuture, Tool, ToolError, ToolSpec, WebFetchBackend, WebFetchTool, WebSearchBackend,
     WebSearchTool,
 };
 use serde_json::{Value, json};
@@ -15,6 +15,7 @@ struct SearchStub {
     description: &'static str,
     fail: bool,
     validation: bool,
+    payload: Value,
     calls: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -25,6 +26,18 @@ impl SearchStub {
             description: "primary search schema",
             fail,
             validation: false,
+            payload: json!({"provider": name, "results": []}),
+            calls,
+        }
+    }
+
+    fn with_payload(name: &'static str, payload: Value, calls: Arc<Mutex<Vec<Value>>>) -> Self {
+        Self {
+            name,
+            description: "primary search schema",
+            fail: false,
+            validation: false,
+            payload,
             calls,
         }
     }
@@ -35,6 +48,7 @@ impl SearchStub {
             description: "fallback search schema",
             fail: true,
             validation: true,
+            payload: Value::Null,
             calls,
         }
     }
@@ -53,7 +67,7 @@ impl WebSearchBackend for SearchStub {
         }
     }
 
-    fn search<'exec>(&'exec self, args: Value) -> BoxToolFuture<'exec> {
+    fn search<'exec>(&'exec self, args: Value) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             self.calls
                 .lock()
@@ -67,7 +81,7 @@ impl WebSearchBackend for SearchStub {
             } else if self.fail {
                 Err(ToolError::Execution(format!("{} unavailable", self.name)))
             } else {
-                Ok(json!({"provider": self.name, "results": []}))
+                Ok(self.payload.clone())
             }
         })
     }
@@ -89,6 +103,7 @@ impl WebSearchBackend for SearchStub {
 #[derive(Debug)]
 struct FetchStub {
     name: &'static str,
+    title: &'static str,
     fail: bool,
     calls: Arc<Mutex<Vec<String>>>,
 }
@@ -98,7 +113,7 @@ impl WebFetchBackend for FetchStub {
         self.name
     }
 
-    fn fetch<'exec>(&'exec self, url: String) -> BoxToolFuture<'exec> {
+    fn fetch<'exec>(&'exec self, url: String) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             self.calls
                 .lock()
@@ -107,37 +122,81 @@ impl WebFetchBackend for FetchStub {
             if self.fail {
                 Err(ToolError::Execution(format!("{} unavailable", self.name)))
             } else {
-                Ok(json!({"provider": self.name, "url": url, "title": "", "content": "ok"}))
+                Ok(json!({
+                    "provider": self.name,
+                    "url": url,
+                    "title": self.title,
+                    "content": "ok"
+                }))
             }
         })
     }
 }
 
 #[tokio::test]
-async fn search_uses_the_primary_spec_and_translates_fallback_arguments()
+async fn search_uses_the_primary_spec_translates_fallback_and_formats_dual_channel_output()
 -> Result<(), Box<dyn Error>> {
     let calls = Arc::new(Mutex::new(Vec::new()));
+    let payload = json!({
+        "provider": "exa",
+        "note": "Fallback results",
+        "results": [
+            {
+                "title": "Lemma Docs",
+                "url": "https://example.com/docs",
+                "text": "Architecture guide"
+            },
+            {
+                "title": "",
+                "url": "",
+                "snippet": ""
+            }
+        ]
+    });
     let tool = WebSearchTool::new(vec![
         Box::new(SearchStub::new("deepseek", true, Arc::clone(&calls))),
-        Box::new(SearchStub::new("exa", false, Arc::clone(&calls))),
+        Box::new(SearchStub::with_payload(
+            "exa",
+            payload.clone(),
+            Arc::clone(&calls),
+        )),
     ]);
-    assert_eq!(Tool::<()>::spec(&tool).description, "primary search schema");
-    assert_eq!(Tool::<()>::spec(&tool).parameters["provider"], "deepseek");
+    assert_eq!(
+        Tool::<()>::spec(&tool).description,
+        "primary search schema",
+        "primary spec description"
+    );
+    assert_eq!(
+        Tool::<()>::spec(&tool).parameters["provider"],
+        "deepseek",
+        "primary spec parameters"
+    );
 
-    let result = tool
+    let output = tool
         .execute(
             json!({"query": "lemma", "count": 3, "need_content": true}),
             &(),
+            &|_| {},
         )
         .await?;
 
-    assert_eq!(result["provider"], "exa");
+    assert_eq!(
+        output.content,
+        "Fallback results\n\nLemma Docs\nhttps://example.com/docs\nArchitecture guide",
+        "plain-text search summary for model"
+    );
+    assert_eq!(
+        output.details,
+        Some(payload),
+        "UI structured search details"
+    );
     assert_eq!(
         *calls.lock().unwrap_or_else(PoisonError::into_inner),
         [
             json!({"query": "lemma", "count": 3, "need_content": true}),
             json!({"query": "lemma", "numResults": 3}),
-        ]
+        ],
+        "recorded backend calls"
     );
     Ok(())
 }
@@ -151,12 +210,15 @@ async fn search_reports_every_failed_backend_with_the_last_error_kind() {
     ]);
 
     let error = tool
-        .execute(json!({"query": "lemma", "count": 2}), &())
+        .execute(json!({"query": "lemma", "count": 2}), &(), &|_| {})
         .await
         .err()
         .unwrap_or_else(|| panic!("both backends fail"));
 
-    assert!(matches!(error, ToolError::Execution(_)));
+    assert!(
+        matches!(error, ToolError::Execution(_)),
+        "execution error kind"
+    );
     let message = error.to_string();
     assert!(message.contains("deepseek unavailable"), "{message}");
     assert!(message.contains("exa unavailable"), "{message}");
@@ -167,11 +229,14 @@ async fn search_reports_every_failed_backend_with_the_last_error_kind() {
         Box::new(SearchStub::failing_validation("deepseek", calls)),
     ]);
     let error = tool
-        .execute(json!({"query": "lemma", "numResults": 2}), &())
+        .execute(json!({"query": "lemma", "numResults": 2}), &(), &|_| {})
         .await
         .err()
         .unwrap_or_else(|| panic!("both backends fail"));
-    assert!(matches!(error, ToolError::Validation(_)));
+    assert!(
+        matches!(error, ToolError::Validation(_)),
+        "validation error kind"
+    );
     let message = error.to_string();
     assert!(message.contains("exa unavailable"), "{message}");
     assert!(message.contains("deepseek rejected arguments"), "{message}");
@@ -183,17 +248,25 @@ async fn search_rejects_bad_arguments() {
     let tool = WebSearchTool::new(vec![Box::new(SearchStub::new("exa", false, calls))]);
     for args in [json!({}), json!({"query": " "}), json!({"query": 4})] {
         let error = tool
-            .execute(args, &())
+            .execute(args, &(), &|_| {})
             .await
             .err()
             .unwrap_or_else(|| panic!("invalid query must fail"));
-        assert!(matches!(error, ToolError::Validation(_)));
+        assert!(
+            matches!(error, ToolError::Validation(_)),
+            "validation failure"
+        );
     }
-    let result = tool
-        .execute(json!({"query": "lemma"}), &())
+    let output = tool
+        .execute(json!({"query": "lemma"}), &(), &|_| {})
         .await
         .unwrap_or_else(|error| panic!("primary search failed: {error}"));
-    assert_eq!(result["provider"], "exa");
+    assert_eq!(output.content, "", "empty results produce empty text");
+    assert_eq!(
+        output.details,
+        Some(json!({"provider": "exa", "results": []})),
+        "primary details"
+    );
 }
 
 #[test]
@@ -203,41 +276,66 @@ fn search_cannot_be_constructed_without_a_backend() {
 }
 
 #[tokio::test]
-async fn fetch_falls_back_only_after_an_error() -> Result<(), Box<dyn Error>> {
+async fn fetch_falls_back_only_after_an_error_and_formats_titled_and_untitled_pages()
+-> Result<(), Box<dyn Error>> {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let tool = WebFetchTool::new(vec![
         Box::new(FetchStub {
             name: "exa",
+            title: "",
             fail: true,
             calls: Arc::clone(&calls),
         }),
         Box::new(FetchStub {
             name: "native",
+            title: "",
             fail: false,
             calls: Arc::clone(&calls),
         }),
     ]);
-    assert_eq!(Tool::<()>::spec(&tool).name, "web_fetch");
+    assert_eq!(Tool::<()>::spec(&tool).name, "web_fetch", "spec name");
 
-    let result = tool
-        .execute(json!({"url": "https://example.com"}), &())
+    let untitled = tool
+        .execute(json!({"url": "https://example.com"}), &(), &|_| {})
         .await?;
 
-    assert_eq!(result["provider"], "native");
+    assert_eq!(untitled.content, "ok", "untitled content");
+    assert_eq!(
+        untitled.details,
+        Some(
+            json!({"provider": "native", "url": "https://example.com", "title": "", "content": "ok"})
+        ),
+        "untitled details"
+    );
     assert_eq!(
         *calls.lock().unwrap_or_else(PoisonError::into_inner),
-        ["https://example.com", "https://example.com"]
+        ["https://example.com", "https://example.com"],
+        "fallback calls"
     );
 
     let primary = WebFetchTool::new(vec![Box::new(FetchStub {
         name: "exa",
+        title: "Example Title",
         fail: false,
         calls: Arc::new(Mutex::new(Vec::new())),
     })]);
-    let result = primary
-        .execute(json!({"url": "https://example.com/direct"}), &())
+    let titled = primary
+        .execute(json!({"url": "https://example.com/direct"}), &(), &|_| {})
         .await?;
-    assert_eq!(result["provider"], "exa");
+    assert_eq!(
+        titled.content, "Example Title\n\nok",
+        "titled content combines title and body"
+    );
+    assert_eq!(
+        titled.details,
+        Some(json!({
+            "provider": "exa",
+            "url": "https://example.com/direct",
+            "title": "Example Title",
+            "content": "ok"
+        })),
+        "titled details"
+    );
     Ok(())
 }
 
@@ -247,28 +345,37 @@ async fn fetch_returns_the_last_error_and_validates_the_url() {
     let tool = WebFetchTool::new(vec![
         Box::new(FetchStub {
             name: "native",
+            title: "",
             fail: true,
             calls: Arc::clone(&calls),
         }),
         Box::new(FetchStub {
             name: "exa",
+            title: "",
             fail: true,
             calls,
         }),
     ]);
     let error = tool
-        .execute(json!({"url": "https://example.com"}), &())
+        .execute(json!({"url": "https://example.com"}), &(), &|_| {})
         .await
         .err()
         .unwrap_or_else(|| panic!("every failing backend returns the last error"));
-    assert_eq!(error.to_string(), "execution error: exa unavailable");
+    assert_eq!(
+        error.to_string(),
+        "execution error: exa unavailable",
+        "last backend error"
+    );
     for args in [json!({}), json!({"url": ""}), json!({"url": 7})] {
         let error = tool
-            .execute(args, &())
+            .execute(args, &(), &|_| {})
             .await
             .err()
             .unwrap_or_else(|| panic!("invalid URL must fail"));
-        assert!(matches!(error, ToolError::Validation(_)));
+        assert!(
+            matches!(error, ToolError::Validation(_)),
+            "url validation failure"
+        );
     }
 }
 

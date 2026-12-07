@@ -12,12 +12,16 @@ pub(crate) struct OutputCapture {
 }
 
 impl OutputCapture {
-    pub(crate) async fn read<R: AsyncRead + Unpin>(mut stream: Option<R>) -> Self {
+    pub(crate) async fn read<R: AsyncRead + Unpin>(
+        mut stream: Option<R>,
+        on_output: &(dyn Fn(&str) + Send + Sync),
+    ) -> Self {
         let mut capture = Self::default();
         let mut buf = [0u8; 8192];
         while let Some(stream) = stream.as_mut()
             && let Ok(read @ 1..) = stream.read(&mut buf).await
         {
+            on_output(&String::from_utf8_lossy(&buf[..read]));
             capture.push(&buf[..read]);
         }
         capture

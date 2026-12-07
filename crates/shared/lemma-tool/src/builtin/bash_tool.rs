@@ -4,8 +4,8 @@ use lemma_core::ToolSpec;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::exec_env::ExecEnv;
-use crate::tool::{BoxToolFuture, Tool};
+use crate::exec_env::{ExecCommandResult, ExecEnv};
+use crate::tool::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 use crate::tool_error::ToolError;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 300;
@@ -54,7 +54,12 @@ impl<E: ExecEnv> Tool<E> for BashTool {
         }
     }
 
-    fn execute<'exec>(&'exec self, args: Value, env: &'exec E) -> BoxToolFuture<'exec> {
+    fn execute<'exec>(
+        &'exec self,
+        args: Value,
+        env: &'exec E,
+        on_update: ToolProgress<'exec>,
+    ) -> BoxToolFuture<'exec> {
         Box::pin(async move {
             let parsed: BashArgs =
                 serde_json::from_value(args).map_err(|e| ToolError::Validation(e.to_string()))?;
@@ -64,16 +69,39 @@ impl<E: ExecEnv> Tool<E> for BashTool {
                 )));
             }
             let timeout = Duration::from_secs(parsed.timeout);
-            let res = env.exec_command(&parsed.command, timeout).await?;
-            let mut output = json!({
+            let res = env
+                .exec_command(&parsed.command, timeout, on_update)
+                .await?;
+            let content = format_output(&res);
+            let mut details = json!({
                 "exit_code": res.exit_code,
                 "stdout": res.stdout,
                 "stderr": res.stderr,
             });
             if let Some(stop) = res.stop {
-                output["stopped"] = Value::String(stop.to_string());
+                details["stopped"] = Value::String(stop.to_string());
             }
-            Ok(output)
+            Ok(ToolOutput {
+                content,
+                details: Some(details),
+            })
         })
     }
+}
+
+fn format_output(res: &ExecCommandResult) -> String {
+    let mut sections = Vec::new();
+    if !res.stdout.is_empty() {
+        sections.push(res.stdout.clone());
+    }
+    if !res.stderr.is_empty() {
+        sections.push(format!("stderr:\n{}", res.stderr));
+    }
+    if let Some(stop) = res.stop {
+        sections.push(format!("stopped: {stop}"));
+    }
+    if let Some(code) = res.exit_code {
+        sections.push(format!("exit_code: {code}"));
+    }
+    sections.join("\n")
 }

@@ -57,8 +57,9 @@ pub trait ExecEnv: Send + Sync {
         content: &str,
     ) -> impl Future<Output = Result<(), ToolError>> + Send;
 
-    /// Executes a shell command in the root, stopping it once it runs
-    /// past `timeout` or the turn is cancelled.
+    /// Executes a shell command in the root, streaming incremental output to
+    /// `on_output` and stopping the process once it runs past `timeout` or the
+    /// turn is cancelled.
     ///
     /// # Errors
     ///
@@ -67,5 +68,6 @@ pub trait ExecEnv: Send + Sync {
         &self,
         command: &str,
         timeout: Duration,
+        on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> impl Future<Output = Result<ExecCommandResult, ToolError>> + Send;
 }

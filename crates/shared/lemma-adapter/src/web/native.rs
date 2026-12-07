@@ -1,6 +1,6 @@
 use std::fmt::Debug;
 
-use lemma_tool::{BoxToolFuture, ToolError, WebFetchBackend};
+use lemma_tool::{BoxWebFuture, ToolError, WebFetchBackend};
 use serde_json::json;
 
 use crate::http_transport::HttpTransport;
@@ -24,7 +24,7 @@ impl<T: HttpTransport + Debug> WebFetchBackend for NativeWebBackend<T> {
         "native"
     }
 
-    fn fetch<'exec>(&'exec self, url: String) -> BoxToolFuture<'exec> {
+    fn fetch<'exec>(&'exec self, url: String) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             let html = self
                 .transport

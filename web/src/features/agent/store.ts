@@ -5,26 +5,26 @@ import {
     markSessionTurnFinished,
     setSessionActiveTurn,
 } from "@/features/session";
+import { InputDelivery, InputDisposition } from "@/gen/lemma/v1/agent_pb";
 import { i18n } from "@/i18n";
 import { errorText } from "@/i18n/error-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
 
 import {
     EMPTY_SESSION_SLICE,
-    nonEmptyId,
     resolveActivePath,
     resolveSendParent,
 } from "./active-path";
 import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
-import { hydrateToolResults, toUiMessage } from "./ui-message";
-
-/** Pending rewind state while editing/branching from an earlier user question. */
-export interface RewindState {
-    backupLeafId: string | undefined;
-    parentId: string | undefined;
-    previousDraft: string;
-}
+import {
+    buildCancelRewindPatch,
+    buildMessageLabelPatch,
+    buildRewindPatch,
+    parseMessageList,
+    setDraftEntry,
+} from "./session-rewind";
+import type { RewindState } from "./session-rewind";
 
 export interface ActiveSessionState extends TurnStoreSlice {
     sessionId: string | null;
@@ -41,24 +41,22 @@ export interface ActiveSessionState extends TurnStoreSlice {
         content: string,
         explicitParentId?: string,
     ) => Promise<void>;
+    steer: (
+        providerId: string,
+        model: string,
+        content: string,
+    ) => Promise<void>;
+    followUp: (
+        providerId: string,
+        model: string,
+        content: string,
+    ) => Promise<void>;
     abort: () => Promise<void>;
     switchLeaf: (leafId: string | undefined) => Promise<void>;
     startRewind: (userMessageId: string) => void;
     cancelRewind: () => void;
     labelMessage: (messageId: string, label: string) => Promise<void>;
     reset: () => void;
-}
-
-function setDraftEntry(
-    drafts: Record<string, string>,
-    key: string,
-    text: string,
-): Record<string, string> {
-    if (text !== "") {
-        return { ...drafts, [key]: text };
-    }
-    const { [key]: _removed, ...rest } = drafts;
-    return key in drafts ? rest : drafts;
 }
 
 export const useActiveSessionStore = create<ActiveSessionState>()((
@@ -76,14 +74,12 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         ) {
             return null;
         }
-        const treeMessages = hydrateToolResults(res.messages.map(toUiMessage));
-        const leafId = nonEmptyId(res.leafId);
-        const items = resolveActivePath(treeMessages, leafId);
+        const { treeMessages, leafId, items, activeMessageId } =
+            parseMessageList(res);
         if (isCurrent !== undefined) {
             set({ treeMessages, leafId, items });
             return null;
         }
-        const activeMessageId = nonEmptyId(res.activeMessageId);
         setSessionActiveTurn(sessionId, activeMessageId);
         if (activeMessageId !== undefined) {
             return { treeMessages, activeMessageId };
@@ -100,16 +96,15 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     };
 
     const runner = createActiveTurnRunner({
-        getSlice: () => get(),
         patchStore: (p) => set(typeof p === "function" ? (s) => p(s) : p),
-        sendMessage: ({ parentId, ...req }, signal) =>
-            agentClient.sendMessage(
+        sendInput: ({ parentId, ...req }, signal) =>
+            agentClient.sendInput(
                 parentId === undefined ? req : { ...req, parentId },
                 { signal },
             ),
-        resumeStream: (messageId, offset, signal) =>
-            agentClient.resumeStream({ messageId, offset }, { signal }),
-        abortMessage: (messageId) => agentClient.abortMessage({ messageId }),
+        watchSession: (sessionId, afterSeq, signal) =>
+            agentClient.watchSession({ sessionId, afterSeq }, { signal }),
+        abortSession: (sessionId) => agentClient.abortSession({ sessionId }),
         reload: async (sessionId, isCurrent) => {
             await hydrateSession(sessionId, isCurrent);
         },
@@ -127,6 +122,39 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
         },
     });
+
+    const sendQueued = async (
+        delivery: InputDelivery.STEER | InputDelivery.FOLLOW_UP,
+        providerId: string,
+        model: string,
+        content: string,
+    ) => {
+        const { sessionId } = get();
+        if (sessionId === null) {
+            return;
+        }
+        set((s) => ({ drafts: setDraftEntry(s.drafts, sessionId, "") }));
+        const res = await agentClient.sendInput({
+            sessionId,
+            content,
+            providerId,
+            model,
+            delivery,
+        });
+        if (
+            res.disposition === InputDisposition.STARTED &&
+            get().sessionId === sessionId &&
+            !runner.isWatching(sessionId)
+        ) {
+            const { treeMessages, leafId } = get();
+            await runner.watch({
+                sessionId,
+                treeMessages,
+                activeMessageId: res.messageId,
+                fallbackParentId: leafId,
+            });
+        }
+    };
 
     return {
         sessionId: null,
@@ -159,17 +187,25 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 });
             }
             const active = await hydrateSession(sessionId);
-            if (
-                active !== null &&
-                !runner.isCurrentMessage(active.activeMessageId)
-            ) {
-                await runner.resume({ sessionId, ...active });
+            if (active !== null && !runner.isWatching(sessionId)) {
+                await runner.watch({ sessionId, ...active });
             }
         },
         send: async (providerId, model, content, explicitParentId) => {
             const { sessionId, streaming, rewind, leafId, treeMessages } =
                 get();
-            if (sessionId === null || streaming) {
+            if (sessionId === null) {
+                return;
+            }
+            if (streaming) {
+                if (explicitParentId === undefined) {
+                    await sendQueued(
+                        InputDelivery.FOLLOW_UP,
+                        providerId,
+                        model,
+                        content,
+                    );
+                }
                 return;
             }
             const { requestParentId, targetParentId } = resolveSendParent(
@@ -188,6 +224,10 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 content,
             });
         },
+        steer: (providerId, model, content) =>
+            sendQueued(InputDelivery.STEER, providerId, model, content),
+        followUp: (providerId, model, content) =>
+            sendQueued(InputDelivery.FOLLOW_UP, providerId, model, content),
         abort: () => runner.abort(),
         switchLeaf: async (leafId) => {
             const { sessionId, streaming } = get();
@@ -207,47 +247,16 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
         },
         startRewind: (userMessageId) => {
-            const { sessionId, streaming, treeMessages, rewind, leafId } =
-                get();
-            if (sessionId === null || streaming) {
-                return;
+            const patch = buildRewindPatch(get(), userMessageId);
+            if (patch !== null) {
+                set(patch);
             }
-            const user = treeMessages.find(
-                (m) => m.id === userMessageId && m.role === "user",
-            );
-            if (user === undefined) {
-                return;
-            }
-            set((s) => ({
-                rewind: {
-                    backupLeafId:
-                        rewind === null ? leafId : rewind.backupLeafId,
-                    parentId: user.parentId,
-                    previousDraft:
-                        rewind === null
-                            ? (s.drafts[sessionId] ?? "")
-                            : rewind.previousDraft,
-                },
-                leafId: user.parentId,
-                items: resolveActivePath(treeMessages, user.parentId),
-                drafts: setDraftEntry(s.drafts, sessionId, user.content),
-            }));
         },
         cancelRewind: () => {
-            const { sessionId, rewind, treeMessages } = get();
-            if (sessionId === null || rewind === null) {
-                return;
+            const patch = buildCancelRewindPatch(get());
+            if (patch !== null) {
+                set(patch);
             }
-            set((s) => ({
-                leafId: rewind.backupLeafId,
-                items: resolveActivePath(treeMessages, rewind.backupLeafId),
-                rewind: null,
-                drafts: setDraftEntry(
-                    s.drafts,
-                    sessionId,
-                    rewind.previousDraft,
-                ),
-            }));
         },
         labelMessage: async (messageId, label) => {
             const { sessionId } = get();
@@ -262,18 +271,15 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             if (get().sessionId !== sessionId) {
                 return;
             }
-            const next = nonEmptyId(
-                res.message === undefined ? label : res.message.label,
+            const raw = res.message === undefined ? label : res.message.label;
+            set((s) =>
+                buildMessageLabelPatch(
+                    s.treeMessages,
+                    s.leafId,
+                    messageId,
+                    raw,
+                ),
             );
-            set((s) => {
-                const treeMessages = s.treeMessages.map((m) =>
-                    m.id === messageId ? { ...m, label: next } : m,
-                );
-                return {
-                    treeMessages,
-                    items: resolveActivePath(treeMessages, s.leafId),
-                };
-            });
         },
         reset: () => {
             runner.cancel();
@@ -287,10 +293,7 @@ export function clearSessionDraft(sessionId: string): void {
     useActiveSessionStore.getState().clearDraft(sessionId);
 }
 
-/**
- * Prepares the active-session store synchronously for a newly created empty
- * session before route navigation.
- */
+/** Prepares the store synchronously for a newly created empty session. */
 export function beginCreatedSession(sessionId: string): void {
     useActiveSessionStore.getState().beginCreatedSession(sessionId);
 }

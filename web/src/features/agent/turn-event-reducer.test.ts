@@ -3,8 +3,8 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it, vi } from "vitest";
 
-import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
-import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
+import { InputDelivery, SessionEventSchema } from "@/gen/lemma/v1/agent_pb";
+import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
 
 import { createTurnEventReducer } from "./turn-event-reducer";
 import type {
@@ -12,115 +12,156 @@ import type {
     TurnEventSet,
     TurnEventSlice,
 } from "./turn-event-reducer";
+import type { UiMessage } from "./ui-message";
 
-function harness(withUser = false) {
+function baseMsg(
+    id: string,
+    role: UiMessage["role"],
+    patch: Partial<UiMessage> = {},
+): UiMessage {
+    return {
+        id,
+        role,
+        blocks: [],
+        content: "",
+        thinking: "",
+        status: role === "assistant" ? "streaming" : "done",
+        providerId: role === "assistant" ? "provider-1" : "",
+        model: role === "assistant" ? "model-1" : "",
+        toolCalls: [],
+        ...patch,
+    };
+}
+
+function harness(withUser = false, withStepCallback = withUser) {
     const state: TurnEventSlice = {
         items: [
             ...(withUser
                 ? [
-                      {
-                          id: "user-temp",
-                          parentId: "prev-1",
-                          role: "user" as const,
+                      baseMsg("prev-0", "user", { content: "prior" }),
+                      baseMsg("user-temp", "user", {
+                          parentId: "prev-0",
                           content: "hello",
-                          thinking: "",
-                          status: "done" as const,
-                          providerId: "",
-                          model: "",
-                          toolCalls: [],
-                      },
+                          blocks: [{ kind: "text", text: "hello" }],
+                          createdAtMs: 100,
+                      }),
                   ]
                 : []),
-            {
-                id: "assistant-1",
+            baseMsg("assistant-1", "assistant", {
                 parentId: withUser ? "user-temp" : undefined,
-                role: "assistant",
-                content: "",
-                thinking: "",
-                status: "streaming",
-                providerId: "provider-1",
-                model: "model-1",
-                toolCalls: [],
-            },
+            }),
         ],
         currentStep: null,
         reconnectingOffset: null,
+        queuedInputs: [],
     };
-    const onStarted = vi.fn<(messageId: string, parentId?: string) => void>();
-    const onTurnStarted = vi.fn<(messageId: string) => void>();
+    const onUserStarted =
+        vi.fn<(messageId: string, parentId?: string) => void>();
+    const onStepStarted = vi.fn<(messageId: string) => void>();
     const set: TurnEventSet = (fn) => {
         const patch = fn(state);
-        state.items = patch.items ?? state.items;
+        state.items = patch.items;
         if (patch.currentStep !== undefined) {
             state.currentStep = patch.currentStep;
         }
         if (patch.reconnectingOffset !== undefined) {
             state.reconnectingOffset = patch.reconnectingOffset;
         }
+        if (patch.queuedInputs !== undefined) {
+            state.queuedInputs = patch.queuedInputs;
+        }
     };
     const reducer = createTurnEventReducer({
         set,
-        get: () => state,
         providerId: "provider-1",
         model: "model-1",
         initialId: "assistant-1",
         userPlaceholderId: withUser ? "user-temp" : undefined,
-        onStarted,
-        onTurnStarted: withUser ? onTurnStarted : undefined,
+        onUserStarted,
+        onStepStarted: withStepCallback ? onStepStarted : undefined,
     });
     return {
         reducer,
         items: () => state.items,
         currentStep: (): LiveStep => state.currentStep,
-        onStarted,
-        onTurnStarted,
+        queuedInputs: () => state.queuedInputs,
+        onUserStarted,
+        onStepStarted,
     };
 }
 
-function at(
-    kind: NonNullable<MessageInitShape<typeof AgentEventSchema>["kind"]>,
-    milliseconds: number,
-): AgentEvent {
-    return create(AgentEventSchema, {
+type Kind = NonNullable<MessageInitShape<typeof SessionEventSchema>["kind"]>;
+
+function at(kind: Kind, milliseconds: number, seq = 1n): SessionEvent {
+    return create(SessionEventSchema, {
+        seq,
         kind,
         occurredAt: timestampFromDate(new Date(milliseconds)),
     });
 }
 
-it("records parentId on user and assistant steps and tracks live currentStep", () => {
-    const { reducer, items, currentStep, onStarted, onTurnStarted } =
-        harness(true);
-    reducer.applyEvent(
-        at(
-            {
-                case: "started",
-                value: { messageId: "user-1", parentId: "root-0" },
-            },
-            500,
-        ),
-    );
-    expect(onStarted).toHaveBeenCalledWith("user-1", "root-0");
-    expect(items()[0]).toMatchObject({ id: "user-1", parentId: "root-0" });
-    expect(items()[1]).toMatchObject({ id: "assistant-1", parentId: "user-1" });
+it("binds placeholders, streams interleaved blocks, live tool output, queue updates, and follow-up turns", () => {
+    const {
+        reducer,
+        items,
+        currentStep,
+        queuedInputs,
+        onUserStarted,
+        onStepStarted,
+    } = harness(true);
 
     reducer.applyEvent(
         at(
             {
                 case: "turnStarted",
-                value: { messageId: "a-1", parentId: "user-1" },
+                value: {
+                    messageId: "user-1",
+                    parentId: "prev-0",
+                    content: "hello updated",
+                    providerId: "p2",
+                    model: "m2",
+                },
             },
-            600,
+            500,
         ),
     );
-    expect(onTurnStarted).toHaveBeenCalledWith("a-1");
-    expect(items()[1]).toMatchObject({ id: "a-1", parentId: "user-1" });
-    expect(currentStep()).toBeNull();
+    expect(onUserStarted).toHaveBeenCalledWith("user-1", "prev-0");
+    expect(items()[1]).toMatchObject({
+        id: "user-1",
+        parentId: "prev-0",
+        content: "hello updated",
+        createdAtMs: 500,
+    });
+    expect(items()[2]).toMatchObject({
+        id: "assistant-1",
+        parentId: "user-1",
+        providerId: "p2",
+        model: "m2",
+    });
 
     reducer.applyEvent(
         at(
             {
-                case: "delta",
+                case: "stepStarted",
                 value: {
+                    messageId: "a-1",
+                    parentId: "user-1",
+                    providerId: "p2",
+                    model: "m2",
+                },
+            },
+            600,
+        ),
+    );
+    expect(onStepStarted).toHaveBeenCalledWith("a-1");
+    expect(items()[2]).toMatchObject({ id: "a-1", parentId: "user-1" });
+
+    reducer.applyEvent(
+        at(
+            {
+                case: "blockDelta",
+                value: {
+                    blockIndex: 0,
                     part: { case: "thinking", value: { content: "hmm" } },
                 },
             },
@@ -133,18 +174,26 @@ it("records parentId on user and assistant steps and tracks live currentStep", (
         at(
             {
                 case: "toolCallStarted",
-                value: { callId: "c1", name: "read_file", arguments: "{}" },
+                value: {
+                    blockIndex: 1,
+                    callId: "c1",
+                    name: "read_file",
+                    arguments: "{}",
+                },
             },
             2000,
         ),
     );
-    expect(currentStep()).toEqual({ kind: "tool", name: "read_file" });
-
     reducer.applyEvent(
         at(
             {
                 case: "toolCallStarted",
-                value: { callId: "c2", name: "bash", arguments: "{}" },
+                value: {
+                    blockIndex: 2,
+                    callId: "c2",
+                    name: "bash",
+                    arguments: "{}",
+                },
             },
             2100,
         ),
@@ -154,19 +203,94 @@ it("records parentId on user and assistant steps and tracks live currentStep", (
     reducer.applyEvent(
         at(
             {
-                case: "toolCallFinished",
-                value: { callId: "c2", content: "ok", isError: false },
+                case: "toolCallUpdated",
+                value: { callId: "c2", outputDelta: "chunk 1\n" },
             },
-            2500,
+            2200,
         ),
     );
-    expect(currentStep()).toEqual({ kind: "tool", name: "read_file" });
+    reducer.applyEvent(
+        at(
+            {
+                case: "toolCallUpdated",
+                value: { callId: "c2", outputDelta: "chunk 2" },
+            },
+            2300,
+        ),
+    );
+    expect(items()[2]?.toolCalls[1]?.output).toBe("chunk 1\nchunk 2");
+    expect(items()[2]?.toolCalls[0]?.output).toBe("");
+
+    reducer.applyEvent(
+        at(
+            {
+                case: "queueUpdated",
+                value: {
+                    items: [
+                        {
+                            messageId: "q1",
+                            content: "steer me",
+                            providerId: "p2",
+                            model: "m2",
+                            delivery: InputDelivery.STEER,
+                        },
+                        {
+                            messageId: "q2",
+                            content: "follow me",
+                            providerId: "p2",
+                            model: "m2",
+                            delivery: InputDelivery.FOLLOW_UP,
+                        },
+                    ],
+                },
+            },
+            2400,
+        ),
+    );
+    expect(queuedInputs()).toEqual([
+        {
+            messageId: "q1",
+            content: "steer me",
+            providerId: "p2",
+            model: "m2",
+            delivery: "steer",
+        },
+        {
+            messageId: "q2",
+            content: "follow me",
+            providerId: "p2",
+            model: "m2",
+            delivery: "follow_up",
+        },
+    ]);
 
     reducer.applyEvent(
         at(
             {
                 case: "toolCallFinished",
-                value: { callId: "c1", content: "file", isError: false },
+                value: {
+                    callId: "c2",
+                    content: "chunk 1\nchunk 2",
+                    isError: false,
+                    details: '{"exit_code":0}',
+                },
+            },
+            2500,
+        ),
+    );
+    expect(currentStep()).toEqual({ kind: "tool", name: "read_file" });
+    expect(items()[2]?.toolCalls[1]?.details).toBe('{"exit_code":0}');
+
+    reducer.applyEvent(
+        at(
+            {
+                case: "toolCallFinished",
+                value: {
+                    callId: "c1",
+                    content: "file",
+                    isError: false,
+                    details: "",
+                },
             },
             3000,
         ),
@@ -176,84 +300,164 @@ it("records parentId on user and assistant steps and tracks live currentStep", (
     reducer.applyEvent(
         at(
             {
-                case: "turnStarted",
+                case: "stepStarted",
                 value: { messageId: "a-2", parentId: "t-2" },
             },
             3100,
         ),
     );
-    expect(items()).toHaveLength(3);
-    expect(items()[2]).toMatchObject({ id: "a-2", parentId: "t-2" });
+    expect(items()).toHaveLength(4);
+    expect(items()[3]).toMatchObject({ id: "a-2", parentId: "t-2" });
 
     reducer.applyEvent(
         at(
             {
-                case: "delta",
-                value: { part: { case: "text", value: { content: "answer" } } },
+                case: "blockDelta",
+                value: {
+                    blockIndex: 0,
+                    part: { case: "text", value: { content: "ans" } },
+                },
             },
             3500,
         ),
     );
-    expect(currentStep()).toBeNull();
-
-    reducer.applyEvent(at({ case: "done", value: {} }, 4000));
-    expect(items()[2]).toMatchObject({ status: "done" });
-    expect(currentStep()).toBeNull();
-
-    reducer.applyEvent();
-    reducer.applyEvent(create(AgentEventSchema, {}));
-    reducer.applyEvent(at({ case: "delta", value: {} }, 4100));
-});
-
-it("handles empty parentId on started/turnStarted and updateCurrent", () => {
-    const { reducer, items, currentStep } = harness(true);
     reducer.applyEvent(
         at(
             {
-                case: "started",
-                value: { messageId: "user-root", parentId: "" },
+                case: "blockDelta",
+                value: {
+                    blockIndex: 0,
+                    part: { case: "text", value: { content: "wer" } },
+                },
             },
-            100,
+            3600,
         ),
     );
-    expect(items()[0]).toMatchObject({ id: "user-root", parentId: undefined });
+    expect(items()[3]?.content).toBe("answer");
+
+    reducer.applyEvent(at({ case: "turnDone", value: {} }, 4000));
+    expect(items()[3]).toMatchObject({ status: "done" });
 
     reducer.applyEvent(
         at(
             {
                 case: "turnStarted",
-                value: { messageId: "a-root", parentId: "" },
+                value: {
+                    messageId: "q2",
+                    parentId: "a-2",
+                    content: "follow me",
+                    providerId: "p3",
+                    model: "m3",
+                },
+            },
+            4100,
+        ),
+    );
+    expect(onStepStarted).toHaveBeenLastCalledWith("q2:ai");
+    expect(items().map((m) => m.id)).toEqual([
+        "prev-0",
+        "user-1",
+        "a-1",
+        "a-2",
+        "q2",
+        "q2:ai",
+    ]);
+
+    reducer.applyEvent();
+    reducer.applyEvent(create(SessionEventSchema, {}));
+    reducer.applyEvent(at({ case: "blockDelta", value: {} }, 4200));
+});
+
+it("handles untimed placeholder turnStarted, steer mid-turn transitions, and updateCurrent", () => {
+    const h1 = harness(true, false);
+    h1.reducer.applyEvent(
+        create(SessionEventSchema, {
+            kind: {
+                case: "turnStarted",
+                value: { messageId: "user-root", parentId: "" },
+            },
+        }),
+    );
+    expect(h1.items()[1]).toMatchObject({
+        id: "user-root",
+        parentId: undefined,
+        content: "hello",
+        createdAtMs: 100,
+    });
+
+    h1.reducer.applyEvent(
+        at(
+            {
+                case: "turnStarted",
+                value: {
+                    messageId: "steer-1",
+                    parentId: "user-root",
+                    content: "interrupt blank",
+                },
             },
             200,
         ),
     );
-    expect(items()[1]).toMatchObject({ id: "a-root", parentId: undefined });
+    expect(h1.items().map((m) => m.id)).toEqual([
+        "prev-0",
+        "user-root",
+        "steer-1",
+        "steer-1:ai",
+    ]);
 
-    reducer.applyEvent(
+    h1.reducer.applyEvent(
         at(
             {
-                case: "delta",
-                value: { part: { case: "thinking", value: { content: "x" } } },
+                case: "stepStarted",
+                value: { messageId: "a-steer-1", parentId: "" },
+            },
+            250,
+        ),
+    );
+    h1.reducer.applyEvent(
+        at(
+            {
+                case: "blockDelta",
+                value: {
+                    blockIndex: 0,
+                    part: { case: "thinking", value: { content: "x" } },
+                },
             },
             300,
         ),
     );
-    expect(currentStep()).toEqual({ kind: "thinking" });
+    expect(h1.currentStep()).toEqual({ kind: "thinking" });
 
-    reducer.updateCurrent({ content: "keep streaming" });
-    expect(currentStep()).toEqual({ kind: "thinking" });
+    h1.reducer.updateCurrent({ content: "keep streaming" });
+    expect(h1.currentStep()).toEqual({ kind: "thinking" });
 
-    reducer.updateCurrent({ status: "aborted" });
-    expect(currentStep()).toBeNull();
+    h1.reducer.applyEvent(
+        at(
+            {
+                case: "turnStarted",
+                value: {
+                    messageId: "steer-2",
+                    parentId: "a-steer-1",
+                    content: "interrupt active",
+                },
+            },
+            350,
+        ),
+    );
+    expect(h1.items().find((m) => m.id === "a-steer-1")?.status).toBe("done");
+
+    h1.reducer.updateCurrent({ status: "aborted" });
+    expect(h1.currentStep()).toBeNull();
 });
 
-it("uses server instants for thinking and tool execution", () => {
+it("tracks thinking intervals across interleaved blocks, done, and untimed events", () => {
     const { reducer, items } = harness();
     reducer.applyEvent(
         at(
             {
-                case: "delta",
+                case: "blockDelta",
                 value: {
+                    blockIndex: 0,
                     part: { case: "thinking", value: { content: "first" } },
                 },
             },
@@ -263,8 +467,9 @@ it("uses server instants for thinking and tool execution", () => {
     reducer.applyEvent(
         at(
             {
-                case: "delta",
+                case: "blockDelta",
                 value: {
+                    blockIndex: 0,
                     part: { case: "thinking", value: { content: " second" } },
                 },
             },
@@ -274,8 +479,26 @@ it("uses server instants for thinking and tool execution", () => {
     reducer.applyEvent(
         at(
             {
-                case: "delta",
-                value: { part: { case: "text", value: { content: "answer" } } },
+                case: "blockDelta",
+                value: {
+                    blockIndex: 1,
+                    part: {
+                        case: "thinking",
+                        value: { content: "next block" },
+                    },
+                },
+            },
+            2500,
+        ),
+    );
+    reducer.applyEvent(
+        at(
+            {
+                case: "blockDelta",
+                value: {
+                    blockIndex: 2,
+                    part: { case: "text", value: { content: "answer" } },
+                },
             },
             3500,
         ),
@@ -284,7 +507,12 @@ it("uses server instants for thinking and tool execution", () => {
         at(
             {
                 case: "toolCallStarted",
-                value: { callId: "call-1", name: "read_file", arguments: "{}" },
+                value: {
+                    blockIndex: 3,
+                    callId: "call-1",
+                    name: "read_file",
+                    arguments: "{}",
+                },
             },
             4000,
         ),
@@ -304,72 +532,59 @@ it("uses server instants for thinking and tool execution", () => {
     );
 
     expect(items()[0]).toMatchObject({
+        thinking: "first second\n\nnext block",
         thinkingStartedAt: 1000,
         thinkingFinishedAt: 3500,
+    });
+    expect(items()[0]?.blocks[0]).toMatchObject({
+        kind: "thinking",
+        startedAt: 1000,
+        finishedAt: 2500,
     });
     expect(items()[0]?.toolCalls[0]).toMatchObject({
         startedAt: 4000,
         finishedAt: 6250,
         state: "done",
     });
-});
 
-it("finishes thinking on done and leaves legacy events untimed", () => {
-    const { reducer, items, onStarted } = harness();
-    reducer.applyEvent(
-        at({ case: "started", value: { messageId: "user-0" } }, 900),
-    );
-    expect(onStarted).toHaveBeenCalledWith("user-0", undefined);
-    reducer.applyEvent(
-        at(
-            {
-                case: "delta",
-                value: {
-                    part: { case: "thinking", value: { content: "thinking" } },
-                },
-            },
-            1000,
-        ),
-    );
-    reducer.applyEvent(at({ case: "done", value: {} }, 5000));
-
-    expect(items()[0]).toMatchObject({
-        thinkingStartedAt: 1000,
-        thinkingFinishedAt: 5000,
-        status: "done",
-    });
-
-    const legacy = harness();
-    legacy.reducer.applyEvent(
-        create(AgentEventSchema, {
+    const untimed = harness();
+    untimed.reducer.applyEvent(
+        create(SessionEventSchema, {
             kind: {
-                case: "delta",
+                case: "blockDelta",
                 value: {
-                    part: { case: "thinking", value: { content: "thinking" } },
+                    blockIndex: 0,
+                    part: { case: "thinking", value: { content: "untimed" } },
                 },
             },
         }),
     );
-    expect(legacy.items()[0]?.thinkingStartedAt).toBeUndefined();
+    untimed.reducer.applyEvent(at({ case: "turnDone", value: {} }, 5000));
+    expect(untimed.items()[0]?.thinkingStartedAt).toBeUndefined();
+    expect(untimed.items()[0]?.thinkingFinishedAt).toBeUndefined();
 });
 
-it("normalizes an empty error message", () => {
+it("normalizes an empty turnError message", () => {
     const { reducer, items } = harness();
-    reducer.applyEvent(at({ case: "error", value: { message: "" } }, 2000));
+    reducer.applyEvent(at({ case: "turnError", value: { message: "" } }, 2000));
 
     expect(items()[0]).toMatchObject({ status: "error", error: undefined });
 });
 
-type Kind = NonNullable<MessageInitShape<typeof AgentEventSchema>["kind"]>;
-
 const thinkingDelta: Kind = {
-    case: "delta",
-    value: { part: { case: "thinking", value: { content: "hmm" } } },
+    case: "blockDelta",
+    value: {
+        blockIndex: 0,
+        part: { case: "thinking", value: { content: "hmm" } },
+    },
 };
 
 const textDelta: Kind = {
-    case: "delta",
-    value: { part: { case: "text", value: { content: "answer" } } },
+    case: "blockDelta",
+    value: {
+        blockIndex: 1,
+        part: { case: "text", value: { content: "answer" } },
+    },
 };
 
 describe.each<[string, Kind]>([
@@ -378,12 +593,17 @@ describe.each<[string, Kind]>([
         "a tool call",
         {
             case: "toolCallStarted",
-            value: { callId: "call-1", name: "bash", arguments: "{}" },
+            value: {
+                blockIndex: 1,
+                callId: "call-1",
+                name: "bash",
+                arguments: "{}",
+            },
         },
     ],
-    ["done", { case: "done", value: {} }],
-    ["aborted", { case: "aborted", value: {} }],
-    ["an error", { case: "error", value: { message: "failed" } }],
+    ["turnDone", { case: "turnDone", value: {} }],
+    ["turnAborted", { case: "turnAborted", value: {} }],
+    ["turnError", { case: "turnError", value: { message: "failed" } }],
 ])("thinking interval on %s", (_name, kind) => {
     it("stays unset without thinking", () => {
         const { reducer, items } = harness();
@@ -398,14 +618,5 @@ describe.each<[string, Kind]>([
         reducer.applyEvent(at(kind, 2000));
 
         expect(items()[0]?.thinkingFinishedAt).toBe(2000);
-    });
-
-    it("keeps an interval that already ended", () => {
-        const { reducer, items } = harness();
-        reducer.applyEvent(at(thinkingDelta, 1000));
-        reducer.applyEvent(at(textDelta, 1500));
-        reducer.applyEvent(at(kind, 2000));
-
-        expect(items()[0]?.thinkingFinishedAt).toBe(1500);
     });
 });

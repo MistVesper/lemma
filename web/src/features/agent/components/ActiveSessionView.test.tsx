@@ -13,7 +13,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
+import {
+    InputDelivery,
+    InputDisposition,
+    SessionEventSchema,
+} from "@/gen/lemma/v1/agent_pb";
 import {
     ListMessagesResponseSchema,
     MessageStatus,
@@ -62,23 +66,27 @@ const rpc = vi.hoisted(() => ({
                 label: string;
             }) => Promise<unknown>
         >(),
-    sendMessage:
+    sendInput:
         vi.fn<
             (req: {
                 sessionId: string;
                 content: string;
                 providerId: string;
                 model: string;
+                delivery: InputDelivery;
                 parentId?: string;
-            }) => Stream
+            }) => Promise<{ messageId: string; disposition: InputDisposition }>
         >(),
-    abortMessage: vi.fn<(req: { messageId: string }) => Promise<unknown>>(),
+    watchSession:
+        vi.fn<(req: { sessionId: string; afterSeq: bigint }) => Stream>(),
+    abortSession: vi.fn<(req: { sessionId: string }) => Promise<unknown>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
     agentClient: {
-        sendMessage: rpc.sendMessage,
-        abortMessage: rpc.abortMessage,
+        sendInput: rpc.sendInput,
+        watchSession: rpc.watchSession,
+        abortSession: rpc.abortSession,
     },
     sessionClient: {
         listMessages: rpc.listMessages,
@@ -101,7 +109,10 @@ const protoMessage = (
 ): MessageInit => ({
     id,
     role,
-    content,
+    blocks:
+        content === ""
+            ? []
+            : [{ kind: { case: "text", value: { text: content } } }],
     status: MessageStatus.DONE,
     providerId: role === "assistant" ? "p1" : "",
     model: role === "assistant" ? "m1" : "",
@@ -110,15 +121,15 @@ const protoMessage = (
 });
 
 const history = (messages: MessageInit[], leafId = ""): ListMessagesResponse =>
-    create(ListMessagesResponseSchema, {
-        messages: messages.toReversed(),
-        leafId,
-    });
+    create(ListMessagesResponseSchema, { messages, leafId });
 
 const doneStream = async function* () {
     await Promise.resolve();
     yield {
-        event: create(AgentEventSchema, { kind: { case: "done", value: {} } }),
+        event: create(SessionEventSchema, {
+            seq: 1n,
+            kind: { case: "turnDone", value: {} },
+        }),
     };
 };
 
@@ -145,8 +156,12 @@ beforeEach(() => {
     vi.resetAllMocks();
     toast.dismiss();
     rpc.listMessages.mockResolvedValue(history([]));
-    rpc.sendMessage.mockImplementation(doneStream);
-    rpc.abortMessage.mockResolvedValue({});
+    rpc.sendInput.mockResolvedValue({
+        messageId: "u-sent",
+        disposition: InputDisposition.STARTED,
+    });
+    rpc.watchSession.mockImplementation(doneStream);
+    rpc.abortSession.mockResolvedValue({});
     rpc.setSessionLeaf.mockResolvedValue({});
     rpc.setMessageLabel.mockImplementation(({ label }) =>
         Promise.resolve(
@@ -157,7 +172,7 @@ beforeEach(() => {
     );
 });
 
-it("inspects timeline steps and markdown code blocks in the right pane", async () => {
+it("inspects ordered timeline steps and markdown code blocks in the right pane", async () => {
     const user = userEvent.setup();
     rpc.listMessages.mockResolvedValue(
         history(
@@ -165,53 +180,86 @@ it("inspects timeline steps and markdown code blocks in the right pane", async (
                 protoMessage("u1", "user", "Explain code"),
                 protoMessage("a1", "assistant", "", {
                     parentId: "u1",
-                    thinking: "Checking files",
-                    thinkingStartedAt: timestampFromDate(new Date(1000)),
-                    thinkingFinishedAt: timestampFromDate(new Date(2200)),
-                    toolCalls: [
+                    blocks: [
                         {
-                            id: "tc1",
-                            name: "read_file",
-                            arguments: '{"path":"src/app.ts"}',
+                            kind: {
+                                case: "thinking",
+                                value: {
+                                    thinking: "Checking files",
+                                    startedAt: timestampFromDate(
+                                        new Date(1000),
+                                    ),
+                                    finishedAt: timestampFromDate(
+                                        new Date(2200),
+                                    ),
+                                },
+                            },
                         },
                         {
-                            id: "tc2",
-                            name: "bash",
-                            arguments: '{"command":"npm test"}',
+                            kind: {
+                                case: "toolCall",
+                                value: {
+                                    id: "tc1",
+                                    name: "read_file",
+                                    arguments: '{"path":"src/app.ts"}',
+                                },
+                            },
                         },
                         {
-                            id: "tc3",
-                            name: "web_search",
-                            arguments: '{"query":"lemma"}',
+                            kind: {
+                                case: "toolCall",
+                                value: {
+                                    id: "tc2",
+                                    name: "bash",
+                                    arguments: '{"command":"npm test"}',
+                                },
+                            },
+                        },
+                        {
+                            kind: {
+                                case: "toolCall",
+                                value: {
+                                    id: "tc3",
+                                    name: "web_search",
+                                    arguments: '{"query":"lemma"}',
+                                },
+                            },
                         },
                     ],
                 }),
-                protoMessage("t1", "tool", '"const x = 1;"', {
+                protoMessage("t1", "tool", "const x = 1;", {
                     parentId: "a1",
-                    toolResult: { toolCallId: "tc1", isError: false },
-                }),
-                protoMessage("t2", "tool", '{"stderr":"boom","exit_code":1}', {
-                    parentId: "t1",
-                    toolResult: { toolCallId: "tc2", isError: true },
-                }),
-                protoMessage(
-                    "t3",
-                    "tool",
-                    JSON.stringify({
-                        provider: "brave",
-                        results: [
-                            {
-                                title: "Lemma Docs",
-                                url: "https://lemma.example",
-                                snippet: "Docs summary",
-                            },
-                        ],
-                    }),
-                    {
-                        parentId: "t2",
-                        toolResult: { toolCallId: "tc3", isError: false },
+                    toolResult: {
+                        toolCallId: "tc1",
+                        isError: false,
+                        details: '{"path":"src/app.ts"}',
                     },
-                ),
+                }),
+                protoMessage("t2", "tool", "boom", {
+                    parentId: "t1",
+                    toolResult: {
+                        toolCallId: "tc2",
+                        isError: true,
+                        details: '{"stderr":"boom","exit_code":1}',
+                    },
+                }),
+                protoMessage("t3", "tool", "1. Lemma Docs", {
+                    parentId: "t2",
+                    toolResult: {
+                        toolCallId: "tc3",
+                        isError: false,
+                        details: JSON.stringify({
+                            provider: "brave",
+                            results: [
+                                {
+                                    title: "Lemma Docs",
+                                    url: "https://lemma.example",
+                                    snippet: "Docs summary",
+                                },
+                            ],
+                        }),
+                    },
+                }),
                 protoMessage(
                     "a2",
                     "assistant",
@@ -355,20 +403,18 @@ it("retries failed turns with or without selected model and handles retry errors
     const { rerender } = renderActive({ modelOptions: [], providers: [] });
     expect(await screen.findByText("Upstream 500")).toBeDefined();
 
-    rpc.sendMessage.mockImplementationOnce(() => ({
-        [Symbol.asyncIterator]: () => ({
-            next: () =>
-                Promise.reject(new ConnectError("down", Code.Unavailable)),
-        }),
-    }));
+    rpc.sendInput.mockRejectedValueOnce(
+        new ConnectError("down", Code.Unavailable),
+    );
     await user.click(screen.getByRole("button", { name: "Retry with m-err" }));
     await waitFor(() => {
-        expect(rpc.sendMessage).toHaveBeenCalledWith(
+        expect(rpc.sendInput).toHaveBeenCalledWith(
             expect.objectContaining({
                 sessionId: "c1",
                 content: "Run task",
                 providerId: "p-err",
                 model: "m-err",
+                delivery: InputDelivery.START,
                 parentId: "a0",
             }),
             expect.anything(),
@@ -398,7 +444,7 @@ it("retries failed turns with or without selected model and handles retry errors
 
     await user.click(screen.getByRole("button", { name: "Retry with m1" }));
     await waitFor(() => {
-        expect(rpc.sendMessage).toHaveBeenLastCalledWith(
+        expect(rpc.sendInput).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 providerId: "p1",
                 model: "m1",
@@ -446,7 +492,7 @@ it("retries failed turns with or without selected model and handles retry errors
     );
 });
 
-it("renders streaming step, abort button, and reconnect indicators", async () => {
+it("renders streaming step, queued count, steer, follow-up, abort, and reconnect indicators", async () => {
     const user = userEvent.setup();
     renderActive();
     await waitFor(() => {
@@ -454,14 +500,33 @@ it("renders streaming step, abort button, and reconnect indicators", async () =>
     });
 
     const abort = vi.fn<() => Promise<void>>(() => Promise.resolve());
+    const steer = vi.fn<(p: string, m: string, c: string) => Promise<void>>(
+        () => Promise.resolve(),
+    );
     useActiveSessionStore.setState({
         abort,
+        steer,
         streaming: true,
         turnStartedAtMs: null,
         currentStep: { kind: "tool", name: "bash" },
         reconnectingOffset: null,
+        queuedInputs: [
+            {
+                messageId: "q1",
+                content: "queued",
+                providerId: "p1",
+                model: "m1",
+                delivery: "follow_up",
+            },
+        ],
     });
     expect(await screen.findByText("Running bash…")).toBeDefined();
+    expect(screen.getByText("1 queued")).toBeDefined();
+
+    await user.type(composer(), "interrupt now");
+    await user.click(screen.getByRole("button", { name: "Steer" }));
+    expect(steer).toHaveBeenCalledWith("p1", "m1", "interrupt now");
+
     await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(abort).toHaveBeenCalledOnce();
 
@@ -470,6 +535,7 @@ it("renders streaming step, abort button, and reconnect indicators", async () =>
         turnStartedAtMs: Date.now(),
         currentStep: { kind: "thinking" },
         reconnectingOffset: 12,
+        queuedInputs: [],
     });
     expect(
         await screen.findAllByText(
@@ -522,7 +588,7 @@ it("isolates unsent drafts per sessionId, trims on send, and closes stale panes 
 
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => {
-        expect(rpc.sendMessage).toHaveBeenCalledWith(
+        expect(rpc.sendInput).toHaveBeenCalledWith(
             expect.objectContaining({
                 sessionId: "c1",
                 content: "draft for c1",
@@ -565,7 +631,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
 
     await user.click(screen.getByRole("button", { name: "Regenerate" }));
     await waitFor(() => {
-        expect(rpc.sendMessage).toHaveBeenLastCalledWith(
+        expect(rpc.sendInput).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 sessionId: "c1",
                 content: "Explain it",
@@ -597,6 +663,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
                 {
                     id: "u-no-m",
                     role: "user",
+                    blocks: [],
                     content: "No model",
                     thinking: "",
                     status: "done",
@@ -608,6 +675,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
                     id: "a-no-m",
                     parentId: "u-no-m",
                     role: "assistant",
+                    blocks: [],
                     content: "Settled without model",
                     thinking: "",
                     status: "done",
@@ -619,6 +687,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
                     id: "u-saved",
                     parentId: "a-no-m",
                     role: "user",
+                    blocks: [],
                     content: "Saved model turn",
                     thinking: "",
                     status: "done",
@@ -630,6 +699,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
                     id: "a-saved",
                     parentId: "u-saved",
                     role: "assistant",
+                    blocks: [],
                     content: "Settled with saved model",
                     thinking: "",
                     status: "done",
@@ -644,7 +714,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
     await user.click(regenButtons[0]!);
     await user.click(regenButtons[1]!);
     await waitFor(() => {
-        expect(rpc.sendMessage).toHaveBeenLastCalledWith(
+        expect(rpc.sendInput).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 providerId: "p-saved",
                 model: "m-saved",

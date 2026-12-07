@@ -8,13 +8,19 @@ import {
 } from "./tool-output";
 import type { UiToolCall } from "./ui-message";
 
-const call = (name: string, output: string, isError = false): UiToolCall => ({
+const call = (
+    name: string,
+    output: string,
+    extra: Partial<UiToolCall> = {},
+): UiToolCall => ({
     id: "c1",
     name,
     arguments: "{}",
     output,
-    isError,
+    details: "",
+    isError: false,
     state: "done",
+    ...extra,
 });
 
 describe("tool-output", () => {
@@ -33,14 +39,22 @@ describe("tool-output", () => {
         expect(parseJsonObject("invalid")).toBeNull();
     });
 
-    it("formats read_file, write_file, bash, web_search, web_fetch, and fallback outputs", () => {
+    it("formats dual-channel details and raw outputs across read_file, write_file, bash, web_search, and web_fetch", () => {
         expect(
-            parseToolOutput(call("read_file", "fn main() {}"), "src/lib.rs"),
+            parseToolOutput(
+                call("read_file", "fn main() {}", {
+                    details: JSON.stringify({ path: "src/main.rs" }),
+                }),
+                "fallback",
+            ),
         ).toEqual({
             detail: { kind: "code", code: "fn main() {}", language: "rust" },
         });
         expect(
-            parseToolOutput(call("read_file", "not found", true), "src/lib.rs"),
+            parseToolOutput(
+                call("read_file", "not found", { isError: true }),
+                "src/lib.rs",
+            ),
         ).toEqual({ detail: { kind: "output", text: "not found" } });
         expect(
             parseToolOutput(call("write_file", "wrote 10 bytes"), "README"),
@@ -48,32 +62,41 @@ describe("tool-output", () => {
 
         expect(
             parseToolOutput(
-                call(
-                    "bash",
-                    JSON.stringify({
+                call("bash", "out\nerr", {
+                    details: JSON.stringify({
                         stdout: "out",
                         stderr: "err",
                         stopped: "timeout",
                     }),
-                ),
+                }),
                 "ls",
             ),
         ).toEqual({ detail: { kind: "output", text: "out\nerr\n[timeout]" } });
         expect(
             parseToolOutput(
-                call("bash", JSON.stringify({ exit_code: 2 })),
+                call("bash", "", { details: JSON.stringify({ exit_code: 2 }) }),
                 "false",
             ),
         ).toEqual({ detail: { kind: "output", text: "exit 2" } });
-        expect(parseToolOutput(call("bash", "raw output"), "echo")).toEqual({
-            detail: { kind: "output", text: "raw output" },
-        });
+        expect(
+            parseToolOutput(
+                call("bash", "streaming chunk...", {
+                    state: "running",
+                    details: JSON.stringify({
+                        stdout: "ignored while running",
+                    }),
+                }),
+                "cargo test",
+            ),
+        ).toEqual({ detail: { kind: "output", text: "streaming chunk..." } });
+        expect(
+            parseToolOutput(call("bash", '{"name":"lemma"}'), "cat pkg.json"),
+        ).toEqual({ detail: { kind: "output", text: '{"name":"lemma"}' } });
 
         expect(
             parseToolOutput(
-                call(
-                    "web_search",
-                    JSON.stringify({
+                call("web_search", "1. Docs - https://example.com", {
+                    details: JSON.stringify({
                         provider: "exa",
                         note: "Showing top result",
                         results: [
@@ -85,7 +108,7 @@ describe("tool-output", () => {
                             },
                         ],
                     }),
-                ),
+                }),
                 "lemma",
             ),
         ).toEqual({
@@ -108,19 +131,17 @@ describe("tool-output", () => {
 
         expect(
             parseToolOutput(
-                call(
-                    "web_fetch",
-                    JSON.stringify({
+                call("web_fetch", "Fetched markdown body", {
+                    details: JSON.stringify({
                         provider: "native",
                         title: "Page",
-                        content: "Body",
                     }),
-                ),
+                }),
                 "https://example.com",
             ),
         ).toEqual({
             via: "native",
-            detail: { kind: "output", text: "Page\n\nBody" },
+            detail: { kind: "output", text: "Page\n\nFetched markdown body" },
         });
 
         expect(parseToolOutput(call("custom_tool", "done"), "")).toEqual({

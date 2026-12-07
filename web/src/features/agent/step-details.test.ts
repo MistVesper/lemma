@@ -1,19 +1,47 @@
 import { describe, expect, it } from "vitest";
 
 import { buildTurnSteps, formatToolArgument } from "./step-details";
-import type { UiMessage, UiToolCall } from "./ui-message";
+import type { UiContentBlock, UiMessage, UiToolCall } from "./ui-message";
 
-const assistant = (id: string, patch: Partial<UiMessage> = {}): UiMessage => ({
-    id,
-    role: "assistant",
-    content: "",
-    thinking: "",
-    status: "done",
-    providerId: "p1",
-    model: "m1",
-    toolCalls: [],
-    ...patch,
-});
+const assistant = (id: string, patch: Partial<UiMessage> = {}): UiMessage => {
+    const toolCalls = patch.toolCalls ?? [];
+    const hasThinking =
+        (patch.thinking !== undefined && patch.thinking !== "") ||
+        patch.thinkingStartedAt !== undefined;
+    const defaultBlocks: UiContentBlock[] = [
+        ...(hasThinking
+            ? [
+                  {
+                      kind: "thinking" as const,
+                      thinking: patch.thinking ?? "",
+                      startedAt: patch.thinkingStartedAt,
+                      finishedAt: patch.thinkingFinishedAt,
+                  },
+              ]
+            : []),
+        ...toolCalls.map((tc) => ({
+            kind: "tool_call" as const,
+            id: tc.id,
+            name: tc.name,
+            arguments: tc.arguments,
+        })),
+        ...(patch.content !== undefined && patch.content !== ""
+            ? [{ kind: "text" as const, text: patch.content }]
+            : []),
+    ];
+    return {
+        id,
+        role: "assistant",
+        blocks: patch.blocks ?? defaultBlocks,
+        content: "",
+        thinking: "",
+        status: "done",
+        providerId: "p1",
+        model: "m1",
+        toolCalls,
+        ...patch,
+    };
+};
 
 const toolCall = (
     id: string,
@@ -24,6 +52,7 @@ const toolCall = (
     name,
     arguments: "{}",
     output: "",
+    details: "",
     isError: false,
     state: "done",
     ...patch,
@@ -49,31 +78,64 @@ describe("formatToolArgument", () => {
 });
 
 describe("buildTurnSteps", () => {
-    it("emits thinking steps with prose payload and running state", () => {
-        const streaming = assistant("a-1", {
+    it("preserves exact interleaved thinking and tool_call block order", () => {
+        const interleaved = assistant("a-interleaved", {
             status: "streaming",
-            thinking: "\n  First line\nSecond line",
-            thinkingStartedAt: 1000,
+            blocks: [
+                {
+                    kind: "thinking",
+                    thinking: "  First thought\nmore",
+                    startedAt: 1000,
+                    finishedAt: 1500,
+                },
+                {
+                    kind: "tool_call",
+                    id: "c1",
+                    name: "bash",
+                    arguments: '{"command":"pwd"}',
+                },
+                {
+                    kind: "thinking",
+                    thinking: "Second thought",
+                    startedAt: 2000,
+                },
+                {
+                    kind: "tool_call",
+                    id: "c-unhydrated",
+                    name: "read_file",
+                    arguments: '{"path":"a.ts"}',
+                },
+                { kind: "text", text: "Final prose ignored in timeline" },
+            ],
+            toolCalls: [
+                toolCall("c1", "bash", {
+                    arguments: '{"command":"pwd"}',
+                    output: "/work",
+                }),
+            ],
         });
+
+        const steps = buildTurnSteps([interleaved]);
+        expect(steps.map((s) => [s.id, s.kind, s.state, s.argument])).toEqual([
+            ["a-interleaved:thinking:0", "thinking", "done", "First thought"],
+            ["c1", "tool", "done", "pwd"],
+            [
+                "a-interleaved:thinking:2",
+                "thinking",
+                "running",
+                "Second thought",
+            ],
+            ["c-unhydrated", "tool", "done", "a.ts"],
+        ]);
+
         const emptyTimed = assistant("a-2", {
             status: "done",
             thinking: "   \n  ",
             thinkingStartedAt: 1000,
             thinkingFinishedAt: 2000,
         });
-
-        const steps = buildTurnSteps([streaming, emptyTimed]);
-
-        expect(steps[0]).toMatchObject({
-            id: "a-1:thinking",
-            kind: "thinking",
-            argument: "First line",
-            plainArgument: true,
-            state: "running",
-            detail: { kind: "prose", text: "\n  First line\nSecond line" },
-        });
-        expect(steps[1]).toMatchObject({
-            id: "a-2:thinking",
+        expect(buildTurnSteps([emptyTimed])[0]).toMatchObject({
+            id: "a-2:thinking:0",
             argument: "",
             state: "done",
         });
@@ -108,7 +170,7 @@ describe("buildTurnSteps", () => {
                 }),
                 toolCall("c6", "bash", {
                     arguments: '{"command":"ls"}',
-                    output: JSON.stringify({
+                    details: JSON.stringify({
                         exit_code: 0,
                         stdout: "file.txt",
                         stderr: "warn",
@@ -117,15 +179,16 @@ describe("buildTurnSteps", () => {
                 }),
                 toolCall("c7", "bash", {
                     arguments: '{"command":"false"}',
-                    output: JSON.stringify({ exit_code: 2 }),
+                    details: JSON.stringify({ exit_code: 2 }),
                 }),
                 toolCall("c8", "bash", {
                     arguments: '{"command":"true"}',
-                    output: JSON.stringify({ exit_code: 0 }),
+                    details: JSON.stringify({ exit_code: 0 }),
                 }),
                 toolCall("c9", "bash", {
                     arguments: '{"command":"echo hi"}',
                     output: "plain text",
+                    details: "not-json",
                 }),
                 toolCall("c10", "custom", {
                     arguments: "{}",
@@ -184,12 +247,12 @@ describe("buildTurnSteps", () => {
         });
     });
 
-    it("parses web_search and web_fetch JSON outputs with via and fallback", () => {
+    it("parses web_search and web_fetch details/outputs with via and fallback", () => {
         const step = assistant("a-1", {
             toolCalls: [
                 toolCall("s1", "web_search", {
                     arguments: '{"query":"rust"}',
-                    output: JSON.stringify({
+                    details: JSON.stringify({
                         provider: "exa",
                         note: "Top hits",
                         results: [
@@ -215,7 +278,7 @@ describe("buildTurnSteps", () => {
                 }),
                 toolCall("f1", "web_fetch", {
                     arguments: '{"url":"https://a.com"}',
-                    output: JSON.stringify({
+                    details: JSON.stringify({
                         provider: "deepseek",
                         title: "Title",
                         content: "Body",
@@ -340,7 +403,6 @@ describe("buildTurnSteps", () => {
                     }),
                 ],
             }),
-            assistant("a-2", { status: "error", error: "aborted" }),
         ]);
         expect(unrecovered[0]).toMatchObject({
             isError: true,

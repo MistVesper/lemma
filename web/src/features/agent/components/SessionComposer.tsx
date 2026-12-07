@@ -24,6 +24,7 @@ export interface SessionProviderGroup {
 interface SessionComposerProps {
     sessionKey: string;
     onSubmit?: ((trimmedText: string) => void) | undefined;
+    onSteer?: ((trimmedText: string) => void) | undefined;
     streaming: boolean;
     focusTrigger?: number | undefined;
     model: ModelSelection | null;
@@ -38,6 +39,7 @@ interface SessionComposerProps {
     running?:
         | {
               stepLabel: string;
+              queuedCount?: number | undefined;
               startedAtMs?: number | undefined;
               warn: boolean;
               onStop: () => void;
@@ -53,6 +55,7 @@ interface SessionComposerProps {
 export function SessionComposer({
     sessionKey,
     onSubmit,
+    onSteer,
     streaming,
     focusTrigger,
     model,
@@ -77,7 +80,7 @@ export function SessionComposer({
     const elapsed = useStopwatch(running?.startedAtMs);
     const trimmed = draft.trim();
     const disabled = model === null;
-    const sendAllowed = !streaming && trimmed !== "" && !disabled;
+    const sendAllowed = trimmed !== "" && !disabled;
     const placeholder = disabled
         ? t("session.noModelPlaceholder")
         : t("session.inputPlaceholder");
@@ -143,6 +146,14 @@ export function SessionComposer({
                             <span className="min-w-0 flex-1 truncate text-foreground">
                                 {running.stepLabel}
                             </span>
+                            {running.queuedCount !== undefined &&
+                                running.queuedCount > 0 && (
+                                    <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
+                                        {t("agent.queuedCount", {
+                                            count: running.queuedCount,
+                                        })}
+                                    </span>
+                                )}
                             {elapsed !== undefined && (
                                 <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
                                     {formatDuration(elapsed, true)}
@@ -187,20 +198,36 @@ export function SessionComposer({
                     />
                     {trailingFooter}
                 </div>
-                <AnimateIcon
-                    animateOnHover
-                    asChild
-                >
-                    <Button
-                        type="button"
-                        size="icon-sm"
-                        aria-label={t("session.send")}
-                        disabled={!sendAllowed}
-                        onClick={() => onSubmit?.(trimmed)}
+                <div className="flex shrink-0 items-center gap-1.5">
+                    {streaming && onSteer !== undefined && sendAllowed && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => onSteer(trimmed)}
+                        >
+                            {t("agent.steer")}
+                        </Button>
+                    )}
+                    <AnimateIcon
+                        animateOnHover
+                        asChild
                     >
-                        <CornerDownLeftIcon />
-                    </Button>
-                </AnimateIcon>
+                        <Button
+                            type="button"
+                            size="icon-sm"
+                            aria-label={
+                                streaming
+                                    ? t("agent.followUp")
+                                    : t("session.send")
+                            }
+                            disabled={!sendAllowed}
+                            onClick={() => onSubmit?.(trimmed)}
+                        >
+                            <CornerDownLeftIcon />
+                        </Button>
+                    </AnimateIcon>
+                </div>
             </div>
         </div>
     );

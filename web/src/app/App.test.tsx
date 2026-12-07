@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { Window as HappyWindow } from "happy-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
+import { InputDisposition, SessionEventSchema } from "@/gen/lemma/v1/agent_pb";
 import {
     ApiFormat,
     ProviderSchema,
@@ -30,7 +30,13 @@ const rpc = vi.hoisted(() => ({
     listProviders: vi.fn<(req: object) => Promise<{ providers: Provider[] }>>(),
     listWebProviders:
         vi.fn<(req: object) => Promise<{ providers: WebProvider[] }>>(),
-    sendMessage: vi.fn<(req: object) => AsyncIterable<object>>(),
+    sendInput:
+        vi.fn<
+            (
+                req: object,
+            ) => Promise<{ messageId: string; disposition: InputDisposition }>
+        >(),
+    watchSession: vi.fn<(req: object) => AsyncIterable<object>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -45,7 +51,7 @@ vi.mock("@/rpc/clients", () => ({
         listProviders: rpc.listProviders,
         listWebProviders: rpc.listWebProviders,
     },
-    agentClient: { sendMessage: rpc.sendMessage },
+    agentClient: { sendInput: rpc.sendInput, watchSession: rpc.watchSession },
 }));
 
 const session = (id: string, title: string, directory = "") =>
@@ -115,7 +121,10 @@ const atPath = (path: string) =>
 const doneStream = async function* () {
     await Promise.resolve();
     yield {
-        event: create(AgentEventSchema, { kind: { case: "done", value: {} } }),
+        event: create(SessionEventSchema, {
+            seq: 1n,
+            kind: { case: "turnDone", value: {} },
+        }),
     };
 };
 
@@ -221,7 +230,11 @@ it("creates a session for the first message and opens it", async () => {
         ],
     });
     rpc.createSession.mockResolvedValue({ session: session("c9", "") });
-    rpc.sendMessage.mockImplementation(doneStream);
+    rpc.sendInput.mockResolvedValue({
+        messageId: "u1",
+        disposition: InputDisposition.STARTED,
+    });
+    rpc.watchSession.mockImplementation(doneStream);
     await start("/");
 
     const composer = await screen.findByRole("textbox", {
@@ -232,7 +245,7 @@ it("creates a session for the first message and opens it", async () => {
 
     await atPath("/sessions/c9");
     expect(rpc.createSession).toHaveBeenCalledWith({});
-    expect(rpc.sendMessage.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "c9",
         content: "hello",
     });

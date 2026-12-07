@@ -17,6 +17,7 @@ const msg = (
 ): UiMessage => ({
     id,
     role,
+    blocks: [],
     content: "",
     thinking: "",
     status: "done",
@@ -29,6 +30,7 @@ const msg = (
 describe("resolveActivePath and nonEmptyId", () => {
     it("normalizes empty ids and returns empty path for undefined or unknown leafId", () => {
         expect(EMPTY_SESSION_SLICE.streaming).toBe(false);
+        expect(EMPTY_SESSION_SLICE.queuedInputs).toEqual([]);
         expect(nonEmptyId(undefined)).toBeUndefined();
         expect(nonEmptyId("")).toBeUndefined();
         expect(nonEmptyId("id-1")).toBe("id-1");
@@ -63,29 +65,39 @@ describe("resolveActivePath and nonEmptyId", () => {
 });
 
 describe("groupTurns", () => {
-    it("groups turns, preserves tool terminalId, and skips orphan leading messages", () => {
+    it("groups turns, builds steps from blocks, and skips orphan leading messages", () => {
         const path = [
             msg("orphan", "assistant", { content: "ignored" }),
             msg("u1", "user", { content: "first" }),
             msg("a1", "assistant", {
                 parentId: "u1",
+                blocks: [
+                    {
+                        kind: "tool_call",
+                        id: "c1",
+                        name: "bash",
+                        arguments: '{"command":"ls"}',
+                    },
+                ],
                 toolCalls: [
                     {
                         id: "c1",
                         name: "bash",
                         arguments: '{"command":"ls"}',
                         output: "ok",
+                        details: "",
                         isError: false,
                         state: "done",
                     },
                 ],
             }),
-            msg("t1", "tool", { parentId: "a1", toolCallId: "c1" }),
+            msg("t1", "tool", { parentId: "a1" }),
             msg("u2", "user", { parentId: "t1", content: "second" }),
             msg("u3", "user", { parentId: "u2", content: "third" }),
             msg("a3", "assistant", {
                 parentId: "u3",
                 status: "streaming",
+                blocks: [{ kind: "thinking", thinking: "pondering" }],
                 thinking: "pondering",
             }),
         ];
@@ -103,7 +115,7 @@ describe("groupTurns", () => {
 });
 
 describe("prepareNewTurn and prepareResumedTurn", () => {
-    it("builds optimistic entries and strips an active turn subtree on resume", () => {
+    it("builds optimistic entries, strips active turn subtree, and supports fallbackParentId", () => {
         const u0 = msg("u0", "user", { content: "prev" });
         const u1 = msg("u1", "user", {
             parentId: "u0",
@@ -122,8 +134,9 @@ describe("prepareNewTurn and prepareResumedTurn", () => {
         expect(resumed.patch.streaming).toBe(true);
         expect(resumed.patch.turnStartedAtMs).toBe(1_700_000_000_000);
 
-        const missingUser = prepareResumedTurn([u0], "u-missing");
+        const missingUser = prepareResumedTurn([u0], "u-missing", "u0");
         expect(missingUser.userPlaceholderId).toBe("u-missing");
+        expect(missingUser.baseCount).toBe(1);
         expect(missingUser.providerId).toBe("");
 
         const created = prepareNewTurn([u0], "u0", "p1", "m1", "next");

@@ -79,10 +79,6 @@ errors:
     platforms: [web, android]
     en: "Wait for the current reply to finish"
     zh: "请等待当前回复结束后再操作"
-  turnNotRunning:
-    platforms: [web, android]
-    en: "This reply has already finished"
-    zh: "该回复已结束"
   unspecified:
     platforms: [web, android]
     en: "Something went wrong, please try again"

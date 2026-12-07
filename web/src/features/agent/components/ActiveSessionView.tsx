@@ -1,19 +1,20 @@
 import { PickerTrigger, toast } from "@lemma/ui";
-import type { TFunction } from "i18next";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
 
 import { groupTurns } from "../active-path";
-import type { TurnStoreSlice } from "../active-path";
+import {
+    resolveComposerDock,
+    runningComposerStatus,
+} from "../active-session-chrome";
 import { buildSessionTree } from "../session-tree";
 import { useActiveSession } from "../useActiveSession";
 import { useModelSelection } from "../useModelSelection";
 import type { ModelSelection } from "../useModelSelection";
 import { useSessionRightPane } from "../useSessionRightPane";
 import { ComposerDock } from "./ComposerDock";
-import type { ComposerDockState } from "./ComposerDock";
 import { SessionComposer } from "./SessionComposer";
 import type { SessionProviderGroup } from "./SessionComposer";
 import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
@@ -51,16 +52,20 @@ export function ActiveSessionView({
     const tree = buildSessionTree(session.treeMessages, session.leafId);
     const rightPane = useSessionRightPane(sessionId, turns, tree);
 
+    const runAction = (promise: Promise<void>) => {
+        void promise.catch((error: unknown) =>
+            toast.error(errorText(error, t)),
+        );
+    };
     const sendBranch = (
         providerId: string,
         selectedModel: string,
         content: string,
         explicitParentId?: string,
-    ) => {
-        void session
-            .send(providerId, selectedModel, content, explicitParentId)
-            .catch((error: unknown) => toast.error(errorText(error, t)));
-    };
+    ) =>
+        runAction(
+            session.send(providerId, selectedModel, content, explicitParentId),
+        );
 
     const handleSelectTreeRow = (id: string) => {
         if (session.streaming) {
@@ -72,35 +77,19 @@ export function ActiveSessionView({
             rightPane.close();
             return;
         }
-        void session
-            .switchLeaf(id)
-            .catch((error: unknown) => toast.error(errorText(error, t)));
+        runAction(session.switchLeaf(id));
     };
 
     const lastTurn = turns.at(-1);
-    const lastReply = lastTurn?.finalReply;
-    let dockState: ComposerDockState | undefined;
-    if (session.rewind !== null) {
-        dockState = { kind: "rewind", onRestore: () => session.cancelRewind() };
-    } else if (
-        !session.streaming &&
-        lastTurn !== undefined &&
-        lastReply?.status === "error"
-    ) {
-        dockState = {
-            kind: "error",
-            error: lastReply.error,
-            retryModel: model?.model ?? lastReply.model,
-            onRetry: () =>
-                sendBranch(
-                    model?.providerId ?? lastReply.providerId,
-                    model?.model ?? lastReply.model,
-                    lastTurn.userMessage.content,
-                    lastTurn.userMessage.parentId ?? "",
-                ),
-            onSwitchModel: () => setModelPickerOpen(true),
-        };
-    }
+    const dockState = resolveComposerDock({
+        streaming: session.streaming,
+        hasRewind: session.rewind !== null,
+        lastTurn,
+        model,
+        onRestore: () => session.cancelRewind(),
+        onRetry: sendBranch,
+        onSwitchModel: () => setModelPickerOpen(true),
+    });
 
     return (
         <SessionStage
@@ -117,11 +106,7 @@ export function ActiveSessionView({
                         pane={rightPane.activePane}
                         onSelectTreeRow={handleSelectTreeRow}
                         onSaveLabel={(id, label) =>
-                            void session
-                                .labelMessage(id, label)
-                                .catch((e: unknown) =>
-                                    toast.error(errorText(e, t)),
-                                )
+                            runAction(session.labelMessage(id, label))
                         }
                         onClose={rightPane.close}
                     />
@@ -138,6 +123,18 @@ export function ActiveSessionView({
                                       model.providerId,
                                       model.model,
                                       text,
+                                  )
+                    }
+                    onSteer={
+                        model === null
+                            ? undefined
+                            : (text) =>
+                                  runAction(
+                                      session.steer(
+                                          model.providerId,
+                                          model.model,
+                                          text,
+                                      ),
                                   )
                     }
                     streaming={session.streaming}
@@ -212,25 +209,4 @@ export function ActiveSessionView({
             </div>
         </SessionStage>
     );
-}
-
-function runningComposerStatus(
-    session: TurnStoreSlice & { abort: () => Promise<void> },
-    t: TFunction,
-) {
-    if (!session.streaming) {
-        return;
-    }
-    const stepLabel =
-        session.reconnectingOffset === null
-            ? session.currentStep?.kind === "tool"
-                ? t("agent.runningTool", { name: session.currentStep.name })
-                : t("agent.thinkingInProgress")
-            : t("agent.reconnecting", { offset: session.reconnectingOffset });
-    return {
-        stepLabel,
-        startedAtMs: session.turnStartedAtMs ?? undefined,
-        warn: session.reconnectingOffset !== null,
-        onStop: () => void session.abort(),
-    };
 }

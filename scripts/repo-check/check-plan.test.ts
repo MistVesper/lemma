@@ -29,6 +29,13 @@ void test("selectChecks includes glossary-check when glossary.yaml or docs chang
     assert.deepEqual(plan.consentRequired, []);
 });
 
+void test("selectChecks includes glossary-check and client checks when i18n sources change", () => {
+    const plan = selectChecks(["i18n/provider.yaml"]);
+    assert.ok(plan.recipes.includes("glossary-check"));
+    assert.ok(plan.recipes.includes("web-test"));
+    assert.ok(plan.consentRequired.includes("mobile-android-test"));
+});
+
 void test("selectChecks runs format checks across all TypeScript scopes when .oxfmtrc.json changes", () => {
     const plan = selectChecks([".oxfmtrc.json"]);
     assert.ok(plan.recipes.includes("packages-fmt-check"));

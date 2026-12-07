@@ -37,13 +37,13 @@
 - **尺寸**：控件高度用 `h-7`、`h-8`（默认）或 `h-9`（`h-6` 仅用于输入框内部）；同一行保持同一高度。列表行使用 `h-8` 搭配 `text-small` 或 `text-body`（`Button variant="row"`，以 `data-active` 标记当前项）。
 - **悬停、选中与描边**：行、菜单项、幽灵/描边按钮悬停用 `bg-accent`；当前项与按下的筛选胶囊用 `bg-selected`，文字配 `text-foreground`、`text-muted-foreground` 或 `text-subtle-foreground`；`border-border` 绘制布局细线，`border-input` 勾勒交互控件边框。
 - **表面层级**：内容容器加边框不加阴影；浮动表面（菜单、弹出框、选择器、提示消息）使用不透明 `bg-surface` 配边框与 `shadow-overlay`；对话框与抽屉在 `bg-scrim` 上使用 `shadow-modal`；`shadow-raised` 仅用于输入框面板与浮动工具栏。
-- **主题预览**：`[data-theme-preview="light"]` 或 `[data-theme-preview="dark"]` 将对应模式的语义 token 作用域限定在子树内。
+- **主题预览**：`[data-theme-preview="light"]` 或 `[data-theme-preview="dark"]` 将对应模式的语义设计令牌作用域限定在子树内。
 
 ## 设置页
 
 设置页由 `SettingsPage`、`SettingsSection`、`SettingsSectionCompact`、`SettingsField` 与 `SettingsRow` 组合，业务代码不额外叠加外层间距、边框或宽度：
 
-- 含实体目录的页面（如 provider 管理）向 `SettingsPage` 传入 `index`；单栏页面省略该属性。
+- 含实体目录的页面（如服务商管理）向 `SettingsPage` 传入 `index`；单栏页面省略该属性。
 - `SettingsSection` 用于双栏细线分组（小于 `lg` 自动堆叠），`SettingsSectionCompact` 用于单栏小标题分组，`SettingsField` 用于宽控件（输入框/下拉框填满控件列，紧凑控件靠末对齐），`SettingsRow` 用于带尾部操作的单行条目。
 - 主题选择使用单选预览卡片，多选项使用 `Select`，开关项使用 `Switch`。字段校验错误通过 `error` 传入（替换说明文字），分区级错误与操作栏通过 `error` 与 `footer` 传入。
 
@@ -54,7 +54,7 @@
 - **Tailwind 工具类**：`animate-draw`（`pathLength="1"` 的 SVG 路径）、`animate-spin-once`（重新挂载以再次旋转）、`live-dot`（运行状态脉冲点）、`qed-mark`（回复结束方块）、`grid-collapse`（`data-open="true"` 展开）。
 - **动效类**：`swap-layer`（按 `data-on="true"` 交叉淡入淡出叠层）、`stagger-children`。
 - **视图过渡类**（传给 React `<ViewTransition>` 的 `share`/`enter`/`exit`）：`ui-rise`、`ui-from-start`、`ui-from-end`。
-- **主题切换**：`html.theme-transition` 为颜色、背景、边框与阴影切换提供过渡。动效 token 提供 `duration-{fast,base,slow}` 与 `ease-{enter,exit}`。
+- **主题切换**：`html.theme-transition` 为颜色、背景、边框与阴影切换提供过渡。动效设计令牌提供 `duration-{fast,base,slow}` 与 `ease-{enter,exit}`。
 
 ## 约定
 
@@ -64,4 +64,4 @@
 
 ## 新增组件
 
-在 `packages/ui/` 下运行 `npx shadcn add <name>`（写入 `src/components/primitives/`），或运行 `npx shadcn add @animate-ui/icons-lucide-<name>` 并移入 `src/components/icons/`。按上述约定整理生成文件（`cn` 改自 `#lib/cn`、删 `"use client"`、去无用代码、文案改 props、色值/字号/圆角映射至主题角色）；自研组件放入 `src/components/composites/PascalCase.tsx` 并配同级测试；跨端 token 写入 [design/tokens.json](../../design/README.zh.md)（运行 `just design-gen`），Web 专属 token 写入 `src/styles/tokens.css`；最后从 `src/index.ts` 显式导出。
+在 `packages/ui/` 下运行 `npx shadcn add <name>`（写入 `src/components/primitives/`），或运行 `npx shadcn add @animate-ui/icons-lucide-<name>` 并移入 `src/components/icons/`。按上述约定整理生成文件（`cn` 改自 `#lib/cn`、删 `"use client"`、去无用代码、文案改 props、色值/字号/圆角映射至主题角色）；自研组件放入 `src/components/composites/PascalCase.tsx` 并配同级测试；跨端设计令牌写入 [design/tokens.json](../../design/README.zh.md)（运行 `just design-gen`），网页端专属设计令牌写入 `src/styles/tokens.css`；最后从 `src/index.ts` 显式导出。

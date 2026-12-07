@@ -21,21 +21,22 @@ sections:
           - crates/shared/lemma-session/src/session.rs
         def:
           en: The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it.
-          zh: "`leaf_id` 指向的活动节点；下一条用户消息追加在其下，turn 中每次追加都会移动它。"
+          zh: "`leaf_id` 指向的活动节点；下一条用户消息追加在其下，每一轮中的每次追加都会移动它。"
       - en: branch
         zh: 分支
+        forbid_zh: ["分叉"]
         anchors:
           - crates/shared/lemma-session/src/tree.rs
         def:
           en: A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes.
-          zh: 追加在更早的 turn 边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。
+          zh: 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。
       - en: context path
         zh: 上下文路径
         anchors:
           - crates/shared/lemma-session/src/tree.rs
         def:
           en: The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns.
-          zh: 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断 turn 中未获回应的工具调用。
+          zh: 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断的轮中未获回应的工具调用。
       - en: message status
         zh: 消息状态
         anchors:
@@ -47,20 +48,20 @@ sections:
   - id: agent_loop
     title:
       en: Agent loop
-      zh: Agent 循环
+      zh: 智能体循环
     entries:
       - en: turn
-        zh: turn
-        forbid_zh: ["轮次", "回合"]
+        zh: 轮
+        forbid_zh: ["回合"]
         anchors:
           - crates/shared/lemma-agent/src/agent.rs
           - crates/shared/lemma-agent/src/agent_loop.rs
         def:
           en: "The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-agent`)."
-          zh: 由一条用户消息启动的工作：包含一个或多个 step，在模型不再请求工具、流失败或被中止时结束（`lemma-agent`）。
+          zh: 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-agent`）。
       - en: step
-        zh: step
-        forbid_zh: ["步骤"]
+        zh: 步骤
+        term_table: true
         anchors:
           - crates/shared/lemma-agent/src/agent_loop.rs
         def:
@@ -80,38 +81,39 @@ sections:
           - crates/shared/lemma-core/src/message.rs
         def:
           en: Why a generation ended (`stop`, `length`, `tool_use`, or `aborted`); only `tool_use` with at least one tool call starts another step.
-          zh: 生成结束的原因（`stop`、`length`、`tool_use` 或 `aborted`）；仅当为 `tool_use` 且存在至少一次工具调用时才进入下一个 step。
+          zh: 生成结束的原因（`stop`、`length`、`tool_use` 或 `aborted`）；仅当为 `tool_use` 且存在至少一次工具调用时才进入下一步骤。
 
   - id: providers_and_adapters
     title:
       en: Providers and adapters
-      zh: Provider 与适配器
+      zh: 服务商与适配器
     entries:
       - en: predefined provider
-        zh: 预定义 provider
-        forbid_zh: ["内置 provider"]
+        zh: 预置服务商
+        forbid_zh: ["预定义", "内置服务商", "内置 provider", "预定义 provider"]
         anchors:
           - crates/shared/lemma-provider/src/preset.rs
         def:
           en: A model provider whose metadata and model definitions live in `lemma-provider` code while its database row stores only the API key, enabled flag, and default API format.
-          zh: 元数据与模型定义写在 `lemma-provider` 代码中、数据库行仅存 API key、启用状态与默认 API 格式的模型 provider。
+          zh: 元数据与模型定义写在 `lemma-provider` 代码中、数据库行仅存 API 密钥、启用状态与默认 API 格式的模型服务商。
       - en: custom provider
-        zh: 自定义 provider
+        zh: 自定义服务商
         anchors:
           - crates/shared/lemma-provider/src/provider_row.rs
         def:
           en: A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records.
-          zh: 用户自建的 provider 行，自行保存标识符、显示名称、单一 API 格式、base URL、API key、路径覆盖与模型记录。
+          zh: 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。
       - en: web provider
-        zh: Web provider
+        zh: 网页搜索与抓取服务商
+        forbid_zh: ["Web provider", "Web 服务商"]
         anchors:
           - crates/shared/lemma-provider/src/web_provider_kind.rs
         def:
-          en: A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional sealed key, and ordering in search/fetch fallback chains.
-          zh: Web 搜索或抓取后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选加密 key 以及在搜索/抓取回退链中的顺序。
+          en: A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional encrypted API key, and ordering in search/fetch fallback chains.
+          zh: 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的加密 API 密钥以及在搜索与抓取回退链中的顺序。
       - en: API format
         zh: API 格式
-        forbid_zh: ["方言", "协议"]
+        forbid_zh: ["API 方言", "API 协议"]
         anchors:
           - crates/shared/lemma-model/src/endpoint.rs
         def:
@@ -124,7 +126,7 @@ sections:
           - crates/shared/lemma-provider/src/provider_model.rs
         def:
           en: A model capability flag (such as tool calling) that alters the requests sent to that model.
-          zh: 会改变发往该模型请求内容的模型能力标记（如工具调用）。
+          zh: 会改变发往该模型请求内容的特性开关（如工具调用）。
       - en: adapter
         zh: 适配器
         anchors:
@@ -145,7 +147,7 @@ sections:
           - crates/shared/lemma-tool/src/local_exec_env.rs
         def:
           en: "The root directory a session's file and shell tools run in: either the absolute directory bound when creating the session, or its per-session workspace."
-          zh: 会话中文件与 shell 工具运行的根目录：创建会话时绑定的绝对路径，或其独立工作区。
+          zh: 会话中文件与终端工具运行的根目录：创建会话时绑定的绝对路径，或其独立工作区。
       - en: workspace
         zh: 工作区
         anchors:
@@ -154,13 +156,14 @@ sections:
           en: The generated `workspaces/<session id>` directory under the local data directory for a session created without a bound directory.
           zh: 未绑定目录的会话在本地数据目录下生成的 `workspaces/<session id>` 目录。
       - en: web backend
-        zh: Web 后端
+        zh: 网页搜索与抓取后端
+        forbid_zh: ["Web 后端", "Web 工具"]
         anchors:
           - crates/shared/lemma-adapter/src/web.rs
           - crates/shared/lemma-tool/src/web.rs
         def:
           en: One web provider's HTTP client in `lemma-adapter`; web tools try enabled backends in configured order and fall back on any error.
-          zh: "`lemma-adapter` 中单个 Web provider 的 HTTP 客户端；Web 工具按配置顺序依次尝试已启用的后端，出错即回退。"
+          zh: "`lemma-adapter` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。"
 
   - id: runtimes_and_errors
     title:
@@ -189,14 +192,6 @@ sections:
         def:
           en: The `MessagePort` connecting the Electron renderer directly to the desktop engine utility process.
           zh: 将 Electron 渲染层直连到桌面引擎 utility process 的 `MessagePort`。
-      - en: sealed key
-        zh: 加密 key
-        term_table: true
-        anchors:
-          - crates/shared/lemma-crypto/src/lib.rs
-        def:
-          en: A provider API key encrypted with AES-256-GCM by `lemma-crypto` under a key derived from `secret_key` in `secrets.json`.
-          zh: 由 `lemma-crypto` 用 `secrets.json` 中 `secret_key` 派生出的密钥做 AES-256-GCM 加密的 provider API key。
       - en: error reason
         zh: 错误原因
         anchors:
@@ -217,59 +212,35 @@ terminology:
         zh: CI
       - en: CSS
         zh: CSS
-      - en: LLM
-        zh: LLM
-        forbid_zh: ["大模型"]
       - en: RPC
         zh: RPC
       - en: UI
         zh: UI
         note:
-          en: "Compounds: `Web UI`, `UI 规则`"
-          zh: "组合词写作 `Web UI`、`UI 规则`"
+          en: "Compounds: `UI 规则`"
+          zh: "组合词写作 `UI 规则`"
       - en: URL
         zh: URL
         note:
-          en: "Keep `base URL` in English"
-          zh: "`base URL` 保留英文"
+          en: "Translate `base URL` as `接口地址`"
+          zh: "`base URL` 译作「接口地址」"
 
   - id: english_terms
     title:
       en: English-retained terms
       zh: 英文类
     entries:
-      - en: agent
-        zh: agent
-        forbid_zh: ["智能体", "代理"]
-      - en: commit message
-        zh: commit message
-        forbid_zh: ["提交消息"]
-        note:
-          en: "The commit text itself; the action or commit object is 'commit'"
-          zh: '指文本本身；动作与提交对象写作"提交"'
       - en: crate
         zh: crate
-        forbid_zh: ["包", "箱"]
-      - en: Developer Mode
-        zh: Developer Mode
-        forbid_zh: ["开发者模式"]
-        note:
-          en: "Windows system setting; keep title case"
-          zh: "Windows 系统设置项，保留首字母大写"
+        forbid_zh: ["Rust 包", "代码箱"]
       - en: fixture
         zh: fixture
       - en: mock
         zh: mock
-        forbid_zh: ["模拟"]
+        forbid_zh: ["测试模拟"]
         note:
           en: "Test double"
           zh: "指测试替身"
-      - en: provider
-        zh: provider
-        forbid_zh: ["供应商", "提供商"]
-        note:
-          en: "Keep English in docs prose; see Interface strings below"
-          zh: '文档正文保留英文；界面文案见下方"界面文案"'
       - en: recipe
         zh: recipe
         forbid_zh: ["配方"]
@@ -279,21 +250,9 @@ terminology:
       - en: shim
         zh: shim
         forbid_zh: ["垫片"]
-      - en: skill
-        zh: skill
-        forbid_zh: ["技能"]
-      - en: token
-        zh: token
-        forbid_zh: ["令牌", "标记"]
-        note:
-          en: "Design tokens and model usage tokens"
-          zh: "设计 token 与模型用量 token"
-      - en: toolchain
-        zh: toolchain
-        forbid_zh: ["工具链"]
       - en: trait
         zh: trait
-        forbid_zh: ["特征", "特质"]
+        forbid_zh: ["Rust 特征", "特质"]
       - en: workspace
         zh: workspace
         note:
@@ -311,21 +270,53 @@ terminology:
       en: Chinese terms
       zh: 中文类
     entries:
+      - en: agent
+        zh: 智能体
+        forbid_zh: ["代理"]
       - en: alert dialog
         zh: 确认对话框
         forbid_zh: ["警告框"]
         note:
           en: "`AlertDialog` component"
           zh: "`AlertDialog` 组件"
+      - en: API key
+        zh: API 密钥
+        forbid_zh: ["API key", "加密 key"]
+      - en: base URL
+        zh: 接口地址
+        forbid_zh: ["Base URL", "base URL"]
+      - en: commit message
+        zh: 提交信息
+        forbid_zh: ["提交消息"]
+        note:
+          en: "The commit text itself; the action or commit object is 'commit'"
+          zh: '指文本本身；动作与提交对象写作"提交"'
       - en: composer
         zh: 输入框面板
-        forbid_zh: ["编辑器"]
+        forbid_zh: ["撰写器"]
+      - en: design token
+        zh: 设计令牌
+        note:
+          en: "Design system token in `design/tokens.json`"
+          zh: "`design/tokens.json` 中的设计系统令牌"
+      - en: Developer Mode
+        zh: 开发者模式
+        note:
+          en: "Windows system setting"
+          zh: "Windows 系统设置项"
+      - en: dialog
+        zh: 对话框
+        note:
+          en: "`Dialog` component"
+          zh: "`Dialog` 组件"
       - en: elevation
         zh: 层级
-        forbid_zh: ["海拔", "高度"]
+        forbid_zh: ["海拔"]
       - en: hairline
         zh: 细线
         forbid_zh: ["发丝线"]
+      - en: LLM
+        zh: 大模型
       - en: overlay
         zh: 浮层
         forbid_zh: ["覆盖层"]
@@ -342,24 +333,42 @@ terminology:
         note:
           en: "Base UI primitive"
           zh: "Base UI 原语"
+      - en: provider
+        zh: 服务商
+        forbid_zh: ["供应商", "提供商"]
       - en: secret key
         zh: 主密钥
         forbid_zh: ["加密密钥"]
         note:
           en: "`secret_key` in `secrets.json`"
           zh: "`secrets.json` 中的 `secret_key`"
+      - en: shell
+        zh: 终端
+        note:
+          en: "Shell execution tool (currently named `bash` in code)"
+          zh: "命令执行工具（当前代码工具名为 `bash`）"
+      - en: skill
+        zh: 技能
       - en: toast
         zh: 提示消息
         forbid_zh: ["吐司"]
         note:
           en: "`sonner` `toast`"
           zh: "`sonner` 的 `toast`"
+      - en: token
+        zh: 词元
+        forbid_zh: ["令牌"]
+        note:
+          en: "Model usage token; design tokens use 设计令牌"
+          zh: "指模型用量词元；设计系统使用「设计令牌」"
       - en: tool calling
         zh: 工具调用
         forbid_zh: ["函数调用"]
+      - en: toolchain
+        zh: 工具链
       - en: tooltip
         zh: 工具提示
-        forbid_zh: ["提示", "气泡提示"]
+        forbid_zh: ["气泡提示"]
         note:
           en: "`Tooltip` component"
           zh: "`Tooltip` 组件"
@@ -372,15 +381,11 @@ terminology:
       - en: vendor
         zh: 厂商
         forbid_zh: ["供应商"]
-
-  - id: ui_terms
-    title:
-      en: Interface strings
-      zh: 界面文案
-    entries:
-      - en: provider
-        zh: 服务商
-        forbid_zh: ["供应商", "提供商"]
         note:
-          en: "UI strings only; keep `provider` in docs prose"
-          zh: "只用于界面文案；文档正文保留 provider"
+          en: "Upstream model API vendor (OpenAI, Anthropic, Google)"
+          zh: "制定上游模型 API 规范的厂商（OpenAI、Anthropic、Google）"
+      - en: web
+        zh: 网页端
+        note:
+          en: "Browser client platform; web search/fetch capability uses 网页搜索与抓取"
+          zh: "指浏览器客户端平台；联网检索能力译作「网页搜索与抓取」"

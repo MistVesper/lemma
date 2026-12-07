@@ -230,7 +230,7 @@ it("creates a session for the first message and opens it", async () => {
     await start("/");
 
     const composer = await screen.findByRole("textbox", {
-        name: "Message the assistant…",
+        name: "Type a message…",
     });
     await user.type(composer, "hello");
     await user.click(screen.getByRole("button", { name: "Send" }));

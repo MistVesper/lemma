@@ -45,14 +45,14 @@ Lemma 的文档以英文与简体中文两种语言维护。本页定义配对�
 
 **例外**（不使用 `.i18n.yaml` 记录）：
 
-- 全部 `AGENTS.md` 文件（根目录与子目录），它们是纯英文的 agent 指令。
-- `.agents/skills/` 下的全部文件（`README.md`、`SKILL.md` 及 `references/`），工具与 agent 按英文原样读取。
+- 全部 `AGENTS.md` 文件（根目录与子目录），它们是纯英文的智能体指令。
+- `.agents/skills/` 下的全部文件（`README.md`、`SKILL.md` 及 `references/`），工具与智能体按英文原样读取。
 - 生成文件，包括 `docs/glossary/README.md` 与 [docs/glossary/README.zh.md](../glossary/README.zh.md)（由 [glossary.yaml](../glossary/glossary.yaml) 生成，经 `just glossary-check` 校验）。
 
 ## GitHub issue 与 PR
 
-[Translation 工作流](../../.github/workflows/translation.yml)将 issue、PR 的标题与正文以及每条评论维护为英中双语（围栏代码块、行内代码与 URL 原样保留）：
+[Translation 工作流](../../.github/workflows/translation.yml)将 issue、PR 的标题与正文以及每条评论维护为英中双语（围栏代码块、行内代码与 URL 原样保留，并遵循 [docs/glossary/README.zh.md](../glossary/README.zh.md#术语译法) 中的术语译法）：
 
 - **读写规则**：可以用中文、英文或其他语言撰写；工作流会将主标题和主正文统一为英文，并在分隔线下方附上 `🌐 中文` 折叠区块。后续编辑时，修改上方主正文会以其为新源重译两侧（覆盖折叠区块内的改动）；仅修改 `🌐 中文` 折叠区块则会反向更新上方英文。
 - **触发范围**：issue、PR 与评论在创建或编辑时自动翻译（跳过 bot 条目）。来自 fork 的 PR 受权限限制，仅在维护者手动运行 `gh workflow run translation.yml` 时与所有未关闭条目一并补译。
-- **仓库配置**：配置 Actions 变量 `TRANSLATE_BASE_URL`（OpenAI 兼容 API 的 base URL，脚本自动拼接 `/chat/completions`）与 `TRANSLATE_MODEL`，以及 Actions secret `TRANSLATE_API_KEY`。工作流始终执行默认分支上的 `scripts/github-translation/`。
+- **仓库配置**：配置 Actions 变量 `TRANSLATE_BASE_URL`（OpenAI 兼容 API 的接口地址，脚本自动拼接 `/chat/completions`）与 `TRANSLATE_MODEL`，以及 Actions secret `TRANSLATE_API_KEY`。工作流始终执行默认分支上的 `scripts/github-translation/`。

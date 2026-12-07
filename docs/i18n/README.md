@@ -51,7 +51,7 @@ The check compares hashes and heading structure only. A recorded pair can still 
 
 ## GitHub issues and pull requests
 
-The [Translation workflow](../../.github/workflows/translation.yml) keeps issue and pull request titles, bodies, and comments in both English and Chinese (preserving fenced code blocks, inline code, and URLs):
+The [Translation workflow](../../.github/workflows/translation.yml) keeps issue and pull request titles, bodies, and comments in both English and Chinese (preserving fenced code blocks, inline code, and URLs, and following the terminology table in [docs/glossary/README.zh.md](../glossary/README.zh.md#术语译法)):
 
 - **Authoring and edits:** items may be written in English, Chinese, or another language; the workflow keeps the title and main body in English and places the Chinese version in a collapsed `🌐 中文` block below a divider. Editing the main English side regenerates both sides and overwrites changes inside the collapsed block; editing only the `🌐 中文` block updates the English side from it.
 - **Triggers:** creating or editing an issue, pull request, or comment translates that item (skipping bot authors). Pull requests opened from forks are translated when a maintainer dispatches `gh workflow run translation.yml`, which syncs all open items.

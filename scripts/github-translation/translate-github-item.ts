@@ -1,8 +1,9 @@
 import fs from "node:fs";
+import path from "node:path";
 import { inspect } from "node:util";
 
 import { syncItem } from "./bilingual-sync.ts";
-import { createTranslator } from "./chat-translator.ts";
+import { createTranslator, extractTerminology } from "./chat-translator.ts";
 import { itemsOfEvent, openItems, updateItem } from "./github-item.ts";
 import type { Repository } from "./github-item.ts";
 
@@ -31,11 +32,21 @@ if (items.length === 0) {
     process.exit(0);
 }
 
-const translator = createTranslator({
-    baseUrl: env("TRANSLATE_BASE_URL"),
-    model: env("TRANSLATE_MODEL"),
-    apiKey: env("TRANSLATE_API_KEY"),
-});
+const glossaryPath = path.resolve(
+    import.meta.dirname,
+    "../../docs/glossary/README.zh.md",
+);
+const terminology = fs.existsSync(glossaryPath)
+    ? extractTerminology(fs.readFileSync(glossaryPath, "utf8"))
+    : "";
+const translator = createTranslator(
+    {
+        baseUrl: env("TRANSLATE_BASE_URL"),
+        model: env("TRANSLATE_MODEL"),
+        apiKey: env("TRANSLATE_API_KEY"),
+    },
+    terminology,
+);
 const outcomes = await Promise.allSettled(
     items.map(async (item) => {
         const next = await syncItem(item, translator);

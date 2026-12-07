@@ -45,7 +45,7 @@ it("submits the trimmed draft on Enter and holds it during Shift+Enter and IME c
     });
 
     const textarea = screen.getByRole("textbox", {
-        name: "Message the assistant…",
+        name: "Type a message…",
     });
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty(
         "disabled",
@@ -80,7 +80,7 @@ it("focuses the input when the focus trigger changes and shows the dock and runn
     const onStop = vi.fn<() => void>();
     const { rerender } = renderComposer({ focusTrigger: 0 });
     const textarea = screen.getByRole("textbox", {
-        name: "Message the assistant…",
+        name: "Type a message…",
     });
     expect(document.activeElement).not.toBe(textarea);
 

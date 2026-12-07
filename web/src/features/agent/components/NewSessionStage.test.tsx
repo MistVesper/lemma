@@ -96,7 +96,7 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
     });
 
     const composer = screen.getByRole("textbox", {
-        name: "Message the assistant…",
+        name: "Type a message…",
     });
     await user.type(composer, "start here");
     await user.click(screen.getByRole("button", { name: "Send" }));
@@ -125,7 +125,7 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
         </TooltipProvider>,
     );
     const failedComposer = screen.getByRole("textbox", {
-        name: "Message the assistant…",
+        name: "Type a message…",
     });
     await user.type(failedComposer, "keep on failure");
     await user.click(screen.getByRole("button", { name: "Send" }));

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import {
     createTranslator,
     extractFencedCode,
+    extractTerminology,
     restoreFencedCode,
     spanProblems,
 } from "./chat-translator.ts";
@@ -109,4 +112,35 @@ void test("rejects an English translation that stays Chinese after a retry", asy
         translator.translate("测试", "en"),
         /came back in Chinese/u,
     );
+});
+
+void test("extractTerminology reads the glossary rules and createTranslator injects them into prompts", async (context) => {
+    const glossaryDoc = fs.readFileSync(
+        path.resolve(import.meta.dirname, "../../docs/glossary/README.zh.md"),
+        "utf8",
+    );
+    const terminology = extractTerminology(glossaryDoc);
+    assert.ok(terminology.startsWith("## 术语译法"));
+    assert.ok(terminology.includes("| agent | 智能体 | 代理 |"));
+    assert.equal(extractTerminology("# Empty"), "");
+
+    let capturedBody = "";
+    context.mock.method(
+        globalThis,
+        "fetch",
+        (_url: string, init: RequestInit) => {
+            capturedBody = typeof init.body === "string" ? init.body : "";
+            return Promise.resolve(modelReply("智能体服务商"));
+        },
+    );
+    const translator = createTranslator(
+        { baseUrl: "https://model.test", model: "model", apiKey: "key" },
+        terminology,
+    );
+    assert.equal(
+        await translator.translate("Agent provider", "zh"),
+        "智能体服务商",
+    );
+    assert.ok(capturedBody.includes("Follow the project's terminology rules"));
+    assert.ok(capturedBody.includes("| agent | 智能体 | 代理 |"));
 });

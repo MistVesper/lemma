@@ -17,10 +17,9 @@ service SessionService {
 
 enum MessageStatus {
   MESSAGE_STATUS_UNSPECIFIED = 0;
-  MESSAGE_STATUS_STREAMING = 1;
-  MESSAGE_STATUS_DONE = 2;
-  MESSAGE_STATUS_ABORTED = 3;
-  MESSAGE_STATUS_ERROR = 4;
+  MESSAGE_STATUS_DONE = 1;
+  MESSAGE_STATUS_ABORTED = 2;
+  MESSAGE_STATUS_ERROR = 3;
 }
 
 message Session {
@@ -35,21 +34,41 @@ message Session {
   optional string active_message_id = 6;
 }
 
-message ToolCall {
+message TextBlock {
+  string text = 1;
+}
+
+message ThinkingBlock {
+  string thinking = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp finished_at = 3;
+}
+
+message ToolCallBlock {
   string id = 1;
   string name = 2;
   // Invocation arguments formatted as serialized JSON text.
   string arguments = 3;
-  // Server instant at which tool execution started; absent when unrecorded.
-  google.protobuf.Timestamp started_at = 4;
-  // Server instant at which the tool result arrived; absent while running.
-  google.protobuf.Timestamp finished_at = 5;
 }
 
-// Tool execution metadata for tool-role messages; payload text resides in content.
-message ToolResultMeta {
+message ContentBlock {
+  oneof kind {
+    TextBlock text = 1;
+    ThinkingBlock thinking = 2;
+    ToolCallBlock tool_call = 3;
+  }
+}
+
+// Tool execution metadata and UI-only structured payload for tool-role messages;
+// model-facing context blocks reside in Message.blocks.
+message ToolResult {
   string tool_call_id = 1;
-  bool is_error = 2;
+  string tool_name = 2;
+  bool is_error = 3;
+  // UI-only structured metadata formatted as serialized JSON text; empty when absent.
+  string details = 4;
+  google.protobuf.Timestamp started_at = 5;
+  google.protobuf.Timestamp finished_at = 6;
 }
 
 message Message {
@@ -57,23 +76,16 @@ message Message {
   // Parent message id in the session tree; absent for root messages.
   optional string parent_id = 2;
   string role = 3; // user | assistant | tool
-  string content = 4;
+  repeated ContentBlock blocks = 4;
   // Originating provider and model for assistant messages.
   string provider_id = 5;
   string model = 6;
   MessageStatus status = 7;
   google.protobuf.Timestamp created_at = 8;
-  // Full chain-of-thought text concatenated from thinking blocks when produced by the model.
-  string thinking = 9;
   // Error description populated when status is set to error.
-  string error = 10;
-  repeated ToolCall tool_calls = 11;
-  ToolResultMeta tool_result = 12;
-  // Server instant of the first thinking delta; absent when unrecorded.
-  google.protobuf.Timestamp thinking_started_at = 13;
-  // Server instant of the first non-thinking event after thinking began.
-  google.protobuf.Timestamp thinking_finished_at = 14;
-  optional string label = 15;
+  string error = 9;
+  ToolResult tool_result = 10;
+  optional string label = 11;
 }
 
 message ListSessionsRequest {}

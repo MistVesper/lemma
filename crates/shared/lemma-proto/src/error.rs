@@ -16,8 +16,7 @@ fn transport_code(reason: ErrorReason) -> ErrorCode {
         ErrorReason::ProviderNotFound
         | ErrorReason::SessionNotFound
         | ErrorReason::DirectoryNotFound
-        | ErrorReason::MessageNotFound
-        | ErrorReason::TurnNotRunning => ErrorCode::NotFound,
+        | ErrorReason::MessageNotFound => ErrorCode::NotFound,
         ErrorReason::SessionBusy => ErrorCode::FailedPrecondition,
         ErrorReason::Unspecified
         | ErrorReason::ProviderFieldsRequired
@@ -52,7 +51,6 @@ fn message(reason: ErrorReason) -> &'static str {
         ErrorReason::InvalidBranchPoint => "invalid branch point",
         ErrorReason::ContentRequired => "content required",
         ErrorReason::ModelRequired => "model required",
-        ErrorReason::TurnNotRunning => "turn not running",
         ErrorReason::SessionBusy => "session already has a running turn",
     }
 }

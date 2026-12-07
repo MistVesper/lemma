@@ -5,15 +5,51 @@ package lemma.v1;
 import "google/protobuf/timestamp.proto";
 
 service AgentService {
-  rpc SendMessage(SendMessageRequest) returns (stream SendMessageResponse);
-  rpc AbortMessage(AbortMessageRequest) returns (AbortMessageResponse);
-  rpc ResumeStream(ResumeStreamRequest) returns (stream ResumeStreamResponse);
+  rpc SendInput(SendInputRequest) returns (SendInputResponse);
+  rpc WatchSession(WatchSessionRequest) returns (stream WatchSessionResponse);
+  rpc AbortSession(AbortSessionRequest) returns (AbortSessionResponse);
 }
 
-message AgentStarted {
+enum InputDelivery {
+  INPUT_DELIVERY_UNSPECIFIED = 0;
+  // Starts a new turn on an idle session; fails with SESSION_BUSY when a turn is already running.
+  INPUT_DELIVERY_START = 1;
+  // Interrupts a running turn after the active tool call finishes, or starts immediately when idle.
+  INPUT_DELIVERY_STEER = 2;
+  // Queues the message to run right after the active turn finishes, or starts immediately when idle.
+  INPUT_DELIVERY_FOLLOW_UP = 3;
+}
+
+enum InputDisposition {
+  INPUT_DISPOSITION_UNSPECIFIED = 0;
+  INPUT_DISPOSITION_STARTED = 1;
+  INPUT_DISPOSITION_QUEUED_STEER = 2;
+  INPUT_DISPOSITION_QUEUED_FOLLOW_UP = 3;
+}
+
+message QueuedInput {
+  string message_id = 1;
+  string content = 2;
+  string provider_id = 3;
+  string model = 4;
+  InputDelivery delivery = 5;
+}
+
+message TurnStarted {
   string message_id = 1;
   // Parent message id under which this user message was appended; absent at the root.
   optional string parent_id = 2;
+  string content = 3;
+  string provider_id = 4;
+  string model = 5;
+}
+
+message StepStarted {
+  string message_id = 1;
+  // Parent message id of this assistant step in the session tree.
+  string parent_id = 2;
+  string provider_id = 3;
+  string model = 4;
 }
 
 message TextDelta {
@@ -24,89 +60,93 @@ message ThinkingDelta {
   string content = 1;
 }
 
-message AgentDelta {
+message BlockDelta {
+  uint32 block_index = 1;
   oneof part {
-    TextDelta text = 1;
-    ThinkingDelta thinking = 2;
+    TextDelta text = 2;
+    ThinkingDelta thinking = 3;
   }
 }
 
-message AgentDone {}
-
-message AgentAborted {}
-
-message AgentError {
-  string message = 1;
-}
-
-// Marks the start of an assistant turn, emitted per iteration in tool execution loops.
-message AgentTurnStarted {
-  string message_id = 1;
-  // Parent message id of this assistant step in the session tree.
-  string parent_id = 2;
-}
-
 message ToolCallStarted {
-  string call_id = 1;
-  string name = 2;
+  uint32 block_index = 1;
+  string call_id = 2;
+  string name = 3;
   // Invocation arguments formatted as serialized JSON text.
-  string arguments = 3;
+  string arguments = 4;
+}
+
+message ToolCallUpdated {
+  string call_id = 1;
+  // Incremental output text emitted while the tool is running.
+  string output_delta = 2;
 }
 
 message ToolCallFinished {
   string call_id = 1;
   string content = 2;
   bool is_error = 3;
+  // UI-only structured metadata formatted as serialized JSON text; empty when absent.
+  string details = 4;
 }
 
-message AgentEvent {
+message QueueUpdated {
+  repeated QueuedInput items = 1;
+}
+
+message TurnDone {}
+
+message TurnAborted {}
+
+message TurnError {
+  string message = 1;
+}
+
+message SessionEvent {
+  uint64 seq = 1;
+  google.protobuf.Timestamp occurred_at = 2;
   oneof kind {
-    AgentStarted started = 1;
-    AgentDelta delta = 2;
-    AgentDone done = 3;
-    AgentAborted aborted = 4;
-    AgentError error = 5;
-    AgentTurnStarted turn_started = 6;
-    ToolCallStarted tool_call_started = 7;
+    TurnStarted turn_started = 3;
+    StepStarted step_started = 4;
+    BlockDelta block_delta = 5;
+    ToolCallStarted tool_call_started = 6;
+    ToolCallUpdated tool_call_updated = 7;
     ToolCallFinished tool_call_finished = 8;
+    QueueUpdated queue_updated = 9;
+    TurnDone turn_done = 10;
+    TurnAborted turn_aborted = 11;
+    TurnError turn_error = 12;
   }
-  // Server instant at which this event occurred. For thinking, the first
-  // thinking delta starts the interval and the first text delta, tool call,
-  // done, aborted, or error event finishes it. Replay preserves this value.
-  google.protobuf.Timestamp occurred_at = 9;
 }
 
-message SendMessageRequest {
+message SendInputRequest {
   string session_id = 1;
   string content = 2;
-  // Provider and model used for this turn, decoupled from session state.
   string provider_id = 3;
   string model = 4;
-  // Branch point for the new user message: omitted continues from the session's active leaf,
+  InputDelivery delivery = 5;
+  // Branch point when starting on an idle session: omitted continues from the active leaf,
   // empty string starts a new root branch, and a message id appends under that message.
-  optional string parent_id = 5;
+  optional string parent_id = 6;
 }
 
-message SendMessageResponse {
-  AgentEvent event = 1;
-}
-
-message AbortMessageRequest {
-  // User message id from the started event.
+message SendInputResponse {
   string message_id = 1;
+  InputDisposition disposition = 2;
 }
 
-message AbortMessageResponse {}
-
-// Stream resumption: the server replays the running turn's events from offset and continues live streaming.
-// A turn that is no longer running fails with ERROR_REASON_TURN_NOT_RUNNING.
-message ResumeStreamRequest {
-  // User message id from the started event.
-  string message_id = 1;
-  // Number of the turn's stream events the client already received.
-  int64 offset = 2;
+message WatchSessionRequest {
+  string session_id = 1;
+  // Last event sequence number already processed by the caller; 0 replays from the start of the active or latest run.
+  uint64 after_seq = 2;
 }
 
-message ResumeStreamResponse {
-  AgentEvent event = 1;
+message WatchSessionResponse {
+  SessionEvent event = 1;
 }
+
+message AbortSessionRequest {
+  string session_id = 1;
+}
+
+message AbortSessionResponse {}

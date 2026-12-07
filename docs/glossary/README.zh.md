@@ -8,11 +8,12 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **会话** | session | 带标题、当前叶子与上次模型选择的消息树，由 `lemma-session` 管理。删除会话会一并删除其全部消息。 | `crates/shared/lemma-session/src/session.rs` |
+| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，索引于 `session_index` 并由 `lemma-session` 管理。删除会话会一并删除其日志与索引行。 | `crates/shared/lemma-session/src/session.rs`, `crates/shared/lemma-session/src/session_entry.rs` |
+| **blob 存储** | blob store | 数据目录下 `blobs/<sha256>` 中的 SHA-256 内容寻址二进制存储，由 `lemma-session` 管理。 | `crates/shared/lemma-session/src/blob_store.rs` |
 | **叶子** | leaf | `leaf_id` 指向的活动节点；下一条用户消息追加在其下，每一轮中的每次追加都会移动它。 | `crates/shared/lemma-session/src/session.rs` |
 | **分支** | branch | 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。 | `crates/shared/lemma-session/src/tree.rs` |
 | **上下文路径** | context path | 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断的轮中未获回应的工具调用。 | `crates/shared/lemma-session/src/tree.rs` |
-| **消息状态** | message status | `streaming`、`done`、`aborted` 或 `error`。 | `crates/shared/lemma-session/src/message.rs` |
+| **消息状态** | message status | `done`、`aborted` 或 `error`。 | `crates/shared/lemma-session/src/message.rs` |
 
 ## 智能体循环
 
@@ -20,7 +21,8 @@
 | --- | --- | --- | --- |
 | **轮** | turn | 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-agent`）。 | `crates/shared/lemma-agent/src/agent.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
 | **步骤** | step | 一次模型请求及其触发的工具调用。 | `crates/shared/lemma-agent/src/agent_loop.rs` |
-| **占位消息** | placeholder | 调用模型前以 `streaming` 状态追加、并在之后以最终内容、状态、用量与计时落定的助手消息。 | `crates/shared/lemma-agent/src/persist.rs` |
+| **steer** | steer | 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。 | `crates/shared/lemma-agent/src/send_input.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
+| **follow-up** | follow-up | 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。 | `crates/shared/lemma-agent/src/send_input.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
 | **停止原因** | stop reason | 生成结束的原因（`stop`、`length`、`tool_use` 或 `aborted`）；仅当为 `tool_use` 且存在至少一次工具调用时才进入下一步骤。 | `crates/shared/lemma-core/src/message.rs` |
 
 ## 服务商与适配器
@@ -46,7 +48,7 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/shared/lemma-engine/src/engine.rs` |
+| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`sessions/`、`blobs/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/shared/lemma-engine/src/engine.rs` |
 | **进程内引擎** | in-process engine | `lemma-engine` 中的 `InProcessEngine`：经 `InProcessTransport` 直接进程内调用、不监听网络端口的引擎（桌面端与 Android 使用）。 | `crates/shared/lemma-engine/src/in_process_engine.rs` |
 | **引擎端口** | engine port | 将 Electron 渲染层直连到桌面引擎 utility process 的 `MessagePort`。 | `desktop/src/serve-engine-port.ts`, `desktop/src/engine-host.ts` |
 | **错误原因** | error reason | `errors.proto` 中封闭枚举 `ErrorReason` 的取值，作为 `ErrorInfo` 详情附加用于本地化业务错误；基础设施失败不带此项（内部错误）。 | `proto/lemma/v1/errors.proto` |
@@ -78,9 +80,11 @@
 | --- | --- | --- | --- |
 | crate | crate | Rust 包、代码箱 | |
 | fixture | fixture | | |
+| follow-up | follow-up | | |
 | mock | mock | 测试模拟 | 指测试替身 |
 | recipe | recipe | 配方 | `justfile` 命令 |
 | shim | shim | 垫片 | |
+| steer | steer | | |
 | trait | trait | Rust 特征、特质 | |
 | workspace | workspace | | Cargo/npm workspace 保留英文；`workspaces/<session id>` 目录译作"工作区" |
 | worktree | worktree | 工作树 | |
@@ -108,7 +112,6 @@
 | overlay | 浮层 | 覆盖层 | |
 | pair | 配对 | | 中英文对照文件组 |
 | palette | 色板 | 调色板 | |
-| placeholder | 占位消息 | | |
 | predefined provider | 预置服务商 | 预定义、内置服务商、内置 provider、预定义 provider | |
 | primitive | 原语 | | Base UI 原语 |
 | provider | 服务商 | 供应商、提供商 | |

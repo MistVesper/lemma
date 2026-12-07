@@ -8,11 +8,12 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session** | 会话 | A tree of messages with a title, an active leaf, and the last model selection, owned by `lemma-session`. Deleting a session removes all its messages. | `crates/shared/lemma-session/src/session.rs` |
+| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, indexed in `session_index` and owned by `lemma-session`. Deleting a session removes its log and index row. | `crates/shared/lemma-session/src/session.rs`, `crates/shared/lemma-session/src/session_entry.rs` |
+| **blob store** | blob 存储 | The SHA-256 content-addressed binary store under `blobs/<sha256>` in the data directory, owned by `lemma-session`. | `crates/shared/lemma-session/src/blob_store.rs` |
 | **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/shared/lemma-session/src/session.rs` |
 | **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/shared/lemma-session/src/tree.rs` |
 | **context path** | 上下文路径 | The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns. | `crates/shared/lemma-session/src/tree.rs` |
-| **message status** | 消息状态 | `streaming`, `done`, `aborted`, or `error`. | `crates/shared/lemma-session/src/message.rs` |
+| **message status** | 消息状态 | `done`, `aborted`, or `error`. | `crates/shared/lemma-session/src/message.rs` |
 
 ## Agent loop
 
@@ -20,7 +21,8 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 | --- | --- | --- | --- |
 | **turn** | 轮 | The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-agent`). | `crates/shared/lemma-agent/src/agent.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
 | **step** | 步骤 | One model request plus the tool calls it requests. | `crates/shared/lemma-agent/src/agent_loop.rs` |
-| **placeholder** | 占位消息 | The assistant message appended with status `streaming` before calling the model and settled with final content, status, usage, and timings afterwards. | `crates/shared/lemma-agent/src/persist.rs` |
+| **steer** | steer | Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message. | `crates/shared/lemma-agent/src/send_input.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
+| **follow-up** | follow-up | Input queued on a running session that starts the next turn automatically right after the active turn finishes. | `crates/shared/lemma-agent/src/send_input.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
 | **stop reason** | 停止原因 | Why a generation ended (`stop`, `length`, `tool_use`, or `aborted`); only `tool_use` with at least one tool call starts another step. | `crates/shared/lemma-core/src/message.rs` |
 
 ## Providers and adapters
@@ -46,7 +48,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `secrets.json`, `workspaces/`). | `crates/shared/lemma-engine/src/engine.rs` |
+| **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `sessions/`, `blobs/`, `secrets.json`, `workspaces/`). | `crates/shared/lemma-engine/src/engine.rs` |
 | **in-process engine** | 进程内引擎 | `InProcessEngine` in `lemma-engine`: an engine invoked directly through `InProcessTransport` without a network listener (used by desktop and Android). | `crates/shared/lemma-engine/src/in_process_engine.rs` |
 | **engine port** | 引擎端口 | The `MessagePort` connecting the Electron renderer directly to the desktop engine utility process. | `desktop/src/serve-engine-port.ts`, `desktop/src/engine-host.ts` |
 | **error reason** | 错误原因 | A closed `ErrorReason` value in `errors.proto` attached as an `ErrorInfo` detail for localized business errors; infrastructure failures omit it (internal errors). | `proto/lemma/v1/errors.proto` |
@@ -78,9 +80,11 @@ Bilingual translation and UI wording rules shared across documentation and clien
 | --- | --- | --- | --- |
 | crate | crate | Rust 包、代码箱 | |
 | fixture | fixture | | |
+| follow-up | follow-up | | |
 | mock | mock | 测试模拟 | Test double |
 | recipe | recipe | 配方 | `justfile` command |
 | shim | shim | 垫片 | |
+| steer | steer | | |
 | trait | trait | Rust 特征、特质 | |
 | workspace | workspace | | Keep Cargo/npm `workspace` in English; translate `workspaces/<session id>` as 工作区 |
 | worktree | worktree | 工作树 | |
@@ -108,7 +112,6 @@ Bilingual translation and UI wording rules shared across documentation and clien
 | overlay | 浮层 | 覆盖层 | |
 | pair | 配对 | | Bilingual Markdown file group |
 | palette | 色板 | 调色板 | |
-| placeholder | 占位消息 | | |
 | predefined provider | 预置服务商 | 预定义、内置服务商、内置 provider、预定义 provider | |
 | primitive | 原语 | | Base UI primitive |
 | provider | 服务商 | 供应商、提供商 | |

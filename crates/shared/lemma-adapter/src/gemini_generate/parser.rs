@@ -69,8 +69,7 @@ impl SseParser for Parser {
             .map(str::to_string);
         let parts = candidate
             .and_then(|c| c.content)
-            .map(|c| c.parts)
-            .unwrap_or_default();
+            .map_or_default(|c| c.parts);
         let mut events = Vec::new();
         for part in parts {
             self.part_events(part, &mut events);

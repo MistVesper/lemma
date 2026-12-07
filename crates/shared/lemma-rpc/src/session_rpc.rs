@@ -82,7 +82,7 @@ fn message_to_proto(m: &DomainMessage) -> Message {
                 _ => None,
             })
             .into(),
-        provider_id: m.provider_id.map(|p| p.to_string()).unwrap_or_default(),
+        provider_id: m.provider_id.map_or_default(|p| p.to_string()),
         model: m.model.clone().unwrap_or_default(),
         tool_calls: core_msg
             .tool_calls()

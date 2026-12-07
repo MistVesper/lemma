@@ -169,7 +169,7 @@ impl SseParser for Parser {
             ]),
             "error" => Err(error::protocol(format!(
                 "anthropic error: {}",
-                event.error.map(|e| e.message).unwrap_or_default()
+                event.error.map_or_default(|e| e.message)
             ))),
             _ => Ok(Vec::new()),
         }

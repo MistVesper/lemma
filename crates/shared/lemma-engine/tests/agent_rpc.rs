@@ -651,7 +651,7 @@ async fn a_database_failure_during_a_turn_ends_it_with_an_error_event() -> Resul
     )?;
     let (rest, end) = setup.engine.finish(&mut frames).await?;
 
-    let last = rest.last().map(label).unwrap_or_default();
+    let last = rest.last().map_or_default(label);
     assert!(last.starts_with("error:store error: "), "{rest:?}");
     assert_eq!(end, json!({}), "clean end of stream");
     Ok(())

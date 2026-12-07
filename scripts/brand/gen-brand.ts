@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { ROOT_DIR } from "../shared/repository.ts";
 import {
     BRAND_COLORS,
@@ -11,11 +12,7 @@ import {
     renderMonoMarkSvg,
     type BrandColors,
 } from "./brand-geometry.ts";
-import {
-    encodeIcns,
-    encodeIco,
-    encodePng,
-} from "./icon-containers.ts";
+import { encodeIcns, encodeIco, encodePng } from "./icon-containers.ts";
 import { renderTileRgba } from "./raster-icon.ts";
 
 const ICO_SIZES = [16, 24, 32, 48, 256] as const;
@@ -42,9 +39,18 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
     utf8("web/public/favicon.svg", markSvg);
 
     const resBase = "mobile/androidApp/src/main/res";
-    utf8(`${resBase}/drawable/ic_launcher_background.xml`, renderAndroidBackgroundXml(colors));
-    utf8(`${resBase}/drawable/ic_launcher_foreground.xml`, renderAndroidForegroundXml(colors));
-    utf8(`${resBase}/drawable/ic_launcher_monochrome.xml`, renderAndroidMonochromeXml());
+    utf8(
+        `${resBase}/drawable/ic_launcher_background.xml`,
+        renderAndroidBackgroundXml(colors),
+    );
+    utf8(
+        `${resBase}/drawable/ic_launcher_foreground.xml`,
+        renderAndroidForegroundXml(colors),
+    );
+    utf8(
+        `${resBase}/drawable/ic_launcher_monochrome.xml`,
+        renderAndroidMonochromeXml(),
+    );
 
     const squircleCache = new Map<number, Buffer>();
     const getSquirclePng = (size: number): Buffer => {
@@ -58,7 +64,9 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
     files.set("desktop/icons/icon.png", getSquirclePng(512));
     files.set(
         "desktop/icons/icon.ico",
-        encodeIco(ICO_SIZES.map((size) => ({ size, png: getSquirclePng(size) }))),
+        encodeIco(
+            ICO_SIZES.map((size) => ({ size, png: getSquirclePng(size) })),
+        ),
     );
     files.set(
         "desktop/icons/icon.icns",

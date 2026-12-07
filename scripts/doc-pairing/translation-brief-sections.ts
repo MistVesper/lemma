@@ -1,8 +1,4 @@
 import { git } from "../shared/repository.ts";
-import type { Pair } from "./translation-pairing.ts";
-import { sectionKeys, splitSections } from "./translation-sections.ts";
-import type { Entry } from "./translation-sections.ts";
-import type { RecordEntry } from "./translation-records.ts";
 import {
     fenced,
     requireText,
@@ -13,6 +9,10 @@ import {
     terminologyRows,
 } from "./translation-brief-format.ts";
 import type { Confirmed, Side } from "./translation-brief-format.ts";
+import type { Pair } from "./translation-pairing.ts";
+import type { RecordEntry } from "./translation-records.ts";
+import { sectionKeys, splitSections } from "./translation-sections.ts";
+import type { Entry } from "./translation-sections.ts";
 
 export function confirmedRevision(
     file: string,

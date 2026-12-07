@@ -1,14 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { ROOT_DIR, git } from "../shared/repository.ts";
 import { reportProblems } from "./report-problems.ts";
 import { checkSourceFile, matches } from "./source-file-rules.ts";
 
 const SOURCE = /\.(?:rs|py|proto|kt|kts|[cm]?[jt]s|[jt]sx)$/u;
-const UNCHECKED = [
-    /^\.agents\//u,
-    /^packages\/ui\/src\/hooks\//u,
-];
+const UNCHECKED = [/^\.agents\//u, /^packages\/ui\/src\/hooks\//u];
 const TEST = [
     /(?:^|\/)tests\//u,
     /\.test\.[cm]?[jt]sx?$/u,
@@ -33,7 +31,9 @@ const files = git([
 const packageEntries = new Set(
     git(["ls-files", "package.json", "*/package.json"])
         .split("\n")
-        .filter((file) => file !== "" && fs.existsSync(path.join(ROOT_DIR, file)))
+        .filter(
+            (file) => file !== "" && fs.existsSync(path.join(ROOT_DIR, file)),
+        )
         .flatMap((file) => entriesOf(file)),
 );
 const problems: string[] = [];

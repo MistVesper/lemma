@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { ROOT_DIR } from "../shared/repository.ts";
 import { readI18nSources } from "./read-i18n.ts";
 import { renderAndroid } from "./render-android.ts";

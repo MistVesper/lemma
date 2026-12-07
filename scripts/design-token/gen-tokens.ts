@@ -1,16 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { ROOT_DIR } from "../shared/repository.ts";
 import { readMotion } from "./read-motion.ts";
 import { readRadii } from "./read-radius.ts";
 import { readThemes } from "./read-theme.ts";
 import { readTypography } from "./read-typography.ts";
-import { readTokenFile } from "./token-tree.ts";
 import {
     generateAndroidKt,
     generateDesktopTs,
     generateWebCss,
 } from "./render-tokens.ts";
+import { readTokenFile } from "./token-tree.ts";
 
 const TOKENS_PATH = path.join(ROOT_DIR, "design/tokens.json");
 const UI_CSS_PATH = path.join(

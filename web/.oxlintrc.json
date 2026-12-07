@@ -133,7 +133,12 @@
                     {
                         "patterns": [
                             {
-                                "group": ["@/rpc/**", "@/store/**", "@/features/**", "@/app/**"],
+                                "group": [
+                                    "@/rpc/**",
+                                    "@/store/**",
+                                    "@/features/**",
+                                    "@/app/**"
+                                ],
                                 "message": "platform sits at the bottom of the dependency graph"
                             }
                         ]
@@ -149,7 +154,11 @@
                     {
                         "patterns": [
                             {
-                                "group": ["@/store/**", "@/features/**", "@/app/**"],
+                                "group": [
+                                    "@/store/**",
+                                    "@/features/**",
+                                    "@/app/**"
+                                ],
                                 "message": "rpc may depend only on platform and gen"
                             }
                         ]

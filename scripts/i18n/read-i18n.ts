@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
+
 import { isRecord } from "../shared/type-guards.ts";
 import { fail, readEntry } from "./message-entry.ts";
 import type { MessageEntry } from "./message-entry.ts";
@@ -19,10 +20,7 @@ export function readI18nSources(directory: string): MessageEntry[] {
     });
 }
 
-export function readI18nSource(
-    source: unknown,
-    file: string,
-): MessageEntry[] {
+export function readI18nSource(source: unknown, file: string): MessageEntry[] {
     if (!isRecord(source)) {
         fail(file, [], "must contain a message tree");
     }

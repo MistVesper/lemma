@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { inspect } from "node:util";
+
 import { syncItem } from "./bilingual-sync.ts";
 import { createTranslator } from "./chat-translator.ts";
 import { itemsOfEvent, openItems, updateItem } from "./github-item.ts";

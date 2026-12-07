@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import { readI18nSource } from "./read-i18n.ts";
 import { renderAndroid } from "./render-android.ts";
 import type { AndroidResources } from "./render-android.ts";

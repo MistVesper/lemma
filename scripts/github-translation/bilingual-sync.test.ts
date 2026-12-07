@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import type { ItemText, Language, Translator } from "./bilingual-sync.ts";
 import { formatBody, parseBody, syncItem } from "./bilingual-sync.ts";
 

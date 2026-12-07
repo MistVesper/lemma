@@ -75,7 +75,12 @@ function renderDomainSection(section: DomainSection, lang: Lang): string[] {
     const rows = section.entries.map((entry) => {
         const anchors = entry.anchors.map((a) => `\`${a}\``).join(", ");
         if (lang === "en") {
-            return formatRow([`**${entry.en}**`, entry.zh, entry.def.en, anchors]);
+            return formatRow([
+                `**${entry.en}**`,
+                entry.zh,
+                entry.def.en,
+                anchors,
+            ]);
         }
         return formatRow([`**${entry.zh}**`, entry.en, entry.def.zh, anchors]);
     });

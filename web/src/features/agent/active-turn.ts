@@ -42,7 +42,8 @@ export interface ActiveTurnPorts {
     reload: (sessionId: string, isCurrent: () => boolean) => Promise<void>;
     failedText: (cause: unknown) => string;
     onUserMessageStarted?:
-        ((sessionId: string, messageId: string) => void) | undefined;
+        | ((sessionId: string, messageId: string) => void)
+        | undefined;
     onTurnOutcome?:
         | ((sessionId: string, outcome: "done" | "error" | "aborted") => void)
         | undefined;

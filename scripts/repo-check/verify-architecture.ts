@@ -20,12 +20,10 @@ const tracked = git([
     .toSorted();
 
 function loadEntries(predicate: (file: string) => boolean) {
-    return tracked
-        .filter(predicate)
-        .flatMap((path) => {
-            const text = readText(path);
-            return text === null ? [] : [{ path, text }];
-        });
+    return tracked.filter(predicate).flatMap((path) => {
+        const text = readText(path);
+        return text === null ? [] : [{ path, text }];
+    });
 }
 
 const problems: string[] = [];
@@ -47,7 +45,12 @@ const protoFiles = tracked.filter(
     (file) => file.startsWith("proto/lemma/v1/") && file.endsWith(".proto"),
 );
 const buildRsPath = "crates/shared/lemma-proto/build.rs";
-checkProtoBuildList(protoFiles, buildRsPath, readText(buildRsPath) ?? "", problems);
+checkProtoBuildList(
+    protoFiles,
+    buildRsPath,
+    readText(buildRsPath) ?? "",
+    problems,
+);
 
 const npmManifests = loadEntries(
     (file) => file === "package.json" || file.endsWith("/package.json"),

@@ -79,7 +79,7 @@ export function DrawerLayout({
                         aria-hidden="true"
                         data-slot="drawer-scrim"
                         onClick={onClose}
-                        className="fade-in-0 animate-in absolute inset-0 z-20 bg-scrim duration-fast lg:hidden motion-reduce:animate-none"
+                        className="absolute inset-0 z-20 animate-in bg-scrim duration-fast fade-in-0 motion-reduce:animate-none lg:hidden"
                     />
                     <DrawerHeadingContext value={headingId}>
                         <aside
@@ -87,7 +87,7 @@ export function DrawerLayout({
                             ref={drawerRef}
                             tabIndex={-1}
                             aria-labelledby={headingId}
-                            className="slide-in-from-right animate-in fade-in-0 absolute inset-y-0 right-0 z-30 flex w-full flex-col border-l border-border bg-background pt-(--titlebar-safe-top,0px) shadow-overlay duration-slow ease-enter outline-none lg:w-120 motion-reduce:animate-none"
+                            className="absolute inset-y-0 right-0 z-30 flex w-full animate-in flex-col border-l border-border bg-background pt-(--titlebar-safe-top,0px) shadow-overlay duration-slow ease-enter fade-in-0 outline-none slide-in-from-right motion-reduce:animate-none lg:w-120"
                         >
                             {drawer}
                         </aside>

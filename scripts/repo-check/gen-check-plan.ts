@@ -13,7 +13,9 @@ if (recipes.length === 0) {
     console.log("No checks selected.");
 } else {
     for (const recipe of recipes) {
-        const tag = consentRequired.includes(recipe) ? " [requires compile consent]" : "";
+        const tag = consentRequired.includes(recipe)
+            ? " [requires compile consent]"
+            : "";
         console.log(`just ${recipe}${tag}`);
     }
 }

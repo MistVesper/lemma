@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import {
     checkMarkdownAnchor,
     extractHeadingAnchors,
@@ -39,7 +40,10 @@ void test("extractHeadingAnchors skips fenced code blocks and numbers duplicates
 
 void test("checkMarkdownAnchor reports missing headings and allows valid or non-md fragments", () => {
     const anchorsByFile = new Map<string, Set<string>>([
-        ["AGENTS.md", extractHeadingAnchors("# AGENTS.md\n## Git and documentation\n")],
+        [
+            "AGENTS.md",
+            extractHeadingAnchors("# AGENTS.md\n## Git and documentation\n"),
+        ],
     ]);
 
     assert.equal(

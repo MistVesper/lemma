@@ -6,7 +6,9 @@ import { isBlankReply, type UiMessage } from "./ui-message";
 
 /** Live execution phase shown while an assistant turn is streaming. */
 export type LiveStep =
-    { kind: "thinking" } | { kind: "tool"; name: string } | null;
+    | { kind: "thinking" }
+    | { kind: "tool"; name: string }
+    | null;
 
 /** The slice of active session state the reducer reads and patches. */
 export interface TurnEventSlice {

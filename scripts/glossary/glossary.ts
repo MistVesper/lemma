@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
+
 import { ROOT_DIR, readText } from "../shared/repository.ts";
 import { isRecord } from "../shared/type-guards.ts";
 
@@ -52,7 +53,10 @@ export function readGlossary(file = GLOSSARY_YAML): GlossarySource {
     return parseGlossary(parse(text), file);
 }
 
-export function parseGlossary(raw: unknown, file = GLOSSARY_YAML): GlossarySource {
+export function parseGlossary(
+    raw: unknown,
+    file = GLOSSARY_YAML,
+): GlossarySource {
     if (!isRecord(raw)) {
         throw new TypeError(`${file}: root must be a YAML mapping`);
     }
@@ -117,7 +121,10 @@ function parseDomainEntry(raw: unknown, where: string): DomainEntry {
     }
     const en = requireString(raw["en"], `${where}.en`);
     const zh = requireString(raw["zh"], `${where}.zh`);
-    const forbidZh = parseOptionalStringList(raw["forbid_zh"], `${where}.forbid_zh`);
+    const forbidZh = parseOptionalStringList(
+        raw["forbid_zh"],
+        `${where}.forbid_zh`,
+    );
     const termTable = raw["term_table"] === true;
     const anchors = parseRequiredStringList(raw["anchors"], `${where}.anchors`);
     const def = parseBilingual(raw["def"], `${where}.def`);
@@ -149,7 +156,10 @@ function parseTermEntry(raw: unknown, where: string): TermEntry {
     }
     const en = requireString(raw["en"], `${where}.en`);
     const zh = requireString(raw["zh"], `${where}.zh`);
-    const forbidZh = parseOptionalStringList(raw["forbid_zh"], `${where}.forbid_zh`);
+    const forbidZh = parseOptionalStringList(
+        raw["forbid_zh"],
+        `${where}.forbid_zh`,
+    );
     const rawNote = raw["note"];
     if (rawNote === undefined) {
         return { en, zh, forbidZh };

@@ -23,8 +23,10 @@ const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
 const SESSION_SQL = /\b(?:FROM|INTO|UPDATE)\s+(?:sessions|messages)\b/u;
 const PROVIDER_SQL = /\b(?:FROM|INTO|UPDATE)\s+(?:providers|web_providers)\b/u;
 const MULTI_COLUMN_SQL = /"((?:SELECT|INSERT\s+INTO)\s+[^"]{45,})"/gsu;
-const MOBILE_FEATURE = /^mobile\/shared\/src\/(?:commonMain|androidMain)\/kotlin\/.+\/ui\/([^/]+)\//u;
-const MOBILE_UI_IMPORT = /^import\s+io\.github\.mistvesper\.lemma\.ui\.([a-z0-9_]+)\b/gmu;
+const MOBILE_FEATURE =
+    /^mobile\/shared\/src\/(?:commonMain|androidMain)\/kotlin\/.+\/ui\/([^/]+)\//u;
+const MOBILE_UI_IMPORT =
+    /^import\s+io\.github\.mistvesper\.lemma\.ui\.([a-z0-9_]+)\b/gmu;
 const COMMON_JVM_IMPORT = /^import\s+(?:java\.|okhttp3\.|com\.connectrpc\.)/mu;
 
 export interface CrateManifest {
@@ -50,31 +52,48 @@ export function checkCrateArchitecture(
             continue;
         }
         if (!name.startsWith("lemma-")) {
-            problems.push(`${manifest.path}: crate name ${name} must start with lemma-`);
+            problems.push(
+                `${manifest.path}: crate name ${name} must start with lemma-`,
+            );
         }
         if (!/\[lints\]\s*workspace\s*=\s*true/u.test(manifest.text)) {
-            problems.push(`${manifest.path}: crate must opt into [lints] workspace = true`);
+            problems.push(
+                `${manifest.path}: crate must opt into [lints] workspace = true`,
+            );
         }
         const ownLayer = CRATE_LAYERS[name];
         if (ownLayer === undefined) {
-            problems.push(`${manifest.path}: crate ${name} is unassigned in CRATE_LAYERS`);
+            problems.push(
+                `${manifest.path}: crate ${name} is unassigned in CRATE_LAYERS`,
+            );
             continue;
         }
         const deps = productionDependencies(manifest.text);
-        if ((ownLayer === 2 || ownLayer === 3) && (deps.includes("lemma-db") || deps.includes("sqlx"))) {
-            problems.push(`${manifest.path}: execution and agent crates access persistence only through lemma-session and lemma-provider`);
+        if (
+            (ownLayer === 2 || ownLayer === 3) &&
+            (deps.includes("lemma-db") || deps.includes("sqlx"))
+        ) {
+            problems.push(
+                `${manifest.path}: execution and agent crates access persistence only through lemma-session and lemma-provider`,
+            );
         }
         for (const dep of deps) {
             const depLayer = CRATE_LAYERS[dep];
             if (depLayer === undefined) continue;
             if (depLayer > ownLayer) {
-                problems.push(`${manifest.path}: ${name} (layer ${ownLayer}) cannot depend on higher-layer ${dep} (layer ${depLayer})`);
+                problems.push(
+                    `${manifest.path}: ${name} (layer ${ownLayer}) cannot depend on higher-layer ${dep} (layer ${depLayer})`,
+                );
             }
             if (manifest.path.startsWith("crates/shared/") && depLayer === 6) {
-                problems.push(`${manifest.path}: shared crate ${name} cannot depend on host crate ${dep}`);
+                problems.push(
+                    `${manifest.path}: shared crate ${name} cannot depend on host crate ${dep}`,
+                );
             }
             if (ownLayer === 6 && depLayer === 6 && dep !== name) {
-                problems.push(`${manifest.path}: host crate ${name} cannot depend on sibling host crate ${dep}`);
+                problems.push(
+                    `${manifest.path}: host crate ${name} cannot depend on sibling host crate ${dep}`,
+                );
             }
         }
     }
@@ -86,11 +105,21 @@ export function checkSqlOwnership(
 ): void {
     const queryLocations = new Map<string, string[]>();
     for (const { path, text } of rustFiles) {
-        if (SESSION_SQL.test(text) && !path.startsWith("crates/shared/lemma-session/")) {
-            problems.push(`${path}: only lemma-session may query sessions or messages tables`);
+        if (
+            SESSION_SQL.test(text) &&
+            !path.startsWith("crates/shared/lemma-session/")
+        ) {
+            problems.push(
+                `${path}: only lemma-session may query sessions or messages tables`,
+            );
         }
-        if (PROVIDER_SQL.test(text) && !path.startsWith("crates/shared/lemma-provider/")) {
-            problems.push(`${path}: only lemma-provider may query providers or web_providers tables`);
+        if (
+            PROVIDER_SQL.test(text) &&
+            !path.startsWith("crates/shared/lemma-provider/")
+        ) {
+            problems.push(
+                `${path}: only lemma-provider may query providers or web_providers tables`,
+            );
         }
         for (const match of text.matchAll(MULTI_COLUMN_SQL)) {
             const normalized = (match[1] ?? "").replaceAll(/\s+/gu, " ").trim();
@@ -117,13 +146,17 @@ export function checkProtoBuildList(
     problems: string[],
 ): void {
     const listed = new Set(
-        [...buildRsText.matchAll(/"(?:\.\.\/)+proto\/(lemma\/v1\/[^"]+\.proto)"/gu)].map(
-            (m) => `proto/${m[1]}`,
-        ),
+        [
+            ...buildRsText.matchAll(
+                /"(?:\.\.\/)+proto\/(lemma\/v1\/[^"]+\.proto)"/gu,
+            ),
+        ].map((m) => `proto/${m[1]}`),
     );
     for (const file of protoFiles) {
         if (!listed.has(file)) {
-            problems.push(`${buildRsPath}: missing ${file} in connectrpc_build file list`);
+            problems.push(
+                `${buildRsPath}: missing ${file} in connectrpc_build file list`,
+            );
         }
     }
     for (const entry of listed) {
@@ -145,7 +178,9 @@ export function checkNpmDependencyRanges(
             if (!isRecord(section)) continue;
             for (const [dep, range] of Object.entries(section)) {
                 if (typeof range !== "string" || !NPM_RANGE.test(range)) {
-                    problems.push(`${path}: ${dep} version "${String(range)}" must use full ^x.y.z compatible range`);
+                    problems.push(
+                        `${path}: ${dep} version "${String(range)}" must use full ^x.y.z compatible range`,
+                    );
                 }
             }
         }
@@ -158,7 +193,9 @@ export function checkMobileBoundaries(
 ): void {
     for (const { path, text } of kotlinFiles) {
         if (path.includes("/commonMain/") && COMMON_JVM_IMPORT.test(text)) {
-            problems.push(`${path}: commonMain cannot import JVM-only libraries (java.*, okhttp3.*, com.connectrpc.*)`);
+            problems.push(
+                `${path}: commonMain cannot import JVM-only libraries (java.*, okhttp3.*, com.connectrpc.*)`,
+            );
         }
         const feature = MOBILE_FEATURE.exec(path)?.[1];
         if (feature === undefined || feature === "components") continue;
@@ -170,26 +207,39 @@ export function checkMobileBoundaries(
                 target !== "components" &&
                 !(feature === "session" && target === "agent")
             ) {
-                problems.push(`${path}: ui/${feature} cannot import sibling feature ui/${target}`);
+                problems.push(
+                    `${path}: ui/${feature} cannot import sibling feature ui/${target}`,
+                );
             }
         }
     }
 }
 
 function productionDependencies(cargoToml: string): string[] {
-    const section = cargoToml.split(/^\[dependencies\]\s*$/mu)[1]?.split(/^\[/mu)[0] ?? "";
+    const section =
+        cargoToml.split(/^\[dependencies\]\s*$/mu)[1]?.split(/^\[/mu)[0] ?? "";
     return [...section.matchAll(/^([a-z0-9_-]+)\s*[.=]/gmu)]
         .map((m) => m[1])
         .filter((name): name is string => name !== undefined);
 }
 
-function checkWorkspaceCargoVersions(workspaceCargoToml: string, problems: string[]): void {
-    const section = workspaceCargoToml.split(/^\[workspace\.dependencies\]\s*$/mu)[1]?.split(/^\[/mu)[0] ?? "";
-    for (const match of section.matchAll(/^([a-z0-9_-]+)\s*=\s*(?:"([^"]+)"|\{[^}]*version\s*=\s*"([^"]+)")/gmu)) {
+function checkWorkspaceCargoVersions(
+    workspaceCargoToml: string,
+    problems: string[],
+): void {
+    const section =
+        workspaceCargoToml
+            .split(/^\[workspace\.dependencies\]\s*$/mu)[1]
+            ?.split(/^\[/mu)[0] ?? "";
+    for (const match of section.matchAll(
+        /^([a-z0-9_-]+)\s*=\s*(?:"([^"]+)"|\{[^}]*version\s*=\s*"([^"]+)")/gmu,
+    )) {
         const dep = match[1] ?? "";
         const version = match[2] ?? match[3] ?? "";
         if (!CARGO_EXACT_SEGMENTS.test(version)) {
-            problems.push(`Cargo.toml: ${dep} version "${version}" must write bare release components without range operators`);
+            problems.push(
+                `Cargo.toml: ${dep} version "${version}" must write bare release components without range operators`,
+            );
         }
     }
 }

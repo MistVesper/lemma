@@ -4,11 +4,21 @@ import * as React from "react";
 import { cn } from "#lib/cn";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-    return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+    return (
+        <SheetPrimitive.Root
+            data-slot="sheet"
+            {...props}
+        />
+    );
 }
 
 function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
-    return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
+    return (
+        <SheetPrimitive.Portal
+            data-slot="sheet-portal"
+            {...props}
+        />
+    );
 }
 
 function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
@@ -29,9 +39,7 @@ function SheetContent({
     children,
     side = "right",
     ...props
-}: SheetPrimitive.Popup.Props & {
-    side?: "right" | "left";
-}) {
+}: SheetPrimitive.Popup.Props & { side?: "right" | "left" }) {
     return (
         <SheetPortal>
             <SheetOverlay />

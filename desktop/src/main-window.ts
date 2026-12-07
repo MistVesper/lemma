@@ -59,9 +59,7 @@ export const createWindow = () => {
         ...(process.platform === "darwin"
             ? {}
             : { icon: path.join(__dirname, "..", "..", "icons", "icon.png") }),
-        webPreferences: {
-            preload: path.join(__dirname, "preload.cjs"),
-        },
+        webPreferences: { preload: path.join(__dirname, "preload.cjs") },
     });
 
     window.webContents.setWindowOpenHandler(({ url }) => {

@@ -59,8 +59,9 @@ function StageComposer({ children }: { children: ReactNode }) {
 }
 
 /**
- * Centered 680px reading stage that follows new turns, with right-edge ticks that jump to each turn,
- * the composer at the bottom, and `drawer` sliding in from the right while set.
+ * Centered 680px reading stage that follows new turns, with right-edge ticks
+ * that jump to each turn, the composer at the bottom, and `drawer` sliding in
+ * from the right while set.
  */
 export function SessionStage({
     turns,

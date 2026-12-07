@@ -21,12 +21,15 @@ const PATH_M =
 const PATH_A =
     "M 41.2 36 H 53.8 V 88 H 41.2 V 80.6 C 37.4 86.2, 31.0 89.4, 23.4 89.4 C 10.2 89.4, 1.0 78.0, 1.0 62.0 C 1.0 46.0, 10.2 34.6, 23.4 34.6 C 31.0 34.6, 37.4 37.8, 41.2 43.4 Z M 27.4 45.4 C 19.4 45.4, 13.8 52.2, 13.8 62.0 C 13.8 71.8, 19.4 78.6, 27.4 78.6 C 35.4 78.6, 41.2 71.8, 41.2 62.0 C 41.2 52.2, 35.4 45.4, 27.4 45.4 Z";
 
-type WordmarkProps = {
+interface WordmarkProps {
     label: string;
     size?: WordmarkSize | undefined;
-};
+}
 
-/** Horizontal brand lockup pairing the full-color lambda mark with geometric sans vector outlines. */
+/**
+ * Horizontal brand lockup pairing the full-color lambda mark with geometric
+ * sans vector outlines.
+ */
 export function Wordmark({ label, size = "default" }: WordmarkProps) {
     const uid = useId();
     const maskId = `${uid}-mask`;
@@ -54,7 +57,10 @@ export function Wordmark({ label, size = "default" }: WordmarkProps) {
                     width="180"
                     height="180"
                 >
-                    <path d={MARK_PATH} fill="#ffffff" />
+                    <path
+                        d={MARK_PATH}
+                        fill="#ffffff"
+                    />
                 </mask>
                 <filter
                     id={blurLgId}
@@ -79,7 +85,11 @@ export function Wordmark({ label, size = "default" }: WordmarkProps) {
             </defs>
             <g transform="translate(-8 1.5) scale(0.57)">
                 <g mask={`url(#${maskId})`}>
-                    <rect width="180" height="180" fill="#2164c2" />
+                    <rect
+                        width="180"
+                        height="180"
+                        fill="#2164c2"
+                    />
                     <circle
                         cx="52"
                         cy="42"
@@ -117,10 +127,22 @@ export function Wordmark({ label, size = "default" }: WordmarkProps) {
                 transform="translate(100 0)"
             >
                 <path d={PATH_L} />
-                <path transform="translate(48 0)" d={PATH_E} />
-                <path transform="translate(107 0)" d={PATH_M} />
-                <path transform="translate(194 0)" d={PATH_M} />
-                <path transform="translate(280 0)" d={PATH_A} />
+                <path
+                    transform="translate(48 0)"
+                    d={PATH_E}
+                />
+                <path
+                    transform="translate(107 0)"
+                    d={PATH_M}
+                />
+                <path
+                    transform="translate(194 0)"
+                    d={PATH_M}
+                />
+                <path
+                    transform="translate(280 0)"
+                    d={PATH_A}
+                />
             </g>
         </svg>
     );

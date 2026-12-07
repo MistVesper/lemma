@@ -1,7 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
-import { useModelSelection, type ModelSelection } from "./useModelSelection";
+import { useModelSelection } from "./useModelSelection";
+import type { ModelSelection } from "./useModelSelection";
 
 const options: ModelSelection[] = [
     { providerId: "p1", model: "m1" },

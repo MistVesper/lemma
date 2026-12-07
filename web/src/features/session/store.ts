@@ -49,17 +49,12 @@ export const useSessionStore = create<SessionState>()((set) => ({
     },
 
     rename: async (id, title) => {
-        const res = await sessionClient.renameSession({
-            id,
-            title,
-        });
+        const res = await sessionClient.renameSession({ id, title });
         if (res.session === undefined) {
             return;
         }
         const session = toSummary(res.session);
-        set((s) => ({
-            list: s.list.map((c) => (c.id === id ? session : c)),
-        }));
+        set((s) => ({ list: s.list.map((c) => (c.id === id ? session : c)) }));
     },
 
     delete: async (id) => {

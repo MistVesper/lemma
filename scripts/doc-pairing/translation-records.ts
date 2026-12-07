@@ -36,7 +36,9 @@ export function parseRecord(text: string): RecordEntry[] {
     const entries: RecordEntry[] = [];
     for (const line of text.split("\n")) {
         const match = RECORD_LINE.exec(line);
-        if (match === null) continue;
+        if (match === null) {
+            continue;
+        }
         const [, key, side, hash] = match;
         if (key !== undefined) {
             entries.push({ key });

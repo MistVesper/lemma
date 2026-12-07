@@ -1,4 +1,5 @@
-import { buildTurnSteps, type TurnStep } from "./step-details";
+import { buildTurnSteps } from "./step-details";
+import type { TurnStep } from "./step-details";
 import type { TurnEventSlice } from "./turn-event-reducer";
 import type { UiMessage } from "./ui-message";
 
@@ -46,7 +47,11 @@ export function nonEmptyId(value: string | undefined): string | undefined {
     return value === undefined || value === "" ? undefined : value;
 }
 
-/** Resolves the parent sent with a new turn and the local parent its optimistic branch attaches to; an explicit parent wins over a pending rewind, which wins over the leaf. */
+/**
+ * Resolves the parent sent with a new turn and the local parent its optimistic
+ * branch attaches to; an explicit parent wins over a pending rewind, which wins
+ * over the leaf.
+ */
 export function resolveSendParent(
     explicitParentId: string | undefined,
     rewind: { parentId: string | undefined } | null,
@@ -67,7 +72,10 @@ export function resolveSendParent(
     return { requestParentId: undefined, targetParentId: leafId };
 }
 
-/** Resolves the active branch path from root to effectiveLeafId in oldest-first order. */
+/**
+ * Resolves the active branch path from root to effectiveLeafId in oldest-first
+ * order.
+ */
 export function resolveActivePath(
     allMessages: UiMessage[],
     effectiveLeafId: string | undefined,

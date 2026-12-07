@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type EllipsisProps = IconProps<keyof typeof animations>;
 
@@ -42,9 +43,7 @@ const animations = {
     jump: {
         group: {},
         circle1: {
-            initial: {
-                y: 0,
-            },
+            initial: { y: 0 },
             animate: {
                 y: [0, -2, 2],
                 transition: {
@@ -57,9 +56,7 @@ const animations = {
             },
         },
         circle2: {
-            initial: {
-                y: 0,
-            },
+            initial: { y: 0 },
             animate: {
                 y: [0, -2, 2],
                 transition: {
@@ -72,9 +69,7 @@ const animations = {
             },
         },
         circle3: {
-            initial: {
-                y: 0,
-            },
+            initial: { y: 0 },
             animate: {
                 y: [0, -2, 2],
                 transition: {
@@ -89,41 +84,24 @@ const animations = {
     pulse: {
         group: {},
         circle1: {
-            initial: {
-                scale: 1,
-            },
+            initial: { scale: 1 },
             animate: {
                 scale: [1, 1.5, 1],
-                transition: {
-                    duration: 1,
-                    delay: 0.4,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 1, delay: 0.4, ease: "easeInOut" },
             },
         },
         circle2: {
-            initial: {
-                scale: 1,
-            },
+            initial: { scale: 1 },
             animate: {
                 scale: [1, 1.5, 1],
-                transition: {
-                    duration: 1,
-                    delay: 0.2,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 1, delay: 0.2, ease: "easeInOut" },
             },
         },
         circle3: {
-            initial: {
-                scale: 1,
-            },
+            initial: { scale: 1 },
             animate: {
                 scale: [1, 1.5, 1],
-                transition: {
-                    duration: 1,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 1, ease: "easeInOut" },
             },
         },
     } satisfies Record<string, Variants>,
@@ -180,7 +158,12 @@ function IconComponent({ size, ...props }: EllipsisProps) {
 }
 
 function Ellipsis(props: EllipsisProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Ellipsis as EllipsisIcon };

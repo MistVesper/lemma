@@ -1,17 +1,19 @@
-import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AgentEventSchema, type AgentEvent } from "@/gen/lemma/v1/agent_pb";
+import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
+import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
 import { ErrorInfoSchema, ErrorReason } from "@/gen/lemma/v1/errors_pb";
 import {
     ListMessagesResponseSchema,
     MessageSchema,
     MessageStatus,
     SetMessageLabelResponseSchema,
-    type ListMessagesResponse,
 } from "@/gen/lemma/v1/session_pb";
+import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
 
 import {
     beginCreatedSession,
@@ -19,9 +21,14 @@ import {
     useActiveSessionStore,
 } from "./store";
 
-type StreamResponse = { event?: AgentEvent | undefined };
+interface StreamResponse {
+    event?: AgentEvent | undefined;
+}
+
 type Stream = AsyncIterable<StreamResponse>;
+
 type EventKind = NonNullable<MessageInitShape<typeof AgentEventSchema>["kind"]>;
+
 type MessageInit = NonNullable<
     MessageInitShape<typeof ListMessagesResponseSchema>["messages"]
 >[number];
@@ -33,27 +40,29 @@ const rpc = vi.hoisted(() => ({
         vi.fn<
             (req: { sessionId: string; leafId?: string }) => Promise<unknown>
         >(),
-    setMessageLabel: vi.fn<
-        (req: {
-            sessionId: string;
-            messageId: string;
-            label: string;
-        }) => Promise<{
-            message?: { label?: string | undefined } | undefined;
-        }>
-    >(),
-    sendMessage: vi.fn<
-        (
-            req: {
+    setMessageLabel:
+        vi.fn<
+            (req: {
                 sessionId: string;
-                content: string;
-                providerId: string;
-                model: string;
-                parentId?: string;
-            },
-            options: { signal: AbortSignal },
-        ) => Stream
-    >(),
+                messageId: string;
+                label: string;
+            }) => Promise<{
+                message?: { label?: string | undefined } | undefined;
+            }>
+        >(),
+    sendMessage:
+        vi.fn<
+            (
+                req: {
+                    sessionId: string;
+                    content: string;
+                    providerId: string;
+                    model: string;
+                    parentId?: string;
+                },
+                options: { signal: AbortSignal },
+            ) => Stream
+        >(),
     resumeStream:
         vi.fn<
             (
@@ -680,12 +689,7 @@ const setupTree = async () => {
                     role: "assistant",
                     content: "first a",
                 },
-                {
-                    id: "u2",
-                    parentId: "a1",
-                    role: "user",
-                    content: "second q",
-                },
+                { id: "u2", parentId: "a1", role: "user", content: "second q" },
                 {
                     id: "a2",
                     parentId: "u2",
@@ -842,10 +846,7 @@ describe("drafts and created session seeding", () => {
         state().setDraft("s1", "s1 draft");
         state().setDraft("s1", "");
         state().setDraft("s2", "s2 draft");
-        expect(state().drafts).toEqual({
-            "": "home draft",
-            s2: "s2 draft",
-        });
+        expect(state().drafts).toEqual({ "": "home draft", s2: "s2 draft" });
 
         clearSessionDraft("s2");
         clearSessionDraft("missing");

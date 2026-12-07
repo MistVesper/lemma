@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
+import type { ReactNode } from "react";
 
 import { FieldError } from "#primitives/field";
 
@@ -34,7 +35,10 @@ export function SettingsSection({
         >
             <div className="flex min-w-0 flex-col gap-1.5">
                 {title !== undefined && (
-                    <h2 id={titleId} className="text-title text-foreground">
+                    <h2
+                        id={titleId}
+                        className="text-title text-foreground"
+                    >
                         {title}
                     </h2>
                 )}

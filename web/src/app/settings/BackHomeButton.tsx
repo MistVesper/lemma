@@ -17,7 +17,12 @@ export function BackHomeButton() {
         <SidebarMenu>
             <SidebarMenuItem>
                 <SidebarMenuButton
-                    render={<NavLink to={getLastSessionPath()} end />}
+                    render={
+                        <NavLink
+                            to={getLastSessionPath()}
+                            end
+                        />
+                    }
                     onClick={() => setOpenMobile(false)}
                 >
                     <span>{t("sidebar.backToSessions")}</span>

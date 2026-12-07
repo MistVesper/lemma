@@ -164,12 +164,7 @@ function parseTermEntry(raw: unknown, where: string): TermEntry {
     if (rawNote === undefined) {
         return { en, zh, forbidZh };
     }
-    return {
-        en,
-        zh,
-        forbidZh,
-        note: parseBilingual(rawNote, `${where}.note`),
-    };
+    return { en, zh, forbidZh, note: parseBilingual(rawNote, `${where}.note`) };
 }
 
 function parseBilingual(raw: unknown, where: string): BilingualText {

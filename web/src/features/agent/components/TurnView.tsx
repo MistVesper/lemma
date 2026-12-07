@@ -9,9 +9,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ConversationTurn } from "../active-path";
-import { buildStepsSummary, stepVerb, type TurnStep } from "../step-details";
+import { buildStepsSummary, stepVerb } from "../step-details";
+import type { TurnStep } from "../step-details";
 import type { UiMessage } from "../ui-message";
-import { StepTimeline, type StepTimelineRow } from "./StepTimeline";
+import { StepTimeline } from "./StepTimeline";
+import type { StepTimelineRow } from "./StepTimeline";
 import { TurnReplyActions } from "./TurnReplyActions";
 
 interface TurnViewProps {
@@ -25,7 +27,10 @@ interface TurnViewProps {
         | undefined;
 }
 
-/** Single conversation turn with sticky user card, collapsible step timeline, final reply, and settled actions. */
+/**
+ * Single conversation turn with sticky user card, collapsible step timeline,
+ * final reply, and settled actions.
+ */
 export function TurnView({
     turn,
     activePaneStepId,
@@ -75,7 +80,10 @@ export function TurnView({
     });
 
     return (
-        <div data-turn-id={turn.id} className="group/turn flex flex-col">
+        <div
+            data-turn-id={turn.id}
+            className="group/turn flex flex-col"
+        >
             <div
                 data-follow-sticky=""
                 className="sticky top-2.5 z-10 mb-3.5 flex items-baseline gap-4 rounded-lg bg-selected px-3.5 py-2.5 text-reading font-normal text-foreground sm:-mx-3.5"
@@ -107,7 +115,10 @@ export function TurnView({
                     streaming={reply.status === "streaming"}
                     endMark={
                         reply.status === "done" ? (
-                            <span aria-hidden="true" className="qed-mark" />
+                            <span
+                                aria-hidden="true"
+                                className="qed-mark"
+                            />
                         ) : undefined
                     }
                     renderCodeActions={(block) => (

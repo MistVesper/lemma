@@ -1,10 +1,14 @@
 import { Sidebar, SidebarInset, useSidebar } from "@lemma/ui";
-import { ViewTransition, type ReactNode } from "react";
+import { ViewTransition } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SidebarToggleButton } from "./SidebarToggleButton";
 
-/** A shell layout: the fixed-width `sidebar` beside the page content, with a floating reopen trigger when collapsed or on mobile. */
+/**
+ * A shell layout: the fixed-width `sidebar` beside the page content, with a
+ * floating reopen trigger when collapsed or on mobile.
+ */
 export function ShellFrame({
     sidebar,
     children,

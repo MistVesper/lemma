@@ -24,12 +24,18 @@ it("shows the chosen item and reports a new choice", async () => {
             defaultValue="openai"
             onValueChange={onValueChange}
         >
-            <SelectTrigger aria-label="Kind" size="sm">
+            <SelectTrigger
+                aria-label="Kind"
+                size="sm"
+            >
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
                 {kinds.map((kind) => (
-                    <SelectItem key={kind.value} value={kind.value}>
+                    <SelectItem
+                        key={kind.value}
+                        value={kind.value}
+                    >
                         {kind.label}
                     </SelectItem>
                 ))}

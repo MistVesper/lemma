@@ -1,9 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { render, screen } from "@testing-library/react";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
+import userEvent from "@testing-library/user-event";
+import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import { NewProviderForm, type NewProviderData } from "./NewProviderForm";
+import { NewProviderForm } from "./NewProviderForm";
+import type { NewProviderData } from "./NewProviderForm";
 
 const renderForm = (
     onSave = vi.fn<(data: NewProviderData) => Promise<void>>(() =>
@@ -11,7 +13,12 @@ const renderForm = (
     ),
     onCancel = vi.fn<() => void>(),
 ) => {
-    render(<NewProviderForm onSave={onSave} onCancel={onCancel} />);
+    render(
+        <NewProviderForm
+            onSave={onSave}
+            onCancel={onCancel}
+        />,
+    );
     return { onSave, onCancel };
 };
 

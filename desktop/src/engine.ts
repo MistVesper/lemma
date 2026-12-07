@@ -1,15 +1,10 @@
 import path from "node:path";
-import {
-    app,
-    MessageChannelMain,
-    utilityProcess,
-    type MessagePortMain,
-    type UtilityProcess,
-    type WebContents,
-} from "electron";
+import { app, MessageChannelMain, utilityProcess } from "electron";
+import type { MessagePortMain, UtilityProcess, WebContents } from "electron";
 
 import { addonFile } from "./engine-addon";
-import { isHostEvent, type HostCommand } from "./engine-host-protocol";
+import { isHostEvent } from "./engine-host-protocol";
+import type { HostCommand } from "./engine-host-protocol";
 
 const READY_TIMEOUT_MS = 10_000;
 const STOP_GRACE_MS = 3_000;
@@ -39,6 +34,7 @@ export interface EngineProcess {
      */
     stop(): Promise<void>;
 }
+
 const addonPath = (): string => {
     if (app.isPackaged) {
         return path.join(process.resourcesPath, addonFile());

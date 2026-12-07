@@ -1,6 +1,7 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import * as React from "react";
 
 import { cn } from "#lib/cn";
@@ -36,10 +37,7 @@ function SidebarGroupLabel({
             props,
         ),
         render,
-        state: {
-            slot: "sidebar-group-label",
-            sidebar: "group-label",
-        },
+        state: { slot: "sidebar-group-label", sidebar: "group-label" },
     });
 }
 
@@ -85,15 +83,8 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 const sidebarMenuButtonVariants = cva(
     "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md px-2 text-left text-small text-foreground ring-brand/60 outline-hidden transition-[background-color,color] duration-fast ease-enter group-has-data-[sidebar=menu-action]/menu-item:pr-8 hover:bg-accent focus-visible:ring-2 active:bg-selected disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:bg-accent data-active:bg-selected data-active:font-medium [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground data-active:[&_svg]:text-foreground [&>span:last-child]:truncate",
     {
-        variants: {
-            size: {
-                default: "h-8",
-                sm: "h-7",
-            },
-        },
-        defaultVariants: {
-            size: "default",
-        },
+        variants: { size: { default: "h-8", sm: "h-7" } },
+        defaultVariants: { size: "default" },
     },
 );
 
@@ -104,15 +95,13 @@ function SidebarMenuButton({
     className,
     ...props
 }: useRender.ComponentProps<"button"> &
-    React.ComponentProps<"button"> & {
-        isActive?: boolean;
-    } & VariantProps<typeof sidebarMenuButtonVariants>) {
+    React.ComponentProps<"button"> & { isActive?: boolean } & VariantProps<
+        typeof sidebarMenuButtonVariants
+    >) {
     return useRender({
         defaultTagName: "button",
         props: mergeProps<"button">(
-            {
-                className: cn(sidebarMenuButtonVariants({ size }), className),
-            },
+            { className: cn(sidebarMenuButtonVariants({ size }), className) },
             props,
         ),
         render,
@@ -131,9 +120,7 @@ function SidebarMenuAction({
     showOnHover = false,
     ...props
 }: useRender.ComponentProps<"button"> &
-    React.ComponentProps<"button"> & {
-        showOnHover?: boolean;
-    }) {
+    React.ComponentProps<"button"> & { showOnHover?: boolean }) {
     return useRender({
         defaultTagName: "button",
         props: mergeProps<"button">(
@@ -148,10 +135,7 @@ function SidebarMenuAction({
             props,
         ),
         render,
-        state: {
-            slot: "sidebar-menu-action",
-            sidebar: "menu-action",
-        },
+        state: { slot: "sidebar-menu-action", sidebar: "menu-action" },
     });
 }
 

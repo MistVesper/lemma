@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type TriangleAlertProps = IconProps<keyof typeof animations>;
 
@@ -57,7 +58,11 @@ function IconComponent({ size, ...props }: TriangleAlertProps) {
             {...props}
         >
             <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
-            <motion.g variants={variants.mark} initial="initial" {...animate}>
+            <motion.g
+                variants={variants.mark}
+                initial="initial"
+                {...animate}
+            >
                 <path d="M12 9v4" />
                 <path d="M12 17h.01" />
             </motion.g>
@@ -66,7 +71,12 @@ function IconComponent({ size, ...props }: TriangleAlertProps) {
 }
 
 function TriangleAlert(props: TriangleAlertProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { TriangleAlert as TriangleAlertIcon };

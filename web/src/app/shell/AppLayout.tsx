@@ -7,8 +7,9 @@ import { useStoredSidebar } from "./useStoredSidebar";
 const NOOP = () => {};
 
 /**
- * The root layout route of the app.
- * It holds the sidebar state across the layouts below, keeping the sidebar open while a route declares `pinnedSidebar`.
+ * The root layout route of the app. It holds the sidebar state across the
+ * layouts below, keeping the sidebar open while a route declares
+ * `pinnedSidebar`.
  */
 export function AppLayout() {
     const pinned = useRouteHandle().pinnedSidebar === true;

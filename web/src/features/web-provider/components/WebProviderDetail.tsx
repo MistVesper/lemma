@@ -16,7 +16,10 @@ interface WebProviderDetailProps {
     onUpdate: (patch: WebProviderPatch) => Promise<void>;
 }
 
-/** One backend row inside the web backends settings section, composed over `SettingsField`. */
+/**
+ * One backend row inside the web backends settings section, composed over
+ * `SettingsField`.
+ */
 export function WebProviderDetail({
     provider,
     onUpdate,

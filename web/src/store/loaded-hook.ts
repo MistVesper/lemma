@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { useStore, type StoreApi } from "zustand";
+import { useStore } from "zustand";
+import type { StoreApi } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
 export interface LoadedHook<S> {
@@ -7,12 +8,16 @@ export interface LoadedHook<S> {
     <T>(selector: (state: S) => T): T;
 }
 
-/** Builds a feature data hook that triggers `refresh()` when `!loaded` and subscribes with shallow equality. */
+/**
+ * Builds a feature data hook that triggers `refresh()` when `!loaded` and
+ * subscribes with shallow equality.
+ */
 export function createLoadedHook<
     S extends { loaded: boolean; refresh: () => Promise<void> },
 >(store: StoreApi<S>): LoadedHook<S> {
     function useLoaded(): S;
     function useLoaded<T>(selector: (state: S) => T): T;
+
     function useLoaded<T>(selector?: (state: S) => T): S | T {
         const loaded = useStore(store, (state) => state.loaded);
         const refresh = useStore(store, (state) => state.refresh);
@@ -28,10 +33,14 @@ export function createLoadedHook<
             ),
         );
     }
+
     return useLoaded;
 }
 
-/** Deduplicates concurrent invocations of `task`, sharing the in-flight promise until it settles. */
+/**
+ * Deduplicates concurrent invocations of `task`, sharing the in-flight promise
+ * until it settles.
+ */
 export function singleFlight(task: () => Promise<void>): () => Promise<void> {
     let pending: Promise<void> | null = null;
     return () => {

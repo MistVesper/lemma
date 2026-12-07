@@ -12,11 +12,8 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ApiFormat } from "../api-format";
-import {
-    CONNECTION_PLACEHOLDERS,
-    isBaseUrlValid,
-    type ConnectionValues,
-} from "../connection";
+import { CONNECTION_PLACEHOLDERS, isBaseUrlValid } from "../connection";
+import type { ConnectionValues } from "../connection";
 import { ApiKeyField } from "./ApiKeyField";
 
 interface ConnectionFieldsProps {
@@ -25,7 +22,10 @@ interface ConnectionFieldsProps {
     onChange: (values: ConnectionValues) => void;
 }
 
-/** API key, base URL, and collapsible endpoint path overrides of a custom provider. */
+/**
+ * API key, base URL, and collapsible endpoint path overrides of a custom
+ * provider.
+ */
 export function ConnectionFields({
     apiFormat,
     values,
@@ -67,7 +67,10 @@ export function ConnectionFields({
                 />
             </SettingsField>
             <div className="py-2">
-                <Collapsible open={pathsOpen} onOpenChange={setPathsOpen}>
+                <Collapsible
+                    open={pathsOpen}
+                    onOpenChange={setPathsOpen}
+                >
                     <CollapsibleTrigger
                         render={
                             <Button

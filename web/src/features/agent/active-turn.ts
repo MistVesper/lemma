@@ -2,12 +2,8 @@ import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
 import { ErrorReason } from "@/gen/lemma/v1/errors_pb";
 import { errorReason } from "@/rpc/errors";
 
-import {
-    prepareNewTurn,
-    prepareResumedTurn,
-    type PreparedTurn,
-    type TurnStoreSlice,
-} from "./active-path";
+import { prepareNewTurn, prepareResumedTurn } from "./active-path";
+import type { PreparedTurn, TurnStoreSlice } from "./active-path";
 import { createTurnEventReducer } from "./turn-event-reducer";
 import type { UiMessage } from "./ui-message";
 
@@ -21,7 +17,10 @@ export interface SendTurnRequest {
     parentId?: string | undefined;
 }
 
-/** Seam callbacks provided once by the session store to drive RPC and state patches. */
+/**
+ * Seam callbacks provided once by the session store to drive RPC and state
+ * patches.
+ */
 export interface ActiveTurnPorts {
     getSlice: () => TurnStoreSlice;
     patchStore: (
@@ -54,7 +53,10 @@ interface LiveTurn {
     messageId: string | null;
 }
 
-/** Owns the single active turn lifecycle: optimistic prep, stream reduction, reconnection, and abort. */
+/**
+ * Owns the single active turn lifecycle: optimistic prep, stream reduction,
+ * reconnection, and abort.
+ */
 export function createActiveTurnRunner(ports: ActiveTurnPorts) {
     let active: LiveTurn | null = null;
 

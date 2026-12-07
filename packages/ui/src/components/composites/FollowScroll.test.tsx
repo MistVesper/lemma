@@ -1,14 +1,7 @@
 import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-    createContext,
-    useContext,
-    useMemo,
-    useRef,
-    type ComponentProps,
-    type ReactNode,
-    type RefObject,
-} from "react";
+import { createContext, useContext, useMemo, useRef } from "react";
+import type { ComponentProps, ReactNode, RefObject } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "#primitives/tooltip";
@@ -77,10 +70,7 @@ vi.mock("use-stick-to-bottom", () => ({
 
 vi.mock("motion/react", async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
-        useReducedMotion: () => mockStick.reducedMotion,
-    };
+    return { ...actual, useReducedMotion: () => mockStick.reducedMotion };
 });
 
 afterEach(() => {
@@ -115,7 +105,10 @@ function rect(top: number): DOMRect {
 function JumpButton({ selector }: { selector: string }) {
     const { scrollIntoView } = useFollowScroll();
     return (
-        <button type="button" onClick={() => scrollIntoView(selector)}>
+        <button
+            type="button"
+            onClick={() => scrollIntoView(selector)}
+        >
             Jump
         </button>
     );

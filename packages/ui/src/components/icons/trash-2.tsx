@@ -2,65 +2,39 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type Trash2Props = IconProps<keyof typeof animations>;
 
 const animations = {
     default: {
         group: {
-            initial: {
-                y: 0,
-            },
+            initial: { y: 0 },
             animate: {
                 y: -1,
-                transition: {
-                    duration: 0.3,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 0.3, ease: "easeInOut" },
             },
         },
         path1: {},
         path2: {},
         path3: {
-            initial: {
-                y: 0,
-                d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",
-            },
+            initial: { y: 0, d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" },
             animate: {
                 y: 1,
                 d: "M19 8v12c0 1-1 2-2 2H7c-1 0-2-1-2-2V8",
-                transition: {
-                    duration: 0.3,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 0.3, ease: "easeInOut" },
             },
         },
         line1: {
-            initial: {
-                y: 0,
-            },
-            animate: {
-                y: 1,
-                transition: {
-                    duration: 0.3,
-                    ease: "easeInOut",
-                },
-            },
+            initial: { y: 0 },
+            animate: { y: 1, transition: { duration: 0.3, ease: "easeInOut" } },
         },
         line2: {
-            initial: {
-                y: 0,
-            },
-            animate: {
-                y: 1,
-                transition: {
-                    duration: 0.3,
-                    ease: "easeInOut",
-                },
-            },
+            initial: { y: 0 },
+            animate: { y: 1, transition: { duration: 0.3, ease: "easeInOut" } },
         },
     } satisfies Record<string, Variants>,
 } as const;
@@ -84,7 +58,11 @@ function IconComponent({ size, ...props }: Trash2Props) {
             strokeLinejoin="round"
             {...props}
         >
-            <motion.g variants={variants.group} initial="initial" {...animate}>
+            <motion.g
+                variants={variants.group}
+                initial="initial"
+                {...animate}
+            >
                 <motion.path
                     d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"
                     variants={variants.path1}
@@ -127,7 +105,12 @@ function IconComponent({ size, ...props }: Trash2Props) {
 }
 
 function Trash2(props: Trash2Props) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Trash2 as Trash2Icon };

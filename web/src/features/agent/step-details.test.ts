@@ -204,9 +204,7 @@ describe("buildTurnSteps", () => {
                                 url: "https://doc.rust-lang.org",
                                 summary: "Docs summary",
                             },
-                            {
-                                text: "Fallback text",
-                            },
+                            { text: "Fallback text" },
                             {},
                         ],
                     }),
@@ -261,16 +259,8 @@ describe("buildTurnSteps", () => {
                         url: "https://doc.rust-lang.org",
                         snippet: "Docs summary",
                     },
-                    {
-                        title: "",
-                        url: "",
-                        snippet: "Fallback text",
-                    },
-                    {
-                        title: "",
-                        url: "",
-                        snippet: "",
-                    },
+                    { title: "", url: "", snippet: "Fallback text" },
+                    { title: "", url: "", snippet: "" },
                 ],
             },
         });

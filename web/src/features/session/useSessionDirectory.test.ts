@@ -31,12 +31,7 @@ beforeEach(() => {
                 updatedAtMs: 400,
                 directory: "C:\\work\\docs",
             },
-            {
-                id: "c4",
-                title: "Empty",
-                updatedAtMs: 500,
-                directory: "",
-            },
+            { id: "c4", title: "Empty", updatedAtMs: 500, directory: "" },
         ],
     });
 });

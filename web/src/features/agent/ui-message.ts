@@ -1,6 +1,8 @@
-import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
 
-import { MessageStatus, type Message } from "@/gen/lemma/v1/session_pb";
+import { MessageStatus } from "@/gen/lemma/v1/session_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
 
 export interface UiToolCall {
     id: string;

@@ -3,12 +3,20 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "#lib/cn";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-    return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+    return (
+        <MenuPrimitive.Root
+            data-slot="dropdown-menu"
+            {...props}
+        />
+    );
 }
 
 function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
     return (
-        <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+        <MenuPrimitive.Trigger
+            data-slot="dropdown-menu-trigger"
+            {...props}
+        />
     );
 }
 
@@ -50,9 +58,7 @@ function DropdownMenuItem({
     className,
     variant = "default",
     ...props
-}: MenuPrimitive.Item.Props & {
-    variant?: "default" | "destructive";
-}) {
+}: MenuPrimitive.Item.Props & { variant?: "default" | "destructive" }) {
     return (
         <MenuPrimitive.Item
             data-slot="dropdown-menu-item"

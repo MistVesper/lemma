@@ -83,7 +83,10 @@ function ProviderGroup({
 
 const SKELETON_ROW_WIDTHS = ["w-3/5", "w-2/5", "w-1/2"];
 
-/** Sticky 220px provider directory grouping predefined and custom providers above the create action. */
+/**
+ * Sticky 220px provider directory grouping predefined and custom providers
+ * above the create action.
+ */
 export function ProviderListPane({
     providers,
     loaded,
@@ -147,7 +150,10 @@ export function ProviderListPane({
                             key={width}
                             className="flex h-8 items-center gap-2"
                         >
-                            <Skeleton shape="circle" className="size-1.5" />
+                            <Skeleton
+                                shape="circle"
+                                className="size-1.5"
+                            />
                             <div className={width}>
                                 <Skeleton className="h-3.5" />
                             </div>

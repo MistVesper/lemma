@@ -16,7 +16,10 @@ export interface DirectoryGroup {
 export const VISIBLE_SESSION_LIMIT = 4;
 const COLLAPSE_THRESHOLD = 5;
 
-/** Groups sessions by bound directory (`""` for default workspace), newest activity first. */
+/**
+ * Groups sessions by bound directory (`""` for default workspace), newest
+ * activity first.
+ */
 export function groupSessions(sessions: SessionSummary[]): DirectoryGroup[] {
     const byDirectory = new Map<string, SessionSummary[]>();
     const sorted = sessions.toSorted((a, b) => b.updatedAtMs - a.updatedAtMs);
@@ -48,7 +51,10 @@ export function directoryBasename(
     );
 }
 
-/** Slices a directory group's sessions unless at most five exist or `expanded` is true. */
+/**
+ * Slices a directory group's sessions unless at most five exist or `expanded`
+ * is true.
+ */
 export function visibleDirectorySessions(
     items: SessionSummary[],
     expanded: boolean,
@@ -66,7 +72,10 @@ function pad2(value: number): string {
     return String(value).padStart(2, "0");
 }
 
-/** Compact local timestamp (`HH:mm` today, `MM-DD` same year, `YYYY-MM-DD` older). */
+/**
+ * Compact local timestamp (`HH:mm` today, `MM-DD` same year, `YYYY-MM-DD`
+ * older).
+ */
 export function formatSessionTime(
     updatedAtMs: number,
     nowMs = Date.now(),

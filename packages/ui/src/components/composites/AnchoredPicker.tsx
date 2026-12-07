@@ -1,18 +1,11 @@
 import { Popover } from "@base-ui/react/popover";
-import {
-    isValidElement,
-    useId,
-    useMemo,
-    useRef,
-    useState,
-    type KeyboardEvent,
-    type ReactNode,
-} from "react";
+import { isValidElement, useId, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
-import {
-    AnchoredPickerGroupView,
-    type AnchoredPickerGroup,
-    type AnchoredPickerItem,
+import { AnchoredPickerGroupView } from "./AnchoredPickerGroupView";
+import type {
+    AnchoredPickerGroup,
+    AnchoredPickerItem,
 } from "./AnchoredPickerGroupView";
 import { SearchInput } from "./SearchInput";
 
@@ -21,12 +14,12 @@ export type {
     AnchoredPickerItem,
 } from "./AnchoredPickerGroupView";
 
-type AnchoredPickerFooterAction = {
+interface AnchoredPickerFooterAction {
     label: string;
     onSelect: () => void;
-};
+}
 
-type AnchoredPickerProps = {
+interface AnchoredPickerProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     trigger: ReactNode;
@@ -35,9 +28,12 @@ type AnchoredPickerProps = {
     groups: AnchoredPickerGroup[];
     footerAction?: AnchoredPickerFooterAction | undefined;
     side?: "top" | "bottom" | undefined;
-};
+}
 
-/** 340px anchored searchable picker popover with grouped options and keyboard navigation. */
+/**
+ * 340px anchored searchable picker popover with grouped options and keyboard
+ * navigation.
+ */
 export function AnchoredPicker({
     open,
     onOpenChange,
@@ -128,7 +124,10 @@ export function AnchoredPicker({
     };
 
     return (
-        <Popover.Root open={open} onOpenChange={handleOpenChange}>
+        <Popover.Root
+            open={open}
+            onOpenChange={handleOpenChange}
+        >
             {isValidElement(trigger) ? (
                 <Popover.Trigger render={trigger} />
             ) : (

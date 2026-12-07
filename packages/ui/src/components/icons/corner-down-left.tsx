@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type CornerDownLeftProps = IconProps<keyof typeof animations>;
 
@@ -42,7 +43,11 @@ function IconComponent({ size, ...props }: CornerDownLeftProps) {
             strokeLinejoin="round"
             {...props}
         >
-            <motion.g variants={variants.group} initial="initial" {...animate}>
+            <motion.g
+                variants={variants.group}
+                initial="initial"
+                {...animate}
+            >
                 <polyline points="9 10 4 15 9 20" />
                 <path d="M20 4v7a4 4 0 0 1-4 4H4" />
             </motion.g>
@@ -51,7 +56,12 @@ function IconComponent({ size, ...props }: CornerDownLeftProps) {
 }
 
 function CornerDownLeft(props: CornerDownLeftProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { CornerDownLeft as CornerDownLeftIcon };

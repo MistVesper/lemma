@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-import { useActiveSessionStore, type ActiveSessionState } from "./store";
+import { useActiveSessionStore } from "./store";
+import type { ActiveSessionState } from "./store";
 
 const selectActiveSession = (s: ActiveSessionState) => ({
     treeMessages: s.treeMessages,
@@ -22,7 +23,10 @@ const selectActiveSession = (s: ActiveSessionState) => ({
 
 type ActiveSessionViewSlice = ReturnType<typeof selectActiveSession>;
 
-/** Loads `sessionId` into the active-session store once per session change, excluding `drafts` so keystrokes do not re-render the stage. */
+/**
+ * Loads `sessionId` into the active-session store once per session change,
+ * excluding `drafts` so keystrokes do not re-render the stage.
+ */
 export function useActiveSession(sessionId: string): ActiveSessionViewSlice {
     useEffect(() => {
         const current = useActiveSessionStore.getState();

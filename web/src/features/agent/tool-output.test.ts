@@ -41,14 +41,10 @@ describe("tool-output", () => {
         });
         expect(
             parseToolOutput(call("read_file", "not found", true), "src/lib.rs"),
-        ).toEqual({
-            detail: { kind: "output", text: "not found" },
-        });
+        ).toEqual({ detail: { kind: "output", text: "not found" } });
         expect(
             parseToolOutput(call("write_file", "wrote 10 bytes"), "README"),
-        ).toEqual({
-            detail: { kind: "output", text: "wrote 10 bytes" },
-        });
+        ).toEqual({ detail: { kind: "output", text: "wrote 10 bytes" } });
 
         expect(
             parseToolOutput(
@@ -62,17 +58,13 @@ describe("tool-output", () => {
                 ),
                 "ls",
             ),
-        ).toEqual({
-            detail: { kind: "output", text: "out\nerr\n[timeout]" },
-        });
+        ).toEqual({ detail: { kind: "output", text: "out\nerr\n[timeout]" } });
         expect(
             parseToolOutput(
                 call("bash", JSON.stringify({ exit_code: 2 })),
                 "false",
             ),
-        ).toEqual({
-            detail: { kind: "output", text: "exit 2" },
-        });
+        ).toEqual({ detail: { kind: "output", text: "exit 2" } });
         expect(parseToolOutput(call("bash", "raw output"), "echo")).toEqual({
             detail: { kind: "output", text: "raw output" },
         });
@@ -112,9 +104,7 @@ describe("tool-output", () => {
         });
         expect(
             parseToolOutput(call("web_search", "unstructured"), "lemma"),
-        ).toEqual({
-            detail: { kind: "output", text: "unstructured" },
-        });
+        ).toEqual({ detail: { kind: "output", text: "unstructured" } });
 
         expect(
             parseToolOutput(

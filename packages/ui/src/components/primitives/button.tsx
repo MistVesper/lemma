@@ -1,5 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 
 import { LoaderCircleIcon } from "#icons/loader-circle";
 import { cn } from "#lib/cn";
@@ -50,7 +51,11 @@ const buttonVariants = cva(
     },
 );
 
-/** `loading` disables the button and shows a spinner before its content; `tone` colors the border and text to report an outcome. The `row` variant draws a list row and marks the current row through `data-active`. */
+/**
+ * `loading` disables the button and shows a spinner before its content; `tone`
+ * colors the border and text to report an outcome. The `row` variant draws a
+ * list row and marks the current row through `data-active`.
+ */
 function Button({
     className,
     variant = "default",

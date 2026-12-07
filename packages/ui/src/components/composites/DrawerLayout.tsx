@@ -1,11 +1,5 @@
-import {
-    createContext,
-    useContext,
-    useEffect,
-    useId,
-    useRef,
-    type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useId, useRef } from "react";
+import type { ReactNode } from "react";
 
 import { XIcon } from "#icons/x";
 import { cn } from "#lib/cn";
@@ -14,9 +8,10 @@ import { Button } from "#primitives/button";
 const DrawerHeadingContext = createContext<string | undefined>(undefined);
 
 /**
- * A main column with a 480px drawer that slides in from the right while `drawer` is set.
- * From `lg` up the column pads to stay beside the drawer; below it a scrim covers the column.
- * The open drawer takes focus and returns it on close; Escape or a scrim click calls `onClose`.
+ * A main column with a 480px drawer that slides in from the right while
+ * `drawer` is set. From `lg` up the column pads to stay beside the drawer;
+ * below it a scrim covers the column. The open drawer takes focus and returns
+ * it on close; Escape or a scrim click calls `onClose`.
  */
 export function DrawerLayout({
     drawer,
@@ -99,8 +94,9 @@ export function DrawerLayout({
 }
 
 /**
- * The 52px header of a `DrawerLayout` drawer: a `verb` badge, the `title` heading that names the drawer,
- * `children` after it, and `meta` beside the close button at the end.
+ * The 52px header of a `DrawerLayout` drawer: a `verb` badge, the `title`
+ * heading that names the drawer, `children` after it, and `meta` beside the
+ * close button at the end.
  */
 export function DrawerHeader({
     verb,

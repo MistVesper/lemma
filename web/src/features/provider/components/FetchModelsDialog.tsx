@@ -21,7 +21,10 @@ interface FetchModelsDialogProps {
     onAdd: (models: string[]) => void;
 }
 
-/** Dialog listing fetched upstream models for the user to pick which ones join the list. */
+/**
+ * Dialog listing fetched upstream models for the user to pick which ones join
+ * the list.
+ */
 export function FetchModelsDialog({
     remote,
     existing,
@@ -36,7 +39,10 @@ export function FetchModelsDialog({
                 onClose();
             }}
         >
-            <DialogContent size="lg" closeLabel={t("common.close")}>
+            <DialogContent
+                size="lg"
+                closeLabel={t("common.close")}
+            >
                 <DialogHeader>
                     <DialogTitle>{t("provider.pickModelsTitle")}</DialogTitle>
                     <DialogDescription>

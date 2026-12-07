@@ -9,9 +9,15 @@ function TreeRowRail({ row }: { row: SessionTreeRow }) {
         segment,
     }));
     return (
-        <span aria-hidden="true" className="flex shrink-0 self-stretch">
+        <span
+            aria-hidden="true"
+            className="flex shrink-0 self-stretch"
+        >
             {rails.map(({ key, segment }) => (
-                <span key={key} className="relative w-4 shrink-0 self-stretch">
+                <span
+                    key={key}
+                    className="relative w-4 shrink-0 self-stretch"
+                >
                     {segment !== "empty" && (
                         <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border" />
                     )}
@@ -52,7 +58,10 @@ function TreeRowRail({ row }: { row: SessionTreeRow }) {
     );
 }
 
-/** One row of the session tree drawer with 16px fork rails and optional inline label editing. */
+/**
+ * One row of the session tree drawer with 16px fork rails and optional inline
+ * label editing.
+ */
 export function TreePaneRow({
     row,
     active,

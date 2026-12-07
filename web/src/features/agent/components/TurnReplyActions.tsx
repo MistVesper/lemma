@@ -54,8 +54,9 @@ function RegenerateButton({
 }
 
 /**
- * Action row of a settled reply: copy, regenerate (its icon spins once per click), and `meta`.
- * The row stays dimmed until the enclosing `group/turn` is hovered or focused, except on touch screens.
+ * Action row of a settled reply: copy, regenerate (its icon spins once per
+ * click), and `meta`. The row stays dimmed until the enclosing `group/turn` is
+ * hovered or focused, except on touch screens.
  */
 export function TurnReplyActions({
     text,

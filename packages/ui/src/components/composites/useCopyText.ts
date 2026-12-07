@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 
 const COPIED_MS = 1500;
 
-/** Copies text to the clipboard; `copied` stays true for 1.5 s after a successful copy. */
+/**
+ * Copies text to the clipboard; `copied` stays true for 1.5 s after a
+ * successful copy.
+ */
 export function useCopyText(): {
     copied: boolean;
     copy: (text: string) => void;

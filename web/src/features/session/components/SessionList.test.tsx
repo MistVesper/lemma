@@ -3,15 +3,20 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { SidebarProvider, Toaster, TooltipProvider } from "@lemma/ui";
 import { act, render, screen } from "@testing-library/react";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
+import userEvent from "@testing-library/user-event";
+import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { SessionSchema, type Session } from "@/gen/lemma/v1/session_pb";
+import { SessionSchema } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/lemma/v1/session_pb";
 
 import { useSessionStore } from "../store";
-import { SessionList, type SessionListProps } from "./SessionList";
+import { SessionList } from "./SessionList";
+import type { SessionListProps } from "./SessionList";
 
-type Reply = { session?: Session | undefined };
+interface Reply {
+    session?: Session | undefined;
+}
 
 const rpc = vi.hoisted(() => ({
     listSessions: vi.fn<(req: object) => Promise<{ sessions: Session[] }>>(),
@@ -46,7 +51,10 @@ const renderList = (props: Partial<SessionListProps> = {}) =>
     render(
         <TooltipProvider>
             <Toaster />
-            <SidebarProvider open onOpenChange={() => {}}>
+            <SidebarProvider
+                open
+                onOpenChange={() => {}}
+            >
                 <SessionList
                     activeSessionId="c1"
                     onSelectSession={vi.fn<(id: string) => void>()}
@@ -144,10 +152,7 @@ it("highlights the active new-session directory header and starts new sessions i
 });
 
 it("highlights Default workspace when new-session directory is undefined", async () => {
-    renderList({
-        activeSessionId: undefined,
-        isNewSessionView: true,
-    });
+    renderList({ activeSessionId: undefined, isNewSessionView: true });
 
     const defaultToggle = await screen.findByRole("button", {
         name: "Default workspace",

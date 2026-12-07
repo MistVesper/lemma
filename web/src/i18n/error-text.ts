@@ -30,7 +30,10 @@ const codeKeys: Partial<Record<Code, ParseKeys>> = {
     [Code.DeadlineExceeded]: "errors.timeout",
 };
 
-/** Localized text for a failed request; unmapped failures read as `errors.unspecified`. */
+/**
+ * Localized text for a failed request; unmapped failures read as
+ * `errors.unspecified`.
+ */
 export function errorText(e: unknown, t: TFunction): string {
     if (e instanceof ConnectError) {
         const info = e.findDetails(ErrorInfoSchema).at(0);

@@ -14,7 +14,9 @@ export interface Repository {
 const PAGE_SIZE = 100;
 
 export function itemsOfEvent(event: unknown): Item[] {
-    if (!isRecord(event)) return [];
+    if (!isRecord(event)) {
+        return [];
+    }
     return event["comment"] === undefined
         ? itemsOfPost(event["issue"] ?? event["pull_request"])
         : itemsOfComment(event["comment"]);
@@ -52,7 +54,9 @@ export async function updateItem(
 }
 
 function itemsOfPost(post: unknown): Item[] {
-    if (!isRecord(post) || isByBot(post)) return [];
+    if (!isRecord(post) || isByBot(post)) {
+        return [];
+    }
     const { number, title, body } = post;
     if (typeof number !== "number" || typeof title !== "string") {
         throw new TypeError("an issue or pull request has no number or title");
@@ -67,7 +71,9 @@ function itemsOfPost(post: unknown): Item[] {
 }
 
 function itemsOfComment(comment: unknown): Item[] {
-    if (!isRecord(comment) || isByBot(comment)) return [];
+    if (!isRecord(comment) || isByBot(comment)) {
+        return [];
+    }
     const { id, body } = comment;
     if (typeof id !== "number" || typeof body !== "string") {
         throw new TypeError("a comment has no id or body");

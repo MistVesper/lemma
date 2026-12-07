@@ -71,7 +71,11 @@ export function ComposerDock({ state }: ComposerDockProps) {
                 >
                     {t("session.switchModelRetry")}
                 </Button>
-                <Button type="button" size="xs" onClick={state.onRetry}>
+                <Button
+                    type="button"
+                    size="xs"
+                    onClick={state.onRetry}
+                >
                     {t("session.retryWithModel", { model: state.retryModel })}
                 </Button>
             </div>

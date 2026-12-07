@@ -1,4 +1,5 @@
-import { THEMES, type Theme, type ThemeName } from "./read-theme.ts";
+import { THEMES } from "./read-theme.ts";
+import type { Theme, ThemeName } from "./read-theme.ts";
 
 const MIN_CONTRAST = 4.5;
 const MIN_SUBTLE_INTERACTIVE_CONTRAST = 3.5;
@@ -24,7 +25,11 @@ const TEXT_ROLES = [
     "warning",
 ] as const;
 
-/** Verifies primary/secondary text and status roles reach 4.5:1 across all surfaces, `subtle-foreground` reaches 4.5:1 on base canvases and 3.5:1 on interactive surfaces, and `primary-foreground` reaches 4.5:1 on `primary`. */
+/**
+ * Verifies primary/secondary text and status roles reach 4.5:1 across all
+ * surfaces, `subtle-foreground` reaches 4.5:1 on base canvases and 3.5:1 on
+ * interactive surfaces, and `primary-foreground` reaches 4.5:1 on `primary`.
+ */
 export function checkThemeContrast(themes: Record<ThemeName, Theme>): void {
     const failures: string[] = [];
     for (const themeName of THEMES) {

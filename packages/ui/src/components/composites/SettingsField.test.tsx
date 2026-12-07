@@ -17,7 +17,10 @@ it("labels a field's control and replaces the description with an error", () => 
             >
                 <Input id="base-url" />
             </SettingsField>
-            <SettingsField label="Theme" error={null}>
+            <SettingsField
+                label="Theme"
+                error={null}
+            >
                 <Button>Dark</Button>
             </SettingsField>
         </SettingsSection>,

@@ -10,19 +10,19 @@
     "main": ".vite/build/main.cjs",
     "scripts": {
         "build": "npm --workspace=@lemma/web run build:desktop && tsc",
-        "prestart": "npm run build",
-        "start": "electron-forge start",
-        "package": "electron-forge package",
-        "make": "electron-forge make",
-        "gen:tokens": "node ../scripts/design-token/gen-tokens.ts",
-        "prelint": "npm run gen:tokens",
-        "lint": "oxlint",
-        "pretest": "npm run gen:tokens",
-        "test": "vitest run",
-        "pretest:cov": "npm run gen:tokens",
-        "test:cov": "vitest run --coverage",
         "format": "oxfmt",
-        "format:check": "oxfmt --check"
+        "format:check": "oxfmt --check",
+        "gen:tokens": "node ../scripts/design-token/gen-tokens.ts",
+        "lint": "oxlint",
+        "make": "electron-forge make",
+        "package": "electron-forge package",
+        "prelint": "npm run gen:tokens",
+        "prestart": "npm run build",
+        "pretest": "npm run gen:tokens",
+        "pretest:cov": "npm run gen:tokens",
+        "start": "electron-forge start",
+        "test": "vitest run",
+        "test:cov": "vitest run --coverage"
     },
     "dependencies": {
         "electron-squirrel-startup": "^1.0.1"

@@ -62,7 +62,10 @@ function readRawStorage(key: StorageKey): string | null {
     }
 }
 
-/** Reads and writes a typed `localStorage` preference under `lemma.*`, notifying mounted subscribers. */
+/**
+ * Reads and writes a typed `localStorage` preference under `lemma.*`, notifying
+ * mounted subscribers.
+ */
 export function useStoredValue<T>(
     key: StorageKey,
     codec: StoredCodec<T>,

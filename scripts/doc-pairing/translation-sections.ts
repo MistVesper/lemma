@@ -50,7 +50,7 @@ export function splitSections(text: string): [Section, ...Section[]] {
             }
         } else if (
             marker !== undefined &&
-            marker[0] === fence[0] &&
+            marker.startsWith(fence.charAt(0)) &&
             marker.length >= fence.length
         ) {
             fence = null;
@@ -140,12 +140,7 @@ export function computeEntries(enText: string, zhText: string): EntriesResult {
             key !== undefined &&
             target !== undefined
         ) {
-            entries.push({
-                key,
-                index,
-                en: section.hash,
-                zh: target.hash,
-            });
+            entries.push({ key, index, en: section.hash, zh: target.hash });
         }
     });
     return { entries };

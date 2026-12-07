@@ -30,7 +30,10 @@ function PreviewSurface({ theme }: { theme: "light" | "dark" }) {
     );
 }
 
-/** The theme choice as a group of three 92×58px radio tiles previewing the light, dark, and system appearance. */
+/**
+ * The theme choice as a group of three 92×58px radio tiles previewing the
+ * light, dark, and system appearance.
+ */
 export function ThemePreviewTiles({
     value,
     onValueChange,

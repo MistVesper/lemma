@@ -120,7 +120,10 @@ function kotlinTextStyle(style: TextStyle): string {
     return `TextStyle(fontSize = ${style.fontSize}.sp, lineHeight = ${style.lineHeight}.sp${weight})`;
 }
 
-/** Renders `LemmaTokens.kt`: the color schemes, type styles, and corner shapes of the Android theme. */
+/**
+ * Renders `LemmaTokens.kt`: the color schemes, type styles, and corner shapes
+ * of the Android theme.
+ */
 export function generateAndroidKt(
     themes: Record<ThemeName, Theme>,
     typography: Map<string, TextStyle>,

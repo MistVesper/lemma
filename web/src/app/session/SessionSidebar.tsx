@@ -14,14 +14,18 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 
 import { clearSessionDraft } from "@/features/agent";
-import { SessionList, type SessionDirectoryState } from "@/features/session";
+import { SessionList } from "@/features/session";
+import type { SessionDirectoryState } from "@/features/session";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
 import { AppBrand } from "../shell/AppBrand";
 import { SidebarToggleButton } from "../shell/SidebarToggleButton";
 import { NewSessionButton } from "./NewSessionButton";
 
-/** The sessions sidebar: brand, collapse toggle, new session, directory-grouped sessions, and settings link. */
+/**
+ * The sessions sidebar: brand, collapse toggle, new session, directory-grouped
+ * sessions, and settings link.
+ */
 export function SessionSidebar({
     activeId,
     directoryState,
@@ -77,7 +81,10 @@ export function SessionSidebar({
                 <div className="border-t border-border pt-2">
                     <SidebarMenu>
                         <SidebarMenuItem>
-                            <AnimateIcon animateOnHover asChild>
+                            <AnimateIcon
+                                animateOnHover
+                                asChild
+                            >
                                 <SidebarMenuButton
                                     aria-label={t("sidebar.appSettings")}
                                     render={<Link to={paths.settings} />}

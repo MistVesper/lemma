@@ -6,8 +6,8 @@ import {
     nonEmptyString,
     parseJsonObject,
     parseToolOutput,
-    type DetailPayload,
 } from "./tool-output";
+import type { DetailPayload } from "./tool-output";
 import type { UiMessage } from "./ui-message";
 
 export type { DetailPayload };
@@ -46,7 +46,10 @@ export function formatToolArgument(name: string, rawArgs: string): string {
     return parsed === null ? rawArgs : (nonEmptyString(parsed[key]) ?? rawArgs);
 }
 
-/** Builds structured timeline steps and detail payloads across all assistant items of a turn. */
+/**
+ * Builds structured timeline steps and detail payloads across all assistant
+ * items of a turn.
+ */
 export function buildTurnSteps(assistantSteps: UiMessage[]): TurnStep[] {
     const toolFlat = assistantSteps.flatMap((step) => step.toolCalls);
     const finalStatus = assistantSteps.at(-1)?.status;
@@ -131,7 +134,10 @@ export function stepVerb(step: TurnStep, t: TFunction): string {
     }
 }
 
-/** Summary line for a collapsed step timeline: thinking state first, then each distinct tool summary. */
+/**
+ * Summary line for a collapsed step timeline: thinking state first, then each
+ * distinct tool summary.
+ */
 export function buildStepsSummary(steps: TurnStep[], t: TFunction): string {
     const parts: string[] = [];
     let thinkingMs = 0;

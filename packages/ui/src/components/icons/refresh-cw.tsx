@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type RefreshCwProps = IconProps<keyof typeof animations>;
 
@@ -94,7 +95,12 @@ function IconComponent({ size, ...props }: RefreshCwProps) {
 }
 
 function RefreshCw(props: RefreshCwProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { RefreshCw as RefreshCwIcon };

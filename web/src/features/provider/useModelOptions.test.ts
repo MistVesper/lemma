@@ -1,11 +1,8 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import {
-    useProviderStore,
-    type CustomProvider,
-    type PredefinedProvider,
-} from "./store";
+import { useProviderStore } from "./store";
+import type { CustomProvider, PredefinedProvider } from "./store";
 import { useModelOptions } from "./useModelOptions";
 
 const rpc = vi.hoisted(() => ({
@@ -70,10 +67,7 @@ it("offers models of enabled providers and returns all providers", () => {
         }),
         customProvider({ id: "c", name: "Cold", models: [] }),
     ];
-    useProviderStore.setState({
-        loaded: true,
-        list: providers,
-    });
+    useProviderStore.setState({ loaded: true, list: providers });
 
     const { result } = renderHook(() => useModelOptions());
 

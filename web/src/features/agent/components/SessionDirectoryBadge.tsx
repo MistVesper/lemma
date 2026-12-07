@@ -6,7 +6,10 @@ interface SessionDirectoryBadgeProps {
     directory: string;
 }
 
-/** Read-only session directory badge shown in the composer footer of a bound session. */
+/**
+ * Read-only session directory badge shown in the composer footer of a bound
+ * session.
+ */
 export function SessionDirectoryBadge({
     directory,
 }: SessionDirectoryBadgeProps) {

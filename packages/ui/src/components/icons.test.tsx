@@ -21,7 +21,12 @@ const icons = Object.values(iconModules)
     .filter(isGlyph);
 
 it.each(icons)("%s draws a labeled, sized stroke icon", (name, Icon) => {
-    render(<Icon size={20} aria-label={name} />);
+    render(
+        <Icon
+            size={20}
+            aria-label={name}
+        />,
+    );
 
     const svg = screen.getByLabelText(name);
     expect(svg.tagName.toLowerCase()).toBe("svg");
@@ -35,8 +40,15 @@ it.each(icons)("%s keeps its shape while animating", async (name, Icon) => {
     const user = userEvent.setup();
     render(
         <>
-            <Icon size={20} aria-label={`${name} static`} />
-            <Icon size={20} aria-label={name} animateOnHover />
+            <Icon
+                size={20}
+                aria-label={`${name} static`}
+            />
+            <Icon
+                size={20}
+                aria-label={name}
+                animateOnHover
+            />
         </>,
     );
     const animated = screen.getByLabelText(name);

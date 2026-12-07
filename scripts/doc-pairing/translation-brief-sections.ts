@@ -21,7 +21,9 @@ export function confirmedRevision(
     const log = git(["log", "--format=%H %cs", "--", file]).trim();
     for (const line of log === "" ? [] : log.split("\n")) {
         const [sha, date] = line.split(" ");
-        if (sha === undefined || date === undefined) continue;
+        if (sha === undefined || date === undefined) {
+            continue;
+        }
         const text = git(["show", `${sha}:${file}`]).replaceAll("\r\n", "\n");
         if (sameList(sideHashes(text), hashes)) {
             return { sha, date, sections: splitSections(text) };

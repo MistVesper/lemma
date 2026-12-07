@@ -1,4 +1,5 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import * as React from "react";
 
 import { cn } from "#lib/cn";
@@ -30,9 +31,7 @@ const inputGroupAddonVariants = cva(
                     "order-last pr-2 has-[>button]:mr-[-0.3rem] has-[>kbd]:mr-[-0.15rem]",
             },
         },
-        defaultVariants: {
-            align: "inline-start",
-        },
+        defaultVariants: { align: "inline-start" },
     },
 );
 
@@ -75,9 +74,7 @@ const inputGroupButtonVariants = cva(
                 "icon-xs": "size-6 rounded-sm p-0 has-[>svg]:p-0",
             },
         },
-        defaultVariants: {
-            size: "xs",
-        },
+        defaultVariants: { size: "xs" },
     },
 );
 

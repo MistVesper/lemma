@@ -66,7 +66,9 @@ export function checkForbiddenInText(
     const matches: ForbiddenMatch[] = [];
 
     for (const [index, line] of lines.entries()) {
-        if (line === "") continue;
+        if (line === "") {
+            continue;
+        }
         for (const rule of rules) {
             if (matchesForbidden(line, rule.forbid, approvedZh)) {
                 matches.push({
@@ -104,9 +106,13 @@ export function checkForbiddenTerms(
     }
 
     for (const rel of trackedChineseMarkdown(rootDir)) {
-        if (rel === GENERATED_ZH_GLOSSARY) continue;
+        if (rel === GENERATED_ZH_GLOSSARY) {
+            continue;
+        }
         const abs = path.join(rootDir, rel);
-        if (!fs.existsSync(abs)) continue;
+        if (!fs.existsSync(abs)) {
+            continue;
+        }
         const text = fs.readFileSync(abs, "utf8");
         for (const hit of checkForbiddenInText(text, rules, approvedZh, true)) {
             problems.push(

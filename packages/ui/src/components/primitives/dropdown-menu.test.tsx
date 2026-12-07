@@ -18,7 +18,10 @@ it("opens the menu and runs an item's action", async () => {
             <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
             <DropdownMenuContent>
                 <DropdownMenuItem onClick={onRename}>Rename</DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                <DropdownMenuItem
+                    variant="destructive"
+                    onClick={onDelete}
+                >
                     Delete
                 </DropdownMenuItem>
             </DropdownMenuContent>

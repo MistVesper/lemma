@@ -14,7 +14,10 @@ import { AppBrand } from "../shell/AppBrand";
 import { BackHomeButton } from "./BackHomeButton";
 import { SettingsNav } from "./SettingsNav";
 
-/** The settings sidebar: brand, back-to-sessions link, settings navigation, and active settings footer. */
+/**
+ * The settings sidebar: brand, back-to-sessions link, settings navigation, and
+ * active settings footer.
+ */
 export function SettingsSidebar() {
     const { t } = useTranslation();
 

@@ -2,24 +2,20 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type SettingsProps = IconProps<keyof typeof animations>;
 
 const animations = {
     default: {
         group: {
-            initial: {
-                rotate: 0,
-            },
+            initial: { rotate: 0 },
             animate: {
                 rotate: [0, 90, 180],
-                transition: {
-                    duration: 1.25,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 1.25, ease: "easeInOut" },
             },
         },
         path: {},
@@ -27,15 +23,10 @@ const animations = {
     } satisfies Record<string, Variants>,
     rotate: {
         group: {
-            initial: {
-                rotate: 0,
-            },
+            initial: { rotate: 0 },
             animate: {
                 rotate: 360,
-                transition: {
-                    duration: 2,
-                    ease: "linear",
-                },
+                transition: { duration: 2, ease: "linear" },
             },
         },
         path: {},
@@ -62,7 +53,11 @@ function IconComponent({ size, ...props }: SettingsProps) {
             strokeLinejoin="round"
             {...props}
         >
-            <motion.g variants={variants.group} initial="initial" {...animate}>
+            <motion.g
+                variants={variants.group}
+                initial="initial"
+                {...animate}
+            >
                 <motion.path
                     d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
                     variants={variants.path}
@@ -83,7 +78,12 @@ function IconComponent({ size, ...props }: SettingsProps) {
 }
 
 function Settings(props: SettingsProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Settings as SettingsIcon };

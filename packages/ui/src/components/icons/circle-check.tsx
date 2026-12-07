@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type CircleCheckProps = IconProps<keyof typeof animations>;
 
@@ -12,19 +13,12 @@ const animations = {
     default: {
         circle: {},
         path: {
-            initial: {
-                pathLength: 1,
-                opacity: 1,
-                scale: 1,
-            },
+            initial: { pathLength: 1, opacity: 1, scale: 1 },
             animate: {
                 pathLength: [0, 1],
                 opacity: [0, 1],
                 scale: [1, 1.1, 1],
-                transition: {
-                    duration: 0.6,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 0.6, ease: "easeInOut" },
             },
         },
     } satisfies Record<string, Variants>,
@@ -68,7 +62,12 @@ function IconComponent({ size, ...props }: CircleCheckProps) {
 }
 
 function CircleCheck(props: CircleCheckProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { CircleCheck as CircleCheckIcon };

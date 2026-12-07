@@ -1,5 +1,7 @@
-import { isHostCommand, type HostEvent } from "./engine-host-protocol";
-import { serveEnginePort, type PortEngine } from "./serve-engine-port";
+import { isHostCommand } from "./engine-host-protocol";
+import type { HostEvent } from "./engine-host-protocol";
+import { serveEnginePort } from "./serve-engine-port";
+import type { PortEngine } from "./serve-engine-port";
 
 interface Addon {
     open(dataDir: string): Promise<PortEngine & { close(): Promise<void> }>;

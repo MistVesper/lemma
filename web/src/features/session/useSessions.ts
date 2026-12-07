@@ -6,7 +6,10 @@ export function refreshSessions(): Promise<void> {
     return useSessionStore.getState().refresh();
 }
 
-/** Creates an empty session, optionally bound to `directory`, and returns its id. */
+/**
+ * Creates an empty session, optionally bound to `directory`, and returns its
+ * id.
+ */
 export function createSession(directory?: string): Promise<string> {
     return useSessionStore.getState().create(directory);
 }

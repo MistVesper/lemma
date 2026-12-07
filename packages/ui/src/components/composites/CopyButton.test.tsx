@@ -10,7 +10,11 @@ it("copies its text and names itself copied for a moment", async () => {
     const user = userEvent.setup();
     render(
         <TooltipProvider>
-            <CopyButton text="Use **bold**" label="Copy" copiedLabel="Copied" />
+            <CopyButton
+                text="Use **bold**"
+                label="Copy"
+                copiedLabel="Copied"
+            />
         </TooltipProvider>,
     );
 

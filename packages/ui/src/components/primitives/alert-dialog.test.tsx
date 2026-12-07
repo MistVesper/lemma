@@ -19,10 +19,16 @@ function ConfirmDelete({ onConfirm }: { onConfirm: () => void }) {
     const [open, setOpen] = useState(false);
     return (
         <>
-            <Button variant="destructive" onClick={() => setOpen(true)}>
+            <Button
+                variant="destructive"
+                onClick={() => setOpen(true)}
+            >
                 Delete
             </Button>
-            <AlertDialog open={open} onOpenChange={setOpen}>
+            <AlertDialog
+                open={open}
+                onOpenChange={setOpen}
+            >
                 <AlertDialogContent size="sm">
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete session?</AlertDialogTitle>

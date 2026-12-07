@@ -1,4 +1,5 @@
-import { useStoredValue, type StoredCodec } from "@/store/useStoredValue";
+import { useStoredValue } from "@/store/useStoredValue";
+import type { StoredCodec } from "@/store/useStoredValue";
 
 export interface ModelSelection {
     providerId: string;

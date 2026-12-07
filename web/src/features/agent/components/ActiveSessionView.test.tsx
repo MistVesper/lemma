@@ -1,4 +1,5 @@
-import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { toast, Toaster, TooltipProvider } from "@lemma/ui";
@@ -17,19 +18,20 @@ import {
     ListMessagesResponseSchema,
     MessageStatus,
     SetMessageLabelResponseSchema,
-    type ListMessagesResponse,
-    type MessageSchema,
+} from "@/gen/lemma/v1/session_pb";
+import type {
+    ListMessagesResponse,
+    MessageSchema,
 } from "@/gen/lemma/v1/session_pb";
 
 import { useActiveSessionStore } from "../store";
 import type { ModelSelection } from "../useModelSelection";
-import {
-    ActiveSessionView,
-    type ActiveSessionViewProps,
-} from "./ActiveSessionView";
+import { ActiveSessionView } from "./ActiveSessionView";
+import type { ActiveSessionViewProps } from "./ActiveSessionView";
 import type { SessionProviderGroup } from "./SessionComposer";
 
 type MessageInit = MessageInitShape<typeof MessageSchema>;
+
 type MessageExtra = Omit<
     Extract<MessageInit, { $typeName?: never }>,
     "$typeName"
@@ -638,9 +640,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
             ],
         });
     });
-    const regenButtons = screen.getAllByRole("button", {
-        name: "Regenerate",
-    });
+    const regenButtons = screen.getAllByRole("button", { name: "Regenerate" });
     await user.click(regenButtons[0]!);
     await user.click(regenButtons[1]!);
     await waitFor(() => {

@@ -1,6 +1,9 @@
 import { readAmount, readGroup, readTokenValues } from "./token-tree.ts";
 
-/** A type style; sizes are in pixels and `fontWeight` is absent when the style keeps the inherited weight. */
+/**
+ * A type style; sizes are in pixels and `fontWeight` is absent when the style
+ * keeps the inherited weight.
+ */
 export interface TextStyle {
     fontSize: number;
     lineHeight: number;
@@ -9,7 +12,10 @@ export interface TextStyle {
 
 const TEXT_STYLE_KEYS = new Set(["fontSize", "lineHeight", "fontWeight"]);
 
-/** Reads the type styles; throws when a style lacks a pixel `fontSize` or `lineHeight`, has a weight outside 1–1000, or sets another property. */
+/**
+ * Reads the type styles; throws when a style lacks a pixel `fontSize` or
+ * `lineHeight`, has a weight outside 1–1000, or sets another property.
+ */
 export function readTypography(
     tokens: object,
     tokensPath: string,

@@ -2,11 +2,8 @@ import { AnimateIcon } from "@animate-ui/react/icons";
 import * as React from "react";
 
 import { useIsMobile } from "#hooks/use-mobile";
-import {
-    SidebarContext,
-    useSidebar,
-    type SidebarState,
-} from "#hooks/use-sidebar";
+import { SidebarContext, useSidebar } from "#hooks/use-sidebar";
+import type { SidebarState } from "#hooks/use-sidebar";
 import { PanelLeftIcon } from "#icons/panel-left";
 import { cn } from "#lib/cn";
 import { isShortcutIgnored } from "#lib/shortcut";
@@ -102,14 +99,16 @@ function Sidebar({
     children,
     dir,
     ...props
-}: React.ComponentProps<"div"> & {
-    label: string;
-}) {
+}: React.ComponentProps<"div"> & { label: string }) {
     const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 
     if (isMobile) {
         return (
-            <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
+            <Sheet
+                open={openMobile}
+                onOpenChange={setOpenMobile}
+                {...props}
+            >
                 <SheetContent
                     dir={dir}
                     data-sidebar="sidebar"
@@ -170,7 +169,10 @@ function SidebarTrigger({
     const { toggleSidebar } = useSidebar();
 
     return (
-        <AnimateIcon animateOnHover asChild>
+        <AnimateIcon
+            animateOnHover
+            asChild
+        >
             <Button
                 data-sidebar="trigger"
                 data-slot="sidebar-trigger"

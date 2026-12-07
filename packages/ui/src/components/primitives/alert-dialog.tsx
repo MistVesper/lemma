@@ -5,7 +5,12 @@ import { cn } from "#lib/cn";
 import { Button } from "#primitives/button";
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-    return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
+    return (
+        <AlertDialogPrimitive.Root
+            data-slot="alert-dialog"
+            {...props}
+        />
+    );
 }
 
 function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
@@ -37,9 +42,7 @@ function AlertDialogContent({
     className,
     size = "default",
     ...props
-}: AlertDialogPrimitive.Popup.Props & {
-    size?: "default" | "sm";
-}) {
+}: AlertDialogPrimitive.Popup.Props & { size?: "default" | "sm" }) {
     return (
         <AlertDialogPortal>
             <AlertDialogOverlay />
@@ -144,7 +147,12 @@ function AlertDialogCancel({
         <AlertDialogPrimitive.Close
             data-slot="alert-dialog-cancel"
             className={cn(className)}
-            render={<Button variant={variant} size={size} />}
+            render={
+                <Button
+                    variant={variant}
+                    size={size}
+                />
+            }
             {...props}
         />
     );

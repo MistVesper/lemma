@@ -1,11 +1,15 @@
 import { code as codePlugin } from "@streamdown/code";
-import { useContext, useMemo, type ReactNode } from "react";
+import { useContext, useMemo } from "react";
+import type { ReactNode } from "react";
 import {
     CodeBlock as StreamdownCodeBlock,
     StreamdownContext,
 } from "streamdown";
 
-/** A highlighted, line-numbered code block outside Markdown, with `actions` in its header. */
+/**
+ * A highlighted, line-numbered code block outside Markdown, with `actions` in
+ * its header.
+ */
 export function CodeBlock({
     code,
     language,

@@ -2,10 +2,12 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AgentEventSchema, type AgentEvent } from "@/gen/lemma/v1/agent_pb";
+import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
+import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
 import { ErrorInfoSchema, ErrorReason } from "@/gen/lemma/v1/errors_pb";
 
-import { EMPTY_SESSION_SLICE, type TurnStoreSlice } from "./active-path";
+import { EMPTY_SESSION_SLICE } from "./active-path";
+import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
 import type { UiMessage } from "./ui-message";
 
@@ -124,10 +126,7 @@ describe("createActiveTurnRunner", () => {
             stream([
                 {
                     event: create(AgentEventSchema, {
-                        kind: {
-                            case: "error",
-                            value: { message: "bad key" },
-                        },
+                        kind: { case: "error", value: { message: "bad key" } },
                     }),
                 },
             ]),

@@ -10,8 +10,8 @@ import {
     renderHeroBannerSvg,
     renderMarkSvg,
     renderMonoMarkSvg,
-    type BrandColors,
 } from "./brand-geometry.ts";
+import type { BrandColors } from "./brand-geometry.ts";
 import { encodeIcns, encodeIco, encodePng } from "./icon-containers.ts";
 import { renderTileRgba } from "./raster-icon.ts";
 
@@ -55,7 +55,9 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
     const squircleCache = new Map<number, Buffer>();
     const getSquirclePng = (size: number): Buffer => {
         const cached = squircleCache.get(size);
-        if (cached !== undefined) return cached;
+        if (cached !== undefined) {
+            return cached;
+        }
         const png = encodePng(size, size, renderTileRgba(size, colors));
         squircleCache.set(size, png);
         return png;

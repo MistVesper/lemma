@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type PanelLeftProps = IconProps<keyof typeof animations>;
 
@@ -68,7 +69,12 @@ function IconComponent({ size, ...props }: PanelLeftProps) {
 }
 
 function PanelLeft(props: PanelLeftProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { PanelLeft as PanelLeftIcon };

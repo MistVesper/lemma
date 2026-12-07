@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type PencilProps = IconProps<keyof typeof animations>;
 
@@ -42,7 +43,11 @@ function IconComponent({ size, ...props }: PencilProps) {
             strokeLinejoin="round"
             {...props}
         >
-            <motion.g variants={variants.pencil} initial="initial" {...animate}>
+            <motion.g
+                variants={variants.pencil}
+                initial="initial"
+                {...animate}
+            >
                 <motion.path
                     d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
                     variants={variants.path1}
@@ -61,7 +66,12 @@ function IconComponent({ size, ...props }: PencilProps) {
 }
 
 function Pencil(props: PencilProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Pencil as PencilIcon };

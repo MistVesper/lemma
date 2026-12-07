@@ -1,7 +1,8 @@
 import { create } from "zustand";
 
 import { getPlatform } from "@/platform/platform";
-import { useStoredValue, type StoredCodec } from "@/store/useStoredValue";
+import { useStoredValue } from "@/store/useStoredValue";
+import type { StoredCodec } from "@/store/useStoredValue";
 
 import type { SessionSummary } from "./grouping";
 import { useSessionStore } from "./store";
@@ -53,6 +54,7 @@ const RECENT_DIRECTORIES_CODEC: StoredCodec<string[]> = {
     },
     serialize: (directories) => JSON.stringify(directories),
 };
+
 function mergeRecentDirectories(
     stored: string[],
     sessions: SessionSummary[],
@@ -70,7 +72,10 @@ function mergeRecentDirectories(
     return merged;
 }
 
-/** Bound directory for session `id`, or shared New Session directory selection with recent-directory history. */
+/**
+ * Bound directory for session `id`, or shared New Session directory selection
+ * with recent-directory history.
+ */
 export function useSessionDirectory(
     id: string | null = null,
 ): SessionDirectoryState {

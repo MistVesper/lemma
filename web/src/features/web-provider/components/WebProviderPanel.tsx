@@ -4,11 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
 
-import {
-    isWebProviderActive,
-    type WebFunction,
-    type WebProvider,
-} from "../store";
+import { isWebProviderActive } from "../store";
+import type { WebFunction, WebProvider } from "../store";
 import { useWebProviders } from "../useWebProviders";
 import { WebProviderDetail } from "./WebProviderDetail";
 import { WebProviderOrder } from "./WebProviderOrder";
@@ -98,8 +95,5 @@ function activeChainMeta(
     if (names.length === 0) {
         return t("provider.webInactiveTool", { tool });
     }
-    return t("provider.webActiveChain", {
-        tool,
-        chain: names.join(" → "),
-    });
+    return t("provider.webActiveChain", { tool, chain: names.join(" → ") });
 }

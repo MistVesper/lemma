@@ -8,7 +8,11 @@ it("renders leading adornment, chevron, and click handler", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
     const { rerender } = render(
-        <PickerTrigger label="Default workspace" chevron onClick={onClick} />,
+        <PickerTrigger
+            label="Default workspace"
+            chevron
+            onClick={onClick}
+        />,
     );
 
     const button = screen.getByRole("button", { name: "Default workspace" });
@@ -18,7 +22,10 @@ it("renders leading adornment, chevron, and click handler", async () => {
     expect(onClick).toHaveBeenCalledOnce();
 
     rerender(
-        <PickerTrigger label="2 paths" leading={<span data-testid="dot" />} />,
+        <PickerTrigger
+            label="2 paths"
+            leading={<span data-testid="dot" />}
+        />,
     );
     expect(screen.getByTestId("dot")).toBeDefined();
     expect(

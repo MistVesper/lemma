@@ -1,12 +1,7 @@
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
-import {
-    createContext,
-    memo,
-    useContext,
-    type ComponentProps,
-    type ReactNode,
-} from "react";
+import { createContext, memo, useContext } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
     CodeBlockCopyButton,
     defaultComponents,
@@ -51,7 +46,11 @@ function MarkdownCode({
     ) {
         const DefaultCode = defaultComponents.code;
         return (
-            <DefaultCode node={node} className={className} {...rest}>
+            <DefaultCode
+                node={node}
+                className={className}
+                {...rest}
+            >
                 {children}
             </DefaultCode>
         );
@@ -82,9 +81,10 @@ function MarkdownCode({
 const COMPONENTS = { code: MarkdownCode };
 
 /**
- * Markdown in the reading type role with highlighted code and CJK-aware emphasis.
- * While `streaming`, new text fades in behind a pulsing caret. `endMark` follows the last paragraph on its line,
- * and `renderCodeActions` adds controls beside the copy button of each fenced code block.
+ * Markdown in the reading type role with highlighted code and CJK-aware
+ * emphasis. While `streaming`, new text fades in behind a pulsing caret.
+ * `endMark` follows the last paragraph on its line, and `renderCodeActions`
+ * adds controls beside the copy button of each fenced code block.
  */
 export const Markdown = memo(function Markdown({
     children,

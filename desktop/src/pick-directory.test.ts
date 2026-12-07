@@ -1,8 +1,5 @@
-import {
-    BrowserWindow,
-    type OpenDialogOptions,
-    type OpenDialogReturnValue,
-} from "electron";
+import { BrowserWindow } from "electron";
+import type { OpenDialogOptions, OpenDialogReturnValue } from "electron";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { pickDirectory } from "./pick-directory";

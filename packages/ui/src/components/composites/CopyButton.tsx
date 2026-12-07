@@ -4,7 +4,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "#primitives/tooltip";
 
 import { useCopyText } from "./useCopyText";
 
-/** Ghost icon button that copies `text`; the icon turns into a drawn check and the tooltip reads `copiedLabel` for a moment. */
+/**
+ * Ghost icon button that copies `text`; the icon turns into a drawn check and
+ * the tooltip reads `copiedLabel` for a moment.
+ */
 export function CopyButton({
     text,
     label,

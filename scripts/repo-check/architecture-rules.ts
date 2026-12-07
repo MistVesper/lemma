@@ -79,7 +79,9 @@ export function checkCrateArchitecture(
         }
         for (const dep of deps) {
             const depLayer = CRATE_LAYERS[dep];
-            if (depLayer === undefined) continue;
+            if (depLayer === undefined) {
+                continue;
+            }
             if (depLayer > ownLayer) {
                 problems.push(
                     `${manifest.path}: ${name} (layer ${ownLayer}) cannot depend on higher-layer ${dep} (layer ${depLayer})`,
@@ -172,10 +174,14 @@ export function checkNpmDependencyRanges(
 ): void {
     for (const { path, text } of manifests) {
         const parsed: unknown = JSON.parse(text);
-        if (!isRecord(parsed)) continue;
+        if (!isRecord(parsed)) {
+            continue;
+        }
         for (const key of ["dependencies", "devDependencies"]) {
             const section = parsed[key];
-            if (!isRecord(section)) continue;
+            if (!isRecord(section)) {
+                continue;
+            }
             for (const [dep, range] of Object.entries(section)) {
                 if (typeof range !== "string" || !NPM_RANGE.test(range)) {
                     problems.push(
@@ -198,7 +204,9 @@ export function checkMobileBoundaries(
             );
         }
         const feature = MOBILE_FEATURE.exec(path)?.[1];
-        if (feature === undefined || feature === "components") continue;
+        if (feature === undefined || feature === "components") {
+            continue;
+        }
         for (const match of text.matchAll(MOBILE_UI_IMPORT)) {
             const target = match[1];
             if (

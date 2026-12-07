@@ -38,7 +38,10 @@ function Orphan() {
 function Shell() {
     const [open, setOpen] = useState(true);
     return (
-        <SidebarProvider open={open} onOpenChange={setOpen}>
+        <SidebarProvider
+            open={open}
+            onOpenChange={setOpen}
+        >
             <Sidebar label="Sidebar">
                 <SidebarHeader>Lemma</SidebarHeader>
                 <SidebarContent>
@@ -47,7 +50,10 @@ function Shell() {
                         <SidebarGroupContent>
                             <SidebarMenu>
                                 <SidebarMenuItem>
-                                    <SidebarMenuButton isActive size="sm">
+                                    <SidebarMenuButton
+                                        isActive
+                                        size="sm"
+                                    >
                                         Trip plans
                                     </SidebarMenuButton>
                                     <SidebarMenuAction
@@ -58,7 +64,10 @@ function Shell() {
                                 <SidebarMenuItem>
                                     <SidebarMenuButton
                                         render={({ children, ...props }) => (
-                                            <a href="/budget" {...props}>
+                                            <a
+                                                href="/budget"
+                                                {...props}
+                                            >
                                                 {children}
                                             </a>
                                         )}

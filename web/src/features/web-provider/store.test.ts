@@ -5,12 +5,14 @@ import {
     SetWebProviderOrderRequest_Function as WebFunction,
     WebProvider_Kind,
     WebProviderSchema,
-    type WebProvider,
 } from "@/gen/lemma/v1/provider_pb";
+import type { WebProvider } from "@/gen/lemma/v1/provider_pb";
 
 import { isWebProviderActive, useWebProviderStore } from "./store";
 
-type Reply = { provider?: WebProvider | undefined };
+interface Reply {
+    provider?: WebProvider | undefined;
+}
 
 const rpc = vi.hoisted(() => ({
     listWebProviders:

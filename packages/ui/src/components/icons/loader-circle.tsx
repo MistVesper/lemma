@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type LoaderCircleProps = IconProps<keyof typeof animations>;
 
@@ -59,7 +60,12 @@ function IconComponent({ size, ...props }: LoaderCircleProps) {
 }
 
 function LoaderCircle(props: LoaderCircleProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { LoaderCircle as LoaderCircleIcon };

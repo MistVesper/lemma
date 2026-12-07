@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-export type SidebarState = {
+export interface SidebarState {
     state: "expanded" | "collapsed";
     open: boolean;
     setOpen: (open: boolean) => void;
@@ -8,7 +8,7 @@ export type SidebarState = {
     setOpenMobile: (open: boolean | ((open: boolean) => boolean)) => void;
     isMobile: boolean;
     toggleSidebar: () => void;
-};
+}
 
 export const SidebarContext = createContext<SidebarState | null>(null);
 

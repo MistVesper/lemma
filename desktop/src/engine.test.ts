@@ -3,7 +3,8 @@ import path from "node:path";
 import type { WebContents } from "electron";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { createEngineProcess, type EngineProcess } from "./engine";
+import { createEngineProcess } from "./engine";
+import type { EngineProcess } from "./engine";
 import { addonFile } from "./engine-addon";
 
 type FakeUtility = EventEmitter & {

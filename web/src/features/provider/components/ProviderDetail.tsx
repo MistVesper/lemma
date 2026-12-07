@@ -4,17 +4,15 @@ import {
     SettingsField,
     SettingsSectionCompact,
 } from "@lemma/ui";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
-import {
-    connectionPatch,
-    isBaseUrlValid,
-    type ConnectionValues,
-} from "../connection";
+import { connectionPatch, isBaseUrlValid } from "../connection";
+import type { ConnectionValues } from "../connection";
 import type { CustomProvider, CustomProviderPatch, Model } from "../store";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
@@ -33,7 +31,10 @@ interface ProviderDetailProps {
     onDelete: () => Promise<void>;
 }
 
-/** Settings canvas of one custom provider: connection fields, model list, diagnostics, and inline two-step delete. */
+/**
+ * Settings canvas of one custom provider: connection fields, model list,
+ * diagnostics, and inline two-step delete.
+ */
 export function ProviderDetail({
     index,
     provider,

@@ -5,7 +5,8 @@ import { expect, it, vi } from "vitest";
 
 import { Button } from "#primitives/button";
 
-import { AnchoredPicker, type AnchoredPickerGroup } from "./AnchoredPicker";
+import { AnchoredPicker } from "./AnchoredPicker";
+import type { AnchoredPickerGroup } from "./AnchoredPicker";
 
 function PickerHarness({
     groups,
@@ -69,12 +70,7 @@ it("filters items, supports keyboard navigation, actions, and footer", async () 
                     selected: true,
                     onSelect: onFirst,
                 },
-                {
-                    id: "2",
-                    label: "o3-mini",
-                    mono: true,
-                    onSelect: onSecond,
-                },
+                { id: "2", label: "o3-mini", mono: true, onSelect: onSecond },
             ],
         },
         {
@@ -83,7 +79,12 @@ it("filters items, supports keyboard navigation, actions, and footer", async () 
         },
     ];
 
-    render(<PickerHarness groups={groups} onFooter={onFooter} />);
+    render(
+        <PickerHarness
+            groups={groups}
+            onFooter={onFooter}
+        />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
     await screen.findByRole("searchbox", { name: "Search models" });
@@ -144,7 +145,12 @@ it("clicks an option directly and closes on outside click", async () => {
         },
     ];
 
-    render(<PickerHarness groups={groups} trigger="text" />);
+    render(
+        <PickerHarness
+            groups={groups}
+            trigger="text"
+        />,
+    );
     await user.click(screen.getByRole("button", { name: "Open Picker" }));
     expect(
         await screen.findByRole("button", { name: "Disabled · Settings" }),

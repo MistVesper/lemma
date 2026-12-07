@@ -4,7 +4,10 @@ export interface TitleBarState {
     surface: "sidebar" | "background";
 }
 
-/** The API the desktop preload exposes to the web client as `window.lemmaDesktop`. */
+/**
+ * The API the desktop preload exposes to the web client as
+ * `window.lemmaDesktop`.
+ */
 export interface DesktopBridge {
     /** Height in CSS pixels of the titlebar overlay the page lays out under. */
     readonly titlebarHeight: number;
@@ -16,7 +19,10 @@ export interface DesktopBridge {
      * engine is not running. Each call opens a new port.
      */
     connectEngine(): void;
-    /** Shows the native directory picker; resolves the chosen absolute path, or `null` when canceled. */
+    /**
+     * Shows the native directory picker; resolves the chosen absolute path, or
+     * `null` when canceled.
+     */
     pickDirectory(): Promise<string | null>;
 }
 
@@ -25,7 +31,10 @@ export interface EnginePortHandoff {
     type: "lemma-engine-port";
 }
 
-/** Window message announcing that the engine has stopped; requests fail from then on. */
+/**
+ * Window message announcing that the engine has stopped; requests fail from
+ * then on.
+ */
 export interface EngineExitNotice {
     type: "lemma-engine-exit";
     detail: string;
@@ -46,8 +55,8 @@ export type EngineRequest =
     | { type: "cancel"; id: number };
 
 /**
- * Messages the engine posts on the engine port: one `head`, then any number
- * of `chunk`s and one `end`, or an `error` at any point.
+ * Messages the engine posts on the engine port: one `head`, then any number of
+ * `chunk`s and one `end`, or an `error` at any point.
  */
 export type EngineResponse =
     | { type: "head"; id: number; status: number; headers: EngineHeader[] }

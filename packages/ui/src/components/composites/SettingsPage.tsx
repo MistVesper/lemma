@@ -5,7 +5,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "#primitives/tooltip";
 
 /**
  * A scrolling settings page: one centered 760px column, or an 840px two-pane
- * workbench when `index` supplies a 220px sticky directory before the detail canvas.
+ * workbench when `index` supplies a 220px sticky directory before the detail
+ * canvas.
  */
 export function SettingsPage({
     index,

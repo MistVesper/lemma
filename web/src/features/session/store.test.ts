@@ -2,12 +2,15 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { SessionSchema, type Session } from "@/gen/lemma/v1/session_pb";
+import { SessionSchema } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/lemma/v1/session_pb";
 
 import { useSessionStore } from "./store";
 import { createSession, refreshSessions } from "./useSessions";
 
-type Reply = { session?: Session | undefined };
+interface Reply {
+    session?: Session | undefined;
+}
 
 const rpc = vi.hoisted(() => ({
     listSessions: vi.fn<(req: object) => Promise<{ sessions: Session[] }>>(),

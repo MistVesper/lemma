@@ -1,14 +1,16 @@
-import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it, vi } from "vitest";
 
-import { AgentEventSchema, type AgentEvent } from "@/gen/lemma/v1/agent_pb";
+import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
+import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
 
-import {
-    createTurnEventReducer,
-    type LiveStep,
-    type TurnEventSet,
-    type TurnEventSlice,
+import { createTurnEventReducer } from "./turn-event-reducer";
+import type {
+    LiveStep,
+    TurnEventSet,
+    TurnEventSlice,
 } from "./turn-event-reducer";
 
 function harness(withUser = false) {

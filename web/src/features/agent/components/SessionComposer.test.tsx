@@ -23,13 +23,14 @@ const renderComposer = (props: Partial<Props>) => {
     };
     const element = (next: Partial<Props>) => (
         <TooltipProvider>
-            <SessionComposer {...base} {...next} />
+            <SessionComposer
+                {...base}
+                {...next}
+            />
         </TooltipProvider>
     );
     const view = render(element(props));
-    return {
-        rerender: (next: Partial<Props>) => view.rerender(element(next)),
-    };
+    return { rerender: (next: Partial<Props>) => view.rerender(element(next)) };
 };
 
 beforeEach(() => {
@@ -44,9 +45,7 @@ it("submits the trimmed draft on Enter and holds it during Shift+Enter and IME c
         trailingFooter: <span>Tree</span>,
     });
 
-    const textarea = screen.getByRole("textbox", {
-        name: "Type a message…",
-    });
+    const textarea = screen.getByRole("textbox", { name: "Type a message…" });
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty(
         "disabled",
         true,
@@ -79,9 +78,7 @@ it("focuses the input when the focus trigger changes and shows the dock and runn
     const user = userEvent.setup();
     const onStop = vi.fn<() => void>();
     const { rerender } = renderComposer({ focusTrigger: 0 });
-    const textarea = screen.getByRole("textbox", {
-        name: "Type a message…",
-    });
+    const textarea = screen.getByRole("textbox", { name: "Type a message…" });
     expect(document.activeElement).not.toBe(textarea);
 
     rerender({
@@ -103,13 +100,7 @@ it("focuses the input when the focus trigger changes and shows the dock and runn
     await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(onStop).toHaveBeenCalledTimes(1);
 
-    rerender({
-        running: {
-            stepLabel: "Reconnecting",
-            warn: true,
-            onStop,
-        },
-    });
+    rerender({ running: { stepLabel: "Reconnecting", warn: true, onStop } });
     expect(screen.getByText("Reconnecting")).toBeDefined();
     expect(screen.queryByText(/^\d+\.\ds$/u)).toBeNull();
 });

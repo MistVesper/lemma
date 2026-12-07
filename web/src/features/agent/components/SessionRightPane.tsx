@@ -2,7 +2,8 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import type { SessionTreeRow } from "../session-tree";
-import { stepVerb, type TurnStep } from "../step-details";
+import { stepVerb } from "../step-details";
+import type { TurnStep } from "../step-details";
 import { SessionTreePane } from "./SessionTreePane";
 import { StepDetailPane } from "./StepDetailPane";
 
@@ -10,6 +11,7 @@ export type ActiveRightPane =
     | { mode: "step"; step: TurnStep }
     | { mode: "code"; code: string; language: string }
     | { mode: "tree"; rows: SessionTreeRow[]; pathCount: number };
+
 interface SessionRightPaneProps {
     pane: ActiveRightPane;
     onSelectTreeRow: (id: string) => void;
@@ -31,7 +33,10 @@ function stepMeta(step: TurnStep, t: TFunction): string | undefined {
     return step.isError ? t("agent.toolCall.failed") : step.via;
 }
 
-/** Right-side inspector drawer for timeline steps, code blocks, and the session branch tree. */
+/**
+ * Right-side inspector drawer for timeline steps, code blocks, and the session
+ * branch tree.
+ */
 export function SessionRightPane({
     pane,
     onSelectTreeRow,

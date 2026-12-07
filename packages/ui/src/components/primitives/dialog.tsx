@@ -7,15 +7,30 @@ import { cn } from "#lib/cn";
 import { Button } from "#primitives/button";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-    return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+    return (
+        <DialogPrimitive.Root
+            data-slot="dialog"
+            {...props}
+        />
+    );
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-    return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+    return (
+        <DialogPrimitive.Portal
+            data-slot="dialog-portal"
+            {...props}
+        />
+    );
 }
 
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
-    return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+    return (
+        <DialogPrimitive.Close
+            data-slot="dialog-close"
+            {...props}
+        />
+    );
 }
 
 function DialogOverlay({
@@ -59,7 +74,10 @@ function DialogContent({
             >
                 {children}
                 {closeLabel !== undefined && (
-                    <AnimateIcon animateOnHover asChild>
+                    <AnimateIcon
+                        animateOnHover
+                        asChild
+                    >
                         <DialogPrimitive.Close
                             data-slot="dialog-close"
                             render={

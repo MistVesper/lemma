@@ -5,12 +5,16 @@ export const THEMES = ["light", "dark"] as const;
 export const WINDOW_ROLES = ["background", "sidebar", "foreground"] as const;
 
 export type ThemeName = (typeof THEMES)[number];
+
 export type Theme = Map<string, string>;
 
 const HEX_COLOR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/iu;
 const PALETTE_REFERENCE = /^\{palette\.(.+)\}$/u;
 
-/** Reads the palette and resolves both themes' roles to hex colors; throws on unreferenced palette entries, missing references, or mismatched roles. */
+/**
+ * Reads the palette and resolves both themes' roles to hex colors; throws on
+ * unreferenced palette entries, missing references, or mismatched roles.
+ */
 export function readThemes(
     tokens: object,
     tokensPath: string,

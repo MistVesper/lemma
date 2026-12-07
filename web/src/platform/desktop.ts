@@ -33,8 +33,6 @@ export class DesktopAdapter implements PlatformAdapter {
                 bridge.toggleMaximize();
             },
         };
-        this.directoryPicker = {
-            pick: () => bridge.pickDirectory(),
-        };
+        this.directoryPicker = { pick: () => bridge.pickDirectory() };
     }
 }

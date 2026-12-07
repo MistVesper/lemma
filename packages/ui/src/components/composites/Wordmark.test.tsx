@@ -12,10 +12,20 @@ it("renders vector wordmark scales with accessible label and lambda mark", () =>
     expect(wordmark.querySelector("mask")).not.toBeNull();
     expect(wordmark.querySelectorAll("path")).toHaveLength(6);
 
-    rerender(<Wordmark label="Lemma" size="lg" />);
+    rerender(
+        <Wordmark
+            label="Lemma"
+            size="lg"
+        />,
+    );
     expect(screen.getByRole("img", { name: "Lemma" }).dataset.size).toBe("lg");
 
-    rerender(<Wordmark label="Lemma" size="splash" />);
+    rerender(
+        <Wordmark
+            label="Lemma"
+            size="splash"
+        />,
+    );
     expect(screen.getByRole("img", { name: "Lemma" }).dataset.size).toBe(
         "splash",
     );

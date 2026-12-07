@@ -1,8 +1,8 @@
-import {
-    isEngineResponse,
-    type DesktopBridge,
-    type EngineRequest,
-    type EngineResponse,
+import { isEngineResponse } from "../../../desktop/src/desktop-bridge";
+import type {
+    DesktopBridge,
+    EngineRequest,
+    EngineResponse,
 } from "../../../desktop/src/desktop-bridge";
 
 /** Base URL of the desktop engine; its requests never reach the network. */
@@ -57,9 +57,9 @@ export function connectEngine(
 }
 
 /**
- * A `fetch` that sends each request over the engine port: the response
- * resolves on the engine's head and streams the body chunks that follow.
- * Once the engine stops, pending and later requests fail.
+ * A `fetch` that sends each request over the engine port: the response resolves
+ * on the engine's head and streams the body chunks that follow. Once the engine
+ * stops, pending and later requests fail.
  */
 export function createEngineFetch(
     connection: EngineConnection,

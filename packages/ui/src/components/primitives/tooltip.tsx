@@ -9,7 +9,10 @@ type CollisionPadding = NonNullable<
 
 const CollisionPaddingContext = React.createContext<CollisionPadding>(5);
 
-/** `collisionPadding` sets the viewport inset every tooltip below keeps, such as room for a titlebar. */
+/**
+ * `collisionPadding` sets the viewport inset every tooltip below keeps, such as
+ * room for a titlebar.
+ */
 function TooltipProvider({
     delay = 0,
     collisionPadding = 5,
@@ -27,11 +30,21 @@ function TooltipProvider({
 }
 
 function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-    return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
+    return (
+        <TooltipPrimitive.Root
+            data-slot="tooltip"
+            {...props}
+        />
+    );
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
-    return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+    return (
+        <TooltipPrimitive.Trigger
+            data-slot="tooltip-trigger"
+            {...props}
+        />
+    );
 }
 
 function TooltipContent({

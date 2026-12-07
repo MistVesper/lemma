@@ -1,6 +1,7 @@
 import { ConnectError } from "@connectrpc/connect";
 
-import { ErrorInfoSchema, type ErrorReason } from "@/gen/lemma/v1/errors_pb";
+import { ErrorInfoSchema } from "@/gen/lemma/v1/errors_pb";
+import type { ErrorReason } from "@/gen/lemma/v1/errors_pb";
 
 /** The business reason a failed request carries, if any. */
 export function errorReason(e: unknown): ErrorReason | undefined {

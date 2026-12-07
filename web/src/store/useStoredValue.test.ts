@@ -1,7 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { useStoredValue, type StoredCodec } from "./useStoredValue";
+import { useStoredValue } from "./useStoredValue";
+import type { StoredCodec } from "./useStoredValue";
 
 const listCodec: StoredCodec<string[]> = {
     parse: (raw) => {

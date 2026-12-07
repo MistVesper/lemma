@@ -34,6 +34,7 @@ export interface SessionListProps {
     onNewInDirectory?: ((directory: string | undefined) => void) | undefined;
     onSessionDeleted?: ((id: string) => void) | undefined;
 }
+
 function selectInput(el: HTMLInputElement | null) {
     el?.focus();
     el?.select();
@@ -53,7 +54,10 @@ function RenameSessionDialog({
     const trimmed = title.trim();
 
     return (
-        <Dialog open onOpenChange={onClose}>
+        <Dialog
+            open
+            onOpenChange={onClose}
+        >
             <DialogContent closeLabel={t("common.close")}>
                 <form
                     className="flex flex-col gap-4"
@@ -76,11 +80,19 @@ function RenameSessionDialog({
                     />
                     <DialogFooter>
                         <DialogClose
-                            render={<Button type="button" variant="outline" />}
+                            render={
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                />
+                            }
                         >
                             {t("common.cancel")}
                         </DialogClose>
-                        <Button type="submit" disabled={trimmed === ""}>
+                        <Button
+                            type="submit"
+                            disabled={trimmed === ""}
+                        >
                             {t("common.save")}
                         </Button>
                     </DialogFooter>
@@ -90,7 +102,10 @@ function RenameSessionDialog({
     );
 }
 
-/** Store-backed directory-grouped session list with rename dialog and confirmed deletion. */
+/**
+ * Store-backed directory-grouped session list with rename dialog and confirmed
+ * deletion.
+ */
 export function SessionList({
     activeSessionId,
     activeNewDirectory,

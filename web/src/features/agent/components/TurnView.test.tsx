@@ -68,11 +68,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                 plainArgument: true,
                 detail: { kind: "prose", text: "" },
             }),
-            makeStep({
-                id: "s-read",
-                toolName: "read_file",
-                argument: "",
-            }),
+            makeStep({ id: "s-read", toolName: "read_file", argument: "" }),
             makeStep({
                 id: "s-write",
                 toolName: "write_file",

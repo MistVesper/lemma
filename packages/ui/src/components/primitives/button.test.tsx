@@ -8,7 +8,10 @@ it("blocks clicks and reports busy while loading", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
     const { rerender } = render(
-        <Button loading onClick={onClick}>
+        <Button
+            loading
+            onClick={onClick}
+        >
             Save
         </Button>,
     );

@@ -24,12 +24,14 @@ const TOKENS_PATH = fileURLToPath(
 );
 const tokenRoot = readTokenFile(TOKENS_PATH);
 const themes = readThemes(tokenRoot, TOKENS_PATH);
-
 const BOOT_STYLE = `body { margin: 0; }
 html { background: ${themes.light.get("background")}; color: ${themes.light.get("foreground")}; }
 html.dark { background: ${themes.dark.get("background")}; color: ${themes.dark.get("foreground")}; }`;
 
-/** Applies the stored theme and its page colors before the first paint, so the boot markup in `index.html` matches the app before any stylesheet loads. */
+/**
+ * Applies the stored theme and its page colors before the first paint, so the
+ * boot markup in `index.html` matches the app before any stylesheet loads.
+ */
 function themeBootScript(): Plugin {
     return {
         name: "lemma-theme-boot-script",
@@ -42,14 +44,8 @@ function themeBootScript(): Plugin {
 
 export default defineConfig({
     plugins: [react(), tailwindcss(), themeBootScript()],
-    resolve: {
-        tsconfigPaths: true,
-    },
-    server: {
-        proxy: {
-            "/lemma.v1.": "http://127.0.0.1:1025",
-        },
-    },
+    resolve: { tsconfigPaths: true },
+    server: { proxy: { "/lemma.v1.": "http://127.0.0.1:1025" } },
     test: {
         environment: "happy-dom",
         isolate: true,

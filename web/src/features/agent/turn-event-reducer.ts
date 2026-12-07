@@ -2,7 +2,8 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 
 import type { AgentEvent } from "@/gen/lemma/v1/agent_pb";
 
-import { isBlankReply, type UiMessage } from "./ui-message";
+import { isBlankReply } from "./ui-message";
+import type { UiMessage } from "./ui-message";
 
 /** Live execution phase shown while an assistant turn is streaming. */
 export type LiveStep =

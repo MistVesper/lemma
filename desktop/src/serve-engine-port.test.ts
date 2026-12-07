@@ -2,11 +2,8 @@ import { EventEmitter } from "node:events";
 import { expect, it, vi } from "vitest";
 
 import type { EngineResponse } from "./desktop-bridge";
-import {
-    serveEnginePort,
-    type EnginePort,
-    type PortEngine,
-} from "./serve-engine-port";
+import { serveEnginePort } from "./serve-engine-port";
+import type { EnginePort, PortEngine } from "./serve-engine-port";
 
 // oxlint-disable-next-line unicorn/prefer-event-target -- fakes Electron MessagePortMain, an EventEmitter API
 class FakePort extends EventEmitter implements EnginePort {

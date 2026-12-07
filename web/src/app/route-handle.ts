@@ -3,7 +3,10 @@ export interface RouteHandle {
     pinnedSidebar?: true;
 }
 
-/** The facts the matched routes declare in `handles`, ordered root first; a deeper route overrides a shallower one. */
+/**
+ * The facts the matched routes declare in `handles`, ordered root first; a
+ * deeper route overrides a shallower one.
+ */
 export function mergeRouteHandles(handles: readonly unknown[]): RouteHandle {
     const merged: RouteHandle = {};
     for (const handle of handles) {

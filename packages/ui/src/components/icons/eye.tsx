@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type EyeProps = IconProps<keyof typeof animations>;
 
@@ -52,7 +53,11 @@ function IconComponent({ size, ...props }: EyeProps) {
             strokeLinejoin="round"
             {...props}
         >
-            <motion.g variants={variants.group} initial="initial" {...animate}>
+            <motion.g
+                variants={variants.group}
+                initial="initial"
+                {...animate}
+            >
                 <motion.path
                     d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"
                     variants={variants.path1}
@@ -73,7 +78,12 @@ function IconComponent({ size, ...props }: EyeProps) {
 }
 
 function Eye(props: EyeProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Eye as EyeIcon };

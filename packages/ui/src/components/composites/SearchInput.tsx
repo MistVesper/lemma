@@ -20,7 +20,10 @@ type SearchInputProps = SearchFieldProps & {
     variant?: "field" | "flush" | undefined;
 };
 
-/** Search box with a leading magnifier icon, either bordered (`field`) or divider-bottom (`flush`) inside popovers. */
+/**
+ * Search box with a leading magnifier icon, either bordered (`field`) or
+ * divider-bottom (`flush`) inside popovers.
+ */
 export function SearchInput({
     inputRef,
     variant = "field",

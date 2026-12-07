@@ -47,32 +47,34 @@ const topLevelDirs = new Set(
 );
 
 function repoPath(span: string): string | null {
-    if (/\s/u.test(span) || PLACEHOLDER.test(span)) return null;
+    if (/\s/u.test(span) || PLACEHOLDER.test(span)) {
+        return null;
+    }
     const target = span.replace(/[#:].*$/u, "").replace(/\/$/u, "");
     const [first] = target.split("/");
     return target.includes("/") && topLevelDirs.has(first) ? target : null;
 }
 
 function ignoredPaths(paths: string[]): Set<string> {
-    if (paths.length === 0) return new Set();
+    if (paths.length === 0) {
+        return new Set();
+    }
     const candidates = paths.flatMap((p) => [p, `${p}/`]);
     let output = "";
     try {
         output = execFileSync(
             "git",
             ["check-ignore", "--no-index", "--stdin"],
-            {
-                cwd: ROOT_DIR,
-                encoding: "utf8",
-                input: candidates.join("\n"),
-            },
+            { cwd: ROOT_DIR, encoding: "utf8", input: candidates.join("\n") },
         );
     } catch (error) {
         const status =
             typeof error === "object" && error !== null && "status" in error
                 ? error.status
                 : undefined;
-        if (status !== 1) throw error;
+        if (status !== 1) {
+            throw error;
+        }
     }
     return new Set(
         output
@@ -87,7 +89,9 @@ const fileTexts = new Map<string, string>();
 const anchorsByFile = new Map<string, Set<string>>();
 for (const file of files) {
     const text = readText(file);
-    if (text === null) continue;
+    if (text === null) {
+        continue;
+    }
     fileTexts.set(file, text);
     anchorsByFile.set(file, extractHeadingAnchors(text));
 }
@@ -95,8 +99,9 @@ const problems: string[] = [];
 const pathRefs: { where: string; target: string }[] = [];
 
 function checkRecipe(where: string, name: string): void {
-    if (!recipes.has(name))
+    if (!recipes.has(name)) {
         problems.push(`${where}: unknown recipe \`just ${name}\``);
+    }
 }
 
 interface Fence {
@@ -107,34 +112,48 @@ interface Fence {
 function openingFence(match: RegExpMatchArray | null): Fence | null {
     const marker = match?.[1];
     const info = match?.[2];
-    if (marker === undefined || info === undefined) return null;
+    if (marker === undefined || info === undefined) {
+        return null;
+    }
     return { marker, shell: SHELL_FENCES.has(info) };
 }
 
 function checkShellLine(where: string, line: string): void {
     const command = line.replace(/(^|\s)#.*$/u, "");
     for (const [, name] of command.matchAll(RECIPE_CALL)) {
-        if (name !== undefined) checkRecipe(where, name);
+        if (name !== undefined) {
+            checkRecipe(where, name);
+        }
     }
 }
 
 function checkCodeSpans(where: string, line: string): void {
     for (const [, , raw] of line.matchAll(CODE_SPAN)) {
-        if (raw === undefined) continue;
+        if (raw === undefined) {
+            continue;
+        }
         const span = raw.trim();
         const recipe = span.match(RECIPE_SPAN)?.[1];
-        if (recipe !== undefined) checkRecipe(where, recipe);
+        if (recipe !== undefined) {
+            checkRecipe(where, recipe);
+        }
         const target = repoPath(span);
-        if (target !== null && !existing.has(target))
+        if (target !== null && !existing.has(target)) {
             pathRefs.push({ where, target });
+        }
     }
 }
 
 function checkHref(file: string, index: number, rawHref: string): void {
     const where = `${file}:${index + 1}`;
     const href = rawHref.trim().replaceAll(/^<|>$/gu, "").split(/\s+/u)[0];
-    if (href === undefined || href === "" || /^(?:https?:|mailto:)/u.test(href))
+    if (
+        href === undefined ||
+        href === "" ||
+        /^(?:https?:|mailto:)/u.test(href)
+    ) {
         return;
+    }
     const hashIdx = href.indexOf("#");
     const rel = hashIdx === -1 ? href : href.slice(0, hashIdx);
     const fragment = hashIdx === -1 ? "" : href.slice(hashIdx + 1);
@@ -170,7 +189,9 @@ function checkHref(file: string, index: number, rawHref: string): void {
             fragment,
             anchorsByFile,
         );
-        if (anchorProblem !== null) problems.push(anchorProblem);
+        if (anchorProblem !== null) {
+            problems.push(anchorProblem);
+        }
     }
 }
 
@@ -182,7 +203,9 @@ function checkMarkdownLinks(file: string, index: number, line: string): void {
     }
     const stripped = line.replaceAll(CODE_SPAN, "");
     for (const [, rawHref] of stripped.matchAll(MD_LINK)) {
-        if (rawHref !== undefined) checkHref(file, index, rawHref);
+        if (rawHref !== undefined) {
+            checkHref(file, index, rawHref);
+        }
     }
 }
 
@@ -241,8 +264,9 @@ for (const [file, text] of fileTexts) {
 
 const ignored = ignoredPaths([...new Set(pathRefs.map((ref) => ref.target))]);
 for (const { where, target } of pathRefs) {
-    if (!ignored.has(target))
+    if (!ignored.has(target)) {
         problems.push(`${where}: missing path \`${target}\``);
+    }
 }
 
 checkSkills();

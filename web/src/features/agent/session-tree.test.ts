@@ -98,20 +98,8 @@ describe("buildSessionTree", () => {
                 leaf: r.isLeaf,
             })),
         ).toEqual([
-            {
-                id: "u1",
-                rails: ["tee"],
-                top: false,
-                onPath: true,
-                leaf: false,
-            },
-            {
-                id: "t1",
-                rails: ["bar"],
-                top: true,
-                onPath: true,
-                leaf: false,
-            },
+            { id: "u1", rails: ["tee"], top: false, onPath: true, leaf: false },
+            { id: "t1", rails: ["bar"], top: true, onPath: true, leaf: false },
             {
                 id: "u2b",
                 rails: ["bar", "tee"],
@@ -147,13 +135,7 @@ describe("buildSessionTree", () => {
                 onPath: false,
                 leaf: true,
             },
-            {
-                id: "u0",
-                rails: ["tee"],
-                top: false,
-                onPath: false,
-                leaf: true,
-            },
+            { id: "u0", rails: ["tee"], top: false, onPath: false, leaf: true },
         ]);
     });
 

@@ -12,11 +12,8 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    DEFAULT_THEME,
-    isThemePreference,
-    type ThemePreference,
-} from "../theme";
+import { DEFAULT_THEME, isThemePreference } from "../theme";
+import type { ThemePreference } from "../theme";
 import { ThemePreviewTiles } from "./ThemePreviewTiles";
 
 const LANGUAGES = [
@@ -84,7 +81,10 @@ export function AppearancePanel() {
                         </SelectTrigger>
                         <SelectContent>
                             {LANGUAGES.map(({ value, label }) => (
-                                <SelectItem key={value} value={value}>
+                                <SelectItem
+                                    key={value}
+                                    value={value}
+                                >
                                     {label}
                                 </SelectItem>
                             ))}

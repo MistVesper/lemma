@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type CopyProps = IconProps<keyof typeof animations>;
 
@@ -55,61 +56,37 @@ const animations = {
     } satisfies Record<string, Variants>,
     merge: {
         rect: {
-            initial: {
-                y: 0,
-                x: 0,
-            },
+            initial: { y: 0, x: 0 },
             animate: {
                 y: -3,
                 x: -3,
-                transition: {
-                    duration: 0.3,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 0.3, ease: "easeInOut" },
             },
         },
         path: {
-            initial: {
-                y: 0,
-                x: 0,
-            },
+            initial: { y: 0, x: 0 },
             animate: {
                 y: 3,
                 x: 3,
-                transition: {
-                    duration: 0.3,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 0.3, ease: "easeInOut" },
             },
         },
     } satisfies Record<string, Variants>,
     "merge-loop": {
         rect: {
-            initial: {
-                y: 0,
-                x: 0,
-            },
+            initial: { y: 0, x: 0 },
             animate: {
                 y: [0, -3, 0],
                 x: [0, -3, 0],
-                transition: {
-                    duration: 0.6,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 0.6, ease: "easeInOut" },
             },
         },
         path: {
-            initial: {
-                y: 0,
-                x: 0,
-            },
+            initial: { y: 0, x: 0 },
             animate: {
                 y: [0, 3, 0],
                 x: [0, 3, 0],
-                transition: {
-                    duration: 0.6,
-                    ease: "easeInOut",
-                },
+                transition: { duration: 0.6, ease: "easeInOut" },
             },
         },
     } satisfies Record<string, Variants>,
@@ -156,7 +133,12 @@ function IconComponent({ size, ...props }: CopyProps) {
 }
 
 function Copy(props: CopyProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Copy as CopyIcon };

@@ -35,7 +35,10 @@ export function readTokenValues(
     return values;
 }
 
-/** Reads a `{ "value": <non-negative number>, "unit": <unit> }` dimension or duration; throws naming `label` otherwise. */
+/**
+ * Reads a `{ "value": <non-negative number>, "unit": <unit> }` dimension or
+ * duration; throws naming `label` otherwise.
+ */
 export function readAmount(
     value: unknown,
     label: string,

@@ -15,7 +15,8 @@ import { errorText } from "@/i18n/error-text";
 
 import type { Provider } from "../store";
 import { useProviders } from "../useProviders";
-import { NewProviderForm, type NewProviderData } from "./NewProviderForm";
+import { NewProviderForm } from "./NewProviderForm";
+import type { NewProviderData } from "./NewProviderForm";
 import { PredefinedProviderDetail } from "./PredefinedProviderDetail";
 import { ProviderDetail } from "./ProviderDetail";
 import { ProviderListPane } from "./ProviderListPane";
@@ -168,7 +169,10 @@ export function ProviderPanel() {
                         </EmptyDescription>
                     </EmptyHeader>
                     <EmptyContent>
-                        <Button type="button" onClick={() => setCreating(true)}>
+                        <Button
+                            type="button"
+                            onClick={() => setCreating(true)}
+                        >
                             {t("provider.newProvider")}
                         </Button>
                     </EmptyContent>

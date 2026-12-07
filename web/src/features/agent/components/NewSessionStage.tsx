@@ -5,12 +5,12 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/i18n/error-text";
 
 import { useActiveSessionStore } from "../store";
-import { useModelSelection, type ModelSelection } from "../useModelSelection";
-import { SessionComposer, type SessionProviderGroup } from "./SessionComposer";
-import {
-    SessionDirectoryPicker,
-    type SessionDirectoryControl,
-} from "./SessionDirectoryPicker";
+import { useModelSelection } from "../useModelSelection";
+import type { ModelSelection } from "../useModelSelection";
+import { SessionComposer } from "./SessionComposer";
+import type { SessionProviderGroup } from "./SessionComposer";
+import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
+import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
 export interface NewSessionStageProps {
     directoryControl: SessionDirectoryControl;
@@ -57,7 +57,10 @@ export function NewSessionStage({
     return (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-background px-4 pb-12 md:px-6">
             <div className="flex w-full max-w-170 flex-col items-center gap-7">
-                <Wordmark size="lg" label={t("common.appName")} />
+                <Wordmark
+                    size="lg"
+                    label={t("common.appName")}
+                />
                 <SessionComposer
                     sessionKey=""
                     onSubmit={handleSubmit}

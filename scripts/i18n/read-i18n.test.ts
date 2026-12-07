@@ -37,9 +37,7 @@ const invalidCases: InvalidCase[] = [
     },
     {
         name: "rejects non-map params",
-        source: {
-            common: { save: { en: "Save", zh: "保存", params: [] } },
-        },
+        source: { common: { save: { en: "Save", zh: "保存", params: [] } } },
         error: "fixture.yaml: common.save.params: must be a map",
     },
     {

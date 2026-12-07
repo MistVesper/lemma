@@ -6,8 +6,8 @@ import {
     groupSessions,
     VISIBLE_SESSION_LIMIT,
     visibleDirectorySessions,
-    type SessionSummary,
 } from "./grouping";
+import type { SessionSummary } from "./grouping";
 
 const mk = (
     id: string,

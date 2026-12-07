@@ -1,4 +1,5 @@
-import { useStoredValue, type StoredCodec } from "@/store/useStoredValue";
+import { useStoredValue } from "@/store/useStoredValue";
+import type { StoredCodec } from "@/store/useStoredValue";
 
 const SIDEBAR_CODEC: StoredCodec<boolean> = {
     parse: (raw) => raw !== "1",

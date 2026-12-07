@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, type WebContents } from "electron";
+import { app, BrowserWindow, ipcMain, Menu } from "electron";
+import type { WebContents } from "electron";
 import started from "electron-squirrel-startup";
 
 import { registerAppScheme, serveApp } from "./app-protocol";

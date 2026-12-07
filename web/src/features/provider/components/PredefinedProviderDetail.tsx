@@ -7,12 +7,14 @@ import {
     SettingsField,
     SettingsSectionCompact,
 } from "@lemma/ui";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
 
-import { API_FORMAT_I18N_KEYS, type ApiFormat } from "../api-format";
+import { API_FORMAT_I18N_KEYS } from "../api-format";
+import type { ApiFormat } from "../api-format";
 import type { PredefinedProvider, PredefinedProviderPatch } from "../store";
 import { ApiKeyField } from "./ApiKeyField";
 import { ConnectionCheck } from "./ConnectionCheck";
@@ -116,7 +118,10 @@ export function PredefinedProviderDetail({
                         </SelectTrigger>
                         <SelectContent>
                             {provider.apiFormats.map((format) => (
-                                <SelectItem key={format} value={format}>
+                                <SelectItem
+                                    key={format}
+                                    value={format}
+                                >
                                     {t(API_FORMAT_I18N_KEYS[format])}
                                 </SelectItem>
                             ))}

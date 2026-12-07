@@ -1,8 +1,5 @@
-import {
-    LAMBDA_VERTICES,
-    MESH_ORBS,
-    type BrandColors,
-} from "./brand-geometry.ts";
+import { LAMBDA_VERTICES, MESH_ORBS } from "./brand-geometry.ts";
+import type { BrandColors } from "./brand-geometry.ts";
 
 interface Rgb {
     r: number;
@@ -21,7 +18,10 @@ interface ResolvedOrb {
 
 const SUBSAMPLES = [-0.375, -0.125, 0.125, 0.375] as const;
 
-/** Renders an anti-aliased RGBA icon buffer (`size x size`) for a porcelain squircle tile. */
+/**
+ * Renders an anti-aliased RGBA icon buffer (`size x size`) for a porcelain
+ * squircle tile.
+ */
 export function renderTileRgba(size: number, colors: BrandColors): Uint8Array {
     const out = new Uint8Array(size * size * 4);
     const white = parseHex(colors.white);
@@ -41,7 +41,7 @@ export function renderTileRgba(size: number, colors: BrandColors): Uint8Array {
     const pad = size <= 24 ? 6 : 15;
     const half = (180 - pad * 2) / 2;
     const rx = half * 0.225;
-    const strokeWidth = Math.max(1.2, scaleTo180 * 1.0);
+    const strokeWidth = Math.max(1.2, scaleTo180 * 1);
     const aaEdge = scaleTo180 * 1.6;
     const markOffset = 27;
     const markScale = 0.7;
@@ -214,7 +214,9 @@ function sdPolygon(
     for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
         const vi = verts[i];
         const vj = verts[j];
-        if (vi === undefined || vj === undefined) continue;
+        if (vi === undefined || vj === undefined) {
+            continue;
+        }
         const [xi, yi] = vi;
         const [xj, yj] = vj;
         const ex = xj - xi;
@@ -225,7 +227,9 @@ function sdPolygon(
         const dx = wx - ex * t;
         const dy = wy - ey * t;
         const dSq = dx * dx + dy * dy;
-        if (dSq < minDistSq) minDistSq = dSq;
+        if (dSq < minDistSq) {
+            minDistSq = dSq;
+        }
         if (
             yi > py !== yj > py &&
             px < ((xj - xi) * (py - yi)) / (yj - yi) + xi

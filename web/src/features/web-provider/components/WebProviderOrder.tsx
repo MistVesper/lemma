@@ -8,14 +8,12 @@ import {
     TooltipTrigger,
 } from "@lemma/ui";
 import type { TFunction } from "i18next";
-import { useState, type DragEvent } from "react";
+import { useState } from "react";
+import type { DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    isWebProviderActive,
-    type WebFunction,
-    type WebProvider,
-} from "../store";
+import { isWebProviderActive } from "../store";
+import type { WebFunction, WebProvider } from "../store";
 
 interface WebProviderOrderProps {
     fn: WebFunction;
@@ -38,22 +36,18 @@ export function WebProviderOrder({
             : "application/x-lemma-web-fetch";
     const ids = providers.map((provider) => provider.id);
 
-    const rows: Array<{
+    const rows: {
         provider: WebProvider;
         active: boolean;
         rank: number | null;
-    }> = [];
+    }[] = [];
     let activeCount = 0;
     for (const provider of providers) {
         const active = isWebProviderActive(provider);
         if (active) {
             activeCount += 1;
         }
-        rows.push({
-            provider,
-            active,
-            rank: active ? activeCount : null,
-        });
+        rows.push({ provider, active, rank: active ? activeCount : null });
     }
 
     const resetDrag = () => {

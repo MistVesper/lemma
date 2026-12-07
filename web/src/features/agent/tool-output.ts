@@ -60,11 +60,18 @@ export function nonEmptyString(value: unknown): string | undefined {
     return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-/** Terminal path segment of `path`, or `path` itself when no separator is present. */
+/**
+ * Terminal path segment of `path`, or `path` itself when no separator is
+ * present.
+ */
 export function lastPathSegment(path: string): string {
     return path.split(/[\\/]/u).findLast((part) => part !== "") ?? path;
 }
-/** Formats a completed tool call's output and provider metadata into a DetailPayload. */
+
+/**
+ * Formats a completed tool call's output and provider metadata into a
+ * DetailPayload.
+ */
 export function parseToolOutput(
     call: UiToolCall,
     argument: string,

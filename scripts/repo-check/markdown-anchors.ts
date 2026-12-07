@@ -54,10 +54,16 @@ export function checkMarkdownAnchor(
     fragment: string,
     anchorsByFile: ReadonlyMap<string, ReadonlySet<string>>,
 ): string | null {
-    if (!targetFile.endsWith(".md")) return null;
+    if (!targetFile.endsWith(".md")) {
+        return null;
+    }
     const anchors = anchorsByFile.get(targetFile);
-    if (anchors === undefined) return null;
+    if (anchors === undefined) {
+        return null;
+    }
     const decoded = decodeAnchor(fragment);
-    if (anchors.has(decoded.toLowerCase()) || anchors.has(decoded)) return null;
+    if (anchors.has(decoded.toLowerCase()) || anchors.has(decoded)) {
+        return null;
+    }
     return `${where}: broken Markdown anchor \`${href}\` (no heading \`#${decoded}\` in ${targetFile})`;
 }

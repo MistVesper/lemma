@@ -2,30 +2,23 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type ChevronDownProps = IconProps<keyof typeof animations>;
 
 const animations = {
     default: {
         path: {
-            initial: {
-                y: 0,
-                transition: { duration: 0.3, ease: "easeInOut" },
-            },
-            animate: {
-                y: 4,
-                transition: { duration: 0.3, ease: "easeInOut" },
-            },
+            initial: { y: 0, transition: { duration: 0.3, ease: "easeInOut" } },
+            animate: { y: 4, transition: { duration: 0.3, ease: "easeInOut" } },
         },
     } satisfies Record<string, Variants>,
     "default-loop": {
         path: {
-            initial: {
-                y: 0,
-            },
+            initial: { y: 0 },
             animate: {
                 y: [0, 4, 0],
                 transition: { duration: 0.6, ease: "easeInOut" },
@@ -64,7 +57,12 @@ function IconComponent({ size, ...props }: ChevronDownProps) {
 }
 
 function ChevronDown(props: ChevronDownProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { ChevronDown as ChevronDownIcon };

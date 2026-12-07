@@ -27,7 +27,11 @@ function Layout({
     return (
         <div>
             <button type="button">Invoke drawer</button>
-            <DrawerLayout drawer={drawer} drawerId="drawer-1" onClose={onClose}>
+            <DrawerLayout
+                drawer={drawer}
+                drawerId="drawer-1"
+                onClose={onClose}
+            >
                 <div>Body</div>
             </DrawerLayout>
         </div>
@@ -50,12 +54,20 @@ it("focuses the open drawer, closes on Escape or scrim click, and restores focus
     );
 
     const { container, rerender } = render(
-        <Layout drawer={undefined} onClose={onClose} />,
+        <Layout
+            drawer={undefined}
+            onClose={onClose}
+        />,
     );
     const invoker = screen.getByRole("button", { name: "Invoke drawer" });
     invoker.focus();
 
-    rerender(<Layout drawer={drawer} onClose={onClose} />);
+    rerender(
+        <Layout
+            drawer={drawer}
+            onClose={onClose}
+        />,
+    );
     const aside = screen.getByRole("complementary", { name: "Session tree" });
     expect(aside.id).toBe("drawer-1");
     expect(document.activeElement).toBe(aside);
@@ -79,7 +91,12 @@ it("focuses the open drawer, closes on Escape or scrim click, and restores focus
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(3);
 
-    rerender(<Layout drawer={undefined} onClose={onClose} />);
+    rerender(
+        <Layout
+            drawer={undefined}
+            onClose={onClose}
+        />,
+    );
     expect(document.activeElement).toBe(invoker);
 });
 
@@ -87,15 +104,32 @@ it("skips focus restoration when the previous focus is gone", () => {
     const onClose = vi.fn<() => void>();
     vi.spyOn(document, "activeElement", "get").mockReturnValueOnce(null);
     const { rerender } = render(
-        <Layout drawer={<div>Drawer</div>} onClose={onClose} />,
+        <Layout
+            drawer={<div>Drawer</div>}
+            onClose={onClose}
+        />,
     );
-    rerender(<Layout drawer={undefined} onClose={onClose} />);
+    rerender(
+        <Layout
+            drawer={undefined}
+            onClose={onClose}
+        />,
+    );
     expect(screen.queryByRole("complementary")).toBeNull();
 
     screen.getByRole("button", { name: "Invoke drawer" }).focus();
-    rerender(<Layout drawer={<div>Drawer</div>} onClose={onClose} />);
     rerender(
-        <DrawerLayout drawer={undefined} drawerId="drawer-1" onClose={onClose}>
+        <Layout
+            drawer={<div>Drawer</div>}
+            onClose={onClose}
+        />,
+    );
+    rerender(
+        <DrawerLayout
+            drawer={undefined}
+            drawerId="drawer-1"
+            onClose={onClose}
+        >
             <div>Body</div>
         </DrawerLayout>,
     );

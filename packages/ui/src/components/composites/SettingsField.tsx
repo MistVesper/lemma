@@ -6,7 +6,8 @@ import { Label } from "#primitives/label";
 
 /**
  * One setting row with a wide control beside `label` and `description`.
- * `htmlFor` binds the label to the control with that id. `error` replaces the description and styles the field invalid.
+ * `htmlFor` binds the label to the control with that id. `error` replaces the
+ * description and styles the field invalid.
  */
 export function SettingsField({
     label,
@@ -59,7 +60,10 @@ export function SettingsField({
     );
 }
 
-/** One hairline row of a section: `label` with its compact controls or actions at the end. */
+/**
+ * One hairline row of a section: `label` with its compact controls or actions
+ * at the end.
+ */
 export function SettingsRow({
     label,
     children,

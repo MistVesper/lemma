@@ -65,7 +65,9 @@ export function parseBody(body: string): StoredBody | undefined {
     const text = normalizeText(body);
     const candidates = [...text.matchAll(BLOCK_START)].flatMap(({ index }) => {
         const groups = BLOCK.exec(text.slice(index))?.groups;
-        if (groups === undefined) return [];
+        if (groups === undefined) {
+            return [];
+        }
         return [
             {
                 en: index === 0 ? "" : text.slice(0, index - SEPARATOR.length),
@@ -142,7 +144,9 @@ async function pairOfSource(
     source: string,
     translator: Translator,
 ): Promise<TextPair> {
-    if (normalizeText(source) === "") return { en: "", zh: "" };
+    if (normalizeText(source) === "") {
+        return { en: "", zh: "" };
+    }
     const language = await translator.classify(source);
     if (language === "en") {
         return { en: source, zh: await translator.translate(source, "zh") };

@@ -44,7 +44,9 @@ export function terminologyMatches(
     const candidates = collectAllTermEntries(glossary);
     const matches = candidates.filter((entry) => {
         const term = side === "en" ? entry.en : entry.zh;
-        if (term === "") return false;
+        if (term === "") {
+            return false;
+        }
         const flags = /\p{Lu}/u.test(term) ? "u" : "iu";
         const pattern = `(^|[^\\p{Script=Latin}])${RegExp.escape(term)}(?:e?s)?($|[^\\p{Script=Latin}])`;
         return new RegExp(pattern, flags).test(text);

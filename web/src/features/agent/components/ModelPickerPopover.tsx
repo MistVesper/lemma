@@ -1,8 +1,5 @@
-import {
-    AnchoredPicker,
-    PickerTrigger,
-    type AnchoredPickerGroup,
-} from "@lemma/ui";
+import { AnchoredPicker, PickerTrigger } from "@lemma/ui";
+import type { AnchoredPickerGroup } from "@lemma/ui";
 import { useTranslation } from "react-i18next";
 
 import type { ModelSelection } from "../useModelSelection";
@@ -17,7 +14,10 @@ interface ModelPickerPopoverProps {
     onOpenProviders: () => void;
 }
 
-/** Searchable model picker popover grouped by provider, including disabled provider links. */
+/**
+ * Searchable model picker popover grouped by provider, including disabled
+ * provider links.
+ */
 export function ModelPickerPopover({
     open,
     onOpenChange,
@@ -74,10 +74,7 @@ export function ModelPickerPopover({
 
     const footerAction = hasEnabledModels
         ? undefined
-        : {
-              label: t("session.noModelAction"),
-              onSelect: onOpenProviders,
-          };
+        : { label: t("session.noModelAction"), onSelect: onOpenProviders };
 
     return (
         <AnchoredPicker

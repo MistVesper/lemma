@@ -13,7 +13,10 @@ it("describes a labeled control and reports its error", async () => {
     render(
         <>
             <Label htmlFor="name">Name</Label>
-            <Input id="name" aria-invalid />
+            <Input
+                id="name"
+                aria-invalid
+            />
             <FieldDescription>Shown to you only.</FieldDescription>
             <FieldError>Name is taken</FieldError>
         </>,

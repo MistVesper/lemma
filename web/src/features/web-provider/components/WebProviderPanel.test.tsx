@@ -9,18 +9,22 @@ import {
     SetWebProviderOrderRequest_Function as WebFunction,
     WebProvider_Kind,
     WebProviderSchema,
-    type WebProvider,
 } from "@/gen/lemma/v1/provider_pb";
+import type { WebProvider } from "@/gen/lemma/v1/provider_pb";
 
 import { useWebProviderStore } from "../store";
 import { WebProviderPanel } from "./WebProviderPanel";
 
-type UpdateRequest = {
+interface UpdateRequest {
     id: string;
     apiKey?: string | undefined;
     enabled?: boolean | undefined;
-};
-type OrderRequest = { function: WebFunction; ids: string[] };
+}
+
+interface OrderRequest {
+    function: WebFunction;
+    ids: string[];
+}
 
 const rpc = vi.hoisted(() => ({
     listWebProviders:

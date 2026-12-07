@@ -51,12 +51,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
                     enabled: false,
                     models: [{ id: "m3" }],
                 },
-                {
-                    id: "p3",
-                    name: "EmptyEnabled",
-                    enabled: true,
-                    models: [],
-                },
+                { id: "p3", name: "EmptyEnabled", enabled: true, models: [] },
             ]}
         />,
     );
@@ -74,7 +69,13 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
         model: "m2",
     });
 
-    rerender(<Harness key="empty" initialModel={null} providers={[]} />);
+    rerender(
+        <Harness
+            key="empty"
+            initialModel={null}
+            providers={[]}
+        />,
+    );
     await user.click(screen.getByRole("button", { name: "Select model" }));
     expect(await screen.findByText("No provider")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Open settings" }));

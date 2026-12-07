@@ -11,14 +11,13 @@ import {
     ProviderSchema,
     WebProvider_Kind,
     WebProviderSchema,
-    type Provider,
-    type WebProvider,
 } from "@/gen/lemma/v1/provider_pb";
+import type { Provider, WebProvider } from "@/gen/lemma/v1/provider_pb";
 import {
     ListMessagesResponseSchema,
     SessionSchema,
-    type Session,
 } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/lemma/v1/session_pb";
 
 import type { DesktopBridge } from "../../../desktop/src/desktop-bridge";
 
@@ -181,9 +180,7 @@ it("opens sessions, starts new ones from sidebar, directory, and Ctrl+N", async 
     await atPath("/sessions/c2");
 
     await user.click(
-        within(sidebar()).getAllByRole("button", {
-            name: "New session",
-        })[0]!,
+        within(sidebar()).getAllByRole("button", { name: "New session" })[0]!,
     );
     await atPath("/");
 
@@ -223,9 +220,7 @@ it("creates a session for the first message and opens it", async () => {
             }),
         ],
     });
-    rpc.createSession.mockResolvedValue({
-        session: session("c9", ""),
-    });
+    rpc.createSession.mockResolvedValue({ session: session("c9", "") });
     rpc.sendMessage.mockImplementation(doneStream);
     await start("/");
 
@@ -337,10 +332,7 @@ it("navigates settings with active counts and returns to the active session", as
     await user.click(webLink);
     await atPath("/settings/web");
     expect(
-        await screen.findByRole("heading", {
-            level: 2,
-            name: "Backends",
-        }),
+        await screen.findByRole("heading", { level: 2, name: "Backends" }),
     ).toBeDefined();
 
     await user.click(screen.getByRole("link", { name: "Back to sessions" }));

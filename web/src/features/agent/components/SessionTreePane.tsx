@@ -1,5 +1,6 @@
 import { cn, DrawerHeader, SearchInput } from "@lemma/ui";
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useState } from "react";
+import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { SessionTreeRow } from "../session-tree";
@@ -13,7 +14,10 @@ const FILTERS = [
     { id: "labeled", label: "session.treeFilterLabeled" },
 ] as const;
 
-/** Session branch tree drawer with combobox search, filter pills, fork rails, and inline labeling. */
+/**
+ * Session branch tree drawer with combobox search, filter pills, fork rails,
+ * and inline labeling.
+ */
 export function SessionTreePane({
     rows,
     pathCount,
@@ -133,7 +137,10 @@ export function SessionTreePane({
                     })}
                 </div>
             </div>
-            <div id={listboxId} className="min-h-0 flex-1 overflow-y-auto p-2">
+            <div
+                id={listboxId}
+                className="min-h-0 flex-1 overflow-y-auto p-2"
+            >
                 {visibleRows.length === 0 ? (
                     <div className="px-2 py-8 text-center text-small text-muted-foreground">
                         {t("session.treeEmpty")}

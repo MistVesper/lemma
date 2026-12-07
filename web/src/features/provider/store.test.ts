@@ -6,12 +6,14 @@ import {
     CustomProviderSchema,
     PredefinedProviderSchema,
     ProviderSchema,
-    type Provider as ProviderProto,
 } from "@/gen/lemma/v1/provider_pb";
+import type { Provider as ProviderProto } from "@/gen/lemma/v1/provider_pb";
 
 import { useProviderStore } from "./store";
 
-type Reply = { provider?: ProviderProto | undefined };
+interface Reply {
+    provider?: ProviderProto | undefined;
+}
 
 const rpc = vi.hoisted(() => ({
     listProviders:
@@ -42,11 +44,10 @@ const rpc = vi.hoisted(() => ({
     deleteCustomProvider: vi.fn<(req: { id: string }) => Promise<object>>(),
     fetchModels:
         vi.fn<(req: { id: string }) => Promise<{ models: string[] }>>(),
-    checkProvider: vi.fn<
-        (req: { id: string; model: string }) => Promise<{
-            error: string;
-        }>
-    >(),
+    checkProvider:
+        vi.fn<
+            (req: { id: string; model: string }) => Promise<{ error: string }>
+        >(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
@@ -217,9 +218,7 @@ it("sends only custom patches and replaces the provider", async () => {
 
 it("sends predefined key, enabled, and default format patches", async () => {
     rpc.updatePredefinedProvider.mockResolvedValue({
-        provider: predefinedProvider({
-            defaultApiFormat: ApiFormat.OPENAI,
-        }),
+        provider: predefinedProvider({ defaultApiFormat: ApiFormat.OPENAI }),
     });
 
     await state().updatePredefined("deepseek-id", {
@@ -239,9 +238,7 @@ it("sends predefined key, enabled, and default format patches", async () => {
         enabled: true,
         defaultApiFormat: undefined,
     });
-    expect(state().list.at(-1)).toMatchObject({
-        defaultApiFormat: "openai",
-    });
+    expect(state().list.at(-1)).toMatchObject({ defaultApiFormat: "openai" });
 });
 
 it("keeps the list when an update returns no provider", async () => {
@@ -275,8 +272,5 @@ it("fetches models and checks a stored provider by id", async () => {
     );
 
     expect(rpc.fetchModels).toHaveBeenCalledWith({ id: "o" });
-    expect(rpc.checkProvider).toHaveBeenCalledWith({
-        id: "o",
-        model: "m1",
-    });
+    expect(rpc.checkProvider).toHaveBeenCalledWith({ id: "o", model: "m1" });
 });

@@ -1,7 +1,7 @@
 import { ChevronRightIcon, cn } from "@lemma/ui";
 import { useId } from "react";
 
-export type StepTimelineRow = {
+export interface StepTimelineRow {
     id: string;
     verb: string;
     argument: string;
@@ -11,15 +11,15 @@ export type StepTimelineRow = {
     via?: string | undefined;
     active?: boolean | undefined;
     onSelect?: (() => void) | undefined;
-};
+}
 
-type StepTimelineProps = {
+interface StepTimelineProps {
     summary: string;
     outcome?: string | undefined;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     rows: StepTimelineRow[];
-};
+}
 
 /** Collapsible step summary bar expanding into compact tool-execution rows. */
 export function StepTimeline({
@@ -50,7 +50,10 @@ export function StepTimeline({
                         open && "rotate-90",
                     )}
                 >
-                    <ChevronRightIcon aria-hidden="true" className="size-3.5" />
+                    <ChevronRightIcon
+                        aria-hidden="true"
+                        className="size-3.5"
+                    />
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium">
                     {summary}

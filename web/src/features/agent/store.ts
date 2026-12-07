@@ -14,8 +14,8 @@ import {
     nonEmptyId,
     resolveActivePath,
     resolveSendParent,
-    type TurnStoreSlice,
 } from "./active-path";
+import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
 import { hydrateToolResults, toUiMessage } from "./ui-message";
 
@@ -177,9 +177,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 rewind,
                 leafId,
             );
-            set((s) => ({
-                drafts: setDraftEntry(s.drafts, sessionId, ""),
-            }));
+            set((s) => ({ drafts: setDraftEntry(s.drafts, sessionId, "") }));
             await runner.send({
                 sessionId,
                 treeMessages,
@@ -289,7 +287,10 @@ export function clearSessionDraft(sessionId: string): void {
     useActiveSessionStore.getState().clearDraft(sessionId);
 }
 
-/** Prepares the active-session store synchronously for a newly created empty session before route navigation. */
+/**
+ * Prepares the active-session store synchronously for a newly created empty
+ * session before route navigation.
+ */
 export function beginCreatedSession(sessionId: string): void {
     useActiveSessionStore.getState().beginCreatedSession(sessionId);
 }

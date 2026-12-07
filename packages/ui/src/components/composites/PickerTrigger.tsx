@@ -39,13 +39,19 @@ export function PickerTrigger({
             {...props}
         >
             {leading !== undefined && (
-                <span aria-hidden="true" className="inline-flex shrink-0">
+                <span
+                    aria-hidden="true"
+                    className="inline-flex shrink-0"
+                >
                     {leading}
                 </span>
             )}
             <span className="min-w-0 truncate">{label}</span>
             {chevron && (
-                <span aria-hidden="true" className="inline-flex shrink-0">
+                <span
+                    aria-hidden="true"
+                    className="inline-flex shrink-0"
+                >
                     <ChevronDownIcon size={14} />
                 </span>
             )}

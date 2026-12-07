@@ -2,18 +2,17 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type SearchProps = IconProps<keyof typeof animations>;
 
 const animations = {
     default: {
         group: {
-            initial: {
-                rotate: 0,
-            },
+            initial: { rotate: 0 },
             animate: {
                 transformOrigin: "bottom right",
                 rotate: [0, 17, -10, 5, -1, 0],
@@ -25,10 +24,7 @@ const animations = {
     } satisfies Record<string, Variants>,
     find: {
         group: {
-            initial: {
-                x: 0,
-                y: 0,
-            },
+            initial: { x: 0, y: 0 },
             animate: {
                 x: [0, "-15%", 0, 0],
                 y: [0, 0, "-15%", 0],
@@ -81,7 +77,12 @@ function IconComponent({ size, ...props }: SearchProps) {
 }
 
 function Search(props: SearchProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Search as SearchIcon };

@@ -1,4 +1,5 @@
-import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { Toaster as Sonner } from "sonner";
+import type { ToasterProps } from "sonner";
 
 import { CircleAlertIcon } from "#icons/circle-alert";
 import { CircleCheckIcon } from "#icons/circle-check";
@@ -16,7 +17,12 @@ function Toaster(props: ToasterProps) {
                 info: <InfoIcon className="size-4" />,
                 warning: <TriangleAlertIcon className="size-4" />,
                 error: <CircleAlertIcon className="size-4 text-destructive" />,
-                loading: <LoaderCircleIcon animate className="size-4" />,
+                loading: (
+                    <LoaderCircleIcon
+                        animate
+                        className="size-4"
+                    />
+                ),
             }}
             style={{
                 "--normal-bg": "var(--surface)",

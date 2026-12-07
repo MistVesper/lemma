@@ -5,7 +5,10 @@ import { AppearancePanel } from "@/features/preferences";
 
 import type { SettingsSegment } from "../route-paths";
 
-/** One settings page in the routes and the navigation: its path segment, its navigation title, and the page component it loads. */
+/**
+ * One settings page in the routes and the navigation: its path segment, its
+ * navigation title, and the page component it loads.
+ */
 export interface SettingsPageRoute {
     segment: SettingsSegment;
     titleKey: ParseKeys;
@@ -18,7 +21,10 @@ export interface SettingsGroup {
     pages: readonly SettingsPageRoute[];
 }
 
-/** Every settings page in navigation order; it drives the settings routes and the navigation. */
+/**
+ * Every settings page in navigation order; it drives the settings routes and
+ * the navigation.
+ */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     {
         labelKey: "settings.groupGeneral",

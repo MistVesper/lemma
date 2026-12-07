@@ -1,22 +1,22 @@
 import { CheckIcon } from "#icons/check";
 import { cn } from "#lib/cn";
 
-export type AnchoredPickerItem = {
+export interface AnchoredPickerItem {
     id: string;
     label: string;
     sublabel?: string;
     mono?: boolean;
     selected?: boolean;
     onSelect: () => void;
-};
+}
 
-export type AnchoredPickerGroup = {
+export interface AnchoredPickerGroup {
     id: string;
     label?: string;
     actionLabel?: string;
     onAction?: () => void;
     items: AnchoredPickerItem[];
-};
+}
 
 export function AnchoredPickerGroupView({
     baseId,

@@ -15,8 +15,11 @@ const PLURAL_FORMS: Record<Language, readonly string[]> = {
 };
 
 export type Platform = (typeof ALL_PLATFORMS)[number];
+
 export type Language = "en" | "zh";
+
 export type ParameterType = "string" | "number";
+
 export type MessageText = string | Record<string, string>;
 
 export interface MessageEntry {

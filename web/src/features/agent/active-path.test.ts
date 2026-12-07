@@ -96,10 +96,7 @@ describe("groupTurns", () => {
         expect(turns[0]).toMatchObject({ id: "u1" });
         expect(turns[0]?.finalReply?.id).toBe("a1");
         expect(turns[0]?.steps).toHaveLength(1);
-        expect(turns[1]).toMatchObject({
-            id: "u2",
-            finalReply: undefined,
-        });
+        expect(turns[1]).toMatchObject({ id: "u2", finalReply: undefined });
         expect(turns[2]).toMatchObject({ id: "u3" });
         expect(turns[2]?.finalReply?.id).toBe("a3");
     });

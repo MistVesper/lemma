@@ -98,7 +98,10 @@ export function renderMonoMarkSvg(): string {
 `;
 }
 
-/** Renders the `1600x580` dark hero banner SVG with blueprint grid, radial aura, and framing reticles. */
+/**
+ * Renders the `1600x580` dark hero banner SVG with blueprint grid, radial aura,
+ * and framing reticles.
+ */
 export function renderHeroBannerSvg(colors: BrandColors): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 580" width="1600" height="580">
     <defs>
@@ -197,7 +200,10 @@ export function renderAndroidBackgroundXml(colors: BrandColors): string {
 `;
 }
 
-/** Renders the Android adaptive launcher foreground vector (`108x108dp`, centered inside `66dp` safe zone). */
+/**
+ * Renders the Android adaptive launcher foreground vector (`108x108dp`,
+ * centered inside `66dp` safe zone).
+ */
 export function renderAndroidForegroundXml(colors: BrandColors): string {
     return `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -248,7 +254,10 @@ function radialGradientPath(
         </path>`;
 }
 
-/** Renders the Android 13+ single-path monochrome adaptive launcher icon (`108x108dp`). */
+/**
+ * Renders the Android 13+ single-path monochrome adaptive launcher icon
+ * (`108x108dp`).
+ */
 export function renderAndroidMonochromeXml(): string {
     return `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

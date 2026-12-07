@@ -10,15 +10,22 @@ import {
     CustomProviderSchema,
     PredefinedProviderSchema,
     ProviderSchema,
-    type Provider,
 } from "@/gen/lemma/v1/provider_pb";
+import type { Provider } from "@/gen/lemma/v1/provider_pb";
 
 import { useProviderStore } from "../store";
 import { ProviderPanel } from "./ProviderPanel";
 
-type Reply = { provider?: Provider | undefined };
-type ModelRecord = { id: string; toolCalling: boolean };
-type UpdateRequest = {
+interface Reply {
+    provider?: Provider | undefined;
+}
+
+interface ModelRecord {
+    id: string;
+    toolCalling: boolean;
+}
+
+interface UpdateRequest {
     id: string;
     name?: string | undefined;
     apiKey?: string | undefined;
@@ -27,14 +34,16 @@ type UpdateRequest = {
     modelsPath?: string | undefined;
     enabled?: boolean | undefined;
     models?: { models: ModelRecord[] } | undefined;
-};
-type PredefinedUpdateRequest = {
+}
+
+interface PredefinedUpdateRequest {
     id: string;
     apiKey?: string | undefined;
     enabled?: boolean | undefined;
     defaultApiFormat?: ApiFormat | undefined;
-};
-type ProviderFixture = {
+}
+
+interface ProviderFixture {
     enabled?: boolean;
     apiKey?: string;
     identifier?: string;
@@ -43,7 +52,7 @@ type ProviderFixture = {
     apiPath?: string;
     modelsPath?: string;
     models?: ModelRecord[];
-};
+}
 
 const rpc = vi.hoisted(() => ({
     listProviders: vi.fn<(req: object) => Promise<{ providers: Provider[] }>>(),
@@ -88,11 +97,7 @@ const predefinedProvider = ({
     enabled = false,
     apiKey = "",
     ...patch
-}: {
-    enabled?: boolean;
-    apiKey?: string;
-    defaultApiFormat?: ApiFormat;
-} = {}) =>
+}: { enabled?: boolean; apiKey?: string; defaultApiFormat?: ApiFormat } = {}) =>
     create(ProviderSchema, {
         id: "deepseek-id",
         enabled,
@@ -229,10 +234,7 @@ it("shows an empty page without providers and creates from it", async () => {
 it("creates a provider and opens it, falling back to identifier in the directory", async () => {
     const user = userEvent.setup();
     rpc.createCustomProvider.mockResolvedValue({
-        provider: provider("corp", "", {
-            apiPath: "/custom/chat",
-            models: [],
-        }),
+        provider: provider("corp", "", { apiPath: "/custom/chat", models: [] }),
     });
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });

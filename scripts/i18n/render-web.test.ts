@@ -73,11 +73,7 @@ void test("selects web entries and defaults an omitted platform list to all", ()
         common: {
             shared: { en: "Shared", zh: "共享" },
             web: { platforms: ["web"], en: "Web", zh: "网页" },
-            android: {
-                platforms: ["android"],
-                en: "Android",
-                zh: "安卓",
-            },
+            android: { platforms: ["android"], en: "Android", zh: "安卓" },
         },
     });
     assert.deepEqual(locales, {

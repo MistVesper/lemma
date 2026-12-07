@@ -24,10 +24,7 @@ export function renderAndroid(entries: MessageEntry[]): AndroidResources {
         }
         names.set(name, entry.keyPath.join("."));
     }
-    return {
-        en: resourceFile(android, "en"),
-        zh: resourceFile(android, "zh"),
-    };
+    return { en: resourceFile(android, "en"), zh: resourceFile(android, "zh") };
 }
 
 function androidName(keyPath: string[]): string {

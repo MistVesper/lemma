@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type InfoProps = IconProps<keyof typeof animations>;
 
@@ -56,8 +57,16 @@ function IconComponent({ size, ...props }: InfoProps) {
             strokeLinejoin="round"
             {...props}
         >
-            <circle cx={12} cy={12} r={10} />
-            <motion.g variants={variants.mark} initial="initial" {...animate}>
+            <circle
+                cx={12}
+                cy={12}
+                r={10}
+            />
+            <motion.g
+                variants={variants.mark}
+                initial="initial"
+                {...animate}
+            >
                 <path d="M12 8h.01" />
                 <path d="M12 16v-4" />
             </motion.g>
@@ -66,7 +75,12 @@ function IconComponent({ size, ...props }: InfoProps) {
 }
 
 function Info(props: InfoProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { Info as InfoIcon };

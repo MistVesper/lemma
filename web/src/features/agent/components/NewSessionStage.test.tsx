@@ -6,14 +6,13 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { AgentEventSchema } from "@/gen/lemma/v1/agent_pb";
-import {
-    ListMessagesResponseSchema,
-    type ListMessagesResponse,
-} from "@/gen/lemma/v1/session_pb";
+import { ListMessagesResponseSchema } from "@/gen/lemma/v1/session_pb";
+import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
 
 import { useActiveSessionStore } from "../store";
 import type { ModelSelection } from "../useModelSelection";
-import { NewSessionStage, type NewSessionStageProps } from "./NewSessionStage";
+import { NewSessionStage } from "./NewSessionStage";
+import type { NewSessionStageProps } from "./NewSessionStage";
 import type { SessionProviderGroup } from "./SessionComposer";
 import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
@@ -95,9 +94,7 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
         onCreateSession,
     });
 
-    const composer = screen.getByRole("textbox", {
-        name: "Type a message…",
-    });
+    const composer = screen.getByRole("textbox", { name: "Type a message…" });
     await user.type(composer, "start here");
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => {

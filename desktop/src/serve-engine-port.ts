@@ -1,8 +1,5 @@
-import {
-    isEngineRequest,
-    type EngineRequest,
-    type EngineResponse,
-} from "./desktop-bridge";
+import { isEngineRequest } from "./desktop-bridge";
+import type { EngineRequest, EngineResponse } from "./desktop-bridge";
 
 /** The addon's engine, as far as a port needs it. */
 export interface PortEngine {

@@ -15,7 +15,9 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const ordered: string[] = [];
     const add = (...names: string[]) => {
         for (const name of names) {
-            if (!ordered.includes(name)) ordered.push(name);
+            if (!ordered.includes(name)) {
+                ordered.push(name);
+            }
         }
     };
 
@@ -28,7 +30,9 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
     );
-    const rust = proto || touches(/^(?:crates\/|Cargo\.toml$|Cargo\.lock$)/u);
+    const rust =
+        proto ||
+        touches(/^(?:crates\/|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$)/u);
     const web =
         proto || design || packages || tsShared || touches(/^(?:web|i18n)\//u);
     const desktop =
@@ -48,8 +52,12 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     );
     const glossary = docs || source || proto;
 
-    if (proto) add("proto-lint-check", "proto-fmt-check", "proto-build");
-    if (design) add("design-gen");
+    if (proto) {
+        add("proto-lint-check", "proto-fmt-check", "proto-build");
+    }
+    if (design) {
+        add("design-gen");
+    }
     if (packages || tsShared) {
         add(
             "packages-fmt-check",
@@ -58,7 +66,9 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
             "packages-test",
         );
     }
-    if (web) add("web-fmt-check", "web-lint-check", "web-build", "web-test");
+    if (web) {
+        add("web-fmt-check", "web-lint-check", "web-build", "web-test");
+    }
     if (desktop) {
         if (touches(/^desktop\//u) || design || packages || tsShared) {
             add(
@@ -71,7 +81,9 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
             add("desktop-build");
         }
     }
-    if (rust) add("rust-fmt-check", "rust-lint-check", "rust-test");
+    if (rust) {
+        add("rust-fmt-check", "rust-lint-check", "rust-test");
+    }
     if (mobile) {
         add(
             "mobile-fmt-check",
@@ -80,14 +92,24 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
             "mobile-android-test",
         );
     }
-    if (glossary) add("glossary-check");
-    if (docs) add("docs-pairing-check", "docs-lint-check", "docs-refs-check");
+    if (glossary) {
+        add("glossary-check");
+    }
+    if (docs) {
+        add("docs-pairing-check", "docs-lint-check", "docs-refs-check");
+    }
     if (scripts) {
         add("scripts-fmt-check", "scripts-type-check", "scripts-lint-check");
-        if (touches(/^scripts\//u)) add("scripts-test");
+        if (touches(/^scripts\//u)) {
+            add("scripts-test");
+        }
     }
-    if (source) add("source-check", "dup-check");
-    if (deadcode) add("deadcode-check");
+    if (source) {
+        add("source-check", "dup-check");
+    }
+    if (deadcode) {
+        add("deadcode-check");
+    }
 
     return {
         recipes: ordered,

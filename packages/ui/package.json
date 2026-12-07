@@ -18,15 +18,15 @@
         "./styles.css": "./src/styles/index.css"
     },
     "scripts": {
-        "type-check": "tsc",
-        "prelint": "node ../../scripts/design-token/gen-tokens.ts",
+        "format": "oxfmt",
+        "format:check": "oxfmt --check",
         "lint": "oxlint",
+        "preformat": "node ../../scripts/design-token/gen-tokens.ts",
+        "preformat:check": "node ../../scripts/design-token/gen-tokens.ts",
+        "prelint": "node ../../scripts/design-token/gen-tokens.ts",
         "test": "vitest run",
         "test:cov": "vitest run --coverage",
-        "preformat": "node ../../scripts/design-token/gen-tokens.ts",
-        "format": "oxfmt",
-        "preformat:check": "node ../../scripts/design-token/gen-tokens.ts",
-        "format:check": "oxfmt --check"
+        "type-check": "tsc"
     },
     "dependencies": {
         "@animate-ui/react": "^2.4.6",

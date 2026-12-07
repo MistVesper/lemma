@@ -1,9 +1,7 @@
 import { create } from "zustand";
 
-import {
-    ApiFormat as ApiFormatProto,
-    type Provider as ProviderProto,
-} from "@/gen/lemma/v1/provider_pb";
+import { ApiFormat as ApiFormatProto } from "@/gen/lemma/v1/provider_pb";
+import type { Provider as ProviderProto } from "@/gen/lemma/v1/provider_pb";
 import { providerClient } from "@/rpc/clients";
 import { singleFlight } from "@/store/loaded-hook";
 
@@ -165,17 +163,11 @@ function replaceProvider(
         return;
     }
     const provider = toProvider(proto);
-    set((s) => ({
-        list: s.list.map((p) => (p.id === id ? provider : p)),
-    }));
+    set((s) => ({ list: s.list.map((p) => (p.id === id ? provider : p)) }));
 }
 
 function toProvider(p: ProviderProto): Provider {
-    const base = {
-        id: p.id,
-        apiKey: p.apiKey,
-        enabled: p.enabled,
-    };
+    const base = { id: p.id, apiKey: p.apiKey, enabled: p.enabled };
     if (p.source.case === "predefined") {
         const predefined = p.source.value;
         return {

@@ -25,10 +25,7 @@ export const router = createBrowserRouter([
                         }),
                         children: [
                             { path: paths.home, lazy: sessionPage },
-                            {
-                                path: "/sessions/:id",
-                                lazy: sessionPage,
-                            },
+                            { path: "/sessions/:id", lazy: sessionPage },
                         ],
                     },
                     {
@@ -72,9 +69,7 @@ function loadSessions() {
 }
 
 async function sessionPage() {
-    return {
-        Component: (await import("./session/SessionPage")).SessionPage,
-    };
+    return { Component: (await import("./session/SessionPage")).SessionPage };
 }
 
 function toDefaultSettings() {

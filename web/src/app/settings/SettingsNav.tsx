@@ -13,10 +13,14 @@ import { NavLink, useMatch } from "react-router";
 import { useProviders } from "@/features/provider";
 import { isWebProviderActive, useWebProviders } from "@/features/web-provider";
 
-import { paths, type SettingsSegment } from "../route-paths";
+import { paths } from "../route-paths";
+import type { SettingsSegment } from "../route-paths";
 import { SETTINGS_GROUPS } from "./settings-pages";
 
-/** Settings pages in the sidebar, grouped with enabled counts for providers and web backends. */
+/**
+ * Settings pages in the sidebar, grouped with enabled counts for providers and
+ * web backends.
+ */
 export function SettingsNav() {
     const { t } = useTranslation();
     const providers = useProviders((s) => ({ loaded: s.loaded, list: s.list }));

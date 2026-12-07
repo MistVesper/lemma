@@ -2,9 +2,10 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type EyeOffProps = IconProps<keyof typeof animations>;
 
@@ -54,7 +55,12 @@ function IconComponent({ size, ...props }: EyeOffProps) {
 }
 
 function EyeOff(props: EyeOffProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { EyeOff as EyeOffIcon };

@@ -19,7 +19,10 @@ function RenameDialog(props: { closeLabel?: string; size?: "default" | "lg" }) {
     return (
         <>
             <Button onClick={() => setOpen(true)}>Rename</Button>
-            <Dialog open={open} onOpenChange={setOpen}>
+            <Dialog
+                open={open}
+                onOpenChange={setOpen}
+            >
                 <DialogContent {...props}>
                     <DialogHeader>
                         <DialogTitle>Rename provider</DialogTitle>

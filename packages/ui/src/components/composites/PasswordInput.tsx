@@ -1,5 +1,6 @@
 import { AnimateIcon } from "@animate-ui/react/icons";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { EyeIcon } from "#icons/eye";
 import { EyeOffIcon } from "#icons/eye-off";
@@ -23,7 +24,10 @@ type PasswordInputFieldProps = Pick<
     | "aria-invalid"
 >;
 
-/** Password field with a show/hide toggle named by `showLabel` and `hideLabel`; `children` adds leading addons. */
+/**
+ * Password field with a show/hide toggle named by `showLabel` and `hideLabel`;
+ * `children` adds leading addons.
+ */
 export function PasswordInput({
     children,
     showLabel,
@@ -40,10 +44,16 @@ export function PasswordInput({
     return (
         <InputGroup>
             {children}
-            <InputGroupInput type={visible ? "text" : "password"} {...props} />
+            <InputGroupInput
+                type={visible ? "text" : "password"}
+                {...props}
+            />
             <InputGroupAddon align="inline-end">
                 <Tooltip>
-                    <AnimateIcon animateOnHover asChild>
+                    <AnimateIcon
+                        animateOnHover
+                        asChild
+                    >
                         <TooltipTrigger
                             render={
                                 <InputGroupButton

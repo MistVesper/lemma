@@ -8,7 +8,10 @@ import { paths } from "../route-paths";
 import { ShellFrame } from "../shell/ShellFrame";
 import { SessionSidebar } from "./SessionSidebar";
 
-/** The layout route of home and the sessions, owning session directory selection and the Ctrl/Cmd+N shortcut. */
+/**
+ * The layout route of home and the sessions, owning session directory selection
+ * and the Ctrl/Cmd+N shortcut.
+ */
 export function SessionLayout() {
     const navigate = useNavigate();
     const activeId = useParams().id ?? null;

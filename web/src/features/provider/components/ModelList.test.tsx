@@ -1,16 +1,14 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
+import userEvent from "@testing-library/user-event";
+import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
 import type { Model } from "../store";
 import { ModelList } from "./ModelList";
 
-const model = (id: string, toolCalling = true): Model => ({
-    id,
-    toolCalling,
-});
+const model = (id: string, toolCalling = true): Model => ({ id, toolCalling });
 
 function Harness({
     initial,

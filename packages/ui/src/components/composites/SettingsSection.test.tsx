@@ -18,7 +18,10 @@ it("renders a two-column section with description, meta, actions, error, and foo
                 error="Failed to save."
                 footer={<Button>Apply</Button>}
             >
-                <SettingsField label="Mode" align="top">
+                <SettingsField
+                    label="Mode"
+                    align="top"
+                >
                     <Button>System</Button>
                 </SettingsField>
             </SettingsSection>

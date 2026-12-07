@@ -1,6 +1,9 @@
 const APPLE_PLATFORM_RE = /Mac|iPhone|iPad|iPod/iu;
 
-/** Returns true when a global keyboard shortcut should be ignored (already handled, IME composing, or focused inside an editable control). */
+/**
+ * Returns true when a global keyboard shortcut should be ignored (already
+ * handled, IME composing, or focused inside an editable control).
+ */
 export function isShortcutIgnored(event: KeyboardEvent): boolean {
     if (event.defaultPrevented || event.isComposing) {
         return true;
@@ -14,7 +17,10 @@ export function isShortcutIgnored(event: KeyboardEvent): boolean {
     );
 }
 
-/** Formats a primary-modifier shortcut (`⌘K` on Apple platforms, `Ctrl K` elsewhere). */
+/**
+ * Formats a primary-modifier shortcut (`⌘K` on Apple platforms, `Ctrl K`
+ * elsewhere).
+ */
 export function formatModShortcut(
     key: string,
     platform = navigator.platform,

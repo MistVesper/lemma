@@ -92,7 +92,10 @@ function DetailBody({
     }
 }
 
-/** Drawer contents for a timeline step or a reply's code block: the header, then prose, code, web hits, or output. */
+/**
+ * Drawer contents for a timeline step or a reply's code block: the header, then
+ * prose, code, web hits, or output.
+ */
 export function StepDetailPane({
     verb,
     title,
@@ -135,7 +138,10 @@ export function StepDetailPane({
                 onClose={onClose}
             />
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                <DetailBody detail={detail} warn={warn} />
+                <DetailBody
+                    detail={detail}
+                    warn={warn}
+                />
             </div>
         </div>
     );

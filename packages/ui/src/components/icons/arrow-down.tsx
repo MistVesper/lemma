@@ -2,19 +2,17 @@ import {
     getVariants,
     IconWrapper,
     useAnimateIconContext,
-    type IconProps,
 } from "@animate-ui/react/icons";
-import { motion, type Variants } from "motion/react";
+import type { IconProps } from "@animate-ui/react/icons";
+import { motion } from "motion/react";
+import type { Variants } from "motion/react";
 
 type ArrowDownProps = IconProps<keyof typeof animations>;
 
 const animations = {
     default: {
         group: {
-            initial: {
-                y: 0,
-                transition: { ease: "easeInOut", duration: 0.3 },
-            },
+            initial: { y: 0, transition: { ease: "easeInOut", duration: 0.3 } },
             animate: {
                 y: "25%",
                 transition: { ease: "easeInOut", duration: 0.3 },
@@ -25,9 +23,7 @@ const animations = {
     } satisfies Record<string, Variants>,
     "default-loop": {
         group: {
-            initial: {
-                y: 0,
-            },
+            initial: { y: 0 },
             animate: {
                 y: [0, "25%", 0],
                 transition: { ease: "easeInOut", duration: 0.6 },
@@ -62,18 +58,14 @@ const animations = {
     "pointing-loop": {
         group: {},
         path1: {
-            initial: {
-                d: "M12 5v14",
-            },
+            initial: { d: "M12 5v14" },
             animate: {
                 d: ["M12 5v14", "M12 5v10", "M12 5v14"],
                 transition: { ease: "easeInOut", duration: 0.6 },
             },
         },
         path2: {
-            initial: {
-                d: "m19 12-7 7-7-7",
-            },
+            initial: { d: "m19 12-7 7-7-7" },
             animate: {
                 d: ["m19 12-7 7-7-7", "m19 8.5-7 7-7-7", "m19 12-7 7-7-7"],
                 transition: { ease: "easeInOut", duration: 0.6 },
@@ -82,9 +74,7 @@ const animations = {
     } satisfies Record<string, Variants>,
     out: {
         group: {
-            initial: {
-                y: 0,
-            },
+            initial: { y: 0 },
             animate: {
                 y: [0, "150%", "-150%", 0],
                 transition: {
@@ -121,7 +111,11 @@ function IconComponent({ size, ...props }: ArrowDownProps) {
             strokeLinejoin="round"
             {...props}
         >
-            <motion.g variants={variants.group} initial="initial" {...animate}>
+            <motion.g
+                variants={variants.group}
+                initial="initial"
+                {...animate}
+            >
                 <motion.path
                     d="M12 5v14"
                     variants={variants.path1}
@@ -140,7 +134,12 @@ function IconComponent({ size, ...props }: ArrowDownProps) {
 }
 
 function ArrowDown(props: ArrowDownProps) {
-    return <IconWrapper icon={IconComponent} {...props} />;
+    return (
+        <IconWrapper
+            icon={IconComponent}
+            {...props}
+        />
+    );
 }
 
 export { ArrowDown as ArrowDownIcon };

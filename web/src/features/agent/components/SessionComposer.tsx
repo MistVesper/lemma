@@ -4,13 +4,8 @@ import {
     CornerDownLeftIcon,
     formatDuration,
 } from "@lemma/ui";
-import {
-    useEffect,
-    useRef,
-    useState,
-    type KeyboardEvent,
-    type ReactNode,
-} from "react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useActiveSessionStore } from "../store";
@@ -51,8 +46,9 @@ interface SessionComposerProps {
 }
 
 /**
- * 680px composer with an optional top dock, a collapsible live status bar, an auto-growing input,
- * and the footer controls; it owns the per-session draft subscription so typing never re-renders the turn stage.
+ * 680px composer with an optional top dock, a collapsible live status bar, an
+ * auto-growing input, and the footer controls; it owns the per-session draft
+ * subscription so typing never re-renders the turn stage.
  */
 export function SessionComposer({
     sessionKey,
@@ -191,7 +187,10 @@ export function SessionComposer({
                     />
                     {trailingFooter}
                 </div>
-                <AnimateIcon animateOnHover asChild>
+                <AnimateIcon
+                    animateOnHover
+                    asChild
+                >
                     <Button
                         type="button"
                         size="icon-sm"

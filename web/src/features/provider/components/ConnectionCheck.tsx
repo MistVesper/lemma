@@ -9,7 +9,8 @@ import {
     SettingsField,
     XIcon,
 } from "@lemma/ui";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
@@ -23,7 +24,10 @@ type CheckResult =
 
 type CheckStatus = CheckResult["status"] | "idle";
 
-/** The connection a check runs against; a result stays visible only while it matches. */
+/**
+ * The connection a check runs against; a result stays visible only while it
+ * matches.
+ */
 export interface ConnectionTarget {
     apiKey: string;
     baseUrl?: string | undefined;
@@ -37,7 +41,10 @@ type CheckedResult = CheckResult & { snapshot: Snapshot };
 
 interface ConnectionCheckProps {
     models: string[];
-    /** Identifies the connection being checked; a result stays visible only while it matches. */
+    /**
+     * Identifies the connection being checked; a result stays visible only
+     * while it matches.
+     */
     target: ConnectionTarget;
     disabled: boolean;
     /** Resolves to the upstream failure message, empty when the model answered. */
@@ -134,7 +141,10 @@ export function ConnectionCheck({
                 </SelectTrigger>
                 <SelectContent>
                     {models.map((m) => (
-                        <SelectItem key={m} value={m}>
+                        <SelectItem
+                            key={m}
+                            value={m}
+                        >
                             {m}
                         </SelectItem>
                     ))}

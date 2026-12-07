@@ -6,11 +6,15 @@ import {
     NewSessionStage,
 } from "@/features/agent";
 import { useModelOptions } from "@/features/provider";
-import { createSession, type SessionDirectoryState } from "@/features/session";
+import { createSession } from "@/features/session";
+import type { SessionDirectoryState } from "@/features/session";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
 
-/** Routes between `NewSessionStage` on home and `ActiveSessionView` on `/sessions/:id`. */
+/**
+ * Routes between `NewSessionStage` on home and `ActiveSessionView` on
+ * `/sessions/:id`.
+ */
 export function SessionPage() {
     const navigate = useNavigate();
     const activeId = useParams().id ?? null;

@@ -10,7 +10,11 @@
         "react",
         "jsx-a11y"
     ],
-    "jsPlugins": ["oxlint-tailwindcss", "@shadcn/lint"],
+    "jsPlugins": [
+        "@stylistic/eslint-plugin",
+        "oxlint-tailwindcss",
+        "@shadcn/lint"
+    ],
     "env": {
         "builtin": true,
         "browser": true

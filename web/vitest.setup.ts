@@ -7,11 +7,9 @@ Object.defineProperty(document.documentElement, "animate", {
     value: Reflect.get(Element.prototype, "animate"),
 });
 Reflect.deleteProperty(Element.prototype, "animate");
-
 Object.defineProperty(document, "fonts", {
     value: { status: "loaded", ready: Promise.resolve() },
 });
-
 document.startViewTransition = function startInstantViewTransition(
     callbackOptions,
 ) {
@@ -31,9 +29,7 @@ document.startViewTransition = function startInstantViewTransition(
         skipTransition: () => {},
     };
 };
-
 beforeAll(async () => {
     await i18n.changeLanguage("en");
 });
-
 afterEach(cleanup);

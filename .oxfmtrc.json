@@ -2,6 +2,11 @@
     "$schema": "./node_modules/oxfmt/configuration_schema.json",
     "printWidth": 80,
     "tabWidth": 4,
+    "singleAttributePerLine": true,
+    "jsdoc": true,
+    "sortPackageJson": {
+        "sortScripts": true
+    },
     "sortImports": {
         "groups": [
             "builtin",
@@ -29,6 +34,21 @@
         "desktop/web-dist/**"
     ],
     "overrides": [
+        {
+            "files": [
+                "**/*.ts",
+                "**/*.tsx",
+                "**/*.js",
+                "**/*.jsx",
+                "**/*.mts",
+                "**/*.mjs",
+                "**/*.cts",
+                "**/*.cjs"
+            ],
+            "options": {
+                "objectWrap": "collapse"
+            }
+        },
         {
             "files": ["web/src/**/*.ts", "web/src/**/*.tsx"],
             "options": {

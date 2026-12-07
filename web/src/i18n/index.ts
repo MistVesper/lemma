@@ -15,10 +15,7 @@ void i18n
     .use(LanguageDetector)
     .use(initReactI18next)
     .init({
-        resources: {
-            en: { translation: en },
-            zh: { translation: zh },
-        },
+        resources: { en: { translation: en }, zh: { translation: zh } },
         fallbackLng: "en",
         interpolation: { escapeValue: false },
         detection: {

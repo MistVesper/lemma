@@ -35,7 +35,10 @@ interface BuildContext {
     visited: Set<string>;
 }
 
-/** Builds the collapsed, active-first, rail-annotated rows of the session branch tree. */
+/**
+ * Builds the collapsed, active-first, rail-annotated rows of the session branch
+ * tree.
+ */
 export function buildSessionTree(
     allMessages: UiMessage[],
     activeLeafId: string | undefined,

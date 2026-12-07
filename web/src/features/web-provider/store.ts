@@ -3,12 +3,13 @@ import { create } from "zustand";
 import {
     SetWebProviderOrderRequest_Function as WebFunctionProto,
     WebProvider_Kind as WebProviderKindProto,
-    type WebProvider as WebProviderProto,
 } from "@/gen/lemma/v1/provider_pb";
+import type { WebProvider as WebProviderProto } from "@/gen/lemma/v1/provider_pb";
 import { providerClient } from "@/rpc/clients";
 import { singleFlight } from "@/store/loaded-hook";
 
 export type WebProviderKind = "native" | "exa" | "deepseek";
+
 export type WebFunction = "search" | "fetch";
 
 /** A configured web search or fetch backend. */
@@ -21,6 +22,7 @@ export interface WebProvider {
     searchRank: number;
     fetchRank: number;
 }
+
 export interface WebProviderPatch {
     apiKey?: string;
     enabled?: boolean;
@@ -66,7 +68,10 @@ export const useWebProviderStore = create<WebProviderState>()((set) => ({
     },
 }));
 
-/** Returns whether a web backend is active (enabled and configured with a key if hosted). */
+/**
+ * Returns whether a web backend is active (enabled and configured with a key if
+ * hosted).
+ */
 export function isWebProviderActive(provider: WebProvider): boolean {
     return (
         provider.enabled &&
@@ -85,6 +90,7 @@ function toWebProvider(provider: WebProviderProto): WebProvider {
         fetchRank: provider.fetchRank,
     };
 }
+
 function toWebProviderKind(kind: WebProviderKindProto): WebProviderKind {
     switch (kind) {
         case WebProviderKindProto.NATIVE:

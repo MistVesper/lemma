@@ -1,13 +1,6 @@
 import { useReducedMotion } from "motion/react";
-import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    type ReactNode,
-    type UIEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode, UIEvent } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
 import { ArrowDownIcon } from "#icons/arrow-down";
@@ -17,12 +10,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "#primitives/tooltip";
 
 import { FollowScrollContext } from "./useFollowScroll";
 
-type FollowScrollProps = {
+interface FollowScrollProps {
     followTrigger: unknown;
     scrollToBottomLabel: string;
     overlay?: ReactNode;
     children: ReactNode;
-};
+}
 
 function FollowScrollContent({
     followTrigger,
@@ -120,9 +113,11 @@ function FollowScrollContent({
 }
 
 /**
- * A live log that keeps its end in view as content grows and scrolls to the end whenever `followTrigger` changes.
- * Away from the end it offers a scroll-to-bottom button, and a shade fades in once a `data-follow-sticky`
- * descendant sticks to the top. `overlay` renders over the log; it and `children` reach `useFollowScroll`.
+ * A live log that keeps its end in view as content grows and scrolls to the end
+ * whenever `followTrigger` changes. Away from the end it offers a
+ * scroll-to-bottom button, and a shade fades in once a `data-follow-sticky`
+ * descendant sticks to the top. `overlay` renders over the log; it and
+ * `children` reach `useFollowScroll`.
  */
 export function FollowScroll(props: FollowScrollProps) {
     const reduceMotion = useReducedMotion();

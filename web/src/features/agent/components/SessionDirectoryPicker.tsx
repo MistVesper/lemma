@@ -1,9 +1,5 @@
-import {
-    AnchoredPicker,
-    PickerTrigger,
-    toast,
-    type AnchoredPickerItem,
-} from "@lemma/ui";
+import { AnchoredPicker, PickerTrigger, toast } from "@lemma/ui";
+import type { AnchoredPickerItem } from "@lemma/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -97,7 +93,12 @@ export function SessionDirectoryPicker({
             emptyText={t("session.treeEmpty")}
             groups={[{ id: "directories", items }]}
             footerAction={footerAction}
-            trigger={<PickerTrigger label={label} chevron />}
+            trigger={
+                <PickerTrigger
+                    label={label}
+                    chevron
+                />
+            }
         />
     );
 }

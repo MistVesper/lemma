@@ -109,7 +109,9 @@ export function extractFencedCode(text: string): Extraction {
             open = undefined;
         }
     }
-    if (open !== undefined) closeBlock(open.lines);
+    if (open !== undefined) {
+        closeBlock(open.lines);
+    }
     return { text: kept.join("\n"), blocks };
 }
 

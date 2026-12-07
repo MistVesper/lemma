@@ -312,6 +312,16 @@ docs-brief *files:
 docs-refs-check:
     node scripts/repo-check/verify-repo-references.ts
 
+# Check formatting of the repository scripts
+[group('scripts')]
+scripts-fmt-check:
+    npx --no-install oxfmt --check scripts
+
+# Format the repository scripts
+[group('scripts')]
+scripts-fmt:
+    npx --no-install oxfmt scripts
+
 # Type-check the repository scripts
 [group('scripts')]
 scripts-type-check:

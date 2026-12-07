@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR } from "../shared/repository.ts";
+import { checkForbiddenTerms } from "./check-forbidden.ts";
 import { checkGlossaryAnchors, readGlossary } from "./glossary.ts";
 import { renderGlossaryMarkdown } from "./render-glossary.ts";
 
@@ -42,6 +43,13 @@ function main(): void {
     if (checkOnly && stale.length > 0) {
         throw new Error(
             `Out-of-date glossary docs (run 'just glossary-gen'):\n  ${stale.join("\n  ")}`,
+        );
+    }
+
+    const forbiddenProblems = checkForbiddenTerms(glossary, ROOT_DIR);
+    if (forbiddenProblems.length > 0) {
+        throw new Error(
+            `Forbidden Chinese terminology found:\n  ${forbiddenProblems.join("\n  ")}`,
         );
     }
 }

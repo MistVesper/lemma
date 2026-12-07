@@ -190,7 +190,7 @@ function mergeSorted(
     );
 }
 
-function collectAllTermEntries(glossary: GlossarySource): TermEntry[] {
+export function collectAllTermEntries(glossary: GlossarySource): TermEntry[] {
     const groups = mergedTerminologyGroups(glossary);
     const listed = groups.flatMap((g) => g.entries);
     const seen = new Set(listed.map((e) => `${e.en}\0${e.zh}`));

@@ -29,12 +29,13 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
     );
     const rust = proto || touches(/^(?:crates\/|Cargo\.toml$|Cargo\.lock$)/u);
-    const web = proto || design || packages || tsShared || touches(/^web\//u);
+    const web =
+        proto || design || packages || tsShared || touches(/^(?:web|i18n)\//u);
     const desktop =
         design || packages || tsShared || web || touches(/^desktop\//u);
-    const mobile = proto || design || touches(/^mobile\//u);
+    const mobile = proto || design || touches(/^(?:mobile|i18n)\//u);
     const docs = touches(
-        /(?:\.md$|\.i18n\.yaml$|^docs\/glossary\/glossary\.yaml$|^scripts\/|^justfile$)/u,
+        /(?:\.md$|\.i18n\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
     const scripts = touches(
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,

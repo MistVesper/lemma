@@ -35,11 +35,11 @@ provider:
   apiKey:
     platforms: [web, android]
     en: "API key"
-    zh: "API key"
+    zh: "API 密钥"
   apiKeyDesc:
     platforms: [web, android]
     en: "Authentication key for requests to the provider."
-    zh: "用于向服务商发起请求的认证密钥。"
+    zh: "用于向服务商发起请求的 API 密钥。"
   apiKeyPlaceholder:
     platforms: [web, android]
     en: "sk-…"
@@ -51,15 +51,15 @@ provider:
   apiPathDesc:
     platforms: [web, android]
     en: "Path appended to the base URL; leave blank for the default."
-    zh: "接在 Base URL 后面的接口路径，留空时使用默认路径。"
+    zh: "接在接口地址后面的请求路径，留空时使用默认路径。"
   apiPathDescGemini:
     platforms: [web, android]
     en: 'Path appended to the base URL; leave blank for the default. \{model\} is replaced by the model ID.'
-    zh: '接在 Base URL 后面的接口路径，留空时使用默认路径。\{model\} 会替换为模型 ID。'
+    zh: '接在接口地址后面的请求路径，留空时使用默认路径。\{model\} 会替换为模型 ID。'
   baseUrl:
     platforms: [web, android]
     en: "Base URL"
-    zh: "Base URL"
+    zh: "接口地址"
   baseUrlDesc:
     platforms: [web, android]
     en: "API endpoint in the form the vendor's official SDK takes."
@@ -119,11 +119,11 @@ provider:
   deleteConfirmInline:
     platforms: [web]
     en: "Click again to confirm deletion (API key and models cannot be recovered)"
-    zh: "再点一次确认删除（密钥与模型列表不可恢复）"
+    zh: "再点一次确认删除（API 密钥与模型列表不可恢复）"
   deleteDescription:
     platforms: [android]
     en: "Its API key and model list are removed. This cannot be undone."
-    zh: "API key 和模型列表会一并删除，此操作不可恢复。"
+    zh: "API 密钥和模型列表会一并删除，此操作不可恢复。"
   deleteProvider:
     platforms: [web, android]
     en: "Delete provider"
@@ -155,7 +155,7 @@ provider:
   emptyDesc:
     platforms: [web]
     en: "Add a custom provider to start chatting."
-    zh: "添加一个自定义服务商以开始对话。"
+    zh: "添加一个自定义服务商以开始会话。"
   emptyModels:
     platforms: [web]
     en: "No models yet. Fetch the list or add one manually."
@@ -163,7 +163,7 @@ provider:
   enableNeedsKey:
     platforms: [web, android]
     en: "Save an API key before enabling this provider."
-    zh: "保存 API key 后才能启用该服务商。"
+    zh: "保存 API 密钥后才能启用该服务商。"
   enableWebProvider:
     platforms: [web, android]
     params: { name: string }
@@ -198,7 +198,7 @@ provider:
   webNativeDesc:
     platforms: [web, android]
     en: "Fetches pages directly on this device and extracts their text. No API key required."
-    zh: "直接在此设备上抓取网页并提取文本，无需 API key。"
+    zh: "直接在此设备上抓取网页并提取文本，无需 API 密钥。"
   webSearchOrder:
     platforms: [web, android]
     en: "Search backend order"
@@ -228,7 +228,7 @@ provider:
   webLocalNoKey:
     platforms: [web]
     en: "Runs locally · no key needed"
-    zh: "本机运行 · 无需密钥"
+    zh: "本机运行 · 无需 API 密钥"
   webRoleFallback:
     platforms: [web]
     params: { rank: number }
@@ -293,7 +293,7 @@ provider:
   modelsReadOnly:
     platforms: [web, android]
     en: "Models and their features ship with Lemma."
-    zh: "模型及其特性随 Lemma 内置，不可修改。"
+    zh: "模型及其特性随 Lemma 预置，不可修改。"
   modelsPath:
     platforms: [web]
     en: "Model list path"
@@ -301,7 +301,7 @@ provider:
   modelsPathDesc:
     platforms: [web]
     en: "Model-list path appended to the base URL; leave blank for the default."
-    zh: "接在 Base URL 后面的模型列表路径，留空时使用默认路径。"
+    zh: "接在接口地址后面的模型列表路径，留空时使用默认路径。"
   moreActions:
     platforms: [android]
     en: "More actions"
@@ -350,7 +350,7 @@ provider:
   predefinedGroup:
     platforms: [web, android]
     en: "Predefined"
-    zh: "预定义"
+    zh: "预置"
   removeAction:
     platforms: [web]
     en: "Remove"

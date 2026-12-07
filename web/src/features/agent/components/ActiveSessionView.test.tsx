@@ -135,8 +135,7 @@ const renderActive = (props: Partial<ActiveSessionViewProps> = {}) =>
         </TooltipProvider>,
     );
 
-const composer = () =>
-    screen.getByRole("textbox", { name: "Message the assistant…" });
+const composer = () => screen.getByRole("textbox", { name: "Type a message…" });
 
 beforeEach(() => {
     useActiveSessionStore.getState().reset();

@@ -1,5 +1,5 @@
-import { toAndroidText } from "./message-text.ts";
 import type { Language, MessageEntry } from "./message-entry.ts";
+import { toAndroidText } from "./message-text.ts";
 
 export type AndroidResources = Record<Language, string>;
 

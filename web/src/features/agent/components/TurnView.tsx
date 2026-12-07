@@ -21,7 +21,8 @@ interface TurnViewProps {
     onInspectStep: (step: TurnStep) => void;
     onInspectCode: (code: string, language: string) => void;
     onRegenerate?:
-        ((turn: ConversationTurn, reply: UiMessage) => void) | undefined;
+        | ((turn: ConversationTurn, reply: UiMessage) => void)
+        | undefined;
 }
 
 /** Single conversation turn with sticky user card, collapsible step timeline, final reply, and settled actions. */

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
+
 import { ROOT_DIR } from "../shared/repository.ts";
 import { checkThemeContrast, contrastRatio } from "./check-contrast.ts";
 import { readThemes } from "./read-theme.ts";
@@ -33,8 +34,5 @@ void test("readThemes rejects unreferenced palette entries", () => {
     Reflect.set(readGroup(raw, "palette", tokensPath), "orphan", {
         $value: "#123456",
     });
-    assert.throws(
-        () => readThemes(raw, tokensPath),
-        /unused: orphan/u,
-    );
+    assert.throws(() => readThemes(raw, tokensPath), /unused: orphan/u);
 });

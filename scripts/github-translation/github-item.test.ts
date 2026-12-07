@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import { itemsOfEvent } from "./github-item.ts";
 
 const person = { type: "User" };

@@ -19,22 +19,15 @@
             ]
         },
         "web": {
-            "ignoreDependencies": [
-                "@bufbuild/protoc-gen-es",
-                "@ianvs/prettier-plugin-sort-imports",
-                "prettier-plugin-tailwindcss"
-            ]
+            "ignoreDependencies": ["@bufbuild/protoc-gen-es"]
         },
-        "desktop": {
-            "ignoreDependencies": ["@ianvs/prettier-plugin-sort-imports"]
-        },
+        "desktop": {},
         "packages/ui": {
             "project": ["src/**/*.{ts,tsx}"],
             "includeEntryExports": true,
             "ignoreDependencies": [
                 "@fontsource-variable/noto-sans",
-                "@fontsource/maple-mono",
-                "@ianvs/prettier-plugin-sort-imports"
+                "@fontsource/maple-mono"
             ]
         }
     }

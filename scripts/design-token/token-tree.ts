@@ -42,9 +42,7 @@ export function readAmount(
     unit: string,
 ): number {
     const isObject = typeof value === "object" && value !== null;
-    const amount: unknown = isObject
-        ? Reflect.get(value, "value")
-        : undefined;
+    const amount: unknown = isObject ? Reflect.get(value, "value") : undefined;
     const valueUnit: unknown = isObject
         ? Reflect.get(value, "unit")
         : undefined;

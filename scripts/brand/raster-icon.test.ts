@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import { BRAND_COLORS } from "./brand-geometry.ts";
-import {
-    encodeIcns,
-    encodeIco,
-    encodePng,
-} from "./icon-containers.ts";
+import { encodeIcns, encodeIco, encodePng } from "./icon-containers.ts";
 import { renderTileRgba } from "./raster-icon.ts";
 
 void test("renderTileRgba produces opaque interior pixels and transparent corners", () => {
@@ -21,7 +18,10 @@ void test("encodePng, encodeIco, and encodeIcns emit valid binary headers", () =
     const png16 = encodePng(16, 16, renderTileRgba(16, BRAND_COLORS));
     const png256 = encodePng(32, 32, renderTileRgba(32, BRAND_COLORS));
 
-    assert.deepEqual([...png16.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.deepEqual(
+        [...png16.subarray(0, 8)],
+        [137, 80, 78, 71, 13, 10, 26, 10],
+    );
 
     const ico = encodeIco([
         { size: 16, png: png16 },

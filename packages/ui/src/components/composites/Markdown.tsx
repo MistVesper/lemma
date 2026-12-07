@@ -103,7 +103,7 @@ export const Markdown = memo(function Markdown({
                 "markdown [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
                 endMark === undefined
                     ? "size-full"
-                    : "[&>p:last-child]:inline has-[>p:last-child]:inline",
+                    : "has-[>p:last-child]:inline [&>p:last-child]:inline",
             )}
             animated={streaming ? STREAMING_ANIMATION : false}
             caret="circle"

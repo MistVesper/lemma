@@ -22,6 +22,7 @@ on:
       - "tsconfig.json"
       - "tsconfig.base.json"
       - ".oxlintrc.json"
+      - ".oxfmtrc.json"
       - ".github/workflows/spec-ci.yml"
   pull_request:
     paths:
@@ -41,6 +42,7 @@ on:
       - "tsconfig.json"
       - "tsconfig.base.json"
       - ".oxlintrc.json"
+      - ".oxfmtrc.json"
       - ".github/workflows/spec-ci.yml"
 
 concurrency:
@@ -133,6 +135,9 @@ jobs:
 
       - name: Check repository references
         run: just docs-refs-check
+
+      - name: Format-check scripts
+        run: just scripts-fmt-check
 
       - name: Type-check scripts
         run: just scripts-type-check

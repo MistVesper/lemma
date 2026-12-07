@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     checkMarkdownAnchor,
@@ -81,9 +82,7 @@ function ignoredPaths(paths: string[]): Set<string> {
     );
 }
 
-const files = tracked
-    .filter((file) => file.endsWith(".md"))
-    .toSorted();
+const files = tracked.filter((file) => file.endsWith(".md")).toSorted();
 const fileTexts = new Map<string, string>();
 const anchorsByFile = new Map<string, Set<string>>();
 for (const file of files) {
@@ -194,7 +193,9 @@ function checkSkills(): void {
     for (const file of skillFiles) {
         const dirName = file.split("/")[2] ?? "";
         if (!dirName.startsWith("lemma-")) {
-            problems.push(`${file}: skill directory must use the lemma- prefix`);
+            problems.push(
+                `${file}: skill directory must use the lemma- prefix`,
+            );
         }
         const text = readText(file) ?? "";
         const fm = /^---\n([\s\S]*?)\n---\n/u.exec(text)?.[1];
@@ -205,7 +206,9 @@ function checkSkills(): void {
         const name = /^name:\s*(\S+)\s*$/mu.exec(fm)?.[1];
         const desc = /^description:\s*(.+)$/mu.exec(fm)?.[1]?.trim();
         if (name !== dirName) {
-            problems.push(`${file}: frontmatter name "${name ?? ""}" must match directory "${dirName}"`);
+            problems.push(
+                `${file}: frontmatter name "${name ?? ""}" must match directory "${dirName}"`,
+            );
         }
         if (desc === undefined || desc === "") {
             problems.push(`${file}: frontmatter description must be non-empty`);

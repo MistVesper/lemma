@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { ROOT_DIR } from "../shared/repository.ts";
 
 const MAX_LINES = 300;
@@ -19,7 +20,14 @@ const RE_EXPORT =
     /export\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+["'][^"']+["']\s*;?/gu;
 const RUST_TEST_MODULE = /^#\[cfg\(test\)\]\nmod tests \{\n/mu;
 const DEFERRED_MARKER = new RegExp(
-    [String.raw`\b(?:T`, "ODO|F", "IXME|X", "XX|H", String.raw`ACK)\b|\[D`, "EBUG-"].join(""),
+    [
+        String.raw`\b(?:T`,
+        "ODO|F",
+        "IXME|X",
+        "XX|H",
+        String.raw`ACK)\b|\[D`,
+        "EBUG-",
+    ].join(""),
     "u",
 );
 const CATCH_ALL_SEGMENT = /^(?:utils?|helpers?|misc|common)$/iu;
@@ -27,7 +35,8 @@ const RUST_INTEGRATION_COMMON = /^crates\/.*\/tests\/common\/mod\.rs$/u;
 const ENCAPSULATED_COMPONENT =
     /^(?:web\/src\/|packages\/ui\/src\/components\/composites\/).+\.tsx$/u;
 const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
-const OXLINT_DISABLE = /^\s*\/\/\s*oxlint-disable(?:-next-line|-line)?\b(.*)$/gmu;
+const OXLINT_DISABLE =
+    /^\s*\/\/\s*oxlint-disable(?:-next-line|-line)?\b(.*)$/gmu;
 const KOTLIN_PACKAGE = /^package\s+([A-Za-z0-9_.]+)/mu;
 const VALID_KOTLIN_PACKAGE = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*$/u;
 const KOTLIN_UNDERSCORE_PROP = /\b(private\s+)?(?:val|var)\s+(_\w+)/gu;
@@ -53,7 +62,9 @@ export function checkSourceFile(
         }
     } else if (file.endsWith(".kt")) {
         if (file.endsWith("Test.kt") && !isTest) {
-            problems.push(`${file}: a Kotlin test belongs in a test source set`);
+            problems.push(
+                `${file}: a Kotlin test belongs in a test source set`,
+            );
         }
         checkKotlin(file, text, problems);
     } else if (file.endsWith(".rs")) {

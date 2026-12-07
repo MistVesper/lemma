@@ -22,10 +22,7 @@ interface ResolvedOrb {
 const SUBSAMPLES = [-0.375, -0.125, 0.125, 0.375] as const;
 
 /** Renders an anti-aliased RGBA icon buffer (`size x size`) for a porcelain squircle tile. */
-export function renderTileRgba(
-    size: number,
-    colors: BrandColors,
-): Uint8Array {
+export function renderTileRgba(size: number, colors: BrandColors): Uint8Array {
     const out = new Uint8Array(size * size * 4);
     const white = parseHex(colors.white);
     const tileBot = parseHex(colors.tileBottom);
@@ -139,8 +136,7 @@ function sampleIconPoint(
         let tg = white.g + (tileBot.g - white.g) * tGrad;
         let tb = white.b + (tileBot.b - white.b) * tGrad;
 
-        const borderMix =
-            clamp01(0.5 + (dTile + strokeWidth) / aaWidth) * 0.55;
+        const borderMix = clamp01(0.5 + (dTile + strokeWidth) / aaWidth) * 0.55;
         tr += (borderRgb.r - tr) * borderMix;
         tg += (borderRgb.g - tg) * borderMix;
         tb += (borderRgb.b - tb) * borderMix;
@@ -156,7 +152,8 @@ function sampleIconPoint(
             let mb = baseBlue.b;
             for (const orb of orbs) {
                 const dist = Math.hypot(mx - orb.cx, my - orb.cy);
-                const w = blurredDiskAlpha(dist, orb.r, orb.sigma) * orb.opacity;
+                const w =
+                    blurredDiskAlpha(dist, orb.r, orb.sigma) * orb.opacity;
                 mr += (orb.rgb.r - mr) * w;
                 mg += (orb.rgb.g - mg) * w;
                 mb += (orb.rgb.b - mb) * w;
@@ -229,7 +226,10 @@ function sdPolygon(
         const dy = wy - ey * t;
         const dSq = dx * dx + dy * dy;
         if (dSq < minDistSq) minDistSq = dSq;
-        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) {
+        if (
+            yi > py !== yj > py &&
+            px < ((xj - xi) * (py - yi)) / (yj - yi) + xi
+        ) {
             inside = !inside;
         }
     }

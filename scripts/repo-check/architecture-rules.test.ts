@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import {
     checkCrateArchitecture,
     checkMobileBoundaries,
@@ -29,7 +30,8 @@ void test("checkCrateArchitecture enforces layer ordering, sqlx isolation, and w
 
 void test("checkSqlOwnership restricts SQL table access and cross-file duplicate queries", () => {
     const problems: string[] = [];
-    const dupQuery = "SELECT id, title, leaf_id, last_model, directory, created_at FROM sessions WHERE id = ?";
+    const dupQuery =
+        "SELECT id, title, leaf_id, last_model, directory, created_at FROM sessions WHERE id = ?";
     checkSqlOwnership(
         [
             {
@@ -64,7 +66,12 @@ void test("checkProtoBuildList detects missing proto files in lemma-proto build.
 void test("checkNpmDependencyRanges enforces full ^x.y.z npm ranges", () => {
     const problems: string[] = [];
     checkNpmDependencyRanges(
-        [{ path: "web/package.json", text: '{"dependencies":{"react":"^19"}}' }],
+        [
+            {
+                path: "web/package.json",
+                text: '{"dependencies":{"react":"^19"}}',
+            },
+        ],
         problems,
     );
     assert.equal(problems.length, 1);

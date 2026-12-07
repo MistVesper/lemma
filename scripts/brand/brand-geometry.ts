@@ -55,7 +55,14 @@ export const MESH_ORBS: readonly MeshOrb[] = [
     { cx: 52, cy: 42, r: 58, sigma: 20, opacity: 1, color: (c) => c.blue300 },
     { cx: 138, cy: 144, r: 62, sigma: 20, opacity: 1, color: (c) => c.blue700 },
     { cx: 48, cy: 136, r: 46, sigma: 14, opacity: 1, color: (c) => c.rose400 },
-    { cx: 128, cy: 56, r: 38, sigma: 14, opacity: 0.55, color: (c) => c.green300 },
+    {
+        cx: 128,
+        cy: 56,
+        r: 38,
+        sigma: 14,
+        opacity: 0.55,
+        color: (c) => c.green300,
+    },
 ];
 
 /** Renders the full-color mesh lambda mark SVG (`180x180` transparent canvas). */

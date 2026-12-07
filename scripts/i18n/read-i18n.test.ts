@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import { readI18nSource } from "./read-i18n.ts";
 
 interface InvalidCase {

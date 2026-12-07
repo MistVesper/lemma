@@ -2,22 +2,23 @@
     "name": "lemma",
     "version": "0.1.0",
     "private": true,
-    "type": "module",
+    "author": {
+        "name": "wanzhao-ysy",
+        "email": "wanzhao_ysy@qq.com"
+    },
     "workspaces": [
         "web",
         "desktop",
         "packages/*"
     ],
-    "author": {
-        "name": "wanzhao-ysy",
-        "email": "wanzhao_ysy@qq.com"
-    },
+    "type": "module",
     "devDependencies": {
         "@types/node": "^26.6.11",
         "autocorrect-node": "^2.14.0",
         "jscpd": "^5.4.3",
         "knip": "^6.49.0",
         "markdownlint-cli2": "^0.24.2",
+        "oxfmt": "^0.81.0",
         "oxlint": "^1.95.0",
         "oxlint-tsgolint": "^7.0.2009",
         "typescript": "^7.0.2",

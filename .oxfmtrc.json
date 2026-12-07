@@ -1,0 +1,51 @@
+{
+    "$schema": "./node_modules/oxfmt/configuration_schema.json",
+    "printWidth": 80,
+    "tabWidth": 4,
+    "sortImports": {
+        "groups": [
+            "builtin",
+            { "newlinesBetween": false },
+            "external",
+            ["internal", "subpath"],
+            ["parent", "sibling", "index"],
+            "style",
+            "unknown"
+        ]
+    },
+    "ignorePatterns": [
+        "**/*.md",
+        "**/*.toml",
+        "**/*.yaml",
+        "**/*.yml",
+        "**/dist/**",
+        "**/coverage/**",
+        "web/src/gen/**",
+        "web/src/i18n/locales/**",
+        "packages/ui/src/styles/tokens.gen.css",
+        "desktop/src/gen/**",
+        "desktop/out/**",
+        "desktop/.vite/**",
+        "desktop/web-dist/**"
+    ],
+    "overrides": [
+        {
+            "files": ["web/src/**/*.ts", "web/src/**/*.tsx"],
+            "options": {
+                "sortTailwindcss": {
+                    "stylesheet": "./web/src/index.css",
+                    "functions": ["cn", "cva"]
+                }
+            }
+        },
+        {
+            "files": ["packages/ui/src/**/*.ts", "packages/ui/src/**/*.tsx"],
+            "options": {
+                "sortTailwindcss": {
+                    "stylesheet": "./packages/ui/src/styles/index.css",
+                    "functions": ["cn", "cva"]
+                }
+            }
+        }
+    ]
+}

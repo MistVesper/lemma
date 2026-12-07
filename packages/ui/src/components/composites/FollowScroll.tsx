@@ -105,7 +105,7 @@ function FollowScrollContent({
                                 onClick={() => {
                                     void scrollToEnd();
                                 }}
-                                className="fade-in-0 zoom-in-95 animate-in absolute bottom-4 left-1/2 z-20 size-8 -translate-x-1/2 rounded-full border bg-surface shadow-overlay duration-fast ease-enter hover:bg-accent"
+                                className="absolute bottom-4 left-1/2 z-20 size-8 -translate-x-1/2 animate-in rounded-full border bg-surface shadow-overlay duration-fast ease-enter fade-in-0 zoom-in-95 hover:bg-accent"
                             />
                         }
                     >

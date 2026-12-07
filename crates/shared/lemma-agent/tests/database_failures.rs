@@ -3,14 +3,18 @@
 mod common;
 
 use std::error::Error;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use futures::{StreamExt, stream};
+use futures::stream;
 use serde_json::json;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
-use lemma_agent::TurnEvent;
-use lemma_core::{StopReason, StreamEvent, ToolCall};
+use lemma_agent::SessionEventKind;
+use lemma_core::{Message, StopReason, StreamEvent, ToolCall};
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::MessageStatus;
 
@@ -18,84 +22,78 @@ use crate::common::setup;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Failure {
-    UserInsert,
+    UserAppend,
     UserLeaf,
-    LastModel,
-    CorruptMessages,
-    AssistantInsert,
-    AssistantSettle,
-    ToolSettle,
-    ToolInsert,
+    AssistantAppend,
+    AssistantLeaf,
     ToolLeaf,
+    CorruptLog,
 }
 
 impl Failure {
-    const ALL: [Self; 9] = [
-        Self::UserInsert,
+    const ALL: [Self; 6] = [
+        Self::UserAppend,
         Self::UserLeaf,
-        Self::LastModel,
-        Self::CorruptMessages,
-        Self::AssistantInsert,
-        Self::AssistantSettle,
-        Self::ToolSettle,
-        Self::ToolInsert,
+        Self::AssistantAppend,
+        Self::AssistantLeaf,
         Self::ToolLeaf,
+        Self::CorruptLog,
     ];
 
-    fn trigger_sql(self) -> String {
-        let user = "json_extract(NEW.body, '$.role') = 'user'";
-        let tool = "json_extract(NEW.body, '$.role') = 'tool_result'";
-        let user_leaf = "EXISTS (SELECT 1 FROM messages WHERE id = NEW.leaf_id AND json_extract(body, '$.role') = 'user')";
-        let tool_leaf = "EXISTS (SELECT 1 FROM messages WHERE id = NEW.leaf_id AND json_extract(body, '$.role') = 'tool_result')";
-        let settled = "OLD.status = 'streaming' AND NEW.status = 'done'";
-        let tool_settled = "EXISTS (SELECT 1 FROM json_each(NEW.body, '$.content') WHERE json_extract(value, '$.type') = 'tool_call' AND json_extract(value, '$.finished_at') IS NOT NULL)";
+    fn uses_tools(self) -> bool {
+        matches!(self, Self::ToolLeaf | Self::CorruptLog)
+    }
+
+    fn refused_leaf_update(self) -> Option<usize> {
         match self {
-            Self::UserInsert => refuse("messages", "INSERT", user),
-            Self::UserLeaf => refuse("sessions", "UPDATE OF leaf_id", user_leaf),
-            Self::LastModel => refuse("sessions", "UPDATE OF last_model", "TRUE"),
-            Self::CorruptMessages => {
-                "CREATE TRIGGER corrupt_after_last_model AFTER UPDATE OF last_model ON sessions \
-                 BEGIN UPDATE messages SET status = 'corrupt' WHERE session_id = NEW.id; END"
-                    .to_owned()
-            }
-            Self::AssistantInsert => refuse("messages", "INSERT", "NEW.status = 'streaming'"),
-            Self::AssistantSettle => refuse("messages", "UPDATE", settled),
-            Self::ToolSettle => refuse("messages", "UPDATE", tool_settled),
-            Self::ToolInsert => refuse("messages", "INSERT", tool),
-            Self::ToolLeaf => refuse("sessions", "UPDATE OF leaf_id", tool_leaf),
+            Self::UserLeaf => Some(1),
+            Self::AssistantLeaf => Some(2),
+            Self::ToolLeaf => Some(3),
+            Self::UserAppend | Self::AssistantAppend | Self::CorruptLog => None,
         }
     }
-
-    fn uses_tools(self) -> bool {
-        matches!(self, Self::ToolSettle | Self::ToolInsert | Self::ToolLeaf)
-    }
-}
-
-fn refuse(table: &str, event: &str, when: &str) -> String {
-    format!(
-        "CREATE TRIGGER refuse_turn_write BEFORE {event} ON {table} WHEN {when} \
-         BEGIN SELECT RAISE(ABORT, 'turn write refused'); END"
-    )
 }
 
 #[derive(Debug)]
 struct Scripted {
-    tools: bool,
+    failure: Failure,
+    log_path: Arc<Mutex<Option<PathBuf>>>,
     step: AtomicUsize,
 }
 
 impl Adapter for Scripted {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let first = self.step.fetch_add(1, Ordering::SeqCst) == 0;
-        let events = if self.tools && first {
+        if first {
+            let maybe_path = self
+                .log_path
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(path) = maybe_path {
+                match self.failure {
+                    Failure::AssistantAppend => {
+                        let _ = fs::remove_file(path);
+                    }
+                    Failure::CorruptLog => {
+                        if let Ok(mut file) = OpenOptions::new().append(true).open(path) {
+                            let _ = file.write_all(b"corrupt\n");
+                        }
+                    }
+                    Failure::UserAppend
+                    | Failure::UserLeaf
+                    | Failure::AssistantLeaf
+                    | Failure::ToolLeaf => {}
+                }
+            }
+        }
+        let events = if self.failure.uses_tools() && first {
             vec![
                 Ok(StreamEvent::ToolCallEnd {
                     call: ToolCall {
                         id: "call-1".into(),
                         name: "missing_tool".into(),
                         arguments: json!({}),
-                        started_at: None,
-                        finished_at: None,
                     },
                 }),
                 Ok(StreamEvent::Done {
@@ -118,10 +116,18 @@ impl Adapter for Scripted {
     }
 }
 
-async fn install(db: &SqlitePool, failure: Failure) -> Result<(), Box<dyn Error>> {
-    sqlx::raw_sql(AssertSqlSafe(failure.trigger_sql()))
-        .execute(db)
-        .await?;
+async fn install_leaf_refusal(db: &SqlitePool, target: usize) -> Result<(), Box<dyn Error>> {
+    let sql = format!(
+        "CREATE TABLE write_count (n INTEGER NOT NULL);
+         INSERT INTO write_count VALUES (0);
+         CREATE TRIGGER refuse_leaf_write BEFORE UPDATE OF leaf_id ON session_index
+         BEGIN
+             UPDATE write_count SET n = n + 1;
+             SELECT CASE WHEN (SELECT n FROM write_count) = {target}
+                 THEN RAISE(ABORT, 'turn write refused') END;
+         END;"
+    );
+    sqlx::raw_sql(AssertSqlSafe(sql)).execute(db).await?;
     Ok(())
 }
 
@@ -129,36 +135,47 @@ async fn install(db: &SqlitePool, failure: Failure) -> Result<(), Box<dyn Error>
 async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(), Box<dyn Error>> {
     for failure in Failure::ALL {
         let db = lemma_db::in_memory().await?;
+        let log_path = Arc::new(Mutex::new(None));
         let env = setup(
             &db,
             Scripted {
-                tools: failure.uses_tools(),
+                failure,
+                log_path: Arc::clone(&log_path),
                 step: AtomicUsize::new(0),
             },
             failure.uses_tools(),
         )
         .await?;
-        install(&db, failure).await?;
+        *log_path.lock().unwrap_or_else(PoisonError::into_inner) = Some(env.session_log());
 
-        let events: Vec<_> = env.agent.start(env.request()).await?.collect().await;
-        let Some(TurnEvent::TurnFailed { message: cause, .. }) = events.last() else {
-            return Err(format!("{failure:?}: expected TurnFailed, got {events:?}").into());
+        if failure == Failure::UserAppend {
+            fs::remove_file(env.session_log())?;
+        }
+        if let Some(target) = failure.refused_leaf_update() {
+            install_leaf_refusal(&db, target).await?;
+        }
+
+        let events = env.run(env.request()).await?;
+        let Some(SessionEventKind::TurnError { message: cause }) = events.last().map(|ev| &ev.kind)
+        else {
+            return Err(format!("{failure:?}: expected TurnError, got {events:?}").into());
         };
-        let expected = if failure == Failure::CorruptMessages {
-            "corrupt"
-        } else {
-            "turn write refused"
-        };
-        assert!(cause.contains(expected), "{failure:?}: {cause}");
+        assert!(
+            cause.starts_with("store error:"),
+            "{failure:?}: unexpected failure message {cause}"
+        );
 
         let session = env
             .sessions
             .find(env.session_id)
             .await?
             .ok_or("session disappeared")?;
-        if failure == Failure::CorruptMessages {
-            assert!(session.leaf_id.is_some(), "{failure:?}");
-            assert!(session.last_model.is_some(), "{failure:?}");
+        if failure == Failure::CorruptLog {
+            assert!(session.leaf_id.is_some(), "{failure:?}: step 1 leaf set");
+            assert!(
+                env.sessions.all_messages(env.session_id).await.is_err(),
+                "{failure:?}: corrupt log fails read"
+            );
             continue;
         }
         let messages = env.sessions.all_messages(env.session_id).await?;
@@ -167,7 +184,7 @@ async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(
             .iter()
             .find(|message| Some(message.id) == session.leaf_id);
         match failure {
-            Failure::UserInsert => {
+            Failure::UserAppend => {
                 assert!(messages.is_empty(), "{failure:?}: {messages:?}");
                 assert_eq!(session.leaf_id, None, "{failure:?}");
             }
@@ -175,41 +192,32 @@ async fn persistence_failures_end_the_turn_at_the_failed_statement() -> Result<(
                 assert_eq!(roles, ["user"], "{failure:?}");
                 assert_eq!(session.leaf_id, None, "{failure:?}");
             }
-            Failure::LastModel | Failure::AssistantInsert => {
-                assert_eq!(roles, ["user"], "{failure:?}");
-                assert_eq!(leaf.map(|m| m.role()), Some("user"), "{failure:?}");
+            Failure::AssistantAppend => {
+                assert!(messages.is_empty(), "{failure:?}: log removed");
+                assert!(session.leaf_id.is_some(), "{failure:?}: user leaf kept");
             }
-            Failure::AssistantSettle => {
-                assert_eq!(roles, ["user", "assistant"], "{failure:?}");
-                assert_eq!(messages[1].status, MessageStatus::Streaming, "{failure:?}");
-                assert_eq!(leaf.map(|m| m.role()), Some("assistant"), "{failure:?}");
-            }
-            Failure::ToolSettle => {
+            Failure::AssistantLeaf => {
                 assert_eq!(roles, ["user", "assistant"], "{failure:?}");
                 assert_eq!(messages[1].status, MessageStatus::Done, "{failure:?}");
-                assert!(
-                    messages[1]
-                        .body
-                        .0
-                        .tool_calls()
-                        .all(|call| call.finished_at.is_none()),
-                    "{failure:?}"
-                );
+                assert_eq!(leaf.map(|m| m.role()), Some("user"), "{failure:?}");
             }
-            Failure::ToolInsert | Failure::ToolLeaf => {
-                let expected_len = if failure == Failure::ToolInsert { 2 } else { 3 };
-                assert_eq!(messages.len(), expected_len, "{failure:?}: {roles:?}");
+            Failure::ToolLeaf => {
+                assert_eq!(roles, ["user", "assistant", "tool"], "{failure:?}");
+                let Message::ToolResult {
+                    started_at,
+                    finished_at,
+                    ..
+                } = &messages[2].body.0
+                else {
+                    return Err(format!("{failure:?}: expected tool result").into());
+                };
                 assert!(
-                    messages[1]
-                        .body
-                        .0
-                        .tool_calls()
-                        .all(|call| call.finished_at.is_some()),
-                    "{failure:?}"
+                    started_at.is_some() && finished_at.is_some(),
+                    "{failure:?}: tool result carries timestamps"
                 );
                 assert_eq!(leaf.map(|m| m.role()), Some("assistant"), "{failure:?}");
             }
-            Failure::CorruptMessages => unreachable!(),
+            Failure::CorruptLog => unreachable!(),
         }
     }
     Ok(())

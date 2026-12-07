@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 
-use lemma_core::{ContentBlock, StopReason, TextContent, Usage};
+use lemma_core::{ContentBlock, StopReason, Usage};
 
 pub(crate) enum StepEnd {
     Completed,
@@ -17,25 +17,14 @@ pub(crate) struct StepOutcome {
 }
 
 impl StepOutcome {
-    pub(crate) fn full_text(&self) -> String {
-        self.blocks
-            .iter()
-            .filter_map(ContentBlock::plain_text)
-            .collect()
-    }
-
-    pub(crate) fn content(&self) -> Vec<ContentBlock> {
-        if self
-            .blocks
-            .iter()
-            .all(|b| matches!(b, ContentBlock::Text(_)))
-        {
-            vec![ContentBlock::Text(TextContent {
-                text: self.full_text(),
-            })]
-        } else {
-            self.blocks.clone()
-        }
+    pub(crate) fn calls_tools(&self, tool_calling: bool) -> bool {
+        matches!(self.end, StepEnd::Completed)
+            && tool_calling
+            && self.stop_reason == StopReason::ToolUse
+            && self
+                .blocks
+                .iter()
+                .any(|block| matches!(block, ContentBlock::ToolCall(_)))
     }
 
     pub(crate) fn finish_thinking(&mut self, at: DateTime<Utc>) {

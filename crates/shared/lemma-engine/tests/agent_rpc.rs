@@ -1,6 +1,6 @@
-//! `AgentService` over Connect on an engine: turns against an
-//! OpenAI-compatible vendor served on the loopback interface, their event
-//! streams, workspace tools, and the messages they persist.
+//! `AgentService` over Connect on an engine: `SendInput`, `WatchSession`,
+//! `AbortSession`, `steer` and `follow_up` queues, live `bash` output updates,
+//! dual-channel tool results, and ordered `ContentBlock` persistence.
 
 mod common;
 
@@ -13,14 +13,16 @@ use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use common::{DataDir, Frame, Frames, TestEngine, assert_reason, assert_stream_reason, serve};
+use common::{
+    DataDir, Frame, Frames, Reply, TestEngine, assert_reason, assert_stream_reason, serve,
+};
 use futures::{StreamExt, stream};
 use lemma_proto::lemma::v1::ErrorReason;
 use serde_json::{Value, json};
 
-const SEND: &str = "/lemma.v1.AgentService/SendMessage";
-const ABORT: &str = "/lemma.v1.AgentService/AbortMessage";
-const RESUME: &str = "/lemma.v1.AgentService/ResumeStream";
+const SEND_INPUT: &str = "/lemma.v1.AgentService/SendInput";
+const WATCH_SESSION: &str = "/lemma.v1.AgentService/WatchSession";
+const ABORT_SESSION: &str = "/lemma.v1.AgentService/AbortSession";
 const CREATE_PROVIDER: &str = "/lemma.v1.ProviderService/CreateCustomProvider";
 const CREATE_SESSION: &str = "/lemma.v1.SessionService/CreateSession";
 const LIST_SESSIONS: &str = "/lemma.v1.SessionService/ListSessions";
@@ -29,11 +31,13 @@ const SET_LABEL: &str = "/lemma.v1.SessionService/SetMessageLabel";
 const MESSAGES: &str = "/lemma.v1.SessionService/ListMessages";
 const DELETE_SESSION: &str = "/lemma.v1.SessionService/DeleteSession";
 const UPDATE_PROVIDER: &str = "/lemma.v1.ProviderService/UpdateCustomProvider";
+
 #[cfg(windows)]
-const WAIT_FOR_GO: &str = "for /L %i in (1,1,60) do @if not exist go ping -n 2 127.0.0.1 >nul";
+const WAIT_FOR_GO: &str =
+    "echo progress&& for /L %i in (1,1,60) do @if not exist go ping -n 2 127.0.0.1 >nul";
 #[cfg(not(windows))]
 const WAIT_FOR_GO: &str =
-    "i=0; while [ ! -e go ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done";
+    "echo progress; i=0; while [ ! -e go ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done";
 
 fn sse(chunks: &[Value]) -> String {
     let mut body: String = chunks
@@ -61,13 +65,16 @@ fn tool_call(index: usize, id: &str, name: &str, arguments: &Value) -> Value {
 }
 
 async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
-    let answered_tools = request["messages"]
-        .as_array()
-        .is_some_and(|messages| messages.iter().any(|m| m["role"] == "tool"));
+    let messages = request["messages"].as_array();
+    let answered_tools = messages.is_some_and(|list| list.iter().any(|m| m["role"] == "tool"));
+    let last_user = messages
+        .and_then(|list| list.iter().rev().find(|m| m["role"] == "user"))
+        .and_then(|m| m["content"].as_str())
+        .unwrap_or_default();
     match request["model"].as_str().unwrap_or_default() {
         "answer" => sse(&[
             delta(&json!({ "reasoning_content": "thinking it over" })),
-            delta(&json!({ "content": "pong" })),
+            delta(&json!({ "content": format!("pong:{last_user}") })),
             finish("stop"),
         ])
         .into_response(),
@@ -76,6 +83,7 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
         }
         "tools" => sse(&[
             delta(&json!({ "reasoning_content": "use tools" })),
+            delta(&json!({ "content": "working" })),
             tool_call(
                 0,
                 "c1",
@@ -87,16 +95,26 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
             finish("tool_calls"),
         ])
         .into_response(),
+        "wait" if answered_tools => sse(&[
+            delta(&json!({ "content": format!("after-wait:{last_user}") })),
+            finish("stop"),
+        ])
+        .into_response(),
         "wait" => sse(&[
             tool_call(0, "w1", "bash", &json!({ "command": WAIT_FOR_GO })),
+            tool_call(
+                1,
+                "w2",
+                "write_file",
+                &json!({ "content": "skip", "path": "skipped.txt" }),
+            ),
             finish("tool_calls"),
         ])
         .into_response(),
         "plain" => {
             let offered_tools = request.get("tools").is_some();
-            let tool_history = request["messages"].as_array().is_some_and(|messages| {
-                messages
-                    .iter()
+            let tool_history = request["messages"].as_array().is_some_and(|list| {
+                list.iter()
                     .any(|m| m["role"] == "tool" || m.get("tool_calls").is_some())
             });
             let seen = format!("tools:{offered_tools} history:{tool_history}");
@@ -148,15 +166,15 @@ async fn setup() -> Result<Setup, Box<dyn Error>> {
 }
 
 impl Setup {
-    async fn send(&self, model: &str) -> Result<Frames, Box<dyn Error>> {
+    async fn send_input(&self, model: &str, content: &str) -> Result<Reply, Box<dyn Error>> {
         self.engine
-            .stream(
-                SEND,
+            .call(
+                SEND_INPUT,
                 &json!({
                     "sessionId": self.session_id,
                     "providerId": self.provider_id,
                     "model": model,
-                    "content": "hi",
+                    "content": content,
                 }),
             )
             .await
@@ -167,17 +185,41 @@ impl Setup {
         model: &str,
         content: &str,
         parent_id: Option<&str>,
-    ) -> Result<Frames, Box<dyn Error>> {
+    ) -> Result<Reply, Box<dyn Error>> {
         let mut body = json!({
             "sessionId": self.session_id,
             "providerId": self.provider_id,
             "model": model,
             "content": content,
+            "delivery": "INPUT_DELIVERY_START",
         });
         if let Some(parent_id) = parent_id {
             body["parentId"] = json!(parent_id);
         }
-        self.engine.stream(SEND, &body).await
+        self.engine.call(SEND_INPUT, &body).await
+    }
+
+    async fn watch(&self, after_seq: u64) -> Result<Frames, Box<dyn Error>> {
+        self.engine
+            .stream(
+                WATCH_SESSION,
+                &json!({
+                    "sessionId": self.session_id,
+                    "afterSeq": after_seq,
+                }),
+            )
+            .await
+    }
+
+    async fn send_and_watch(
+        &self,
+        model: &str,
+    ) -> Result<(Reply, Vec<Value>, Value), Box<dyn Error>> {
+        let sent = self.send_input(model, "hi").await?;
+        assert_eq!(sent.status, 200, "send_input failed: {sent:?}");
+        let mut frames = self.watch(0).await?;
+        let (events, end) = self.engine.finish(&mut frames).await?;
+        Ok((sent, events, end))
     }
 
     async fn tree(&self) -> Result<Value, Box<dyn Error>> {
@@ -187,6 +229,7 @@ impl Setup {
             .await?
             .body)
     }
+
     async fn messages(&self) -> Result<Vec<Value>, Box<dyn Error>> {
         let reply = self
             .engine
@@ -226,23 +269,40 @@ impl Setup {
 
 fn label(event: &Value) -> String {
     let event = &event["event"];
-    if let Some(text) = event["delta"]["text"]["content"].as_str() {
-        return format!("text:{text}");
-    }
-    if let Some(thinking) = event["delta"]["thinking"]["content"].as_str() {
-        return format!("thinking:{thinking}");
+    if let Some(block) = event.get("blockDelta") {
+        let idx = block["blockIndex"].as_u64().unwrap_or(0);
+        if let Some(text) = block["text"]["content"].as_str() {
+            return format!("text:{idx}:{text}");
+        }
+        if let Some(thinking) = block["thinking"]["content"].as_str() {
+            return format!("thinking:{idx}:{thinking}");
+        }
     }
     if let Some(call) = event.get("toolCallStarted") {
-        return format!("toolCallStarted:{}:{}", call["name"], call["arguments"]);
+        let idx = call["blockIndex"].as_u64().unwrap_or(0);
+        return format!(
+            "toolCallStarted:{idx}:{}:{}",
+            call["name"], call["arguments"]
+        );
+    }
+    if let Some(update) = event.get("toolCallUpdated") {
+        return format!("toolCallUpdated:{}", update["callId"]);
     }
     if let Some(call) = event.get("toolCallFinished") {
         let is_error = call["isError"].as_bool().unwrap_or(false);
         return format!("toolCallFinished:{}:{is_error}", call["callId"]);
     }
-    if let Some(error) = event.get("error") {
-        return format!("error:{}", error["message"].as_str().unwrap_or_default());
+    if let Some(queue) = event.get("queueUpdated") {
+        let count = queue["items"].as_array().map_or(0, Vec::len);
+        return format!("queueUpdated:{count}");
     }
-    ["started", "turnStarted", "done", "aborted"]
+    if let Some(error) = event.get("turnError") {
+        return format!(
+            "turnError:{}",
+            error["message"].as_str().unwrap_or_default()
+        );
+    }
+    ["turnStarted", "stepStarted", "turnDone", "turnAborted"]
         .into_iter()
         .find(|kind| event.get(*kind).is_some())
         .unwrap_or("unknown")
@@ -258,77 +318,99 @@ fn by_role<'list>(messages: &'list [Value], role: &str) -> Vec<&'list Value> {
 }
 
 #[tokio::test]
-async fn a_turn_streams_thinking_and_text_and_persists_the_answer() -> Result<(), Box<dyn Error>> {
+async fn a_turn_streams_indexed_blocks_and_persists_ordered_content_blocks()
+-> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
 
-    let mut frames = setup.send("answer").await?;
-    let (events, end) = setup.engine.finish(&mut frames).await?;
+    let mut untouched = setup.watch(0).await?;
+    let (untouched_events, untouched_end) = setup.engine.finish(&mut untouched).await?;
+    assert!(
+        untouched_events.is_empty(),
+        "watching an untouched idle session finishes immediately: {untouched_events:?}"
+    );
+    assert_eq!(untouched_end, json!({}), "clean end on untouched session");
+
+    let (sent, events, end) = setup.send_and_watch("answer").await?;
     let messages = setup.messages().await?;
 
     assert_eq!(
+        sent.body["disposition"], "INPUT_DISPOSITION_STARTED",
+        "started disposition"
+    );
+    assert_eq!(
         labels(&events),
         [
-            "started",
             "turnStarted",
-            "thinking:thinking it over",
-            "text:pong",
-            "done"
+            "stepStarted",
+            "thinking:0:thinking it over",
+            "text:1:pong:hi",
+            "turnDone"
         ],
         "events"
     );
     assert!(
-        events.iter().all(|e| e["event"]["occurredAt"].is_string()),
-        "every event carries its time: {events:?}"
+        events.iter().enumerate().all(|(i, e)| {
+            e["event"]["occurredAt"].is_string()
+                && (e["event"]["seq"] == json!((i + 1).to_string())
+                    || e["event"]["seq"] == json!(i + 1))
+        }),
+        "every event carries time and monotonic seq: {events:?}"
     );
     assert!(
-        events[0]["event"]["started"].get("parentId").is_none(),
-        "root AgentStarted omits parentId: {events:?}"
+        events[0]["event"]["turnStarted"].get("parentId").is_none(),
+        "root TurnStarted omits parentId: {events:?}"
     );
     assert_eq!(
-        events[1]["event"]["turnStarted"]["parentId"], events[0]["event"]["started"]["messageId"],
-        "AgentTurnStarted references user message: {events:?}"
+        events[1]["event"]["stepStarted"]["parentId"],
+        events[0]["event"]["turnStarted"]["messageId"],
+        "StepStarted references user message: {events:?}"
     );
     assert_eq!(end, json!({}), "clean end of stream");
+
     let assistant = by_role(&messages, "assistant");
     let [answer] = assistant.as_slice() else {
         return Err(format!("one assistant message expected: {messages:?}").into());
     };
     assert_eq!(
+        (&answer["model"], &answer["providerId"], &answer["status"]),
         (
-            &answer["content"],
-            &answer["thinking"],
-            &answer["model"],
-            &answer["providerId"],
-            &answer["status"],
-        ),
-        (
-            &json!("pong"),
-            &json!("thinking it over"),
             &json!("answer"),
             &json!(setup.provider_id),
             &json!("MESSAGE_STATUS_DONE"),
         ),
-        "persisted answer"
+        "persisted assistant metadata"
     );
-    assert!(
-        answer["thinkingStartedAt"].is_string() && answer["thinkingFinishedAt"].is_string(),
-        "thinking interval: {answer}"
+    let blocks = answer["blocks"].as_array().ok_or("missing blocks")?;
+    assert_eq!(
+        blocks.len(),
+        2,
+        "ordered thinking then text blocks: {blocks:?}"
     );
     assert_eq!(
-        by_role(&messages, "user")[0]["content"],
+        blocks[0]["thinking"]["thinking"], "thinking it over",
+        "block 0 thinking text"
+    );
+    assert!(
+        blocks[0]["thinking"]["startedAt"].is_string()
+            && blocks[0]["thinking"]["finishedAt"].is_string(),
+        "thinking block timestamps: {blocks:?}"
+    );
+    assert_eq!(blocks[1]["text"]["text"], "pong:hi", "block 1 visible text");
+    assert_eq!(
+        by_role(&messages, "user")[0]["blocks"][0]["text"]["text"],
         "hi",
-        "user message"
+        "user message text block"
     );
     setup.engine.close().await;
     Ok(())
 }
 
 #[tokio::test]
-async fn tool_calls_run_in_the_session_workspace() -> Result<(), Box<dyn Error>> {
+async fn tool_calls_persist_ordered_blocks_and_dual_channel_tool_results()
+-> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
 
-    let mut frames = setup.send("tools").await?;
-    let (events, _) = setup.engine.finish(&mut frames).await?;
+    let (_, events, _) = setup.send_and_watch("tools").await?;
     let messages = setup.messages().await?;
     let written = fs::read_to_string(
         setup
@@ -342,78 +424,128 @@ async fn tool_calls_run_in_the_session_workspace() -> Result<(), Box<dyn Error>>
     assert_eq!(
         labels(&events),
         [
-            "started",
             "turnStarted",
-            "thinking:use tools",
-            r#"toolCallStarted:"write_file":"{\"content\":\"hi\",\"path\":\"notes.txt\"}""#,
+            "stepStarted",
+            "thinking:0:use tools",
+            "text:1:working",
+            r#"toolCallStarted:2:"write_file":"{\"content\":\"hi\",\"path\":\"notes.txt\"}""#,
             "toolCallFinished:\"c1\":false",
-            r#"toolCallStarted:"read_file":"{\"path\":\"missing.txt\"}""#,
+            r#"toolCallStarted:3:"read_file":"{\"path\":\"missing.txt\"}""#,
             "toolCallFinished:\"c2\":true",
-            r#"toolCallStarted:"fly":"{}""#,
+            r#"toolCallStarted:4:"fly":"{}""#,
             "toolCallFinished:\"c3\":true",
-            "turnStarted",
-            "text:saved",
-            "done",
+            "stepStarted",
+            "text:0:saved",
+            "turnDone",
         ],
         "events"
     );
     assert_eq!(written, "hi", "file written by the tool");
-    let results: Vec<(&Value, &Value)> = by_role(&messages, "tool")
-        .into_iter()
-        .map(|m| (&m["toolResult"]["toolCallId"], &m["toolResult"]["isError"]))
-        .collect();
-    assert_eq!(results.len(), 3, "tool results: {messages:?}");
-    assert!(
-        results.contains(&(&json!("c3"), &json!(true))),
-        "unknown tool result: {results:?}"
+
+    let c1_finished = events
+        .iter()
+        .find_map(|e| {
+            let f = e["event"].get("toolCallFinished")?;
+            (f["callId"] == "c1").then_some(f)
+        })
+        .ok_or("missing c1 finished event")?;
+    assert_eq!(
+        c1_finished["content"], "wrote 2 bytes to notes.txt",
+        "model-facing write_file content"
     );
-    let calls: Vec<&Value> = by_role(&messages, "assistant")
-        .into_iter()
-        .filter_map(|m| m["toolCalls"].as_array())
-        .flatten()
-        .collect();
-    assert_eq!(calls.len(), 3, "persisted tool calls: {messages:?}");
-    assert!(
-        calls
-            .iter()
-            .all(|c| c["startedAt"].is_string() && c["finishedAt"].is_string()),
-        "tool call timing: {calls:?}"
+    let c1_event_details: Value =
+        serde_json::from_str(c1_finished["details"].as_str().unwrap_or_default())?;
+    assert_eq!(
+        c1_event_details,
+        json!({ "path": "notes.txt", "bytes": 2 }),
+        "UI-only details on ToolCallFinished event"
+    );
+
+    let tool_msgs = by_role(&messages, "tool");
+    assert_eq!(
+        tool_msgs.len(),
+        3,
+        "three settled tool messages: {messages:?}"
     );
     assert_eq!(
-        calls[0]["arguments"], r#"{"content":"hi","path":"notes.txt"}"#,
-        "arguments"
+        tool_msgs[0]["blocks"][0]["text"]["text"], "wrote 2 bytes to notes.txt",
+        "stored tool message block content"
+    );
+    let stored_details: Value = serde_json::from_str(
+        tool_msgs[0]["toolResult"]["details"]
+            .as_str()
+            .unwrap_or_default(),
+    )?;
+    assert_eq!(
+        stored_details,
+        json!({ "path": "notes.txt", "bytes": 2 }),
+        "stored toolResult UI details"
+    );
+    assert!(
+        tool_msgs[0]["toolResult"]["startedAt"].is_string()
+            && tool_msgs[0]["toolResult"]["finishedAt"].is_string(),
+        "toolResult timing fields: {:?}",
+        tool_msgs[0]
+    );
+    assert_eq!(
+        tool_msgs[0]["toolResult"]["toolName"], "write_file",
+        "toolResult toolName"
+    );
+    assert_eq!(
+        (
+            &tool_msgs[2]["toolResult"]["toolCallId"],
+            &tool_msgs[2]["toolResult"]["isError"]
+        ),
+        (&json!("c3"), &json!(true)),
+        "unknown tool error result"
+    );
+
+    let first_assistant_blocks = by_role(&messages, "assistant")[0]["blocks"]
+        .as_array()
+        .ok_or("missing assistant blocks")?;
+    assert_eq!(
+        first_assistant_blocks.len(),
+        5,
+        "thinking, text, and 3 tool call blocks preserved in order"
+    );
+    assert_eq!(
+        first_assistant_blocks[2]["toolCall"]["arguments"],
+        r#"{"content":"hi","path":"notes.txt"}"#,
+        "toolCall block arguments"
     );
     setup.engine.close().await;
     Ok(())
 }
 
 #[tokio::test]
-async fn a_failing_model_ends_the_turn_with_its_error() -> Result<(), Box<dyn Error>> {
+async fn a_failing_model_ends_the_turn_with_turn_error() -> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
 
-    let mut frames = setup.send("fail").await?;
-    let (events, _) = setup.engine.finish(&mut frames).await?;
+    let (_, events, _) = setup.send_and_watch("fail").await?;
     let messages = setup.messages().await?;
 
     assert_eq!(
         labels(&events),
-        ["started", "turnStarted", "error:upstream 500: boom"],
+        ["turnStarted", "stepStarted", "turnError:upstream 500: boom"],
         "events"
     );
     let assistant = by_role(&messages, "assistant");
     assert_eq!(
         (&assistant[0]["status"], &assistant[0]["error"]),
         (&json!("MESSAGE_STATUS_ERROR"), &json!("upstream 500: boom")),
-        "settled placeholder"
+        "settled error assistant"
     );
     setup.engine.close().await;
     Ok(())
 }
 
 #[tokio::test]
-async fn a_running_turn_resumes_from_an_offset_and_aborts() -> Result<(), Box<dyn Error>> {
+async fn watch_session_resumes_by_after_seq_queues_inputs_and_aborts() -> Result<(), Box<dyn Error>>
+{
     let mut setup = setup().await?;
-    let mut frames = setup.send("hang").await?;
+    let started = setup.send_input("hang", "hi").await?;
+    let message_id = started.body["messageId"].clone();
+    let mut frames = setup.watch(0).await?;
     let mut seen = Vec::new();
     while seen.len() < 3 {
         match setup.engine.next_frame(&mut frames).await? {
@@ -421,7 +553,6 @@ async fn a_running_turn_resumes_from_an_offset_and_aborts() -> Result<(), Box<dy
             other => return Err(format!("turn ended early: {other:?}").into()),
         }
     }
-    let message_id = seen[0]["event"]["started"]["messageId"].clone();
 
     let streaming_tree = setup.tree().await?;
     let streaming = streaming_tree["messages"]
@@ -433,33 +564,76 @@ async fn a_running_turn_resumes_from_an_offset_and_aborts() -> Result<(), Box<dy
         .engine
         .call(SET_LEAF, &json!({ "sessionId": setup.session_id }))
         .await?;
-    let mut busy_send = setup.send("answer").await?;
-    let (_, busy_end) = setup.engine.finish(&mut busy_send).await?;
-    let mut resumed = setup
+    let busy_send = setup.send_input("answer", "conflict").await?;
+    let busy_parent = setup
         .engine
-        .stream(RESUME, &json!({ "messageId": message_id, "offset": 1 }))
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "answer",
+                "content": "branched",
+                "delivery": "INPUT_DELIVERY_STEER",
+                "parentId": "",
+            }),
+        )
         .await?;
+    let queued_follow = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "answer",
+                "content": "follow",
+                "delivery": "INPUT_DELIVERY_FOLLOW_UP",
+            }),
+        )
+        .await?;
+    let queued_steer = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "answer",
+                "content": "steer",
+                "delivery": "INPUT_DELIVERY_STEER",
+            }),
+        )
+        .await?;
+    assert_eq!(
+        queued_follow.body["disposition"], "INPUT_DISPOSITION_QUEUED_FOLLOW_UP",
+        "queued follow-up disposition"
+    );
+    assert_eq!(
+        queued_steer.body["disposition"], "INPUT_DISPOSITION_QUEUED_STEER",
+        "queued steer disposition"
+    );
+
+    let mut resumed = setup.watch(1).await?;
     let aborted = setup
         .engine
-        .call(ABORT, &json!({ "messageId": message_id }))
+        .call(ABORT_SESSION, &json!({ "sessionId": setup.session_id }))
         .await?;
     let (rest, end) = setup.engine.finish(&mut frames).await?;
     let (replayed, resumed_end) = setup.engine.finish(&mut resumed).await?;
     let after = setup.messages().await?;
-    let mut ended = setup
-        .engine
-        .stream(RESUME, &json!({ "messageId": message_id }))
-        .await?;
-    let (_, ended_end) = setup.engine.finish(&mut ended).await?;
+
+    let mut post_idle = setup.watch(0).await?;
+    let (post_idle_events, post_idle_end) = setup.engine.finish(&mut post_idle).await?;
+
     assert_eq!(
         labels(&seen),
-        ["started", "turnStarted", "text:partial"],
+        ["turnStarted", "stepStarted", "text:0:partial"],
         "first events"
     );
-    assert_eq!(
-        by_role(&streaming, "assistant")[0]["status"],
-        "MESSAGE_STATUS_STREAMING",
-        "placeholder while streaming"
+    assert!(
+        by_role(&streaming, "assistant").is_empty(),
+        "assistant message is not persisted while streaming"
     );
     assert_eq!(
         streaming_tree["activeMessageId"], message_id,
@@ -470,22 +644,44 @@ async fn a_running_turn_resumes_from_an_offset_and_aborts() -> Result<(), Box<dy
         "ListSessions reports activeMessageId while running"
     );
     assert_reason(&busy_leaf, ErrorReason::SessionBusy);
-    assert_stream_reason(&busy_end, ErrorReason::SessionBusy);
+    assert_reason(&busy_send, ErrorReason::SessionBusy);
+    assert_reason(&busy_parent, ErrorReason::SessionBusy);
     assert_eq!(aborted.status, 200, "{aborted:?}");
-    assert_eq!(labels(&rest), ["aborted"], "events after the abort");
+    assert_eq!(
+        labels(&rest),
+        [
+            "queueUpdated:1",
+            "queueUpdated:2",
+            "queueUpdated:0",
+            "turnAborted"
+        ],
+        "events after queueing and aborting"
+    );
     assert_eq!(end, json!({}), "clean end of stream");
     assert_eq!(
         labels(&replayed),
-        ["turnStarted", "text:partial", "aborted"],
-        "resumed from offset 1"
+        [
+            "stepStarted",
+            "text:0:partial",
+            "queueUpdated:1",
+            "queueUpdated:2",
+            "queueUpdated:0",
+            "turnAborted"
+        ],
+        "resumed with afterSeq = 1"
     );
-    assert_eq!(resumed_end, json!({}), "clean end of the resumed stream");
+    assert_eq!(resumed_end, json!({}), "clean end of resumed stream");
     assert_eq!(
         by_role(&after, "assistant")[0]["status"],
         "MESSAGE_STATUS_ABORTED",
-        "settled placeholder"
+        "settled aborted assistant"
     );
-    assert_stream_reason(&ended_end, ErrorReason::TurnNotRunning);
+    assert_eq!(
+        post_idle_events.len(),
+        7,
+        "watching completed session replays latest run and terminates cleanly"
+    );
+    assert_eq!(post_idle_end, json!({}), "clean end on post-idle replay");
     let idle_tree = setup.tree().await?;
     assert!(
         idle_tree.get("activeMessageId").is_none(),
@@ -496,25 +692,96 @@ async fn a_running_turn_resumes_from_an_offset_and_aborts() -> Result<(), Box<dy
 }
 
 #[tokio::test]
+async fn steer_mid_tool_streams_live_bash_updates_skips_sibling_tool_and_chains_follow_up()
+-> Result<(), Box<dyn Error>> {
+    let mut setup = setup().await?;
+    setup.send_input("wait", "run wait").await?;
+    let mut frames = setup.watch(0).await?;
+
+    let mut seen_update = false;
+    while !seen_update {
+        match setup.engine.next_frame(&mut frames).await? {
+            Some(Frame::Message(ev)) => {
+                if ev["event"].get("toolCallUpdated").is_some() {
+                    seen_update = true;
+                }
+            }
+            other => return Err(format!("ended before ToolCallUpdated: {other:?}").into()),
+        }
+    }
+
+    let steer = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "wait",
+                "content": "steered",
+                "delivery": "INPUT_DELIVERY_STEER",
+            }),
+        )
+        .await?;
+    let follow = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "answer",
+                "content": "followed",
+                "delivery": "INPUT_DELIVERY_FOLLOW_UP",
+            }),
+        )
+        .await?;
+    assert_eq!(steer.status, 200, "{steer:?}");
+    assert_eq!(follow.status, 200, "{follow:?}");
+
+    setup.release_tool()?;
+    let (rest, end) = setup.engine.finish(&mut frames).await?;
+    assert_eq!(end, json!({}), "clean end after steered + follow-up turns");
+    let rest_labels = labels(&rest);
+    assert!(
+        rest_labels.contains(&"toolCallFinished:\"w2\":true".to_owned()),
+        "w2 skipped with isError=true: {rest_labels:?}"
+    );
+    assert!(
+        rest_labels.contains(&"text:0:after-wait:steered".to_owned()),
+        "steered turn ran: {rest_labels:?}"
+    );
+    assert!(
+        rest_labels.contains(&"text:1:pong:followed".to_owned()),
+        "follow-up turn chained after TurnDone: {rest_labels:?}"
+    );
+    setup.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn aborting_while_a_tool_runs_keeps_its_result_and_calls_the_model_no_more()
 -> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
-    let mut frames = setup.send("wait").await?;
-    let seen = setup.until_tool_started(&mut frames).await?;
-    let message_id = seen[0]["event"]["started"]["messageId"].clone();
+    setup.send_input("wait", "hi").await?;
+    let mut frames = setup.watch(0).await?;
+    setup.until_tool_started(&mut frames).await?;
 
     let aborted = setup
         .engine
-        .call(ABORT, &json!({ "messageId": message_id }))
+        .call(ABORT_SESSION, &json!({ "sessionId": setup.session_id }))
         .await?;
-    setup.release_tool()?;
     let (rest, end) = setup.engine.finish(&mut frames).await?;
     let messages = setup.messages().await?;
 
     assert_eq!(aborted.status, 200, "{aborted:?}");
+    let rest_labels: Vec<_> = labels(&rest)
+        .into_iter()
+        .filter(|l| !l.starts_with("toolCallUpdated:"))
+        .collect();
     assert_eq!(
-        labels(&rest),
-        [r#"toolCallFinished:"w1":false"#, "aborted"],
+        rest_labels,
+        [r#"toolCallFinished:"w1":false"#, "turnAborted"],
         "events after the abort"
     );
     assert_eq!(end, json!({}), "clean end of stream");
@@ -530,7 +797,7 @@ async fn aborting_while_a_tool_runs_keeps_its_result_and_calls_the_model_no_more
     assert_eq!(
         answered,
         [&json!("w1")],
-        "the tool call keeps its result: {messages:?}"
+        "w1 keeps its result and w2 does not start: {messages:?}"
     );
     setup.engine.close().await;
     Ok(())
@@ -540,7 +807,8 @@ async fn aborting_while_a_tool_runs_keeps_its_result_and_calls_the_model_no_more
 async fn deleting_the_session_while_a_tool_runs_ends_the_turn_with_an_error_event()
 -> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
-    let mut frames = setup.send("wait").await?;
+    setup.send_input("wait", "hi").await?;
+    let mut frames = setup.watch(0).await?;
     setup.until_tool_started(&mut frames).await?;
 
     let deleted = setup
@@ -553,8 +821,8 @@ async fn deleting_the_session_while_a_tool_runs_ends_the_turn_with_an_error_even
     assert_eq!(deleted.status, 200, "{deleted:?}");
     assert!(
         rest.last()
-            .is_some_and(|event| label(event).starts_with("error:")),
-        "the turn ends with an error event: {:?}",
+            .is_some_and(|event| label(event).starts_with("turnError:")),
+        "the turn ends with a turnError event: {:?}",
         labels(&rest)
     );
     assert_eq!(end, json!({}), "clean end of stream");
@@ -566,8 +834,7 @@ async fn deleting_the_session_while_a_tool_runs_ends_the_turn_with_an_error_even
 async fn a_model_without_tool_calling_sees_no_tools_and_no_earlier_tool_calls()
 -> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
-    let mut with_tools = setup.send("tools").await?;
-    setup.engine.finish(&mut with_tools).await?;
+    setup.send_and_watch("tools").await?;
     let updated = setup
         .engine
         .call(
@@ -579,12 +846,11 @@ async fn a_model_without_tool_calling_sees_no_tools_and_no_earlier_tool_calls()
         )
         .await?;
 
-    let mut plain = setup.send("plain").await?;
-    let (events, _) = setup.engine.finish(&mut plain).await?;
+    let (_, events, _) = setup.send_and_watch("plain").await?;
 
     assert_eq!(updated.status, 200, "{updated:?}");
     assert!(
-        labels(&events).contains(&"text:tools:false history:false".to_owned()),
+        labels(&events).contains(&"text:0:tools:false history:false".to_owned()),
         "the request carries neither tools nor tool history: {:?}",
         labels(&events)
     );
@@ -604,10 +870,10 @@ async fn a_turn_fails_before_it_starts_once_the_bound_directory_is_gone()
         .await?;
     drop(dir);
 
-    let mut frames = setup
+    let reply = setup
         .engine
-        .stream(
-            SEND,
+        .call(
+            SEND_INPUT,
             &json!({
                 "sessionId": session.body["session"]["id"],
                 "providerId": setup.provider_id,
@@ -616,43 +882,65 @@ async fn a_turn_fails_before_it_starts_once_the_bound_directory_is_gone()
             }),
         )
         .await?;
-    let (events, end) = setup.engine.finish(&mut frames).await?;
 
-    assert!(events.is_empty(), "{events:?}");
-    assert_stream_reason(&end, ErrorReason::DirectoryNotFound);
+    assert_reason(&reply, ErrorReason::DirectoryNotFound);
     setup.engine.close().await;
     Ok(())
 }
 
 #[tokio::test]
-async fn a_database_failure_during_a_turn_ends_it_with_an_error_event() -> Result<(), Box<dyn Error>>
-{
+async fn a_database_failure_during_a_turn_ends_it_with_turn_error() -> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
-    let mut frames = setup.send("wait").await?;
-    loop {
-        match setup.engine.next_frame(&mut frames).await? {
-            Some(Frame::Message(event)) if event["event"].get("toolCallStarted").is_some() => {
-                break;
-            }
-            Some(Frame::Message(_)) => {}
-            other => return Err(format!("turn ended before the tool ran: {other:?}").into()),
-        }
-    }
+    let started = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "wait",
+                "content": "hi",
+                "delivery": "INPUT_DELIVERY_FOLLOW_UP",
+            }),
+        )
+        .await?;
+    assert_eq!(
+        started.body["disposition"], "INPUT_DISPOSITION_STARTED",
+        "follow-up on idle session starts immediately"
+    );
+    let mut frames = setup.watch(0).await?;
+    setup.until_tool_started(&mut frames).await?;
+
+    let queued = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "answer",
+                "content": "after",
+                "delivery": "INPUT_DELIVERY_FOLLOW_UP",
+            }),
+        )
+        .await?;
+    assert_eq!(
+        queued.body["disposition"], "INPUT_DISPOSITION_QUEUED_FOLLOW_UP",
+        "follow-up queued before failure"
+    );
 
     setup.engine.close().await;
-    fs::write(
-        setup
-            .engine
-            .data_dir()
-            .join("workspaces")
-            .join(&setup.session_id)
-            .join("go"),
-        "",
-    )?;
+    setup.release_tool()?;
     let (rest, end) = setup.engine.finish(&mut frames).await?;
 
+    let rest_labels = labels(&rest);
+    assert!(
+        rest_labels.contains(&"queueUpdated:1".to_owned())
+            && rest_labels.contains(&"queueUpdated:0".to_owned()),
+        "terminal error drains pending queue: {rest_labels:?}"
+    );
     let last = rest.last().map_or_default(label);
-    assert!(last.starts_with("error:store error: "), "{rest:?}");
+    assert!(last.starts_with("turnError:store error: "), "{rest:?}");
     assert_eq!(end, json!({}), "clean end of stream");
     Ok(())
 }
@@ -670,41 +958,39 @@ async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
         })
     };
     let (session, provider) = (setup.session_id.clone(), setup.provider_id.clone());
-    let cases = [
+    let unary_cases = [
         (
-            SEND,
+            SEND_INPUT,
             send("x", &provider, "m", "hi"),
             ErrorReason::IdInvalid,
         ),
-        (SEND, send(&session, "x", "m", "hi"), ErrorReason::IdInvalid),
         (
-            SEND,
+            SEND_INPUT,
+            send(&session, "x", "m", "hi"),
+            ErrorReason::IdInvalid,
+        ),
+        (
+            SEND_INPUT,
             send(&session, &provider, "m", " "),
             ErrorReason::ContentRequired,
         ),
         (
-            SEND,
+            SEND_INPUT,
             send(&session, &provider, " ", "hi"),
             ErrorReason::ModelRequired,
         ),
         (
-            SEND,
+            SEND_INPUT,
             send(unknown, &provider, "m", "hi"),
             ErrorReason::SessionNotFound,
         ),
         (
-            SEND,
+            SEND_INPUT,
             send(&session, unknown, "m", "hi"),
             ErrorReason::ProviderNotFound,
         ),
-        (RESUME, json!({ "messageId": "x" }), ErrorReason::IdInvalid),
         (
-            RESUME,
-            json!({ "messageId": unknown }),
-            ErrorReason::TurnNotRunning,
-        ),
-        (
-            SEND,
+            SEND_INPUT,
             json!({
                 "sessionId": session,
                 "providerId": provider,
@@ -715,7 +1001,7 @@ async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
             ErrorReason::IdInvalid,
         ),
         (
-            SEND,
+            SEND_INPUT,
             json!({
                 "sessionId": session,
                 "providerId": provider,
@@ -725,33 +1011,34 @@ async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
             }),
             ErrorReason::MessageNotFound,
         ),
+        (
+            ABORT_SESSION,
+            json!({ "sessionId": "x" }),
+            ErrorReason::IdInvalid,
+        ),
     ];
 
-    for (path, body, reason) in cases {
-        let mut frames = setup.engine.stream(path, &body).await?;
+    for (path, body, reason) in unary_cases {
+        let reply = setup.engine.call(path, &body).await?;
+        assert_reason(&reply, reason);
+    }
+
+    for (body, reason) in [
+        (json!({ "sessionId": "x" }), ErrorReason::IdInvalid),
+        (
+            json!({ "sessionId": unknown }),
+            ErrorReason::SessionNotFound,
+        ),
+    ] {
+        let mut frames = setup.engine.stream(WATCH_SESSION, &body).await?;
         let (events, end) = setup.engine.finish(&mut frames).await?;
-        assert!(events.is_empty(), "{path} {body}: {events:?}");
+        assert!(events.is_empty(), "{body}: {events:?}");
         assert_stream_reason(&end, reason);
     }
-    let mut negative = setup
-        .engine
-        .stream(RESUME, &json!({ "messageId": unknown, "offset": -1 }))
-        .await?;
-    let (_, negative_end) = setup.engine.finish(&mut negative).await?;
-    assert_eq!(
-        negative_end["error"]["code"], "invalid_argument",
-        "negative offset: {negative_end}"
-    );
-    assert_reason(
-        &setup
-            .engine
-            .call(ABORT, &json!({ "messageId": "x" }))
-            .await?,
-        ErrorReason::IdInvalid,
-    );
+
     let unknown_abort = setup
         .engine
-        .call(ABORT, &json!({ "messageId": unknown }))
+        .call(ABORT_SESSION, &json!({ "sessionId": unknown }))
         .await?;
     assert_eq!(unknown_abort.status, 200, "{unknown_abort:?}");
     setup.engine.close().await;
@@ -766,23 +1053,25 @@ async fn turns_that_cannot_be_prepared_fail_as_internal_errors() -> Result<(), B
         "not a directory",
     )?;
 
-    let mut without_workspace = setup.send("answer").await?;
-    let (_, workspace_end) = setup.engine.finish(&mut without_workspace).await?;
+    let without_workspace = setup.send_input("answer", "hi").await?;
     setup.engine.reopen_with_secret_key("rotated").await?;
-    let mut with_rotated_key = setup.send("answer").await?;
-    let (_, key_end) = setup.engine.finish(&mut with_rotated_key).await?;
+    let with_rotated_key = setup.send_input("answer", "hi").await?;
 
-    assert_eq!(without_workspace.status, 200, "streaming status");
-    for (case, end, prefix) in [
-        ("workspace", &workspace_end, "create workspace: "),
-        ("rotated key", &key_end, "provider: crypto: decrypt failed"),
+    for (case, reply, prefix) in [
+        ("workspace", &without_workspace, "create workspace: "),
+        (
+            "rotated key",
+            &with_rotated_key,
+            "provider: crypto: decrypt failed",
+        ),
     ] {
-        assert_eq!(end["error"]["code"], "internal", "{case}: {end}");
+        assert_eq!(reply.status, 500, "{case}: {reply:?}");
+        assert_eq!(reply.body["code"], "internal", "{case}: {reply:?}");
         assert!(
-            end["error"]["message"]
+            reply.body["message"]
                 .as_str()
                 .is_some_and(|m| m.starts_with(prefix)),
-            "{case}: {end}"
+            "{case}: {reply:?}"
         );
     }
     setup.engine.close().await;
@@ -794,8 +1083,9 @@ async fn branching_labels_and_leaf_updates_operate_on_the_message_tree()
 -> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
 
-    let mut turn1 = setup.send_with_parent("answer", "first", None).await?;
-    setup.engine.finish(&mut turn1).await?;
+    setup.send_with_parent("answer", "first", None).await?;
+    let mut w1 = setup.watch(0).await?;
+    setup.engine.finish(&mut w1).await?;
     let tree1 = setup.tree().await?;
     let msgs1 = tree1["messages"].as_array().ok_or("missing messages")?;
     let user1_id = msgs1[0]["id"].as_str().ok_or("no user1 id")?.to_owned();
@@ -846,21 +1136,25 @@ async fn branching_labels_and_leaf_updates_operate_on_the_message_tree()
         "blank label clears field"
     );
 
-    let mut root_branch = setup
+    setup
         .send_with_parent("answer", "fresh root", Some(""))
         .await?;
-    let (root_events, _) = setup.engine.finish(&mut root_branch).await?;
+    let mut root_watch = setup.watch(0).await?;
+    let (root_events, _) = setup.engine.finish(&mut root_watch).await?;
     assert!(
-        root_events[0]["event"]["started"].get("parentId").is_none(),
+        root_events[0]["event"]["turnStarted"]
+            .get("parentId")
+            .is_none(),
         "Root branch omits parentId: {root_events:?}"
     );
 
-    let mut sub_branch = setup
+    setup
         .send_with_parent("answer", "forked", Some(&assistant1_id))
         .await?;
-    let (sub_events, _) = setup.engine.finish(&mut sub_branch).await?;
+    let mut sub_watch = setup.watch(0).await?;
+    let (sub_events, _) = setup.engine.finish(&mut sub_watch).await?;
     assert_eq!(
-        sub_events[0]["event"]["started"]["parentId"], assistant1_id,
+        sub_events[0]["event"]["turnStarted"]["parentId"], assistant1_id,
         "Message branch carries parentId: {sub_events:?}"
     );
 
@@ -891,11 +1185,10 @@ async fn branching_labels_and_leaf_updates_operate_on_the_message_tree()
         .await?;
     assert_reason(&bad_leaf, ErrorReason::InvalidBranchPoint);
 
-    let mut bad_branch = setup
+    let bad_branch = setup
         .send_with_parent("answer", "bad", Some(&user1_id))
         .await?;
-    let (_, bad_branch_end) = setup.engine.finish(&mut bad_branch).await?;
-    assert_stream_reason(&bad_branch_end, ErrorReason::InvalidBranchPoint);
+    assert_reason(&bad_branch, ErrorReason::InvalidBranchPoint);
 
     setup.engine.close().await;
     Ok(())

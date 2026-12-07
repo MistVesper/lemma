@@ -1,15 +1,15 @@
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 
-use lemma_core::{ContentBlock, StopReason};
+use lemma_core::StopReason;
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_tool::CancelToken;
 
-use crate::turn_event::TurnEvent;
+use crate::session_event::SessionEventKind;
 
 use super::accumulator::Accumulator;
 use super::step_outcome::{StepEnd, StepOutcome};
 
-pub(crate) async fn run_stream<A: Adapter, O: Fn(TurnEvent)>(
+pub(crate) async fn run_stream<A: Adapter, O: Fn(DateTime<Utc>, SessionEventKind)>(
     adapter: &A,
     req: ModelRequest,
     has_tools: bool,
@@ -48,20 +48,13 @@ pub(crate) async fn run_stream<A: Adapter, O: Fn(TurnEvent)>(
         end,
         ended_at,
     };
-    let calls_tools = matches!(outcome.end, StepEnd::Completed)
-        && has_tools
-        && outcome.stop_reason == StopReason::ToolUse
-        && outcome
-            .blocks
-            .iter()
-            .any(|block| matches!(block, ContentBlock::ToolCall(_)));
-    if !calls_tools {
+    if !outcome.calls_tools(has_tools) {
         outcome.finish_thinking(ended_at);
     }
     outcome
 }
 
-async fn drain<O: Fn(TurnEvent)>(
+async fn drain<O: Fn(DateTime<Utc>, SessionEventKind)>(
     acc: &mut Accumulator,
     mut stream: BoxEventStream,
     observer: &O,
@@ -69,8 +62,8 @@ async fn drain<O: Fn(TurnEvent)>(
     use futures::StreamExt;
 
     while let Some(event) = stream.next().await {
-        if let Some(delta) = acc.apply(event.map_err(|e: ModelError| e.message)?) {
-            observer(delta);
+        if let Some((at, kind)) = acc.apply(event.map_err(|e: ModelError| e.message)?) {
+            observer(at, kind);
         }
     }
     Ok(())

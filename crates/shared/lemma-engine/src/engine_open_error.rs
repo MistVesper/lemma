@@ -1,3 +1,4 @@
+use lemma_session::SessionError;
 use serde_json::Error as JsonError;
 use sqlx::Error as SqlxError;
 use sqlx::migrate::MigrateError;
@@ -18,4 +19,7 @@ pub enum EngineOpenError {
     /// A migration of `lemma.db` failed.
     #[error("migrate lemma.db: {0}")]
     Migration(MigrateError),
+    /// Rebuilding `session_index` from `sessions/*.jsonl` failed.
+    #[error("rebuild session index: {0}")]
+    SessionIndex(SessionError),
 }

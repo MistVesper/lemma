@@ -9,46 +9,35 @@ use futures::Stream;
 use lemma_adapter::{HttpTransport, ReqwestTransport};
 use lemma_model::Connector;
 use lemma_provider::ProviderService;
-use lemma_session::{BranchTarget, LastModel, Session, SessionService};
+use lemma_session::{BranchTarget, Session, SessionService};
 use lemma_tool::{BashTool, CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry, WriteFileTool};
 use tokio::fs;
 use uuid::Uuid;
 
-use crate::active_turns::ActiveTurns;
 use crate::agent_error::AgentError;
-use crate::agent_loop::{AgentLoop, TurnInput};
-use crate::running_turns::RunningTurns;
+use crate::agent_loop::AgentLoop;
+use crate::send_input::{
+    InputDelivery, InputDisposition, QueueDelivery, SendInputRequest, SendInputResult,
+};
+use crate::session_event::{SessionEvent, SessionEventKind};
+use crate::session_runs::SessionRuns;
+use crate::session_slot::QueuedTurn;
 use crate::tool_runtime::ToolRuntime;
-use crate::turn_event::TurnEvent;
 use crate::web_tools;
 
-/// What a user asks one turn to do.
-#[derive(Debug)]
-pub struct TurnRequest {
-    /// Session the turn belongs to.
-    pub session_id: Uuid,
-    /// Provider the turn is dispatched to.
-    pub provider_id: Uuid,
-    /// Model id on that provider.
-    pub model: String,
-    /// User message text.
-    pub content: String,
-    /// Branch point for the new user message.
-    pub branch: BranchTarget,
-}
-
-/// Starts, resumes, and aborts turns.
+/// Dispatches user inputs, watches session event streams, and aborts active
+/// session runs.
 ///
 /// A session's tools (`read_file`, `write_file`, `bash`) run in the directory
 /// the session is bound to, or else in `<workspaces_dir>/<session id>`, and
 /// the model is told the directory, the operating system, and the shell.
 #[derive(Debug)]
-pub struct Agent<C, T = ReqwestTransport> {
+pub struct Agent<C: Connector, T = ReqwestTransport> {
     sessions: SessionService,
     providers: Arc<ProviderService<C>>,
     workspaces_dir: PathBuf,
     web_http: Option<T>,
-    running: Arc<RunningTurns>,
+    runs: SessionRuns<C::Adapter>,
 }
 
 impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
@@ -65,57 +54,76 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             providers,
             workspaces_dir,
             web_http,
-            running: Arc::default(),
+            runs: SessionRuns::default(),
         }
     }
 
-    /// Validates `req`, spawns the turn in the background, and returns a live
-    /// stream of its [`TurnEvent`]s from the beginning.
-    ///
-    /// Dropping the returned stream leaves the turn running; callers reconnect
-    /// with [`Self::resume`] and stop it early with [`Self::abort`]. Any
-    /// mid-turn failure after startup is delivered as a terminal
-    /// [`TurnEvent::TurnFailed`] on the stream.
+    /// Submits a user message to `req.session_id`, either starting a new
+    /// background run when the session is idle or queueing it (`Steer` /
+    /// `FollowUp`) onto the active run.
     ///
     /// # Errors
     ///
     /// [`AgentError::ContentRequired`] or [`AgentError::ModelRequired`] for
-    /// blank content or model, [`AgentError::SessionBusy`] when the session
-    /// already has a running turn, [`AgentError::ProviderNotFound`] when the
-    /// provider is absent, [`AgentError::Provider`] when opening it fails,
+    /// blank content or model, [`AgentError::SessionBusy`] when the session is
+    /// already running and `req.delivery` is [`InputDelivery::Start`] or
+    /// `req.branch` is not [`BranchTarget::ActiveLeaf`],
+    /// [`AgentError::ProviderNotFound`] when the provider is absent,
+    /// [`AgentError::Provider`] when binding it fails,
     /// [`AgentError::SessionNotFound`] when the session is absent,
     /// [`AgentError::MessageNotFound`] or [`AgentError::InvalidBranchPoint`]
     /// when the branch target is missing or invalid, [`AgentError::Store`] when
-    /// the session database fails, [`AgentError::DirectoryNotFound`] when the
-    /// session's directory is gone, and [`AgentError::Workspace`] when the
-    /// workspace cannot be created.
-    pub async fn start(
-        &self,
-        req: TurnRequest,
-    ) -> Result<impl Stream<Item = TurnEvent> + Send + 'static + use<C, T>, AgentError> {
+    /// the session store fails, [`AgentError::DirectoryNotFound`] when the
+    /// session's bound directory is gone, and [`AgentError::Workspace`] when
+    /// the generated workspace cannot be created.
+    pub async fn send_input(&self, req: SendInputRequest) -> Result<SendInputResult, AgentError> {
         if req.content.trim().is_empty() {
             return Err(AgentError::ContentRequired);
         }
         if req.model.trim().is_empty() {
             return Err(AgentError::ModelRequired);
         }
-        let user_message_id = Uuid::new_v4();
-        let claim = self
-            .running
-            .claim_session(req.session_id, user_message_id)
-            .ok_or(AgentError::SessionBusy)?;
-        let (session, parent_id, previous_api_format) = self
+        let slot = self.runs.slot(req.session_id);
+        let _guard = slot.input_lock.lock().await;
+
+        let queue_delivery = match req.delivery {
+            InputDelivery::Start => None,
+            InputDelivery::Steer => Some(QueueDelivery::Steer),
+            InputDelivery::FollowUp => Some(QueueDelivery::FollowUp),
+        };
+        let active_format = slot.running_api_format();
+        if active_format.is_some()
+            && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
+        {
+            return Err(AgentError::SessionBusy);
+        }
+
+        let (session, parent_id, tree_format) = self
             .sessions
             .resolve_branch_parent(req.session_id, req.branch)
             .await?;
-        let lemma_provider::ProviderBinding {
-            adapter,
-            api_format,
-            tool_calling,
-        } = self
+        let inherited_format = active_format.flatten().or(tree_format);
+        let binding = self
             .providers
-            .bind(req.provider_id, &req.model, previous_api_format)
+            .bind(req.provider_id, &req.model, inherited_format)
             .await?;
+        let candidate = QueuedTurn {
+            user_message_id: Uuid::new_v4(),
+            content: req.content,
+            provider_id: req.provider_id,
+            model: req.model,
+            delivery: queue_delivery.unwrap_or(QueueDelivery::FollowUp),
+            adapter: binding.adapter,
+            api_format: binding.api_format,
+            tool_calling: binding.tool_calling,
+        };
+        let initial = match queue_delivery {
+            Some(_) => match slot.try_enqueue(candidate) {
+                Ok(result) => return Ok(result),
+                Err(turn) => turn,
+            },
+            None => candidate,
+        };
 
         let cancel = CancelToken::new();
         let tools = session_tools(
@@ -126,65 +134,65 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             self.web_http.as_ref(),
         )
         .await?;
-        let system_prompt = system_prompt(tools.env.root());
-        let agent_loop = AgentLoop::new(self.sessions.clone(), adapter, tools);
-
-        let input = TurnInput {
-            session_id: req.session_id,
-            user_message_id,
-            parent_id,
-            content: req.content,
-            model: LastModel {
-                provider_id: req.provider_id,
-                model: req.model,
-            },
-            api_format,
-            tool_calling,
-            system_prompt,
-        };
-        let (writer, events) = claim.into_turn(cancel.clone());
+        let prompt = system_prompt(tools.env.root());
+        let user_message_id = initial.user_message_id;
+        slot.start_run(user_message_id, initial.api_format, cancel.clone());
+        let agent_loop = AgentLoop::new(self.sessions.clone(), tools, req.session_id, prompt);
+        let run_slot = Arc::clone(&slot);
         tokio::spawn(async move {
             if let Err(err) = agent_loop
-                .run_turn(input, &|ev| writer.push(ev), &cancel)
+                .run_session(initial, parent_id, &run_slot, &cancel)
                 .await
             {
-                writer.push(TurnEvent::TurnFailed {
-                    message: err.to_string(),
-                    at: Utc::now(),
-                });
+                run_slot.finish_with_terminal(
+                    SessionEventKind::TurnError {
+                        message: err.to_string(),
+                    },
+                    Utc::now(),
+                );
             }
         });
-        Ok(events)
+        Ok(SendInputResult {
+            message_id: user_message_id,
+            disposition: InputDisposition::Started,
+        })
     }
 
-    /// Replays and follows the events of the running turn identified by
-    /// `message_id` starting at `offset`, or returns `None` when no such turn
-    /// is running.
-    #[must_use]
-    pub fn resume(
+    /// Replays events of the active or latest run on `session_id` with
+    /// `seq > after_seq`, following live events while a run is active and
+    /// closing cleanly once the session is idle.
+    ///
+    /// # Errors
+    ///
+    /// [`AgentError::SessionNotFound`] when `session_id` does not exist and
+    /// [`AgentError::Store`] when reading `session_index` fails.
+    pub async fn watch_session(
         &self,
-        message_id: Uuid,
-        offset: usize,
-    ) -> Option<impl Stream<Item = TurnEvent> + Send + 'static + use<C, T>> {
-        self.running.resume(message_id, offset)
+        session_id: Uuid,
+        after_seq: u64,
+    ) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C, T>, AgentError> {
+        self.sessions
+            .find(session_id)
+            .await?
+            .ok_or(AgentError::SessionNotFound)?;
+        Ok(self.runs.watch(session_id, after_seq))
     }
 
-    /// Cancels the running turn started by `message_id`; unknown IDs are
-    /// ignored.
-    pub fn abort(&self, message_id: Uuid) {
-        self.running.abort(message_id);
+    /// Clears pending steer and follow-up queues and cancels any active run on
+    /// `session_id`; idle or unknown sessions are ignored.
+    pub fn abort_session(&self, session_id: Uuid) {
+        self.runs.abort(session_id);
     }
 
     /// User message ID of the turn currently running on `session_id`, if any.
     #[must_use]
-    pub fn active_turn(&self, session_id: Uuid) -> Option<Uuid> {
-        self.running.active_turn(session_id)
+    pub fn active_message_id(&self, session_id: Uuid) -> Option<Uuid> {
+        self.runs.active_message_id(session_id)
     }
 
-    /// Non-generic handle for querying which turn is running on a session.
-    #[must_use]
-    pub fn active_turns(&self) -> ActiveTurns {
-        ActiveTurns::new(Arc::clone(&self.running))
+    /// Removes retained run state for a deleted session.
+    pub fn remove_session(&self, session_id: Uuid) {
+        self.runs.remove(session_id);
     }
 }
 

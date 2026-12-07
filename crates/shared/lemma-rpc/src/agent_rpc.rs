@@ -4,19 +4,20 @@ use buffa::MessageField;
 use connectrpc::{
     ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
 };
-use lemma_agent::{Agent, AgentError as TurnError, BranchTarget, TurnRequest};
+use lemma_agent::{
+    Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, SendInputRequest,
+};
 use lemma_model::Connector;
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::{
-    AbortMessageRequest, AbortMessageResponse, ErrorReason, ResumeStreamRequest,
-    ResumeStreamResponse, SendMessageRequest, SendMessageResponse,
+    AbortSessionRequest, AbortSessionResponse, ErrorReason, SendInputResponse, WatchSessionRequest,
+    WatchSessionResponse,
 };
 
-use crate::agent_event::turn_event;
+use crate::agent_event::session_event;
 use crate::parse_id::parse_id;
 
-#[derive(Debug)]
-pub(crate) struct AgentRpc<C> {
+pub(crate) struct AgentRpc<C: Connector> {
     agent: Arc<Agent<C>>,
 }
 
@@ -27,17 +28,17 @@ impl<C: Connector> AgentRpc<C> {
     }
 }
 
-fn start_error(e: TurnError) -> ConnectError {
+fn map_agent_error(e: AgentError) -> ConnectError {
     match e {
-        TurnError::ContentRequired => lemma_proto::app_error(ErrorReason::ContentRequired),
-        TurnError::ModelRequired => lemma_proto::app_error(ErrorReason::ModelRequired),
-        TurnError::ProviderNotFound => lemma_proto::app_error(ErrorReason::ProviderNotFound),
-        TurnError::SessionNotFound => lemma_proto::app_error(ErrorReason::SessionNotFound),
-        TurnError::MessageNotFound => lemma_proto::app_error(ErrorReason::MessageNotFound),
-        TurnError::InvalidBranchPoint => lemma_proto::app_error(ErrorReason::InvalidBranchPoint),
-        TurnError::SessionBusy => lemma_proto::app_error(ErrorReason::SessionBusy),
-        TurnError::DirectoryNotFound(_) => lemma_proto::app_error(ErrorReason::DirectoryNotFound),
-        other @ (TurnError::Provider(_) | TurnError::Store(_) | TurnError::Workspace(_)) => {
+        AgentError::ContentRequired => lemma_proto::app_error(ErrorReason::ContentRequired),
+        AgentError::ModelRequired => lemma_proto::app_error(ErrorReason::ModelRequired),
+        AgentError::ProviderNotFound => lemma_proto::app_error(ErrorReason::ProviderNotFound),
+        AgentError::SessionNotFound => lemma_proto::app_error(ErrorReason::SessionNotFound),
+        AgentError::MessageNotFound => lemma_proto::app_error(ErrorReason::MessageNotFound),
+        AgentError::InvalidBranchPoint => lemma_proto::app_error(ErrorReason::InvalidBranchPoint),
+        AgentError::SessionBusy => lemma_proto::app_error(ErrorReason::SessionBusy),
+        AgentError::DirectoryNotFound(_) => lemma_proto::app_error(ErrorReason::DirectoryNotFound),
+        other @ (AgentError::Provider(_) | AgentError::Store(_) | AgentError::Workspace(_)) => {
             ConnectError::internal(other.to_string())
         }
     }
@@ -45,66 +46,73 @@ fn start_error(e: TurnError) -> ConnectError {
 
 #[allow(refining_impl_trait)]
 impl<C: Connector> v1::AgentService for AgentRpc<C> {
-    async fn send_message(
+    async fn send_input(
         &self,
         _ctx: RequestContext,
-        request: ServiceRequest<'_, SendMessageRequest>,
-    ) -> ServiceResult<ServiceStream<SendMessageResponse>> {
-        use futures::StreamExt;
-
+        request: ServiceRequest<'_, v1::SendInputRequest>,
+    ) -> ServiceResult<SendInputResponse> {
         let branch = match request.parent_id {
             None => BranchTarget::ActiveLeaf,
             Some("") => BranchTarget::Root,
             Some(id) => BranchTarget::Message(parse_id(id)?),
         };
-        let events = self
+        let delivery = match request.delivery.as_known() {
+            Some(v1::InputDelivery::Steer) => InputDelivery::Steer,
+            Some(v1::InputDelivery::FollowUp) => InputDelivery::FollowUp,
+            None | Some(v1::InputDelivery::Unspecified | v1::InputDelivery::Start) => {
+                InputDelivery::Start
+            }
+        };
+        let result = self
             .agent
-            .start(TurnRequest {
+            .send_input(SendInputRequest {
                 session_id: parse_id(request.session_id)?,
                 provider_id: parse_id(request.provider_id)?,
                 model: request.model.to_string(),
                 content: request.content.to_string(),
+                delivery,
                 branch,
             })
             .await
-            .map_err(start_error)?;
-
-        Response::stream_ok(Box::pin(events.map(|event| {
-            Ok(SendMessageResponse {
-                event: MessageField::some(turn_event(event)),
-                ..Default::default()
-            })
-        })))
+            .map_err(map_agent_error)?;
+        let disposition = match result.disposition {
+            InputDisposition::Started => v1::InputDisposition::Started,
+            InputDisposition::QueuedSteer => v1::InputDisposition::QueuedSteer,
+            InputDisposition::QueuedFollowUp => v1::InputDisposition::QueuedFollowUp,
+        };
+        Response::ok(SendInputResponse {
+            message_id: result.message_id.to_string(),
+            disposition: disposition.into(),
+            ..Default::default()
+        })
     }
 
-    async fn abort_message(
+    async fn watch_session(
         &self,
         _ctx: RequestContext,
-        request: ServiceRequest<'_, AbortMessageRequest>,
-    ) -> ServiceResult<AbortMessageResponse> {
-        self.agent.abort(parse_id(request.message_id)?);
-        Ok(Response::new(AbortMessageResponse::default()))
-    }
-
-    async fn resume_stream(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, ResumeStreamRequest>,
-    ) -> ServiceResult<ServiceStream<ResumeStreamResponse>> {
+        request: ServiceRequest<'_, WatchSessionRequest>,
+    ) -> ServiceResult<ServiceStream<WatchSessionResponse>> {
         use futures::StreamExt;
 
-        let offset = usize::try_from(request.offset)
-            .map_err(|_| ConnectError::invalid_argument("offset is negative"))?;
         let events = self
             .agent
-            .resume(parse_id(request.message_id)?, offset)
-            .ok_or_else(|| lemma_proto::app_error(ErrorReason::TurnNotRunning))?;
-
+            .watch_session(parse_id(request.session_id)?, request.after_seq)
+            .await
+            .map_err(map_agent_error)?;
         Response::stream_ok(Box::pin(events.map(|event| {
-            Ok(ResumeStreamResponse {
-                event: MessageField::some(turn_event(event)),
+            Ok(WatchSessionResponse {
+                event: MessageField::some(session_event(event)),
                 ..Default::default()
             })
         })))
+    }
+
+    async fn abort_session(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, AbortSessionRequest>,
+    ) -> ServiceResult<AbortSessionResponse> {
+        self.agent.abort_session(parse_id(request.session_id)?);
+        Response::ok(AbortSessionResponse::default())
     }
 }

@@ -1,14 +1,19 @@
-//! Turns started, resumed, and aborted by an agent over migrated domains.
+//! Session runs, watching, steering, follow-up queueing, and cancellation over migrated domains.
 
 use std::env;
 use std::error::Error;
+use std::fmt::Debug;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::{StreamExt, stream};
-use lemma_adapter::ReqwestTransport;
-use lemma_agent::{Agent, AgentError, BranchTarget, TurnEvent, TurnRequest};
+use lemma_adapter::{HttpTransport, ReqwestTransport};
+use lemma_agent::{
+    Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
+    SendInputRequest, SessionEvent, SessionEventKind,
+};
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, TextContent, ToolCall};
 use lemma_model::{
     Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
@@ -19,6 +24,7 @@ use lemma_provider::{
 use lemma_session::{SessionError, SessionService};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
+use tokio::sync::Notify;
 use uuid::Uuid;
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
@@ -41,8 +47,6 @@ impl Adapter for RecordingAdapter {
                         id: "call-1".into(),
                         name: self.call["name"].as_str().unwrap_or_default().into(),
                         arguments: self.call["arguments"].clone(),
-                        started_at: None,
-                        finished_at: None,
                     },
                 }),
                 Ok(StreamEvent::Done {
@@ -60,6 +64,7 @@ impl Adapter for RecordingAdapter {
     }
 }
 
+#[derive(Debug)]
 struct RecordingConnector {
     requests: Requests,
     call: Value,
@@ -80,6 +85,7 @@ impl Connector for RecordingConnector {
     }
 }
 
+#[derive(Debug)]
 struct StalledAdapter;
 
 impl Adapter for StalledAdapter {
@@ -94,6 +100,7 @@ impl Adapter for StalledAdapter {
     }
 }
 
+#[derive(Debug)]
 struct StalledConnector;
 
 impl Connector for StalledConnector {
@@ -113,6 +120,7 @@ struct Setup {
     sessions: SessionService,
     providers: Arc<ProviderService<RecordingConnector>>,
     requests: Requests,
+    _data: TempDir,
 }
 
 impl Setup {
@@ -125,6 +133,7 @@ impl Setup {
         call: Value,
         tool_calling: bool,
     ) -> Result<Self, Box<dyn Error>> {
+        let data = TempDir::new("data")?;
         let requests = Requests::default();
         let providers = ProviderService::new(
             db.clone(),
@@ -152,9 +161,10 @@ impl Setup {
             .id;
         Ok(Self {
             provider_id,
-            sessions: SessionService::new(db),
+            sessions: SessionService::new(db, &data.0),
             providers: Arc::new(providers),
             requests,
+            _data: data,
         })
     }
 
@@ -176,12 +186,13 @@ impl Setup {
         )
     }
 
-    fn request(&self, session_id: Uuid) -> TurnRequest {
-        TurnRequest {
+    fn request(&self, session_id: Uuid) -> SendInputRequest {
+        SendInputRequest {
             session_id,
             provider_id: self.provider_id,
             model: "model-a".to_owned(),
             content: "look around".to_owned(),
+            delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
         }
     }
@@ -192,6 +203,15 @@ impl Setup {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
+}
+
+async fn run_and_watch<C: Connector, T: HttpTransport + Debug>(
+    agent: &Agent<C, T>,
+    req: SendInputRequest,
+) -> Result<Vec<SessionEvent>, AgentError> {
+    let session_id = req.session_id;
+    agent.send_input(req).await?;
+    Ok(agent.watch_session(session_id, 0).await?.collect().await)
 }
 
 struct TempDir(PathBuf);
@@ -221,31 +241,36 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
     let db = lemma_db::in_memory().await?;
     let setup = Setup::with_model(db, read_marker(), false).await?;
     let session_id = setup.sessions.create(None).await?.id;
+    let agent = setup.agent(workspaces.0.clone());
 
-    let events: Vec<_> = setup
-        .agent(workspaces.0.clone())
-        .start(setup.request(session_id))
-        .await?
-        .collect()
-        .await;
+    let idle_watch: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
+    assert!(
+        idle_watch.is_empty(),
+        "untouched session yields immediate EOF"
+    );
+
+    let events = run_and_watch(&agent, setup.request(session_id)).await?;
 
     let requests = setup.requests();
     assert_eq!(requests.len(), 1, "single model step");
     assert!(requests[0].tools.is_empty(), "one request without tools");
     assert!(
-        matches!(events.first(), Some(TurnEvent::UserAppended { .. })),
-        "starts with UserAppended: {events:?}"
+        matches!(
+            events.first().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnStarted { .. })
+        ),
+        "starts with TurnStarted: {events:?}"
     );
     assert!(
         events
             .iter()
-            .any(|event| matches!(event, TurnEvent::AssistantStarted { .. })),
-        "includes AssistantStarted: {events:?}"
+            .any(|event| matches!(event.kind, SessionEventKind::StepStarted { .. })),
+        "includes StepStarted: {events:?}"
     );
     assert!(
         !events
             .iter()
-            .any(|event| matches!(event, TurnEvent::ToolStarted { .. })),
+            .any(|event| matches!(event.kind, SessionEventKind::ToolCallStarted { .. })),
         "the requested tool does not run"
     );
     let messages = setup.sessions.all_messages(session_id).await?;
@@ -260,12 +285,8 @@ async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(
     let db = lemma_db::in_memory().await?;
     let setup = Setup::new(db.clone(), read_marker()).await?;
     let s1 = setup.sessions.create(None).await?.id;
-    let _: Vec<_> = setup
-        .agent_with_web(workspaces.0.clone())
-        .start(setup.request(s1))
-        .await?
-        .collect()
-        .await;
+    let agent = setup.agent_with_web(workspaces.0.clone());
+    let _ = run_and_watch(&agent, setup.request(s1)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools
         .iter()
@@ -298,12 +319,7 @@ async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(
         .unwrap_or_else(|e| e.into_inner())
         .clear();
     let s2 = setup.sessions.create(None).await?.id;
-    let _: Vec<_> = setup
-        .agent_with_web(workspaces.0.clone())
-        .start(setup.request(s2))
-        .await?
-        .collect()
-        .await;
+    let _ = run_and_watch(&agent, setup.request(s2)).await?;
     let offered = &setup.requests()[0].tools;
     let mut names: Vec<_> = offered.iter().map(|t| t.name.clone()).collect();
     names.sort();
@@ -339,12 +355,7 @@ async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(
         .unwrap_or_else(|e| e.into_inner())
         .clear();
     let s3 = setup.sessions.create(None).await?.id;
-    let _: Vec<_> = setup
-        .agent_with_web(workspaces.0.clone())
-        .start(setup.request(s3))
-        .await?
-        .collect()
-        .await;
+    let _ = run_and_watch(&agent, setup.request(s3)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools
         .iter()
@@ -360,13 +371,10 @@ async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(
     sqlx::query("DROP TABLE web_providers").execute(&db).await?;
     assert!(
         matches!(
-            setup
-                .agent_with_web(workspaces.0.clone())
-                .start(setup.request(s2))
-                .await,
+            agent.send_input(setup.request(s2)).await,
             Err(AgentError::Provider(_))
         ),
-        "broken web_providers fails start"
+        "broken web_providers fails send_input"
     );
     Ok(())
 }
@@ -383,12 +391,8 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     let Some(directory) = session.directory else {
         return Err("the session stores its directory".into());
     };
-    let _: Vec<_> = setup
-        .agent(workspaces.0.clone())
-        .start(setup.request(session.id))
-        .await?
-        .collect()
-        .await;
+    let agent = setup.agent(workspaces.0.clone());
+    let _ = run_and_watch(&agent, setup.request(session.id)).await?;
     let prompt = setup.requests()[0]
         .system_prompt
         .clone()
@@ -398,17 +402,19 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
         "system prompt describes directory and OS"
     );
     let messages = setup.sessions.all_messages(session.id).await?;
-    let tool_output = messages.iter().find_map(|m| match &m.body.0 {
-        Message::ToolResult { content, .. } => match content.first() {
-            Some(ContentBlock::Text(TextContent { text })) => Some(text.clone()),
+    let tool_pair = messages.iter().find_map(|m| match &m.body.0 {
+        Message::ToolResult {
+            content, details, ..
+        } => match content.first() {
+            Some(ContentBlock::Text(TextContent { text })) => Some((text.clone(), details.clone())),
             _ => None,
         },
         _ => None,
     });
     assert_eq!(
-        tool_output.as_deref(),
-        Some("\"here\""),
-        "tool ran in bound dir"
+        tool_pair,
+        Some(("here".to_owned(), Some(json!({ "path": "marker.txt" })))),
+        "tool ran in bound dir with raw content and structured details"
     );
     assert!(
         !workspaces.0.join(session.id.to_string()).exists(),
@@ -418,10 +424,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     let gone = TempDir::new("gone")?;
     let s2 = setup.sessions.create(Some(&gone.0)).await?;
     drop(gone);
-    let started = setup
-        .agent(workspaces.0.clone())
-        .start(setup.request(s2.id))
-        .await;
+    let started = agent.send_input(setup.request(s2.id)).await;
     assert!(
         matches!(started, Err(AgentError::DirectoryNotFound(_))),
         "missing bound directory rejected"
@@ -430,7 +433,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
 }
 
 #[tokio::test]
-async fn start_validates_inputs_missing_entities_broken_stores_and_bad_workspaces()
+async fn send_input_and_watch_validate_inputs_missing_entities_broken_stores_and_bad_workspaces()
 -> Result<(), Box<dyn Error>> {
     let workspaces = TempDir::new("workspaces")?;
     let file = workspaces.0.join("file");
@@ -443,7 +446,7 @@ async fn start_validates_inputs_missing_entities_broken_stores_and_bad_workspace
     assert!(
         matches!(
             agent
-                .start(TurnRequest {
+                .send_input(SendInputRequest {
                     content: "   ".to_owned(),
                     ..setup.request(session_id)
                 })
@@ -455,7 +458,7 @@ async fn start_validates_inputs_missing_entities_broken_stores_and_bad_workspace
     assert!(
         matches!(
             agent
-                .start(TurnRequest {
+                .send_input(SendInputRequest {
                     model: "   ".to_owned(),
                     ..setup.request(session_id)
                 })
@@ -467,7 +470,7 @@ async fn start_validates_inputs_missing_entities_broken_stores_and_bad_workspace
     assert!(
         matches!(
             agent
-                .start(TurnRequest {
+                .send_input(SendInputRequest {
                     provider_id: Uuid::new_v4(),
                     ..setup.request(session_id)
                 })
@@ -480,10 +483,17 @@ async fn start_validates_inputs_missing_entities_broken_stores_and_bad_workspace
     let unowned = Uuid::new_v4();
     assert!(
         matches!(
-            agent.start(setup.request(unowned)).await,
+            agent.send_input(setup.request(unowned)).await,
             Err(AgentError::SessionNotFound)
         ),
-        "missing session rejected"
+        "missing session rejected on send_input"
+    );
+    assert!(
+        matches!(
+            agent.watch_session(unowned, 0).await,
+            Err(AgentError::SessionNotFound)
+        ),
+        "missing session rejected on watch_session"
     );
     assert!(
         !workspaces.0.join(unowned.to_string()).exists(),
@@ -492,17 +502,19 @@ async fn start_validates_inputs_missing_entities_broken_stores_and_bad_workspace
 
     assert!(
         matches!(
-            setup.agent(file).start(setup.request(session_id)).await,
+            setup
+                .agent(file)
+                .send_input(setup.request(session_id))
+                .await,
             Err(AgentError::Workspace(_))
         ),
         "bad workspace path rejected"
     );
 
-    sqlx::query("DROP TABLE messages").execute(&db).await?;
-    sqlx::query("DROP TABLE sessions").execute(&db).await?;
+    sqlx::query("DROP TABLE session_index").execute(&db).await?;
     assert!(
         matches!(
-            agent.start(setup.request(Uuid::new_v4())).await,
+            agent.send_input(setup.request(Uuid::new_v4())).await,
             Err(AgentError::Store(_))
         ),
         "dropped tables report store error"
@@ -511,10 +523,11 @@ async fn start_validates_inputs_missing_entities_broken_stores_and_bad_workspace
 }
 
 #[tokio::test]
-async fn resume_replays_from_offset_and_abort_stops_a_running_turn() -> Result<(), Box<dyn Error>> {
+async fn watch_session_replays_by_after_seq_terminates_when_idle_and_cleans_up_on_remove()
+-> Result<(), Box<dyn Error>> {
     let workspaces = TempDir::new("live")?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db.clone());
+    let sessions = SessionService::new(db.clone(), &workspaces.0);
     let providers = Arc::new(ProviderService::new(
         db,
         "test-secret-key",
@@ -536,76 +549,91 @@ async fn resume_replays_from_offset_and_abort_stops_a_running_turn() -> Result<(
     let session_id = sessions.create(None).await?.id;
     let agent: Agent<_> = Agent::new(sessions, providers, workspaces.0.clone(), None);
 
-    let mut live = Box::pin(
-        agent
-            .start(TurnRequest {
-                session_id,
-                provider_id,
-                model: "model-a".to_owned(),
-                content: "wait".to_owned(),
-                branch: BranchTarget::ActiveLeaf,
-            })
-            .await?,
+    let started = agent
+        .send_input(SendInputRequest {
+            session_id,
+            provider_id,
+            model: "model-a".to_owned(),
+            content: "wait".to_owned(),
+            delivery: InputDelivery::Steer,
+            branch: BranchTarget::ActiveLeaf,
+        })
+        .await?;
+    assert_eq!(
+        started.disposition,
+        InputDisposition::Started,
+        "steer on idle starts immediately"
     );
 
-    let Some(TurnEvent::UserAppended {
-        id: user_message_id,
-        ..
-    }) = live.next().await
-    else {
-        return Err("expected UserAppended first".into());
-    };
+    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut second_seq = 0;
     while let Some(event) = live.next().await {
-        if matches!(event, TurnEvent::Delta { .. }) {
+        if matches!(event.kind, SessionEventKind::TextDelta { .. }) {
+            second_seq = event.seq - 1;
             break;
         }
     }
 
-    assert!(
-        agent.resume(Uuid::new_v4(), 0).is_none(),
-        "unknown turn is not resumable"
-    );
-    let mut from_zero = Box::pin(
-        agent
-            .resume(user_message_id, 0)
-            .ok_or("running turn should resume from 0")?,
-    );
-    let mut from_two = Box::pin(
-        agent
-            .resume(user_message_id, 2)
-            .ok_or("running turn should resume from offset 2")?,
-    );
+    let mut from_zero = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut from_after = Box::pin(agent.watch_session(session_id, second_seq).await?);
 
-    agent.abort(Uuid::new_v4());
-    agent.abort(user_message_id);
+    agent.abort_session(Uuid::new_v4());
+    agent.abort_session(session_id);
 
     let replayed: Vec<_> = from_zero.as_mut().collect().await;
-    let tail: Vec<_> = from_two.as_mut().collect().await;
+    let tail: Vec<_> = from_after.as_mut().collect().await;
     assert!(
-        matches!(replayed.first(), Some(TurnEvent::UserAppended { .. })),
-        "offset 0 replays UserAppended: {replayed:?}"
+        matches!(
+            replayed.first().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnStarted { .. })
+        ),
+        "after_seq 0 replays TurnStarted: {replayed:?}"
     );
     assert!(
-        matches!(replayed.last(), Some(TurnEvent::TurnAborted { .. })),
+        matches!(
+            replayed.last().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnAborted)
+        ),
         "abort terminates stream with TurnAborted: {replayed:?}"
     );
     assert_eq!(
-        tail.len() + 2,
+        tail.len() + usize::try_from(second_seq)?,
         replayed.len(),
-        "offset 2 skips the first two events"
+        "after_seq skips already-seen events"
     );
+
+    let last_seq = replayed.last().map_or(0, |ev| ev.seq);
+    let idle_replay: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
+    assert_eq!(
+        idle_replay.len(),
+        replayed.len(),
+        "idle session replays latest completed run and terminates cleanly"
+    );
+    let caught_up: Vec<_> = agent
+        .watch_session(session_id, last_seq)
+        .await?
+        .collect()
+        .await;
     assert!(
-        agent.resume(user_message_id, 0).is_none(),
-        "completed turn is removed from running set"
+        caught_up.is_empty(),
+        "caught-up after_seq on idle session returns immediate EOF"
+    );
+
+    agent.remove_session(session_id);
+    let removed_watch: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
+    assert!(
+        removed_watch.is_empty(),
+        "remove_session clears retained run buffer"
     );
     Ok(())
 }
 
 #[tokio::test]
-async fn mid_turn_persistence_failure_emits_turn_failed() -> Result<(), Box<dyn Error>> {
+async fn mid_turn_persistence_failure_clears_queued_items_and_emits_turn_error()
+-> Result<(), Box<dyn Error>> {
     let workspaces = TempDir::new("mid-turn-fail")?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db.clone());
+    let sessions = SessionService::new(db.clone(), &workspaces.0);
     let providers = Arc::new(ProviderService::new(
         db.clone(),
         "test-secret-key",
@@ -627,46 +655,53 @@ async fn mid_turn_persistence_failure_emits_turn_failed() -> Result<(), Box<dyn 
     let session_id = sessions.create(None).await?.id;
     let agent: Agent<_> = Agent::new(sessions, providers, workspaces.0.clone(), None);
 
-    let mut live = Box::pin(
-        agent
-            .start(TurnRequest {
-                session_id,
-                provider_id,
-                model: "model-a".to_owned(),
-                content: "trigger store failure".to_owned(),
-                branch: BranchTarget::ActiveLeaf,
-            })
-            .await?,
-    );
+    agent
+        .send_input(SendInputRequest {
+            session_id,
+            provider_id,
+            model: "model-a".to_owned(),
+            content: "trigger store failure".to_owned(),
+            delivery: InputDelivery::FollowUp,
+            branch: BranchTarget::ActiveLeaf,
+        })
+        .await?;
+    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
 
-    let mut user_message_id = None;
     let mut events = Vec::new();
     while let Some(event) = live.next().await {
-        if let TurnEvent::UserAppended { id, .. } = &event {
-            user_message_id = Some(*id);
-        }
-        if matches!(event, TurnEvent::Delta { .. }) {
-            sqlx::query("DROP TABLE messages").execute(&db).await?;
-            if let Some(id) = user_message_id {
-                agent.abort(id);
-            }
+        if matches!(event.kind, SessionEventKind::TextDelta { .. }) {
+            agent
+                .send_input(SendInputRequest {
+                    session_id,
+                    provider_id,
+                    model: "model-a".to_owned(),
+                    content: "queued".to_owned(),
+                    delivery: InputDelivery::FollowUp,
+                    branch: BranchTarget::ActiveLeaf,
+                })
+                .await?;
+            sqlx::query("DROP TABLE session_index").execute(&db).await?;
+            agent.abort_session(session_id);
         }
         events.push(event);
     }
 
     assert!(
-        matches!(events.last(), Some(TurnEvent::TurnFailed { .. })),
-        "store failure during settle emits TurnFailed: {events:?}"
+        matches!(
+            events.last().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnError { .. })
+        ),
+        "store failure during settle emits TurnError: {events:?}"
     );
     Ok(())
 }
 
 #[tokio::test]
-async fn busy_session_rejects_second_turn_and_failed_start_releases_claim()
+async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_message_id()
 -> Result<(), Box<dyn Error>> {
     let workspaces = TempDir::new("busy")?;
     let db = lemma_db::in_memory().await?;
-    let sessions = SessionService::new(db.clone());
+    let sessions = SessionService::new(db.clone(), &workspaces.0);
     let providers = Arc::new(ProviderService::new(
         db,
         "test-secret-key",
@@ -687,21 +722,20 @@ async fn busy_session_rejects_second_turn_and_failed_start_releases_claim()
         .id;
     let session_id = sessions.create(None).await?.id;
     let agent: Agent<_> = Agent::new(sessions, providers, workspaces.0.clone(), None);
-    let active = agent.active_turns();
 
-    assert_eq!(agent.active_turn(session_id), None, "idle before start");
     assert_eq!(
-        active.active_turn(session_id),
+        agent.active_message_id(session_id),
         None,
-        "handle idle before start"
+        "idle before start"
     );
 
     let failed = agent
-        .start(TurnRequest {
+        .send_input(SendInputRequest {
             session_id,
             provider_id: Uuid::new_v4(),
             model: "model-a".to_owned(),
             content: "first".to_owned(),
+            delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
         })
         .await;
@@ -710,83 +744,353 @@ async fn busy_session_rejects_second_turn_and_failed_start_releases_claim()
         "startup failure reported"
     );
     assert_eq!(
-        agent.active_turn(session_id),
+        agent.active_message_id(session_id),
         None,
-        "claim released on startup failure"
+        "idle after startup failure"
     );
 
-    let mut live = Box::pin(
-        agent
-            .start(TurnRequest {
-                session_id,
-                provider_id,
-                model: "model-a".to_owned(),
-                content: "running".to_owned(),
-                branch: BranchTarget::ActiveLeaf,
-            })
-            .await?,
-    );
-    let Some(TurnEvent::UserAppended {
-        id: user_message_id,
-        ..
-    }) = live.next().await
-    else {
-        return Err("expected UserAppended".into());
-    };
+    let started = agent
+        .send_input(SendInputRequest {
+            session_id,
+            provider_id,
+            model: "model-a".to_owned(),
+            content: "running".to_owned(),
+            delivery: InputDelivery::Start,
+            branch: BranchTarget::ActiveLeaf,
+        })
+        .await?;
     assert_eq!(
-        agent.active_turn(session_id),
-        Some(user_message_id),
-        "active turn tracks running user message"
-    );
-    assert_eq!(
-        active.active_turn(session_id),
-        Some(user_message_id),
-        "handle tracks running user message"
+        agent.active_message_id(session_id),
+        Some(started.message_id),
+        "active_message_id tracks running user message"
     );
 
-    let busy = agent
-        .start(TurnRequest {
+    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
+    let _ = live.next().await;
+
+    let busy_start = agent
+        .send_input(SendInputRequest {
             session_id,
             provider_id,
             model: "model-a".to_owned(),
             content: "second".to_owned(),
+            delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
         })
         .await;
     assert!(
-        matches!(busy, Err(AgentError::SessionBusy)),
-        "concurrent turn rejected with SessionBusy"
+        matches!(busy_start, Err(AgentError::SessionBusy)),
+        "Start while running rejected with SessionBusy"
     );
 
-    agent.abort(user_message_id);
+    let busy_branch = agent
+        .send_input(SendInputRequest {
+            session_id,
+            provider_id,
+            model: "model-a".to_owned(),
+            content: "branched steer".to_owned(),
+            delivery: InputDelivery::Steer,
+            branch: BranchTarget::Root,
+        })
+        .await;
+    assert!(
+        matches!(busy_branch, Err(AgentError::SessionBusy)),
+        "explicit branch while running rejected with SessionBusy"
+    );
+
+    agent.abort_session(session_id);
     let _: Vec<_> = live.collect().await;
     assert_eq!(
-        agent.active_turn(session_id),
+        agent.active_message_id(session_id),
         None,
-        "turn completion clears active turn"
+        "turn completion clears active_message_id"
     );
+    Ok(())
+}
+
+#[derive(Debug)]
+struct SteerAndFollowUpAdapter {
+    step: AtomicUsize,
+    gate: Arc<Notify>,
+    seen_contexts: Arc<Mutex<Vec<Vec<String>>>>,
+}
+
+impl Adapter for SteerAndFollowUpAdapter {
+    async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+        let step = self.step.fetch_add(1, Ordering::SeqCst);
+        let texts: Vec<String> = req.messages.iter().map(Message::visible_text).collect();
+        self.seen_contexts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(texts);
+        match step {
+            0 => {
+                let cmd = if cfg!(windows) {
+                    "echo chunk1&& for /L %i in (1,1,60) do @if not exist go ping -n 2 127.0.0.1 >nul"
+                } else {
+                    "echo chunk1; i=0; while [ ! -e go ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done"
+                };
+                Ok(Box::pin(stream::iter([
+                    Ok(StreamEvent::ToolCallEnd {
+                        call: ToolCall {
+                            id: "t1".into(),
+                            name: "bash".into(),
+                            arguments: json!({ "command": cmd }),
+                        },
+                    }),
+                    Ok(StreamEvent::ToolCallEnd {
+                        call: ToolCall {
+                            id: "t2".into(),
+                            name: "write_file".into(),
+                            arguments: json!({ "path": "skipped.txt", "content": "nope" }),
+                        },
+                    }),
+                    Ok(StreamEvent::Done {
+                        stop_reason: StopReason::ToolUse,
+                        usage: None,
+                    }),
+                ])))
+            }
+            1 => {
+                let gate = Arc::clone(&self.gate);
+                let s = stream::once(async {
+                    Ok(StreamEvent::TextDelta {
+                        delta: "steered reply".into(),
+                    })
+                })
+                .chain(stream::once(async move {
+                    gate.notified().await;
+                    Ok(StreamEvent::Done {
+                        stop_reason: StopReason::Stop,
+                        usage: None,
+                    })
+                }));
+                Ok(Box::pin(s))
+            }
+            2 => Ok(Box::pin(stream::iter([
+                Ok(StreamEvent::TextDelta {
+                    delta: "mid-text steered reply".into(),
+                }),
+                Ok(StreamEvent::Done {
+                    stop_reason: StopReason::Stop,
+                    usage: None,
+                }),
+            ]))),
+            _ => Ok(Box::pin(stream::iter([
+                Ok(StreamEvent::TextDelta {
+                    delta: "follow-up reply".into(),
+                }),
+                Ok(StreamEvent::Done {
+                    stop_reason: StopReason::Stop,
+                    usage: None,
+                }),
+            ]))),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct SteerConnector(Arc<SteerAndFollowUpAdapter>);
+
+impl Connector for SteerConnector {
+    type Adapter = SharedSteerAdapter;
+
+    fn connect(&self, _endpoint: Endpoint) -> SharedSteerAdapter {
+        SharedSteerAdapter(Arc::clone(&self.0))
+    }
+
+    async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
+        Ok(vec![])
+    }
+}
+
+#[derive(Debug)]
+struct SharedSteerAdapter(Arc<SteerAndFollowUpAdapter>);
+
+impl Adapter for SharedSteerAdapter {
+    async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+        self.0.stream(req).await
+    }
+}
+
+#[tokio::test]
+async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new("steer")?;
+    let workspaces = data.0.join("workspaces");
+    let db = lemma_db::in_memory().await?;
+    let gate = Arc::new(Notify::new());
+    let seen_contexts = Arc::new(Mutex::new(Vec::new()));
+    let adapter = Arc::new(SteerAndFollowUpAdapter {
+        step: AtomicUsize::new(0),
+        gate: Arc::clone(&gate),
+        seen_contexts: Arc::clone(&seen_contexts),
+    });
+    let sessions = SessionService::new(db.clone(), &data.0);
+    let providers = Arc::new(ProviderService::new(
+        db,
+        "test-secret-key",
+        SteerConnector(adapter),
+    ));
+    let provider_id = providers
+        .create_custom(CreateCustomInput {
+            api_format: ApiFormat::OpenAiCompatible,
+            identifier: "steer-p".to_owned(),
+            name: "SteerP".to_owned(),
+            base_url: "https://api.example.com/v1".to_owned(),
+            api_key: "sk-test".to_owned(),
+            api_path: String::new(),
+            models_path: String::new(),
+            models: vec![ProviderModel {
+                id: "m".to_owned(),
+                tool_calling: true,
+            }],
+        })
+        .await?
+        .id;
+    let session_id = sessions.create(None).await?.id;
+    let agent: Agent<_> = Agent::new(sessions.clone(), providers, workspaces.clone(), None);
+
+    agent
+        .send_input(SendInputRequest {
+            session_id,
+            provider_id,
+            model: "m".to_owned(),
+            content: "initial task".to_owned(),
+            delivery: InputDelivery::Start,
+            branch: BranchTarget::ActiveLeaf,
+        })
+        .await?;
+
+    let mut watch = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut events = Vec::new();
+    let mut steered_mid_tool = false;
+    let mut steered_mid_text = false;
+
+    while let Some(ev) = watch.next().await {
+        if !steered_mid_tool
+            && matches!(&ev.kind, SessionEventKind::ToolCallUpdated { output_delta, .. } if output_delta.contains("chunk1"))
+        {
+            steered_mid_tool = true;
+            let follow = agent
+                .send_input(SendInputRequest {
+                    session_id,
+                    provider_id,
+                    model: "m".to_owned(),
+                    content: "run after".to_owned(),
+                    delivery: InputDelivery::FollowUp,
+                    branch: BranchTarget::ActiveLeaf,
+                })
+                .await?;
+            let steer = agent
+                .send_input(SendInputRequest {
+                    session_id,
+                    provider_id,
+                    model: "m".to_owned(),
+                    content: "pivot now".to_owned(),
+                    delivery: InputDelivery::Steer,
+                    branch: BranchTarget::ActiveLeaf,
+                })
+                .await?;
+            assert_eq!(
+                follow.disposition,
+                InputDisposition::QueuedFollowUp,
+                "follow-up disposition"
+            );
+            assert_eq!(
+                steer.disposition,
+                InputDisposition::QueuedSteer,
+                "steer disposition"
+            );
+            fs::write(workspaces.join(session_id.to_string()).join("go"), "")?;
+        }
+        if !steered_mid_text
+            && matches!(&ev.kind, SessionEventKind::TextDelta { content, .. } if content == "steered reply")
+        {
+            steered_mid_text = true;
+            agent
+                .send_input(SendInputRequest {
+                    session_id,
+                    provider_id,
+                    model: "m".to_owned(),
+                    content: "one more steer".to_owned(),
+                    delivery: InputDelivery::Steer,
+                    branch: BranchTarget::ActiveLeaf,
+                })
+                .await?;
+            gate.notify_one();
+        }
+        events.push(ev);
+    }
+
+    assert!(
+        !workspaces
+            .join(session_id.to_string())
+            .join("skipped.txt")
+            .exists(),
+        "skipped tool call t2 did not write file"
+    );
+    assert!(
+        events.iter().any(|ev| matches!(
+            &ev.kind,
+            SessionEventKind::QueueUpdated { items }
+                if items.len() == 2
+                    && items[0].delivery == QueueDelivery::Steer
+                    && items[1].delivery == QueueDelivery::FollowUp
+        )),
+        "QueueUpdated orders Steer ahead of FollowUp: {events:?}"
+    );
+    assert!(
+        events.iter().any(|ev| matches!(
+            &ev.kind,
+            SessionEventKind::ToolCallFinished { call_id, content, is_error: true, details: None }
+                if call_id == "t2" && content == "Skipped due to user steering."
+        )),
+        "skipped sibling tool emits skipped ToolCallFinished: {events:?}"
+    );
+    let turn_dones = events
+        .iter()
+        .filter(|ev| matches!(ev.kind, SessionEventKind::TurnDone))
+        .count();
     assert_eq!(
-        active.active_turn(session_id),
-        None,
-        "handle clears after completion"
+        turn_dones, 2,
+        "TurnDone emitted after steered turn finishes and after follow-up finishes"
     );
 
-    let mut second = Box::pin(
-        agent
-            .start(TurnRequest {
-                session_id,
-                provider_id,
-                model: "model-a".to_owned(),
-                content: "after abort".to_owned(),
-                branch: BranchTarget::ActiveLeaf,
-            })
-            .await?,
+    let seqs: Vec<u64> = events.iter().map(|ev| ev.seq).collect();
+    let expected_seqs: Vec<u64> = (1..=u64::try_from(events.len())?).collect();
+    assert_eq!(
+        seqs, expected_seqs,
+        "monotonic 1-based seq across entire run"
     );
-    let Some(TurnEvent::UserAppended { id: second_id, .. }) = second.next().await else {
-        return Err("expected UserAppended on second turn".into());
-    };
-    agent.abort(second_id);
-    let _: Vec<_> = second.collect().await;
+
+    let contexts = seen_contexts
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    assert_eq!(contexts.len(), 4, "4 model steps executed");
+    assert!(
+        contexts[1]
+            .iter()
+            .any(|t| t == "Skipped due to user steering."),
+        "step 2 sees skipped tool result: {:?}",
+        contexts[1]
+    );
+    assert_eq!(
+        contexts[1].last().map(String::as_str),
+        Some("pivot now"),
+        "step 2 ends with mid-tool steered user message"
+    );
+    assert_eq!(
+        contexts[2].last().map(String::as_str),
+        Some("one more steer"),
+        "step 3 ends with mid-text steered user message"
+    );
+    assert_eq!(
+        contexts[3].last().map(String::as_str),
+        Some("run after"),
+        "step 4 runs follow-up turn after TurnDone"
+    );
     Ok(())
 }
 
@@ -798,18 +1102,18 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
     let session_id = setup.sessions.create(None).await?.id;
     let agent = setup.agent(workspaces.0.clone());
 
-    let first_events: Vec<_> = agent
-        .start(TurnRequest {
+    let first_events = run_and_watch(
+        &agent,
+        SendInputRequest {
             content: "turn one".to_owned(),
             ..setup.request(session_id)
-        })
-        .await?
-        .collect()
-        .await;
+        },
+    )
+    .await?;
     assert!(
         matches!(
-            first_events.first(),
-            Some(TurnEvent::UserAppended {
+            first_events.first().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnStarted {
                 parent_id: None,
                 ..
             })
@@ -820,39 +1124,43 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
     let first_user_id = first_messages[0].id;
     let first_assistant_id = first_messages[1].id;
 
-    let root_events: Vec<_> = agent
-        .start(TurnRequest {
+    let root_events = run_and_watch(
+        &agent,
+        SendInputRequest {
             content: "root two".to_owned(),
             branch: BranchTarget::Root,
             ..setup.request(session_id)
-        })
-        .await?
-        .collect()
-        .await;
+        },
+    )
+    .await?;
     assert!(
         matches!(
-            root_events.first(),
-            Some(TurnEvent::UserAppended {
+            root_events.first().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnStarted {
                 parent_id: None,
                 ..
             })
         ),
         "Root branch has None parent: {root_events:?}"
     );
+    assert!(
+        root_events[0].seq > first_events.last().map_or(0, |ev| ev.seq),
+        "second run continues monotonic seq counter"
+    );
 
-    let branch_events: Vec<_> = agent
-        .start(TurnRequest {
+    let branch_events = run_and_watch(
+        &agent,
+        SendInputRequest {
             content: "branch off assistant".to_owned(),
             branch: BranchTarget::Message(first_assistant_id),
             ..setup.request(session_id)
-        })
-        .await?
-        .collect()
-        .await;
+        },
+    )
+    .await?;
     assert!(
         matches!(
-            branch_events.first(),
-            Some(TurnEvent::UserAppended {
+            branch_events.first().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnStarted {
                 parent_id: Some(parent),
                 ..
             }) if *parent == first_assistant_id
@@ -878,13 +1186,13 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
             .map(Message::visible_text)
             .collect::<Vec<_>>(),
         ["turn one", "branch off assistant"],
-        "Message branch includes only first turn path (tool-only assistant stripped)"
+        "Message branch includes only first turn path"
     );
 
     assert!(
         matches!(
             agent
-                .start(TurnRequest {
+                .send_input(SendInputRequest {
                     branch: BranchTarget::Message(Uuid::new_v4()),
                     ..setup.request(session_id)
                 })
@@ -896,7 +1204,7 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
     assert!(
         matches!(
             agent
-                .start(TurnRequest {
+                .send_input(SendInputRequest {
                     branch: BranchTarget::Message(first_user_id),
                     ..setup.request(session_id)
                 })

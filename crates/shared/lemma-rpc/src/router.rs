@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
@@ -7,11 +7,12 @@ use sqlx::SqlitePool;
 use crate::app_state::AppState;
 
 /// Builds the Connect router serving `AgentService`, `SessionService`, and
-/// `ProviderService` over `db`. Provider API keys are sealed under a key
-/// derived from `secret_key`; turns run tools in the session's directory,
-/// or else in its workspace under `workspaces_dir`.
-pub fn router(db: SqlitePool, secret_key: &str, workspaces_dir: PathBuf) -> Router {
-    let state = AppState::new(db, secret_key, workspaces_dir);
+/// `ProviderService` over `db` and `data_dir`. Provider API keys are sealed
+/// under a key derived from `secret_key`; sessions live under
+/// `<data_dir>/sessions/` and turns run tools in the session's bound directory
+/// or `<data_dir>/workspaces/<session_id>`.
+pub fn router(db: SqlitePool, secret_key: &str, data_dir: &Path) -> Router {
+    let state = AppState::new(db, secret_key, data_dir);
     let agent = connectrpc::Router::new()
         .add_service(Arc::new(state.agent))
         .into_axum_service();

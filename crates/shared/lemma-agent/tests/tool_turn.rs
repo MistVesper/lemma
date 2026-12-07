@@ -6,7 +6,7 @@ use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use futures::{StreamExt, stream};
+use futures::stream;
 use serde_json::json;
 
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
@@ -33,8 +33,6 @@ impl Adapter for ToolThenText {
                         id: "call-1".into(),
                         name: "missing_tool".into(),
                         arguments: json!({}),
-                        started_at: None,
-                        finished_at: None,
                     },
                 }),
                 Ok(StreamEvent::Done {
@@ -73,7 +71,7 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
     };
     let env = setup(&db, adapter, true).await?;
 
-    let _: Vec<_> = env.agent.start(env.request()).await?.collect().await;
+    let _ = env.run(env.request()).await?;
 
     let messages = env.sessions.all_messages(env.session_id).await?;
     let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
@@ -100,13 +98,7 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
     let Some(call) = messages[1].body.0.tool_calls().next() else {
         return Err("assistant message has no tool call".into());
     };
-    let (Some(tool_started), Some(tool_finished)) = (call.started_at, call.finished_at) else {
-        return Err("tool call has no persisted timing".into());
-    };
-    assert!(
-        tool_started <= tool_finished,
-        "tool finish follows its start"
-    );
+    assert_eq!(call.id, "call-1", "assistant keeps tool call");
     for index in [1, 3] {
         let thinking = messages[index]
             .body
@@ -128,11 +120,20 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
     let Message::ToolResult {
         tool_call_id,
         is_error,
+        started_at,
+        finished_at,
         ..
     } = &messages[2].body.0
     else {
         return Err(format!("not a tool result: {:?}", messages[2].body).into());
     };
+    let (Some(tool_started), Some(tool_finished)) = (*started_at, *finished_at) else {
+        return Err("tool result has no persisted timing".into());
+    };
+    assert!(
+        tool_started <= tool_finished,
+        "tool finish follows its start"
+    );
     assert_eq!(tool_call_id, "call-1", "the result answers the call");
     assert!(is_error, "an unknown tool reports an error");
     assert_eq!(

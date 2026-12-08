@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -32,6 +33,8 @@ import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.icon_arrow_up
 import org.jetbrains.compose.resources.painterResource
 
+private const val MAX_LINES = 6
+
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
  * round button that sends the text while [canSend]; [focusRequester] moves the keyboard focus into
@@ -50,6 +53,7 @@ fun LemmaInput(
     modifier: Modifier = Modifier,
     footer: @Composable RowScope.() -> Unit,
 ) {
+    val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
     Column(
         modifier =
             modifier
@@ -60,7 +64,7 @@ fun LemmaInput(
     ) {
         header()
         Box(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
-            if (value.isEmpty()) {
+            if (state.text.isEmpty()) {
                 Text(
                     text = placeholder,
                     color = LemmaTheme.colors.subtleForeground,
@@ -68,12 +72,11 @@ fun LemmaInput(
                 )
             }
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                state = state,
                 textStyle =
                     LemmaTheme.typography.reading.copy(color = LemmaTheme.colors.foreground),
                 cursorBrush = SolidColor(LemmaTheme.colors.brand),
-                maxLines = 6,
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
         }

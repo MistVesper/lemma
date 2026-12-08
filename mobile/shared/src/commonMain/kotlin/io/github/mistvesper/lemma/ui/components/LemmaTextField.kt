@@ -12,15 +12,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -41,8 +50,63 @@ fun LemmaTextField(
     singleLine: Boolean = true,
     leadingIcon: DrawableResource? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingContent: (@Composable () -> Unit)? = null,
+) {
+    val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
+    LemmaFieldFrame(
+        isEmpty = state.text.isEmpty(),
+        placeholder = placeholder,
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        trailingContent = trailingContent,
+        modifier = modifier,
+    ) {
+        BasicTextField(
+            state = state,
+            enabled = enabled,
+            lineLimits =
+                if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            keyboardOptions = keyboardOptions,
+            textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.foreground),
+            cursorBrush = SolidColor(LemmaTheme.colors.brand),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun rememberSyncedTextFieldState(
+    value: String,
+    onValueChange: (String) -> Unit,
+): TextFieldState {
+    val state = remember { TextFieldState(value) }
+    var lastValue by remember { mutableStateOf(value) }
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    if (value != lastValue) {
+        lastValue = value
+        state.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }
+            .collect { text ->
+                if (text != lastValue) {
+                    lastValue = text
+                    currentOnValueChange(text)
+                }
+            }
+    }
+    return state
+}
+
+@Composable
+internal fun LemmaFieldFrame(
+    isEmpty: Boolean,
+    placeholder: String,
+    enabled: Boolean,
+    leadingIcon: DrawableResource?,
+    trailingContent: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+    field: @Composable () -> Unit,
 ) {
     Row(
         modifier =
@@ -67,7 +131,7 @@ fun LemmaTextField(
             Spacer(modifier = Modifier.width(10.dp))
         }
         Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
+            if (isEmpty) {
                 Text(
                     text = placeholder,
                     color = LemmaTheme.colors.subtleForeground,
@@ -75,17 +139,7 @@ fun LemmaTextField(
                     maxLines = 1,
                 )
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                enabled = enabled,
-                singleLine = singleLine,
-                visualTransformation = visualTransformation,
-                keyboardOptions = keyboardOptions,
-                textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.foreground),
-                cursorBrush = SolidColor(LemmaTheme.colors.brand),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            field()
         }
         trailingContent?.invoke()
     }

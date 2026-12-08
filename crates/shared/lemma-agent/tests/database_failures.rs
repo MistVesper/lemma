@@ -94,6 +94,7 @@ impl Adapter for Scripted {
                         id: "call-1".into(),
                         name: "missing_tool".into(),
                         arguments: json!({}),
+                        replay: None,
                     },
                 }),
                 Ok(StreamEvent::Done {

@@ -47,6 +47,7 @@ impl Adapter for RecordingAdapter {
                         id: "call-1".into(),
                         name: self.call["name"].as_str().unwrap_or_default().into(),
                         arguments: self.call["arguments"].clone(),
+                        replay: None,
                     },
                 }),
                 Ok(StreamEvent::Done {
@@ -836,6 +837,7 @@ impl Adapter for SteerAndFollowUpAdapter {
                             id: "t1".into(),
                             name: "bash".into(),
                             arguments: json!({ "command": cmd }),
+                            replay: None,
                         },
                     }),
                     Ok(StreamEvent::ToolCallEnd {
@@ -843,6 +845,7 @@ impl Adapter for SteerAndFollowUpAdapter {
                             id: "t2".into(),
                             name: "write_file".into(),
                             arguments: json!({ "path": "skipped.txt", "content": "nope" }),
+                            replay: None,
                         },
                     }),
                     Ok(StreamEvent::Done {

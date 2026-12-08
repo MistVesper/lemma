@@ -1,6 +1,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::thinking_replay::ThinkingReplay;
+use crate::tool_call_replay::ToolCallReplay;
+
 /// One block of message content, independent of any vendor format.
 ///
 /// Thinking blocks sit at the same level as text: every reasoning model
@@ -27,11 +30,11 @@ pub struct TextContent {
 /// Model reasoning block.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThinkingContent {
-    /// The reasoning text.
+    /// The reasoning text; empty for opaque redacted or encrypted reasoning blocks.
     pub thinking: String,
-    /// Opaque vendor signature required to replay the block verbatim
-    /// (e.g. Anthropic signed thinking); `None` for unsigned reasoning.
-    pub signature: Option<String>,
+    /// Format-scoped token required to replay this block in multi-step turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<ThinkingReplay>,
     /// Server instant of the first reasoning delta.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<DateTime<Utc>>,
@@ -49,6 +52,9 @@ pub struct ToolCall {
     pub name: String,
     /// Call arguments, already parsed from the wire form.
     pub arguments: serde_json::Value,
+    /// Format-scoped token required to replay this call in multi-step turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<ToolCallReplay>,
 }
 
 impl ContentBlock {
@@ -60,5 +66,12 @@ impl ContentBlock {
             Self::Text(t) => Some(&t.text),
             _ => None,
         }
+    }
+
+    /// Whether this block renders in client message views (false for opaque
+    /// replay-only reasoning blocks with empty text).
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        !matches!(self, Self::Thinking(t) if t.thinking.is_empty())
     }
 }

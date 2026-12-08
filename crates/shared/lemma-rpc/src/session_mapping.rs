@@ -29,7 +29,12 @@ pub(crate) fn message_to_proto(m: &DomainMessage) -> Message {
         id: m.id.to_string(),
         parent_id: m.parent_id.map(|id| id.to_string()),
         role: m.role().to_string(),
-        blocks: core_msg.content().iter().map(block_to_proto).collect(),
+        blocks: core_msg
+            .content()
+            .iter()
+            .filter(|b| b.is_visible())
+            .map(block_to_proto)
+            .collect(),
         provider_id: m.provider_id.map_or_default(|p| p.to_string()),
         model: m.model.clone().unwrap_or_default(),
         status: match m.status {

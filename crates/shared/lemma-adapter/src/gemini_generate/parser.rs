@@ -1,8 +1,8 @@
-use lemma_core::{StopReason, StreamEvent, ToolCall, Usage};
+use lemma_core::{StopReason, StreamEvent, ThinkingReplay, ToolCall, ToolCallReplay, Usage};
 use lemma_model::ModelError;
 
 use crate::error;
-use crate::sse::{SseEvent, SseParser};
+use crate::sse::SseParser;
 
 use super::chunk::{self, Chunk, Part, UsageMeta};
 
@@ -14,13 +14,15 @@ pub(super) struct Parser {
 }
 
 impl Parser {
-    fn part_events(&mut self, part: Part, events: &mut Vec<SseEvent>) {
-        if let Some(signature) = part.thought_signature {
-            events.push(SseEvent::ThinkingSignature(signature));
-        }
+    fn part_events(&mut self, part: Part, events: &mut Vec<StreamEvent>) {
         if part.thought {
             if let Some(text) = part.text.filter(|t| !t.is_empty()) {
-                events.push(StreamEvent::ThinkingDelta { delta: text }.into());
+                events.push(StreamEvent::ThinkingDelta { delta: text });
+            }
+            if let Some(thought_signature) = part.thought_signature.filter(|s| !s.is_empty()) {
+                events.push(StreamEvent::ThinkingEnd {
+                    replay: Some(ThinkingReplay::Gemini { thought_signature }),
+                });
             }
             return;
         }
@@ -28,33 +30,32 @@ impl Parser {
             self.called_tool = true;
             let id = format!("call_{}", self.next_call);
             self.next_call += 1;
-            events.push(
-                StreamEvent::ToolCallStart {
-                    id: id.clone(),
-                    name: call.name.clone(),
-                }
-                .into(),
-            );
-            events.push(
-                StreamEvent::ToolCallEnd {
-                    call: ToolCall {
-                        id,
-                        name: call.name,
-                        arguments: call.args,
-                    },
-                }
-                .into(),
-            );
+            let replay = part
+                .thought_signature
+                .filter(|s| !s.is_empty())
+                .map(|thought_signature| ToolCallReplay::Gemini { thought_signature });
+            events.push(StreamEvent::ToolCallStart {
+                id: id.clone(),
+                name: call.name.clone(),
+            });
+            events.push(StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id,
+                    name: call.name,
+                    arguments: call.args,
+                    replay,
+                },
+            });
             return;
         }
         if let Some(text) = part.text.filter(|t| !t.is_empty()) {
-            events.push(StreamEvent::TextDelta { delta: text }.into());
+            events.push(StreamEvent::TextDelta { delta: text });
         }
     }
 }
 
 impl SseParser for Parser {
-    fn parse_line(&mut self, data: &str) -> Result<Vec<SseEvent>, ModelError> {
+    fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
         let chunk: Chunk =
             serde_json::from_str(data).map_err(|e| error::protocol(format!("bad chunk: {e}")))?;
         if let Some(u) = chunk.usage {

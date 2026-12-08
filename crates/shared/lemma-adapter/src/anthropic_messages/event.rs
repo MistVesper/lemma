@@ -29,6 +29,7 @@ pub(super) struct ContentBlockStart {
     pub(super) kind: String,
     pub(super) id: Option<String>,
     pub(super) name: Option<String>,
+    pub(super) data: Option<String>,
 }
 
 #[derive(Deserialize)]

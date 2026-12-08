@@ -2,7 +2,7 @@ use lemma_core::{StopReason, StreamEvent, ToolCall, Usage};
 use lemma_model::ModelError;
 
 use crate::error;
-use crate::sse::{SseEvent, SseParser};
+use crate::sse::SseParser;
 
 use super::stream_chunk::{self, RawToolCall, RawUsage, StreamChunk};
 
@@ -29,7 +29,7 @@ impl Parser {
         })
     }
 
-    fn end_tool(acc: &mut ToolAcc) -> SseEvent {
+    fn end_tool(acc: &mut ToolAcc) -> StreamEvent {
         acc.ended = true;
         let arguments = serde_json::from_str(&acc.args)
             .unwrap_or_else(|_| serde_json::Value::String(acc.args.clone()));
@@ -38,12 +38,12 @@ impl Parser {
                 id: acc.id.clone(),
                 name: acc.name.clone(),
                 arguments,
+                replay: None,
             },
         }
-        .into()
     }
 
-    fn end_pending_tools(&mut self, events: &mut Vec<SseEvent>) {
+    fn end_pending_tools(&mut self, events: &mut Vec<StreamEvent>) {
         for acc in &mut self.tools {
             if acc.started && !acc.ended {
                 events.push(Self::end_tool(acc));
@@ -55,7 +55,7 @@ impl Parser {
         self.tools.iter().any(|acc| acc.started)
     }
 
-    fn tool_events(&mut self, calls: Vec<RawToolCall>, events: &mut Vec<SseEvent>) {
+    fn tool_events(&mut self, calls: Vec<RawToolCall>, events: &mut Vec<StreamEvent>) {
         for call in calls {
             let index = call.index.unwrap_or(0);
             if self.tools.len() <= index {
@@ -79,13 +79,13 @@ impl Parser {
                 acc.started = true;
                 let id = acc.id.clone();
                 let name = acc.name.clone();
-                events.push(StreamEvent::ToolCallStart { id, name }.into());
+                events.push(StreamEvent::ToolCallStart { id, name });
             }
             let acc = &mut self.tools[index];
             if let Some(fragment) = fragment {
                 acc.args.push_str(&fragment);
                 if acc.started {
-                    events.push(StreamEvent::ToolCallDelta { delta: fragment }.into());
+                    events.push(StreamEvent::ToolCallDelta { delta: fragment });
                 }
             }
         }
@@ -93,20 +93,17 @@ impl Parser {
 }
 
 impl SseParser for Parser {
-    fn parse_line(&mut self, data: &str) -> Result<Vec<SseEvent>, ModelError> {
+    fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
         if data == "[DONE]" {
             let mut events = Vec::new();
             if self.stop == StopReason::Stop && self.has_started_tools() {
                 self.stop = StopReason::ToolUse;
             }
             self.end_pending_tools(&mut events);
-            events.push(
-                StreamEvent::Done {
-                    stop_reason: self.stop,
-                    usage: self.usage(),
-                }
-                .into(),
-            );
+            events.push(StreamEvent::Done {
+                stop_reason: self.stop,
+                usage: self.usage(),
+            });
             return Ok(events);
         }
         let chunk: StreamChunk =
@@ -128,11 +125,11 @@ impl SseParser for Parser {
                 .or(delta.reasoning)
                 .filter(|t| !t.is_empty());
             if let Some(reasoning) = reasoning {
-                events.push(StreamEvent::ThinkingDelta { delta: reasoning }.into());
+                events.push(StreamEvent::ThinkingDelta { delta: reasoning });
             }
             let content = delta.content.filter(|t| !t.is_empty());
             if let Some(content) = content {
-                events.push(StreamEvent::TextDelta { delta: content }.into());
+                events.push(StreamEvent::TextDelta { delta: content });
             }
             self.tool_events(delta.tool_calls, &mut events);
         }
@@ -151,7 +148,7 @@ impl SseParser for Parser {
         }
     }
 
-    fn flush(&mut self) -> Vec<SseEvent> {
+    fn flush(&mut self) -> Vec<StreamEvent> {
         let mut events = Vec::new();
         self.end_pending_tools(&mut events);
         events

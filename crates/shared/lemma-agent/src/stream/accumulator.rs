@@ -2,7 +2,8 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use lemma_core::{
-    ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall, Usage,
+    ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
+    Usage,
 };
 
 use crate::session_event::SessionEventKind;
@@ -22,7 +23,7 @@ pub(super) enum OpenBlock {
 }
 
 impl OpenBlock {
-    fn close(self, signature: Option<String>) -> ContentBlock {
+    fn close(self, replay: Option<ThinkingReplay>) -> ContentBlock {
         match self {
             Self::Text(text) => ContentBlock::Text(TextContent { text }),
             Self::Thinking {
@@ -31,7 +32,7 @@ impl OpenBlock {
                 finished_at,
             } => ContentBlock::Thinking(ThinkingContent {
                 thinking: text,
-                signature,
+                replay,
                 started_at,
                 finished_at,
             }),
@@ -43,6 +44,7 @@ impl OpenBlock {
                 id,
                 name,
                 arguments: serde_json::from_str(&arguments).unwrap_or(Value::String(arguments)),
+                replay: None,
             }),
         }
     }
@@ -58,9 +60,14 @@ pub(super) struct Accumulator {
 }
 
 impl Accumulator {
-    pub(super) fn close_open(&mut self, signature: Option<String>) {
+    fn visible_index(&self) -> u32 {
+        let count = self.blocks.iter().filter(|b| b.is_visible()).count();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
+
+    pub(super) fn close_open(&mut self, replay: Option<ThinkingReplay>) {
         if let Some(prev) = self.open.take() {
-            let block = prev.close(signature);
+            let block = prev.close(replay);
             if matches!(
                 &block,
                 ContentBlock::Thinking(ThinkingContent {
@@ -110,7 +117,7 @@ impl Accumulator {
                 finished_at: None,
             }),
             StreamEvent::ThinkingDelta { delta } => return Some(self.thinking_delta(delta)),
-            StreamEvent::ThinkingEnd { signature } => self.close_open(signature),
+            StreamEvent::ThinkingEnd { replay } => self.close_open(replay),
             StreamEvent::ToolCallStart { id, name } => {
                 self.reopen(OpenBlock::ToolCall {
                     id,
@@ -132,7 +139,7 @@ impl Accumulator {
             Some(OpenBlock::Text(text)) => text.push_str(&delta),
             _ => self.reopen(OpenBlock::Text(delta.clone())),
         }
-        let block_index = u32::try_from(self.blocks.len()).unwrap_or(u32::MAX);
+        let block_index = self.visible_index();
         (
             at,
             SessionEventKind::TextDelta {
@@ -157,7 +164,7 @@ impl Accumulator {
                 finished_at: None,
             }),
         }
-        let block_index = u32::try_from(self.blocks.len()).unwrap_or(u32::MAX);
+        let block_index = self.visible_index();
         (
             at,
             SessionEventKind::ThinkingDelta {

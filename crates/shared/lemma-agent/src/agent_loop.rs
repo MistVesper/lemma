@@ -190,16 +190,16 @@ impl<E: ExecEnv> AgentLoop<E> {
         slot: &SessionSlot<A>,
         cancel: &CancelToken,
     ) -> Result<ToolsStep<A>, LoopError> {
-        let calls: Vec<(u32, &ToolCall)> = blocks
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, block)| match block {
-                ContentBlock::ToolCall(call) => {
-                    Some((u32::try_from(idx).unwrap_or(u32::MAX), call))
-                }
-                ContentBlock::Text(_) | ContentBlock::Thinking(_) => None,
-            })
-            .collect();
+        let mut calls: Vec<(u32, &ToolCall)> = Vec::new();
+        let mut visible_idx: u32 = 0;
+        for block in blocks {
+            if let ContentBlock::ToolCall(call) = block {
+                calls.push((visible_idx, call));
+            }
+            if block.is_visible() {
+                visible_idx = visible_idx.saturating_add(1);
+            }
+        }
 
         let mut leaf_id = assistant_id;
         for (pos, &(block_index, call)) in calls.iter().enumerate() {

@@ -1,10 +1,10 @@
 use std::mem;
 
-use lemma_core::{StopReason, StreamEvent, ToolCall, Usage};
+use lemma_core::{StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage};
 use lemma_model::ModelError;
 
 use crate::error;
-use crate::sse::{SseEvent, SseParser};
+use crate::sse::SseParser;
 
 use super::event::{self, ContentBlockStart, Delta, Event, RawUsage};
 
@@ -18,7 +18,12 @@ pub(super) struct Parser {
 pub(super) enum Block {
     None,
     Text,
-    Thinking,
+    Thinking {
+        signature: String,
+    },
+    RedactedThinking {
+        data: String,
+    },
     Tool {
         id: String,
         name: String,
@@ -46,15 +51,25 @@ impl Parser {
         }
     }
 
-    fn block_start(&mut self, block: ContentBlockStart) -> Vec<SseEvent> {
+    fn block_start(&mut self, block: ContentBlockStart) -> Vec<StreamEvent> {
         match block.kind.as_str() {
             "text" => {
                 self.block = Block::Text;
-                vec![StreamEvent::TextStart.into()]
+                vec![StreamEvent::TextStart]
             }
             "thinking" => {
-                self.block = Block::Thinking;
-                vec![StreamEvent::ThinkingStart.into()]
+                self.block = Block::Thinking {
+                    signature: String::new(),
+                };
+                vec![StreamEvent::ThinkingStart]
+            }
+            "redacted_thinking" => {
+                if let Some(data) = block.data.filter(|d| !d.is_empty()) {
+                    self.block = Block::RedactedThinking { data };
+                    vec![StreamEvent::ThinkingStart]
+                } else {
+                    Vec::new()
+                }
             }
             "tool_use" => {
                 let id = block.id.unwrap_or_default();
@@ -64,31 +79,34 @@ impl Parser {
                     name: name.clone(),
                     args: String::new(),
                 };
-                vec![StreamEvent::ToolCallStart { id, name }.into()]
+                vec![StreamEvent::ToolCallStart { id, name }]
             }
             _ => Vec::new(),
         }
     }
 
-    fn block_delta(&mut self, delta: Delta) -> Vec<SseEvent> {
+    fn block_delta(&mut self, delta: Delta) -> Vec<StreamEvent> {
         match delta.kind.as_deref() {
             Some("text_delta") => delta
                 .text
                 .filter(|t| !t.is_empty())
                 .into_iter()
-                .map(|delta| StreamEvent::TextDelta { delta }.into())
+                .map(|delta| StreamEvent::TextDelta { delta })
                 .collect(),
             Some("thinking_delta") => delta
                 .thinking
                 .filter(|t| !t.is_empty())
                 .into_iter()
-                .map(|delta| StreamEvent::ThinkingDelta { delta }.into())
+                .map(|delta| StreamEvent::ThinkingDelta { delta })
                 .collect(),
-            Some("signature_delta") => delta
-                .signature
-                .into_iter()
-                .map(SseEvent::ThinkingSignature)
-                .collect(),
+            Some("signature_delta") => {
+                if let (Block::Thinking { signature }, Some(part)) =
+                    (&mut self.block, delta.signature)
+                {
+                    signature.push_str(&part);
+                }
+                Vec::new()
+            }
             Some("input_json_delta") => {
                 let Some(fragment) = delta.partial_json.filter(|t| !t.is_empty()) else {
                     return Vec::new();
@@ -96,7 +114,7 @@ impl Parser {
                 match &mut self.block {
                     Block::Tool { args, .. } => {
                         args.push_str(&fragment);
-                        vec![StreamEvent::ToolCallDelta { delta: fragment }.into()]
+                        vec![StreamEvent::ToolCallDelta { delta: fragment }]
                     }
                     _ => Vec::new(),
                 }
@@ -105,24 +123,31 @@ impl Parser {
         }
     }
 
-    fn block_stop(&mut self) -> Vec<SseEvent> {
+    fn block_stop(&mut self) -> Vec<StreamEvent> {
         let block = mem::replace(&mut self.block, Block::None);
         match block {
-            Block::Text => vec![StreamEvent::TextEnd.into()],
-            Block::Thinking => vec![StreamEvent::ThinkingEnd { signature: None }.into()],
+            Block::Text => vec![StreamEvent::TextEnd],
+            Block::Thinking { signature } => {
+                let replay =
+                    (!signature.is_empty()).then_some(ThinkingReplay::Anthropic { signature });
+                vec![StreamEvent::ThinkingEnd { replay }]
+            }
+            Block::RedactedThinking { data } => {
+                let replay =
+                    (!data.is_empty()).then_some(ThinkingReplay::AnthropicRedacted { data });
+                vec![StreamEvent::ThinkingEnd { replay }]
+            }
             Block::Tool { id, name, args } => {
                 let arguments =
                     serde_json::from_str(&args).unwrap_or(serde_json::Value::String(args));
-                vec![
-                    StreamEvent::ToolCallEnd {
-                        call: ToolCall {
-                            id,
-                            name,
-                            arguments,
-                        },
-                    }
-                    .into(),
-                ]
+                vec![StreamEvent::ToolCallEnd {
+                    call: ToolCall {
+                        id,
+                        name,
+                        arguments,
+                        replay: None,
+                    },
+                }]
             }
             Block::None => Vec::new(),
         }
@@ -130,7 +155,7 @@ impl Parser {
 }
 
 impl SseParser for Parser {
-    fn parse_line(&mut self, data: &str) -> Result<Vec<SseEvent>, ModelError> {
+    fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
         let event: Event =
             serde_json::from_str(data).map_err(|e| error::protocol(format!("bad event: {e}")))?;
         match event.kind.as_str() {
@@ -158,13 +183,10 @@ impl SseParser for Parser {
                 }
                 Ok(Vec::new())
             }
-            "message_stop" => Ok(vec![
-                StreamEvent::Done {
-                    stop_reason: self.stop,
-                    usage: self.usage(),
-                }
-                .into(),
-            ]),
+            "message_stop" => Ok(vec![StreamEvent::Done {
+                stop_reason: self.stop,
+                usage: self.usage(),
+            }]),
             "error" => Err(error::protocol(format!(
                 "anthropic error: {}",
                 event.error.map_or_default(|e| e.message)
@@ -175,5 +197,9 @@ impl SseParser for Parser {
 
     fn on_eof(&mut self) -> Option<Usage> {
         self.usage()
+    }
+
+    fn flush(&mut self) -> Vec<StreamEvent> {
+        self.block_stop()
     }
 }

@@ -1,33 +1,19 @@
-use std::mem;
 use std::pin::Pin;
 
 use futures::{Stream, StreamExt, stream};
-use lemma_core::{StopReason, StreamEvent, Usage};
+use lemma_core::{StopReason, StreamEvent, ThinkingReplay, Usage};
 use lemma_model::{BoxEventStream, ModelError};
 
 use crate::http_transport::ByteStream;
 
-/// Output produced by an [`SseParser`]: either a stream event or a signature
-/// fragment attached to the current thinking block.
-pub(crate) enum SseEvent {
-    Stream(StreamEvent),
-    ThinkingSignature(String),
-}
-
-impl From<StreamEvent> for SseEvent {
-    fn from(event: StreamEvent) -> Self {
-        Self::Stream(event)
-    }
-}
-
 /// Parses a provider's SSE `data:` payloads into canonical events.
 pub(crate) trait SseParser: Send + 'static {
-    fn parse_line(&mut self, data: &str) -> Result<Vec<SseEvent>, ModelError>;
+    fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError>;
     /// Flushes pending state when the stream reaches EOF directly;
     /// extracts token usage from APIs providing usage metrics on the last chunk.
     fn on_eof(&mut self) -> Option<Usage>;
     /// Events emitted at stream closure, ahead of the synthesized `Done`.
-    fn flush(&mut self) -> Vec<SseEvent> {
+    fn flush(&mut self) -> Vec<StreamEvent> {
         Vec::new()
     }
     /// Stop reason reported for the EOF-synthesized `Done`; APIs with a
@@ -71,7 +57,6 @@ struct State {
     parser: Box<dyn SseParser>,
     text_open: bool,
     thinking_open: bool,
-    thinking_signature: String,
     done_seen: bool,
 }
 
@@ -82,7 +67,6 @@ impl State {
             parser: Box::new(parser),
             text_open: false,
             thinking_open: false,
-            thinking_signature: String::new(),
             done_seen: false,
         }
     }
@@ -94,66 +78,70 @@ impl State {
         }
     }
 
-    fn close_thinking(&mut self, out: &mut Vec<StreamEvent>) {
+    fn close_thinking(&mut self, out: &mut Vec<StreamEvent>, replay: Option<ThinkingReplay>) {
         if self.thinking_open {
             self.thinking_open = false;
-            let signature = (!self.thinking_signature.is_empty())
-                .then(|| mem::take(&mut self.thinking_signature));
-            out.push(StreamEvent::ThinkingEnd { signature });
+            out.push(StreamEvent::ThinkingEnd { replay });
+        } else if replay.is_some() {
+            self.close_text(out);
+            out.push(StreamEvent::ThinkingStart);
+            out.push(StreamEvent::ThinkingEnd { replay });
         }
     }
 
-    fn wrap(&mut self, events: Vec<SseEvent>) -> Vec<StreamEvent> {
+    fn wrap(&mut self, events: Vec<StreamEvent>) -> Vec<StreamEvent> {
         let mut out = Vec::with_capacity(events.len() + 2);
-        for item in events {
-            let event = match item {
-                SseEvent::ThinkingSignature(signature) => {
-                    self.thinking_signature.push_str(&signature);
-                    continue;
-                }
-                SseEvent::Stream(event) => event,
-            };
-            match &event {
+        for event in events {
+            match event {
                 StreamEvent::TextStart => {
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
-                    self.text_open = true;
+                    self.close_thinking(&mut out, None);
+                    if !self.text_open {
+                        self.text_open = true;
+                        out.push(StreamEvent::TextStart);
+                    }
                 }
-                StreamEvent::TextEnd => self.text_open = false,
-                StreamEvent::TextDelta { .. } if !self.text_open => {
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
-                    self.text_open = true;
-                    out.push(StreamEvent::TextStart);
+                StreamEvent::TextEnd => self.close_text(&mut out),
+                StreamEvent::TextDelta { .. } => {
+                    if !self.text_open {
+                        self.close_thinking(&mut out, None);
+                        self.text_open = true;
+                        out.push(StreamEvent::TextStart);
+                    }
+                    out.push(event);
                 }
                 StreamEvent::ThinkingStart => {
                     self.close_text(&mut out);
-                    self.thinking_open = true;
-                    self.thinking_signature.clear();
+                    if !self.thinking_open {
+                        self.thinking_open = true;
+                        out.push(StreamEvent::ThinkingStart);
+                    }
                 }
-                StreamEvent::ThinkingEnd { .. } => {
-                    self.close_thinking(&mut out);
-                    continue;
+                StreamEvent::ThinkingEnd { replay } => {
+                    self.close_thinking(&mut out, replay);
                 }
-                StreamEvent::ThinkingDelta { .. } if !self.thinking_open => {
-                    self.close_text(&mut out);
-                    self.thinking_open = true;
-                    out.push(StreamEvent::ThinkingStart);
+                StreamEvent::ThinkingDelta { .. } => {
+                    if !self.thinking_open {
+                        self.close_text(&mut out);
+                        self.thinking_open = true;
+                        out.push(StreamEvent::ThinkingStart);
+                    }
+                    out.push(event);
                 }
                 StreamEvent::ToolCallStart { .. } => {
                     self.close_text(&mut out);
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
+                    self.close_thinking(&mut out, None);
+                    out.push(event);
                 }
                 StreamEvent::Done { .. } => {
                     self.close_text(&mut out);
-                    self.close_thinking(&mut out);
-                    self.thinking_signature.clear();
+                    self.close_thinking(&mut out, None);
                     self.done_seen = true;
+                    out.push(event);
                 }
-                _ => {}
+                StreamEvent::ToolCallDelta { .. } | StreamEvent::ToolCallEnd { .. } => {
+                    out.push(event);
+                }
             }
-            out.push(event);
         }
         out
     }
@@ -196,7 +184,7 @@ pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxE
                         let usage = state.parser.on_eof();
                         let stop_reason = state.parser.on_stop_reason();
                         let mut events = state.parser.flush();
-                        events.push(StreamEvent::Done { stop_reason, usage }.into());
+                        events.push(StreamEvent::Done { stop_reason, usage });
                         pending = state.wrap(events).into_iter();
                     }
                 }

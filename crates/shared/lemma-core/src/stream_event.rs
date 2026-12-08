@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::StopReason;
 use crate::content_block::ToolCall;
+use crate::thinking_replay::ThinkingReplay;
 use crate::usage::Usage;
 
 /// One incremental event from a streaming provider call.
@@ -30,8 +31,9 @@ pub enum StreamEvent {
     },
     /// The current thinking block finished.
     ThinkingEnd {
-        /// Opaque replay signature, when the provider issues one.
-        signature: Option<String>,
+        /// Format-scoped replay token, when the provider issues one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replay: Option<ThinkingReplay>,
     },
     /// A tool call started.
     ToolCallStart {

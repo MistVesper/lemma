@@ -1,21 +1,28 @@
 //! Content blocks and tool results stored with optional timing and UI details fields.
 
-use lemma_core::{Message, ThinkingContent, ToolCall};
+use lemma_core::{
+    ContentBlock, Message, ThinkingContent, ThinkingReplay, ToolCall, ToolCallReplay,
+};
 use serde_json::json;
 
 #[test]
 fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_json::Error> {
-    let thinking: ThinkingContent =
-        serde_json::from_str(r#"{"thinking":"considering","signature":null}"#)?;
+    let thinking: ThinkingContent = serde_json::from_str(r#"{"thinking":"considering"}"#)?;
     let call: ToolCall =
         serde_json::from_str(r#"{"id":"call-1","name":"read_file","arguments":{}}"#)?;
     let result: Message = serde_json::from_str(
         r#"{"role":"tool_result","tool_call_id":"call-1","tool_name":"read_file","content":[],"is_error":false}"#,
     )?;
 
+    assert_eq!(thinking.replay, None, "thinking replay defaults");
     assert_eq!(thinking.started_at, None, "thinking start defaults");
     assert_eq!(thinking.finished_at, None, "thinking finish defaults");
+    assert!(
+        ContentBlock::Thinking(thinking).is_visible(),
+        "nonempty thinking is visible"
+    );
     assert_eq!(call.id, "call-1", "tool call id round-trips");
+    assert_eq!(call.replay, None, "tool call replay defaults");
     let Message::ToolResult {
         details,
         started_at,
@@ -53,5 +60,29 @@ fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_js
         round_tripped, with_details,
         "tool result details round-trips"
     );
+
+    let opaque = ContentBlock::Thinking(ThinkingContent {
+        thinking: String::new(),
+        replay: Some(ThinkingReplay::OpenAiResponses {
+            id: "rs_1".to_owned(),
+            encrypted_content: Some("enc_1".to_owned()),
+        }),
+        started_at: None,
+        finished_at: None,
+    });
+    assert!(!opaque.is_visible(), "empty encrypted thinking is hidden");
+    let signed_call = ContentBlock::ToolCall(ToolCall {
+        id: "call_0".to_owned(),
+        name: "read_file".to_owned(),
+        arguments: json!({ "path": "a.txt" }),
+        replay: Some(ToolCallReplay::Gemini {
+            thought_signature: "sig_g".to_owned(),
+        }),
+    });
+    assert!(signed_call.is_visible(), "tool call is visible");
+    for block in [opaque, signed_call] {
+        let decoded: ContentBlock = serde_json::from_str(&serde_json::to_string(&block)?)?;
+        assert_eq!(decoded, block, "replay block round-trips");
+    }
     Ok(())
 }

@@ -88,14 +88,26 @@ function checkLength(
     if (isTest || matches(BUILD_CONFIG, file)) {
         return;
     }
-    const lines = text.endsWith("\n")
-        ? text.split("\n").length - 1
-        : text.split("\n").length;
+    const body = file.endsWith(".rs") ? rustProductionText(text) : text;
+    const lines =
+        body === "" ? 0 : body.split("\n").length - Number(body.endsWith("\n"));
     if (lines > MAX_LINES) {
         problems.push(
             `${file}: ${lines} lines, over the ${MAX_LINES}-line limit`,
         );
     }
+}
+
+function rustProductionText(text: string): string {
+    const match = RUST_TEST_MODULE.exec(text);
+    if (
+        match === null ||
+        text.indexOf("\n}\n", match.index) + 3 !== text.length
+    ) {
+        return text;
+    }
+    const prefix = text.slice(0, match.index).replace(/\n+$/u, "");
+    return prefix === "" ? "" : `${prefix}\n`;
 }
 
 function checkName(

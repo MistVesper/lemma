@@ -33,6 +33,23 @@ void test("checkSourceFile rejects mod.rs inside Rust src directories", () => {
     assert.ok(problems.some((p) => p.includes("instead of mod.rs")));
 });
 
+void test("checkSourceFile excludes trailing Rust #[cfg(test)] mod tests from the line limit", () => {
+    const prod = "pub fn f() {}\n".repeat(300);
+    const unitTests = `\n#[cfg(test)]\nmod tests {\n${"    #[test]\n    fn ok() {}\n".repeat(20)}}\n`;
+    assert.deepEqual(
+        runCheck("crates/shared/lemma-core/src/sample.rs", prod + unitTests),
+        [],
+    );
+
+    const overProd = "pub fn f() {}\n".repeat(301);
+    assert.ok(
+        runCheck(
+            "crates/shared/lemma-core/src/sample.rs",
+            overProd + unitTests,
+        ).some((p) => p.includes("301 lines, over the 300-line limit")),
+    );
+});
+
 void test("checkSourceFile rejects deferred work and debug probe markers", () => {
     const marker = ["// T", "ODO: remove later\nexport const a = 1;\n"].join(
         "",

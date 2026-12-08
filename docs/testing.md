@@ -14,6 +14,8 @@ How Lemma organizes, runs, and measures tests across the repository.
 | Packages | `just packages-test` (`vitest run`)                | Sibling `src/**/*.test.{ts,tsx}` files in `happy-dom`.                                                                                                                                                                                                                                                                                                 |
 | Android  | `just mobile-android-test`                         | `:mobile:androidApp` Robolectric unit tests and `:mobile:shared` JVM host tests (`commonTest` + `androidHostTest`), running without a device.                                                                                                                                                                                                          |
 
+For fast Rust debugging loops, target one crate and test filter with `cargo nextest run -p <crate> <filter> --no-capture` (with `RUST_BACKTRACE=1` for panic backtraces) instead of running the full workspace.
+
 ## Coverage
 
 All five areas enforce strict coverage checks (`just rust-cov`, `just web-cov`, `just desktop-cov`, `just packages-cov`, `just mobile-android-cov`):

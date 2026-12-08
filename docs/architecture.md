@@ -18,6 +18,8 @@ Read this before changing anything under `crates/`. Terms follow the [glossary](
 
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) enforces downward-only layer dependencies, restricts SQL table access to `lemma-session` and `lemma-provider`, and keeps `crates/shared/` portable across all hosts ([crates/AGENTS.md](../crates/AGENTS.md)).
 
+Keep presentation state, UI orchestration, and single-client behavior in the clients (`web/`, `desktop/`, `mobile/`); place only domain state, persistence, wire contracts, and model or tool execution shared across all three clients in `crates/shared/`.
+
 ## Runtimes
 
 | Runtime | Host | Storage | Tools |

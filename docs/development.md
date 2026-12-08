@@ -18,6 +18,8 @@ Native Windows is the primary environment. `just` runs recipes with `sh`, so a P
 
 `mbx` links `target/` into `%LOCALAPPDATA%\mbx`, which requires Windows Developer Mode (otherwise Cargo falls back to a plain `target/` directory; see [mbx on Windows](https://mr-boxington.jdx.dev/installation#windows)). Editors, Android Studio, and coding agents pick up the mise `cargo` wrapper only when `%LOCALAPPDATA%\mise\command-wrappers\bin` precedes `%USERPROFILE%\.cargo\bin` on the user `Path`; restart them after changing `Path`.
 
+To speed up Rust compilation, linking, and `nextest` process startup on Windows, exclude the repository checkout (or at least `target/`), `%LOCALAPPDATA%\mbx`, `%USERPROFILE%\.cargo`, and `%USERPROFILE%\.rustup` from Windows Defender real-time scanning, or host the checkout and `mbx` cache on a Windows 11 Dev Drive (ReFS).
+
 ### First-time setup
 
 From the repository root:
@@ -65,6 +67,8 @@ npm ci --prefer-offline
 ### Build cache
 
 Cargo runs through `mbx` (via `[wrappers.cargo]` in `mise.toml`), reusing compiler outputs across worktrees and CI (`cargo check` and `cargo clippy` build in `target/check/`). Use `mbx doctor` to check setup, `mbx explain --last` to inspect cache hits, and `MBX_DISABLE=1` to bypass it for one command.
+
+Default Cargo invocations omit the `cdylib` hosts (`lemma-napi`, `lemma-uniffi`) via `default-members` in [Cargo.toml](../Cargo.toml); pass `-p <crate>` or `--workspace` when targeting them. To diagnose slow builds or unexpected rebuilds, run `cargo test -p <crate> --no-run --timings` (inspecting `target/cargo-timings/cargo-timing.html`) or `CARGO_LOG=cargo::core::compiler::fingerprint=info cargo check -p <crate>`.
 
 ### CI workflows
 

@@ -237,8 +237,8 @@ mobile-fmt:
 
 # Assemble debug APK
 [group('mobile')]
-mobile-android-build:
-    ./gradlew :mobile:androidApp:assembleDebug
+mobile-android-build *args:
+    ./gradlew :mobile:androidApp:assembleDebug {{ args }}
 
 # Run androidApp unit tests and shared host tests (commonTest on the JVM)
 [group('mobile')]

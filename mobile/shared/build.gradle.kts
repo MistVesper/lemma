@@ -244,7 +244,28 @@ androidComponents {
     }
 }
 
+val allAndroidAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 val lemmaRustProfile = providers.gradleProperty("lemma.rust.profile").orElse("debug").get()
+val lemmaAndroidAbis =
+    providers.gradleProperty("lemma.android.abis").orNull?.let { raw ->
+        if (raw == "all") {
+            allAndroidAbis
+        } else {
+            val parsed = raw.split(',').map(String::trim).filter(String::isNotEmpty)
+            require(parsed.isNotEmpty() && parsed.all { it in allAndroidAbis }) {
+                "lemma.android.abis must be 'all' or a comma-separated subset of $allAndroidAbis (got '$raw')"
+            }
+            parsed
+        }
+    }
+        ?: providers
+            .gradleProperty("android.injected.build.abi")
+            .orNull
+            ?.split(',')
+            ?.map(String::trim)
+            ?.firstOrNull { it in allAndroidAbis }
+            ?.let(::listOf)
+        ?: if (lemmaRustProfile == "release") allAndroidAbis else listOf("arm64-v8a")
 val lemmaHostLibPath =
     "target/debug/" +
         when {
@@ -327,7 +348,7 @@ val buildLemmaUniffiJniLibs =
         androidNdkDir?.let { environment("ANDROID_NDK_HOME", it.absolutePath) }
         commandLine(
             mutableListOf("cargo", "ndk", "-o", lemmaJniLibsDir.asFile.absolutePath).apply {
-                listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").forEach { abi ->
+                lemmaAndroidAbis.forEach { abi ->
                     add("-t")
                     add(abi)
                 }
@@ -339,10 +360,14 @@ val buildLemmaUniffiJniLibs =
                 }
             }
         )
+        inputs.property("rustProfile", lemmaRustProfile)
+        inputs.property("abis", lemmaAndroidAbis)
         inputs.dir(rootProject.file("crates/uniffi/lemma-uniffi/src"))
         inputs.file(rootProject.file("crates/uniffi/lemma-uniffi/Cargo.toml"))
         inputs.file(rootProject.file("Cargo.lock"))
         outputs.dir(lemmaJniLibsDir)
+        val outputDir = lemmaJniLibsDir.asFile
+        doFirst { outputDir.deleteRecursively() }
     }
 
 tasks.configureEach {

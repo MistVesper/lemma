@@ -32,7 +32,7 @@ npm ci
 
 - **Daemon and web:** `just web-build` then `just rust-dev` (`lemma-daemon` embeds `web/dist` at compile time and serves `http://127.0.0.1:1025`). For hot reload against a running daemon, run `just web-dev`.
 - **Desktop:** `just desktop-dev` builds `lemma-napi`, builds the web renderer, and launches Electron ([desktop/AGENTS.md](../desktop/AGENTS.md)). `just desktop-package` packages a release build of the app, and `just desktop-make` also makes its installers for the host platform.
-- **Android:** `just mobile-android-build` assembles the debug APK (`-Plemma.rust.profile=release` for release JNI libs; [mobile/AGENTS.md](../mobile/AGENTS.md)).
+- **Android:** `just mobile-android-build` assembles the debug APK for `arm64-v8a` (or the connected device's primary ABI in Android Studio; pass `-Plemma.android.abis=all` or a comma-separated subset such as `-Plemma.android.abis=x86_64` to override, and `-Plemma.rust.profile=release` for release JNI libs across all four ABIs; [mobile/AGENTS.md](../mobile/AGENTS.md)).
 
 ## Reference
 

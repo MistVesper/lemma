@@ -86,7 +86,7 @@ jobs:
         run: just mobile-android-test
 
       - name: Build
-        run: just mobile-android-build
+        run: just mobile-android-build -Plemma.android.abis=all
 
   # The host build that generates the UniFFI bindings picks the library
   # file per operating system, so the tests also run on Windows and macOS.

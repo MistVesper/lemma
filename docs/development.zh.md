@@ -32,7 +32,7 @@ npm ci
 
 - **守护进程与网页端**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。网页端热重载开发可配合已启动的守护进程运行 `just web-dev`。
 - **桌面端**：`just desktop-dev` 构建 `lemma-napi` 与网页端渲染层并启动 Electron（[desktop/AGENTS.md](../desktop/AGENTS.md)）。`just desktop-package` 打包 release 构建的应用，`just desktop-make` 还会为当前平台生成安装包。
-- **Android**：`just mobile-android-build` 打包 debug APK（加 `-Plemma.rust.profile=release` 构建 release JNI 库，见 [mobile/AGENTS.md](../mobile/AGENTS.md)）。
+- **Android**：`just mobile-android-build` 默认仅针对 `arm64-v8a` 打包 debug APK（在 Android Studio 中则自动匹配当前连接设备的首选 ABI；可通过 `-Plemma.android.abis=all` 或逗号分隔子集如 `-Plemma.android.abis=x86_64` 覆盖，加 `-Plemma.rust.profile=release` 则默认构建全部 4 个 ABI 的 release JNI 库，见 [mobile/AGENTS.md](../mobile/AGENTS.md)）。
 
 ## 参考
 

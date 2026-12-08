@@ -34,6 +34,7 @@ mod http_transport;
 mod model_adapter;
 mod models;
 mod open_ai_compatible;
+mod open_ai_responses;
 mod request;
 mod sse;
 mod web;

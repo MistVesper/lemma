@@ -9,6 +9,7 @@ use lemma_provider::{
 pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
     match format {
         v1::ApiFormat::Openai => Some(ApiFormat::OpenAiCompatible),
+        v1::ApiFormat::OpenaiResponses => Some(ApiFormat::OpenAiResponses),
         v1::ApiFormat::Anthropic => Some(ApiFormat::Anthropic),
         v1::ApiFormat::Gemini => Some(ApiFormat::Gemini),
         _ => None,
@@ -18,6 +19,7 @@ pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
 pub(crate) fn format_to_proto(format: ApiFormat) -> v1::ApiFormat {
     match format {
         ApiFormat::OpenAiCompatible => v1::ApiFormat::Openai,
+        ApiFormat::OpenAiResponses => v1::ApiFormat::OpenaiResponses,
         ApiFormat::Anthropic => v1::ApiFormat::Anthropic,
         ApiFormat::Gemini => v1::ApiFormat::Gemini,
     }

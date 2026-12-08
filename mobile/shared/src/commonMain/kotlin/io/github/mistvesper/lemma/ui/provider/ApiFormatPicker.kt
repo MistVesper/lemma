@@ -23,6 +23,7 @@ import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.provider_api_format_anthropic
 import lemma.mobile.shared.generated.resources.provider_api_format_gemini
 import lemma.mobile.shared.generated.resources.provider_api_format_openai
+import lemma.mobile.shared.generated.resources.provider_api_format_openai_responses
 import org.jetbrains.compose.resources.stringResource
 
 /** Chips choosing one of [options], or displaying the immutable format when [enabled] is false. */
@@ -76,6 +77,7 @@ private fun ApiFormat.label(): String =
     stringResource(
         when (this) {
             ApiFormat.OpenAi -> Res.string.provider_api_format_openai
+            ApiFormat.OpenAiResponses -> Res.string.provider_api_format_openai_responses
             ApiFormat.Anthropic -> Res.string.provider_api_format_anthropic
             ApiFormat.Gemini -> Res.string.provider_api_format_gemini
         }

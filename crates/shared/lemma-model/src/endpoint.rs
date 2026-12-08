@@ -3,6 +3,8 @@
 pub enum ApiFormat {
     /// OpenAI chat-completions and compatible APIs.
     OpenAiCompatible,
+    /// OpenAI Responses API.
+    OpenAiResponses,
     /// Anthropic Messages API.
     Anthropic,
     /// Gemini generate-content API.
@@ -10,11 +12,13 @@ pub enum ApiFormat {
 }
 
 impl ApiFormat {
-    /// Wire string stored for this format: `"openai"`, `"anthropic"`, or `"gemini"`.
+    /// Wire string stored for this format: `"openai"`, `"openai_responses"`,
+    /// `"anthropic"`, or `"gemini"`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::OpenAiCompatible => "openai",
+            Self::OpenAiResponses => "openai_responses",
             Self::Anthropic => "anthropic",
             Self::Gemini => "gemini",
         }
@@ -25,6 +29,7 @@ impl ApiFormat {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "openai" => Some(Self::OpenAiCompatible),
+            "openai_responses" => Some(Self::OpenAiResponses),
             "anthropic" => Some(Self::Anthropic),
             "gemini" => Some(Self::Gemini),
             _ => None,
@@ -57,6 +62,7 @@ mod tests {
     fn api_format_wire_encodings_round_trip() {
         for (format, expected) in [
             (ApiFormat::OpenAiCompatible, "openai"),
+            (ApiFormat::OpenAiResponses, "openai_responses"),
             (ApiFormat::Anthropic, "anthropic"),
             (ApiFormat::Gemini, "gemini"),
         ] {

@@ -32,6 +32,10 @@ provider:
     platforms: [web, android]
     en: "OpenAI"
     zh: "OpenAI"
+  apiFormatOpenaiResponses:
+    platforms: [web, android]
+    en: "OpenAI Responses"
+    zh: "OpenAI Responses"
   apiKey:
     platforms: [web, android]
     en: "API key"

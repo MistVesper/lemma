@@ -19,6 +19,11 @@ export const CONNECTION_PLACEHOLDERS: Record<
         apiPath: "/chat/completions",
         modelsPath: "/models",
     },
+    openai_responses: {
+        baseUrl: "https://api.example.com/v1",
+        apiPath: "/responses",
+        modelsPath: "/models",
+    },
     anthropic: {
         baseUrl: "https://api.example.com",
         apiPath: "/v1/messages",

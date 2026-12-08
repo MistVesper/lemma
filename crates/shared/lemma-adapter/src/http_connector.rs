@@ -6,6 +6,7 @@ use crate::http_transport::HttpTransport;
 use crate::model_adapter::ModelAdapter;
 use crate::models;
 use crate::open_ai_compatible::OpenAiCompatible;
+use crate::open_ai_responses::OpenAiResponses;
 
 /// Binds endpoints to the adapter for their API format, all sending
 /// HTTP through one transport.
@@ -29,6 +30,9 @@ impl<T: HttpTransport> Connector for HttpConnector<T> {
         match endpoint.api_format {
             ApiFormat::OpenAiCompatible => {
                 ModelAdapter::open_ai(OpenAiCompatible::new(transport, endpoint))
+            }
+            ApiFormat::OpenAiResponses => {
+                ModelAdapter::open_ai_responses(OpenAiResponses::new(transport, endpoint))
             }
             ApiFormat::Anthropic => {
                 ModelAdapter::anthropic(AnthropicMessages::new(transport, endpoint))

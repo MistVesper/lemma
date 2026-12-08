@@ -67,6 +67,7 @@ internal fun WebProvider.toClient(): ClientWebProvider =
 internal fun ApiFormat.toProto(): ProtoApiFormat =
     when (this) {
         ApiFormat.OpenAi -> ProtoApiFormat.API_FORMAT_OPENAI
+        ApiFormat.OpenAiResponses -> ProtoApiFormat.API_FORMAT_OPENAI_RESPONSES
         ApiFormat.Anthropic -> ProtoApiFormat.API_FORMAT_ANTHROPIC
         ApiFormat.Gemini -> ProtoApiFormat.API_FORMAT_GEMINI
     }
@@ -134,6 +135,7 @@ private fun ToolResult.toClient(): ClientToolResult =
 private fun ProtoApiFormat.toClient(): ApiFormat =
     when (this) {
         ProtoApiFormat.API_FORMAT_OPENAI -> ApiFormat.OpenAi
+        ProtoApiFormat.API_FORMAT_OPENAI_RESPONSES -> ApiFormat.OpenAiResponses
         ProtoApiFormat.API_FORMAT_ANTHROPIC -> ApiFormat.Anthropic
         ProtoApiFormat.API_FORMAT_GEMINI -> ApiFormat.Gemini
         ProtoApiFormat.API_FORMAT_UNSPECIFIED,

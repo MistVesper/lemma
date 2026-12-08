@@ -389,6 +389,7 @@ async fn each_api_format_maps_to_its_proto_value() -> Result<(), Box<dyn Error>>
 
     for (index, kind) in [
         "API_FORMAT_OPENAI",
+        "API_FORMAT_OPENAI_RESPONSES",
         "API_FORMAT_ANTHROPIC",
         "API_FORMAT_GEMINI",
     ]

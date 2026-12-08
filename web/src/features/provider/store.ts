@@ -82,6 +82,7 @@ export interface ProviderState {
 
 const API_FORMAT_PROTOS: Record<ApiFormat, ApiFormatProto> = {
     openai: ApiFormatProto.OPENAI,
+    openai_responses: ApiFormatProto.OPENAI_RESPONSES,
     anthropic: ApiFormatProto.ANTHROPIC,
     gemini: ApiFormatProto.GEMINI,
 };
@@ -205,6 +206,8 @@ function toProvider(p: ProviderProto): Provider {
 
 function toApiFormat(format: ApiFormatProto): ApiFormat {
     switch (format) {
+        case ApiFormatProto.OPENAI_RESPONSES:
+            return "openai_responses";
         case ApiFormatProto.ANTHROPIC:
             return "anthropic";
         case ApiFormatProto.GEMINI:

@@ -133,8 +133,8 @@ sections:
         anchors:
           - crates/shared/lemma-model/src/endpoint.rs
         def:
-          en: The wire protocol of a model request (`openai`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`.
-          zh: 模型请求的线上协议（`openai`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。
+          en: The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`.
+          zh: 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。
       - en: model feature
         zh: 模型特性
         forbid_zh: ["模型能力", "模型功能"]

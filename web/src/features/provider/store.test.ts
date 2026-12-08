@@ -156,21 +156,21 @@ it("rejects a listed provider without a source", async () => {
 
 it("appends a created custom provider", async () => {
     rpc.createCustomProvider.mockResolvedValue({
-        provider: customProvider("n", ApiFormat.GEMINI),
+        provider: customProvider("n", ApiFormat.OPENAI_RESPONSES),
     });
 
     const created = await state().create({
-        apiFormat: "gemini",
+        apiFormat: "openai_responses",
         identifier: "n",
         name: "N",
-        baseUrl: "https://api.example.com",
+        baseUrl: "https://api.example.com/v1",
         apiKey: "",
         models: [],
     });
 
-    expect(created.id).toBe("n");
+    expect(created).toMatchObject({ id: "n", apiFormat: "openai_responses" });
     expect(rpc.createCustomProvider.mock.lastCall?.[0]).toMatchObject({
-        apiFormat: ApiFormat.GEMINI,
+        apiFormat: ApiFormat.OPENAI_RESPONSES,
         identifier: "n",
     });
     expect(state().list.at(-1)?.id).toBe("n");

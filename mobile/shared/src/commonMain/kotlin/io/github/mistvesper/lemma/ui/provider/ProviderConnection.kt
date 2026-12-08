@@ -20,6 +20,8 @@ internal fun connectionPlaceholders(apiFormat: ApiFormat): ConnectionPlaceholder
     when (apiFormat) {
         ApiFormat.OpenAi ->
             ConnectionPlaceholders("https://api.example.com/v1", "/chat/completions")
+        ApiFormat.OpenAiResponses ->
+            ConnectionPlaceholders("https://api.example.com/v1", "/responses")
         ApiFormat.Anthropic -> ConnectionPlaceholders("https://api.example.com", "/v1/messages")
         ApiFormat.Gemini ->
             ConnectionPlaceholders("https://api.example.com", "/v1beta/models/{model}:…")

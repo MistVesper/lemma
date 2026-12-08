@@ -24,6 +24,7 @@ enum ApiFormat {
   API_FORMAT_OPENAI = 1; // OpenAI Chat Completions
   API_FORMAT_ANTHROPIC = 2; // Anthropic Messages
   API_FORMAT_GEMINI = 3; // Gemini generateContent
+  API_FORMAT_OPENAI_RESPONSES = 4; // OpenAI Responses
 }
 
 message Model {

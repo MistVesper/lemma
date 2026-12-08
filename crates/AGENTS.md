@@ -1,6 +1,6 @@
 # AGENTS.md — Rust workspace
 
-Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints and `just source-check` enforce doc sections, `SAFETY` comments, `unwrap`/`dbg!`/`println!` bans, `mod.rs` bans, and crate layer boundaries).
+Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced with `-D warnings` by `just rust-lint-check`, and `just source-check` enforce doc sections, `SAFETY` comments, `unwrap`/`dbg!`/`println!` bans, `mod.rs` bans, and crate layer boundaries).
 
 ## Code
 
@@ -8,6 +8,7 @@ Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints and `just so
 - **Imports:** group `std`, external crates, then workspace crates, one module per `use`. Import types/traits unqualified; call free functions via their module (`persist::settle()`); import single-use traits inside the function; allow `use super::*` only in `#[cfg(test)] mod tests`.
 - **Module layout:** parent modules (crate roots included) hold only `mod` declarations, re-exports, and `fn main`; leaf files match their primary item (`InProcessEngine` in `in_process_engine.rs`), or split methods one file per resource (`session_service/messages.rs`).
 - **Ownership and polymorphism:** borrow inputs (`&str`, `&[T]`, `Option<&T>`), reserve `Arc` for values shared across tasks or handlers, and prefer generics and concrete parameters over `dyn Trait` and `impl Into<T>` (`dyn` stays only for heterogeneous registries and UniFFI).
+- **Iteration and checks:** iterate with `cargo check -p <crate>` and single-crate `cargo nextest run -p <crate>` while exploring (workspace lints warn in `Cargo.toml` so temporary `dbg!`, `.clone()`, and incomplete docs do not block local builds); before finishing, clear warnings and run `cargo clippy -p <crate> --all-targets -- -D warnings` (single-crate Clippy must pass `-D warnings`), `just source-check`, and the required coverage checks.
 
 ## Doc comments
 

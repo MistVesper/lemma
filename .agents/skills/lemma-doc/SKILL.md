@@ -34,7 +34,7 @@ Prefer exact nouns (the check, type, API, field set, validation, or failure) ove
 
 Add or restore prose when code, types, and structure do not communicate a required contract below; do not add comments for facts already obvious locally.
 
-- **Rust doc comments:** `//!` states a crate or top-level public module's role and crate-level invariants. `///` on `pub` APIs and traits documents caller-visible return distinctions, errors, side effects, ownership, timing, cancellation, and durability (`missing_docs` is denied workspace-wide; narrow internal items to `pub(crate)` instead of writing filler docs).
+- **Rust doc comments:** `//!` states a crate or top-level public module's role and crate-level invariants. `///` on `pub` APIs and traits documents caller-visible return distinctions, errors, side effects, ownership, timing, cancellation, and durability (`missing_docs` warns workspace-wide and fails `just rust-lint-check` via `-D warnings`; narrow internal items to `pub(crate)` instead of writing filler docs).
 - **`// SAFETY:` comments:** state only the proof that the `unsafe` block's preconditions hold.
 - **JSDoc and KDoc:** compact contracts on exported public interfaces with the same coverage as `///`; omit on self-explanatory members.
 - **Other code comments:** none by default ([conventions](../../../AGENTS.md#conventions)). Move non-obvious rationale to the owning doc or commit body; keep at most a one-line pointer when a subtle invariant or security boundary cannot live in names or types. Delete control-flow narration and code restatement.

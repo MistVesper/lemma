@@ -16,6 +16,21 @@ members = [
     "crates/uniffi/lemma-uniffi",
     "crates/napi/lemma-napi",
 ]
+default-members = [
+    "crates/daemon/lemma-daemon",
+    "crates/shared/lemma-proto",
+    "crates/shared/lemma-provider",
+    "crates/shared/lemma-session",
+    "crates/shared/lemma-engine",
+    "crates/shared/lemma-rpc",
+    "crates/shared/lemma-crypto",
+    "crates/shared/lemma-core",
+    "crates/shared/lemma-db",
+    "crates/shared/lemma-adapter",
+    "crates/shared/lemma-agent",
+    "crates/shared/lemma-model",
+    "crates/shared/lemma-tool",
+]
 resolver = "2"
 
 [workspace.package]
@@ -76,41 +91,48 @@ uniffi = { version = "0.33.0", features = ["tokio"] }
 uuid = { version = "1.25.0", features = ["v4", "serde"] }
 
 [workspace.lints.clippy]
-absolute_paths = "deny"
-cloned_instead_of_copied = "deny"
-dbg_macro = "deny"
-doc_markdown = "deny"
-expect_used = "deny"
-explicit_iter_loop = "deny"
-fn_params_excessive_bools = "deny"
-format_push_string = "deny"
-implicit_clone = "deny"
-manual_let_else = "deny"
-map_unwrap_or = "deny"
-missing_assert_message = "deny"
-missing_errors_doc = "deny"
-missing_panics_doc = "deny"
-must_use_candidate = "deny"
-needless_for_each = "deny"
-needless_pass_by_value = "deny"
-print_stderr = "deny"
-print_stdout = "deny"
-redundant_clone = "deny"
-redundant_else = "deny"
-ref_option = "deny"
-return_self_not_must_use = "deny"
-semicolon_if_nothing_returned = "deny"
-single_char_lifetime_names = "deny"
-string_add = "deny"
-todo = "deny"
-undocumented_unsafe_blocks = "deny"
-unimplemented = "deny"
-uninlined_format_args = "deny"
-unwrap_used = "deny"
-use_self = "deny"
-wildcard_imports = "deny"
+absolute_paths = "warn"
+cloned_instead_of_copied = "warn"
+dbg_macro = "warn"
+doc_markdown = "warn"
+expect_used = "warn"
+explicit_iter_loop = "warn"
+fn_params_excessive_bools = "warn"
+format_push_string = "warn"
+implicit_clone = "warn"
+manual_let_else = "warn"
+map_unwrap_or = "warn"
+missing_assert_message = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+must_use_candidate = "warn"
+needless_for_each = "warn"
+needless_pass_by_value = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+redundant_clone = "warn"
+redundant_else = "warn"
+ref_option = "warn"
+return_self_not_must_use = "warn"
+semicolon_if_nothing_returned = "warn"
+single_char_lifetime_names = "warn"
+string_add = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+uninlined_format_args = "warn"
+unwrap_used = "warn"
+use_self = "warn"
+wildcard_imports = "warn"
 
 [workspace.lints.rust]
 linker_messages = "allow"
-missing_debug_implementations = "deny"
-missing_docs = "deny"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 2

@@ -14,6 +14,8 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 | 共享包  | `just packages-test`（`vitest run`）                | 与模块同目录的 `src/**/*.test.{ts,tsx}`，在 `happy-dom` 下运行。                                                                                                                                                                                                                                     |
 | Android | `just mobile-android-test`                          | `:mobile:androidApp` 的 Robolectric 单元测试与 `:mobile:shared` 的 JVM 宿主机测试（`commonTest` + `androidHostTest`），无需真机或模拟器。                                                                                                                                                            |
 
+进行快速 Rust 调试闭环时，用 `cargo nextest run -p <crate> <filter> --no-capture`（配合 `RUST_BACKTRACE=1` 查看 panic 堆栈）定位单个 crate 与测试用例，避免每次运行整个 workspace。
+
 ## 覆盖率
 
 五个区域均强制执行覆盖率门槛（`just rust-cov`、`just web-cov`、`just desktop-cov`、`just packages-cov`、`just mobile-android-cov`）：

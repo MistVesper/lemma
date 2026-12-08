@@ -18,6 +18,8 @@
 
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制单向层依赖、将 SQL 表访问限定在 `lemma-session` 与 `lemma-provider` 内，并保证 `crates/shared/` 可跨全部宿主构建（[crates/AGENTS.md](../crates/AGENTS.md)）。
 
+展示状态、UI 编排与单端特有行为留在客户端（`web/`、`desktop/`、`mobile/`）；仅三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/shared/`。
+
 ## 运行时
 
 | 运行时 | 宿主 | 存储 | 工具 |

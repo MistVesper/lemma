@@ -18,6 +18,8 @@
 
 `mbx` 会把 `target/` 链接到 `%LOCALAPPDATA%\mbx`，这需要开启 Windows 的开发者模式（否则 Cargo 退回普通 `target/` 目录，见 [mbx on Windows](https://mr-boxington.jdx.dev/installation#windows)）。编辑器、Android Studio 与编程智能体只有在用户 `Path` 中 `%LOCALAPPDATA%\mise\command-wrappers\bin` 排在 `%USERPROFILE%\.cargo\bin` 之前时才会用到 mise 的 `cargo` wrapper；修改 `Path` 后需重启这些程序。
 
+为加快 Windows 上的 Rust 编译、链接与 `nextest` 进程启动，可将仓库目录（至少 `target/`）、`%LOCALAPPDATA%\mbx`、`%USERPROFILE%\.cargo` 与 `%USERPROFILE%\.rustup` 加入 Windows Defender 实时扫描排除项，或将仓库与 `mbx` 缓存放到 Windows 11 Dev Drive（ReFS）上。
+
 ### 首次安装
 
 在仓库根目录执行：
@@ -65,6 +67,8 @@ npm ci --prefer-offline
 ### 构建缓存
 
 Cargo 通过 `mbx`（由 `mise.toml` 的 `[wrappers.cargo]` 接管）在多 worktree 与 CI 间复用编译产物（`cargo check` 与 `cargo clippy` 构建于 `target/check/`）。可用 `mbx doctor` 检查配置，`mbx explain --last` 查看缓存命中，`MBX_DISABLE=1` 单次跳过缓存。
+
+[Cargo.toml](../Cargo.toml) 通过 `default-members` 让默认 Cargo 调用跳过两个 `cdylib` 宿主（`lemma-napi`、`lemma-uniffi`）；需要构建它们时显式传入 `-p <crate>` 或 `--workspace`。排查编译耗时或意外重编时，可运行 `cargo test -p <crate> --no-run --timings`（查看 `target/cargo-timings/cargo-timing.html`）或 `CARGO_LOG=cargo::core::compiler::fingerprint=info cargo check -p <crate>`。
 
 ### CI 工作流
 

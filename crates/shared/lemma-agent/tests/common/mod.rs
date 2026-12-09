@@ -6,11 +6,15 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use lemma_agent::{Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent};
+use lemma_agent::{
+    Agent, AgentError, BranchTarget, InputDelivery, RequestOptions, SendInputRequest, SessionEvent,
+    WebSearchMode,
+};
 use lemma_model::{
     Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
+    OpenaiBoolFeature, OpenaiChatFeatures,
 };
-use lemma_provider::{CreateCustomInput, ProviderModel, ProviderService};
+use lemma_provider::{CreateProviderInput, ModelFeatures, ProviderModel, ProviderService};
 use lemma_session::SessionService;
 use sqlx::SqlitePool;
 
@@ -72,6 +76,8 @@ impl<A: Adapter + 'static> TestEnv<A> {
             content: "hello".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         }
     }
 
@@ -112,7 +118,7 @@ pub(crate) async fn setup<A: Adapter + 'static>(
         SharedConnector(Arc::new(adapter)),
     ));
     let provider_id = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
             identifier: format!("p-{}", Uuid::new_v4()),
             name: "Test".to_owned(),
@@ -122,7 +128,19 @@ pub(crate) async fn setup<A: Adapter + 'static>(
             models_path: String::new(),
             models: vec![ProviderModel {
                 id: "m".to_owned(),
-                tool_calling,
+                name: "m".to_owned(),
+                enabled: true,
+                context_window: None,
+                vendor: String::new(),
+                release_date: String::new(),
+                features: ModelFeatures::OpenaiChat(Box::new(OpenaiChatFeatures {
+                    tools: tool_calling,
+                    stream_include_usage: true,
+                    enable_thinking: Some(OpenaiBoolFeature {
+                        default_value: Some(true),
+                    }),
+                    ..Default::default()
+                })),
             }],
         })
         .await?

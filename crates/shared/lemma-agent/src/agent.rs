@@ -91,21 +91,24 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             InputDelivery::Steer => Some(QueueDelivery::Steer),
             InputDelivery::FollowUp => Some(QueueDelivery::FollowUp),
         };
-        let active_format = slot.running_api_format();
-        if active_format.is_some()
+        if slot.is_running()
             && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
         {
             return Err(AgentError::SessionBusy);
         }
 
-        let (session, parent_id, tree_format) = self
+        let (session, parent_id, _) = self
             .sessions
             .resolve_branch_parent(req.session_id, req.branch)
             .await?;
-        let inherited_format = active_format.flatten().or(tree_format);
         let binding = self
             .providers
-            .bind(req.provider_id, &req.model, inherited_format)
+            .bind(
+                req.provider_id,
+                &req.model,
+                req.web_search_mode,
+                &req.options,
+            )
             .await?;
         let candidate = QueuedTurn {
             user_message_id: Uuid::new_v4(),
@@ -116,6 +119,9 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             adapter: binding.adapter,
             api_format: binding.api_format,
             tool_calling: binding.tool_calling,
+            thinking_enabled: binding.thinking_enabled,
+            local_web_search: binding.local_web_search,
+            openai_chat: Box::new(binding.openai_chat),
         };
         let initial = match queue_delivery {
             Some(_) => match slot.try_enqueue(candidate) {

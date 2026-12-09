@@ -172,7 +172,7 @@ export function toUiMessage(m: Message): UiMessage {
                     state: "done",
                 });
                 break;
-            case undefined:
+            default:
                 break;
         }
     }

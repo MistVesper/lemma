@@ -2,7 +2,7 @@
 
 [English](architecture.md) | 中文
 
-修改 `crates/` 下的任何内容之前先读本文。术语以[术语表](glossary/README.zh.md)为准；单个 crate 的契约（含多步骤循环、会话事件流监听、steer/follow-up 队列、工具路径限制、网页搜索与抓取回退顺序及预置服务商格式粘性）写在对应 crate 的 `//!` 与 `///` 文档注释中。
+修改 `crates/` 下的任何内容之前先读本文。术语以[术语表](glossary/README.zh.md)为准；单个 crate 的契约（含多步骤循环、会话事件流监听、steer/follow-up 队列、工具路径限制、网页搜索与抓取回退顺序以及预置服务商补齐与重置）写在对应 crate 的 `//!` 与 `///` 文档注释中。
 
 ## Crate 分层
 

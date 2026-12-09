@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ApiFormat
 import io.github.mistvesper.lemma.client.ClientPredefinedProvider
 import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
 import io.github.mistvesper.lemma.client.ClientProvider
@@ -47,7 +46,7 @@ internal class PredefinedProviderDetailViewModel(
 
     private val check =
         ProviderCheck(client, viewModelScope, { provider }, { pickedCheckModel }, { !dirty }) {
-            listOf(!dirty, provider.apiKey, predefined.defaultApiFormat).joinToString("\n")
+            listOf(!dirty, provider.apiKey, predefined.apiFormat).joinToString("\n")
         }
 
     val checkModel: String?
@@ -95,25 +94,6 @@ internal class PredefinedProviderDetailViewModel(
                 )
             },
             revert = { show(provider.copy(enabled = previous)) },
-            onError = { error = it },
-        )
-    }
-
-    fun setDefaultApiFormat(apiFormat: ApiFormat) {
-        val previous = predefined.defaultApiFormat
-        viewModelScope.runOptimistic(
-            apply = {
-                show(provider.copy(source = predefined.copy(defaultApiFormat = apiFormat)))
-            },
-            commit = {
-                client.updatePredefinedProvider(
-                    provider.id,
-                    ClientPredefinedProviderPatch(defaultApiFormat = apiFormat),
-                )
-            },
-            revert = {
-                show(provider.copy(source = predefined.copy(defaultApiFormat = previous)))
-            },
             onError = { error = it },
         )
     }

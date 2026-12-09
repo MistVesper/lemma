@@ -127,7 +127,9 @@ impl State {
                     }
                     out.push(event);
                 }
-                StreamEvent::ToolCallStart { .. } => {
+                StreamEvent::ToolCallStart { .. }
+                | StreamEvent::WebSearchStart { .. }
+                | StreamEvent::WebSearchEnd { .. } => {
                     self.close_text(&mut out);
                     self.close_thinking(&mut out, None);
                     out.push(event);

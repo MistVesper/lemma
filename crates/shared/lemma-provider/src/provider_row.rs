@@ -6,14 +6,17 @@ use lemma_model::ApiFormat;
 use crate::provider_error::ProviderError;
 use crate::provider_model::ProviderModel;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProviderSource {
-    Custom,
+/// Origin of a stored provider record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderSource {
+    /// Seeded from Lemma's built-in catalog and resettable to preset defaults.
     Predefined,
+    /// Created by the user and removable.
+    Custom,
 }
 
 impl ProviderSource {
-    fn parse(raw: &str) -> Result<Self, ProviderError> {
+    pub(crate) fn parse(raw: &str) -> Result<Self, ProviderError> {
         match raw {
             "custom" => Ok(Self::Custom),
             "predefined" => Ok(Self::Predefined),
@@ -82,7 +85,11 @@ pub(crate) fn from_tuple(
         api_key,
         api_path,
         models_path,
-        models: models.0,
+        models: models
+            .0
+            .into_iter()
+            .map(|m| m.normalized(api_format))
+            .collect(),
         enabled,
     })
 }

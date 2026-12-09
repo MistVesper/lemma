@@ -15,7 +15,9 @@ use lemma_proto::lemma::v1::{
 };
 
 use crate::agent_event::session_event;
+use crate::openai_chat_enums::web_search_mode_from_proto;
 use crate::parse_id::parse_id;
+use crate::request_options_mapping::request_options_from_proto;
 
 pub(crate) struct AgentRpc<C: Connector> {
     agent: Arc<Agent<C>>,
@@ -72,6 +74,8 @@ impl<C: Connector> v1::AgentService for AgentRpc<C> {
                 content: request.content.to_string(),
                 delivery,
                 branch,
+                web_search_mode: web_search_mode_from_proto(request.web_search_mode.as_known()),
+                options: request_options_from_proto(request.options.as_option()),
             })
             .await
             .map_err(map_agent_error)?;

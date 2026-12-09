@@ -23,14 +23,14 @@ use serde_json::{Value, json};
 const SEND_INPUT: &str = "/lemma.v1.AgentService/SendInput";
 const WATCH_SESSION: &str = "/lemma.v1.AgentService/WatchSession";
 const ABORT_SESSION: &str = "/lemma.v1.AgentService/AbortSession";
-const CREATE_PROVIDER: &str = "/lemma.v1.ProviderService/CreateCustomProvider";
+const CREATE_PROVIDER: &str = "/lemma.v1.ProviderService/CreateProvider";
 const CREATE_SESSION: &str = "/lemma.v1.SessionService/CreateSession";
 const LIST_SESSIONS: &str = "/lemma.v1.SessionService/ListSessions";
 const SET_LEAF: &str = "/lemma.v1.SessionService/SetSessionLeaf";
 const SET_LABEL: &str = "/lemma.v1.SessionService/SetMessageLabel";
 const MESSAGES: &str = "/lemma.v1.SessionService/ListMessages";
 const DELETE_SESSION: &str = "/lemma.v1.SessionService/DeleteSession";
-const UPDATE_PROVIDER: &str = "/lemma.v1.ProviderService/UpdateCustomProvider";
+const UPDATE_PROVIDER: &str = "/lemma.v1.ProviderService/UpdateProvider";
 
 #[cfg(windows)]
 const WAIT_FOR_GO: &str =
@@ -119,6 +119,31 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
             });
             let seen = format!("tools:{offered_tools} history:{tool_history}");
             sse(&[delta(&json!({ "content": seen })), finish("stop")]).into_response()
+        }
+        "search" => {
+            let role = request["messages"][0]["role"].as_str().unwrap_or_default();
+            let effort = request["reasoning_effort"].as_str().unwrap_or_default();
+            let tier = request["service_tier"].as_str().unwrap_or_default();
+            let cache_key_set = request.get("prompt_cache_key").is_some();
+            let ws_size = request["web_search_options"]["search_context_size"]
+                .as_str()
+                .unwrap_or_default();
+            let summary =
+                format!("role:{role} effort:{effort} tier:{tier} key:{cache_key_set} ws:{ws_size}");
+            sse(&[
+                delta(&json!({
+                    "content": summary,
+                    "annotations": [{
+                        "type": "url_citation",
+                        "url_citation": {
+                            "url": "https://openai.com/api",
+                            "title": "OpenAI API",
+                        },
+                    }],
+                })),
+                finish("stop"),
+            ])
+            .into_response()
         }
         "hang" => {
             let first = Ok::<_, io::Error>(format!(
@@ -841,7 +866,13 @@ async fn a_model_without_tool_calling_sees_no_tools_and_no_earlier_tool_calls()
             UPDATE_PROVIDER,
             &json!({
                 "id": setup.provider_id,
-                "models": { "models": [{ "id": "plain", "toolCalling": false }] },
+                "models": {
+                    "models": [{
+                        "id": "plain",
+                        "enabled": true,
+                        "openaiChat": { "tools": false },
+                    }],
+                },
             }),
         )
         .await?;
@@ -1189,6 +1220,90 @@ async fn branching_labels_and_leaf_updates_operate_on_the_message_tree()
         .send_with_parent("answer", "bad", Some(&user1_id))
         .await?;
     assert_reason(&bad_branch, ErrorReason::InvalidBranchPoint);
+
+    setup.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut setup = setup().await?;
+    let updated = setup
+        .engine
+        .call(
+            UPDATE_PROVIDER,
+            &json!({
+                "id": setup.provider_id,
+                "models": {
+                    "models": [{
+                        "id": "search",
+                        "name": "Search Model",
+                        "enabled": true,
+                        "openaiChat": {
+                            "tools": true,
+                            "developerRole": true,
+                            "streamIncludeUsage": true,
+                            "promptCacheKey": true,
+                            "reasoningEffort": {
+                                "values": ["OPENAI_REASONING_EFFORT_HIGH"],
+                            },
+                            "serviceTier": {
+                                "values": ["OPENAI_SERVICE_TIER_FLEX"],
+                            },
+                            "webSearchOptions": {
+                                "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_HIGH"],
+                                "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+                            },
+                        },
+                    }],
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(updated.status, 200);
+
+    let sent = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "search",
+                "content": "find docs",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "openaiChat": {
+                        "reasoningEffort": "OPENAI_REASONING_EFFORT_HIGH",
+                        "serviceTier": "OPENAI_SERVICE_TIER_FLEX",
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200);
+    let mut frames = setup.watch(0).await?;
+    let (events, _) = setup.engine.finish(&mut frames).await?;
+
+    assert!(
+        labels(&events)
+            .contains(&"text:0:role:developer effort:high tier:flex key:true ws:high".to_owned()),
+        "outbound wire fields matched: {:?}",
+        labels(&events)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|ev| ev["event"].get("webSearchFinished").is_some()),
+        "webSearchFinished event emitted: {events:?}"
+    );
+
+    let msgs = setup.messages().await?;
+    assert_eq!(
+        msgs[1]["blocks"][1]["webSearch"]["sources"][0]["url"],
+        "https://openai.com/api"
+    );
 
     setup.engine.close().await;
     Ok(())

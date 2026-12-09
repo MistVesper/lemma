@@ -1,15 +1,20 @@
-use lemma_core::{StopReason, StreamEvent, ToolCall, Usage};
+use std::mem;
+
+use lemma_core::{StopReason, StreamEvent, ToolCall, Usage, WebSearchContent, WebSearchSource};
 use lemma_model::ModelError;
 
 use crate::error;
 use crate::sse::SseParser;
 
-use super::stream_chunk::{self, RawToolCall, RawUsage, StreamChunk};
+use super::stream_chunk::{
+    self, RawAnnotation, RawGlmWebSearch, RawToolCall, RawUsage, StreamChunk,
+};
 
 pub(super) struct Parser {
     pub(super) usage: Option<RawUsage>,
     pub(super) stop: StopReason,
     pub(super) tools: Vec<ToolAcc>,
+    pub(super) citations: Vec<WebSearchSource>,
 }
 
 #[derive(Default)]
@@ -55,8 +60,78 @@ impl Parser {
         self.tools.iter().any(|acc| acc.started)
     }
 
+    fn push_citation(
+        &mut self,
+        raw_url: Option<String>,
+        raw_title: Option<String>,
+        snippet: String,
+    ) {
+        let Some(url) = raw_url.filter(|s| !s.is_empty()) else {
+            return;
+        };
+        if self.citations.iter().any(|src| src.url == url) {
+            return;
+        }
+        let title = raw_title
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| url.clone());
+        self.citations.push(WebSearchSource {
+            title,
+            url,
+            snippet,
+        });
+    }
+
+    fn record_annotations(&mut self, annotations: Vec<RawAnnotation>) {
+        for ann in annotations {
+            if ann.kind.as_deref().is_some_and(|k| k != "url_citation") {
+                continue;
+            }
+            let (raw_url, raw_title) = match ann.url_citation {
+                Some(cite) => (cite.url.or(ann.url), cite.title.or(ann.title)),
+                None => (ann.url, ann.title),
+            };
+            self.push_citation(raw_url, raw_title, String::new());
+        }
+    }
+
+    fn record_glm_search(&mut self, items: Vec<RawGlmWebSearch>) {
+        for item in items {
+            let snippet = item.content.unwrap_or_default();
+            self.push_citation(item.link, item.title, snippet);
+        }
+    }
+
+    fn flush_citations(&mut self, events: &mut Vec<StreamEvent>) {
+        if self.citations.is_empty() {
+            return;
+        }
+        let sources = mem::take(&mut self.citations);
+        let id = "web_search_0".to_owned();
+        events.push(StreamEvent::WebSearchStart {
+            id: id.clone(),
+            query: String::new(),
+        });
+        events.push(StreamEvent::WebSearchEnd {
+            search: WebSearchContent {
+                id,
+                query: String::new(),
+                sources,
+            },
+        });
+    }
+
     fn tool_events(&mut self, calls: Vec<RawToolCall>, events: &mut Vec<StreamEvent>) {
         for call in calls {
+            if matches!(
+                call.kind.as_deref(),
+                Some("deepseek_web_search" | "deepseek_read_url")
+            ) || matches!(
+                call.function.as_ref().and_then(|f| f.name.as_deref()),
+                Some("deepseek_web_search" | "deepseek_read_url")
+            ) {
+                continue;
+            }
             let index = call.index.unwrap_or(0);
             if self.tools.len() <= index {
                 self.tools.resize_with(index + 1, ToolAcc::default);
@@ -100,6 +175,7 @@ impl SseParser for Parser {
                 self.stop = StopReason::ToolUse;
             }
             self.end_pending_tools(&mut events);
+            self.flush_citations(&mut events);
             events.push(StreamEvent::Done {
                 stop_reason: self.stop,
                 usage: self.usage(),
@@ -112,6 +188,7 @@ impl SseParser for Parser {
         if let Some(usage) = chunk.usage {
             self.usage = Some(usage);
         }
+        self.record_glm_search(chunk.web_search);
         let choice = chunk.choices.into_iter().next();
         if let Some(reason) = choice.as_ref().and_then(|c| c.finish_reason.as_deref()) {
             self.stop = stream_chunk::map_finish_reason(reason);
@@ -131,6 +208,7 @@ impl SseParser for Parser {
             if let Some(content) = content {
                 events.push(StreamEvent::TextDelta { delta: content });
             }
+            self.record_annotations(delta.annotations);
             self.tool_events(delta.tool_calls, &mut events);
         }
         Ok(events)
@@ -151,6 +229,7 @@ impl SseParser for Parser {
     fn flush(&mut self) -> Vec<StreamEvent> {
         let mut events = Vec::new();
         self.end_pending_tools(&mut events);
+        self.flush_citations(&mut events);
         events
     }
 }

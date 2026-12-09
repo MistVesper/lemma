@@ -27,10 +27,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
-import io.github.mistvesper.lemma.client.ApiFormat
 import io.github.mistvesper.lemma.client.ClientCustomProvider
 import io.github.mistvesper.lemma.client.ClientCustomProviderPatch
-import io.github.mistvesper.lemma.client.ClientPredefinedProvider
 import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
 import io.github.mistvesper.lemma.client.ClientProvider
 import io.github.mistvesper.lemma.client.FakeLemmaClient
@@ -250,10 +248,7 @@ class ProviderPagesTest {
 
         compose.onNodeWithText("Save an API key before enabling this provider.").assertIsDisplayed()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
-        compose.onNodeWithText("Gemini").assertDoesNotExist()
         compose.onNodeWithText("Models and their features ship with Lemma.").performScrollTo()
-        compose.onNodeWithText("OpenAI").performScrollTo().performClick()
-        assertEquals(ApiFormat.OpenAi, stored.single().predefined.defaultApiFormat)
 
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("sk-draft")
         compose.onNodeWithContentDescription("Back").performClick()
@@ -338,9 +333,6 @@ class ProviderPagesTest {
 private val ClientProvider.custom: ClientCustomProvider
     get() = source as ClientCustomProvider
 
-private val ClientProvider.predefined: ClientPredefinedProvider
-    get() = source as ClientPredefinedProvider
-
 private fun ClientProvider.customPatched(patch: ClientCustomProviderPatch): ClientProvider =
     copy(
         apiKey = patch.apiKey ?: apiKey,
@@ -358,8 +350,4 @@ private fun ClientProvider.predefinedPatched(patch: ClientPredefinedProviderPatc
     copy(
         apiKey = patch.apiKey ?: apiKey,
         enabled = patch.enabled ?: enabled,
-        source =
-            predefined.copy(
-                defaultApiFormat = patch.defaultApiFormat ?: predefined.defaultApiFormat
-            ),
     )

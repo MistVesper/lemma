@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
-    Usage,
+    Usage, WebSearchContent,
 };
 
 use crate::session_event::SessionEventKind;
@@ -127,6 +127,10 @@ impl Accumulator {
             }
             StreamEvent::ToolCallDelta { delta } => self.tool_call_delta(&delta),
             StreamEvent::ToolCallEnd { call } => self.tool_call_end(call),
+            StreamEvent::WebSearchStart { id, query } => {
+                return Some(self.web_search_start(id, query));
+            }
+            StreamEvent::WebSearchEnd { search } => return Some(self.web_search_end(search)),
             StreamEvent::Done { stop_reason, usage } => self.done(stop_reason, usage),
         }
         None
@@ -201,5 +205,78 @@ impl Accumulator {
         self.ended_at = Some(at);
         self.stop_reason = stop_reason;
         self.usage = usage;
+    }
+
+    fn web_search_start(&mut self, id: String, query: String) -> (DateTime<Utc>, SessionEventKind) {
+        let at = Utc::now();
+        self.finish_thinking(at);
+        self.close_open(None);
+        let mut visible = 0_u32;
+        for block in &mut self.blocks {
+            if let ContentBlock::WebSearch(existing) = block
+                && existing.id == id
+            {
+                if !query.is_empty() {
+                    existing.query.clone_from(&query);
+                }
+                return (
+                    at,
+                    SessionEventKind::WebSearchStarted {
+                        block_index: visible,
+                        id,
+                        query: existing.query.clone(),
+                    },
+                );
+            }
+            if block.is_visible() {
+                visible = visible.saturating_add(1);
+            }
+        }
+        let block_index = self.visible_index();
+        self.blocks.push(ContentBlock::WebSearch(WebSearchContent {
+            id: id.clone(),
+            query: query.clone(),
+            sources: Vec::new(),
+        }));
+        (
+            at,
+            SessionEventKind::WebSearchStarted {
+                block_index,
+                id,
+                query,
+            },
+        )
+    }
+
+    fn web_search_end(&mut self, search: WebSearchContent) -> (DateTime<Utc>, SessionEventKind) {
+        let at = Utc::now();
+        self.finish_thinking(at);
+        self.close_open(None);
+        let existing = self
+            .blocks
+            .iter_mut()
+            .find(|block| matches!(block, ContentBlock::WebSearch(prev) if prev.id == search.id));
+        let settled = if let Some(ContentBlock::WebSearch(prev)) = existing {
+            if !search.query.is_empty() {
+                prev.query = search.query;
+            }
+            for src in search.sources {
+                if !prev.sources.iter().any(|item| item.url == src.url) {
+                    prev.sources.push(src);
+                }
+            }
+            prev.clone()
+        } else {
+            self.blocks.push(ContentBlock::WebSearch(search.clone()));
+            search
+        };
+        (
+            at,
+            SessionEventKind::WebSearchFinished {
+                id: settled.id,
+                query: settled.query,
+                sources: settled.sources,
+            },
+        )
     }
 }

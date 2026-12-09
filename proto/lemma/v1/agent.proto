@@ -3,6 +3,8 @@ syntax = "proto3";
 package lemma.v1;
 
 import "google/protobuf/timestamp.proto";
+import "lemma/v1/openai_chat.proto";
+import "lemma/v1/session.proto";
 
 service AgentService {
   rpc SendInput(SendInputRequest) returns (SendInputResponse);
@@ -25,6 +27,19 @@ enum InputDisposition {
   INPUT_DISPOSITION_STARTED = 1;
   INPUT_DISPOSITION_QUEUED_STEER = 2;
   INPUT_DISPOSITION_QUEUED_FOLLOW_UP = 3;
+}
+
+enum WebSearchMode {
+  WEB_SEARCH_MODE_UNSPECIFIED = 0;
+  WEB_SEARCH_MODE_OFF = 1;
+  WEB_SEARCH_MODE_BUILTIN = 2;
+  WEB_SEARCH_MODE_TOOL = 3;
+}
+
+message RequestOptions {
+  oneof format {
+    OpenaiChatOptions openai_chat = 1;
+  }
 }
 
 message QueuedInput {
@@ -90,6 +105,18 @@ message ToolCallFinished {
   string details = 4;
 }
 
+message WebSearchStarted {
+  uint32 block_index = 1;
+  string id = 2;
+  string query = 3;
+}
+
+message WebSearchFinished {
+  string id = 1;
+  string query = 2;
+  repeated WebSearchSource sources = 3;
+}
+
 message QueueUpdated {
   repeated QueuedInput items = 1;
 }
@@ -116,6 +143,8 @@ message SessionEvent {
     TurnDone turn_done = 10;
     TurnAborted turn_aborted = 11;
     TurnError turn_error = 12;
+    WebSearchStarted web_search_started = 13;
+    WebSearchFinished web_search_finished = 14;
   }
 }
 
@@ -128,6 +157,8 @@ message SendInputRequest {
   // Branch point when starting on an idle session: omitted continues from the active leaf,
   // empty string starts a new root branch, and a message id appends under that message.
   optional string parent_id = 6;
+  WebSearchMode web_search_mode = 7;
+  optional RequestOptions options = 8;
 }
 
 message SendInputResponse {

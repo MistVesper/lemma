@@ -124,13 +124,6 @@ export function ProviderPanel() {
                             store.updatePredefined(provider.id, { enabled }),
                         )
                     }
-                    onDefaultApiFormatChange={(defaultApiFormat) =>
-                        void applyPatch(() =>
-                            store.updatePredefined(provider.id, {
-                                defaultApiFormat,
-                            }),
-                        )
-                    }
                     onCheck={(model) => store.checkProvider(provider.id, model)}
                 />
             );

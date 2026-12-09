@@ -1,7 +1,15 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { create } from "zustand";
 
-import { ApiFormat as ApiFormatProto } from "@/gen/lemma/v1/provider_pb";
-import type { Provider as ProviderProto } from "@/gen/lemma/v1/provider_pb";
+import {
+    ApiFormat as ApiFormatProto,
+    ProviderSource as ProviderSourceProto,
+} from "@/gen/lemma/v1/provider_pb";
+import type {
+    Model as ModelProto,
+    ModelSchema,
+    Provider as ProviderProto,
+} from "@/gen/lemma/v1/provider_pb";
 import { providerClient } from "@/rpc/clients";
 import { singleFlight } from "@/store/loaded-hook";
 
@@ -16,6 +24,7 @@ interface ProviderBase {
     id: string;
     apiKey: string;
     enabled: boolean;
+    apiFormat: ApiFormat;
     identifier: string;
     name: string;
     models: Model[];
@@ -23,7 +32,6 @@ interface ProviderBase {
 
 export interface CustomProvider extends ProviderBase {
     source: "custom";
-    apiFormat: ApiFormat;
     baseUrl: string;
     apiPath: string;
     modelsPath: string;
@@ -31,8 +39,6 @@ export interface CustomProvider extends ProviderBase {
 
 export interface PredefinedProvider extends ProviderBase {
     source: "predefined";
-    apiFormats: ApiFormat[];
-    defaultApiFormat: ApiFormat;
 }
 
 /** A configured provider as the settings pages and the model picker read it. */
@@ -51,7 +57,6 @@ export interface CustomProviderPatch {
 export interface PredefinedProviderPatch {
     apiKey?: string;
     enabled?: boolean;
-    defaultApiFormat?: ApiFormat;
 }
 
 interface NewCustomProvider {
@@ -87,7 +92,7 @@ const API_FORMAT_PROTOS: Record<ApiFormat, ApiFormatProto> = {
     gemini: ApiFormatProto.GEMINI,
 };
 
-export const useProviderStore = create<ProviderState>()((set) => ({
+export const useProviderStore = create<ProviderState>()((set, get) => ({
     list: [],
     loaded: false,
 
@@ -97,9 +102,10 @@ export const useProviderStore = create<ProviderState>()((set) => ({
     }),
 
     create: async (input) => {
-        const res = await providerClient.createCustomProvider({
+        const res = await providerClient.createProvider({
             ...input,
             apiFormat: API_FORMAT_PROTOS[input.apiFormat],
+            models: input.models.map((m) => toProtoModel(m, input.apiFormat)),
         });
         if (res.provider === undefined) {
             throw new Error("no provider in response");
@@ -110,7 +116,9 @@ export const useProviderStore = create<ProviderState>()((set) => ({
     },
 
     updateCustom: async (id, patch) => {
-        const res = await providerClient.updateCustomProvider({
+        const apiFormat =
+            get().list.find((p) => p.id === id)?.apiFormat ?? "openai";
+        const res = await providerClient.updateProvider({
             id,
             name: patch.name,
             baseUrl: patch.baseUrl,
@@ -119,7 +127,11 @@ export const useProviderStore = create<ProviderState>()((set) => ({
             models:
                 patch.models === undefined
                     ? undefined
-                    : { models: patch.models },
+                    : {
+                          models: patch.models.map((m) =>
+                              toProtoModel(m, apiFormat),
+                          ),
+                      },
             apiPath: patch.apiPath,
             modelsPath: patch.modelsPath,
         });
@@ -127,20 +139,16 @@ export const useProviderStore = create<ProviderState>()((set) => ({
     },
 
     updatePredefined: async (id, patch) => {
-        const res = await providerClient.updatePredefinedProvider({
+        const res = await providerClient.updateProvider({
             id,
             apiKey: patch.apiKey,
             enabled: patch.enabled,
-            defaultApiFormat:
-                patch.defaultApiFormat === undefined
-                    ? undefined
-                    : API_FORMAT_PROTOS[patch.defaultApiFormat],
         });
         replaceProvider(set, id, res.provider);
     },
 
     remove: async (id) => {
-        await providerClient.deleteCustomProvider({ id });
+        await providerClient.deleteProvider({ id });
         set((s) => ({ list: s.list.filter((p) => p.id !== id) }));
     },
 
@@ -168,40 +176,79 @@ function replaceProvider(
 }
 
 function toProvider(p: ProviderProto): Provider {
-    const base = { id: p.id, apiKey: p.apiKey, enabled: p.enabled };
-    if (p.source.case === "predefined") {
-        const predefined = p.source.value;
-        return {
-            ...base,
-            source: "predefined",
-            identifier: predefined.identifier,
-            name: predefined.name,
-            apiFormats: predefined.apiFormats.map(toApiFormat),
-            defaultApiFormat: toApiFormat(predefined.defaultApiFormat),
-            models: predefined.models.map(({ id, toolCalling }) => ({
-                id,
-                toolCalling,
-            })),
-        };
+    const base = {
+        id: p.id,
+        apiKey: p.apiKey,
+        enabled: p.enabled,
+        apiFormat: toApiFormat(p.apiFormat),
+        identifier: p.identifier,
+        name: p.name,
+        models: p.models.map(toStoreModel),
+    };
+    if (p.source === ProviderSourceProto.PREDEFINED) {
+        return { ...base, source: "predefined" };
     }
-    if (p.source.case === "custom") {
-        const custom = p.source.value;
+    if (p.source === ProviderSourceProto.CUSTOM) {
         return {
             ...base,
             source: "custom",
-            identifier: custom.identifier,
-            name: custom.name,
-            apiFormat: toApiFormat(custom.apiFormat),
-            baseUrl: custom.baseUrl,
-            apiPath: custom.apiPath,
-            modelsPath: custom.modelsPath,
-            models: custom.models.map(({ id, toolCalling }) => ({
-                id,
-                toolCalling,
-            })),
+            baseUrl: p.baseUrl,
+            apiPath: p.apiPath,
+            modelsPath: p.modelsPath,
         };
     }
     throw new Error("no source in provider response");
+}
+
+function toStoreModel(m: ModelProto): Model {
+    const toolCalling =
+        m.features.case === undefined ? false : m.features.value.tools;
+    return { id: m.id, toolCalling };
+}
+
+function toProtoModel(
+    m: Model,
+    apiFormat: ApiFormat,
+): MessageInitShape<typeof ModelSchema> {
+    switch (apiFormat) {
+        case "openai_responses":
+            return {
+                id: m.id,
+                name: m.id,
+                enabled: true,
+                features: {
+                    case: "openaiResponses",
+                    value: { tools: m.toolCalling },
+                },
+            };
+        case "anthropic":
+            return {
+                id: m.id,
+                name: m.id,
+                enabled: true,
+                features: {
+                    case: "anthropic",
+                    value: { tools: m.toolCalling },
+                },
+            };
+        case "gemini":
+            return {
+                id: m.id,
+                name: m.id,
+                enabled: true,
+                features: { case: "gemini", value: { tools: m.toolCalling } },
+            };
+        case "openai":
+            return {
+                id: m.id,
+                name: m.id,
+                enabled: true,
+                features: {
+                    case: "openaiChat",
+                    value: { tools: m.toolCalling, streamIncludeUsage: true },
+                },
+            };
+    }
 }
 
 function toApiFormat(format: ApiFormatProto): ApiFormat {

@@ -2,10 +2,10 @@ use buffa::MessageField;
 use buffa_types::google::protobuf::Timestamp;
 use uuid::Uuid;
 
-use lemma_core::ContentBlock as CoreContentBlock;
+use lemma_core::{ContentBlock as CoreContentBlock, WebSearchSource as CoreWebSearchSource};
 use lemma_proto::lemma::v1::{
     ContentBlock, Message, MessageStatus, Session, TextBlock, ThinkingBlock, ToolCallBlock,
-    ToolResult, content_block,
+    ToolResult, WebSearchBlock, WebSearchSource, content_block,
 };
 use lemma_session::{
     Message as DomainMessage, MessageStatus as DomainMessageStatus, Session as DomainSession,
@@ -97,9 +97,26 @@ fn block_to_proto(block: &CoreContentBlock) -> ContentBlock {
                 ..Default::default()
             }))
         }
+        CoreContentBlock::WebSearch(search) => {
+            content_block::Kind::WebSearch(Box::new(WebSearchBlock {
+                id: search.id.clone(),
+                query: search.query.clone(),
+                sources: search.sources.iter().map(web_source_to_proto).collect(),
+                ..Default::default()
+            }))
+        }
     };
     ContentBlock {
         kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn web_source_to_proto(source: &CoreWebSearchSource) -> WebSearchSource {
+    WebSearchSource {
+        title: source.title.clone(),
+        url: source.url.clone(),
+        snippet: source.snippet.clone(),
         ..Default::default()
     }
 }

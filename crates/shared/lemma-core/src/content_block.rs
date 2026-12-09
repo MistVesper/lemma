@@ -18,6 +18,8 @@ pub enum ContentBlock {
     Thinking(ThinkingContent),
     /// A request to execute a named tool.
     ToolCall(ToolCall),
+    /// A web search executed natively by the upstream provider.
+    WebSearch(WebSearchContent),
 }
 
 /// Plain text block.
@@ -55,6 +57,31 @@ pub struct ToolCall {
     /// Format-scoped token required to replay this call in multi-step turns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay: Option<ToolCallReplay>,
+}
+
+/// One cited web result returned by a provider-executed web search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSearchSource {
+    /// Human-readable page title, or the URL when no title was reported.
+    pub title: String,
+    /// Target page URL.
+    pub url: String,
+    /// Short excerpt or annotation, when reported by the provider.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub snippet: String,
+}
+
+/// A web search executed server-side by the model provider within a single step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSearchContent {
+    /// Provider-assigned search block or item identifier.
+    pub id: String,
+    /// Search query or fetched URL, when reported by the provider.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub query: String,
+    /// Consulted or cited web sources.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<WebSearchSource>,
 }
 
 impl ContentBlock {

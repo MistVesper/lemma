@@ -1,12 +1,17 @@
 package io.github.mistvesper.lemma.network
 
 import com.google.protobuf.Timestamp
+import io.github.mistvesper.gen.lemma.v1.AnthropicFeatures
 import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
 import io.github.mistvesper.gen.lemma.v1.ContentBlock
+import io.github.mistvesper.gen.lemma.v1.GeminiFeatures
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
 import io.github.mistvesper.gen.lemma.v1.Model
+import io.github.mistvesper.gen.lemma.v1.OpenaiChatFeatures
+import io.github.mistvesper.gen.lemma.v1.OpenaiResponsesFeatures
 import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.gen.lemma.v1.ToolResult
 import io.github.mistvesper.gen.lemma.v1.WebProvider
@@ -31,25 +36,26 @@ internal fun Provider.toClient(): ClientProvider =
         enabled = enabled,
         apiKey = apiKey,
         source =
-            when {
-                hasPredefined() ->
+            when (source) {
+                ProviderSource.PROVIDER_SOURCE_PREDEFINED ->
                     ClientPredefinedProvider(
-                        identifier = predefined.identifier,
-                        name = predefined.name,
-                        apiFormats = predefined.apiFormatsList.map { it.toClient() },
-                        defaultApiFormat = predefined.defaultApiFormat.toClient(),
-                        models = predefined.modelsList.map { it.toClient() },
+                        identifier = identifier,
+                        name = name,
+                        apiFormat = apiFormat.toClient(),
+                        models = modelsList.map { it.toClient() },
                     )
-                hasCustom() ->
+                ProviderSource.PROVIDER_SOURCE_CUSTOM ->
                     ClientCustomProvider(
-                        identifier = custom.identifier,
-                        name = custom.name,
-                        apiFormat = custom.apiFormat.toClient(),
-                        baseUrl = custom.baseUrl,
-                        apiPath = custom.apiPath,
-                        models = custom.modelsList.map { it.toClient() },
+                        identifier = identifier,
+                        name = name,
+                        apiFormat = apiFormat.toClient(),
+                        baseUrl = baseUrl,
+                        apiPath = apiPath,
+                        models = modelsList.map { it.toClient() },
                     )
-                else -> throw IllegalArgumentException("Provider source is not set")
+                ProviderSource.PROVIDER_SOURCE_UNSPECIFIED,
+                ProviderSource.UNRECOGNIZED ->
+                    throw IllegalArgumentException("Provider source is not set")
             },
     )
 
@@ -72,8 +78,32 @@ internal fun ApiFormat.toProto(): ProtoApiFormat =
         ApiFormat.Gemini -> ProtoApiFormat.API_FORMAT_GEMINI
     }
 
-internal fun ClientModel.toProto(): Model =
-    Model.newBuilder().setId(id).setToolCalling(toolCalling).build()
+internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model {
+    val builder = Model.newBuilder().setId(id).setName(id).setEnabled(true)
+    return when (apiFormat) {
+        ApiFormat.OpenAi ->
+            builder
+                .setOpenaiChat(
+                    OpenaiChatFeatures.newBuilder()
+                        .setTools(toolCalling)
+                        .setStreamIncludeUsage(true)
+                        .build()
+                )
+                .build()
+        ApiFormat.OpenAiResponses ->
+            builder
+                .setOpenaiResponses(
+                    OpenaiResponsesFeatures.newBuilder().setTools(toolCalling).build()
+                )
+                .build()
+        ApiFormat.Anthropic ->
+            builder
+                .setAnthropic(AnthropicFeatures.newBuilder().setTools(toolCalling).build())
+                .build()
+        ApiFormat.Gemini ->
+            builder.setGemini(GeminiFeatures.newBuilder().setTools(toolCalling).build()).build()
+    }
+}
 
 internal fun Session.toClient(): ClientSession =
     ClientSession(
@@ -118,6 +148,7 @@ private fun ContentBlock.toClientOrNull(): ClientContentBlock? {
                 name = toolCall.name,
                 arguments = toolCall.arguments,
             )
+        ContentBlock.KindCase.WEB_SEARCH,
         ContentBlock.KindCase.KIND_NOT_SET -> null
     }
 }
@@ -152,7 +183,17 @@ private fun WebProvider.Kind.toClient(): ClientWebProviderKind =
             throw IllegalArgumentException("Unknown web provider kind: $this")
     }
 
-private fun Model.toClient(): ClientModel = ClientModel(id = id, toolCalling = toolCalling)
+private fun Model.toClient(): ClientModel {
+    val tools =
+        when (featuresCase) {
+            Model.FeaturesCase.OPENAI_CHAT -> openaiChat.tools
+            Model.FeaturesCase.OPENAI_RESPONSES -> openaiResponses.tools
+            Model.FeaturesCase.ANTHROPIC -> anthropic.tools
+            Model.FeaturesCase.GEMINI -> gemini.tools
+            Model.FeaturesCase.FEATURES_NOT_SET -> false
+        }
+    return ClientModel(id = id, toolCalling = tools)
+}
 
 private fun ProtoMessageStatus.toClient(): MessageStatus =
     when (this) {

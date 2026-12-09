@@ -4,9 +4,12 @@
 mod agent_event;
 mod agent_rpc;
 mod app_state;
+mod openai_chat_enums;
+mod openai_chat_mapping;
 mod parse_id;
 mod provider_mapping;
 mod provider_rpc;
+mod request_options_mapping;
 mod router;
 mod session_mapping;
 mod session_rpc;

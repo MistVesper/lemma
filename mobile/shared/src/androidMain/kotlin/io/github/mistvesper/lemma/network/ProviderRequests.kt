@@ -1,17 +1,15 @@
 package io.github.mistvesper.lemma.network
 
 import io.github.mistvesper.gen.lemma.v1.CheckProviderRequest
-import io.github.mistvesper.gen.lemma.v1.CreateCustomProviderRequest
+import io.github.mistvesper.gen.lemma.v1.CreateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
-import io.github.mistvesper.gen.lemma.v1.UpdateCustomProviderRequest
-import io.github.mistvesper.gen.lemma.v1.UpdatePredefinedProviderRequest
+import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.UpdateWebProviderRequest
 import io.github.mistvesper.gen.lemma.v1.checkProviderRequest
-import io.github.mistvesper.gen.lemma.v1.createCustomProviderRequest
+import io.github.mistvesper.gen.lemma.v1.createProviderRequest
 import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
 import io.github.mistvesper.gen.lemma.v1.setWebProviderOrderRequest
-import io.github.mistvesper.gen.lemma.v1.updateCustomProviderRequest
-import io.github.mistvesper.gen.lemma.v1.updatePredefinedProviderRequest
+import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.ClientCustomProviderInput
 import io.github.mistvesper.lemma.client.ClientCustomProviderPatch
@@ -21,20 +19,20 @@ import io.github.mistvesper.lemma.client.ClientWebProviderPatch
 
 internal fun customProviderCreateRequest(
     input: ClientCustomProviderInput
-): CreateCustomProviderRequest = createCustomProviderRequest {
+): CreateProviderRequest = createProviderRequest {
     apiFormat = input.apiFormat.toProto()
     identifier = input.identifier
     name = input.name
     baseUrl = input.baseUrl
     apiKey = input.apiKey
     apiPath = input.apiPath
-    models.addAll(input.models.map { it.toProto() })
+    models.addAll(input.models.map { it.toProto(input.apiFormat) })
 }
 
 internal fun customProviderUpdateRequest(
     id: String,
     patch: ClientCustomProviderPatch,
-): UpdateCustomProviderRequest = updateCustomProviderRequest {
+): UpdateProviderRequest = updateProviderRequest {
     this.id = id
     patch.name?.let { name = it }
     patch.baseUrl?.let { baseUrl = it }
@@ -49,11 +47,10 @@ internal fun customProviderUpdateRequest(
 internal fun predefinedProviderUpdateRequest(
     id: String,
     patch: ClientPredefinedProviderPatch,
-): UpdatePredefinedProviderRequest = updatePredefinedProviderRequest {
+): UpdateProviderRequest = updateProviderRequest {
     this.id = id
     patch.apiKey?.let { apiKey = it }
     patch.enabled?.let { enabled = it }
-    patch.defaultApiFormat?.let { defaultApiFormat = it.toProto() }
 }
 
 internal fun webProviderUpdateRequest(

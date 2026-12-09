@@ -61,6 +61,8 @@ internal fun SessionEvent.toStreamEvent(): AgentStreamEvent {
         SessionEvent.KindCase.TURN_DONE -> AgentStreamEvent.TurnDone(seq, at)
         SessionEvent.KindCase.TURN_ABORTED -> AgentStreamEvent.TurnAborted(seq, at)
         SessionEvent.KindCase.TURN_ERROR -> AgentStreamEvent.TurnError(seq, turnError.message, at)
+        SessionEvent.KindCase.WEB_SEARCH_STARTED,
+        SessionEvent.KindCase.WEB_SEARCH_FINISHED,
         SessionEvent.KindCase.KIND_NOT_SET -> AgentStreamEvent.Unknown(seq, at)
     }
 }

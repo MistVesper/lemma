@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use lemma_adapter::{HttpConnector, ReqwestTransport};
 use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent};
 use lemma_model::ApiFormat;
-use lemma_provider::{CreateCustomInput, ProviderModel, ProviderService};
+use lemma_provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_session::{
     BranchTarget, Message, MessageBody, MessageStatus, SessionError, SessionService, SessionTree,
     build_context_path, is_valid_turn_boundary,
@@ -327,7 +327,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     );
     let sessions = SessionService::new(db, &data.0);
     let provider = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
             identifier: "main".to_owned(),
             name: "Main".to_owned(),
@@ -335,10 +335,11 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
             api_key: "sk-original".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel {
-                id: "model-a".to_owned(),
-                tool_calling: true,
-            }],
+            models: vec![ProviderModel::simple(
+                "model-a",
+                ApiFormat::OpenAiCompatible,
+                true,
+            )],
         })
         .await?;
     let session = sessions.create(None).await?;
@@ -354,7 +355,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     let answer_id = answer.id;
     sessions.append_message(answer).await?;
 
-    providers.delete_custom(provider.id).await?;
+    providers.delete(provider.id).await?;
 
     let tree = sessions.list_messages(session.id).await?;
     let [kept] = tree.messages.as_slice() else {

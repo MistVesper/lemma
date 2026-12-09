@@ -13,7 +13,9 @@ mod tool_call_replay;
 mod tool_spec;
 mod usage;
 
-pub use content_block::{ContentBlock, TextContent, ThinkingContent, ToolCall};
+pub use content_block::{
+    ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
+};
 pub use message::{Message, StopReason};
 pub use stream_event::StreamEvent;
 pub use thinking_replay::ThinkingReplay;

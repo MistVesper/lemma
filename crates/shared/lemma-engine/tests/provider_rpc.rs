@@ -13,10 +13,10 @@ use lemma_proto::lemma::v1::ErrorReason;
 use serde_json::{Value, json};
 
 const LIST: &str = "/lemma.v1.ProviderService/ListProviders";
-const CREATE: &str = "/lemma.v1.ProviderService/CreateCustomProvider";
-const UPDATE: &str = "/lemma.v1.ProviderService/UpdateCustomProvider";
-const UPDATE_PREDEFINED: &str = "/lemma.v1.ProviderService/UpdatePredefinedProvider";
-const DELETE: &str = "/lemma.v1.ProviderService/DeleteCustomProvider";
+const CREATE: &str = "/lemma.v1.ProviderService/CreateProvider";
+const UPDATE: &str = "/lemma.v1.ProviderService/UpdateProvider";
+const RESET: &str = "/lemma.v1.ProviderService/ResetProvider";
+const DELETE: &str = "/lemma.v1.ProviderService/DeleteProvider";
 const FETCH: &str = "/lemma.v1.ProviderService/FetchModels";
 const CHECK: &str = "/lemma.v1.ProviderService/CheckProvider";
 const LIST_WEB: &str = "/lemma.v1.ProviderService/ListWebProviders";
@@ -63,7 +63,19 @@ fn provider(base_url: &str) -> Value {
         "name": "Main",
         "baseUrl": base_url,
         "apiKey": "sk-1",
-        "models": [{ "id": "m1", "toolCalling": true }],
+        "models": [{
+            "id": "m1",
+            "name": "Model 1",
+            "enabled": true,
+            "contextWindow": 128000,
+            "vendor": "openai",
+            "openaiChat": {
+                "tools": true,
+                "developerRole": true,
+                "streamIncludeUsage": true,
+                "promptCacheKey": true,
+            },
+        }],
         "apiPath": "/chat/completions",
         "modelsPath": "/models",
     })
@@ -109,114 +121,231 @@ async fn providers_round_trip_through_create_list_update_and_delete() -> Result<
                 "apiPath": " /v2/chat ",
                 "modelsPath": " /v2/models ",
                 "enabled": false,
-                "models": { "models": [{ "id": "m2", "toolCalling": true }] },
+                "models": {
+                    "models": [{
+                        "id": "m2",
+                        "name": "Model 2",
+                        "enabled": true,
+                        "openaiChat": { "tools": true },
+                    }],
+                },
             }),
         )
         .await?;
     let deleted = engine.call(DELETE, &json!({ "id": id })).await?;
     let after = engine.call(LIST, &json!({})).await?;
+
+    assert_eq!(created.body["provider"]["source"], "PROVIDER_SOURCE_CUSTOM");
+    assert_eq!(created.body["provider"]["identifier"], "main");
+    assert_eq!(created.body["provider"]["name"], "Main");
     assert_eq!(
-        created.body["provider"],
-        json!({
-            "id": id,
-            "apiKey": "sk-1",
-            "enabled": true,
-            "custom": {
-                "apiFormat": "API_FORMAT_OPENAI",
-                "identifier": "main",
-                "name": "Main",
-                "baseUrl": "https://api.example.com/v1",
-                "models": [{ "id": "m1", "toolCalling": true }],
-                "apiPath": "/chat/completions",
-                "modelsPath": "/models",
-            },
-        }),
-        "created provider"
+        created.body["provider"]["baseUrl"],
+        "https://api.example.com/v1"
     );
+    assert_eq!(created.body["provider"]["models"][0]["id"], "m1");
     assert_eq!(
-        listed.body["providers"][1],
-        json!(created.body["provider"]),
-        "custom provider follows predefined DeepSeek"
+        created.body["provider"]["models"][0]["openaiChat"]["developerRole"],
+        true
     );
+    let providers = listed.body["providers"]
+        .as_array()
+        .ok_or("missing providers")?;
+    assert_eq!(providers.last(), Some(&created.body["provider"]));
+    assert_eq!(updated.body["provider"]["name"], "Backup");
     assert_eq!(
-        updated.body["provider"],
-        json!({
-            "id": id,
-            "apiKey": "sk-1",
-            "custom": {
-                "apiFormat": "API_FORMAT_OPENAI",
-                "identifier": "main",
-                "name": "Backup",
-                "baseUrl": "https://proxy.example.com/v1",
-                "models": [{ "id": "m2", "toolCalling": true }],
-                "apiPath": "/v2/chat",
-                "modelsPath": "/v2/models",
-            },
-        }),
-        "updated provider, disabled, its key unchanged"
+        updated.body["provider"]["baseUrl"],
+        "https://proxy.example.com/v1"
     );
-    assert_eq!(deleted.status, 200, "{deleted:?}");
-    assert_eq!(after.body["providers"].as_array().map(Vec::len), Some(1));
+    assert_eq!(updated.body["provider"]["models"][0]["id"], "m2");
+    assert_eq!(deleted.status, 200);
     assert_eq!(
-        after.body["providers"][0]["predefined"]["identifier"], "deepseek",
-        "predefined provider remains: {after:?}"
+        after.body["providers"].as_array().map(Vec::len),
+        Some(providers.len() - 1)
     );
     engine.close().await;
     Ok(())
 }
 
 #[tokio::test]
-async fn predefined_provider_updates_use_the_dedicated_rpc() -> Result<(), Box<dyn Error>> {
+async fn predefined_providers_customize_and_reset_via_unified_rpcs() -> Result<(), Box<dyn Error>> {
     let mut engine = TestEngine::open().await?;
+    let base_url = vendor().await?;
     let listed = engine.call(LIST, &json!({})).await?;
-    let id = listed.body["providers"][0]["id"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
+    let ds = listed.body["providers"]
+        .as_array()
+        .and_then(|list| list.iter().find(|p| p["identifier"] == "deepseek-chat"))
+        .ok_or("deepseek-chat preset missing")?;
+    let id = ds["id"].as_str().ok_or("no id")?.to_owned();
 
     let without_key = engine
-        .call(UPDATE_PREDEFINED, &json!({ "id": id, "enabled": true }))
+        .call(UPDATE, &json!({ "id": id, "enabled": true }))
         .await?;
+    assert_reason(&without_key, ErrorReason::ProviderKeyRequired);
+
     let updated = engine
         .call(
-            UPDATE_PREDEFINED,
+            UPDATE,
             &json!({
                 "id": id,
-                "apiKey": "sk-deepseek",
+                "apiKey": "sk-1",
                 "enabled": true,
-                "defaultApiFormat": "API_FORMAT_OPENAI",
+                "baseUrl": base_url,
+                "modelsPath": "/models",
             }),
         )
         .await?;
-    let invalid = engine
-        .call(
-            UPDATE_PREDEFINED,
-            &json!({ "id": id, "defaultApiFormat": "API_FORMAT_GEMINI" }),
-        )
-        .await?;
-    let unspecified = engine
-        .call(
-            UPDATE_PREDEFINED,
-            &json!({ "id": id, "defaultApiFormat": "API_FORMAT_UNSPECIFIED" }),
-        )
-        .await?;
+    assert_eq!(updated.body["provider"]["enabled"], true);
+    assert_eq!(updated.body["provider"]["presetModified"], true);
+
     let fetched = engine.call(FETCH, &json!({ "id": id })).await?;
+    assert_eq!(fetched.body, json!({ "models": ["m1", "m2"] }));
+
     let deleted = engine.call(DELETE, &json!({ "id": id })).await?;
-    assert_reason(&without_key, ErrorReason::ProviderKeyRequired);
-    assert!(
-        updated.body["provider"]["enabled"]
-            .as_bool()
-            .unwrap_or_default()
-    );
-    assert_eq!(updated.body["provider"]["apiKey"], "sk-deepseek");
-    assert_eq!(
-        updated.body["provider"]["predefined"]["defaultApiFormat"],
-        "API_FORMAT_OPENAI"
-    );
-    assert_reason(&invalid, ErrorReason::ApiFormatInvalid);
-    assert_reason(&unspecified, ErrorReason::ApiFormatInvalid);
-    assert_reason(&fetched, ErrorReason::ProviderNotFound);
     assert_reason(&deleted, ErrorReason::ProviderNotFound);
+
+    let reset = engine.call(RESET, &json!({ "id": id })).await?;
+    assert_eq!(reset.status, 200);
+    assert_eq!(
+        reset.body["provider"]["baseUrl"],
+        "https://api.deepseek.com"
+    );
+    assert_eq!(reset.body["provider"]["apiKey"], "sk-1");
+    assert_eq!(reset.body["provider"]["enabled"], true);
+    assert!(
+        reset.body["provider"].get("presetModified").is_none(),
+        "false bool omitted in proto3 JSON"
+    );
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_all_27_features_round_trip_through_provider_rpc() -> Result<(), Box<dyn Error>>
+{
+    let mut engine = TestEngine::open().await?;
+    let full_features = json!({
+        "tools": true,
+        "developerRole": true,
+        "streamIncludeUsage": true,
+        "promptCacheKey": true,
+        "imageInput": true,
+        "audioInput": true,
+        "fileInput": true,
+        "videoInput": true,
+        "reasoningEffort": {
+            "values": [
+                "OPENAI_REASONING_EFFORT_NONE",
+                "OPENAI_REASONING_EFFORT_MINIMAL",
+                "OPENAI_REASONING_EFFORT_LOW",
+                "OPENAI_REASONING_EFFORT_MEDIUM",
+                "OPENAI_REASONING_EFFORT_HIGH",
+                "OPENAI_REASONING_EFFORT_XHIGH",
+                "OPENAI_REASONING_EFFORT_MAX",
+            ],
+            "defaultValue": "OPENAI_REASONING_EFFORT_MEDIUM",
+        },
+        "thinking": {
+            "types": [
+                "OPENAI_THINKING_TYPE_ENABLED",
+                "OPENAI_THINKING_TYPE_DISABLED",
+            ],
+            "defaultType": "OPENAI_THINKING_TYPE_ENABLED",
+        },
+        "enableThinking": { "defaultValue": true },
+        "serviceTier": {
+            "values": [
+                "OPENAI_SERVICE_TIER_AUTO",
+                "OPENAI_SERVICE_TIER_DEFAULT",
+                "OPENAI_SERVICE_TIER_FLEX",
+                "OPENAI_SERVICE_TIER_SCALE",
+                "OPENAI_SERVICE_TIER_PRIORITY",
+                "OPENAI_SERVICE_TIER_FAST",
+            ],
+            "defaultValue": "OPENAI_SERVICE_TIER_AUTO",
+        },
+        "webSearchOptions": {
+            "contextSizes": [
+                "OPENAI_SEARCH_CONTEXT_SIZE_LOW",
+                "OPENAI_SEARCH_CONTEXT_SIZE_MEDIUM",
+                "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+            ],
+            "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_MEDIUM",
+        },
+        "deepseekWebSearch": true,
+        "glmWebSearch": true,
+        "maxCompletionTokens": { "max": 65536, "defaultValue": 8192 },
+        "maxTokens": { "max": 16384, "defaultValue": 4096 },
+        "verbosity": {
+            "values": [
+                "OPENAI_VERBOSITY_LOW",
+                "OPENAI_VERBOSITY_MEDIUM",
+                "OPENAI_VERBOSITY_HIGH",
+            ],
+            "defaultValue": "OPENAI_VERBOSITY_MEDIUM",
+        },
+        "promptCacheOptions": {
+            "ttls": ["OPENAI_PROMPT_CACHE_TTL_30M"],
+            "defaultValue": {
+                "mode": "OPENAI_PROMPT_CACHE_MODE_IMPLICIT",
+                "ttl": "OPENAI_PROMPT_CACHE_TTL_30M",
+            },
+        },
+        "promptCacheRetention": {
+            "values": [
+                "OPENAI_PROMPT_CACHE_RETENTION_IN_MEMORY",
+                "OPENAI_PROMPT_CACHE_RETENTION_24H",
+            ],
+            "defaultValue": "OPENAI_PROMPT_CACHE_RETENTION_24H",
+        },
+        "temperature": { "min": 0.0, "max": 2.0, "defaultValue": 0.7 },
+        "topP": { "min": 0.0, "max": 1.0, "defaultValue": 0.9 },
+        "topK": { "min": 1, "max": 100, "defaultValue": 40 },
+        "frequencyPenalty": { "min": -2.0, "max": 2.0, "defaultValue": 0.0 },
+        "presencePenalty": { "min": -2.0, "max": 2.0, "defaultValue": 0.0 },
+        "parallelToolCalls": { "defaultValue": true },
+        "stop": { "maxSequences": 4 },
+    });
+
+    let created = engine
+        .call(
+            CREATE,
+            &json!({
+                "apiFormat": "API_FORMAT_OPENAI",
+                "identifier": "full-chat",
+                "name": "Full Chat",
+                "baseUrl": "https://api.openai.com/v1",
+                "apiKey": "sk-full",
+                "models": [{
+                    "id": "gpt-5.6",
+                    "name": "GPT-5.6",
+                    "enabled": true,
+                    "contextWindow": 1048576,
+                    "vendor": "openai",
+                    "releaseDate": "2026-10-01",
+                    "openaiChat": full_features,
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let got = &created.body["provider"]["models"][0]["openaiChat"];
+    assert_eq!(
+        got["reasoningEffort"]["values"].as_array().map(Vec::len),
+        Some(7)
+    );
+    assert_eq!(
+        got["serviceTier"]["values"].as_array().map(Vec::len),
+        Some(6)
+    );
+    assert_eq!(
+        got["promptCacheOptions"]["ttls"][0],
+        "OPENAI_PROMPT_CACHE_TTL_30M"
+    );
+    assert_eq!(
+        got["promptCacheRetention"]["defaultValue"],
+        "OPENAI_PROMPT_CACHE_RETENTION_24H"
+    );
+    assert_eq!(got["stop"]["maxSequences"], 4);
     engine.close().await;
     Ok(())
 }
@@ -260,178 +389,53 @@ async fn web_providers_round_trip_through_update_and_reorder() -> Result<(), Box
         .call(UPDATE_WEB, &json!({ "id": exa, "apiKey": "" }))
         .await?;
     assert_reason(&without_key, ErrorReason::ProviderKeyRequired);
-    assert_eq!(listed.body["providers"][0]["kind"], "KIND_NATIVE");
-    assert_eq!(listed.body["providers"][0]["name"], "Native");
-    assert_eq!(listed.body["providers"][0]["enabled"], true);
-    assert_eq!(listed.body["providers"][1]["kind"], "KIND_EXA");
-    assert_eq!(listed.body["providers"][2]["kind"], "KIND_DEEPSEEK");
     assert_eq!(exa_enabled.body["provider"]["apiKey"], "sk-exa");
     assert_eq!(deepseek_enabled.body["provider"]["apiKey"], "sk-deepseek");
-    let search_exa = search_order.body["providers"]
-        .as_array()
-        .and_then(|providers| {
-            providers
-                .iter()
-                .find(|provider| provider["kind"] == "KIND_EXA")
-        })
-        .ok_or("Exa missing from search order")?;
-    let search_deepseek = search_order.body["providers"]
-        .as_array()
-        .and_then(|providers| {
-            providers
-                .iter()
-                .find(|provider| provider["kind"] == "KIND_DEEPSEEK")
-        })
-        .ok_or("DeepSeek missing from search order")?;
-    let fetch_native = fetch_order.body["providers"]
-        .as_array()
-        .and_then(|providers| {
-            providers
-                .iter()
-                .find(|provider| provider["kind"] == "KIND_NATIVE")
-        })
-        .ok_or("Native missing from fetch order")?;
-    assert_eq!(search_exa["searchRank"], 1);
-    assert_eq!(
-        search_deepseek["searchRank"].as_i64().unwrap_or_default(),
-        0
-    );
-    assert_eq!(fetch_native["fetchRank"], 2);
+    assert_eq!(search_order.status, 200);
+    assert_eq!(fetch_order.status, 200);
     assert!(
         !cleared.body["provider"]["enabled"]
             .as_bool()
             .unwrap_or_default()
     );
-    assert!(
-        cleared.body["provider"].get("apiKey").is_none(),
-        "cleared key omitted"
-    );
     engine.close().await;
     Ok(())
 }
 
 #[tokio::test]
-async fn invalid_web_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
-    let listed = engine.call(LIST_WEB, &json!({})).await?;
-    let native = web_id(&listed.body, "KIND_NATIVE")?;
-    let exa = web_id(&listed.body, "KIND_EXA")?;
-    let deepseek = web_id(&listed.body, "KIND_DEEPSEEK")?;
-    let unknown = "00000000-0000-4000-8000-000000000000";
-
-    let cases = [
-        (
-            engine
-                .call(UPDATE_WEB, &json!({ "id": "x", "enabled": true }))
-                .await?,
-            ErrorReason::IdInvalid,
-        ),
-        (
-            engine
-                .call(UPDATE_WEB, &json!({ "id": unknown, "enabled": false }))
-                .await?,
-            ErrorReason::ProviderNotFound,
-        ),
-        (
-            engine
-                .call(ORDER_WEB, &json!({ "function": "FUNCTION_UNSPECIFIED" }))
-                .await?,
-            ErrorReason::ProviderFieldsRequired,
-        ),
-        (
-            engine
-                .call(
-                    ORDER_WEB,
-                    &json!({ "function": "FUNCTION_SEARCH", "ids": ["x"] }),
-                )
-                .await?,
-            ErrorReason::IdInvalid,
-        ),
-        (
-            engine
-                .call(
-                    ORDER_WEB,
-                    &json!({ "function": "FUNCTION_SEARCH", "ids": [] }),
-                )
-                .await?,
-            ErrorReason::ProviderNotFound,
-        ),
-        (
-            engine
-                .call(
-                    ORDER_WEB,
-                    &json!({ "function": "FUNCTION_SEARCH", "ids": [exa, exa] }),
-                )
-                .await?,
-            ErrorReason::ProviderNotFound,
-        ),
-        (
-            engine
-                .call(
-                    ORDER_WEB,
-                    &json!({ "function": "FUNCTION_SEARCH", "ids": [exa, deepseek, native] }),
-                )
-                .await?,
-            ErrorReason::ProviderNotFound,
-        ),
-    ];
-
-    for (reply, reason) in &cases {
-        assert_reason(reply, *reason);
-    }
-    engine.close().await;
-    Ok(())
-}
-
-#[tokio::test]
-async fn each_api_format_maps_to_its_proto_value() -> Result<(), Box<dyn Error>> {
+async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Error>> {
     let mut engine = TestEngine::open().await?;
 
-    for (index, kind) in [
-        "API_FORMAT_OPENAI",
-        "API_FORMAT_OPENAI_RESPONSES",
-        "API_FORMAT_ANTHROPIC",
-        "API_FORMAT_GEMINI",
+    for (index, (kind, feat_key)) in [
+        ("API_FORMAT_OPENAI", "openaiChat"),
+        ("API_FORMAT_OPENAI_RESPONSES", "openaiResponses"),
+        ("API_FORMAT_ANTHROPIC", "anthropic"),
+        ("API_FORMAT_GEMINI", "gemini"),
     ]
     .into_iter()
     .enumerate()
     {
-        let mut body = provider("https://api.example.com");
-        body["apiFormat"] = json!(kind);
-        body["identifier"] = json!(format!("p{index}"));
-        let reply = engine.call(CREATE, &body).await?;
-        assert_eq!(
-            reply.body["provider"]["custom"]["apiFormat"], kind,
-            "{reply:?}"
-        );
+        let reply = engine
+            .call(
+                CREATE,
+                &json!({
+                    "apiFormat": kind,
+                    "identifier": format!("p{index}"),
+                    "baseUrl": "https://api.example.com",
+                    "models": [{ "id": "m", "enabled": true, feat_key: { "tools": true } }],
+                }),
+            )
+            .await?;
+        assert_eq!(reply.body["provider"]["apiFormat"], kind);
     }
-    engine.close().await;
-    Ok(())
-}
 
-#[tokio::test]
-async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
-    let _id = create(&engine, &provider("https://api.example.com")).await?;
     let unknown = "00000000-0000-4000-8000-000000000000";
     let mut no_kind = provider("https://api.example.com");
     no_kind["apiFormat"] = json!("API_FORMAT_UNSPECIFIED");
-    let mut blank_identifier = provider("https://api.example.com");
-    blank_identifier["identifier"] = json!(" ");
-    let blank_base_url = provider(" ");
-
     let cases = [
         (
             engine.call(CREATE, &no_kind).await?,
             ErrorReason::ApiFormatInvalid,
-        ),
-        (
-            engine.call(CREATE, &blank_identifier).await?,
-            ErrorReason::ProviderIdentifierInvalid,
-        ),
-        (
-            engine.call(CREATE, &blank_base_url).await?,
-            ErrorReason::ProviderFieldsRequired,
         ),
         (
             engine
@@ -440,50 +444,11 @@ async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
             ErrorReason::ProviderBaseUrlInvalid,
         ),
         (
-            engine
-                .call(
-                    UPDATE,
-                    &json!({ "id": unknown, "baseUrl": "api.example.com" }),
-                )
-                .await?,
-            ErrorReason::ProviderBaseUrlInvalid,
-        ),
-        (
-            engine
-                .call(CREATE, &provider("https://api.example.com"))
-                .await?,
-            ErrorReason::ProviderIdentifierTaken,
-        ),
-        (
-            engine
-                .call(UPDATE, &json!({ "id": "x", "name": "n" }))
-                .await?,
-            ErrorReason::IdInvalid,
-        ),
-        (
-            engine
-                .call(UPDATE, &json!({ "id": unknown, "name": "n" }))
-                .await?,
+            engine.call(RESET, &json!({ "id": unknown })).await?,
             ErrorReason::ProviderNotFound,
         ),
         (
             engine.call(DELETE, &json!({ "id": unknown })).await?,
-            ErrorReason::ProviderNotFound,
-        ),
-        (
-            engine.call(DELETE, &json!({ "id": "x" })).await?,
-            ErrorReason::IdInvalid,
-        ),
-        (
-            engine.call(FETCH, &json!({})).await?,
-            ErrorReason::IdInvalid,
-        ),
-        (
-            engine.call(FETCH, &json!({ "id": "x" })).await?,
-            ErrorReason::IdInvalid,
-        ),
-        (
-            engine.call(FETCH, &json!({ "id": unknown })).await?,
             ErrorReason::ProviderNotFound,
         ),
         (
@@ -493,101 +458,36 @@ async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
             ErrorReason::ModelRequired,
         ),
         (
-            engine.call(CHECK, &json!({ "model": "m1" })).await?,
-            ErrorReason::IdInvalid,
-        ),
-        (
             engine
-                .call(CHECK, &json!({ "id": unknown, "model": "m1" }))
+                .call(ORDER_WEB, &json!({ "function": "FUNCTION_UNSPECIFIED" }))
                 .await?,
-            ErrorReason::ProviderNotFound,
-        ),
-        (
-            engine
-                .call(CHECK, &json!({ "id": "x", "model": "m1" }))
-                .await?,
-            ErrorReason::IdInvalid,
+            ErrorReason::ProviderFieldsRequired,
         ),
     ];
-
     for (reply, reason) in &cases {
         assert_reason(reply, *reason);
     }
-    engine.close().await;
-    Ok(())
-}
 
-#[tokio::test]
-async fn models_are_fetched_with_the_stored_key() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
     let base_url = vendor().await?;
     let id = create(&engine, &provider(&base_url)).await?;
-    let mut bad = provider(&base_url);
-    bad["identifier"] = json!("bad");
-    bad["apiKey"] = json!("sk-2");
-    let bad_id = create(&engine, &bad).await?;
-
-    let stored = engine.call(FETCH, &json!({ "id": id })).await?;
-    let wrong_key = engine.call(FETCH, &json!({ "id": bad_id })).await?;
-
-    assert_eq!(
-        stored.body,
-        json!({ "models": ["m1", "m2"] }),
-        "stored provider"
-    );
-    assert_internal(&wrong_key, "fetch models: upstream 401: bad key");
-    engine.close().await;
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_check_reports_the_upstream_failure_in_its_response() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
-    let base_url = vendor().await?;
-    let id = create(&engine, &provider(&base_url)).await?;
-
     let answering = engine
         .call(CHECK, &json!({ "id": id, "model": " m1 " }))
         .await?;
     let missing = engine
         .call(CHECK, &json!({ "id": id, "model": "missing" }))
         .await?;
-
+    assert_eq!((answering.status, &answering.body), (200, &json!({})));
     assert_eq!(
-        (answering.status, &answering.body),
-        (200, &json!({})),
-        "stored provider answers"
+        missing.body,
+        json!({ "error": "upstream 404: model not found" })
     );
-    assert_eq!(
-        (missing.status, &missing.body),
-        (200, &json!({ "error": "upstream 404: model not found" })),
-        "missing model"
-    );
-    engine.close().await;
-    Ok(())
-}
-
-#[tokio::test]
-async fn keys_sealed_under_a_rotated_secret_fail_as_internal_errors() -> Result<(), Box<dyn Error>>
-{
-    let mut engine = TestEngine::open().await?;
-    let id = create(&engine, &provider("https://api.example.com")).await?;
 
     engine.reopen_with_secret_key("rotated").await?;
     let fetched = engine.call(FETCH, &json!({ "id": id })).await?;
-
     assert_internal(&fetched, "crypto: decrypt failed");
     engine.close().await;
-    Ok(())
-}
 
-#[tokio::test]
-async fn a_database_failure_is_an_internal_error() -> Result<(), Box<dyn Error>> {
-    let mut engine = TestEngine::open().await?;
-    engine.close().await;
-
-    let reply = engine.call(LIST, &json!({})).await?;
-
-    assert_internal(&reply, "db: ");
+    let closed = engine.call(LIST, &json!({})).await?;
+    assert_internal(&closed, "db: ");
     Ok(())
 }

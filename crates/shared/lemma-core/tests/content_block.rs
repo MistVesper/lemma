@@ -2,6 +2,7 @@
 
 use lemma_core::{
     ContentBlock, Message, ThinkingContent, ThinkingReplay, ToolCall, ToolCallReplay,
+    WebSearchContent, WebSearchSource,
 };
 use serde_json::json;
 
@@ -80,7 +81,22 @@ fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_js
         }),
     });
     assert!(signed_call.is_visible(), "tool call is visible");
-    for block in [opaque, signed_call] {
+    let web_search = ContentBlock::WebSearch(WebSearchContent {
+        id: "ws_1".to_owned(),
+        query: "rust async".to_owned(),
+        sources: vec![WebSearchSource {
+            title: "Rust Async Book".to_owned(),
+            url: "https://rust-lang.github.io/async-book/".to_owned(),
+            snippet: String::new(),
+        }],
+    });
+    assert!(web_search.is_visible(), "web search block is visible");
+    assert_eq!(
+        web_search.plain_text(),
+        None,
+        "web search has no plain text"
+    );
+    for block in [opaque, signed_call, web_search] {
         let decoded: ContentBlock = serde_json::from_str(&serde_json::to_string(&block)?)?;
         assert_eq!(decoded, block, "replay block round-trips");
     }

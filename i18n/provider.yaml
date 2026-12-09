@@ -112,14 +112,6 @@ provider:
     platforms: [web]
     en: "Custom endpoint paths"
     zh: "自定义接口路径"
-  defaultApiFormat:
-    platforms: [web, android]
-    en: "Default API format"
-    zh: "默认 API 格式"
-  defaultApiFormatDesc:
-    platforms: [web, android]
-    en: "Used when the session's previous reply has no format this provider serves."
-    zh: "会话上一条回复的格式不受该服务商支持时，使用此格式。"
   deleteConfirmInline:
     platforms: [web]
     en: "Click again to confirm deletion (API key and models cannot be recovered)"

@@ -4,5 +4,4 @@ package io.github.mistvesper.lemma.client
 data class ClientPredefinedProviderPatch(
     val apiKey: String? = null,
     val enabled: Boolean? = null,
-    val defaultApiFormat: ApiFormat? = null,
 )

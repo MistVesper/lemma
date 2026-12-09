@@ -84,7 +84,7 @@ pub(crate) fn anthropic_messages(messages: &[Message]) -> Vec<serde_json::Value>
             }),
             Message::Assistant { content, .. } => {
                 let structured = content.iter().any(|b| match b {
-                    ContentBlock::Text(_) => false,
+                    ContentBlock::Text(_) | ContentBlock::WebSearch(_) => false,
                     ContentBlock::ToolCall(_) => true,
                     ContentBlock::Thinking(t) => matches!(
                         t.replay,
@@ -135,6 +135,7 @@ pub(crate) fn anthropic_messages(messages: &[Message]) -> Vec<serde_json::Value>
                             "name": c.name,
                             "input": c.arguments,
                         })),
+                        ContentBlock::WebSearch(_) => None,
                     })
                     .collect();
                 serde_json::json!({
@@ -170,7 +171,7 @@ pub(crate) fn gemini_contents(messages: &[Message]) -> Vec<serde_json::Value> {
             }),
             Message::Assistant { content, .. } => {
                 let structured = content.iter().any(|b| match b {
-                    ContentBlock::Text(_) => false,
+                    ContentBlock::Text(_) | ContentBlock::WebSearch(_) => false,
                     ContentBlock::ToolCall(_) => true,
                     ContentBlock::Thinking(t) => {
                         matches!(t.replay, Some(ThinkingReplay::Gemini { .. }))
@@ -210,6 +211,7 @@ pub(crate) fn gemini_contents(messages: &[Message]) -> Vec<serde_json::Value> {
                             }
                             parts.push(part);
                         }
+                        ContentBlock::WebSearch(_) => {}
                     }
                 }
                 if parts.is_empty() {

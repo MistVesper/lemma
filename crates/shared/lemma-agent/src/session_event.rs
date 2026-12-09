@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use lemma_core::WebSearchSource;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -84,6 +85,24 @@ pub enum SessionEventKind {
         is_error: bool,
         /// UI-only structured metadata, when produced by the tool.
         details: Option<Value>,
+    },
+    /// A server-executed web search started at `block_index`.
+    WebSearchStarted {
+        /// 0-based index of the web search block in the assistant message.
+        block_index: u32,
+        /// Provider-assigned search identifier.
+        id: String,
+        /// Search query or fetched URL, when already known at start.
+        query: String,
+    },
+    /// A server-executed web search completed.
+    WebSearchFinished {
+        /// Provider-assigned search identifier.
+        id: String,
+        /// Search query or fetched URL.
+        query: String,
+        /// Consulted or cited web sources.
+        sources: Vec<WebSearchSource>,
     },
     /// The session's pending steer and follow-up queue changed.
     QueueUpdated {

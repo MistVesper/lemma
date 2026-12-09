@@ -1,4 +1,4 @@
-use lemma_core::ToolCall;
+use lemma_core::{ToolCall, ToolSpec};
 use lemma_tool::{ExecEnv, ToolOutput, ToolProgress, ToolRegistry};
 use serde_json::Value;
 
@@ -27,6 +27,17 @@ impl ToolOutcome {
 impl<E: ExecEnv> ToolRuntime<E> {
     pub(crate) fn new(registry: ToolRegistry<E>, env: E) -> Self {
         Self { registry, env }
+    }
+
+    pub(crate) fn specs(&self, tool_calling: bool, local_web_search: bool) -> Vec<ToolSpec> {
+        if !tool_calling {
+            return Vec::new();
+        }
+        self.registry
+            .specs()
+            .into_iter()
+            .filter(|spec| local_web_search || spec.name != "web_search")
+            .collect()
     }
 
     pub(crate) async fn run(&self, call: &ToolCall, on_update: ToolProgress<'_>) -> ToolOutcome {

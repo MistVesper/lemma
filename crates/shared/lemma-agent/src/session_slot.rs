@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use chrono::{DateTime, Utc};
-use lemma_model::ApiFormat;
+use lemma_model::{ApiFormat, OpenaiChatRequest};
 use lemma_tool::CancelToken;
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
@@ -19,6 +19,9 @@ pub(crate) struct QueuedTurn<A> {
     pub(crate) adapter: A,
     pub(crate) api_format: ApiFormat,
     pub(crate) tool_calling: bool,
+    pub(crate) thinking_enabled: bool,
+    pub(crate) local_web_search: bool,
+    pub(crate) openai_chat: Box<OpenaiChatRequest>,
 }
 
 pub(crate) enum NextTurn<A> {
@@ -108,9 +111,8 @@ impl<A> Default for SessionSlot<A> {
 }
 
 impl<A> SessionSlot<A> {
-    pub(crate) fn running_api_format(&self) -> Option<Option<ApiFormat>> {
-        let state = self.state.borrow();
-        state.running.then_some(state.current_api_format)
+    pub(crate) fn is_running(&self) -> bool {
+        self.state.borrow().running
     }
 
     pub(crate) fn start_run(

@@ -5,15 +5,15 @@ use sqlx::SqlitePool;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use lemma_model::Connector;
+use lemma_model::{ApiFormat, Connector};
 
 use crate::preset;
 use crate::provider_error::ProviderError;
+use crate::provider_model::ProviderModel;
 use crate::provider_row::{self, ProviderRow, ProviderSource, ProviderTuple};
 
-use super::create_input::CreateCustomInput;
-use super::provider_view::{CustomProviderView, ProviderView};
-use super::update_input::UpdateCustomInput;
+use super::create_input::CreateProviderInput;
+use super::provider_view::ProviderView;
 
 /// Provider domain service over a SQLite pool holding the `providers` and
 /// `web_providers` tables.
@@ -61,33 +61,33 @@ impl<C: Connector> ProviderService<C> {
     }
 
     pub(super) fn view(&self, row: &ProviderRow) -> Result<Option<ProviderView>, ProviderError> {
-        match row.source {
-            ProviderSource::Custom => Ok(Some(ProviderView::Custom(self.custom_view(row)?))),
-            ProviderSource::Predefined => preset::find(&row.identifier)
-                .map(|preset| {
-                    self.predefined_view(row, preset)
-                        .map(ProviderView::Predefined)
-                })
-                .transpose(),
-        }
-    }
-
-    fn custom_view(&self, row: &ProviderRow) -> Result<CustomProviderView, ProviderError> {
-        Ok(CustomProviderView {
+        let (vendor, preset_modified) = match row.source {
+            ProviderSource::Custom => (String::new(), false),
+            ProviderSource::Predefined => {
+                let Some(preset) = preset::find(&row.identifier) else {
+                    return Ok(None);
+                };
+                (preset.vendor.to_owned(), preset.is_modified(row))
+            }
+        };
+        Ok(Some(ProviderView {
             id: row.id,
+            source: row.source,
+            vendor,
             identifier: row.identifier.clone(),
             name: row.name.clone(),
             api_format: row.api_format,
             base_url: row.base_url.clone(),
+            api_path: row.api_path.clone(),
+            models_path: row.models_path.clone(),
             api_key: self.open_key(&row.api_key)?,
             models: row.models.clone(),
             enabled: row.enabled,
-            api_path: row.api_path.clone(),
-            models_path: row.models_path.clone(),
-        })
+            preset_modified,
+        }))
     }
 
-    /// Lists predefined providers first, then custom providers in creation order.
+    /// Lists predefined providers in catalog order, followed by custom providers in creation order.
     ///
     /// # Errors
     ///
@@ -111,28 +111,24 @@ impl<C: Connector> ProviderService<C> {
             .iter()
             .filter_map(|row| self.view(row).transpose())
             .collect::<Result<_, _>>()?;
-        views.sort_by_key(|view| match view {
-            ProviderView::Predefined(_) => 0,
-            ProviderView::Custom(_) => 1,
+        views.sort_by_key(|view| match view.source {
+            ProviderSource::Predefined => (0, preset::catalog_index(&view.identifier).unwrap_or(0)),
+            ProviderSource::Custom => (1, 0),
         });
         Ok(views)
     }
 
-    /// Validates and stores a new custom provider; a blank name stores the
-    /// identifier.
+    /// Validates and stores a new custom provider; a blank name stores the identifier.
     ///
     /// # Errors
     ///
     /// [`ProviderError::IdentifierInvalid`] for an identifier that is empty or
     /// not printable ASCII, [`ProviderError::FieldsRequired`] for an empty base
-    /// URL, [`ProviderError::BaseUrlInvalid`] for a base URL outside
-    /// `http://` or `https://`, [`ProviderError::IdentifierTaken`] when the
-    /// custom identifier is taken, [`ProviderError::Crypto`] when sealing fails,
-    /// and [`ProviderError::Store`] when the database fails.
-    pub async fn create_custom(
-        &self,
-        input: CreateCustomInput,
-    ) -> Result<CustomProviderView, ProviderError> {
+    /// URL, [`ProviderError::BaseUrlInvalid`] for a base URL outside `http://`
+    /// or `https://`, [`ProviderError::IdentifierTaken`] when the custom
+    /// identifier is taken, [`ProviderError::Crypto`] when sealing fails, and
+    /// [`ProviderError::Store`] when the database fails.
+    pub async fn create(&self, input: CreateProviderInput) -> Result<ProviderView, ProviderError> {
         let identifier = input.identifier.trim();
         let name = input.name.trim();
         let name = if name.is_empty() { identifier } else { name };
@@ -144,6 +140,7 @@ impl<C: Connector> ProviderService<C> {
         let id = Uuid::new_v4();
         let api_path = input.api_path.trim().to_owned();
         let models_path = input.models_path.trim().to_owned();
+        let models = normalize_models(input.models, input.api_format);
         sqlx::query(
             "INSERT INTO providers (
                  id, api_format, source, identifier, name, base_url,
@@ -159,7 +156,7 @@ impl<C: Connector> ProviderService<C> {
         .bind(&sealed)
         .bind(&api_path)
         .bind(&models_path)
-        .bind(Json(&input.models))
+        .bind(Json(&models))
         .bind(Utc::now())
         .execute(&self.db)
         .await
@@ -172,72 +169,21 @@ impl<C: Connector> ProviderService<C> {
                 e.into()
             }
         })?;
-        Ok(CustomProviderView {
+        Ok(ProviderView {
             id,
+            source: ProviderSource::Custom,
+            vendor: String::new(),
             identifier: identifier.to_owned(),
             name: name.to_owned(),
             api_format: input.api_format,
             base_url: base_url.to_owned(),
-            api_key: input.api_key,
-            models: input.models,
-            enabled: true,
             api_path,
             models_path,
+            api_key: input.api_key,
+            models,
+            enabled: true,
+            preset_modified: false,
         })
-    }
-
-    /// Applies an update to a custom provider; a blank name stores the
-    /// identifier.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::FieldsRequired`] for an empty base URL,
-    /// [`ProviderError::BaseUrlInvalid`] for a base URL outside `http://` or
-    /// `https://`, [`ProviderError::NotFound`] when no such custom provider
-    /// exists, [`ProviderError::Crypto`] when sealing or opening a key fails,
-    /// and [`ProviderError::Store`] when the database fails.
-    pub async fn update_custom(
-        &self,
-        id: Uuid,
-        input: UpdateCustomInput,
-    ) -> Result<CustomProviderView, ProviderError> {
-        let name = input.name.map(|s| s.trim().to_owned());
-        let base_url = input.base_url.as_deref().map(valid_base_url).transpose()?;
-        let api_key = match input.api_key.as_deref() {
-            Some(key) => Some(self.seal_key(key)?),
-            None => None,
-        };
-        let api_path = input.api_path.map(|s| s.trim().to_owned());
-        let models_path = input.models_path.map(|s| s.trim().to_owned());
-        let models = input.models.map(Json);
-        let row = sqlx::query_as::<_, ProviderTuple>(
-            "UPDATE providers
-             SET name = CASE ? WHEN '' THEN identifier ELSE COALESCE(?, name) END,
-                 base_url = COALESCE(?, base_url),
-                 api_key = COALESCE(?, api_key),
-                 api_path = COALESCE(?, api_path),
-                 models_path = COALESCE(?, models_path),
-                 models = COALESCE(?, models),
-                 enabled = COALESCE(?, enabled)
-             WHERE id = ? AND source = 'custom'
-             RETURNING id, api_format, source, identifier, name, base_url,
-                       api_key, api_path, models_path, models, enabled",
-        )
-        .bind(name.as_deref())
-        .bind(name.as_deref())
-        .bind(base_url)
-        .bind(api_key)
-        .bind(api_path)
-        .bind(models_path)
-        .bind(models)
-        .bind(input.enabled)
-        .bind(id)
-        .fetch_optional(&self.db)
-        .await?
-        .map(provider_row::from_tuple)
-        .transpose()?
-        .ok_or(ProviderError::NotFound)?;
-        self.custom_view(&row)
     }
 
     /// Deletes a custom provider.
@@ -246,7 +192,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::NotFound`] when no such custom provider exists and
     /// [`ProviderError::Store`] when the database fails.
-    pub async fn delete_custom(&self, id: Uuid) -> Result<(), ProviderError> {
+    pub async fn delete(&self, id: Uuid) -> Result<(), ProviderError> {
         let deleted = sqlx::query("DELETE FROM providers WHERE id = ? AND source = 'custom'")
             .bind(id)
             .execute(&self.db)
@@ -273,7 +219,17 @@ impl<C: Connector> ProviderService<C> {
     }
 }
 
-fn valid_base_url(raw: &str) -> Result<&str, ProviderError> {
+pub(super) fn normalize_models(
+    models: Vec<ProviderModel>,
+    api_format: ApiFormat,
+) -> Vec<ProviderModel> {
+    models
+        .into_iter()
+        .map(|model| model.normalized(api_format))
+        .collect()
+}
+
+pub(super) fn valid_base_url(raw: &str) -> Result<&str, ProviderError> {
     let base_url = raw.trim().trim_end_matches('/');
     if base_url.is_empty() {
         return Err(ProviderError::FieldsRequired);

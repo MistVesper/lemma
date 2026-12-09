@@ -63,6 +63,7 @@ pub(super) fn encode(messages: &[Message]) -> Vec<serde_json::Value> {
                             }
                             items.push(item);
                         }
+                        ContentBlock::WebSearch(_) => {}
                     }
                 }
             }

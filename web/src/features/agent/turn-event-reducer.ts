@@ -283,7 +283,7 @@ export function createTurnEventReducer({
                             : kind.value.message,
                 });
                 break;
-            case undefined:
+            default:
                 break;
         }
     };

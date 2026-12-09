@@ -1,12 +1,4 @@
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-    SettingsField,
-    SettingsSectionCompact,
-} from "@lemma/ui";
+import { SettingsField, SettingsSectionCompact } from "@lemma/ui";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/i18n/error-text";
 
 import { API_FORMAT_I18N_KEYS } from "../api-format";
-import type { ApiFormat } from "../api-format";
 import type { PredefinedProvider, PredefinedProviderPatch } from "../store";
 import { ApiKeyField } from "./ApiKeyField";
 import { ConnectionCheck } from "./ConnectionCheck";
@@ -27,7 +18,6 @@ interface PredefinedProviderDetailProps {
     provider: PredefinedProvider;
     onSave: (patch: PredefinedProviderPatch) => Promise<void>;
     onToggleEnabled: (enabled: boolean) => void;
-    onDefaultApiFormatChange: (apiFormat: ApiFormat) => void;
     onCheck: (model: string) => Promise<string>;
 }
 
@@ -36,7 +26,6 @@ export function PredefinedProviderDetail({
     provider,
     onSave,
     onToggleEnabled,
-    onDefaultApiFormatChange,
     onCheck,
 }: PredefinedProviderDetailProps) {
     const { t } = useTranslation();
@@ -86,6 +75,16 @@ export function PredefinedProviderDetail({
                     )
                 }
             >
+                <SettingsField
+                    label={t("provider.apiFormat")}
+                    description={t("provider.apiFormatDesc")}
+                >
+                    <div className="text-small text-muted-foreground">
+                        <span>
+                            {t(API_FORMAT_I18N_KEYS[provider.apiFormat])}
+                        </span>
+                    </div>
+                </SettingsField>
                 <ApiKeyField
                     value={apiKey}
                     description={
@@ -95,45 +94,12 @@ export function PredefinedProviderDetail({
                     }
                     onChange={setApiKey}
                 />
-                <SettingsField
-                    label={t("provider.defaultApiFormat")}
-                    htmlFor="provider-default-api-format"
-                    description={t("provider.defaultApiFormatDesc")}
-                >
-                    <Select
-                        value={provider.defaultApiFormat}
-                        onValueChange={(value) => {
-                            for (const format of provider.apiFormats.filter(
-                                (option) => option === value,
-                            )) {
-                                onDefaultApiFormatChange(format);
-                            }
-                        }}
-                    >
-                        <SelectTrigger
-                            id="provider-default-api-format"
-                            className="w-full"
-                        >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {provider.apiFormats.map((format) => (
-                                <SelectItem
-                                    key={format}
-                                    value={format}
-                                >
-                                    {t(API_FORMAT_I18N_KEYS[format])}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </SettingsField>
             </SettingsSectionCompact>
             <PredefinedModelList models={provider.models} />
             <SettingsSectionCompact title={t("provider.diagnostics")}>
                 <ConnectionCheck
                     models={provider.models.map((model) => model.id)}
-                    target={{ apiKey, apiFormat: provider.defaultApiFormat }}
+                    target={{ apiKey, apiFormat: provider.apiFormat }}
                     disabled={dirty || provider.apiKey === ""}
                     onCheck={onCheck}
                 />

@@ -1,44 +1,20 @@
 use lemma_model::ApiFormat;
 use uuid::Uuid;
 
+use crate::provider_row::ProviderSource;
+
 use super::ProviderModel;
 
-/// A provider as presented to callers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ProviderView {
-    /// Built-in provider configuration.
-    Predefined(PredefinedProviderView),
-    /// User-defined provider configuration.
-    Custom(CustomProviderView),
-}
-
-/// A predefined provider's catalog data and user-controlled fields.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PredefinedProviderView {
+/// Unified view of a predefined or custom provider.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderView {
     /// Provider id.
     pub id: Uuid,
-    /// Catalog identifier.
-    pub identifier: String,
-    /// Display name supplied by the catalog.
-    pub name: String,
-    /// Formats the provider serves.
-    pub api_formats: Vec<ApiFormat>,
-    /// Default format for turns without a usable previous reply format.
-    pub default_api_format: ApiFormat,
-    /// Built-in models and their features.
-    pub models: Vec<ProviderModel>,
-    /// Plaintext API key; empty when unset.
-    pub api_key: String,
-    /// Enabled flag.
-    pub enabled: bool,
-}
-
-/// A custom provider's complete user configuration.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CustomProviderView {
-    /// Provider id.
-    pub id: Uuid,
-    /// User-facing machine identifier, ASCII-only, immutable after creation.
+    /// Origin (`Predefined` or `Custom`).
+    pub source: ProviderSource,
+    /// Vendor grouping identifier for predefined providers; empty for custom providers.
+    pub vendor: String,
+    /// Machine identifier unique within `source`, immutable after creation.
     pub identifier: String,
     /// Display name.
     pub name: String,
@@ -46,14 +22,16 @@ pub struct CustomProviderView {
     pub api_format: ApiFormat,
     /// API base URL.
     pub base_url: String,
-    /// Plaintext API key; empty when unset.
-    pub api_key: String,
-    /// Models and their features.
-    pub models: Vec<ProviderModel>,
-    /// Enabled flag.
-    pub enabled: bool,
     /// Generation endpoint path override.
     pub api_path: String,
     /// Model-list endpoint path override.
     pub models_path: String,
+    /// Plaintext API key; empty when unset.
+    pub api_key: String,
+    /// Configured models and their Layer-1 features.
+    pub models: Vec<ProviderModel>,
+    /// Enabled flag.
+    pub enabled: bool,
+    /// True when a predefined provider's stored configuration differs from preset defaults.
+    pub preset_modified: bool,
 }

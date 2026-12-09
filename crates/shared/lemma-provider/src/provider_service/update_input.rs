@@ -1,10 +1,8 @@
-use lemma_model::ApiFormat;
-
-/// Input for updating a custom provider. A `None` field keeps its current
+/// Input for updating a stored provider. A `None` field keeps its current
 /// value; `Some` replaces it, and an empty `api_key` clears the key.
 #[derive(Debug, Default)]
-pub struct UpdateCustomInput {
-    /// Display name; blank stores the identifier.
+pub struct UpdateProviderInput {
+    /// Display name; blank falls back to the preset name or custom identifier.
     pub name: Option<String>,
     /// API base URL starting with `http://` or `https://`.
     pub base_url: Option<String>,
@@ -18,15 +16,4 @@ pub struct UpdateCustomInput {
     pub enabled: Option<bool>,
     /// Models and their features.
     pub models: Option<Vec<super::ProviderModel>>,
-}
-
-/// Input for updating a predefined provider's user-controlled fields.
-#[derive(Debug, Default)]
-pub struct UpdatePredefinedInput {
-    /// Plaintext replacement API key; empty clears the key.
-    pub api_key: Option<String>,
-    /// Enabled flag.
-    pub enabled: Option<bool>,
-    /// Default API format for turns without a usable previous reply format.
-    pub default_api_format: Option<ApiFormat>,
 }

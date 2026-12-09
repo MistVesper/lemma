@@ -66,7 +66,8 @@ impl<E: ExecEnv> AgentLoop<E> {
                 }
                 let entries = self.sessions.all_messages(self.session_id).await?;
                 let messages = lemma_session::build_context_path(&entries, leaf_id)?;
-                let messages = history::for_model(messages, turn.tool_calling);
+                let messages =
+                    history::for_model(messages, turn.tool_calling, turn.thinking_enabled);
                 let assistant_id = Uuid::new_v4();
                 let assistant_at = Utc::now();
                 slot.emit_at(
@@ -80,13 +81,11 @@ impl<E: ExecEnv> AgentLoop<E> {
                 );
                 let req = ModelRequest {
                     model: turn.model.clone(),
+                    session_id: Some(self.session_id.to_string()),
                     system_prompt: Some(self.system_prompt.clone()),
                     messages,
-                    tools: if turn.tool_calling {
-                        self.tools.registry.specs()
-                    } else {
-                        Vec::new()
-                    },
+                    tools: self.tools.specs(turn.tool_calling, turn.local_web_search),
+                    openai_chat: (*turn.openai_chat).clone(),
                 };
                 let mut outcome = stream::run_stream(
                     &turn.adapter,

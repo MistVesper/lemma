@@ -8,6 +8,7 @@ import io.github.mistvesper.gen.lemma.v1.GeminiFeatures
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
 import io.github.mistvesper.gen.lemma.v1.Model
+import io.github.mistvesper.gen.lemma.v1.OpenaiBoolFeature
 import io.github.mistvesper.gen.lemma.v1.OpenaiChatFeatures
 import io.github.mistvesper.gen.lemma.v1.OpenaiResponsesFeatures
 import io.github.mistvesper.gen.lemma.v1.Provider
@@ -80,6 +81,8 @@ internal fun ApiFormat.toProto(): ProtoApiFormat =
 
 internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model {
     val builder = Model.newBuilder().setId(id).setName(id).setEnabled(true)
+    val streamOn = OpenaiBoolFeature.newBuilder().setDefaultValue(true).build()
+    val storeOff = OpenaiBoolFeature.newBuilder().setDefaultValue(false).build()
     return when (apiFormat) {
         ApiFormat.OpenAi ->
             builder
@@ -87,13 +90,18 @@ internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model
                     OpenaiChatFeatures.newBuilder()
                         .setTools(toolCalling)
                         .setStreamIncludeUsage(true)
+                        .setStream(streamOn)
                         .build()
                 )
                 .build()
         ApiFormat.OpenAiResponses ->
             builder
                 .setOpenaiResponses(
-                    OpenaiResponsesFeatures.newBuilder().setTools(toolCalling).build()
+                    OpenaiResponsesFeatures.newBuilder()
+                        .setTools(toolCalling)
+                        .setStream(streamOn)
+                        .setStore(storeOff)
+                        .build()
                 )
                 .build()
         ApiFormat.Anthropic ->

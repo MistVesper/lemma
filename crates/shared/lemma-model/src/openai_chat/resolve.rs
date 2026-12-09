@@ -29,8 +29,14 @@ impl OpenaiChatFeatures {
         web_search_mode: WebSearchMode,
         raw: Option<&OpenaiChatOptions>,
     ) -> ResolvedOpenaiChat {
-        let empty = OpenaiChatOptions::default();
-        let raw = raw.unwrap_or(&empty);
+        let defaults;
+        let raw = match raw {
+            Some(opts) => opts,
+            None => {
+                defaults = self.default_options();
+                &defaults
+            }
+        };
         let reasoning_effort = filter_allowed(
             raw.reasoning_effort,
             self.reasoning_effort.as_ref().map(|f| f.values.as_slice()),
@@ -86,6 +92,12 @@ impl OpenaiChatFeatures {
             presence_penalty: clamp_float(raw.presence_penalty, self.presence_penalty),
             parallel_tool_calls: self.parallel_tool_calls.and(raw.parallel_tool_calls),
             stop: self.resolve_stop(&raw.stop),
+            stream: self.stream.and(raw.stream),
+            store: self.store.and(raw.store),
+            tool_choice: filter_allowed(
+                raw.tool_choice,
+                self.tool_choice.as_ref().map(|f| f.values.as_slice()),
+            ),
         };
         let has_thinking = self.reasoning_effort.is_some()
             || self.thinking.is_some()
@@ -106,6 +118,39 @@ impl OpenaiChatFeatures {
                 prompt_cache_key: self.prompt_cache_key,
                 options,
             },
+        }
+    }
+
+    fn default_options(&self) -> OpenaiChatOptions {
+        OpenaiChatOptions {
+            reasoning_effort: self.reasoning_effort.as_ref().and_then(|f| f.default_value),
+            thinking: self.thinking.as_ref().and_then(|f| f.default_type),
+            enable_thinking: self.enable_thinking.and_then(|f| f.default_value),
+            service_tier: self.service_tier.as_ref().and_then(|f| f.default_value),
+            web_search_options: None,
+            deepseek_web_search: false,
+            glm_web_search: false,
+            max_completion_tokens: self.max_completion_tokens.and_then(|f| f.default_value),
+            max_tokens: self.max_tokens.and_then(|f| f.default_value),
+            verbosity: self.verbosity.as_ref().and_then(|f| f.default_value),
+            prompt_cache_options: self
+                .prompt_cache_options
+                .as_ref()
+                .and_then(|f| f.default_value),
+            prompt_cache_retention: self
+                .prompt_cache_retention
+                .as_ref()
+                .and_then(|f| f.default_value),
+            temperature: self.temperature.and_then(|f| f.default_value),
+            top_p: self.top_p.and_then(|f| f.default_value),
+            top_k: self.top_k.and_then(|f| f.default_value),
+            frequency_penalty: self.frequency_penalty.and_then(|f| f.default_value),
+            presence_penalty: self.presence_penalty.and_then(|f| f.default_value),
+            parallel_tool_calls: self.parallel_tool_calls.and_then(|f| f.default_value),
+            stop: Vec::new(),
+            stream: self.stream.and_then(|f| f.default_value),
+            store: self.store.and_then(|f| f.default_value),
+            tool_choice: self.tool_choice.as_ref().and_then(|f| f.default_value),
         }
     }
 
@@ -157,18 +202,27 @@ impl OpenaiChatFeatures {
     }
 }
 
-fn filter_allowed<T: Copy + PartialEq>(value: Option<T>, allowed: Option<&[T]>) -> Option<T> {
+pub(crate) fn filter_allowed<T: Copy + PartialEq>(
+    value: Option<T>,
+    allowed: Option<&[T]>,
+) -> Option<T> {
     let allowed = allowed?;
     value.filter(|v| allowed.is_empty() || allowed.contains(v))
 }
 
-fn clamp_limit(value: Option<u32>, spec: Option<OpenaiTokenLimitFeature>) -> Option<u32> {
+pub(crate) fn clamp_limit(
+    value: Option<u32>,
+    spec: Option<OpenaiTokenLimitFeature>,
+) -> Option<u32> {
     let spec = spec?;
     let v = value.filter(|&v| v >= 1)?;
     Some(if spec.max > 0 { v.min(spec.max) } else { v })
 }
 
-fn clamp_float(value: Option<f64>, spec: Option<OpenaiFloatRangeFeature>) -> Option<f64> {
+pub(crate) fn clamp_float(
+    value: Option<f64>,
+    spec: Option<OpenaiFloatRangeFeature>,
+) -> Option<f64> {
     let spec = spec?;
     let v = value.filter(|v| v.is_finite())?;
     Some(v.clamp(spec.min, spec.max))

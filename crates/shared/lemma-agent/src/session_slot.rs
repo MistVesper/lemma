@@ -1,13 +1,19 @@
 use std::collections::VecDeque;
 
 use chrono::{DateTime, Utc};
-use lemma_model::{ApiFormat, OpenaiChatRequest};
+use lemma_model::{ApiFormat, OpenaiChatRequest, OpenaiResponsesRequest};
 use lemma_tool::CancelToken;
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
 use crate::send_input::{InputDisposition, QueueDelivery, QueuedInput, SendInputResult};
 use crate::session_event::{SessionEvent, SessionEventKind};
+
+#[derive(Debug)]
+pub(crate) struct TurnRequests {
+    pub(crate) openai_chat: OpenaiChatRequest,
+    pub(crate) openai_responses: OpenaiResponsesRequest,
+}
 
 #[derive(Debug)]
 pub(crate) struct QueuedTurn<A> {
@@ -21,7 +27,7 @@ pub(crate) struct QueuedTurn<A> {
     pub(crate) tool_calling: bool,
     pub(crate) thinking_enabled: bool,
     pub(crate) local_web_search: bool,
-    pub(crate) openai_chat: Box<OpenaiChatRequest>,
+    pub(crate) requests: Box<TurnRequests>,
 }
 
 pub(crate) enum NextTurn<A> {

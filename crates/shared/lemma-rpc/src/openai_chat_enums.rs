@@ -1,6 +1,7 @@
 use lemma_model::{
     OpenaiPromptCacheMode, OpenaiPromptCacheRetention, OpenaiPromptCacheTtl, OpenaiReasoningEffort,
-    OpenaiSearchContextSize, OpenaiServiceTier, OpenaiThinkingType, OpenaiVerbosity, WebSearchMode,
+    OpenaiSearchContextSize, OpenaiServiceTier, OpenaiThinkingType, OpenaiToolChoice,
+    OpenaiVerbosity, WebSearchMode,
 };
 use lemma_proto::lemma::v1;
 
@@ -153,6 +154,25 @@ pub(crate) fn retention_to_proto(v: OpenaiPromptCacheRetention) -> v1::OpenaiPro
         OpenaiPromptCacheRetention::H24 => {
             v1::OpenaiPromptCacheRetention::OPENAI_PROMPT_CACHE_RETENTION_24H
         }
+    }
+}
+
+pub(crate) fn tool_choice_from_proto(v: v1::OpenaiToolChoice) -> Option<OpenaiToolChoice> {
+    match v {
+        v1::OpenaiToolChoice::Auto => Some(OpenaiToolChoice::Auto),
+        v1::OpenaiToolChoice::None => Some(OpenaiToolChoice::None),
+        v1::OpenaiToolChoice::Required => Some(OpenaiToolChoice::Required),
+        v1::OpenaiToolChoice::RequiredFirstStep => Some(OpenaiToolChoice::RequiredFirstStep),
+        v1::OpenaiToolChoice::Unspecified => None,
+    }
+}
+
+pub(crate) fn tool_choice_to_proto(v: OpenaiToolChoice) -> v1::OpenaiToolChoice {
+    match v {
+        OpenaiToolChoice::Auto => v1::OpenaiToolChoice::Auto,
+        OpenaiToolChoice::None => v1::OpenaiToolChoice::None,
+        OpenaiToolChoice::Required => v1::OpenaiToolChoice::Required,
+        OpenaiToolChoice::RequiredFirstStep => v1::OpenaiToolChoice::RequiredFirstStep,
     }
 }
 

@@ -59,6 +59,7 @@ impl<E: ExecEnv> AgentLoop<E> {
 
         loop {
             let mut leaf_id = self.begin_turn(&turn, parent_id, slot).await?;
+            let mut step: u32 = 0;
             let next_turn = loop {
                 if cancel.is_cancelled() {
                     slot.finish_with_terminal(SessionEventKind::TurnAborted, Utc::now());
@@ -82,10 +83,12 @@ impl<E: ExecEnv> AgentLoop<E> {
                 let req = ModelRequest {
                     model: turn.model.clone(),
                     session_id: Some(self.session_id.to_string()),
+                    step,
                     system_prompt: Some(self.system_prompt.clone()),
                     messages,
                     tools: self.tools.specs(turn.tool_calling, turn.local_web_search),
-                    openai_chat: (*turn.openai_chat).clone(),
+                    openai_chat: turn.requests.openai_chat.clone(),
+                    openai_responses: turn.requests.openai_responses.clone(),
                 };
                 let mut outcome = stream::run_stream(
                     &turn.adapter,
@@ -134,6 +137,7 @@ impl<E: ExecEnv> AgentLoop<E> {
                     {
                         ToolsStep::Completed(next_leaf) => {
                             leaf_id = next_leaf;
+                            step = step.saturating_add(1);
                             continue;
                         }
                         ToolsStep::Steered { next_leaf, steered } => {

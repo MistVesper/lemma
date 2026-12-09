@@ -74,6 +74,7 @@ fn provider(base_url: &str) -> Value {
                 "developerRole": true,
                 "streamIncludeUsage": true,
                 "promptCacheKey": true,
+                "stream": { "defaultValue": true },
             },
         }],
         "apiPath": "/chat/completions",
@@ -346,6 +347,112 @@ async fn openai_chat_all_27_features_round_trip_through_provider_rpc() -> Result
         "OPENAI_PROMPT_CACHE_RETENTION_24H"
     );
     assert_eq!(got["stop"]["maxSequences"], 4);
+
+    let full_responses = json!({
+        "tools": true,
+        "encryptedReasoning": true,
+        "promptCacheKey": true,
+        "imageInput": true,
+        "fileInput": true,
+        "stream": { "defaultValue": true },
+        "store": { "defaultValue": false },
+        "reasoningEffort": {
+            "values": ["OPENAI_REASONING_EFFORT_MEDIUM", "OPENAI_REASONING_EFFORT_HIGH"],
+            "defaultValue": "OPENAI_REASONING_EFFORT_MEDIUM",
+        },
+        "reasoningSummary": {
+            "values": [
+                "OPENAI_REASONING_SUMMARY_AUTO",
+                "OPENAI_REASONING_SUMMARY_CONCISE",
+                "OPENAI_REASONING_SUMMARY_DETAILED",
+            ],
+            "defaultValue": "OPENAI_REASONING_SUMMARY_AUTO",
+        },
+        "reasoningContext": {
+            "values": [
+                "OPENAI_REASONING_CONTEXT_AUTO",
+                "OPENAI_REASONING_CONTEXT_CURRENT_TURN",
+                "OPENAI_REASONING_CONTEXT_ALL_TURNS",
+            ],
+        },
+        "reasoningMode": {
+            "values": ["OPENAI_REASONING_MODE_STANDARD", "OPENAI_REASONING_MODE_PRO"],
+        },
+        "serviceTier": {
+            "values": [
+                "OPENAI_RESPONSES_SERVICE_TIER_AUTO",
+                "OPENAI_RESPONSES_SERVICE_TIER_DEFAULT",
+                "OPENAI_RESPONSES_SERVICE_TIER_FLEX",
+                "OPENAI_RESPONSES_SERVICE_TIER_SCALE",
+                "OPENAI_RESPONSES_SERVICE_TIER_PRIORITY",
+                "OPENAI_RESPONSES_SERVICE_TIER_FAST",
+                "OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST",
+            ],
+        },
+        "webSearch": {
+            "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_MEDIUM"],
+            "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_MEDIUM",
+        },
+        "toolChoice": {
+            "values": [
+                "OPENAI_TOOL_CHOICE_AUTO",
+                "OPENAI_TOOL_CHOICE_NONE",
+                "OPENAI_TOOL_CHOICE_REQUIRED",
+                "OPENAI_TOOL_CHOICE_REQUIRED_FIRST_STEP",
+            ],
+        },
+        "maxOutputTokens": { "max": 128000 },
+        "maxToolCalls": { "max": 16 },
+        "textVerbosity": { "values": ["OPENAI_VERBOSITY_MEDIUM"] },
+        "promptCacheOptions": {
+            "ttls": [
+                "OPENAI_RESPONSES_PROMPT_CACHE_TTL_30M",
+                "OPENAI_RESPONSES_PROMPT_CACHE_TTL_12H",
+            ],
+            "defaultValue": {
+                "mode": "OPENAI_PROMPT_CACHE_MODE_EXPLICIT",
+                "ttl": "OPENAI_RESPONSES_PROMPT_CACHE_TTL_12H",
+            },
+        },
+        "promptCacheRetention": {
+            "values": ["OPENAI_PROMPT_CACHE_RETENTION_24H"],
+        },
+        "temperature": { "min": 0.0, "max": 2.0 },
+        "topP": { "min": 0.0, "max": 1.0 },
+        "parallelToolCalls": { "defaultValue": true },
+    });
+    let resp_created = engine
+        .call(
+            CREATE,
+            &json!({
+                "apiFormat": "API_FORMAT_OPENAI_RESPONSES",
+                "identifier": "full-responses",
+                "name": "Full Responses",
+                "baseUrl": "https://api.openai.com/v1",
+                "apiKey": "sk-resp",
+                "models": [{
+                    "id": "gpt-5.6-sol",
+                    "name": "GPT-5.6 Sol",
+                    "enabled": true,
+                    "openaiResponses": full_responses,
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(resp_created.status, 200, "{resp_created:?}");
+    let got_resp = &resp_created.body["provider"]["models"][0]["openaiResponses"];
+    assert_eq!(
+        got_resp["serviceTier"]["values"].as_array().map(Vec::len),
+        Some(7)
+    );
+    assert_eq!(
+        got_resp["toolChoice"]["values"].as_array().map(Vec::len),
+        Some(4)
+    );
+    assert_eq!(
+        got_resp["promptCacheOptions"]["defaultValue"]["ttl"],
+        "OPENAI_RESPONSES_PROMPT_CACHE_TTL_12H"
+    );
     engine.close().await;
     Ok(())
 }

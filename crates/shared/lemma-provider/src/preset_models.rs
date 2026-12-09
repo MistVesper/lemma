@@ -1,72 +1,16 @@
+mod openai;
+
 use lemma_model::{
-    OpenaiBoolFeature, OpenaiChatFeatures, OpenaiFloatRangeFeature, OpenaiPromptCacheRetention,
-    OpenaiPromptCacheRetentionFeature, OpenaiReasoningEffort, OpenaiReasoningEffortFeature,
-    OpenaiSearchContextSize, OpenaiServiceTier, OpenaiServiceTierFeature, OpenaiStopFeature,
-    OpenaiThinkingFeature, OpenaiThinkingType, OpenaiTokenLimitFeature, OpenaiVerbosity,
-    OpenaiVerbosityFeature, OpenaiWebSearchOptionsFeature,
+    OpenaiChatFeatures, OpenaiFloatRangeFeature, OpenaiReasoningEffort,
+    OpenaiReasoningEffortFeature, OpenaiStopFeature, OpenaiThinkingFeature, OpenaiThinkingType,
+    OpenaiTokenLimitFeature,
 };
 
 use crate::provider_model::{ModelFeatures, ProviderModel};
 
-pub(crate) fn openai_responses_models() -> Vec<ProviderModel> {
-    vec![
-        build_model(
-            "gpt-5.4",
-            "GPT-5.4",
-            "openai",
-            1_048_576,
-            ModelFeatures::OpenaiResponses { tools: true },
-        ),
-        build_model(
-            "gpt-5.4-mini",
-            "GPT-5.4 Mini",
-            "openai",
-            400_000,
-            ModelFeatures::OpenaiResponses { tools: true },
-        ),
-    ]
-}
+pub(crate) use openai::{openai_chat_models, openai_responses_models};
 
-pub(crate) fn openai_chat_models() -> Vec<ProviderModel> {
-    vec![
-        build_model(
-            "gpt-5.4",
-            "GPT-5.4",
-            "openai",
-            1_048_576,
-            ModelFeatures::OpenaiChat(Box::new(openai_reasoning_features())),
-        ),
-        build_model(
-            "gpt-5.4-mini",
-            "GPT-5.4 Mini",
-            "openai",
-            400_000,
-            ModelFeatures::OpenaiChat(Box::new(openai_reasoning_features())),
-        ),
-        build_model(
-            "gpt-4o-search-preview",
-            "GPT-4o Search Preview",
-            "openai",
-            128_000,
-            ModelFeatures::OpenaiChat(Box::new(OpenaiChatFeatures {
-                stream_include_usage: true,
-                web_search_options: Some(OpenaiWebSearchOptionsFeature {
-                    context_sizes: vec![
-                        OpenaiSearchContextSize::Low,
-                        OpenaiSearchContextSize::Medium,
-                        OpenaiSearchContextSize::High,
-                    ],
-                    default_context_size: Some(OpenaiSearchContextSize::Medium),
-                }),
-                max_completion_tokens: Some(OpenaiTokenLimitFeature {
-                    max: 16_384,
-                    default_value: None,
-                }),
-                ..Default::default()
-            })),
-        ),
-    ]
-}
+use openai::{all_tool_choices, stream_on};
 
 pub(crate) fn anthropic_models() -> Vec<ProviderModel> {
     vec![
@@ -129,6 +73,8 @@ pub(crate) fn deepseek_chat_models() -> Vec<ProviderModel> {
     let features = OpenaiChatFeatures {
         tools: true,
         stream_include_usage: true,
+        stream: Some(stream_on()),
+        tool_choice: Some(all_tool_choices()),
         thinking: Some(OpenaiThinkingFeature {
             types: vec![OpenaiThinkingType::Enabled, OpenaiThinkingType::Disabled],
             default_type: Some(OpenaiThinkingType::Enabled),
@@ -182,6 +128,8 @@ pub(crate) fn glm_chat_models() -> Vec<ProviderModel> {
         ModelFeatures::OpenaiChat(Box::new(OpenaiChatFeatures {
             tools: true,
             stream_include_usage: true,
+            stream: Some(stream_on()),
+            tool_choice: Some(all_tool_choices()),
             thinking: Some(OpenaiThinkingFeature {
                 types: vec![OpenaiThinkingType::Enabled, OpenaiThinkingType::Disabled],
                 default_type: Some(OpenaiThinkingType::Enabled),
@@ -210,6 +158,8 @@ pub(crate) fn kimi_chat_models() -> Vec<ProviderModel> {
         ModelFeatures::OpenaiChat(Box::new(OpenaiChatFeatures {
             tools: true,
             stream_include_usage: true,
+            stream: Some(stream_on()),
+            tool_choice: Some(all_tool_choices()),
             image_input: true,
             video_input: true,
             thinking: Some(OpenaiThinkingFeature {
@@ -240,58 +190,5 @@ fn build_model(
         vendor: vendor.to_owned(),
         release_date: String::new(),
         features,
-    }
-}
-
-fn openai_reasoning_features() -> OpenaiChatFeatures {
-    OpenaiChatFeatures {
-        tools: true,
-        developer_role: true,
-        stream_include_usage: true,
-        prompt_cache_key: true,
-        image_input: true,
-        file_input: true,
-        reasoning_effort: Some(OpenaiReasoningEffortFeature {
-            values: vec![
-                OpenaiReasoningEffort::None,
-                OpenaiReasoningEffort::Low,
-                OpenaiReasoningEffort::Medium,
-                OpenaiReasoningEffort::High,
-                OpenaiReasoningEffort::Xhigh,
-            ],
-            default_value: Some(OpenaiReasoningEffort::Medium),
-        }),
-        service_tier: Some(OpenaiServiceTierFeature {
-            values: vec![
-                OpenaiServiceTier::Auto,
-                OpenaiServiceTier::Default,
-                OpenaiServiceTier::Flex,
-                OpenaiServiceTier::Priority,
-            ],
-            default_value: None,
-        }),
-        max_completion_tokens: Some(OpenaiTokenLimitFeature {
-            max: 128_000,
-            default_value: None,
-        }),
-        verbosity: Some(OpenaiVerbosityFeature {
-            values: vec![
-                OpenaiVerbosity::Low,
-                OpenaiVerbosity::Medium,
-                OpenaiVerbosity::High,
-            ],
-            default_value: None,
-        }),
-        prompt_cache_retention: Some(OpenaiPromptCacheRetentionFeature {
-            values: vec![
-                OpenaiPromptCacheRetention::InMemory,
-                OpenaiPromptCacheRetention::H24,
-            ],
-            default_value: None,
-        }),
-        parallel_tool_calls: Some(OpenaiBoolFeature {
-            default_value: None,
-        }),
-        ..Default::default()
     }
 }

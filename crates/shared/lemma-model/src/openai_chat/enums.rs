@@ -217,3 +217,36 @@ pub struct OpenaiPromptCacheOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ttl: Option<OpenaiPromptCacheTtl>,
 }
+
+/// Wire and turn-step behavior of `tool_choice` on OpenAI endpoints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenaiToolChoice {
+    /// Model decides whether to call tools (`"auto"`).
+    Auto,
+    /// Prohibits tool calls while keeping `tools` in the prompt cache (`"none"`).
+    None,
+    /// Forces at least one tool call on every step (`"required"`).
+    Required,
+    /// Forces at least one tool call on step `0` of a turn and omits `tool_choice` on later steps.
+    RequiredFirstStep,
+}
+
+impl OpenaiToolChoice {
+    /// Wire string written to `"tool_choice"` on `step` (`0`-based within a turn), or `None` when omitted.
+    #[must_use]
+    pub const fn wire_str(self, step: u32) -> Option<&'static str> {
+        match self {
+            Self::Auto => Some("auto"),
+            Self::None => Some("none"),
+            Self::Required => Some("required"),
+            Self::RequiredFirstStep => {
+                if step == 0 {
+                    Some("required")
+                } else {
+                    Option::None
+                }
+            }
+        }
+    }
+}

@@ -1,14 +1,17 @@
 use lemma_core::{Message, ToolSpec};
 
 use crate::openai_chat::OpenaiChatRequest;
+use crate::openai_responses::OpenaiResponsesRequest;
 
-/// One streaming model call: what a step sends to its adapter.
+/// One streaming or single-JSON model call: what a step sends to its adapter.
 #[derive(Debug, Clone, Default)]
 pub struct ModelRequest {
     /// Model id as the vendor expects it.
     pub model: String,
     /// Active session id, used when the model enables session-scoped prompt cache keys.
     pub session_id: Option<String>,
+    /// Zero-based step index within the active user turn (`0` on the initial request, `1+` after tool results).
+    pub step: u32,
     /// Instructions sent ahead of the history; `None` sends none.
     pub system_prompt: Option<String>,
     /// Session history in canonical form.
@@ -17,4 +20,6 @@ pub struct ModelRequest {
     pub tools: Vec<ToolSpec>,
     /// Format-specific parameters for `ApiFormat::OpenAiCompatible` calls.
     pub openai_chat: OpenaiChatRequest,
+    /// Format-specific parameters for `ApiFormat::OpenAiResponses` calls.
+    pub openai_responses: OpenaiResponsesRequest,
 }

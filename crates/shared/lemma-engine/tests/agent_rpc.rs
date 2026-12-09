@@ -156,6 +156,36 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
     }
 }
 
+async fn responses_endpoint(axum::Json(request): axum::Json<Value>) -> Response {
+    let effort = request["reasoning"]["effort"].as_str().unwrap_or_default();
+    let summary = request["reasoning"]["summary"].as_str().unwrap_or_default();
+    let tier = request["service_tier"].as_str().unwrap_or_default();
+    let store = request["store"].as_bool();
+    let has_sources = request["include"]
+        .as_array()
+        .is_some_and(|arr| arr.iter().any(|v| v == "web_search_call.action.sources"));
+    let text =
+        format!("effort:{effort} summary:{summary} tier:{tier} store:{store:?} inc:{has_sources}");
+    let payload = [
+        json!({
+            "type": "response.output_item.done",
+            "output_index": 0,
+            "item": {
+                "type": "web_search_call",
+                "id": "ws_rpc",
+                "action": {
+                    "query": "openai responses spec",
+                    "sources": [{ "url": "https://openai.com/responses", "title": "Responses" }],
+                },
+            },
+        }),
+        json!({ "type": "response.output_text.delta", "delta": text }),
+        json!({ "type": "response.completed", "response": { "status": "completed" } }),
+    ];
+    let body: String = payload.iter().map(|ev| format!("data: {ev}\n\n")).collect();
+    ([("content-type", "text/event-stream")], body).into_response()
+}
+
 struct Setup {
     engine: TestEngine,
     provider_id: String,
@@ -164,7 +194,12 @@ struct Setup {
 
 async fn setup() -> Result<Setup, Box<dyn Error>> {
     let engine = TestEngine::open().await?;
-    let base_url = serve(Router::new().route("/v1/chat/completions", post(completions))).await?;
+    let base_url = serve(
+        Router::new()
+            .route("/v1/chat/completions", post(completions))
+            .route("/v1/responses", post(responses_endpoint)),
+    )
+    .await?;
     let provider = engine
         .call(
             CREATE_PROVIDER,
@@ -870,7 +905,10 @@ async fn a_model_without_tool_calling_sees_no_tools_and_no_earlier_tool_calls()
                     "models": [{
                         "id": "plain",
                         "enabled": true,
-                        "openaiChat": { "tools": false },
+                        "openaiChat": {
+                            "tools": false,
+                            "stream": { "defaultValue": true },
+                        },
                     }],
                 },
             }),
@@ -1245,6 +1283,7 @@ async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc
                             "developerRole": true,
                             "streamIncludeUsage": true,
                             "promptCacheKey": true,
+                            "stream": { "defaultValue": true },
                             "reasoningEffort": {
                                 "values": ["OPENAI_REASONING_EFFORT_HIGH"],
                             },
@@ -1275,6 +1314,7 @@ async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc
                 "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
                 "options": {
                     "openaiChat": {
+                        "stream": true,
                         "reasoningEffort": "OPENAI_REASONING_EFFORT_HIGH",
                         "serviceTier": "OPENAI_SERVICE_TIER_FLEX",
                     },
@@ -1306,5 +1346,99 @@ async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc
     );
 
     setup.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_options_and_builtin_web_search_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let base_url = serve(Router::new().route("/v1/responses", post(responses_endpoint))).await?;
+    let created = engine
+        .call(
+            CREATE_PROVIDER,
+            &json!({
+                "apiFormat": "API_FORMAT_OPENAI_RESPONSES",
+                "identifier": "resp-vendor",
+                "baseUrl": format!("{base_url}/v1"),
+                "apiKey": "sk-resp",
+                "models": [{
+                    "id": "gpt-5.6-sol",
+                    "name": "GPT-5.6 Sol",
+                    "enabled": true,
+                    "openaiResponses": {
+                        "tools": true,
+                        "encryptedReasoning": true,
+                        "promptCacheKey": true,
+                        "stream": { "defaultValue": true },
+                        "store": { "defaultValue": false },
+                        "reasoningEffort": {
+                            "values": ["OPENAI_REASONING_EFFORT_XHIGH"],
+                        },
+                        "reasoningSummary": {
+                            "values": ["OPENAI_REASONING_SUMMARY_AUTO"],
+                            "defaultValue": "OPENAI_REASONING_SUMMARY_AUTO",
+                        },
+                        "serviceTier": {
+                            "values": ["OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST"],
+                        },
+                        "webSearch": {
+                            "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_HIGH"],
+                            "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+                        },
+                    },
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let provider_id = created.body["provider"]["id"]
+        .as_str()
+        .ok_or("no provider id")?
+        .to_owned();
+    let session = engine.call(CREATE_SESSION, &json!({})).await?;
+    let session_id = session.body["session"]["id"]
+        .as_str()
+        .ok_or("no session id")?
+        .to_owned();
+
+    let sent = engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": session_id,
+                "providerId": provider_id,
+                "model": "gpt-5.6-sol",
+                "content": "search responses",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "openaiResponses": {
+                        "stream": true,
+                        "store": false,
+                        "reasoningEffort": "OPENAI_REASONING_EFFORT_XHIGH",
+                        "reasoningSummary": "OPENAI_REASONING_SUMMARY_AUTO",
+                        "serviceTier": "OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST",
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200, "{sent:?}");
+    let mut frames = engine
+        .stream(
+            WATCH_SESSION,
+            &json!({ "sessionId": session_id, "afterSeq": 0 }),
+        )
+        .await?;
+    let (events, _) = engine.finish(&mut frames).await?;
+    assert!(
+        labels(&events).contains(
+            &"text:1:effort:xhigh summary:auto tier:ultrafast store:Some(false) inc:true"
+                .to_owned()
+        ),
+        "responses wire fields matched: {:?}",
+        labels(&events)
+    );
+    engine.close().await;
     Ok(())
 }

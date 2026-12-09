@@ -455,6 +455,25 @@ async fn bind_intersects_turn_options_and_handles_all_formats() -> Result<(), Bo
         "unsupported max effort stripped for gpt-5.4"
     );
 
+    let responses =
+        find_predefined(&listed, "openai-responses").ok_or("openai-responses missing")?;
+    let resp_default = providers
+        .bind(
+            responses.id,
+            "gpt-5.4",
+            WebSearchMode::Builtin,
+            &RequestOptions::None,
+        )
+        .await?;
+    assert_eq!(resp_default.api_format, ApiFormat::OpenAiResponses);
+    assert!(resp_default.tool_calling);
+    assert!(resp_default.thinking_enabled);
+    assert!(!resp_default.local_web_search);
+    assert!(resp_default.openai_responses.encrypted_reasoning);
+    assert!(resp_default.openai_responses.prompt_cache_key);
+    assert_eq!(resp_default.openai_responses.options.stream, Some(true));
+    assert_eq!(resp_default.openai_responses.options.store, Some(false));
+
     for (slug, model_id, expected_fmt) in [
         ("openai-responses", "gpt-5.4", ApiFormat::OpenAiResponses),
         ("anthropic", "claude-sonnet-4-6", ApiFormat::Anthropic),

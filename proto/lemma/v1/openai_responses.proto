@@ -1,0 +1,119 @@
+syntax = "proto3";
+
+package lemma.v1;
+
+import "lemma/v1/openai_chat.proto";
+
+enum OpenaiReasoningSummary {
+  OPENAI_REASONING_SUMMARY_UNSPECIFIED = 0;
+  OPENAI_REASONING_SUMMARY_AUTO = 1;
+  OPENAI_REASONING_SUMMARY_CONCISE = 2;
+  OPENAI_REASONING_SUMMARY_DETAILED = 3;
+}
+
+enum OpenaiReasoningContext {
+  OPENAI_REASONING_CONTEXT_UNSPECIFIED = 0;
+  OPENAI_REASONING_CONTEXT_AUTO = 1;
+  OPENAI_REASONING_CONTEXT_CURRENT_TURN = 2;
+  OPENAI_REASONING_CONTEXT_ALL_TURNS = 3;
+}
+
+enum OpenaiReasoningMode {
+  OPENAI_REASONING_MODE_UNSPECIFIED = 0;
+  OPENAI_REASONING_MODE_STANDARD = 1;
+  OPENAI_REASONING_MODE_PRO = 2;
+}
+
+enum OpenaiResponsesServiceTier {
+  OPENAI_RESPONSES_SERVICE_TIER_UNSPECIFIED = 0;
+  OPENAI_RESPONSES_SERVICE_TIER_AUTO = 1;
+  OPENAI_RESPONSES_SERVICE_TIER_DEFAULT = 2;
+  OPENAI_RESPONSES_SERVICE_TIER_FLEX = 3;
+  OPENAI_RESPONSES_SERVICE_TIER_SCALE = 4;
+  OPENAI_RESPONSES_SERVICE_TIER_PRIORITY = 5;
+  OPENAI_RESPONSES_SERVICE_TIER_FAST = 6;
+  OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST = 7;
+}
+
+enum OpenaiResponsesPromptCacheTtl {
+  OPENAI_RESPONSES_PROMPT_CACHE_TTL_UNSPECIFIED = 0;
+  OPENAI_RESPONSES_PROMPT_CACHE_TTL_30M = 1;
+  OPENAI_RESPONSES_PROMPT_CACHE_TTL_12H = 2;
+}
+
+message OpenaiReasoningSummaryFeature {
+  repeated OpenaiReasoningSummary values = 1;
+  optional OpenaiReasoningSummary default_value = 2;
+}
+
+message OpenaiReasoningContextFeature {
+  repeated OpenaiReasoningContext values = 1;
+  optional OpenaiReasoningContext default_value = 2;
+}
+
+message OpenaiReasoningModeFeature {
+  repeated OpenaiReasoningMode values = 1;
+  optional OpenaiReasoningMode default_value = 2;
+}
+
+message OpenaiResponsesServiceTierFeature {
+  repeated OpenaiResponsesServiceTier values = 1;
+  optional OpenaiResponsesServiceTier default_value = 2;
+}
+
+message OpenaiResponsesPromptCacheOptions {
+  optional OpenaiPromptCacheMode mode = 1;
+  optional OpenaiResponsesPromptCacheTtl ttl = 2;
+}
+
+message OpenaiResponsesPromptCacheOptionsFeature {
+  repeated OpenaiResponsesPromptCacheTtl ttls = 1;
+  optional OpenaiResponsesPromptCacheOptions default_value = 2;
+}
+
+// Layer-1 capability declarations and session defaults for OpenAI Responses models.
+message OpenaiResponsesFeatures {
+  bool tools = 1;
+  bool encrypted_reasoning = 2;
+  bool prompt_cache_key = 3;
+  bool image_input = 4;
+  bool file_input = 5;
+  optional OpenaiBoolFeature stream = 6;
+  optional OpenaiBoolFeature store = 7;
+  optional OpenaiReasoningEffortFeature reasoning_effort = 8;
+  optional OpenaiReasoningSummaryFeature reasoning_summary = 9;
+  optional OpenaiReasoningContextFeature reasoning_context = 10;
+  optional OpenaiReasoningModeFeature reasoning_mode = 11;
+  optional OpenaiResponsesServiceTierFeature service_tier = 12;
+  optional OpenaiWebSearchOptionsFeature web_search = 13;
+  optional OpenaiToolChoiceFeature tool_choice = 14;
+  optional OpenaiTokenLimitFeature max_output_tokens = 15;
+  optional OpenaiTokenLimitFeature max_tool_calls = 16;
+  optional OpenaiVerbosityFeature text_verbosity = 17;
+  optional OpenaiResponsesPromptCacheOptionsFeature prompt_cache_options = 18;
+  optional OpenaiPromptCacheRetentionFeature prompt_cache_retention = 19;
+  optional OpenaiFloatRangeFeature temperature = 20;
+  optional OpenaiFloatRangeFeature top_p = 21;
+  optional OpenaiBoolFeature parallel_tool_calls = 22;
+}
+
+// Per-turn active request parameters for OpenAI Responses; unset fields omit the JSON key.
+message OpenaiResponsesOptions {
+  optional bool stream = 1;
+  optional bool store = 2;
+  optional OpenaiReasoningEffort reasoning_effort = 3;
+  optional OpenaiReasoningSummary reasoning_summary = 4;
+  optional OpenaiReasoningContext reasoning_context = 5;
+  optional OpenaiReasoningMode reasoning_mode = 6;
+  optional OpenaiResponsesServiceTier service_tier = 7;
+  optional OpenaiWebSearchOptions web_search = 8;
+  optional OpenaiToolChoice tool_choice = 9;
+  optional uint32 max_output_tokens = 10;
+  optional uint32 max_tool_calls = 11;
+  optional OpenaiVerbosity text_verbosity = 12;
+  optional OpenaiResponsesPromptCacheOptions prompt_cache_options = 13;
+  optional OpenaiPromptCacheRetention prompt_cache_retention = 14;
+  optional double temperature = 15;
+  optional double top_p = 16;
+  optional bool parallel_tool_calls = 17;
+}

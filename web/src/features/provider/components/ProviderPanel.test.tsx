@@ -65,7 +65,11 @@ const protoModel = (id: string, toolCalling = true): ProtoModelRecord => ({
     enabled: true,
     features: {
         case: "openaiChat",
-        value: { tools: toolCalling, streamIncludeUsage: true },
+        value: {
+            tools: toolCalling,
+            streamIncludeUsage: true,
+            stream: { defaultValue: true },
+        },
     },
 });
 

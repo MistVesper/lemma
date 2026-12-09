@@ -34,18 +34,23 @@ impl<T: HttpTransport> Adapter for OpenAiCompatible<T> {
             &endpoint.api_path
         };
         let url = format!("{}{}", connection::base_url(endpoint), path);
+        let streaming = req.openai_chat.options.stream == Some(true);
         let body = build_body(req);
         let headers = connection::credential_headers(endpoint);
         let bytes = self.transport.post_stream(url, headers, body).await?;
-        Ok(sse::events_from_sse(
-            bytes,
-            Parser {
-                usage: None,
-                stop: StopReason::Stop,
-                tools: Vec::new(),
-                citations: Vec::new(),
-            },
-        ))
+        if streaming {
+            Ok(sse::events_from_sse(
+                bytes,
+                Parser {
+                    usage: None,
+                    stop: StopReason::Stop,
+                    tools: Vec::new(),
+                    citations: Vec::new(),
+                },
+            ))
+        } else {
+            super::json_response::parse(bytes).await
+        }
     }
 }
 
@@ -62,20 +67,30 @@ fn build_body(req: ModelRequest) -> Value {
     let mut body = json!({
         "model": req.model,
         "messages": messages,
-        "stream": true,
     });
-    if req.openai_chat.stream_include_usage {
+    let step = req.step;
+    let opts = &req.openai_chat.options;
+    if let Some(stream) = opts.stream {
+        body["stream"] = json!(stream);
+    }
+    if req.openai_chat.stream_include_usage && opts.stream == Some(true) {
         body["stream_options"] = json!({ "include_usage": true });
+    }
+    if let Some(store) = opts.store {
+        body["store"] = json!(store);
     }
     if req.openai_chat.prompt_cache_key
         && let Some(session_id) = req.session_id.filter(|s| !s.is_empty())
     {
         body["prompt_cache_key"] = Value::String(session_id);
     }
-    let opts = &req.openai_chat.options;
     let tools = encode_tools(&req.tools, opts);
-    if !tools.is_empty() {
+    let has_tools = !tools.is_empty();
+    if has_tools {
         body["tools"] = Value::Array(tools);
+        if let Some(choice) = opts.tool_choice.and_then(|c| c.wire_str(step)) {
+            body["tool_choice"] = json!(choice);
+        }
     }
     apply_options(&mut body, opts);
     body

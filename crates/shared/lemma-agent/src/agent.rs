@@ -21,7 +21,7 @@ use crate::send_input::{
 };
 use crate::session_event::{SessionEvent, SessionEventKind};
 use crate::session_runs::SessionRuns;
-use crate::session_slot::QueuedTurn;
+use crate::session_slot::{QueuedTurn, TurnRequests};
 use crate::tool_runtime::ToolRuntime;
 use crate::web_tools;
 
@@ -121,7 +121,10 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             tool_calling: binding.tool_calling,
             thinking_enabled: binding.thinking_enabled,
             local_web_search: binding.local_web_search,
-            openai_chat: Box::new(binding.openai_chat),
+            requests: Box::new(TurnRequests {
+                openai_chat: binding.openai_chat,
+                openai_responses: binding.openai_responses,
+            }),
         };
         let initial = match queue_delivery {
             Some(_) => match slot.try_enqueue(candidate) {

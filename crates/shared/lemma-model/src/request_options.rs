@@ -1,4 +1,5 @@
 use crate::openai_chat::OpenaiChatOptions;
+use crate::openai_responses::OpenaiResponsesOptions;
 
 /// Per-turn web search selection chosen by the caller.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -22,4 +23,6 @@ pub enum RequestOptions {
     None,
     /// Per-turn parameters for `ApiFormat::OpenAiCompatible`.
     OpenaiChat(Box<OpenaiChatOptions>),
+    /// Per-turn parameters for `ApiFormat::OpenAiResponses`.
+    OpenaiResponses(Box<OpenaiResponsesOptions>),
 }

@@ -7,6 +7,7 @@ mod endpoint;
 mod model_error;
 mod model_request;
 mod openai_chat;
+mod openai_responses;
 mod request_options;
 
 pub use adapter::{Adapter, BoxEventStream, Connector};
@@ -20,7 +21,16 @@ pub use openai_chat::{
     OpenaiPromptCacheRetentionFeature, OpenaiPromptCacheTtl, OpenaiReasoningEffort,
     OpenaiReasoningEffortFeature, OpenaiSearchContextSize, OpenaiServiceTier,
     OpenaiServiceTierFeature, OpenaiStopFeature, OpenaiThinkingFeature, OpenaiThinkingType,
-    OpenaiTokenLimitFeature, OpenaiVerbosity, OpenaiVerbosityFeature, OpenaiWebSearchOptions,
-    OpenaiWebSearchOptionsFeature, ResolvedOpenaiChat,
+    OpenaiTokenLimitFeature, OpenaiToolChoice, OpenaiToolChoiceFeature, OpenaiVerbosity,
+    OpenaiVerbosityFeature, OpenaiWebSearchOptions, OpenaiWebSearchOptionsFeature,
+    ResolvedOpenaiChat,
+};
+pub use openai_responses::{
+    OpenaiReasoningContext, OpenaiReasoningContextFeature, OpenaiReasoningMode,
+    OpenaiReasoningModeFeature, OpenaiReasoningSummary, OpenaiReasoningSummaryFeature,
+    OpenaiResponsesFeatures, OpenaiResponsesOptions, OpenaiResponsesPromptCacheOptions,
+    OpenaiResponsesPromptCacheOptionsFeature, OpenaiResponsesPromptCacheTtl,
+    OpenaiResponsesRequest, OpenaiResponsesServiceTier, OpenaiResponsesServiceTierFeature,
+    ResolvedOpenaiResponses,
 };
 pub use request_options::{RequestOptions, WebSearchMode};

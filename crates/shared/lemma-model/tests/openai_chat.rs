@@ -6,8 +6,9 @@ use lemma_model::{
     OpenaiPromptCacheOptionsFeature, OpenaiPromptCacheRetention, OpenaiPromptCacheRetentionFeature,
     OpenaiPromptCacheTtl, OpenaiReasoningEffort, OpenaiReasoningEffortFeature,
     OpenaiSearchContextSize, OpenaiServiceTier, OpenaiServiceTierFeature, OpenaiStopFeature,
-    OpenaiThinkingFeature, OpenaiThinkingType, OpenaiTokenLimitFeature, OpenaiVerbosity,
-    OpenaiVerbosityFeature, OpenaiWebSearchOptions, OpenaiWebSearchOptionsFeature, WebSearchMode,
+    OpenaiThinkingFeature, OpenaiThinkingType, OpenaiTokenLimitFeature, OpenaiToolChoice,
+    OpenaiToolChoiceFeature, OpenaiVerbosity, OpenaiVerbosityFeature, OpenaiWebSearchOptions,
+    OpenaiWebSearchOptionsFeature, WebSearchMode,
 };
 
 #[test]
@@ -67,6 +68,22 @@ fn wire_enum_strings_match_openai_chat_completions_reference() {
             OpenaiPromptCacheRetention::H24.as_str(),
         ],
         ["implicit", "explicit", "30m", "in_memory", "24h"]
+    );
+    assert_eq!(
+        [
+            OpenaiToolChoice::Auto.wire_str(0),
+            OpenaiToolChoice::None.wire_str(0),
+            OpenaiToolChoice::Required.wire_str(1),
+            OpenaiToolChoice::RequiredFirstStep.wire_str(0),
+            OpenaiToolChoice::RequiredFirstStep.wire_str(1),
+        ],
+        [
+            Some("auto"),
+            Some("none"),
+            Some("required"),
+            Some("required"),
+            None,
+        ]
     );
 }
 
@@ -134,6 +151,20 @@ fn resolve_intersects_subsets_clamps_ranges_and_strips_unmounted_features() {
             default_value: None,
         }),
         stop: Some(OpenaiStopFeature { max_sequences: 0 }),
+        stream: Some(OpenaiBoolFeature {
+            default_value: Some(true),
+        }),
+        store: Some(OpenaiBoolFeature {
+            default_value: Some(false),
+        }),
+        tool_choice: Some(OpenaiToolChoiceFeature {
+            values: vec![
+                OpenaiToolChoice::Auto,
+                OpenaiToolChoice::None,
+                OpenaiToolChoice::RequiredFirstStep,
+            ],
+            default_value: None,
+        }),
         ..Default::default()
     };
 
@@ -169,7 +200,18 @@ fn resolve_intersects_subsets_clamps_ranges_and_strips_unmounted_features() {
             "s4".to_owned(),
             "s5".to_owned(),
         ],
+        stream: Some(false),
+        store: None,
+        tool_choice: Some(OpenaiToolChoice::Required),
     };
+
+    let defaulted = features.resolve(WebSearchMode::Unspecified, None);
+    assert_eq!(defaulted.request.options.stream, Some(true));
+    assert_eq!(defaulted.request.options.store, Some(false));
+    assert_eq!(
+        defaulted.request.options.reasoning_effort,
+        Some(OpenaiReasoningEffort::Low)
+    );
 
     let resolved = features.resolve(WebSearchMode::Unspecified, Some(&raw));
     assert!(resolved.tool_calling);
@@ -205,6 +247,9 @@ fn resolve_intersects_subsets_clamps_ranges_and_strips_unmounted_features() {
     assert_eq!(out.presence_penalty, Some(1.5));
     assert_eq!(out.parallel_tool_calls, Some(false));
     assert_eq!(out.stop, ["s1", "s2", "s3", "s4"]);
+    assert_eq!(out.stream, Some(false));
+    assert_eq!(out.store, None, "explicit None omits store despite default");
+    assert_eq!(out.tool_choice, None, "disallowed Required stripped");
 }
 
 #[test]

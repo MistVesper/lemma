@@ -36,12 +36,12 @@ impl<C: Connector> ProviderService<C> {
                 &unlisted
             }
         };
-        let (_, _, _, openai_chat) =
-            features.resolve_turn(WebSearchMode::Off, &RequestOptions::None);
+        let resolved = features.resolve_turn(WebSearchMode::Off, &RequestOptions::None);
         let endpoint = self.endpoint_from_row(&row)?;
         let request = ModelRequest {
             model: model.to_owned(),
             session_id: None,
+            step: 0,
             system_prompt: None,
             messages: vec![Message::User {
                 content: vec![ContentBlock::Text(TextContent {
@@ -49,7 +49,8 @@ impl<C: Connector> ProviderService<C> {
                 })],
             }],
             tools: Vec::new(),
-            openai_chat,
+            openai_chat: resolved.openai_chat,
+            openai_responses: resolved.openai_responses,
         };
         let mut events = self
             .connector

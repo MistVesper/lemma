@@ -8,6 +8,7 @@ pub(super) struct Event {
     pub(super) item_id: Option<String>,
     pub(super) delta: Option<String>,
     pub(super) item: Option<OutputItem>,
+    pub(super) annotation: Option<RawAnnotation>,
     pub(super) response: Option<ResponseSnapshot>,
     pub(super) error: Option<ApiError>,
     pub(super) message: Option<String>,
@@ -24,6 +25,9 @@ pub(super) struct OutputItem {
     pub(super) encrypted_content: Option<String>,
     #[serde(default)]
     pub(super) summary: Vec<SummaryPart>,
+    #[serde(default)]
+    pub(super) content: Vec<MessageContentPart>,
+    pub(super) action: Option<WebSearchAction>,
 }
 
 #[derive(Deserialize)]
@@ -32,11 +36,43 @@ pub(super) struct SummaryPart {
 }
 
 #[derive(Deserialize)]
+pub(super) struct MessageContentPart {
+    pub(super) text: Option<String>,
+    pub(super) refusal: Option<String>,
+    #[serde(default)]
+    pub(super) annotations: Vec<RawAnnotation>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct WebSearchAction {
+    pub(super) query: Option<String>,
+    pub(super) url: Option<String>,
+    #[serde(default)]
+    pub(super) sources: Vec<RawWebSource>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawWebSource {
+    pub(super) url: Option<String>,
+    pub(super) title: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawAnnotation {
+    #[serde(rename = "type")]
+    pub(super) kind: Option<String>,
+    pub(super) url: Option<String>,
+    pub(super) title: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub(super) struct ResponseSnapshot {
     pub(super) status: Option<String>,
     pub(super) usage: Option<RawUsage>,
     pub(super) incomplete_details: Option<IncompleteDetails>,
     pub(super) error: Option<ApiError>,
+    #[serde(default)]
+    pub(super) output: Vec<OutputItem>,
 }
 
 #[derive(Deserialize)]

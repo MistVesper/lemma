@@ -38,16 +38,16 @@ impl<C: Connector> ProviderService<C> {
                 &unlisted
             }
         };
-        let (tool_calling, thinking_enabled, local_web_search, openai_chat) =
-            features.resolve_turn(web_search_mode, options);
+        let resolved = features.resolve_turn(web_search_mode, options);
         let endpoint = self.endpoint_from_row(&row)?;
         Ok(ProviderBinding {
             adapter: self.connector.connect(endpoint),
             api_format: row.api_format,
-            tool_calling,
-            thinking_enabled,
-            local_web_search,
-            openai_chat,
+            tool_calling: resolved.tool_calling,
+            thinking_enabled: resolved.thinking_enabled,
+            local_web_search: resolved.local_web_search,
+            openai_chat: resolved.openai_chat,
+            openai_responses: resolved.openai_responses,
         })
     }
 

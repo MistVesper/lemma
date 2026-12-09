@@ -9,6 +9,7 @@ use lemma_provider::{
 };
 
 use crate::openai_chat_mapping::{features_from_proto, features_to_proto};
+use crate::openai_responses_mapping::{responses_features_from_proto, responses_features_to_proto};
 
 pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
     match format {
@@ -41,7 +42,7 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
                     ModelFeatures::OpenaiChat(Box::new(features_from_proto(chat)))
                 }
                 Some(FeaturesView::OpenaiResponses(r)) => {
-                    ModelFeatures::OpenaiResponses { tools: r.tools }
+                    ModelFeatures::OpenaiResponses(Box::new(responses_features_from_proto(r)))
                 }
                 Some(FeaturesView::Anthropic(a)) => ModelFeatures::Anthropic { tools: a.tools },
                 Some(FeaturesView::Gemini(g)) => ModelFeatures::Gemini { tools: g.tools },
@@ -68,11 +69,8 @@ fn models_to_proto(models: Vec<ProviderModel>) -> Vec<v1::Model> {
                 ModelFeatures::OpenaiChat(chat) => {
                     Features::OpenaiChat(Box::new(features_to_proto(*chat)))
                 }
-                ModelFeatures::OpenaiResponses { tools } => {
-                    Features::OpenaiResponses(Box::new(v1::OpenaiResponsesFeatures {
-                        tools,
-                        ..Default::default()
-                    }))
+                ModelFeatures::OpenaiResponses(resp) => {
+                    Features::OpenaiResponses(Box::new(responses_features_to_proto(*resp)))
                 }
                 ModelFeatures::Anthropic { tools } => {
                     Features::Anthropic(Box::new(v1::AnthropicFeatures {

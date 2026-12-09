@@ -5,6 +5,7 @@ use crate::error;
 use crate::sse::SseParser;
 
 use super::event::{Event, OutputItem, ResponseSnapshot};
+use super::web_search::SearchTracker;
 
 pub(super) struct Parser {
     pub(super) usage: Option<Usage>,
@@ -12,6 +13,7 @@ pub(super) struct Parser {
     pub(super) called_tool: bool,
     pub(super) reasoning_streamed: bool,
     pub(super) tools: Vec<ToolAcc>,
+    pub(super) searches: SearchTracker,
 }
 
 #[derive(Default)]
@@ -22,6 +24,20 @@ pub(super) struct ToolAcc {
     args: String,
     started: bool,
     ended: bool,
+}
+
+impl ToolAcc {
+    fn update(&mut self, id: Option<String>, call_id: Option<String>, name: Option<String>) {
+        if let Some(id) = id.filter(|s| !s.is_empty()) {
+            self.item_id = id;
+        }
+        if let Some(call_id) = call_id.filter(|s| !s.is_empty()) {
+            self.call_id = call_id;
+        }
+        if let Some(name) = name.filter(|s| !s.is_empty()) {
+            self.name = name;
+        }
+    }
 }
 
 impl Parser {
@@ -68,25 +84,21 @@ impl Parser {
         }
     }
 
-    fn item_added(&mut self, output_index: Option<usize>, item: OutputItem) -> Vec<StreamEvent> {
+    pub(super) fn item_added(
+        &mut self,
+        output_index: Option<usize>,
+        item: OutputItem,
+    ) -> Vec<StreamEvent> {
         match item.kind.as_str() {
             "reasoning" => {
                 self.reasoning_streamed = false;
                 vec![StreamEvent::ThinkingStart]
             }
+            "web_search_call" => self.searches.item_added(output_index, item),
             "function_call" => {
                 let slot = self.tool_slot(output_index, item.id.as_deref());
                 let acc = &mut self.tools[slot];
-                if let Some(id) = item.id {
-                    acc.item_id = id;
-                }
-                if let Some(call_id) = item.call_id {
-                    acc.call_id = call_id;
-                }
-                if let Some(name) = item.name {
-                    acc.name = name;
-                }
-                let initial = item.arguments.filter(|a| !a.is_empty());
+                acc.update(item.id, item.call_id, item.name);
                 let mut out = Vec::new();
                 if !acc.started && !acc.call_id.is_empty() && !acc.name.is_empty() {
                     acc.started = true;
@@ -96,7 +108,7 @@ impl Parser {
                         name: acc.name.clone(),
                     });
                 }
-                if let Some(fragment) = initial {
+                if let Some(fragment) = item.arguments.filter(|a| !a.is_empty()) {
                     acc.args.push_str(&fragment);
                     if acc.started {
                         out.push(StreamEvent::ToolCallDelta { delta: fragment });
@@ -108,7 +120,11 @@ impl Parser {
         }
     }
 
-    fn item_done(&mut self, output_index: Option<usize>, item: OutputItem) -> Vec<StreamEvent> {
+    pub(super) fn item_done(
+        &mut self,
+        output_index: Option<usize>,
+        item: OutputItem,
+    ) -> Vec<StreamEvent> {
         match item.kind.as_str() {
             "reasoning" => {
                 let mut out = Vec::new();
@@ -129,18 +145,11 @@ impl Parser {
                 out.push(StreamEvent::ThinkingEnd { replay });
                 out
             }
+            "web_search_call" => self.searches.item_done(output_index, item),
             "function_call" => {
                 let slot = self.tool_slot(output_index, item.id.as_deref());
                 let acc = &mut self.tools[slot];
-                if let Some(id) = item.id.filter(|s| !s.is_empty()) {
-                    acc.item_id = id;
-                }
-                if let Some(call_id) = item.call_id.filter(|s| !s.is_empty()) {
-                    acc.call_id = call_id;
-                }
-                if let Some(name) = item.name.filter(|s| !s.is_empty()) {
-                    acc.name = name;
-                }
+                acc.update(item.id, item.call_id, item.name);
                 let mut out = Vec::new();
                 if !acc.started && !acc.call_id.is_empty() && !acc.name.is_empty() {
                     acc.started = true;
@@ -164,30 +173,32 @@ impl Parser {
         }
     }
 
-    fn finish_response(
+    pub(super) fn finish_response(
         &mut self,
         kind: &str,
         snapshot: Option<ResponseSnapshot>,
     ) -> Vec<StreamEvent> {
-        let mut incomplete_max_tokens = false;
+        let mut incomplete_max_tokens = kind == "response.incomplete";
         if let Some(resp) = snapshot {
+            resp.output
+                .into_iter()
+                .flat_map(|i| i.content)
+                .flat_map(|p| p.annotations)
+                .for_each(|a| self.searches.add_annotation(a));
             if let Some(u) = resp.usage {
                 self.usage = Some(Usage {
                     input: u.input_tokens.unwrap_or(0),
                     output: u.output_tokens.unwrap_or(0),
                 });
             }
-            let is_incomplete =
-                kind == "response.incomplete" || resp.status.as_deref() == Some("incomplete");
-            if is_incomplete {
+            if incomplete_max_tokens || resp.status.as_deref() == Some("incomplete") {
                 let reason = resp.incomplete_details.and_then(|d| d.reason);
                 incomplete_max_tokens = reason.as_deref().is_none_or(|r| r == "max_output_tokens");
             }
-        } else if kind == "response.incomplete" {
-            incomplete_max_tokens = true;
         }
         let mut out = Vec::new();
         self.end_pending_tools(&mut out);
+        self.searches.flush(&mut out);
         self.stop = if self.called_tool {
             StopReason::ToolUse
         } else if incomplete_max_tokens {
@@ -211,27 +222,34 @@ impl SseParser for Parser {
         let event: Event =
             serde_json::from_str(data).map_err(|e| error::protocol(format!("bad event: {e}")))?;
         match event.kind.as_str() {
-            "response.output_item.added" => Ok(match event.item {
-                Some(item) => self.item_added(event.output_index, item),
-                None => Vec::new(),
-            }),
-            "response.output_item.done" => Ok(match event.item {
-                Some(item) => self.item_done(event.output_index, item),
-                None => Vec::new(),
-            }),
+            "response.output_item.added" => Ok(event
+                .item
+                .map_or_else(Vec::new, |i| self.item_added(event.output_index, i))),
+            "response.output_item.done" => Ok(event
+                .item
+                .map_or_else(Vec::new, |i| self.item_done(event.output_index, i))),
             "response.output_text.delta" => Ok(event
                 .delta
                 .filter(|d| !d.is_empty())
                 .into_iter()
                 .map(|delta| StreamEvent::TextDelta { delta })
                 .collect()),
-            "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
-                let Some(delta) = event.delta.filter(|d| !d.is_empty()) else {
-                    return Ok(Vec::new());
-                };
-                self.reasoning_streamed = true;
-                Ok(vec![StreamEvent::ThinkingDelta { delta }])
+            "response.output_text.annotation.added" => {
+                event
+                    .annotation
+                    .into_iter()
+                    .for_each(|a| self.searches.add_annotation(a));
+                Ok(Vec::new())
             }
+            "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => Ok(event
+                .delta
+                .filter(|d| !d.is_empty())
+                .into_iter()
+                .map(|delta| {
+                    self.reasoning_streamed = true;
+                    StreamEvent::ThinkingDelta { delta }
+                })
+                .collect()),
             "response.function_call_arguments.delta" => {
                 let Some(fragment) = event.delta.filter(|d| !d.is_empty()) else {
                     return Ok(Vec::new());
@@ -239,11 +257,11 @@ impl SseParser for Parser {
                 let slot = self.tool_slot(event.output_index, event.item_id.as_deref());
                 let acc = &mut self.tools[slot];
                 acc.args.push_str(&fragment);
-                Ok(if acc.started {
-                    vec![StreamEvent::ToolCallDelta { delta: fragment }]
-                } else {
-                    Vec::new()
-                })
+                Ok(acc
+                    .started
+                    .then_some(StreamEvent::ToolCallDelta { delta: fragment })
+                    .into_iter()
+                    .collect())
             }
             "response.completed" | "response.incomplete" => {
                 Ok(self.finish_response(&event.kind, event.response))
@@ -276,6 +294,7 @@ impl SseParser for Parser {
     fn flush(&mut self) -> Vec<StreamEvent> {
         let mut events = Vec::new();
         self.end_pending_tools(&mut events);
+        self.searches.flush(&mut events);
         events
     }
 }

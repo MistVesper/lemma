@@ -218,7 +218,11 @@ function toProtoModel(
                 enabled: true,
                 features: {
                     case: "openaiResponses",
-                    value: { tools: m.toolCalling },
+                    value: {
+                        tools: m.toolCalling,
+                        stream: { defaultValue: true },
+                        store: { defaultValue: false },
+                    },
                 },
             };
         case "anthropic":
@@ -245,7 +249,11 @@ function toProtoModel(
                 enabled: true,
                 features: {
                     case: "openaiChat",
-                    value: { tools: m.toolCalling, streamIncludeUsage: true },
+                    value: {
+                        tools: m.toolCalling,
+                        streamIncludeUsage: true,
+                        stream: { defaultValue: true },
+                    },
                 },
             };
     }

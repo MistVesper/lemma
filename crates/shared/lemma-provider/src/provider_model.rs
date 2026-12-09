@@ -1,7 +1,16 @@
 use lemma_model::{
-    ApiFormat, OpenaiChatFeatures, OpenaiChatRequest, RequestOptions, WebSearchMode,
+    ApiFormat, OpenaiBoolFeature, OpenaiChatFeatures, OpenaiChatRequest, OpenaiResponsesFeatures,
+    OpenaiResponsesRequest, RequestOptions, WebSearchMode,
 };
 use serde::{Deserialize, Serialize};
+
+pub(crate) struct ResolvedTurn {
+    pub(crate) tool_calling: bool,
+    pub(crate) thinking_enabled: bool,
+    pub(crate) local_web_search: bool,
+    pub(crate) openai_chat: OpenaiChatRequest,
+    pub(crate) openai_responses: OpenaiResponsesRequest,
+}
 
 /// Format-scoped Layer-1 capability declarations stored on a [`ProviderModel`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10,10 +19,7 @@ pub enum ModelFeatures {
     /// OpenAI Chat Completions wire-field features.
     OpenaiChat(Box<OpenaiChatFeatures>),
     /// OpenAI Responses wire-field features.
-    OpenaiResponses {
-        /// Supports function tool declarations and tool-call history.
-        tools: bool,
-    },
+    OpenaiResponses(Box<OpenaiResponsesFeatures>),
     /// Anthropic Messages wire-field features.
     Anthropic {
         /// Supports function tool declarations and tool-call history.
@@ -32,7 +38,7 @@ impl ModelFeatures {
     pub fn default_for(api_format: ApiFormat) -> Self {
         match api_format {
             ApiFormat::OpenAiCompatible => Self::OpenaiChat(Box::default()),
-            ApiFormat::OpenAiResponses => Self::OpenaiResponses { tools: false },
+            ApiFormat::OpenAiResponses => Self::OpenaiResponses(Box::default()),
             ApiFormat::Anthropic => Self::Anthropic { tools: false },
             ApiFormat::Gemini => Self::Gemini { tools: false },
         }
@@ -41,15 +47,32 @@ impl ModelFeatures {
     /// Fallback capabilities for a model id not listed on the provider.
     #[must_use]
     pub fn unlisted(api_format: ApiFormat) -> Self {
+        Self::basic(api_format, true)
+    }
+
+    fn basic(api_format: ApiFormat, tools: bool) -> Self {
+        let stream_on = Some(OpenaiBoolFeature {
+            default_value: Some(true),
+        });
         match api_format {
             ApiFormat::OpenAiCompatible => Self::OpenaiChat(Box::new(OpenaiChatFeatures {
-                tools: true,
+                tools,
                 stream_include_usage: true,
+                stream: stream_on,
                 ..Default::default()
             })),
-            ApiFormat::OpenAiResponses => Self::OpenaiResponses { tools: true },
-            ApiFormat::Anthropic => Self::Anthropic { tools: true },
-            ApiFormat::Gemini => Self::Gemini { tools: true },
+            ApiFormat::OpenAiResponses => {
+                Self::OpenaiResponses(Box::new(OpenaiResponsesFeatures {
+                    tools,
+                    stream: stream_on,
+                    store: Some(OpenaiBoolFeature {
+                        default_value: Some(false),
+                    }),
+                    ..Default::default()
+                }))
+            }
+            ApiFormat::Anthropic => Self::Anthropic { tools },
+            ApiFormat::Gemini => Self::Gemini { tools },
         }
     }
 
@@ -58,22 +81,10 @@ impl ModelFeatures {
     pub fn normalize(self, api_format: ApiFormat) -> Self {
         match (&self, api_format) {
             (Self::OpenaiChat(_), ApiFormat::OpenAiCompatible)
-            | (Self::OpenaiResponses { .. }, ApiFormat::OpenAiResponses)
+            | (Self::OpenaiResponses(_), ApiFormat::OpenAiResponses)
             | (Self::Anthropic { .. }, ApiFormat::Anthropic)
             | (Self::Gemini { .. }, ApiFormat::Gemini) => self,
-            _ => {
-                let tools = self.tools();
-                match api_format {
-                    ApiFormat::OpenAiCompatible => Self::OpenaiChat(Box::new(OpenaiChatFeatures {
-                        tools,
-                        stream_include_usage: true,
-                        ..Default::default()
-                    })),
-                    ApiFormat::OpenAiResponses => Self::OpenaiResponses { tools },
-                    ApiFormat::Anthropic => Self::Anthropic { tools },
-                    ApiFormat::Gemini => Self::Gemini { tools },
-                }
-            }
+            _ => Self::basic(api_format, self.tools()),
         }
     }
 
@@ -82,9 +93,8 @@ impl ModelFeatures {
     pub fn tools(&self) -> bool {
         match self {
             Self::OpenaiChat(chat) => chat.tools,
-            Self::OpenaiResponses { tools }
-            | Self::Anthropic { tools }
-            | Self::Gemini { tools } => *tools,
+            Self::OpenaiResponses(resp) => resp.tools,
+            Self::Anthropic { tools } | Self::Gemini { tools } => *tools,
         }
     }
 
@@ -92,31 +102,44 @@ impl ModelFeatures {
         &self,
         web_search_mode: WebSearchMode,
         options: &RequestOptions,
-    ) -> (bool, bool, bool, OpenaiChatRequest) {
+    ) -> ResolvedTurn {
+        let allow_local = !matches!(web_search_mode, WebSearchMode::Off | WebSearchMode::Builtin);
         match self {
             Self::OpenaiChat(chat) => {
                 let raw = match options {
                     RequestOptions::OpenaiChat(opts) => Some(opts.as_ref()),
-                    RequestOptions::None => None,
+                    _ => None,
                 };
                 let resolved = chat.resolve(web_search_mode, raw);
-                let local_web =
-                    !matches!(web_search_mode, WebSearchMode::Off | WebSearchMode::Builtin)
-                        && !resolved.builtin_web_search;
-                (
-                    resolved.tool_calling,
-                    resolved.thinking_enabled,
-                    local_web,
-                    resolved.request,
-                )
+                ResolvedTurn {
+                    tool_calling: resolved.tool_calling,
+                    thinking_enabled: resolved.thinking_enabled,
+                    local_web_search: allow_local && !resolved.builtin_web_search,
+                    openai_chat: resolved.request,
+                    openai_responses: OpenaiResponsesRequest::default(),
+                }
             }
-            Self::OpenaiResponses { tools }
-            | Self::Anthropic { tools }
-            | Self::Gemini { tools } => {
-                let local_web =
-                    !matches!(web_search_mode, WebSearchMode::Off | WebSearchMode::Builtin);
-                (*tools, *tools, local_web, OpenaiChatRequest::default())
+            Self::OpenaiResponses(resp) => {
+                let raw = match options {
+                    RequestOptions::OpenaiResponses(opts) => Some(opts.as_ref()),
+                    _ => None,
+                };
+                let resolved = resp.resolve(web_search_mode, raw);
+                ResolvedTurn {
+                    tool_calling: resolved.tool_calling,
+                    thinking_enabled: resolved.thinking_enabled,
+                    local_web_search: allow_local && !resolved.builtin_web_search,
+                    openai_chat: OpenaiChatRequest::default(),
+                    openai_responses: resolved.request,
+                }
             }
+            Self::Anthropic { tools } | Self::Gemini { tools } => ResolvedTurn {
+                tool_calling: *tools,
+                thinking_enabled: *tools,
+                local_web_search: allow_local,
+                openai_chat: OpenaiChatRequest::default(),
+                openai_responses: OpenaiResponsesRequest::default(),
+            },
         }
     }
 }
@@ -147,18 +170,6 @@ impl ProviderModel {
     /// Builds an enabled model with basic tool-calling configuration for `api_format`.
     #[must_use]
     pub fn simple(id: &str, api_format: ApiFormat, tools: bool) -> Self {
-        let features = match api_format {
-            ApiFormat::OpenAiCompatible => {
-                ModelFeatures::OpenaiChat(Box::new(OpenaiChatFeatures {
-                    tools,
-                    stream_include_usage: true,
-                    ..Default::default()
-                }))
-            }
-            ApiFormat::OpenAiResponses => ModelFeatures::OpenaiResponses { tools },
-            ApiFormat::Anthropic => ModelFeatures::Anthropic { tools },
-            ApiFormat::Gemini => ModelFeatures::Gemini { tools },
-        };
         Self {
             id: id.to_owned(),
             name: id.to_owned(),
@@ -166,7 +177,7 @@ impl ProviderModel {
             context_window: None,
             vendor: String::new(),
             release_date: String::new(),
-            features,
+            features: ModelFeatures::basic(api_format, tools),
         }
     }
 

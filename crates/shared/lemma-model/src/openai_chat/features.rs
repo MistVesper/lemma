@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::enums::{
     OpenaiPromptCacheOptions, OpenaiPromptCacheRetention, OpenaiPromptCacheTtl,
     OpenaiReasoningEffort, OpenaiSearchContextSize, OpenaiServiceTier, OpenaiThinkingType,
-    OpenaiVerbosity,
+    OpenaiToolChoice, OpenaiVerbosity,
 };
 
 /// Layer-1 boolean capability with an optional initial session default.
@@ -132,6 +132,17 @@ pub struct OpenaiPromptCacheRetentionFeature {
     pub default_value: Option<OpenaiPromptCacheRetention>,
 }
 
+/// Layer-1 `tool_choice` subset and optional initial session default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenaiToolChoiceFeature {
+    /// Allowed `tool_choice` modes on this model.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<OpenaiToolChoice>,
+    /// Initial session default when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_value: Option<OpenaiToolChoice>,
+}
+
 /// Layer-1 capability configuration of an `OpenAiCompatible` model.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OpenaiChatFeatures {
@@ -216,4 +227,13 @@ pub struct OpenaiChatFeatures {
     /// `stop` sequences capability.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<OpenaiStopFeature>,
+    /// `stream` capability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<OpenaiBoolFeature>,
+    /// `store` capability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<OpenaiBoolFeature>,
+    /// `tool_choice` capability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_choice: Option<OpenaiToolChoiceFeature>,
 }

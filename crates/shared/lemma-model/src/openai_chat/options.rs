@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::enums::{
     OpenaiPromptCacheOptions, OpenaiPromptCacheRetention, OpenaiReasoningEffort, OpenaiServiceTier,
-    OpenaiThinkingType, OpenaiVerbosity, OpenaiWebSearchOptions,
+    OpenaiThinkingType, OpenaiToolChoice, OpenaiVerbosity, OpenaiWebSearchOptions,
 };
 
 /// Active per-turn options for `ApiFormat::OpenAiCompatible`; `None` omits the wire key.
@@ -46,6 +46,12 @@ pub struct OpenaiChatOptions {
     pub parallel_tool_calls: Option<bool>,
     /// Active `stop` sequences.
     pub stop: Vec<String>,
+    /// Active `stream` boolean (`Some(true)` uses SSE; `Some(false)` or `None` parses single JSON).
+    pub stream: Option<bool>,
+    /// Active `store` boolean.
+    pub store: Option<bool>,
+    /// Active `tool_choice` mode.
+    pub tool_choice: Option<OpenaiToolChoice>,
 }
 
 /// Resolved wire configuration attached to [`crate::ModelRequest`] for `OpenAiCompatible`.

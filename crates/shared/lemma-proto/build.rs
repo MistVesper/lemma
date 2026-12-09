@@ -7,6 +7,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .files(&[
             "../../../proto/lemma/v1/errors.proto",
             "../../../proto/lemma/v1/openai_chat.proto",
+            "../../../proto/lemma/v1/openai_responses.proto",
             "../../../proto/lemma/v1/provider.proto",
             "../../../proto/lemma/v1/session.proto",
             "../../../proto/lemma/v1/agent.proto",

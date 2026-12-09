@@ -7,12 +7,14 @@ use crate::error;
 use crate::sse::SseParser;
 
 use super::event::{self, ContentBlockStart, Delta, Event, RawUsage};
+use super::web_search::ServerSearches;
 
 pub(super) struct Parser {
     pub(super) input: Option<i64>,
     pub(super) output: Option<i64>,
     pub(super) stop: StopReason,
     pub(super) block: Block,
+    pub(super) searches: ServerSearches,
 }
 
 pub(super) enum Block {
@@ -27,6 +29,11 @@ pub(super) enum Block {
     Tool {
         id: String,
         name: String,
+        args: String,
+    },
+    ServerSearch {
+        id: String,
+        query: String,
         args: String,
     },
 }
@@ -81,6 +88,26 @@ impl Parser {
                 };
                 vec![StreamEvent::ToolCallStart { id, name }]
             }
+            "server_tool_use" => {
+                let name = block.name.unwrap_or_default();
+                if !event::is_web_search_server_tool(&name) {
+                    self.block = Block::None;
+                    return Vec::new();
+                }
+                let id = block.id.unwrap_or_default();
+                let (query, event) = ServerSearches::start(id.clone(), block.input.as_ref());
+                self.block = Block::ServerSearch {
+                    id,
+                    query,
+                    args: String::new(),
+                };
+                vec![event]
+            }
+            "web_search_tool_result" => {
+                self.block = Block::None;
+                let id = block.tool_use_id.unwrap_or_default();
+                vec![self.searches.finish(id, block.content.as_ref())]
+            }
             _ => Vec::new(),
         }
     }
@@ -116,6 +143,10 @@ impl Parser {
                         args.push_str(&fragment);
                         vec![StreamEvent::ToolCallDelta { delta: fragment }]
                     }
+                    Block::ServerSearch { args, .. } => {
+                        args.push_str(&fragment);
+                        Vec::new()
+                    }
                     _ => Vec::new(),
                 }
             }
@@ -148,6 +179,10 @@ impl Parser {
                         replay: None,
                     },
                 }]
+            }
+            Block::ServerSearch { id, query, args } => {
+                self.searches.record_stop(id, query, &args);
+                Vec::new()
             }
             Block::None => Vec::new(),
         }
@@ -183,10 +218,15 @@ impl SseParser for Parser {
                 }
                 Ok(Vec::new())
             }
-            "message_stop" => Ok(vec![StreamEvent::Done {
-                stop_reason: self.stop,
-                usage: self.usage(),
-            }]),
+            "message_stop" => {
+                let mut out = self.block_stop();
+                self.searches.flush(&mut out);
+                out.push(StreamEvent::Done {
+                    stop_reason: self.stop,
+                    usage: self.usage(),
+                });
+                Ok(out)
+            }
             "error" => Err(error::protocol(format!(
                 "anthropic error: {}",
                 event.error.map_or_default(|e| e.message)
@@ -200,6 +240,8 @@ impl SseParser for Parser {
     }
 
     fn flush(&mut self) -> Vec<StreamEvent> {
-        self.block_stop()
+        let mut out = self.block_stop();
+        self.searches.flush(&mut out);
+        out
     }
 }

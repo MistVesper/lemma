@@ -1,4 +1,4 @@
-use lemma_model::{ApiFormat, OpenaiChatRequest, OpenaiResponsesRequest};
+use lemma_model::{AnthropicRequest, ApiFormat, OpenaiChatRequest, OpenaiResponsesRequest};
 
 /// A provider adapter bound for one turn, with resolved Layer-1 and turn behavior.
 #[derive(Debug)]
@@ -17,4 +17,6 @@ pub struct ProviderBinding<A> {
     pub openai_chat: OpenaiChatRequest,
     /// Validated `OpenAiResponses` request parameters.
     pub openai_responses: OpenaiResponsesRequest,
+    /// Validated `Anthropic` request parameters.
+    pub anthropic: AnthropicRequest,
 }

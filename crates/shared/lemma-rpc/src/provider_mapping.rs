@@ -8,6 +8,7 @@ use lemma_provider::{
     WebProviderKind, WebProviderView,
 };
 
+use crate::anthropic_mapping::{anthropic_features_from_proto, anthropic_features_to_proto};
 use crate::openai_chat_mapping::{features_from_proto, features_to_proto};
 use crate::openai_responses_mapping::{responses_features_from_proto, responses_features_to_proto};
 
@@ -44,7 +45,9 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
                 Some(FeaturesView::OpenaiResponses(r)) => {
                     ModelFeatures::OpenaiResponses(Box::new(responses_features_from_proto(r)))
                 }
-                Some(FeaturesView::Anthropic(a)) => ModelFeatures::Anthropic { tools: a.tools },
+                Some(FeaturesView::Anthropic(a)) => {
+                    ModelFeatures::Anthropic(Box::new(anthropic_features_from_proto(a)))
+                }
                 Some(FeaturesView::Gemini(g)) => ModelFeatures::Gemini { tools: g.tools },
                 None => ModelFeatures::default_for(fallback_format),
             };
@@ -72,11 +75,8 @@ fn models_to_proto(models: Vec<ProviderModel>) -> Vec<v1::Model> {
                 ModelFeatures::OpenaiResponses(resp) => {
                     Features::OpenaiResponses(Box::new(responses_features_to_proto(*resp)))
                 }
-                ModelFeatures::Anthropic { tools } => {
-                    Features::Anthropic(Box::new(v1::AnthropicFeatures {
-                        tools,
-                        ..Default::default()
-                    }))
+                ModelFeatures::Anthropic(anth) => {
+                    Features::Anthropic(Box::new(anthropic_features_to_proto(*anth)))
                 }
                 ModelFeatures::Gemini { tools } => Features::Gemini(Box::new(v1::GeminiFeatures {
                     tools,

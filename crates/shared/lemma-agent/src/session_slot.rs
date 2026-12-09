@@ -1,7 +1,10 @@
 use std::collections::VecDeque;
 
 use chrono::{DateTime, Utc};
-use lemma_model::{ApiFormat, OpenaiChatRequest, OpenaiResponsesRequest};
+use lemma_core::{Message, ToolSpec};
+use lemma_model::{
+    AnthropicRequest, ApiFormat, ModelRequest, OpenaiChatRequest, OpenaiResponsesRequest,
+};
 use lemma_tool::CancelToken;
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
@@ -13,6 +16,7 @@ use crate::session_event::{SessionEvent, SessionEventKind};
 pub(crate) struct TurnRequests {
     pub(crate) openai_chat: OpenaiChatRequest,
     pub(crate) openai_responses: OpenaiResponsesRequest,
+    pub(crate) anthropic: AnthropicRequest,
 }
 
 #[derive(Debug)]
@@ -28,6 +32,29 @@ pub(crate) struct QueuedTurn<A> {
     pub(crate) thinking_enabled: bool,
     pub(crate) local_web_search: bool,
     pub(crate) requests: Box<TurnRequests>,
+}
+
+impl<A> QueuedTurn<A> {
+    pub(crate) fn model_request(
+        &self,
+        session_id: Uuid,
+        step: u32,
+        system_prompt: &str,
+        messages: Vec<Message>,
+        tools: Vec<ToolSpec>,
+    ) -> ModelRequest {
+        ModelRequest {
+            model: self.model.clone(),
+            session_id: Some(session_id.to_string()),
+            step,
+            system_prompt: Some(system_prompt.to_owned()),
+            messages,
+            tools,
+            openai_chat: self.requests.openai_chat.clone(),
+            openai_responses: self.requests.openai_responses.clone(),
+            anthropic: self.requests.anthropic.clone(),
+        }
+    }
 }
 
 pub(crate) enum NextTurn<A> {

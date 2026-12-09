@@ -1,7 +1,9 @@
 package io.github.mistvesper.lemma.network
 
 import com.google.protobuf.Timestamp
+import io.github.mistvesper.gen.lemma.v1.AnthropicBoolFeature
 import io.github.mistvesper.gen.lemma.v1.AnthropicFeatures
+import io.github.mistvesper.gen.lemma.v1.AnthropicTokenLimitFeature
 import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
 import io.github.mistvesper.gen.lemma.v1.ContentBlock
 import io.github.mistvesper.gen.lemma.v1.GeminiFeatures
@@ -106,7 +108,18 @@ internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model
                 .build()
         ApiFormat.Anthropic ->
             builder
-                .setAnthropic(AnthropicFeatures.newBuilder().setTools(toolCalling).build())
+                .setAnthropic(
+                    AnthropicFeatures.newBuilder()
+                        .setTools(toolCalling)
+                        .setStream(AnthropicBoolFeature.newBuilder().setDefaultValue(true).build())
+                        .setMaxTokens(
+                            AnthropicTokenLimitFeature.newBuilder()
+                                .setMax(32768)
+                                .setDefaultValue(32768)
+                                .build()
+                        )
+                        .build()
+                )
                 .build()
         ApiFormat.Gemini ->
             builder.setGemini(GeminiFeatures.newBuilder().setTools(toolCalling).build()).build()

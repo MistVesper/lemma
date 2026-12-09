@@ -124,6 +124,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             requests: Box::new(TurnRequests {
                 openai_chat: binding.openai_chat,
                 openai_responses: binding.openai_responses,
+                anthropic: binding.anthropic,
             }),
         };
         let initial = match queue_delivery {

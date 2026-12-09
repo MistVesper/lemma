@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use lemma_core::{ContentBlock, ToolCall};
-use lemma_model::{Adapter, ModelRequest};
+use lemma_model::Adapter;
 use lemma_session::{Message as StoredMessage, SessionService};
 use lemma_tool::{CancelToken, ExecEnv};
 
@@ -80,16 +80,13 @@ impl<E: ExecEnv> AgentLoop<E> {
                         model: turn.model.clone(),
                     },
                 );
-                let req = ModelRequest {
-                    model: turn.model.clone(),
-                    session_id: Some(self.session_id.to_string()),
+                let req = turn.model_request(
+                    self.session_id,
                     step,
-                    system_prompt: Some(self.system_prompt.clone()),
+                    &self.system_prompt,
                     messages,
-                    tools: self.tools.specs(turn.tool_calling, turn.local_web_search),
-                    openai_chat: turn.requests.openai_chat.clone(),
-                    openai_responses: turn.requests.openai_responses.clone(),
-                };
+                    self.tools.specs(turn.tool_calling, turn.local_web_search),
+                );
                 let mut outcome = stream::run_stream(
                     &turn.adapter,
                     req,

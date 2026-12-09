@@ -51,6 +51,7 @@ impl<C: Connector> ProviderService<C> {
             tools: Vec::new(),
             openai_chat: resolved.openai_chat,
             openai_responses: resolved.openai_responses,
+            anthropic: resolved.anthropic,
         };
         let mut events = self
             .connector

@@ -1,3 +1,4 @@
+mod anthropic;
 mod openai;
 
 use lemma_model::{
@@ -8,28 +9,10 @@ use lemma_model::{
 
 use crate::provider_model::{ModelFeatures, ProviderModel};
 
+pub(crate) use anthropic::{anthropic_models, deepseek_anthropic_models};
 pub(crate) use openai::{openai_chat_models, openai_responses_models};
 
 use openai::{all_tool_choices, stream_on};
-
-pub(crate) fn anthropic_models() -> Vec<ProviderModel> {
-    vec![
-        build_model(
-            "claude-sonnet-4-6",
-            "Claude Sonnet 4.6",
-            "anthropic",
-            1_000_000,
-            ModelFeatures::Anthropic { tools: true },
-        ),
-        build_model(
-            "claude-opus-4-6",
-            "Claude Opus 4.6",
-            "anthropic",
-            1_000_000,
-            ModelFeatures::Anthropic { tools: true },
-        ),
-    ]
-}
 
 pub(crate) fn gemini_models() -> Vec<ProviderModel> {
     vec![
@@ -46,25 +29,6 @@ pub(crate) fn gemini_models() -> Vec<ProviderModel> {
             "gemini",
             1_048_576,
             ModelFeatures::Gemini { tools: true },
-        ),
-    ]
-}
-
-pub(crate) fn deepseek_anthropic_models() -> Vec<ProviderModel> {
-    vec![
-        build_model(
-            "deepseek-flash",
-            "DeepSeek Flash",
-            "deepseek",
-            1_000_000,
-            ModelFeatures::Anthropic { tools: true },
-        ),
-        build_model(
-            "deepseek-v4-pro",
-            "DeepSeek V4 Pro",
-            "deepseek",
-            1_000_000,
-            ModelFeatures::Anthropic { tools: true },
         ),
     ]
 }

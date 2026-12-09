@@ -12,8 +12,11 @@ use lemma_core::{
     ToolCall, ToolCallReplay, ToolSpec, Usage, WebSearchContent, WebSearchSource,
 };
 use lemma_model::{
-    Adapter, ApiFormat, Connector, Endpoint, ModelError, ModelRequest, OpenaiChatOptions,
-    OpenaiChatRequest, OpenaiPromptCacheMode, OpenaiPromptCacheOptions, OpenaiPromptCacheRetention,
+    Adapter, AnthropicCacheControl, AnthropicCacheTtl, AnthropicEffort, AnthropicOptions,
+    AnthropicRequest, AnthropicServiceTier, AnthropicSpeed, AnthropicThinkingDisplay,
+    AnthropicThinkingType, AnthropicToolChoice, AnthropicWebSearchOptions, ApiFormat, Connector,
+    Endpoint, ModelError, ModelRequest, OpenaiChatOptions, OpenaiChatRequest,
+    OpenaiPromptCacheMode, OpenaiPromptCacheOptions, OpenaiPromptCacheRetention,
     OpenaiPromptCacheTtl, OpenaiReasoningContext, OpenaiReasoningEffort, OpenaiReasoningMode,
     OpenaiReasoningSummary, OpenaiResponsesOptions, OpenaiResponsesPromptCacheOptions,
     OpenaiResponsesPromptCacheTtl, OpenaiResponsesRequest, OpenaiResponsesServiceTier,
@@ -261,6 +264,13 @@ fn history() -> ModelRequest {
             },
             ..Default::default()
         },
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                max_tokens: Some(8192),
+                ..Default::default()
+            },
+        },
         ..Default::default()
     }
 }
@@ -285,6 +295,13 @@ fn ask() -> ModelRequest {
                 ..Default::default()
             },
             ..Default::default()
+        },
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                max_tokens: Some(8192),
+                ..Default::default()
+            },
         },
         ..Default::default()
     }
@@ -1598,7 +1615,7 @@ async fn anthropic_streams_and_replays_redacted_thinking_while_ignoring_foreign_
             ),
             user("Follow up"),
         ],
-        ..Default::default()
+        ..ask()
     };
     collect(&replay_tx, endpoint(ApiFormat::Anthropic), req).await?;
     let sent = replay_tx.sent();
@@ -2115,6 +2132,270 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
                 Some(Usage {
                     input: 10,
                     output: 4,
+                }),
+            ),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
+-> Result<(), Box<dyn Error>> {
+    let json_payload = json!({
+        "id": "msg_01",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+            { "type": "thinking", "thinking": "check rust", "signature": "sig_1" },
+            { "type": "redacted_thinking", "data": "enc_1" },
+            {
+                "type": "server_tool_use",
+                "id": "srvtoolu_1",
+                "name": "deepseek_web_search",
+                "input": { "action": "search", "queries": ["rust 2026", "cargo"] }
+            },
+            {
+                "type": "web_search_tool_result",
+                "tool_use_id": "srvtoolu_1",
+                "content": [
+                    {
+                        "type": "web_search_result",
+                        "title": "Rust Lang",
+                        "url": "https://www.rust-lang.org",
+                        "page_age": "1d"
+                    }
+                ]
+            },
+            { "type": "text", "text": "Here you go." },
+            {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "read_file",
+                "input": { "path": "Cargo.toml" }
+            }
+        ],
+        "stop_reason": "tool_use",
+        "usage": { "input_tokens": 42, "output_tokens": 17 }
+    })
+    .to_string();
+    let json_tx = ScriptedTransport::streaming(&json_payload);
+    let non_stream_req = ModelRequest {
+        model: "deepseek-v4-pro".to_owned(),
+        step: 1,
+        messages: vec![user("Check Cargo.toml")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Read file".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                deepseek_web_search: true,
+                tool_choice: Some(AnthropicToolChoice::AnyFirstStep),
+                disable_parallel_tool_use: Some(true),
+                thinking_display: Some(AnthropicThinkingDisplay::Summarized),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let json_events = collect(&json_tx, endpoint(ApiFormat::Anthropic), non_stream_req).await?;
+    let json_sent = &json_tx.sent()[0];
+    let json_body = json_sent.body.as_ref().ok_or("missing body")?;
+    assert!(json_body.get("stream").is_none());
+    assert!(json_body.get("max_tokens").is_none());
+    assert_eq!(
+        json_body["thinking"],
+        json!({ "type": "adaptive", "display": "summarized" })
+    );
+    assert_eq!(
+        json_body["tool_choice"],
+        json!({ "type": "auto", "disable_parallel_tool_use": true })
+    );
+    assert_eq!(
+        json_body["tools"],
+        json!([
+            {
+                "name": "read_file",
+                "description": "Read file",
+                "input_schema": { "type": "object" },
+            },
+            { "type": "deepseek_web_search", "name": "deepseek_web_search" },
+            { "type": "deepseek_read_url", "name": "deepseek_read_url" },
+        ])
+    );
+    assert_eq!(
+        json_events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "check rust".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Anthropic {
+                    signature: "sig_1".to_owned(),
+                }),
+            },
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::AnthropicRedacted {
+                    data: "enc_1".to_owned(),
+                }),
+            },
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_1".to_owned(),
+                query: "rust 2026, cargo".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_1".to_owned(),
+                    query: "rust 2026, cargo".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Rust Lang".to_owned(),
+                        url: "https://www.rust-lang.org".to_owned(),
+                        snippet: "1d".to_owned(),
+                    }],
+                },
+            },
+            StreamEvent::TextStart,
+            delta("Here you go."),
+            StreamEvent::TextEnd,
+            StreamEvent::ToolCallStart {
+                id: "toolu_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"Cargo.toml"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call("toolu_1", "read_file", json!({ "path": "Cargo.toml" })),
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 42,
+                    output: 17,
+                }),
+            ),
+        ]
+    );
+
+    let sse = concat!(
+        "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":15}}}\n\n",
+        "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_2\",\"name\":\"web_search\"}}\n\n",
+        "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"query\\\":\\\"claude 5.5\\\"}\"}}\n\n",
+        "data: {\"type\":\"content_block_stop\"}\n\n",
+        "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_2\",\"content\":[{\"type\":\"web_search_result\",\"title\":\"Claude Docs\",\"url\":\"https://platform.claude.com\"}]}}\n\n",
+        "data: {\"type\":\"content_block_stop\"}\n\n",
+        "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"text\"}}\n\n",
+        "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Found it.\"}}\n\n",
+        "data: {\"type\":\"content_block_stop\"}\n\n",
+        "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":9}}\n\n",
+        "data: {\"type\":\"message_stop\"}\n\n",
+    );
+    let stream_tx = ScriptedTransport::streaming(sse);
+    let full_req = ModelRequest {
+        model: "claude-opus-5-5".to_owned(),
+        step: 0,
+        system_prompt: Some("Be thorough.".to_owned()),
+        messages: vec![user("Search Claude 5.5")],
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                max_tokens: Some(128_000),
+                effort: Some(AnthropicEffort::Xhigh),
+                thinking: Some(AnthropicThinkingType::Enabled),
+                thinking_display: Some(AnthropicThinkingDisplay::Summarized),
+                thinking_budget_tokens: Some(16_384),
+                web_search: Some(AnthropicWebSearchOptions { max_uses: Some(5) }),
+                cache_control: Some(AnthropicCacheControl {
+                    ttl: Some(AnthropicCacheTtl::H1),
+                }),
+                tool_choice: Some(AnthropicToolChoice::AnyFirstStep),
+                disable_parallel_tool_use: Some(false),
+                service_tier: Some(AnthropicServiceTier::StandardOnly),
+                speed: Some(AnthropicSpeed::Fast),
+                stop_sequences: vec!["</done>".to_owned()],
+                temperature: Some(0.4),
+                top_p: Some(0.95),
+                top_k: Some(40),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let stream_events = collect(&stream_tx, endpoint(ApiFormat::Anthropic), full_req).await?;
+    let sent = &stream_tx.sent()[0];
+    assert_eq!(
+        sent.headers,
+        vec![
+            header("anthropic-version", "2023-06-01"),
+            header("x-api-key", "key"),
+            header("anthropic-beta", "fast-mode-2026-02-01"),
+        ]
+    );
+    let body = sent.body.as_ref().ok_or("missing body")?;
+    assert_eq!(body["system"], "Be thorough.");
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["max_tokens"], 128_000);
+    assert_eq!(body["output_config"], json!({ "effort": "xhigh" }));
+    assert_eq!(
+        body["thinking"],
+        json!({
+            "type": "enabled",
+            "budget_tokens": 16_384,
+            "display": "summarized",
+        })
+    );
+    assert_eq!(
+        body["tools"],
+        json!([{
+            "type": "web_search_20250305",
+            "name": "web_search",
+            "max_uses": 5,
+        }])
+    );
+    assert_eq!(
+        body["tool_choice"],
+        json!({ "type": "any", "disable_parallel_tool_use": false })
+    );
+    assert_eq!(
+        body["cache_control"],
+        json!({ "type": "ephemeral", "ttl": "1h" })
+    );
+    assert_eq!(body["service_tier"], "standard_only");
+    assert_eq!(body["speed"], "fast");
+    assert_eq!(body["stop_sequences"], json!(["</done>"]));
+    assert_eq!(body["temperature"], 0.4);
+    assert_eq!(body["top_p"], 0.95);
+    assert_eq!(body["top_k"], 40);
+    assert_eq!(
+        stream_events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_2".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_2".to_owned(),
+                    query: "claude 5.5".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Claude Docs".to_owned(),
+                        url: "https://platform.claude.com".to_owned(),
+                        snippet: String::new(),
+                    }],
+                },
+            },
+            StreamEvent::TextStart,
+            delta("Found it."),
+            StreamEvent::TextEnd,
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 15,
+                    output: 9,
                 }),
             ),
         ]

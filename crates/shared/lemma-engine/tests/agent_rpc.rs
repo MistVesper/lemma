@@ -186,6 +186,53 @@ async fn responses_endpoint(axum::Json(request): axum::Json<Value>) -> Response 
     ([("content-type", "text/event-stream")], body).into_response()
 }
 
+async fn anthropic_endpoint(axum::Json(request): axum::Json<Value>) -> Response {
+    let effort = request["output_config"]["effort"]
+        .as_str()
+        .unwrap_or_default();
+    let thinking = request["thinking"]["type"].as_str().unwrap_or_default();
+    let display = request["thinking"]["display"].as_str().unwrap_or_default();
+    let ttl = request["cache_control"]["ttl"].as_str().unwrap_or_default();
+    let has_ws = request["tools"]
+        .as_array()
+        .is_some_and(|arr| arr.iter().any(|t| t["type"] == "web_search_20250305"));
+    let text = format!("effort:{effort} think:{thinking}/{display} ttl:{ttl} ws:{has_ws}");
+    let payload = [
+        json!({
+            "type": "content_block_start",
+            "content_block": {
+                "type": "server_tool_use",
+                "id": "srvtoolu_rpc",
+                "name": "web_search",
+                "input": { "query": "claude messages spec" },
+            },
+        }),
+        json!({ "type": "content_block_stop" }),
+        json!({
+            "type": "content_block_start",
+            "content_block": {
+                "type": "web_search_tool_result",
+                "tool_use_id": "srvtoolu_rpc",
+                "content": [{
+                    "type": "web_search_result",
+                    "title": "Claude API",
+                    "url": "https://platform.claude.com",
+                }],
+            },
+        }),
+        json!({ "type": "content_block_stop" }),
+        json!({ "type": "content_block_start", "content_block": { "type": "text" } }),
+        json!({
+            "type": "content_block_delta",
+            "delta": { "type": "text_delta", "text": text },
+        }),
+        json!({ "type": "content_block_stop" }),
+        json!({ "type": "message_stop" }),
+    ];
+    let body: String = payload.iter().map(|ev| format!("data: {ev}\n\n")).collect();
+    ([("content-type", "text/event-stream")], body).into_response()
+}
+
 struct Setup {
     engine: TestEngine,
     provider_id: String,
@@ -1437,6 +1484,98 @@ async fn openai_responses_options_and_builtin_web_search_round_trip_through_agen
                 .to_owned()
         ),
         "responses wire fields matched: {:?}",
+        labels(&events)
+    );
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_options_and_builtin_web_search_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let base_url = serve(Router::new().route("/v1/messages", post(anthropic_endpoint))).await?;
+    let created = engine
+        .call(
+            CREATE_PROVIDER,
+            &json!({
+                "apiFormat": "API_FORMAT_ANTHROPIC",
+                "identifier": "anth-vendor",
+                "baseUrl": base_url,
+                "apiKey": "sk-ant",
+                "models": [{
+                    "id": "claude-opus-5-5",
+                    "name": "Claude Opus 5.5",
+                    "enabled": true,
+                    "anthropic": {
+                        "tools": true,
+                        "stream": { "defaultValue": true },
+                        "maxTokens": { "max": 128000, "defaultValue": 128000 },
+                        "effort": {
+                            "values": ["ANTHROPIC_EFFORT_XHIGH"],
+                        },
+                        "thinking": {
+                            "types": ["ANTHROPIC_THINKING_TYPE_ADAPTIVE"],
+                            "defaultType": "ANTHROPIC_THINKING_TYPE_ADAPTIVE",
+                        },
+                        "thinkingDisplay": {
+                            "values": ["ANTHROPIC_THINKING_DISPLAY_SUMMARIZED"],
+                            "defaultValue": "ANTHROPIC_THINKING_DISPLAY_SUMMARIZED",
+                        },
+                        "webSearch": { "maxUsesLimit": 5 },
+                        "cacheControl": {
+                            "ttls": ["ANTHROPIC_CACHE_TTL_1H"],
+                        },
+                    },
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let provider_id = created.body["provider"]["id"]
+        .as_str()
+        .ok_or("no provider id")?
+        .to_owned();
+    let session = engine.call(CREATE_SESSION, &json!({})).await?;
+    let session_id = session.body["session"]["id"]
+        .as_str()
+        .ok_or("no session id")?
+        .to_owned();
+
+    let sent = engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": session_id,
+                "providerId": provider_id,
+                "model": "claude-opus-5-5",
+                "content": "search anthropic",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "anthropic": {
+                        "stream": true,
+                        "maxTokens": 64000,
+                        "effort": "ANTHROPIC_EFFORT_XHIGH",
+                        "thinking": "ANTHROPIC_THINKING_TYPE_ADAPTIVE",
+                        "thinkingDisplay": "ANTHROPIC_THINKING_DISPLAY_SUMMARIZED",
+                        "cacheControl": { "ttl": "ANTHROPIC_CACHE_TTL_1H" },
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200, "{sent:?}");
+    let mut frames = engine
+        .stream(
+            WATCH_SESSION,
+            &json!({ "sessionId": session_id, "afterSeq": 0 }),
+        )
+        .await?;
+    let (events, _) = engine.finish(&mut frames).await?;
+    assert!(
+        labels(&events)
+            .contains(&"text:1:effort:xhigh think:adaptive/summarized ttl:1h ws:true".to_owned()),
+        "anthropic wire fields matched: {:?}",
         labels(&events)
     );
     engine.close().await;

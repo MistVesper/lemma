@@ -48,6 +48,7 @@ impl<C: Connector> ProviderService<C> {
             local_web_search: resolved.local_web_search,
             openai_chat: resolved.openai_chat,
             openai_responses: resolved.openai_responses,
+            anthropic: resolved.anthropic,
         })
     }
 

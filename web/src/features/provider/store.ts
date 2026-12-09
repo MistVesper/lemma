@@ -232,7 +232,11 @@ function toProtoModel(
                 enabled: true,
                 features: {
                     case: "anthropic",
-                    value: { tools: m.toolCalling },
+                    value: {
+                        tools: m.toolCalling,
+                        stream: { defaultValue: true },
+                        maxTokens: { max: 32768, defaultValue: 32768 },
+                    },
                 },
             };
         case "gemini":

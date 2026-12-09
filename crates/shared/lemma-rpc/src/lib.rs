@@ -3,6 +3,8 @@
 
 mod agent_event;
 mod agent_rpc;
+mod anthropic_enums;
+mod anthropic_mapping;
 mod app_state;
 mod openai_chat_enums;
 mod openai_chat_mapping;

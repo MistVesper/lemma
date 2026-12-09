@@ -5,6 +5,7 @@ use lemma_model::{
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::request_options::FormatView;
 
+use crate::anthropic_mapping::anthropic_options_from_proto;
 use crate::openai_chat_enums::{
     cache_mode_from_proto, cache_mode_to_proto, cache_ttl_from_proto, cache_ttl_to_proto,
     context_size_from_proto, effort_from_proto, retention_from_proto, thinking_from_proto,
@@ -27,6 +28,9 @@ pub(crate) fn request_options_from_proto(
         }
         Some(FormatView::OpenaiResponses(resp)) => {
             RequestOptions::OpenaiResponses(Box::new(responses_options_from_proto(resp)))
+        }
+        Some(FormatView::Anthropic(anth)) => {
+            RequestOptions::Anthropic(Box::new(anthropic_options_from_proto(anth)))
         }
         None => RequestOptions::None,
     }

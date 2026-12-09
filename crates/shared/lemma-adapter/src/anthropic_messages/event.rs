@@ -1,5 +1,6 @@
 use lemma_core::StopReason;
 use serde::Deserialize;
+use serde_json::Value;
 
 #[derive(Deserialize)]
 pub(super) struct Event {
@@ -30,6 +31,12 @@ pub(super) struct ContentBlockStart {
     pub(super) id: Option<String>,
     pub(super) name: Option<String>,
     pub(super) data: Option<String>,
+    pub(super) text: Option<String>,
+    pub(super) thinking: Option<String>,
+    pub(super) signature: Option<String>,
+    pub(super) input: Option<Value>,
+    pub(super) tool_use_id: Option<String>,
+    pub(super) content: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -48,10 +55,25 @@ pub(super) struct ApiError {
     pub(super) message: String,
 }
 
+#[derive(Deserialize)]
+pub(super) struct MessageResponse {
+    #[serde(rename = "type", default)]
+    pub(super) kind: String,
+    #[serde(default)]
+    pub(super) content: Vec<ContentBlockStart>,
+    pub(super) stop_reason: Option<String>,
+    pub(super) usage: Option<RawUsage>,
+    pub(super) error: Option<ApiError>,
+}
+
 pub(super) fn map_stop_reason(reason: &str) -> StopReason {
     match reason {
         "max_tokens" => StopReason::Length,
         "tool_use" => StopReason::ToolUse,
         _ => StopReason::Stop,
     }
+}
+
+pub(super) fn is_web_search_server_tool(name: &str) -> bool {
+    matches!(name, "web_search" | "deepseek_web_search")
 }

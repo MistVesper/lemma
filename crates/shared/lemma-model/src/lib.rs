@@ -3,6 +3,7 @@
 //! provider endpoint to an adapter. It performs no IO.
 
 mod adapter;
+mod anthropic;
 mod endpoint;
 mod model_error;
 mod model_request;
@@ -11,6 +12,16 @@ mod openai_responses;
 mod request_options;
 
 pub use adapter::{Adapter, BoxEventStream, Connector};
+pub use anthropic::{
+    AnthropicBoolFeature, AnthropicCacheControl, AnthropicCacheControlFeature, AnthropicCacheTtl,
+    AnthropicEffort, AnthropicEffortFeature, AnthropicFeatures, AnthropicFloatRangeFeature,
+    AnthropicIntRangeFeature, AnthropicOptions, AnthropicRequest, AnthropicServiceTier,
+    AnthropicServiceTierFeature, AnthropicSpeed, AnthropicSpeedFeature,
+    AnthropicStopSequencesFeature, AnthropicThinkingDisplay, AnthropicThinkingDisplayFeature,
+    AnthropicThinkingFeature, AnthropicThinkingType, AnthropicTokenLimitFeature,
+    AnthropicToolChoice, AnthropicToolChoiceFeature, AnthropicWebSearchFeature,
+    AnthropicWebSearchOptions, ResolvedAnthropic,
+};
 pub use endpoint::{ApiFormat, Endpoint};
 pub use model_error::ModelError;
 pub use model_request::ModelRequest;

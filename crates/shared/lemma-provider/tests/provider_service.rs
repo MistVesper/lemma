@@ -474,9 +474,39 @@ async fn bind_intersects_turn_options_and_handles_all_formats() -> Result<(), Bo
     assert_eq!(resp_default.openai_responses.options.stream, Some(true));
     assert_eq!(resp_default.openai_responses.options.store, Some(false));
 
+    let anth_provider = find_predefined(&listed, "anthropic").ok_or("anthropic preset missing")?;
+    assert_eq!(
+        anth_provider
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-fable-5-2",
+            "claude-haiku-5-5"
+        ]
+    );
+    let anth_default = providers
+        .bind(
+            anth_provider.id,
+            "claude-opus-5-5",
+            WebSearchMode::Builtin,
+            &RequestOptions::None,
+        )
+        .await?;
+    assert_eq!(anth_default.api_format, ApiFormat::Anthropic);
+    assert!(anth_default.tool_calling);
+    assert!(anth_default.thinking_enabled);
+    assert!(!anth_default.local_web_search);
+    assert_eq!(anth_default.anthropic.options.stream, Some(true));
+    assert_eq!(anth_default.anthropic.options.max_tokens, Some(128_000));
+    assert!(anth_default.anthropic.options.web_search.is_some());
+
     for (slug, model_id, expected_fmt) in [
         ("openai-responses", "gpt-5.4", ApiFormat::OpenAiResponses),
-        ("anthropic", "claude-sonnet-4-6", ApiFormat::Anthropic),
+        ("anthropic", "claude-sonnet-5-5", ApiFormat::Anthropic),
         ("gemini", "gemini-2.5-pro", ApiFormat::Gemini),
     ] {
         let p = find_predefined(&listed, slug).ok_or("preset missing")?;

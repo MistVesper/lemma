@@ -598,3 +598,105 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
     assert_internal(&closed, "db: ");
     Ok(())
 }
+
+#[tokio::test]
+async fn anthropic_all_20_features_round_trip_through_provider_rpc() -> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let full_features = json!({
+        "tools": true,
+        "imageInput": true,
+        "fileInput": true,
+        "deepseekWebSearch": true,
+        "stream": { "defaultValue": true },
+        "maxTokens": { "max": 128000, "defaultValue": 128000 },
+        "effort": {
+            "values": [
+                "ANTHROPIC_EFFORT_LOW",
+                "ANTHROPIC_EFFORT_MEDIUM",
+                "ANTHROPIC_EFFORT_HIGH",
+                "ANTHROPIC_EFFORT_XHIGH",
+                "ANTHROPIC_EFFORT_MAX",
+            ],
+            "defaultValue": "ANTHROPIC_EFFORT_HIGH",
+        },
+        "thinking": {
+            "types": [
+                "ANTHROPIC_THINKING_TYPE_ADAPTIVE",
+                "ANTHROPIC_THINKING_TYPE_ENABLED",
+                "ANTHROPIC_THINKING_TYPE_DISABLED",
+                "ANTHROPIC_THINKING_TYPE_BETWEEN_TOOLS",
+            ],
+            "defaultType": "ANTHROPIC_THINKING_TYPE_ADAPTIVE",
+        },
+        "thinkingDisplay": {
+            "values": [
+                "ANTHROPIC_THINKING_DISPLAY_SUMMARIZED",
+                "ANTHROPIC_THINKING_DISPLAY_OMITTED",
+            ],
+            "defaultValue": "ANTHROPIC_THINKING_DISPLAY_SUMMARIZED",
+        },
+        "thinkingBudgetTokens": { "min": 1024, "max": 64000, "defaultValue": 16384 },
+        "webSearch": { "maxUsesLimit": 10, "defaultMaxUses": 5 },
+        "cacheControl": {
+            "ttls": [
+                "ANTHROPIC_CACHE_TTL_5M",
+                "ANTHROPIC_CACHE_TTL_1H",
+            ],
+            "defaultValue": { "ttl": "ANTHROPIC_CACHE_TTL_5M" },
+        },
+        "toolChoice": {
+            "values": [
+                "ANTHROPIC_TOOL_CHOICE_AUTO",
+                "ANTHROPIC_TOOL_CHOICE_NONE",
+                "ANTHROPIC_TOOL_CHOICE_ANY",
+                "ANTHROPIC_TOOL_CHOICE_ANY_FIRST_STEP",
+            ],
+            "defaultValue": "ANTHROPIC_TOOL_CHOICE_AUTO",
+        },
+        "disableParallelToolUse": { "defaultValue": true },
+        "serviceTier": {
+            "values": [
+                "ANTHROPIC_SERVICE_TIER_AUTO",
+                "ANTHROPIC_SERVICE_TIER_STANDARD_ONLY",
+            ],
+            "defaultValue": "ANTHROPIC_SERVICE_TIER_AUTO",
+        },
+        "speed": {
+            "values": [
+                "ANTHROPIC_SPEED_STANDARD",
+                "ANTHROPIC_SPEED_FAST",
+            ],
+            "defaultValue": "ANTHROPIC_SPEED_STANDARD",
+        },
+        "stopSequences": { "maxSequences": 16 },
+        "temperature": { "min": 0.1, "max": 1.0, "defaultValue": 0.5 },
+        "topP": { "min": 0.1, "max": 1.0, "defaultValue": 0.9 },
+        "topK": { "min": 1, "max": 100, "defaultValue": 40 },
+    });
+    let created = engine
+        .call(
+            CREATE,
+            &json!({
+                "apiFormat": "API_FORMAT_ANTHROPIC",
+                "identifier": "full-anthropic",
+                "name": "Full Anthropic",
+                "baseUrl": "https://api.anthropic.com",
+                "apiKey": "sk-ant",
+                "models": [{
+                    "id": "claude-opus-5-5",
+                    "name": "Claude Opus 5.5",
+                    "enabled": true,
+                    "contextWindow": 1000000,
+                    "anthropic": full_features,
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    assert_eq!(
+        created.body["provider"]["models"][0]["anthropic"],
+        full_features
+    );
+    engine.close().await;
+    Ok(())
+}

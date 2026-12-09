@@ -1581,3 +1581,146 @@ async fn anthropic_options_and_builtin_web_search_round_trip_through_agent_rpc()
     engine.close().await;
     Ok(())
 }
+
+async fn gemini_generate_endpoint(axum::Json(request): axum::Json<Value>) -> Response {
+    let level = request["generationConfig"]["thinkingConfig"]["thinkingLevel"]
+        .as_str()
+        .unwrap_or_default();
+    let inc_thoughts = request["generationConfig"]["thinkingConfig"]["includeThoughts"]
+        .as_bool()
+        .unwrap_or(false);
+    let tier = request["serviceTier"].as_str().unwrap_or_default();
+    let store = request["store"].as_bool();
+    let server_inv = request["toolConfig"]["includeServerSideToolInvocations"]
+        .as_bool()
+        .unwrap_or(false);
+    let tools = request["tools"].as_array().cloned().unwrap_or_default();
+    let has_gsearch = tools.iter().any(|t| t.get("googleSearch").is_some());
+    let has_url_ctx = tools.iter().any(|t| t.get("urlContext").is_some());
+    let has_local_fetch = tools
+        .iter()
+        .filter_map(|t| t["functionDeclarations"].as_array())
+        .flatten()
+        .any(|f| f["name"] == "web_fetch");
+    let text = format!(
+        "level:{level} thoughts:{inc_thoughts} tier:{tier} store:{store:?} inv:{server_inv} gs:{has_gsearch} url:{has_url_ctx} lfetch:{has_local_fetch}"
+    );
+    axum::Json(json!({
+        "candidates": [{
+            "content": {
+                "role": "model",
+                "parts": [{ "text": text }],
+            },
+            "finishReason": "STOP",
+            "groundingMetadata": {
+                "webSearchQueries": ["gemini 4 carbon"],
+                "groundingChunks": [{
+                    "web": {
+                        "uri": "https://aistudio.google.com/docs/models/gemini-4-carbon",
+                        "title": "Gemini 4 Carbon",
+                    },
+                }],
+            },
+        }],
+        "usageMetadata": { "promptTokenCount": 30, "candidatesTokenCount": 12 },
+    }))
+    .into_response()
+}
+
+#[tokio::test]
+async fn gemini_options_builtin_web_tools_and_non_streaming_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let base_url = serve(Router::new().route(
+        "/v1beta/models/gemini-4-carbon:generateContent",
+        post(gemini_generate_endpoint),
+    ))
+    .await?;
+    let created = engine
+        .call(
+            CREATE_PROVIDER,
+            &json!({
+                "apiFormat": "API_FORMAT_GEMINI",
+                "identifier": "gem-vendor",
+                "baseUrl": base_url,
+                "apiKey": "goog-key",
+                "models": [{
+                    "id": "gemini-4-carbon",
+                    "name": "Gemini 4 Carbon",
+                    "enabled": true,
+                    "gemini": {
+                        "tools": true,
+                        "googleSearch": true,
+                        "urlContext": true,
+                        "stream": { "defaultValue": true },
+                        "store": { "defaultValue": false },
+                        "thinkingLevel": {
+                            "values": ["GEMINI_THINKING_LEVEL_HIGH"],
+                        },
+                        "includeThoughts": { "defaultValue": true },
+                        "serviceTier": {
+                            "values": ["GEMINI_SERVICE_TIER_PRIORITY"],
+                        },
+                        "maxOutputTokens": { "max": 65536, "defaultValue": 65536 },
+                    },
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let provider_id = created.body["provider"]["id"]
+        .as_str()
+        .ok_or("no provider id")?
+        .to_owned();
+    let session = engine.call(CREATE_SESSION, &json!({})).await?;
+    let session_id = session.body["session"]["id"]
+        .as_str()
+        .ok_or("no session id")?
+        .to_owned();
+
+    let sent = engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": session_id,
+                "providerId": provider_id,
+                "model": "gemini-4-carbon",
+                "content": "search gemini 4 carbon",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "gemini": {
+                        "stream": false,
+                        "store": false,
+                        "thinkingLevel": "GEMINI_THINKING_LEVEL_HIGH",
+                        "includeThoughts": true,
+                        "serviceTier": "GEMINI_SERVICE_TIER_PRIORITY",
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200, "{sent:?}");
+    let mut frames = engine
+        .stream(
+            WATCH_SESSION,
+            &json!({ "sessionId": session_id, "afterSeq": 0 }),
+        )
+        .await?;
+    let (events, _) = engine.finish(&mut frames).await?;
+    assert!(
+        labels(&events).contains(
+            &"text:0:level:HIGH thoughts:true tier:priority store:Some(false) inv:true gs:true url:true lfetch:false"
+                .to_owned()
+        ),
+        "gemini wire fields matched: {:?}",
+        labels(&events)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|ev| ev["event"].get("webSearchFinished").is_some()),
+        "webSearchFinished event emitted: {events:?}"
+    );
+    engine.close().await;
+    Ok(())
+}

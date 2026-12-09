@@ -17,6 +17,8 @@ pub struct ResolvedOpenaiChat {
     pub thinking_enabled: bool,
     /// Whether a server-side built-in web search mechanism is active on this turn.
     pub builtin_web_search: bool,
+    /// Whether a server-side built-in URL fetch mechanism is active on this turn.
+    pub builtin_web_fetch: bool,
     /// Adapter wire request parameters.
     pub request: OpenaiChatRequest,
 }
@@ -108,10 +110,12 @@ impl OpenaiChatFeatures {
         let builtin_web_search = options.web_search_options.is_some()
             || options.deepseek_web_search
             || options.glm_web_search;
+        let builtin_web_fetch = options.deepseek_web_search;
         ResolvedOpenaiChat {
             tool_calling: self.tools,
             thinking_enabled: has_thinking && !thinking_disabled,
             builtin_web_search,
+            builtin_web_fetch,
             request: OpenaiChatRequest {
                 developer_role: self.developer_role,
                 stream_include_usage: self.stream_include_usage,

@@ -1,5 +1,6 @@
 use lemma_core::{StopReason, Usage};
 use serde::Deserialize;
+use serde_json::Value;
 
 #[derive(Deserialize)]
 pub(super) struct Chunk {
@@ -7,6 +8,13 @@ pub(super) struct Chunk {
     pub(super) candidates: Vec<Candidate>,
     #[serde(rename = "usageMetadata")]
     pub(super) usage: Option<UsageMeta>,
+    pub(super) error: Option<GeminiError>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct GeminiError {
+    #[serde(default)]
+    pub(super) message: String,
 }
 
 #[derive(Deserialize)]
@@ -14,6 +22,41 @@ pub(super) struct Candidate {
     pub(super) content: Option<Content>,
     #[serde(rename = "finishReason")]
     pub(super) finish_reason: Option<String>,
+    #[serde(rename = "groundingMetadata")]
+    pub(super) grounding: Option<GroundingMeta>,
+    #[serde(rename = "urlContextMetadata")]
+    pub(super) url_context: Option<UrlContextMeta>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct GroundingMeta {
+    #[serde(default, rename = "webSearchQueries")]
+    pub(super) queries: Vec<String>,
+    #[serde(default, rename = "groundingChunks")]
+    pub(super) chunks: Vec<GroundingChunk>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct GroundingChunk {
+    pub(super) web: Option<GroundingWeb>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct GroundingWeb {
+    pub(super) uri: Option<String>,
+    pub(super) title: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct UrlContextMeta {
+    #[serde(default, rename = "urlMetadata")]
+    pub(super) url_metadata: Vec<UrlEntry>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct UrlEntry {
+    #[serde(rename = "retrievedUrl")]
+    pub(super) retrieved_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -31,13 +74,21 @@ pub(super) struct Part {
     pub(super) thought_signature: Option<String>,
     #[serde(rename = "functionCall")]
     pub(super) function_call: Option<FunctionCall>,
+    #[serde(rename = "toolCall")]
+    pub(super) tool_call: Option<ServerToolCall>,
 }
 
 #[derive(Deserialize)]
 pub(super) struct FunctionCall {
+    pub(super) id: Option<String>,
     pub(super) name: String,
     #[serde(default)]
-    pub(super) args: serde_json::Value,
+    pub(super) args: Value,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ServerToolCall {
+    pub(super) args: Option<Value>,
 }
 
 #[derive(Deserialize)]

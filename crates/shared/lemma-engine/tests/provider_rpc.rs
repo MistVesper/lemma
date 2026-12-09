@@ -700,3 +700,91 @@ async fn anthropic_all_20_features_round_trip_through_provider_rpc() -> Result<(
     engine.close().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn gemini_all_23_features_round_trip_through_provider_rpc() -> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let full_features = json!({
+        "tools": true,
+        "imageInput": true,
+        "audioInput": true,
+        "fileInput": true,
+        "videoInput": true,
+        "googleSearch": true,
+        "urlContext": true,
+        "stream": { "defaultValue": true },
+        "store": { "defaultValue": false },
+        "thinkingLevel": {
+            "values": [
+                "GEMINI_THINKING_LEVEL_MINIMAL",
+                "GEMINI_THINKING_LEVEL_LOW",
+                "GEMINI_THINKING_LEVEL_MEDIUM",
+                "GEMINI_THINKING_LEVEL_HIGH",
+                "GEMINI_THINKING_LEVEL_XHIGH",
+            ],
+            "defaultValue": "GEMINI_THINKING_LEVEL_HIGH",
+        },
+        "thinkingBudget": { "min": -1, "max": 32768, "defaultValue": 4096 },
+        "includeThoughts": { "defaultValue": true },
+        "serviceTier": {
+            "values": [
+                "GEMINI_SERVICE_TIER_STANDARD",
+                "GEMINI_SERVICE_TIER_FLEX",
+                "GEMINI_SERVICE_TIER_PRIORITY",
+            ],
+            "defaultValue": "GEMINI_SERVICE_TIER_STANDARD",
+        },
+        "maxOutputTokens": { "max": 65536, "defaultValue": 65536 },
+        "functionCallingMode": {
+            "values": [
+                "GEMINI_FUNCTION_CALLING_MODE_AUTO",
+                "GEMINI_FUNCTION_CALLING_MODE_NONE",
+                "GEMINI_FUNCTION_CALLING_MODE_ANY",
+                "GEMINI_FUNCTION_CALLING_MODE_VALIDATED",
+                "GEMINI_FUNCTION_CALLING_MODE_ANY_FIRST_STEP",
+            ],
+            "defaultValue": "GEMINI_FUNCTION_CALLING_MODE_AUTO",
+        },
+        "temperature": { "min": 0.1, "max": 2.0, "defaultValue": 1.0 },
+        "topP": { "min": 0.1, "max": 1.0, "defaultValue": 0.95 },
+        "topK": { "min": 1, "max": 64, "defaultValue": 40 },
+        "stopSequences": { "maxSequences": 5 },
+        "presencePenalty": { "min": -2.0, "max": 2.0, "defaultValue": 0.25 },
+        "frequencyPenalty": { "min": -2.0, "max": 2.0, "defaultValue": -0.25 },
+        "seed": { "defaultValue": 42 },
+        "mediaResolution": {
+            "values": [
+                "GEMINI_MEDIA_RESOLUTION_LOW",
+                "GEMINI_MEDIA_RESOLUTION_MEDIUM",
+                "GEMINI_MEDIA_RESOLUTION_HIGH",
+            ],
+            "defaultValue": "GEMINI_MEDIA_RESOLUTION_HIGH",
+        },
+    });
+    let created = engine
+        .call(
+            CREATE,
+            &json!({
+                "apiFormat": "API_FORMAT_GEMINI",
+                "identifier": "full-gemini",
+                "name": "Full Gemini",
+                "baseUrl": "https://generativelanguage.googleapis.com",
+                "apiKey": "goog-key",
+                "models": [{
+                    "id": "gemini-4-neon",
+                    "name": "Gemini 4 Neon",
+                    "enabled": true,
+                    "contextWindow": 1048576,
+                    "gemini": full_features,
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    assert_eq!(
+        created.body["provider"]["models"][0]["gemini"],
+        full_features
+    );
+    engine.close().await;
+    Ok(())
+}

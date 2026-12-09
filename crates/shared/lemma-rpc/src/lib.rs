@@ -6,6 +6,8 @@ mod agent_rpc;
 mod anthropic_enums;
 mod anthropic_mapping;
 mod app_state;
+mod gemini_enums;
+mod gemini_mapping;
 mod openai_chat_enums;
 mod openai_chat_mapping;
 mod openai_responses_enums;

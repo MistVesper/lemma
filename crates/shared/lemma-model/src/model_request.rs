@@ -1,6 +1,7 @@
 use lemma_core::{Message, ToolSpec};
 
 use crate::anthropic::AnthropicRequest;
+use crate::gemini::GeminiRequest;
 use crate::openai_chat::OpenaiChatRequest;
 use crate::openai_responses::OpenaiResponsesRequest;
 
@@ -25,4 +26,6 @@ pub struct ModelRequest {
     pub openai_responses: OpenaiResponsesRequest,
     /// Format-specific parameters for `ApiFormat::Anthropic` calls.
     pub anthropic: AnthropicRequest,
+    /// Format-specific parameters for `ApiFormat::Gemini` calls.
+    pub gemini: GeminiRequest,
 }

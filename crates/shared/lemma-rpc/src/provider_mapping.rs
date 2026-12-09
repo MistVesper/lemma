@@ -9,6 +9,7 @@ use lemma_provider::{
 };
 
 use crate::anthropic_mapping::{anthropic_features_from_proto, anthropic_features_to_proto};
+use crate::gemini_mapping::{gemini_features_from_proto, gemini_features_to_proto};
 use crate::openai_chat_mapping::{features_from_proto, features_to_proto};
 use crate::openai_responses_mapping::{responses_features_from_proto, responses_features_to_proto};
 
@@ -48,7 +49,9 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
                 Some(FeaturesView::Anthropic(a)) => {
                     ModelFeatures::Anthropic(Box::new(anthropic_features_from_proto(a)))
                 }
-                Some(FeaturesView::Gemini(g)) => ModelFeatures::Gemini { tools: g.tools },
+                Some(FeaturesView::Gemini(g)) => {
+                    ModelFeatures::Gemini(Box::new(gemini_features_from_proto(g)))
+                }
                 None => ModelFeatures::default_for(fallback_format),
             };
             ProviderModel {
@@ -78,10 +81,9 @@ fn models_to_proto(models: Vec<ProviderModel>) -> Vec<v1::Model> {
                 ModelFeatures::Anthropic(anth) => {
                     Features::Anthropic(Box::new(anthropic_features_to_proto(*anth)))
                 }
-                ModelFeatures::Gemini { tools } => Features::Gemini(Box::new(v1::GeminiFeatures {
-                    tools,
-                    ..Default::default()
-                })),
+                ModelFeatures::Gemini(gem) => {
+                    Features::Gemini(Box::new(gemini_features_to_proto(*gem)))
+                }
             };
             v1::Model {
                 id: model.id,

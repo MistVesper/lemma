@@ -19,6 +19,8 @@ pub struct ResolvedAnthropic {
     pub thinking_enabled: bool,
     /// Whether a server-side built-in web search tool is active on this turn.
     pub builtin_web_search: bool,
+    /// Whether a server-side built-in URL fetch tool is active on this turn.
+    pub builtin_web_fetch: bool,
     /// Adapter wire request parameters.
     pub request: AnthropicRequest,
 }
@@ -101,10 +103,12 @@ impl AnthropicFeatures {
             || self.thinking_budget_tokens.is_some();
         let thinking_disabled = thinking == Some(AnthropicThinkingType::Disabled);
         let builtin_web_search = options.web_search.is_some() || options.deepseek_web_search;
+        let builtin_web_fetch = options.deepseek_web_search;
         ResolvedAnthropic {
             tool_calling: self.tools,
             thinking_enabled: has_thinking && !thinking_disabled,
             builtin_web_search,
+            builtin_web_fetch,
             request: AnthropicRequest { options },
         }
     }

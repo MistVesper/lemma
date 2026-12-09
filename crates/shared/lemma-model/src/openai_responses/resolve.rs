@@ -16,6 +16,8 @@ pub struct ResolvedOpenaiResponses {
     pub thinking_enabled: bool,
     /// Whether OpenAI built-in `web_search` is active on this turn.
     pub builtin_web_search: bool,
+    /// Whether OpenAI built-in `open_page` fetch (bundled inside `web_search`) is active.
+    pub builtin_web_fetch: bool,
     /// Adapter wire request parameters.
     pub request: OpenaiResponsesRequest,
 }
@@ -101,6 +103,7 @@ impl OpenaiResponsesFeatures {
             tool_calling: self.tools,
             thinking_enabled: has_thinking && !thinking_disabled,
             builtin_web_search,
+            builtin_web_fetch: builtin_web_search,
             request: OpenaiResponsesRequest {
                 encrypted_reasoning: self.encrypted_reasoning,
                 prompt_cache_key: self.prompt_cache_key,

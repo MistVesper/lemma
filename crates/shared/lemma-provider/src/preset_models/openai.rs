@@ -3,9 +3,8 @@ use lemma_model::{
     OpenaiPromptCacheRetentionFeature, OpenaiReasoningContext, OpenaiReasoningContextFeature,
     OpenaiReasoningEffort, OpenaiReasoningEffortFeature, OpenaiReasoningMode,
     OpenaiReasoningModeFeature, OpenaiReasoningSummary, OpenaiReasoningSummaryFeature,
-    OpenaiResponsesFeatures, OpenaiResponsesServiceTier, OpenaiResponsesServiceTierFeature,
-    OpenaiSearchContextSize, OpenaiServiceTier, OpenaiServiceTierFeature, OpenaiTokenLimitFeature,
-    OpenaiToolChoice, OpenaiToolChoiceFeature, OpenaiVerbosity, OpenaiVerbosityFeature,
+    OpenaiResponsesFeatures, OpenaiSearchContextSize, OpenaiTokenLimitFeature, OpenaiToolChoice,
+    OpenaiToolChoiceFeature, OpenaiVerbosity, OpenaiVerbosityFeature,
     OpenaiWebSearchOptionsFeature,
 };
 
@@ -166,16 +165,6 @@ fn openai_responses_reasoning_features() -> OpenaiResponsesFeatures {
             values: vec![OpenaiReasoningMode::Standard, OpenaiReasoningMode::Pro],
             default_value: None,
         }),
-        service_tier: Some(OpenaiResponsesServiceTierFeature {
-            values: vec![
-                OpenaiResponsesServiceTier::Auto,
-                OpenaiResponsesServiceTier::Default,
-                OpenaiResponsesServiceTier::Flex,
-                OpenaiResponsesServiceTier::Priority,
-                OpenaiResponsesServiceTier::Fast,
-            ],
-            default_value: None,
-        }),
         web_search: Some(openai_web_search_feature()),
         tool_choice: Some(all_tool_choices()),
         max_output_tokens: Some(OpenaiTokenLimitFeature {
@@ -206,16 +195,6 @@ fn openai_chat_reasoning_features() -> OpenaiChatFeatures {
         stream: Some(stream_on()),
         store: Some(store_off()),
         reasoning_effort: Some(openai_effort_feature()),
-        service_tier: Some(OpenaiServiceTierFeature {
-            values: vec![
-                OpenaiServiceTier::Auto,
-                OpenaiServiceTier::Default,
-                OpenaiServiceTier::Flex,
-                OpenaiServiceTier::Priority,
-                OpenaiServiceTier::Fast,
-            ],
-            default_value: None,
-        }),
         tool_choice: Some(all_tool_choices()),
         max_completion_tokens: Some(OpenaiTokenLimitFeature {
             max: 128_000,

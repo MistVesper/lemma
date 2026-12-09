@@ -3,6 +3,7 @@ syntax = "proto3";
 package lemma.v1;
 
 import "lemma/v1/anthropic.proto";
+import "lemma/v1/gemini.proto";
 import "lemma/v1/openai_chat.proto";
 import "lemma/v1/openai_responses.proto";
 
@@ -36,10 +37,6 @@ enum ProviderSource {
   PROVIDER_SOURCE_UNSPECIFIED = 0;
   PROVIDER_SOURCE_PREDEFINED = 1;
   PROVIDER_SOURCE_CUSTOM = 2;
-}
-
-message GeminiFeatures {
-  bool tools = 1;
 }
 
 message Model {

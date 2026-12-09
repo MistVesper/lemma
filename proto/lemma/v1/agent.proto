@@ -4,6 +4,7 @@ package lemma.v1;
 
 import "google/protobuf/timestamp.proto";
 import "lemma/v1/anthropic.proto";
+import "lemma/v1/gemini.proto";
 import "lemma/v1/openai_chat.proto";
 import "lemma/v1/openai_responses.proto";
 import "lemma/v1/session.proto";
@@ -43,6 +44,7 @@ message RequestOptions {
     OpenaiChatOptions openai_chat = 1;
     OpenaiResponsesOptions openai_responses = 2;
     AnthropicOptions anthropic = 3;
+    GeminiOptions gemini = 4;
   }
 }
 

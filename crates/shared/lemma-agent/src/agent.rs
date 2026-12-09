@@ -22,7 +22,7 @@ use crate::send_input::{
 use crate::session_event::{SessionEvent, SessionEventKind};
 use crate::session_runs::SessionRuns;
 use crate::session_slot::{QueuedTurn, TurnRequests};
-use crate::tool_runtime::ToolRuntime;
+use crate::tool_runtime::{ToolRuntime, WebToolFilter};
 use crate::web_tools;
 
 /// Dispatches user inputs, watches session event streams, and aborts active
@@ -120,11 +120,15 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             api_format: binding.api_format,
             tool_calling: binding.tool_calling,
             thinking_enabled: binding.thinking_enabled,
-            local_web_search: binding.local_web_search,
+            web_tools: WebToolFilter {
+                search: binding.local_web_search,
+                fetch: binding.local_web_fetch,
+            },
             requests: Box::new(TurnRequests {
                 openai_chat: binding.openai_chat,
                 openai_responses: binding.openai_responses,
                 anthropic: binding.anthropic,
+                gemini: binding.gemini,
             }),
         };
         let initial = match queue_delivery {

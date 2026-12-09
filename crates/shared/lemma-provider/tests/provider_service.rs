@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use lemma_crypto::CryptoError;
 use lemma_model::{
-    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
-    OpenaiChatOptions, OpenaiReasoningEffort, RequestOptions, WebSearchMode,
+    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, GeminiFeatures, ModelError,
+    ModelRequest, OpenaiChatOptions, OpenaiReasoningEffort, RequestOptions, WebSearchMode,
 };
 use lemma_provider::{
     CreateProviderInput, ModelFeatures, ProviderError, ProviderModel, ProviderService,
@@ -305,7 +305,10 @@ async fn update_validates_base_url_and_normalizes_blank_names_and_models()
                     context_window: Some(128_000),
                     vendor: " openai ".to_owned(),
                     release_date: " 2026-05-01 ".to_owned(),
-                    features: ModelFeatures::Gemini { tools: true },
+                    features: ModelFeatures::Gemini(Box::new(GeminiFeatures {
+                        tools: true,
+                        ..Default::default()
+                    })),
                 }]),
                 ..Default::default()
             },
@@ -469,10 +472,15 @@ async fn bind_intersects_turn_options_and_handles_all_formats() -> Result<(), Bo
     assert!(resp_default.tool_calling);
     assert!(resp_default.thinking_enabled);
     assert!(!resp_default.local_web_search);
+    assert!(
+        !resp_default.local_web_fetch,
+        "OpenAI Responses web_search bundles open_page"
+    );
     assert!(resp_default.openai_responses.encrypted_reasoning);
     assert!(resp_default.openai_responses.prompt_cache_key);
     assert_eq!(resp_default.openai_responses.options.stream, Some(true));
     assert_eq!(resp_default.openai_responses.options.store, Some(false));
+    assert_eq!(resp_default.openai_responses.options.service_tier, None);
 
     let anth_provider = find_predefined(&listed, "anthropic").ok_or("anthropic preset missing")?;
     assert_eq!(
@@ -500,14 +508,50 @@ async fn bind_intersects_turn_options_and_handles_all_formats() -> Result<(), Bo
     assert!(anth_default.tool_calling);
     assert!(anth_default.thinking_enabled);
     assert!(!anth_default.local_web_search);
+    assert!(
+        anth_default.local_web_fetch,
+        "Claude web_search_20250305 has no built-in fetch"
+    );
     assert_eq!(anth_default.anthropic.options.stream, Some(true));
     assert_eq!(anth_default.anthropic.options.max_tokens, Some(128_000));
     assert!(anth_default.anthropic.options.web_search.is_some());
 
+    let gemini_provider = find_predefined(&listed, "gemini").ok_or("gemini preset missing")?;
+    assert_eq!(
+        gemini_provider
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "gemini-4-carbon",
+            "gemini-4-neon",
+            "gemini-4-hydrogen",
+            "gemini-3.5-flash-lite"
+        ]
+    );
+    let gem_default = providers
+        .bind(
+            gemini_provider.id,
+            "gemini-4-neon",
+            WebSearchMode::Builtin,
+            &RequestOptions::None,
+        )
+        .await?;
+    assert_eq!(gem_default.api_format, ApiFormat::Gemini);
+    assert!(gem_default.tool_calling);
+    assert!(gem_default.thinking_enabled);
+    assert!(!gem_default.local_web_search);
+    assert!(!gem_default.local_web_fetch);
+    assert_eq!(gem_default.gemini.options.stream, Some(true));
+    assert_eq!(gem_default.gemini.options.store, Some(false));
+    assert!(gem_default.gemini.options.google_search);
+    assert!(gem_default.gemini.options.url_context);
+
     for (slug, model_id, expected_fmt) in [
         ("openai-responses", "gpt-5.4", ApiFormat::OpenAiResponses),
         ("anthropic", "claude-sonnet-5-5", ApiFormat::Anthropic),
-        ("gemini", "gemini-2.5-pro", ApiFormat::Gemini),
+        ("gemini", "gemini-4-carbon", ApiFormat::Gemini),
     ] {
         let p = find_predefined(&listed, slug).ok_or("preset missing")?;
         let b = providers
@@ -516,6 +560,7 @@ async fn bind_intersects_turn_options_and_handles_all_formats() -> Result<(), Bo
         assert_eq!(b.api_format, expected_fmt);
         assert!(b.tool_calling);
         assert!(b.local_web_search);
+        assert!(b.local_web_fetch);
         let unlisted = providers
             .bind(
                 p.id,

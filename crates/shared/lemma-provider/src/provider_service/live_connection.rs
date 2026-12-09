@@ -46,9 +46,11 @@ impl<C: Connector> ProviderService<C> {
             tool_calling: resolved.tool_calling,
             thinking_enabled: resolved.thinking_enabled,
             local_web_search: resolved.local_web_search,
+            local_web_fetch: resolved.local_web_fetch,
             openai_chat: resolved.openai_chat,
             openai_responses: resolved.openai_responses,
             anthropic: resolved.anthropic,
+            gemini: resolved.gemini,
         })
     }
 

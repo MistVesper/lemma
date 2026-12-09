@@ -3,7 +3,8 @@ use std::collections::VecDeque;
 use chrono::{DateTime, Utc};
 use lemma_core::{Message, ToolSpec};
 use lemma_model::{
-    AnthropicRequest, ApiFormat, ModelRequest, OpenaiChatRequest, OpenaiResponsesRequest,
+    AnthropicRequest, ApiFormat, GeminiRequest, ModelRequest, OpenaiChatRequest,
+    OpenaiResponsesRequest,
 };
 use lemma_tool::CancelToken;
 use tokio::sync::{Mutex, watch};
@@ -11,12 +12,14 @@ use uuid::Uuid;
 
 use crate::send_input::{InputDisposition, QueueDelivery, QueuedInput, SendInputResult};
 use crate::session_event::{SessionEvent, SessionEventKind};
+use crate::tool_runtime::WebToolFilter;
 
 #[derive(Debug)]
 pub(crate) struct TurnRequests {
     pub(crate) openai_chat: OpenaiChatRequest,
     pub(crate) openai_responses: OpenaiResponsesRequest,
     pub(crate) anthropic: AnthropicRequest,
+    pub(crate) gemini: GeminiRequest,
 }
 
 #[derive(Debug)]
@@ -30,7 +33,7 @@ pub(crate) struct QueuedTurn<A> {
     pub(crate) api_format: ApiFormat,
     pub(crate) tool_calling: bool,
     pub(crate) thinking_enabled: bool,
-    pub(crate) local_web_search: bool,
+    pub(crate) web_tools: WebToolFilter,
     pub(crate) requests: Box<TurnRequests>,
 }
 
@@ -53,6 +56,7 @@ impl<A> QueuedTurn<A> {
             openai_chat: self.requests.openai_chat.clone(),
             openai_responses: self.requests.openai_responses.clone(),
             anthropic: self.requests.anthropic.clone(),
+            gemini: self.requests.gemini.clone(),
         }
     }
 }

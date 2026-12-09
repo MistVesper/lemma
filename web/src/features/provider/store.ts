@@ -244,7 +244,14 @@ function toProtoModel(
                 id: m.id,
                 name: m.id,
                 enabled: true,
-                features: { case: "gemini", value: { tools: m.toolCalling } },
+                features: {
+                    case: "gemini",
+                    value: {
+                        tools: m.toolCalling,
+                        stream: { defaultValue: true },
+                        store: { defaultValue: false },
+                    },
+                },
             };
         case "openai":
             return {

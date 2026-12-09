@@ -85,7 +85,7 @@ impl<E: ExecEnv> AgentLoop<E> {
                     step,
                     &self.system_prompt,
                     messages,
-                    self.tools.specs(turn.tool_calling, turn.local_web_search),
+                    self.tools.specs(turn.tool_calling, turn.web_tools),
                 );
                 let mut outcome = stream::run_stream(
                     &turn.adapter,

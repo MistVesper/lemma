@@ -52,6 +52,7 @@ impl<C: Connector> ProviderService<C> {
             openai_chat: resolved.openai_chat,
             openai_responses: resolved.openai_responses,
             anthropic: resolved.anthropic,
+            gemini: resolved.gemini,
         };
         let mut events = self
             .connector

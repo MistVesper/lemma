@@ -1,7 +1,8 @@
 use lemma_model::{
     AnthropicBoolFeature, AnthropicFeatures, AnthropicRequest, AnthropicTokenLimitFeature,
-    ApiFormat, OpenaiBoolFeature, OpenaiChatFeatures, OpenaiChatRequest, OpenaiResponsesFeatures,
-    OpenaiResponsesRequest, RequestOptions, WebSearchMode,
+    ApiFormat, GeminiBoolFeature, GeminiFeatures, GeminiRequest, OpenaiBoolFeature,
+    OpenaiChatFeatures, OpenaiChatRequest, OpenaiResponsesFeatures, OpenaiResponsesRequest,
+    RequestOptions, WebSearchMode,
 };
 use serde::{Deserialize, Serialize};
 
@@ -9,9 +10,11 @@ pub(crate) struct ResolvedTurn {
     pub(crate) tool_calling: bool,
     pub(crate) thinking_enabled: bool,
     pub(crate) local_web_search: bool,
+    pub(crate) local_web_fetch: bool,
     pub(crate) openai_chat: OpenaiChatRequest,
     pub(crate) openai_responses: OpenaiResponsesRequest,
     pub(crate) anthropic: AnthropicRequest,
+    pub(crate) gemini: GeminiRequest,
 }
 
 /// Format-scoped Layer-1 capability declarations stored on a [`ProviderModel`].
@@ -25,10 +28,7 @@ pub enum ModelFeatures {
     /// Anthropic Messages wire-field features.
     Anthropic(Box<AnthropicFeatures>),
     /// Gemini `generateContent` wire-field features.
-    Gemini {
-        /// Supports function tool declarations and tool-call history.
-        tools: bool,
-    },
+    Gemini(Box<GeminiFeatures>),
 }
 
 impl ModelFeatures {
@@ -39,7 +39,7 @@ impl ModelFeatures {
             ApiFormat::OpenAiCompatible => Self::OpenaiChat(Box::default()),
             ApiFormat::OpenAiResponses => Self::OpenaiResponses(Box::default()),
             ApiFormat::Anthropic => Self::Anthropic(Box::default()),
-            ApiFormat::Gemini => Self::Gemini { tools: false },
+            ApiFormat::Gemini => Self::Gemini(Box::default()),
         }
     }
 
@@ -81,7 +81,16 @@ impl ModelFeatures {
                 }),
                 ..Default::default()
             })),
-            ApiFormat::Gemini => Self::Gemini { tools },
+            ApiFormat::Gemini => Self::Gemini(Box::new(GeminiFeatures {
+                tools,
+                stream: Some(GeminiBoolFeature {
+                    default_value: Some(true),
+                }),
+                store: Some(GeminiBoolFeature {
+                    default_value: Some(false),
+                }),
+                ..Default::default()
+            })),
         }
     }
 
@@ -92,7 +101,7 @@ impl ModelFeatures {
             (Self::OpenaiChat(_), ApiFormat::OpenAiCompatible)
             | (Self::OpenaiResponses(_), ApiFormat::OpenAiResponses)
             | (Self::Anthropic(_), ApiFormat::Anthropic)
-            | (Self::Gemini { .. }, ApiFormat::Gemini) => self,
+            | (Self::Gemini(_), ApiFormat::Gemini) => self,
             _ => Self::basic(api_format, self.tools()),
         }
     }
@@ -104,7 +113,7 @@ impl ModelFeatures {
             Self::OpenaiChat(chat) => chat.tools,
             Self::OpenaiResponses(resp) => resp.tools,
             Self::Anthropic(anth) => anth.tools,
-            Self::Gemini { tools } => *tools,
+            Self::Gemini(gem) => gem.tools,
         }
     }
 
@@ -113,7 +122,9 @@ impl ModelFeatures {
         web_search_mode: WebSearchMode,
         options: &RequestOptions,
     ) -> ResolvedTurn {
-        let allow_local = !matches!(web_search_mode, WebSearchMode::Off | WebSearchMode::Builtin);
+        let allow_local_search =
+            !matches!(web_search_mode, WebSearchMode::Off | WebSearchMode::Builtin);
+        let allow_local_fetch = web_search_mode != WebSearchMode::Off;
         match self {
             Self::OpenaiChat(chat) => {
                 let raw = match options {
@@ -124,10 +135,12 @@ impl ModelFeatures {
                 ResolvedTurn {
                     tool_calling: resolved.tool_calling,
                     thinking_enabled: resolved.thinking_enabled,
-                    local_web_search: allow_local && !resolved.builtin_web_search,
+                    local_web_search: allow_local_search && !resolved.builtin_web_search,
+                    local_web_fetch: allow_local_fetch && !resolved.builtin_web_fetch,
                     openai_chat: resolved.request,
                     openai_responses: OpenaiResponsesRequest::default(),
                     anthropic: AnthropicRequest::default(),
+                    gemini: GeminiRequest::default(),
                 }
             }
             Self::OpenaiResponses(resp) => {
@@ -139,10 +152,12 @@ impl ModelFeatures {
                 ResolvedTurn {
                     tool_calling: resolved.tool_calling,
                     thinking_enabled: resolved.thinking_enabled,
-                    local_web_search: allow_local && !resolved.builtin_web_search,
+                    local_web_search: allow_local_search && !resolved.builtin_web_search,
+                    local_web_fetch: allow_local_fetch && !resolved.builtin_web_fetch,
                     openai_chat: OpenaiChatRequest::default(),
                     openai_responses: resolved.request,
                     anthropic: AnthropicRequest::default(),
+                    gemini: GeminiRequest::default(),
                 }
             }
             Self::Anthropic(anth) => {
@@ -154,20 +169,31 @@ impl ModelFeatures {
                 ResolvedTurn {
                     tool_calling: resolved.tool_calling,
                     thinking_enabled: resolved.thinking_enabled,
-                    local_web_search: allow_local && !resolved.builtin_web_search,
+                    local_web_search: allow_local_search && !resolved.builtin_web_search,
+                    local_web_fetch: allow_local_fetch && !resolved.builtin_web_fetch,
                     openai_chat: OpenaiChatRequest::default(),
                     openai_responses: OpenaiResponsesRequest::default(),
                     anthropic: resolved.request,
+                    gemini: GeminiRequest::default(),
                 }
             }
-            Self::Gemini { tools } => ResolvedTurn {
-                tool_calling: *tools,
-                thinking_enabled: *tools,
-                local_web_search: allow_local,
-                openai_chat: OpenaiChatRequest::default(),
-                openai_responses: OpenaiResponsesRequest::default(),
-                anthropic: AnthropicRequest::default(),
-            },
+            Self::Gemini(gem) => {
+                let raw = match options {
+                    RequestOptions::Gemini(opts) => Some(opts.as_ref()),
+                    _ => None,
+                };
+                let resolved = gem.resolve(web_search_mode, raw);
+                ResolvedTurn {
+                    tool_calling: resolved.tool_calling,
+                    thinking_enabled: resolved.thinking_enabled,
+                    local_web_search: allow_local_search && !resolved.builtin_web_search,
+                    local_web_fetch: allow_local_fetch && !resolved.builtin_web_fetch,
+                    openai_chat: OpenaiChatRequest::default(),
+                    openai_responses: OpenaiResponsesRequest::default(),
+                    anthropic: AnthropicRequest::default(),
+                    gemini: resolved.request,
+                }
+            }
         }
     }
 }

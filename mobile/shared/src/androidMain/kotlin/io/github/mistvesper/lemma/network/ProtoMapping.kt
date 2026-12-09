@@ -6,6 +6,7 @@ import io.github.mistvesper.gen.lemma.v1.AnthropicFeatures
 import io.github.mistvesper.gen.lemma.v1.AnthropicTokenLimitFeature
 import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
 import io.github.mistvesper.gen.lemma.v1.ContentBlock
+import io.github.mistvesper.gen.lemma.v1.GeminiBoolFeature
 import io.github.mistvesper.gen.lemma.v1.GeminiFeatures
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
@@ -122,7 +123,15 @@ internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model
                 )
                 .build()
         ApiFormat.Gemini ->
-            builder.setGemini(GeminiFeatures.newBuilder().setTools(toolCalling).build()).build()
+            builder
+                .setGemini(
+                    GeminiFeatures.newBuilder()
+                        .setTools(toolCalling)
+                        .setStream(GeminiBoolFeature.newBuilder().setDefaultValue(true).build())
+                        .setStore(GeminiBoolFeature.newBuilder().setDefaultValue(false).build())
+                        .build()
+                )
+                .build()
     }
 }
 

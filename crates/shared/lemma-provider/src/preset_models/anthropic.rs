@@ -1,10 +1,9 @@
 use lemma_model::{
     AnthropicBoolFeature, AnthropicCacheControl, AnthropicCacheControlFeature, AnthropicCacheTtl,
     AnthropicEffort, AnthropicEffortFeature, AnthropicFeatures, AnthropicFloatRangeFeature,
-    AnthropicServiceTier, AnthropicServiceTierFeature, AnthropicStopSequencesFeature,
-    AnthropicThinkingDisplay, AnthropicThinkingDisplayFeature, AnthropicThinkingFeature,
-    AnthropicThinkingType, AnthropicTokenLimitFeature, AnthropicToolChoice,
-    AnthropicToolChoiceFeature, AnthropicWebSearchFeature,
+    AnthropicStopSequencesFeature, AnthropicThinkingDisplay, AnthropicThinkingDisplayFeature,
+    AnthropicThinkingFeature, AnthropicThinkingType, AnthropicTokenLimitFeature,
+    AnthropicToolChoice, AnthropicToolChoiceFeature, AnthropicWebSearchFeature,
 };
 
 use super::build_model;
@@ -164,13 +163,6 @@ fn claude_features(
         }),
         tool_choice: Some(tool_choice_feature(allows_forced_tool)),
         disable_parallel_tool_use: Some(AnthropicBoolFeature {
-            default_value: None,
-        }),
-        service_tier: Some(AnthropicServiceTierFeature {
-            values: vec![
-                AnthropicServiceTier::Auto,
-                AnthropicServiceTier::StandardOnly,
-            ],
             default_value: None,
         }),
         stop_sequences: Some(AnthropicStopSequencesFeature { max_sequences: 16 }),

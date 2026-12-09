@@ -1,4 +1,5 @@
 mod anthropic;
+mod gemini;
 mod openai;
 
 use lemma_model::{
@@ -10,28 +11,10 @@ use lemma_model::{
 use crate::provider_model::{ModelFeatures, ProviderModel};
 
 pub(crate) use anthropic::{anthropic_models, deepseek_anthropic_models};
+pub(crate) use gemini::gemini_models;
 pub(crate) use openai::{openai_chat_models, openai_responses_models};
 
 use openai::{all_tool_choices, stream_on};
-
-pub(crate) fn gemini_models() -> Vec<ProviderModel> {
-    vec![
-        build_model(
-            "gemini-2.5-pro",
-            "Gemini 2.5 Pro",
-            "gemini",
-            1_048_576,
-            ModelFeatures::Gemini { tools: true },
-        ),
-        build_model(
-            "gemini-2.5-flash",
-            "Gemini 2.5 Flash",
-            "gemini",
-            1_048_576,
-            ModelFeatures::Gemini { tools: true },
-        ),
-    ]
-}
 
 pub(crate) fn deepseek_chat_models() -> Vec<ProviderModel> {
     let features = OpenaiChatFeatures {

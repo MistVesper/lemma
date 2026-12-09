@@ -1,4 +1,5 @@
 use crate::anthropic::AnthropicOptions;
+use crate::gemini::GeminiOptions;
 use crate::openai_chat::OpenaiChatOptions;
 use crate::openai_responses::OpenaiResponsesOptions;
 
@@ -28,4 +29,6 @@ pub enum RequestOptions {
     OpenaiResponses(Box<OpenaiResponsesOptions>),
     /// Per-turn parameters for `ApiFormat::Anthropic`.
     Anthropic(Box<AnthropicOptions>),
+    /// Per-turn parameters for `ApiFormat::Gemini`.
+    Gemini(Box<GeminiOptions>),
 }

@@ -15,8 +15,9 @@ use lemma_model::{
     Adapter, AnthropicCacheControl, AnthropicCacheTtl, AnthropicEffort, AnthropicOptions,
     AnthropicRequest, AnthropicServiceTier, AnthropicSpeed, AnthropicThinkingDisplay,
     AnthropicThinkingType, AnthropicToolChoice, AnthropicWebSearchOptions, ApiFormat, Connector,
-    Endpoint, ModelError, ModelRequest, OpenaiChatOptions, OpenaiChatRequest,
-    OpenaiPromptCacheMode, OpenaiPromptCacheOptions, OpenaiPromptCacheRetention,
+    Endpoint, GeminiFunctionCallingMode, GeminiMediaResolution, GeminiOptions, GeminiRequest,
+    GeminiServiceTier, GeminiThinkingLevel, ModelError, ModelRequest, OpenaiChatOptions,
+    OpenaiChatRequest, OpenaiPromptCacheMode, OpenaiPromptCacheOptions, OpenaiPromptCacheRetention,
     OpenaiPromptCacheTtl, OpenaiReasoningContext, OpenaiReasoningEffort, OpenaiReasoningMode,
     OpenaiReasoningSummary, OpenaiResponsesOptions, OpenaiResponsesPromptCacheOptions,
     OpenaiResponsesPromptCacheTtl, OpenaiResponsesRequest, OpenaiResponsesServiceTier,
@@ -271,6 +272,12 @@ fn history() -> ModelRequest {
                 ..Default::default()
             },
         },
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+        },
         ..Default::default()
     }
 }
@@ -300,6 +307,12 @@ fn ask() -> ModelRequest {
             options: AnthropicOptions {
                 stream: Some(true),
                 max_tokens: Some(8192),
+                ..Default::default()
+            },
+        },
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
                 ..Default::default()
             },
         },
@@ -1706,6 +1719,12 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
             ),
             tool_result("call_0", "bash", "/tmp", false),
         ],
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+        },
         ..Default::default()
     };
     collect(&replay_tx, endpoint(ApiFormat::Gemini), req).await?;
@@ -2396,6 +2415,219 @@ async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
                 Some(Usage {
                     input: 15,
                     output: 9,
+                }),
+            ),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Result<(), Box<dyn Error>>
+{
+    let sse = concat!(
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"toolCall\":{\"args\":{\"queries\":[\"gemini 4 neon\"]}}},{\"text\":\"thinking...\",\"thought\":true,\"thoughtSignature\":\"sig_g4\"}]},\"groundingMetadata\":{\"webSearchQueries\":[\"gemini 4 neon\"],\"groundingChunks\":[{\"web\":{\"uri\":\"https://aistudio.google.com/docs/models\",\"title\":\"Gemini Models\"}}]},\"urlContextMetadata\":{\"urlMetadata\":[{\"retrievedUrl\":\"https://aistudio.google.com/docs/thinking\"}]}}]}\n\n",
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini 4 is live.\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":22,\"candidatesTokenCount\":11}}\n\n",
+    );
+    let stream_tx = ScriptedTransport::streaming(sse);
+    let req = ModelRequest {
+        model: "gemini-4-neon".to_owned(),
+        step: 0,
+        system_prompt: Some("Cite sources.".to_owned()),
+        messages: vec![user("Search Gemini 4")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Reads a file.".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
+                store: Some(false),
+                thinking_level: Some(GeminiThinkingLevel::Xhigh),
+                include_thoughts: Some(true),
+                service_tier: Some(GeminiServiceTier::Flex),
+                max_output_tokens: Some(65_536),
+                function_calling_mode: Some(GeminiFunctionCallingMode::AnyFirstStep),
+                google_search: true,
+                url_context: true,
+                temperature: Some(0.2),
+                top_p: Some(0.9),
+                top_k: Some(32),
+                stop_sequences: vec!["END".to_owned()],
+                presence_penalty: Some(0.1),
+                frequency_penalty: Some(-0.1),
+                seed: Some(7),
+                media_resolution: Some(GeminiMediaResolution::High),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let events = collect(&stream_tx, endpoint(ApiFormat::Gemini), req).await?;
+    let sent = &stream_tx.sent()[0];
+    assert_eq!(
+        sent.url,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse"
+    );
+    let body = sent.body.as_ref().ok_or("missing body")?;
+    assert_eq!(body["serviceTier"], "flex");
+    assert_eq!(body["store"], false);
+    assert_eq!(
+        body["tools"],
+        json!([
+            { "googleSearch": {} },
+            { "urlContext": {} },
+            {
+                "functionDeclarations": [{
+                    "name": "read_file",
+                    "description": "Reads a file.",
+                    "parameters": { "type": "object" },
+                }],
+            },
+        ])
+    );
+    assert_eq!(
+        body["toolConfig"],
+        json!({
+            "includeServerSideToolInvocations": true,
+            "functionCallingConfig": { "mode": "ANY" },
+        })
+    );
+    assert_eq!(
+        body["generationConfig"],
+        json!({
+            "maxOutputTokens": 65_536,
+            "temperature": 0.2,
+            "topP": 0.9,
+            "topK": 32,
+            "stopSequences": ["END"],
+            "presencePenalty": 0.1,
+            "frequencyPenalty": -0.1,
+            "seed": 7,
+            "mediaResolution": "MEDIA_RESOLUTION_HIGH",
+            "thinkingConfig": {
+                "thinkingLevel": "XHIGH",
+                "includeThoughts": true,
+            },
+        })
+    );
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "thinking...".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Gemini {
+                    thought_signature: "sig_g4".to_owned(),
+                }),
+            },
+            StreamEvent::TextStart,
+            delta("Gemini 4 is live."),
+            StreamEvent::TextEnd,
+            StreamEvent::WebSearchStart {
+                id: "grounding_0".to_owned(),
+                query: "gemini 4 neon".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "grounding_0".to_owned(),
+                    query: "gemini 4 neon".to_owned(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "Gemini Models".to_owned(),
+                            url: "https://aistudio.google.com/docs/models".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "https://aistudio.google.com/docs/thinking".to_owned(),
+                            url: "https://aistudio.google.com/docs/thinking".to_owned(),
+                            snippet: String::new(),
+                        },
+                    ],
+                },
+            },
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 22,
+                    output: 11,
+                }),
+            ),
+        ]
+    );
+
+    let single_json = r#"{"candidates":[{"content":{"parts":[{"text":"plan","thought":true,"thoughtSignature":"sig_ns"},{"functionCall":{"id":"fc_99","name":"read_file","args":{"path":"README.md"}},"thoughtSignature":"sig_fc"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5}}"#;
+    let json_tx = ScriptedTransport::streaming(single_json);
+    let non_stream_req = ModelRequest {
+        model: "gemini-4-carbon".to_owned(),
+        step: 1,
+        messages: vec![user("Read README")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Reads a file.".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(false),
+                function_calling_mode: Some(GeminiFunctionCallingMode::AnyFirstStep),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let json_events = collect(&json_tx, endpoint(ApiFormat::Gemini), non_stream_req).await?;
+    let json_sent = &json_tx.sent()[0];
+    assert_eq!(
+        json_sent.url,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-carbon:generateContent"
+    );
+    assert!(
+        json_sent
+            .body
+            .as_ref()
+            .ok_or("missing body")?
+            .get("toolConfig")
+            .is_none(),
+        "AnyFirstStep omitted on step 1"
+    );
+    assert_eq!(
+        json_events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "plan".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Gemini {
+                    thought_signature: "sig_ns".to_owned(),
+                }),
+            },
+            StreamEvent::ToolCallStart {
+                id: "fc_99".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"README.md"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "fc_99".to_owned(),
+                    name: "read_file".to_owned(),
+                    arguments: json!({ "path": "README.md" }),
+                    replay: Some(ToolCallReplay::Gemini {
+                        thought_signature: "sig_fc".to_owned(),
+                    }),
+                },
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 10,
+                    output: 5,
                 }),
             ),
         ]

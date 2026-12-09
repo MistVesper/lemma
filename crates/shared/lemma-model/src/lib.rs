@@ -5,6 +5,7 @@
 mod adapter;
 mod anthropic;
 mod endpoint;
+mod gemini;
 mod model_error;
 mod model_request;
 mod openai_chat;
@@ -23,6 +24,14 @@ pub use anthropic::{
     AnthropicWebSearchOptions, ResolvedAnthropic,
 };
 pub use endpoint::{ApiFormat, Endpoint};
+pub use gemini::{
+    GeminiBoolFeature, GeminiFeatures, GeminiFloatRangeFeature, GeminiFunctionCallingMode,
+    GeminiFunctionCallingModeFeature, GeminiIntRangeFeature, GeminiMediaResolution,
+    GeminiMediaResolutionFeature, GeminiOptions, GeminiRequest, GeminiSeedFeature,
+    GeminiServiceTier, GeminiServiceTierFeature, GeminiStopSequencesFeature,
+    GeminiThinkingBudgetFeature, GeminiThinkingLevel, GeminiThinkingLevelFeature,
+    GeminiTokenLimitFeature, ResolvedGemini,
+};
 pub use model_error::ModelError;
 pub use model_request::ModelRequest;
 pub use openai_chat::{

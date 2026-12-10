@@ -33,6 +33,7 @@
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/noto-sans": "^5.3.1",
         "@fontsource/maple-mono": "^5.3.1",
+        "@lobehub/icons-static-svg": "^1.107.0",
         "@streamdown/cjk": "^1.0.5",
         "@streamdown/code": "^2.0.1",
         "class-variance-authority": "^0.7.1",

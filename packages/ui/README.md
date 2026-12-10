@@ -21,7 +21,7 @@ Two control pairs are easy to confuse:
 
 ## Styling
 
-Feature code styles exclusively through semantic theme utilities. Exact color, radius, type-scale, and motion values live in [design/tokens.json](../../design/README.md); `src/styles/tokens.css` adds font stacks and shadows and maps them into Tailwind.
+Feature code styles exclusively through semantic theme utilities. Exact color, radius, type-scale, and motion values live in [design/tokens.json](../../design/README.md); `src/styles/tokens.css` adds font stacks, shadows, and the web-only `vendor-*` badge tints (`vendor-openai`, `vendor-deepseek`, `vendor-glm`, `vendor-kimi`, `vendor-qwen`), and maps them into Tailwind.
 
 | Type role      | Use                                                                |
 | -------------- | ------------------------------------------------------------------ |

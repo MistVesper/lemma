@@ -21,17 +21,6 @@ const animations = {
         path1: {},
         path2: {},
     } satisfies Record<string, Variants>,
-    look: {
-        group: {},
-        path1: {},
-        path2: {
-            initial: { x: 0 },
-            animate: {
-                x: [0, -2.5, 2.5, 0],
-                transition: { duration: 1, ease: "easeInOut" },
-            },
-        },
-    } satisfies Record<string, Variants>,
 } as const;
 
 function IconComponent({ size, ...props }: EyeProps) {

@@ -12,6 +12,10 @@ provider:
       other: "Add {count} models"
     zh:
       other: "添加 {count} 个模型"
+  allowedValues:
+    platforms: [web]
+    en: "Allowed values"
+    zh: "允许的取值"
   apiFormat:
     platforms: [web, android]
     en: "API format"
@@ -72,6 +76,38 @@ provider:
     platforms: [web, android]
     en: "Must start with http:// or https://."
     zh: "必须以 http:// 或 https:// 开头"
+  basicFeatures:
+    platforms: [web]
+    en: "Basic features"
+    zh: "基础特性"
+  capabilityAudio:
+    platforms: [web]
+    en: "Audio input"
+    zh: "音频输入"
+  capabilityFile:
+    platforms: [web]
+    en: "File input"
+    zh: "文件输入"
+  capabilityImage:
+    platforms: [web]
+    en: "Image input"
+    zh: "图片输入"
+  capabilityReasoning:
+    platforms: [web]
+    en: "Reasoning"
+    zh: "推理"
+  capabilityTools:
+    platforms: [web]
+    en: "Tool calling"
+    zh: "工具调用"
+  capabilityVideo:
+    platforms: [web]
+    en: "Video input"
+    zh: "视频输入"
+  capabilityWeb:
+    platforms: [web]
+    en: "Built-in web search"
+    zh: "内置网页搜索"
   check:
     platforms: [web, android]
     en: "Connectivity check"
@@ -96,6 +132,18 @@ provider:
     platforms: [web]
     en: "Clear"
     zh: "清除"
+  contextWindow:
+    platforms: [web]
+    en: "Context window"
+    zh: "上下文窗口"
+  contextWindowDesc:
+    platforms: [web]
+    en: "Maximum tokens the model accepts. Drag to a common size or type the exact count."
+    zh: "模型可接受的最大词元数。拖动选择常用档位，或输入精确数值。"
+  contextWindowUnset:
+    platforms: [web]
+    en: "Not set"
+    zh: "未设置"
   createAction:
     platforms: [web]
     en: "Save and create"
@@ -112,6 +160,14 @@ provider:
     platforms: [web]
     en: "Custom endpoint paths"
     zh: "自定义接口路径"
+  defaultMode:
+    platforms: [web]
+    en: "Default mode"
+    zh: "默认模式"
+  defaultTtl:
+    platforms: [web]
+    en: "Default TTL"
+    zh: "默认缓存时长"
   deleteConfirmInline:
     platforms: [web]
     en: "Click again to confirm deletion (API key and models cannot be recovered)"
@@ -144,6 +200,10 @@ provider:
     platforms: [android]
     en: "Discard unsaved changes?"
     zh: "放弃未保存的更改？"
+  editModel:
+    platforms: [web]
+    en: "Edit model"
+    zh: "编辑模型"
   emptyList:
     platforms: [web, android]
     en: "No providers yet."
@@ -156,6 +216,10 @@ provider:
     platforms: [web]
     en: "No models yet. Fetch the list or add one manually."
     zh: "还没有模型，可拉取列表或手动添加。"
+  enableModel:
+    platforms: [web]
+    en: "Enable model"
+    zh: "启用模型"
   enableNeedsKey:
     platforms: [web, android]
     en: "Save an API key before enabling this provider."
@@ -242,6 +306,15 @@ provider:
     platforms: [web, android]
     en: "Enable provider"
     zh: "启用服务商"
+  extendedFeatures:
+    platforms: [web]
+    en: "Request features"
+    zh: "请求特性"
+  extendedFeaturesDesc:
+    platforms: [web]
+    params: { format: string }
+    en: "{format} request fields. Click a field to mount it on this model."
+    zh: "{format} 格式的请求字段，点击即可挂载到该模型。"
   fetchModelList:
     platforms: [web, android]
     en: "Fetch model list"
@@ -266,18 +339,22 @@ provider:
     platforms: [android]
     en: "Keep editing"
     zh: "继续编辑"
+  maxSequences:
+    platforms: [web]
+    en: "Max sequences"
+    zh: "最多条数"
   modelAdded:
     platforms: [web, android]
     en: "Added"
     zh: "已添加"
   modelList:
-    platforms: [web, android]
+    platforms: [android]
     en: "Model list"
     zh: "模型列表"
   modelListHint:
     platforms: [web]
-    en: "Model list · switches toggle tool definitions"
-    zh: "模型列表 · 右侧开关控制是否携带工具定义"
+    en: "Model list · switches enable models"
+    zh: "模型列表 · 右侧开关控制是否启用模型"
   modelPlaceholder:
     platforms: [web, android]
     en: "e.g. gpt-4o"
@@ -287,7 +364,7 @@ provider:
     en: "Search models…"
     zh: "搜索模型…"
   modelsReadOnly:
-    platforms: [web, android]
+    platforms: [android]
     en: "Models and their features ship with Lemma."
     zh: "模型及其特性随 Lemma 预置，不可修改。"
   modelsPath:
@@ -322,10 +399,47 @@ provider:
     platforms: [web, android]
     en: "Save to create the provider."
     zh: "保存后即创建服务商"
+  modelId:
+    platforms: [web]
+    en: "Model ID"
+    zh: "模型 ID"
+  modelIdDesc:
+    platforms: [web]
+    en: "Sent as the model field of each request. Fixed once added."
+    zh: "作为每次请求的 model 字段发送，添加后不可修改。"
+  modelName:
+    platforms: [web]
+    en: "Display name"
+    zh: "展示名称"
+  modelNameDesc:
+    platforms: [web]
+    en: "Shown in model lists. Leave blank to use the model ID."
+    zh: "显示在模型列表中，留空时使用模型 ID。"
+  modelVendor:
+    platforms: [web]
+    en: "Vendor"
+    zh: "厂商"
+  modelVendorDesc:
+    platforms: [web]
+    en: "Sets the brand icon. Auto detects it from the model ID."
+    zh: "决定显示的厂商图标；自动识别会根据模型 ID 推断。"
+  mountFeature:
+    platforms: [web]
+    params: { name: string }
+    en: "Mount {name}"
+    zh: "挂载{name}"
+  noLimit:
+    platforms: [web]
+    en: "No limit"
+    zh: "不限"
   noModels:
     platforms: [web, android]
     en: "No models match the current filter."
     zh: "没有符合当前筛选的模型。"
+  notSent:
+    platforms: [web]
+    en: "Not sent"
+    zh: "不发送"
   pickModelsDesc:
     platforms: [web, android]
     plural: count
@@ -347,14 +461,30 @@ provider:
     platforms: [web, android]
     en: "Predefined"
     zh: "预置"
-  removeAction:
+  rangeMax:
     platforms: [web]
-    en: "Remove"
-    zh: "移除"
+    en: "Maximum"
+    zh: "最大值"
+  rangeMin:
+    platforms: [web]
+    en: "Minimum"
+    zh: "最小值"
+  releaseDate:
+    platforms: [web]
+    en: "Release date"
+    zh: "发布日期"
   removeModel:
     platforms: [web, android]
     en: "Remove model"
     zh: "移除模型"
+  resetConfirmInline:
+    platforms: [web]
+    en: "Click again to reset"
+    zh: "再次点击以确认重置"
+  resetPreset:
+    platforms: [web]
+    en: "Reset to preset defaults"
+    zh: "重置为预置默认"
   searchPlaceholder:
     platforms: [android]
     en: "Search providers…"
@@ -363,6 +493,10 @@ provider:
     platforms: [web, android]
     en: "Select all"
     zh: "全选"
+  sessionDefault:
+    platforms: [web]
+    en: "New session default"
+    zh: "新会话默认值"
   settingsTitle:
     platforms: [android]
     en: "Provider settings"
@@ -383,15 +517,56 @@ provider:
     platforms: [android]
     en: "When off, requests to this model carry no tools and leave out earlier tool calls."
     zh: "关闭后，发给该模型的请求不带工具，也不包含之前的工具调用。"
-  toolsSupported:
+  unmountFeature:
     platforms: [web]
-    en: "Tools"
-    zh: "支持工具"
-  toolsUnsupported:
-    platforms: [web]
-    en: "No tools"
-    zh: "无工具"
+    params: { name: string }
+    en: "Unmount {name}"
+    zh: "卸载{name}"
   unsavedChanges:
     platforms: [web, android]
     en: "You have unsaved changes."
     zh: "有未保存的更改"
+  upperLimit:
+    platforms: [web]
+    en: "Upper limit"
+    zh: "上限"
+  vendorAnthropic:
+    platforms: [web]
+    en: "Anthropic"
+    zh: "Anthropic"
+  vendorAuto:
+    platforms: [web]
+    en: "Auto"
+    zh: "自动识别"
+  vendorDeepseek:
+    platforms: [web]
+    en: "DeepSeek"
+    zh: "DeepSeek"
+  vendorGemini:
+    platforms: [web]
+    en: "Gemini"
+    zh: "Gemini"
+  vendorGeneric:
+    platforms: [web]
+    en: "Generic"
+    zh: "通用扩展"
+  vendorGlm:
+    platforms: [web]
+    en: "GLM"
+    zh: "GLM"
+  vendorKimi:
+    platforms: [web]
+    en: "Kimi"
+    zh: "Kimi"
+  vendorLegacy:
+    platforms: [web]
+    en: "Legacy"
+    zh: "旧版"
+  vendorOpenai:
+    platforms: [web]
+    en: "OpenAI"
+    zh: "OpenAI"
+  vendorQwen:
+    platforms: [web]
+    en: "Qwen"
+    zh: "Qwen"

@@ -17,6 +17,7 @@ import {
 } from "./active-path";
 import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
+import { forgetSessionRequest } from "./session-request";
 import {
     buildCancelRewindPatch,
     buildMessageLabelPatch,
@@ -25,6 +26,7 @@ import {
     setDraftEntry,
 } from "./session-rewind";
 import type { RewindState } from "./session-rewind";
+import type { TurnTarget } from "./turn-target";
 
 export interface ActiveSessionState extends TurnStoreSlice {
     sessionId: string | null;
@@ -36,21 +38,12 @@ export interface ActiveSessionState extends TurnStoreSlice {
     beginCreatedSession: (sessionId: string) => void;
     open: (sessionId: string) => Promise<void>;
     send: (
-        providerId: string,
-        model: string,
+        target: TurnTarget,
         content: string,
         explicitParentId?: string,
     ) => Promise<void>;
-    steer: (
-        providerId: string,
-        model: string,
-        content: string,
-    ) => Promise<void>;
-    followUp: (
-        providerId: string,
-        model: string,
-        content: string,
-    ) => Promise<void>;
+    steer: (target: TurnTarget, content: string) => Promise<void>;
+    followUp: (target: TurnTarget, content: string) => Promise<void>;
     abort: () => Promise<void>;
     switchLeaf: (leafId: string | undefined) => Promise<void>;
     startRewind: (userMessageId: string) => void;
@@ -125,8 +118,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 
     const sendQueued = async (
         delivery: InputDelivery.STEER | InputDelivery.FOLLOW_UP,
-        providerId: string,
-        model: string,
+        target: TurnTarget,
         content: string,
     ) => {
         const { sessionId } = get();
@@ -135,10 +127,9 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         }
         set((s) => ({ drafts: setDraftEntry(s.drafts, sessionId, "") }));
         const res = await agentClient.sendInput({
+            ...target,
             sessionId,
             content,
-            providerId,
-            model,
             delivery,
         });
         if (
@@ -191,7 +182,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 await runner.watch({ sessionId, ...active });
             }
         },
-        send: async (providerId, model, content, explicitParentId) => {
+        send: async (target, content, explicitParentId) => {
             const { sessionId, streaming, rewind, leafId, treeMessages } =
                 get();
             if (sessionId === null) {
@@ -199,12 +190,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
             if (streaming) {
                 if (explicitParentId === undefined) {
-                    await sendQueued(
-                        InputDelivery.FOLLOW_UP,
-                        providerId,
-                        model,
-                        content,
-                    );
+                    await sendQueued(InputDelivery.FOLLOW_UP, target, content);
                 }
                 return;
             }
@@ -219,15 +205,14 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 treeMessages,
                 targetParentId,
                 requestParentId,
-                providerId,
-                model,
+                target,
                 content,
             });
         },
-        steer: (providerId, model, content) =>
-            sendQueued(InputDelivery.STEER, providerId, model, content),
-        followUp: (providerId, model, content) =>
-            sendQueued(InputDelivery.FOLLOW_UP, providerId, model, content),
+        steer: (target, content) =>
+            sendQueued(InputDelivery.STEER, target, content),
+        followUp: (target, content) =>
+            sendQueued(InputDelivery.FOLLOW_UP, target, content),
         abort: () => runner.abort(),
         switchLeaf: async (leafId) => {
             const { sessionId, streaming } = get();
@@ -288,9 +273,13 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     };
 });
 
-/** Clears any unsent in-memory draft stored for `sessionId`. */
-export function clearSessionDraft(sessionId: string): void {
+/**
+ * Drops what the client keeps for a deleted session: its unsent draft and its
+ * request choices.
+ */
+export function forgetSession(sessionId: string): void {
     useActiveSessionStore.getState().clearDraft(sessionId);
+    forgetSessionRequest(sessionId);
 }
 
 /** Prepares the store synchronously for a newly created empty session. */

@@ -12,8 +12,7 @@ export function resolveComposerDock(input: {
     model: ModelSelection | null;
     onRestore: () => void;
     onRetry: (
-        providerId: string,
-        model: string,
+        selection: ModelSelection,
         content: string,
         parentId: string,
     ) => void;
@@ -37,8 +36,10 @@ export function resolveComposerDock(input: {
         retryModel: input.model?.model ?? lastReply.model,
         onRetry: () =>
             input.onRetry(
-                input.model?.providerId ?? lastReply.providerId,
-                input.model?.model ?? lastReply.model,
+                input.model ?? {
+                    providerId: lastReply.providerId,
+                    model: lastReply.model,
+                },
                 lastTurn.userMessage.content,
                 lastTurn.userMessage.parentId ?? "",
             ),

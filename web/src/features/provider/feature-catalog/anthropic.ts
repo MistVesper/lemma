@@ -1,0 +1,142 @@
+import type { AnthropicFeatures } from "@/gen/lemma/v1/anthropic_pb";
+
+import {
+    ANTHROPIC_CACHE_TTLS,
+    ANTHROPIC_EFFORTS,
+    ANTHROPIC_SERVICE_TIERS,
+    ANTHROPIC_SPEEDS,
+    ANTHROPIC_THINKING_DISPLAYS,
+    ANTHROPIC_THINKING_TYPES,
+    ANTHROPIC_TOOL_CHOICES,
+} from "./anthropic-gemini-enum-choices";
+import type { FeatureSpecs } from "./feature-spec";
+
+/** Anthropic Messages features in proto field order. */
+export const ANTHROPIC_SPECS: FeatureSpecs<AnthropicFeatures> = {
+    tools: { kind: "flag", surface: "capability", wire: "tools[]" },
+    imageInput: {
+        kind: "flag",
+        surface: "capability",
+        wire: 'messages[].content[].type: "image"',
+    },
+    fileInput: {
+        kind: "flag",
+        surface: "capability",
+        wire: 'messages[].content[].type: "document"',
+    },
+    deepseekWebSearch: {
+        kind: "flag",
+        surface: "web",
+        wire: 'tools[].type: "deepseek_web_search"',
+        vendors: ["deepseek"],
+    },
+    stream: { kind: "bool", surface: "params", wire: "stream" },
+    maxTokens: {
+        kind: "limit",
+        surface: "params",
+        wire: "max_tokens",
+        mountMax: 32768,
+    },
+    effort: {
+        kind: "enum",
+        surface: "pill",
+        wire: "output_config.effort",
+        choices: ANTHROPIC_EFFORTS,
+    },
+    thinking: {
+        kind: "thinkingTypes",
+        surface: "pill",
+        wire: "thinking.type",
+        choices: ANTHROPIC_THINKING_TYPES,
+    },
+    thinkingDisplay: {
+        kind: "enum",
+        surface: "params",
+        wire: "thinking.display",
+        choices: ANTHROPIC_THINKING_DISPLAYS,
+    },
+    thinkingBudgetTokens: {
+        kind: "range",
+        surface: "params",
+        wire: "thinking.budget_tokens",
+        vendors: ["legacy"],
+        integer: true,
+        min: 1024,
+        max: 32000,
+        step: 1024,
+        initial: 8192,
+    },
+    webSearch: {
+        kind: "maxUses",
+        surface: "web",
+        wire: 'tools[].type: "web_search_20250305"',
+    },
+    cacheControl: {
+        kind: "cacheTtl",
+        surface: "params",
+        wire: "cache_control.ttl",
+        choices: ANTHROPIC_CACHE_TTLS,
+    },
+    toolChoice: {
+        kind: "enum",
+        surface: "params",
+        wire: "tool_choice.type",
+        choices: ANTHROPIC_TOOL_CHOICES,
+    },
+    disableParallelToolUse: {
+        kind: "bool",
+        surface: "params",
+        wire: "tool_choice.disable_parallel_tool_use",
+    },
+    serviceTier: {
+        kind: "enum",
+        surface: "pill",
+        wire: "service_tier",
+        choices: ANTHROPIC_SERVICE_TIERS,
+    },
+    speed: {
+        kind: "enum",
+        surface: "pill",
+        wire: "speed",
+        choices: ANTHROPIC_SPEEDS,
+    },
+    stopSequences: {
+        kind: "stop",
+        surface: "params",
+        wire: "stop_sequences",
+        mountMax: 4,
+    },
+    temperature: {
+        kind: "range",
+        surface: "params",
+        wire: "temperature",
+        vendors: ["legacy"],
+        integer: false,
+        min: 0,
+        max: 1,
+        step: 0.1,
+        initial: 1,
+    },
+    topP: {
+        kind: "range",
+        surface: "params",
+        wire: "top_p",
+        vendors: ["legacy"],
+        integer: false,
+        min: 0,
+        max: 1,
+        step: 0.05,
+        initial: 1,
+    },
+    topK: {
+        kind: "range",
+        surface: "params",
+        wire: "top_k",
+        vendors: ["legacy"],
+        integer: true,
+        min: 1,
+        max: 100,
+        step: 1,
+        initial: 40,
+    },
+};

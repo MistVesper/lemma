@@ -33,6 +33,7 @@ export { CheckIcon } from "./components/icons/check";
 export { ChevronDownIcon } from "./components/icons/chevron-down";
 export { ChevronRightIcon } from "./components/icons/chevron-right";
 export { ChevronUpIcon } from "./components/icons/chevron-up";
+export { CircleQuestionMarkIcon } from "./components/icons/circle-question-mark";
 export { ClapperboardIcon } from "./components/icons/clapperboard";
 export { CornerDownLeftIcon } from "./components/icons/corner-down-left";
 export { EllipsisIcon } from "./components/icons/ellipsis";
@@ -46,6 +47,7 @@ export { PencilIcon } from "./components/icons/pencil";
 export { PlusIcon } from "./components/icons/plus";
 export { RefreshCwIcon } from "./components/icons/refresh-cw";
 export { SettingsIcon } from "./components/icons/settings";
+export { SlidersHorizontalIcon } from "./components/icons/sliders-horizontal";
 export { Trash2Icon } from "./components/icons/trash-2";
 export { XIcon } from "./components/icons/x";
 export {
@@ -76,8 +78,14 @@ export {
 } from "./components/primitives/dialog";
 export {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
+    DropdownMenuGroup,
     DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "./components/primitives/dropdown-menu";
 export {

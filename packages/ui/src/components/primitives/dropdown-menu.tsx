@@ -1,5 +1,6 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 
+import { CheckIcon } from "#icons/check";
 import { cn } from "#lib/cn";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
@@ -54,6 +55,31 @@ function DropdownMenuContent({
     );
 }
 
+function DropdownMenuGroup({ ...props }: MenuPrimitive.Group.Props) {
+    return (
+        <MenuPrimitive.Group
+            data-slot="dropdown-menu-group"
+            {...props}
+        />
+    );
+}
+
+function DropdownMenuLabel({
+    className,
+    ...props
+}: MenuPrimitive.GroupLabel.Props) {
+    return (
+        <MenuPrimitive.GroupLabel
+            data-slot="dropdown-menu-label"
+            className={cn(
+                "px-2 pt-1.5 pb-1 text-caption font-medium text-subtle-foreground",
+                className,
+            )}
+            {...props}
+        />
+    );
+}
+
 function DropdownMenuItem({
     className,
     variant = "default",
@@ -72,9 +98,88 @@ function DropdownMenuItem({
     );
 }
 
+const CHOICE_ITEM_CLASS =
+    "relative flex h-8 cursor-default items-center gap-1.5 rounded-md pr-8 pl-2 text-body outline-hidden select-none focus:bg-accent data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+
+function DropdownMenuCheckboxItem({
+    className,
+    children,
+    ...props
+}: MenuPrimitive.CheckboxItem.Props) {
+    return (
+        <MenuPrimitive.CheckboxItem
+            data-slot="dropdown-menu-checkbox-item"
+            className={cn(CHOICE_ITEM_CLASS, className)}
+            {...props}
+        >
+            <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2 flex items-center justify-center"
+            >
+                <MenuPrimitive.CheckboxItemIndicator>
+                    <CheckIcon />
+                </MenuPrimitive.CheckboxItemIndicator>
+            </span>
+            {children}
+        </MenuPrimitive.CheckboxItem>
+    );
+}
+
+function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
+    return (
+        <MenuPrimitive.RadioGroup
+            data-slot="dropdown-menu-radio-group"
+            {...props}
+        />
+    );
+}
+
+function DropdownMenuRadioItem({
+    className,
+    children,
+    ...props
+}: MenuPrimitive.RadioItem.Props) {
+    return (
+        <MenuPrimitive.RadioItem
+            data-slot="dropdown-menu-radio-item"
+            className={cn(CHOICE_ITEM_CLASS, className)}
+            {...props}
+        >
+            <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2 flex items-center justify-center"
+            >
+                <MenuPrimitive.RadioItemIndicator>
+                    <CheckIcon />
+                </MenuPrimitive.RadioItemIndicator>
+            </span>
+            {children}
+        </MenuPrimitive.RadioItem>
+    );
+}
+
+function DropdownMenuSeparator({
+    className,
+    ...props
+}: MenuPrimitive.Separator.Props) {
+    return (
+        <MenuPrimitive.Separator
+            data-slot="dropdown-menu-separator"
+            className={cn("-mx-1 my-1 h-px bg-border", className)}
+            {...props}
+        />
+    );
+}
+
 export {
     DropdownMenu,
     DropdownMenuTrigger,
     DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuLabel,
     DropdownMenuItem,
+    DropdownMenuCheckboxItem,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuSeparator,
 };

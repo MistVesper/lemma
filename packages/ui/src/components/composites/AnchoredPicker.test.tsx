@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 
 import { Button } from "#primitives/button";
@@ -12,10 +13,12 @@ function PickerHarness({
     groups,
     onFooter,
     trigger,
+    header,
 }: {
     groups: AnchoredPickerGroup[];
     onFooter?: () => void;
     trigger?: "button" | "text";
+    header?: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
     return (
@@ -24,6 +27,7 @@ function PickerHarness({
             <AnchoredPicker
                 open={open}
                 onOpenChange={setOpen}
+                header={header}
                 trigger={
                     trigger === "text" ? (
                         "Open Picker"
@@ -165,4 +169,33 @@ it("clicks an option directly and closes on outside click", async () => {
         expect(screen.queryByRole("listbox")).toBeNull();
     });
     expect(screen.queryAllByRole("searchbox")).toHaveLength(0);
+});
+
+it("renders header controls whose keys leave the options alone", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn<() => void>();
+    const onHeader = vi.fn<() => void>();
+    render(
+        <PickerHarness
+            groups={[
+                { id: "g1", items: [{ id: "1", label: "gpt-4o", onSelect }] },
+            ]}
+            header={
+                <button
+                    type="button"
+                    onClick={onHeader}
+                >
+                    Effort
+                </button>
+            }
+        />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open Picker" }));
+    (await screen.findByRole("button", { name: "Effort" })).focus();
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(onHeader).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole("listbox")).toBeDefined();
 });

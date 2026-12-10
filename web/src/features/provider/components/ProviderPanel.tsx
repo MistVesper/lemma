@@ -17,7 +17,6 @@ import type { Provider } from "../store";
 import { useProviders } from "../useProviders";
 import { NewProviderForm } from "./NewProviderForm";
 import type { NewProviderData } from "./NewProviderForm";
-import { PredefinedProviderDetail } from "./PredefinedProviderDetail";
 import { ProviderDetail } from "./ProviderDetail";
 import { ProviderListPane } from "./ProviderListPane";
 
@@ -65,7 +64,6 @@ export function ProviderPanel() {
             apiKey: data.apiKey,
             apiPath: data.apiPath,
             modelsPath: data.modelsPath,
-            models: [],
         });
         setSelectedId(provider.id);
         setCreating(false);
@@ -110,42 +108,23 @@ export function ProviderPanel() {
 
     if (view.kind === "detail") {
         const { provider } = view;
-        if (provider.source === "predefined") {
-            return (
-                <PredefinedProviderDetail
-                    key={provider.id}
-                    index={listPane}
-                    provider={provider}
-                    onSave={(patch) =>
-                        store.updatePredefined(provider.id, patch)
-                    }
-                    onToggleEnabled={(enabled) =>
-                        void applyPatch(() =>
-                            store.updatePredefined(provider.id, { enabled }),
-                        )
-                    }
-                    onCheck={(model) => store.checkProvider(provider.id, model)}
-                />
-            );
-        }
         return (
             <ProviderDetail
                 key={provider.id}
                 index={listPane}
                 provider={provider}
-                onSave={(patch) => store.updateCustom(provider.id, patch)}
+                onSave={(patch) => store.update(provider.id, patch)}
                 onToggleEnabled={(enabled) =>
                     void applyPatch(() =>
-                        store.updateCustom(provider.id, { enabled }),
+                        store.update(provider.id, { enabled }),
                     )
                 }
                 onModelsChange={(models) =>
-                    void applyPatch(() =>
-                        store.updateCustom(provider.id, { models }),
-                    )
+                    void applyPatch(() => store.update(provider.id, { models }))
                 }
                 onFetchModels={() => store.fetchModels(provider.id)}
                 onCheck={(model) => store.checkProvider(provider.id, model)}
+                onReset={() => store.reset(provider.id)}
                 onDelete={() => handleDelete(provider.id)}
             />
         );

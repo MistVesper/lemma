@@ -1,0 +1,169 @@
+import {
+    ClapperboardIcon,
+    EyeIcon,
+    FileTextIcon,
+    GlobeIcon,
+    HammerIcon,
+    LightbulbIcon,
+    MicIcon,
+    ModelBrandIcon,
+    PencilIcon,
+    SettingsRow,
+    Switch,
+    Trash2Icon,
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@lemma/ui";
+import type { ParseKeys } from "i18next";
+import type { ComponentType, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+import { modelBrand } from "../model-brand";
+import { formatContextWindow, modelCapabilities } from "../model-capabilities";
+import type { ModelCapability } from "../model-capabilities";
+import type { Model } from "../store";
+
+const CAPABILITY_ICONS: Record<
+    ModelCapability,
+    ComponentType<{ size?: number; "aria-label"?: string }>
+> = {
+    image: EyeIcon,
+    audio: MicIcon,
+    video: ClapperboardIcon,
+    file: FileTextIcon,
+    tools: HammerIcon,
+    reasoning: LightbulbIcon,
+    web: GlobeIcon,
+};
+
+const CAPABILITY_LABELS: Record<ModelCapability, ParseKeys> = {
+    image: "provider.capabilityImage",
+    audio: "provider.capabilityAudio",
+    video: "provider.capabilityVideo",
+    file: "provider.capabilityFile",
+    tools: "provider.capabilityTools",
+    reasoning: "provider.capabilityReasoning",
+    web: "provider.capabilityWeb",
+};
+
+interface ModelRowProps {
+    model: Model;
+    onEnabledChange: (enabled: boolean) => void;
+    onEdit: () => void;
+    onRemove: () => void;
+}
+
+/**
+ * One model of a provider: brand mark, name and id, capability badges, context
+ * window, edit and removal on hover, and its enabled switch.
+ */
+export function ModelRow({
+    model,
+    onEnabledChange,
+    onEdit,
+    onRemove,
+}: ModelRowProps) {
+    const { t } = useTranslation();
+    return (
+        <SettingsRow
+            label={
+                <span className="flex min-w-0 items-center gap-2.5">
+                    <ModelBrandIcon
+                        brand={modelBrand(model)}
+                        fallback={model.name}
+                    />
+                    <span className="flex min-w-0 flex-col gap-1">
+                        <span className="flex min-w-0 items-center gap-2">
+                            <span className="truncate">{model.name}</span>
+                            <code className="truncate rounded-sm bg-muted px-1.5 py-0.5 font-mono text-caption font-normal text-muted-foreground">
+                                {model.id}
+                            </code>
+                        </span>
+                        <span className="flex items-center gap-1.5 font-normal text-muted-foreground empty:hidden">
+                            {modelCapabilities(model.features).map(
+                                (capability) => (
+                                    <CapabilityIcon
+                                        key={capability}
+                                        capability={capability}
+                                    />
+                                ),
+                            )}
+                            {model.contextWindow !== undefined && (
+                                <span
+                                    aria-label={t("provider.contextWindow")}
+                                    className="rounded-sm bg-muted px-1.5 font-mono text-caption tabular-nums"
+                                >
+                                    {formatContextWindow(model.contextWindow)}
+                                </span>
+                            )}
+                        </span>
+                    </span>
+                </span>
+            }
+        >
+            <span className="flex items-center">
+                <RowAction
+                    label={t("provider.editModel")}
+                    icon={<PencilIcon size={14} />}
+                    onClick={onEdit}
+                />
+                <RowAction
+                    label={t("provider.removeModel")}
+                    icon={<Trash2Icon size={14} />}
+                    onClick={onRemove}
+                />
+            </span>
+            <Switch
+                checked={model.enabled}
+                onCheckedChange={onEnabledChange}
+                aria-label={`${model.id} ${t("provider.enableModel")}`}
+            />
+        </SettingsRow>
+    );
+}
+
+function CapabilityIcon({ capability }: { capability: ModelCapability }) {
+    const { t } = useTranslation();
+    const Icon = CAPABILITY_ICONS[capability];
+    const label = t(CAPABILITY_LABELS[capability]);
+    return (
+        <Tooltip>
+            <TooltipTrigger render={<span className="inline-flex" />}>
+                <Icon
+                    size={14}
+                    aria-label={label}
+                />
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+function RowAction({
+    label,
+    icon,
+    onClick,
+}: {
+    label: string;
+    icon: ReactNode;
+    onClick: () => void;
+}) {
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <button
+                        type="button"
+                        aria-label={label}
+                        onClick={onClick}
+                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-subtle-foreground opacity-100 transition-opacity duration-fast outline-none hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60 pointer-fine:opacity-0 pointer-fine:group-hover/settings-row:opacity-100"
+                    />
+                }
+            >
+                {icon}
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}

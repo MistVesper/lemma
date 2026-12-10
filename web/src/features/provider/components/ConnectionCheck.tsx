@@ -30,9 +30,9 @@ type CheckStatus = CheckResult["status"] | "idle";
  */
 export interface ConnectionTarget {
     apiKey: string;
-    baseUrl?: string | undefined;
-    apiPath?: string | undefined;
-    apiFormat?: ApiFormat | undefined;
+    baseUrl: string;
+    apiPath: string;
+    apiFormat: ApiFormat;
 }
 
 type Snapshot = ConnectionTarget & { model: string };

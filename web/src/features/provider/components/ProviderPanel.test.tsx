@@ -48,6 +48,7 @@ const rpc = vi.hoisted(() => ({
     listProviders: vi.fn<(req: object) => Promise<{ providers: Provider[] }>>(),
     createProvider: vi.fn<(req: object) => Promise<Reply>>(),
     updateProvider: vi.fn<(req: UpdateRequest) => Promise<Reply>>(),
+    resetProvider: vi.fn<(req: { id: string }) => Promise<Reply>>(),
     deleteProvider: vi.fn<(req: { id: string }) => Promise<object>>(),
     fetchModels:
         vi.fn<(req: { id: string }) => Promise<{ models: string[] }>>(),
@@ -59,14 +60,14 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
-const protoModel = (id: string, toolCalling = true): ProtoModelRecord => ({
+const protoModel = (id: string, enabled = true): ProtoModelRecord => ({
     id,
     name: id,
-    enabled: true,
+    enabled,
     features: {
         case: "openaiChat",
         value: {
-            tools: toolCalling,
+            tools: true,
             streamIncludeUsage: true,
             stream: { defaultValue: true },
         },
@@ -94,14 +95,22 @@ const provider = (
 const predefinedProvider = ({
     enabled = false,
     apiKey = "",
-}: { enabled?: boolean; apiKey?: string } = {}) =>
+    name = "DeepSeek",
+    presetModified = false,
+}: {
+    enabled?: boolean;
+    apiKey?: string;
+    name?: string;
+    presetModified?: boolean;
+} = {}) =>
     create(ProviderSchema, {
         id: "deepseek-id",
         source: ProviderSource.PREDEFINED,
         enabled,
         apiKey,
         identifier: "deepseek",
-        name: "DeepSeek",
+        name,
+        presetModified,
         apiFormat: ApiFormat.ANTHROPIC,
         baseUrl: "https://api.deepseek.com/anthropic",
         models: [
@@ -260,7 +269,6 @@ it("creates a provider and opens it, falling back to identifier in the directory
     expect(rpc.createProvider.mock.lastCall?.[0]).toMatchObject({
         identifier: "corp",
         name: "corp",
-        models: [],
     });
 });
 
@@ -310,13 +318,13 @@ it("saves model list changes for the open provider", async () => {
 
     expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "acme",
-        models: { models: [protoModel("m1", true), protoModel("m2", true)] },
+        models: { models: [protoModel("m1"), protoModel("m2")] },
     });
-    await user.click(screen.getByRole("switch", { name: "m1 Tool calling" }));
+    await user.click(screen.getByRole("switch", { name: "m1 Enable model" }));
 
     expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "acme",
-        models: { models: [protoModel("m1", false), protoModel("m2", true)] },
+        models: { models: [protoModel("m1", false), protoModel("m2")] },
     });
 });
 
@@ -524,7 +532,7 @@ it("shows a failed delete on the provider page", async () => {
     expect(screen.getByRole("heading", { name: "Acme" })).toBeDefined();
 });
 
-it("shows predefined format and read-only models, and requires a key to enable", async () => {
+it("shows a predefined provider with editable models and no deletion, and requires a key to enable", async () => {
     rpc.listProviders.mockResolvedValue({
         providers: [predefinedProvider(), provider("acme", "Acme")],
     });
@@ -536,6 +544,7 @@ it("shows predefined format and read-only models, and requires a key to enable",
     expect(screen.getByText("Predefined provider")).toBeDefined();
     expect(screen.getByText("Predefined")).toBeDefined();
     expect(screen.getByText("Custom")).toBeDefined();
+    expect(screen.getByText("Anthropic")).toBeDefined();
     expect(
         screen
             .getByRole("switch", { name: "Enable provider" })
@@ -544,19 +553,76 @@ it("shows predefined format and read-only models, and requires a key to enable",
     expect(
         screen.getByText("Save an API key before enabling this provider."),
     ).toBeDefined();
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.deepseek.com/anthropic",
+    );
     expect(
-        screen.getByText("Models and their features ship with Lemma."),
+        screen.getByRole("switch", { name: "deepseek-flash Enable model" }),
     ).toBeDefined();
-    expect(screen.getByText("Tools")).toBeDefined();
-    expect(screen.getByText("No tools")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Add model" })).toBeDefined();
     expect(
         screen.queryByRole("button", { name: "Delete provider" }),
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add model" })).toBeNull();
     expect(
-        screen.queryByRole("button", { name: "Fetch model list" }),
+        screen.queryByRole("button", { name: "Reset to preset defaults" }),
     ).toBeNull();
-    expect(screen.getByText("Anthropic")).toBeDefined();
+});
+
+it("resets a modified predefined provider after confirming, discarding unsaved edits", async () => {
+    const user = userEvent.setup();
+    rpc.listProviders.mockResolvedValue({
+        providers: [
+            predefinedProvider({
+                apiKey: "sk-ds",
+                name: "My DeepSeek",
+                presetModified: true,
+            }),
+        ],
+    });
+    rpc.resetProvider
+        .mockRejectedValueOnce(offline())
+        .mockResolvedValue({
+            provider: predefinedProvider({ apiKey: "sk-ds" }),
+        });
+    renderPanel();
+    await screen.findByRole("heading", { name: "My DeepSeek" });
+
+    await user.type(screen.getByLabelText("Base URL"), "/v2");
+    await user.click(
+        screen.getByRole("button", { name: "Reset to preset defaults" }),
+    );
+    expect(rpc.resetProvider).not.toHaveBeenCalled();
+    await user.click(
+        screen.getByRole("button", { name: "Click again to reset" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE_TEXT);
+    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+
+    await user.click(
+        screen.getByRole("button", { name: "Reset to preset defaults" }),
+    );
+    await user.click(
+        screen.getByRole("button", { name: "Click again to reset" }),
+    );
+
+    expect(
+        await screen.findByRole("heading", { name: "DeepSeek" }),
+    ).toBeDefined();
+    expect(rpc.resetProvider).toHaveBeenLastCalledWith({ id: "deepseek-id" });
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "DeepSeek",
+    );
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.deepseek.com/anthropic",
+    );
+    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+        screen.queryByRole("button", { name: "Reset to preset defaults" }),
+    ).toBeNull();
 });
 
 it("saves a predefined key, enables the provider, and checks its models", async () => {

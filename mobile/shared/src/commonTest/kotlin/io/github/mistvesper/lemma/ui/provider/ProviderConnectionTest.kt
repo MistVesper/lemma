@@ -13,6 +13,7 @@ class ProviderConnectionTest {
         assertEquals(
             listOf(
                 ConnectionPlaceholders("https://api.example.com/v1", "/chat/completions"),
+                ConnectionPlaceholders("https://api.example.com/v1", "/responses"),
                 ConnectionPlaceholders("https://api.example.com", "/v1/messages"),
                 ConnectionPlaceholders("https://api.example.com", "/v1beta/models/{model}:…"),
             ),

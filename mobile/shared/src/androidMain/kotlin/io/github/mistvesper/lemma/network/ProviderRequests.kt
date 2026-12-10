@@ -17,17 +17,16 @@ import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
 import io.github.mistvesper.lemma.client.ClientWebFunction
 import io.github.mistvesper.lemma.client.ClientWebProviderPatch
 
-internal fun customProviderCreateRequest(
-    input: ClientCustomProviderInput
-): CreateProviderRequest = createProviderRequest {
-    apiFormat = input.apiFormat.toProto()
-    identifier = input.identifier
-    name = input.name
-    baseUrl = input.baseUrl
-    apiKey = input.apiKey
-    apiPath = input.apiPath
-    models.addAll(input.models.map { it.toProto(input.apiFormat) })
-}
+internal fun customProviderCreateRequest(input: ClientCustomProviderInput): CreateProviderRequest =
+    createProviderRequest {
+        apiFormat = input.apiFormat.toProto()
+        identifier = input.identifier
+        name = input.name
+        baseUrl = input.baseUrl
+        apiKey = input.apiKey
+        apiPath = input.apiPath
+        models.addAll(input.models.map { it.toProto(input.apiFormat) })
+    }
 
 internal fun customProviderUpdateRequest(
     id: String,

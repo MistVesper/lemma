@@ -82,6 +82,8 @@ internal fun ApiFormat.toProto(): ProtoApiFormat =
         ApiFormat.Gemini -> ProtoApiFormat.API_FORMAT_GEMINI
     }
 
+private const val NEW_ANTHROPIC_MODEL_MAX_TOKENS = 32_768
+
 internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model {
     val builder = Model.newBuilder().setId(id).setName(id).setEnabled(true)
     val streamOn = OpenaiBoolFeature.newBuilder().setDefaultValue(true).build()
@@ -115,8 +117,8 @@ internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model
                         .setStream(AnthropicBoolFeature.newBuilder().setDefaultValue(true).build())
                         .setMaxTokens(
                             AnthropicTokenLimitFeature.newBuilder()
-                                .setMax(32768)
-                                .setDefaultValue(32768)
+                                .setMax(NEW_ANTHROPIC_MODEL_MAX_TOKENS)
+                                .setDefaultValue(NEW_ANTHROPIC_MODEL_MAX_TOKENS)
                                 .build()
                         )
                         .build()

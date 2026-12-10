@@ -1,5 +1,5 @@
 import type { ApiFormat } from "./api-format";
-import type { CustomProviderPatch } from "./store";
+import type { ProviderPatch } from "./store";
 
 /** The editable connection settings of a custom provider. */
 export interface ConnectionValues {
@@ -45,8 +45,8 @@ export function isBaseUrlValid(baseUrl: string): boolean {
 export function connectionPatch(
     values: ConnectionValues,
     saved: ConnectionValues,
-): CustomProviderPatch {
-    const patch: CustomProviderPatch = {};
+): ProviderPatch {
+    const patch: ProviderPatch = {};
     const apiKey = values.apiKey.trim();
     if (apiKey !== saved.apiKey) {
         patch.apiKey = apiKey;

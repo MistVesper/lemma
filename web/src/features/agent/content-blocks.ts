@@ -1,3 +1,20 @@
+/** A page a built-in web search cited. */
+export interface UiWebSource {
+    title: string;
+    url: string;
+    snippet: string;
+}
+
+interface WebSearchBlock {
+    kind: "web_search";
+    id: string;
+    query: string;
+    sources: UiWebSource[];
+    state: "running" | "done";
+    startedAt?: number | undefined;
+    finishedAt?: number | undefined;
+}
+
 export type UiContentBlock =
     | { kind: "text"; text: string }
     | {
@@ -6,7 +23,8 @@ export type UiContentBlock =
           startedAt?: number | undefined;
           finishedAt?: number | undefined;
       }
-    | { kind: "tool_call"; id: string; name: string; arguments: string };
+    | { kind: "tool_call"; id: string; name: string; arguments: string }
+    | WebSearchBlock;
 
 /**
  * Derives flat text, thinking, and thinking interval bounds from ordered
@@ -86,4 +104,78 @@ export function closeOpenThinkingBlocks(
             ? { ...block, finishedAt: at }
             : block,
     );
+}
+
+/**
+ * Starts built-in web search `id`, or updates the query of the search already
+ * under way, closing open thinking blocks.
+ */
+export function startWebSearchBlock(
+    blocks: UiContentBlock[],
+    search: { id: string; query: string },
+    at: number | undefined,
+): UiContentBlock[] {
+    const closed = closeOpenThinkingBlocks(blocks, at);
+    const index = closed.findIndex(
+        (block) => block.kind === "web_search" && block.id === search.id,
+    );
+    const existing = closed[index];
+    if (existing?.kind !== "web_search") {
+        return [
+            ...closed,
+            {
+                kind: "web_search",
+                id: search.id,
+                query: search.query,
+                sources: [],
+                state: "running",
+                startedAt: at,
+            },
+        ];
+    }
+    return closed.with(index, {
+        ...existing,
+        query: search.query === "" ? existing.query : search.query,
+    });
+}
+
+/**
+ * Settles built-in web search `id` with its query and cited sources, adding the
+ * search when it finished without a start, and closes open thinking blocks.
+ */
+export function finishWebSearchBlock(
+    blocks: UiContentBlock[],
+    search: { id: string; query: string; sources: readonly UiWebSource[] },
+    at: number | undefined,
+): UiContentBlock[] {
+    const closed = closeOpenThinkingBlocks(blocks, at);
+    const index = closed.findIndex(
+        (block) => block.kind === "web_search" && block.id === search.id,
+    );
+    const existing = closed[index];
+    const settled = {
+        sources: search.sources.map(({ title, url, snippet }) => ({
+            title,
+            url,
+            snippet,
+        })),
+        state: "done",
+        finishedAt: at,
+    } as const;
+    if (existing?.kind !== "web_search") {
+        return [
+            ...closed,
+            {
+                kind: "web_search",
+                id: search.id,
+                query: search.query,
+                ...settled,
+            },
+        ];
+    }
+    return closed.with(index, {
+        ...existing,
+        ...settled,
+        query: search.query === "" ? existing.query : search.query,
+    });
 }

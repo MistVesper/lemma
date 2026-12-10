@@ -1,9 +1,4 @@
-import {
-    Button,
-    Input,
-    SettingsField,
-    SettingsSectionCompact,
-} from "@lemma/ui";
+import { Input, SettingsField, SettingsSectionCompact } from "@lemma/ui";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +8,8 @@ import { errorText } from "@/i18n/error-text";
 import { API_FORMAT_I18N_KEYS } from "../api-format";
 import { connectionPatch, isBaseUrlValid } from "../connection";
 import type { ConnectionValues } from "../connection";
-import type { CustomProvider, CustomProviderPatch, Model } from "../store";
+import type { Model, Provider, ProviderPatch } from "../store";
+import { ConfirmButton } from "./ConfirmButton";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
 import { ModelList } from "./ModelList";
@@ -21,19 +17,20 @@ import { ProviderHeader } from "./ProviderHeader";
 import { SaveBar } from "./SaveBar";
 
 interface ProviderDetailProps {
-    index?: ReactNode;
-    provider: CustomProvider;
-    onSave: (patch: CustomProviderPatch) => Promise<void>;
+    index: ReactNode;
+    provider: Provider;
+    onSave: (patch: ProviderPatch) => Promise<void>;
     onToggleEnabled: (enabled: boolean) => void;
     onModelsChange: (models: Model[]) => void;
     onFetchModels: () => Promise<string[]>;
     onCheck: (model: string) => Promise<string>;
+    onReset: () => Promise<void>;
     onDelete: () => Promise<void>;
 }
 
 /**
- * Settings canvas of one custom provider: connection fields, model list,
- * diagnostics, and inline two-step delete.
+ * Settings canvas of one predefined or custom provider: connection fields,
+ * model list, diagnostics, preset reset while modified, and custom deletion.
  */
 export function ProviderDetail({
     index,
@@ -43,65 +40,78 @@ export function ProviderDetail({
     onModelsChange,
     onFetchModels,
     onCheck,
+    onReset,
     onDelete,
 }: ProviderDetailProps) {
     const { t } = useTranslation();
     const nameId = useId();
+    const predefined = provider.source === "predefined";
     const saved: ConnectionValues = {
         apiKey: provider.apiKey,
         baseUrl: provider.baseUrl,
         apiPath: provider.apiPath,
         modelsPath: provider.modelsPath,
     };
-    const [name, setName] = useState(provider.name);
-    const [values, setValues] = useState(saved);
+    const [draft, setDraft] = useState<ConnectionValues | null>(null);
+    const [nameDraft, setNameDraft] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [confirmingDelete, setConfirmingDelete] = useState(false);
 
+    const values = draft ?? saved;
+    const name = nameDraft ?? provider.name;
     const nextName = name.trim() === "" ? provider.identifier : name.trim();
     const connPatch = connectionPatch(values, saved);
-    const patch: CustomProviderPatch =
+    const patch: ProviderPatch =
         nextName === provider.name
             ? connPatch
             : { ...connPatch, name: nextName };
     const dirty = Object.keys(patch).length > 0;
+    const missingKey = predefined && provider.apiKey === "";
 
-    const save = async () => {
-        setBusy(true);
+    const discardDrafts = () => {
+        setDraft(null);
+        setNameDraft(null);
+    };
+
+    const run = async (action: () => Promise<void>) => {
         setError(null);
         try {
-            await onSave(patch);
-            setName(nextName);
-            setValues({
-                apiKey: values.apiKey.trim(),
-                baseUrl: values.baseUrl.trim(),
-                apiPath: values.apiPath.trim(),
-                modelsPath: values.modelsPath.trim(),
-            });
+            await action();
+            discardDrafts();
         } catch (e) {
             setError(errorText(e, t));
-        } finally {
-            setBusy(false);
         }
     };
 
-    const handleDelete = async () => {
-        try {
-            await onDelete();
-        } catch (e) {
-            setError(errorText(e, t));
-        }
+    const save = async () => {
+        setBusy(true);
+        await run(() => onSave(patch));
+        setBusy(false);
     };
 
     return (
         <ProviderHeader
             index={index}
             name={provider.name}
-            badge={t("provider.customBadge")}
+            badge={
+                predefined
+                    ? t("provider.predefinedBadge")
+                    : t("provider.customBadge")
+            }
             enabled={provider.enabled}
-            toggleDisabled={false}
+            toggleDisabled={
+                !provider.enabled && (missingKey || (predefined && dirty))
+            }
             onToggleEnabled={onToggleEnabled}
+            resetAction={
+                provider.presetModified && (
+                    <ConfirmButton
+                        label={t("provider.resetPreset")}
+                        confirmLabel={t("provider.resetConfirmInline")}
+                        onConfirm={() => void run(onReset)}
+                    />
+                )
+            }
         >
             <SettingsSectionCompact
                 error={error}
@@ -113,8 +123,7 @@ export function ProviderDetail({
                             saveDisabled={!isBaseUrlValid(values.baseUrl)}
                             onSave={() => void save()}
                             onCancel={() => {
-                                setName(provider.name);
-                                setValues(saved);
+                                discardDrafts();
                                 setError(null);
                             }}
                         />
@@ -146,17 +155,21 @@ export function ProviderDetail({
                     <Input
                         id={nameId}
                         value={name}
-                        onChange={(e) => setName(e.target.value)}
+                        onChange={(e) => setNameDraft(e.target.value)}
                         placeholder={provider.identifier}
                     />
                 </SettingsField>
                 <ConnectionFields
                     apiFormat={provider.apiFormat}
                     values={values}
-                    onChange={setValues}
+                    apiKeyDescription={
+                        missingKey ? t("provider.enableNeedsKey") : undefined
+                    }
+                    onChange={setDraft}
                 />
             </SettingsSectionCompact>
             <ModelList
+                apiFormat={provider.apiFormat}
                 models={provider.models}
                 fetchDisabled={dirty}
                 onChange={onModelsChange}
@@ -171,36 +184,19 @@ export function ProviderDetail({
                         apiPath: values.apiPath,
                         apiFormat: provider.apiFormat,
                     }}
-                    disabled={dirty}
+                    disabled={dirty || missingKey}
                     onCheck={onCheck}
                 />
             </SettingsSectionCompact>
-            <div className="mt-5 border-t border-border pt-3">
-                <Button
-                    type="button"
-                    variant={confirmingDelete ? "destructive" : "ghost"}
-                    size="sm"
-                    onClick={() => {
-                        if (!confirmingDelete) {
-                            setConfirmingDelete(true);
-                            return;
-                        }
-                        setConfirmingDelete(false);
-                        void handleDelete();
-                    }}
-                    onBlur={() => setConfirmingDelete(false)}
-                    onKeyDown={(e) => {
-                        if (e.key === "Escape") {
-                            e.preventDefault();
-                            setConfirmingDelete(false);
-                        }
-                    }}
-                >
-                    {confirmingDelete
-                        ? t("provider.deleteConfirmInline")
-                        : t("provider.deleteProvider")}
-                </Button>
-            </div>
+            {!predefined && (
+                <div className="mt-5 border-t border-border pt-3">
+                    <ConfirmButton
+                        label={t("provider.deleteProvider")}
+                        confirmLabel={t("provider.deleteConfirmInline")}
+                        onConfirm={() => void run(onDelete)}
+                    />
+                </div>
+            )}
         </ProviderHeader>
     );
 }

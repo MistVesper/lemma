@@ -11,6 +11,10 @@ export {
 } from "./components/composites/DrawerLayout";
 export { FollowScroll } from "./components/composites/FollowScroll";
 export { Markdown } from "./components/composites/Markdown";
+export {
+    ModelBrandIcon,
+    type ModelBrand,
+} from "./components/composites/ModelBrandIcon";
 export { PasswordInput } from "./components/composites/PasswordInput";
 export { PickerTrigger } from "./components/composites/PickerTrigger";
 export { SearchInput } from "./components/composites/SearchInput";
@@ -29,12 +33,21 @@ export { CheckIcon } from "./components/icons/check";
 export { ChevronDownIcon } from "./components/icons/chevron-down";
 export { ChevronRightIcon } from "./components/icons/chevron-right";
 export { ChevronUpIcon } from "./components/icons/chevron-up";
+export { CircleQuestionMarkIcon } from "./components/icons/circle-question-mark";
+export { ClapperboardIcon } from "./components/icons/clapperboard";
 export { CornerDownLeftIcon } from "./components/icons/corner-down-left";
 export { EllipsisIcon } from "./components/icons/ellipsis";
+export { EyeIcon } from "./components/icons/eye";
+export { FileTextIcon } from "./components/icons/file-text";
+export { GlobeIcon } from "./components/icons/globe";
+export { HammerIcon } from "./components/icons/hammer";
+export { LightbulbIcon } from "./components/icons/lightbulb";
+export { MicIcon } from "./components/icons/mic";
 export { PencilIcon } from "./components/icons/pencil";
 export { PlusIcon } from "./components/icons/plus";
 export { RefreshCwIcon } from "./components/icons/refresh-cw";
 export { SettingsIcon } from "./components/icons/settings";
+export { SlidersHorizontalIcon } from "./components/icons/sliders-horizontal";
 export { Trash2Icon } from "./components/icons/trash-2";
 export { XIcon } from "./components/icons/x";
 export {
@@ -65,8 +78,14 @@ export {
 } from "./components/primitives/dialog";
 export {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
+    DropdownMenuGroup,
     DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "./components/primitives/dropdown-menu";
 export {
@@ -84,6 +103,7 @@ export {
     InputGroupInput,
 } from "./components/primitives/input-group";
 export { Kbd } from "./components/primitives/kbd";
+export { NumberField } from "./components/primitives/number-field";
 export {
     Select,
     SelectContent,
@@ -110,6 +130,7 @@ export {
     SidebarMenuItem,
 } from "./components/primitives/sidebar-menu";
 export { Skeleton } from "./components/primitives/skeleton";
+export { Slider } from "./components/primitives/slider";
 export { Toaster } from "./components/primitives/sonner";
 export { Switch } from "./components/primitives/switch";
 export {

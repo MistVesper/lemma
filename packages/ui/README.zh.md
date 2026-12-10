@@ -21,7 +21,7 @@
 
 ## 样式
 
-业务功能代码仅使用主题语义工具类。颜色、圆角、字号刻度与动效的具体数值以 [design/tokens.json](../../design/README.zh.md) 为唯一真源；`src/styles/tokens.css` 补充字体栈与阴影并映射到 Tailwind。
+业务功能代码仅使用主题语义工具类。颜色、圆角、字号刻度与动效的具体数值以 [design/tokens.json](../../design/README.zh.md) 为唯一真源；`src/styles/tokens.css` 补充字体栈、阴影与网页端专属的 `vendor-*` 厂商标色（`vendor-openai`、`vendor-deepseek`、`vendor-glm`、`vendor-kimi`、`vendor-qwen`），并映射到 Tailwind。
 
 | 字体角色       | 用途                                       |
 | -------------- | ------------------------------------------ |

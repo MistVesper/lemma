@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { Toaster, TooltipProvider } from "@lemma/ui";
 import { render, screen } from "@testing-library/react";
@@ -7,11 +8,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import {
     ApiFormat,
-    CustomProviderSchema,
-    PredefinedProviderSchema,
     ProviderSchema,
+    ProviderSource,
 } from "@/gen/lemma/v1/provider_pb";
-import type { Provider } from "@/gen/lemma/v1/provider_pb";
+import type { ModelSchema, Provider } from "@/gen/lemma/v1/provider_pb";
 
 import { useProviderStore } from "../store";
 import { ProviderPanel } from "./ProviderPanel";
@@ -20,10 +20,7 @@ interface Reply {
     provider?: Provider | undefined;
 }
 
-interface ModelRecord {
-    id: string;
-    toolCalling: boolean;
-}
+type ProtoModelRecord = MessageInitShape<typeof ModelSchema>;
 
 interface UpdateRequest {
     id: string;
@@ -33,14 +30,7 @@ interface UpdateRequest {
     apiPath?: string | undefined;
     modelsPath?: string | undefined;
     enabled?: boolean | undefined;
-    models?: { models: ModelRecord[] } | undefined;
-}
-
-interface PredefinedUpdateRequest {
-    id: string;
-    apiKey?: string | undefined;
-    enabled?: boolean | undefined;
-    defaultApiFormat?: ApiFormat | undefined;
+    models?: { models: ProtoModelRecord[] } | undefined;
 }
 
 interface ProviderFixture {
@@ -51,16 +41,15 @@ interface ProviderFixture {
     baseUrl?: string;
     apiPath?: string;
     modelsPath?: string;
-    models?: ModelRecord[];
+    models?: ProtoModelRecord[];
 }
 
 const rpc = vi.hoisted(() => ({
     listProviders: vi.fn<(req: object) => Promise<{ providers: Provider[] }>>(),
-    createCustomProvider: vi.fn<(req: object) => Promise<Reply>>(),
-    updateCustomProvider: vi.fn<(req: UpdateRequest) => Promise<Reply>>(),
-    updatePredefinedProvider:
-        vi.fn<(req: PredefinedUpdateRequest) => Promise<Reply>>(),
-    deleteCustomProvider: vi.fn<(req: { id: string }) => Promise<object>>(),
+    createProvider: vi.fn<(req: object) => Promise<Reply>>(),
+    updateProvider: vi.fn<(req: UpdateRequest) => Promise<Reply>>(),
+    resetProvider: vi.fn<(req: { id: string }) => Promise<Reply>>(),
+    deleteProvider: vi.fn<(req: { id: string }) => Promise<object>>(),
     fetchModels:
         vi.fn<(req: { id: string }) => Promise<{ models: string[] }>>(),
     checkProvider:
@@ -71,6 +60,20 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
+const protoModel = (id: string, enabled = true): ProtoModelRecord => ({
+    id,
+    name: id,
+    enabled,
+    features: {
+        case: "openaiChat",
+        value: {
+            tools: true,
+            streamIncludeUsage: true,
+            stream: { defaultValue: true },
+        },
+    },
+});
+
 const provider = (
     id: string,
     name: string,
@@ -78,44 +81,52 @@ const provider = (
 ) =>
     create(ProviderSchema, {
         id,
+        source: ProviderSource.CUSTOM,
         enabled,
         apiKey,
-        source: {
-            case: "custom",
-            value: create(CustomProviderSchema, {
-                apiFormat: ApiFormat.OPENAI,
-                identifier: id,
-                name,
-                baseUrl: "https://api.example.com",
-                models: [{ id: "m1", toolCalling: true }],
-                ...patch,
-            }),
-        },
+        apiFormat: ApiFormat.OPENAI,
+        identifier: id,
+        name,
+        baseUrl: "https://api.example.com",
+        models: [protoModel("m1", true)],
+        ...patch,
     });
 
 const predefinedProvider = ({
     enabled = false,
     apiKey = "",
-    ...patch
-}: { enabled?: boolean; apiKey?: string; defaultApiFormat?: ApiFormat } = {}) =>
+    name = "DeepSeek",
+    presetModified = false,
+}: {
+    enabled?: boolean;
+    apiKey?: string;
+    name?: string;
+    presetModified?: boolean;
+} = {}) =>
     create(ProviderSchema, {
         id: "deepseek-id",
+        source: ProviderSource.PREDEFINED,
         enabled,
         apiKey,
-        source: {
-            case: "predefined",
-            value: create(PredefinedProviderSchema, {
-                identifier: "deepseek",
-                name: "DeepSeek",
-                apiFormats: [ApiFormat.ANTHROPIC, ApiFormat.OPENAI],
-                defaultApiFormat: ApiFormat.ANTHROPIC,
-                models: [
-                    { id: "deepseek-flash", toolCalling: true },
-                    { id: "deepseek-v4-pro", toolCalling: false },
-                ],
-                ...patch,
-            }),
-        },
+        identifier: "deepseek",
+        name,
+        presetModified,
+        apiFormat: ApiFormat.ANTHROPIC,
+        baseUrl: "https://api.deepseek.com/anthropic",
+        models: [
+            {
+                id: "deepseek-flash",
+                name: "deepseek-flash",
+                enabled: true,
+                features: { case: "anthropic", value: { tools: true } },
+            },
+            {
+                id: "deepseek-v4-pro",
+                name: "deepseek-v4-pro",
+                enabled: true,
+                features: { case: "anthropic", value: { tools: false } },
+            },
+        ],
     });
 
 const renderPanel = () =>
@@ -143,8 +154,21 @@ beforeEach(() => {
         ],
     });
     const customState: Record<string, ProviderFixture> = {};
-    rpc.updateCustomProvider.mockImplementation(
+    let predefinedState: { enabled?: boolean; apiKey?: string } = {};
+    rpc.updateProvider.mockImplementation(
         ({ id, models, apiKey, ...fields }) => {
+            if (id === "deepseek-id") {
+                predefinedState = {
+                    ...predefinedState,
+                    ...(fields.enabled === undefined
+                        ? {}
+                        : { enabled: fields.enabled }),
+                    ...(apiKey === undefined ? {} : { apiKey }),
+                };
+                return Promise.resolve({
+                    provider: predefinedProvider(predefinedState),
+                });
+            }
             const previous = customState[id] ?? {
                 apiKey: id === "acme" ? "sk-acme" : "",
             };
@@ -161,23 +185,6 @@ beforeEach(() => {
             customState[id] = next;
             return Promise.resolve({
                 provider: provider(id, id === "acme" ? "Acme" : "Beta", next),
-            });
-        },
-    );
-    let predefinedState: Parameters<typeof predefinedProvider>[0] = {};
-    rpc.updatePredefinedProvider.mockImplementation(
-        ({ id: _id, apiKey, ...fields }) => {
-            predefinedState = {
-                ...predefinedState,
-                ...Object.fromEntries(
-                    Object.entries(fields).filter(
-                        ([, value]) => value !== undefined,
-                    ),
-                ),
-                ...(apiKey === undefined ? {} : { apiKey }),
-            };
-            return Promise.resolve({
-                provider: predefinedProvider(predefinedState),
             });
         },
     );
@@ -233,7 +240,7 @@ it("shows an empty page without providers and creates from it", async () => {
 
 it("creates a provider and opens it, falling back to identifier in the directory", async () => {
     const user = userEvent.setup();
-    rpc.createCustomProvider.mockResolvedValue({
+    rpc.createProvider.mockResolvedValue({
         provider: provider("corp", "", { apiPath: "/custom/chat", models: [] }),
     });
     renderPanel();
@@ -259,10 +266,9 @@ it("creates a provider and opens it, falling back to identifier in the directory
         "value",
         "/custom/chat",
     );
-    expect(rpc.createCustomProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.createProvider.mock.lastCall?.[0]).toMatchObject({
         identifier: "corp",
         name: "corp",
-        models: [],
     });
 });
 
@@ -292,11 +298,11 @@ it("enables a provider and reports a failed toggle", async () => {
     await user.click(await screen.findByRole("button", { name: /^Beta/u }));
 
     await user.click(screen.getByRole("switch", { name: "Enable provider" }));
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "beta",
         enabled: true,
     });
-    rpc.updateCustomProvider.mockRejectedValueOnce(offline());
+    rpc.updateProvider.mockRejectedValueOnce(offline());
     await user.click(screen.getByRole("switch", { name: "Enable provider" }));
 
     expect(await screen.findByText(OFFLINE_TEXT)).toBeDefined();
@@ -310,25 +316,15 @@ it("saves model list changes for the open provider", async () => {
     await user.click(screen.getByRole("button", { name: "Add model" }));
     await user.type(screen.getByPlaceholderText("e.g. gpt-4o"), "m2{Enter}");
 
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "acme",
-        models: {
-            models: [
-                { id: "m1", toolCalling: true },
-                { id: "m2", toolCalling: true },
-            ],
-        },
+        models: { models: [protoModel("m1"), protoModel("m2")] },
     });
-    await user.click(screen.getByRole("switch", { name: "m1 Tool calling" }));
+    await user.click(screen.getByRole("switch", { name: "m1 Enable model" }));
 
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "acme",
-        models: {
-            models: [
-                { id: "m1", toolCalling: false },
-                { id: "m2", toolCalling: true },
-            ],
-        },
+        models: { models: [protoModel("m1", false), protoModel("m2")] },
     });
 });
 
@@ -374,7 +370,7 @@ it("checks the saved connection and disables Check and Fetch while dirty", async
     await vi.waitFor(() => {
         expect(screen.queryByText("You have unsaved changes.")).toBeNull();
     });
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]).toEqual({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
         id: "acme",
         apiKey: "sk-replaced",
         apiPath: undefined,
@@ -397,7 +393,7 @@ it("checks the saved connection and disables Check and Fetch while dirty", async
     await vi.waitFor(() => {
         expect(screen.queryByText("You have unsaved changes.")).toBeNull();
     });
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "acme",
         apiKey: "",
     });
@@ -435,12 +431,12 @@ it("saves edited connection settings, or discards them", async () => {
     await vi.waitFor(() => {
         expect(screen.queryByText("You have unsaved changes.")).toBeNull();
     });
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "acme",
         apiPath: "/v2/chat",
         modelsPath: "/v2/models",
     });
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]?.apiKey).toBeUndefined();
+    expect(rpc.updateProvider.mock.lastCall?.[0]?.apiKey).toBeUndefined();
     expect(screen.getByLabelText("Request path")).toHaveProperty(
         "value",
         "/v2/chat",
@@ -453,7 +449,7 @@ it("saves edited connection settings, or discards them", async () => {
 
 it("keeps edits and shows the error when saving fails", async () => {
     const user = userEvent.setup();
-    rpc.updateCustomProvider.mockRejectedValue(offline());
+    rpc.updateProvider.mockRejectedValue(offline());
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
@@ -478,7 +474,7 @@ it("renames the provider inline, falling back to its ID for a blank name", async
     await vi.waitFor(() => {
         expect(screen.queryByText("You have unsaved changes.")).toBeNull();
     });
-    expect(rpc.updateCustomProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "acme",
         name: "acme",
     });
@@ -486,7 +482,7 @@ it("renames the provider inline, falling back to its ID for a blank name", async
 
 it("deletes the provider with two-step inline confirmation or disarms on Escape/blur", async () => {
     const user = userEvent.setup();
-    rpc.deleteCustomProvider.mockResolvedValue({});
+    rpc.deleteProvider.mockResolvedValue({});
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
@@ -516,12 +512,12 @@ it("deletes the provider with two-step inline confirmation or disarms on Escape/
     );
 
     expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
-    expect(rpc.deleteCustomProvider).toHaveBeenCalledWith({ id: "acme" });
+    expect(rpc.deleteProvider).toHaveBeenCalledWith({ id: "acme" });
 });
 
 it("shows a failed delete on the provider page", async () => {
     const user = userEvent.setup();
-    rpc.deleteCustomProvider.mockRejectedValue(offline());
+    rpc.deleteProvider.mockRejectedValue(offline());
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
@@ -536,8 +532,7 @@ it("shows a failed delete on the provider page", async () => {
     expect(screen.getByRole("heading", { name: "Acme" })).toBeDefined();
 });
 
-it("shows predefined formats and read-only models, and requires a key to enable", async () => {
-    const user = userEvent.setup();
+it("shows a predefined provider with editable models and no deletion, and requires a key to enable", async () => {
     rpc.listProviders.mockResolvedValue({
         providers: [predefinedProvider(), provider("acme", "Acme")],
     });
@@ -549,6 +544,7 @@ it("shows predefined formats and read-only models, and requires a key to enable"
     expect(screen.getByText("Predefined provider")).toBeDefined();
     expect(screen.getByText("Predefined")).toBeDefined();
     expect(screen.getByText("Custom")).toBeDefined();
+    expect(screen.getByText("Anthropic")).toBeDefined();
     expect(
         screen
             .getByRole("switch", { name: "Enable provider" })
@@ -557,26 +553,76 @@ it("shows predefined formats and read-only models, and requires a key to enable"
     expect(
         screen.getByText("Save an API key before enabling this provider."),
     ).toBeDefined();
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.deepseek.com/anthropic",
+    );
     expect(
-        screen.getByText("Models and their features ship with Lemma."),
+        screen.getByRole("switch", { name: "deepseek-flash Enable model" }),
     ).toBeDefined();
-    expect(screen.getByText("Tools")).toBeDefined();
-    expect(screen.getByText("No tools")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Add model" })).toBeDefined();
     expect(
         screen.queryByRole("button", { name: "Delete provider" }),
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add model" })).toBeNull();
     expect(
-        screen.queryByRole("button", { name: "Fetch model list" }),
+        screen.queryByRole("button", { name: "Reset to preset defaults" }),
     ).toBeNull();
-    await user.click(screen.getByLabelText("Default API format"));
-    expect(screen.queryByRole("option", { name: "Gemini" })).toBeNull();
-    await user.click(await screen.findByRole("option", { name: "OpenAI" }));
+});
 
-    expect(rpc.updatePredefinedProvider.mock.lastCall?.[0]).toMatchObject({
-        id: "deepseek-id",
-        defaultApiFormat: ApiFormat.OPENAI,
+it("resets a modified predefined provider after confirming, discarding unsaved edits", async () => {
+    const user = userEvent.setup();
+    rpc.listProviders.mockResolvedValue({
+        providers: [
+            predefinedProvider({
+                apiKey: "sk-ds",
+                name: "My DeepSeek",
+                presetModified: true,
+            }),
+        ],
     });
+    rpc.resetProvider
+        .mockRejectedValueOnce(offline())
+        .mockResolvedValue({
+            provider: predefinedProvider({ apiKey: "sk-ds" }),
+        });
+    renderPanel();
+    await screen.findByRole("heading", { name: "My DeepSeek" });
+
+    await user.type(screen.getByLabelText("Base URL"), "/v2");
+    await user.click(
+        screen.getByRole("button", { name: "Reset to preset defaults" }),
+    );
+    expect(rpc.resetProvider).not.toHaveBeenCalled();
+    await user.click(
+        screen.getByRole("button", { name: "Click again to reset" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE_TEXT);
+    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+
+    await user.click(
+        screen.getByRole("button", { name: "Reset to preset defaults" }),
+    );
+    await user.click(
+        screen.getByRole("button", { name: "Click again to reset" }),
+    );
+
+    expect(
+        await screen.findByRole("heading", { name: "DeepSeek" }),
+    ).toBeDefined();
+    expect(rpc.resetProvider).toHaveBeenLastCalledWith({ id: "deepseek-id" });
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "DeepSeek",
+    );
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.deepseek.com/anthropic",
+    );
+    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+        screen.queryByRole("button", { name: "Reset to preset defaults" }),
+    ).toBeNull();
 });
 
 it("saves a predefined key, enables the provider, and checks its models", async () => {
@@ -591,10 +637,10 @@ it("saves a predefined key, enables the provider, and checks its models", async 
     expect(check()).toHaveProperty("disabled", true);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
-    expect(rpc.updatePredefinedProvider).not.toHaveBeenCalled();
+    expect(rpc.updateProvider).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText("API key"), " sk-new ");
-    rpc.updatePredefinedProvider.mockRejectedValueOnce(offline());
+    rpc.updateProvider.mockRejectedValueOnce(offline());
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE_TEXT);
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -603,7 +649,7 @@ it("saves a predefined key, enables the provider, and checks its models", async 
     });
     expect(check()).toHaveProperty("disabled", false);
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-new");
-    expect(rpc.updatePredefinedProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "deepseek-id",
         apiKey: "sk-new",
     });
@@ -621,7 +667,7 @@ it("saves a predefined key, enables the provider, and checks its models", async 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(enabled.getAttribute("aria-disabled")).not.toBe("true");
     await user.click(enabled);
-    expect(rpc.updatePredefinedProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "deepseek-id",
         enabled: true,
     });
@@ -649,7 +695,7 @@ it("saves a predefined key, enables the provider, and checks its models", async 
     await vi.waitFor(() => {
         expect(screen.queryByText("You have unsaved changes.")).toBeNull();
     });
-    expect(rpc.updatePredefinedProvider.mock.lastCall?.[0]).toMatchObject({
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         id: "deepseek-id",
         apiKey: "",
     });

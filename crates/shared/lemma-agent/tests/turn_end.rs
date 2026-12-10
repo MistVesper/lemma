@@ -33,6 +33,7 @@ impl Adapter for AsksForTool {
                     id: "call-1".into(),
                     name: "read_file".into(),
                     arguments: json!({ "path": "notes.txt" }),
+                    replay: None,
                 },
             }),
             Ok(StreamEvent::Done {

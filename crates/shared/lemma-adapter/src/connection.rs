@@ -5,7 +5,7 @@ pub(crate) fn base_url(endpoint: &Endpoint) -> &str {
         return endpoint.base_url.trim_end_matches('/');
     }
     match endpoint.api_format {
-        ApiFormat::OpenAiCompatible => "https://api.openai.com/v1",
+        ApiFormat::OpenAiCompatible | ApiFormat::OpenAiResponses => "https://api.openai.com/v1",
         ApiFormat::Anthropic => "https://api.anthropic.com",
         ApiFormat::Gemini => "https://generativelanguage.googleapis.com",
     }
@@ -15,7 +15,7 @@ pub(crate) fn credential_headers(endpoint: &Endpoint) -> Vec<(String, String)> {
     let key = &endpoint.api_key;
     let mut headers = Vec::new();
     match endpoint.api_format {
-        ApiFormat::OpenAiCompatible if !key.is_empty() => {
+        ApiFormat::OpenAiCompatible | ApiFormat::OpenAiResponses if !key.is_empty() => {
             headers.push(("authorization".to_string(), format!("Bearer {key}")));
         }
         ApiFormat::Anthropic => {
@@ -27,7 +27,7 @@ pub(crate) fn credential_headers(endpoint: &Endpoint) -> Vec<(String, String)> {
         ApiFormat::Gemini if !key.is_empty() => {
             headers.push(("x-goog-api-key".to_string(), key.clone()));
         }
-        ApiFormat::OpenAiCompatible | ApiFormat::Gemini => {}
+        ApiFormat::OpenAiCompatible | ApiFormat::OpenAiResponses | ApiFormat::Gemini => {}
     }
     headers
 }

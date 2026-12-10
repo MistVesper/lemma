@@ -2,11 +2,10 @@ use lemma_model::ApiFormat;
 
 /// Input for creating a custom provider. `api_key` is plaintext.
 #[derive(Debug)]
-pub struct CreateCustomInput {
+pub struct CreateProviderInput {
     /// API format, immutable after creation.
     pub api_format: ApiFormat,
-    /// User-facing machine identifier, printable ASCII only, immutable after
-    /// creation.
+    /// User-facing machine identifier, printable ASCII only, immutable after creation.
     pub identifier: String,
     /// Display name; blank stores the identifier.
     pub name: String,

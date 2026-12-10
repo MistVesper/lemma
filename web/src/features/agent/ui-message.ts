@@ -172,7 +172,18 @@ export function toUiMessage(m: Message): UiMessage {
                     state: "done",
                 });
                 break;
-            case undefined:
+            case "webSearch":
+                blocks.push({
+                    kind: "web_search",
+                    id: block.kind.value.id,
+                    query: block.kind.value.query,
+                    sources: block.kind.value.sources.map(
+                        ({ title, url, snippet }) => ({ title, url, snippet }),
+                    ),
+                    state: "done",
+                });
+                break;
+            default:
                 break;
         }
     }
@@ -250,7 +261,11 @@ export function hydrateToolResults(items: UiMessage[]): UiMessage[] {
     });
 }
 
-function withBlocks(item: UiMessage, blocks: UiContentBlock[]): UiMessage {
+/** `item` with `blocks` and the text and thinking they derive. */
+export function withBlocks(
+    item: UiMessage,
+    blocks: UiContentBlock[],
+): UiMessage {
     return { ...item, blocks, ...deriveBlockSummary(blocks) };
 }
 

@@ -1,7 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { useStoredValue } from "./useStoredValue";
+import {
+    readStoredValue,
+    removeStoredValue,
+    useStoredValue,
+    writeStoredValue,
+} from "./useStoredValue";
 import type { StoredCodec } from "./useStoredValue";
 
 const listCodec: StoredCodec<string[]> = {
@@ -23,8 +28,20 @@ const listCodec: StoredCodec<string[]> = {
     serialize: (value) => JSON.stringify(value),
 };
 
+const blockedStorage = {
+    getItem: () => {
+        throw new DOMException("blocked", "SecurityError");
+    },
+    setItem: () => {
+        throw new DOMException("full", "QuotaExceededError");
+    },
+    removeItem: () => {
+        throw new DOMException("blocked", "SecurityError");
+    },
+};
+
 afterEach(() => {
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
 });
 
@@ -64,12 +81,7 @@ it("keeps snapshot identity across renders and syncs multiple callers and storag
 });
 
 it("falls back cleanly when localStorage throws", () => {
-    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
-        throw new DOMException("blocked", "SecurityError");
-    });
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-        throw new DOMException("full", "QuotaExceededError");
-    });
+    vi.stubGlobal("localStorage", blockedStorage);
 
     const { result } = renderHook(() =>
         useStoredValue("lemma.items", listCodec),
@@ -78,6 +90,27 @@ it("falls back cleanly when localStorage throws", () => {
 
     act(() => {
         result.current[1](["in-memory"]);
+        writeStoredValue("lemma.items", listCodec, ["lost"]);
+        removeStoredValue("lemma.items");
     });
     expect(result.current[0]).toEqual([]);
+    expect(readStoredValue("lemma.items", listCodec)).toEqual([]);
+});
+
+it("reads, writes, and removes values outside React for mounted callers", () => {
+    const { result } = renderHook(() =>
+        useStoredValue("lemma.items", listCodec),
+    );
+
+    act(() => {
+        writeStoredValue("lemma.items", listCodec, ["written"]);
+    });
+    expect(result.current[0]).toEqual(["written"]);
+    expect(readStoredValue("lemma.items", listCodec)).toEqual(["written"]);
+    act(() => {
+        removeStoredValue("lemma.items");
+    });
+
+    expect(result.current[0]).toEqual([]);
+    expect(localStorage.getItem("lemma.items")).toBeNull();
 });

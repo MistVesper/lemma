@@ -91,6 +91,23 @@ export function buildTurnSteps(assistantSteps: UiMessage[]): TurnStep[] {
                     detail: parsed.detail,
                 });
                 callCursor += 1;
+            } else if (block.kind === "web_search") {
+                steps.push({
+                    id: block.id,
+                    kind: "tool",
+                    toolName: "web_search",
+                    argument: block.query,
+                    plainArgument: true,
+                    startedAt: block.startedAt,
+                    finishedAt: block.finishedAt,
+                    isError: false,
+                    selfHealed: false,
+                    state:
+                        item.status === "streaming" && block.state === "running"
+                            ? "running"
+                            : "done",
+                    detail: { kind: "web", hits: block.sources },
+                });
             }
         }
     }

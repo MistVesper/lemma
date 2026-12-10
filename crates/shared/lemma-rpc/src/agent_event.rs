@@ -6,8 +6,10 @@ use lemma_agent::{
 use lemma_proto::lemma::v1::{
     BlockDelta, InputDelivery, QueueUpdated, QueuedInput, SessionEvent, StepStarted, TextDelta,
     ThinkingDelta, ToolCallFinished, ToolCallStarted, ToolCallUpdated, TurnError, TurnStarted,
-    block_delta, session_event,
+    WebSearchFinished, WebSearchStarted, block_delta, session_event,
 };
+
+use crate::session_mapping::web_source_to_proto;
 
 pub(crate) fn session_event(ev: DomainSessionEvent) -> SessionEvent {
     let kind = match ev.kind {
@@ -94,6 +96,24 @@ pub(crate) fn session_event(ev: DomainSessionEvent) -> SessionEvent {
                 .unwrap_or_default(),
             ..Default::default()
         })),
+        SessionEventKind::WebSearchStarted {
+            block_index,
+            id,
+            query,
+        } => session_event::Kind::WebSearchStarted(Box::new(WebSearchStarted {
+            block_index,
+            id,
+            query,
+            ..Default::default()
+        })),
+        SessionEventKind::WebSearchFinished { id, query, sources } => {
+            session_event::Kind::WebSearchFinished(Box::new(WebSearchFinished {
+                id,
+                query,
+                sources: sources.iter().map(web_source_to_proto).collect(),
+                ..Default::default()
+            }))
+        }
         SessionEventKind::QueueUpdated { items } => {
             session_event::Kind::QueueUpdated(Box::new(QueueUpdated {
                 items: items.into_iter().map(queued_input).collect(),

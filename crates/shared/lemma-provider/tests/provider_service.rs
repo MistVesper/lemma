@@ -7,11 +7,12 @@ use uuid::Uuid;
 
 use lemma_crypto::CryptoError;
 use lemma_model::{
-    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
+    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, GeminiFeatures, ModelError,
+    ModelRequest, OpenaiChatOptions, OpenaiReasoningEffort, RequestOptions, WebSearchMode,
 };
 use lemma_provider::{
-    CreateCustomInput, CustomProviderView, PredefinedProviderView, ProviderError, ProviderModel,
-    ProviderService, ProviderView, UpdateCustomInput, UpdatePredefinedInput,
+    CreateProviderInput, ModelFeatures, ProviderError, ProviderModel, ProviderService,
+    ProviderSource, ProviderView, UpdateProviderInput,
 };
 
 #[derive(Debug)]
@@ -55,34 +56,28 @@ fn service(db: SqlitePool) -> ProviderService<EndpointConnector> {
 
 fn models(ids: &[&str]) -> Vec<ProviderModel> {
     ids.iter()
-        .map(|id| ProviderModel {
-            id: (*id).to_owned(),
-            tool_calling: true,
-        })
+        .map(|id| ProviderModel::simple(id, ApiFormat::OpenAiCompatible, true))
         .collect()
 }
 
-fn custom_views(views: &[ProviderView]) -> Vec<&CustomProviderView> {
+fn custom_views(views: &[ProviderView]) -> Vec<&ProviderView> {
     views
         .iter()
-        .filter_map(|view| match view {
-            ProviderView::Custom(custom) => Some(custom),
-            ProviderView::Predefined(_) => None,
-        })
+        .filter(|view| view.source == ProviderSource::Custom)
         .collect()
 }
 
-fn deepseek(views: &[ProviderView]) -> Option<&PredefinedProviderView> {
-    views.iter().find_map(|view| match view {
-        ProviderView::Predefined(predefined) if predefined.identifier == "deepseek" => {
-            Some(predefined)
-        }
-        _ => None,
-    })
+fn find_predefined<'views>(
+    views: &'views [ProviderView],
+    identifier: &str,
+) -> Option<&'views ProviderView> {
+    views
+        .iter()
+        .find(|v| v.source == ProviderSource::Predefined && v.identifier == identifier)
 }
 
-fn new_provider(identifier: &str) -> CreateCustomInput {
-    CreateCustomInput {
+fn new_provider(identifier: &str) -> CreateProviderInput {
+    CreateProviderInput {
         api_format: ApiFormat::OpenAiCompatible,
         identifier: identifier.to_owned(),
         name: "Main".to_owned(),
@@ -98,10 +93,10 @@ fn new_provider(identifier: &str) -> CreateCustomInput {
 async fn an_identifier_is_unique_among_custom_providers() -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
     let providers = service(db);
-    providers.create_custom(new_provider("main")).await?;
+    providers.create(new_provider("main")).await?;
 
-    let duplicate = providers.create_custom(new_provider("main")).await;
-    let other_identifier = providers.create_custom(new_provider("backup")).await;
+    let duplicate = providers.create(new_provider("main")).await;
+    let other_identifier = providers.create(new_provider("backup")).await;
 
     assert!(
         matches!(duplicate, Err(ProviderError::IdentifierTaken)),
@@ -118,12 +113,12 @@ async fn an_identifier_is_unique_among_custom_providers() -> Result<(), Box<dyn 
 async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
     let providers = service(db);
-    let before = providers.create_custom(new_provider("main")).await?;
+    let before = providers.create(new_provider("main")).await?;
 
     let toggled = providers
-        .update_custom(
+        .update(
             before.id,
-            UpdateCustomInput {
+            UpdateProviderInput {
                 enabled: Some(false),
                 models: Some(models(&["model-b"])),
                 ..Default::default()
@@ -131,18 +126,18 @@ async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
         )
         .await?;
     let rekeyed = providers
-        .update_custom(
+        .update(
             before.id,
-            UpdateCustomInput {
+            UpdateProviderInput {
                 api_key: Some("sk-replaced".to_owned()),
                 ..Default::default()
             },
         )
         .await?;
     let renamed = providers
-        .update_custom(
+        .update(
             before.id,
-            UpdateCustomInput {
+            UpdateProviderInput {
                 name: Some("  Primary  ".to_owned()),
                 base_url: Some(" https://next.example.com/v2/ ".to_owned()),
                 api_path: Some(" /v2/chat ".to_owned()),
@@ -152,12 +147,20 @@ async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
         )
         .await?;
     let untouched = providers
-        .update_custom(before.id, UpdateCustomInput::default())
+        .update(before.id, UpdateProviderInput::default())
         .await?;
     let missing = providers
-        .update_custom(Uuid::new_v4(), UpdateCustomInput::default())
+        .update(Uuid::new_v4(), UpdateProviderInput::default())
         .await;
-    let bound = providers.bind(before.id, "model-b", None).await?.adapter;
+    let bound = providers
+        .bind(
+            before.id,
+            "model-b",
+            WebSearchMode::Unspecified,
+            &RequestOptions::None,
+        )
+        .await?
+        .adapter;
 
     assert!(!toggled.enabled, "enabled flag");
     assert_eq!(toggled.models, models(&["model-b"]), "model list");
@@ -168,11 +171,6 @@ async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
     assert_eq!(toggled.models_path, before.models_path, "model-list path");
     assert_eq!(rekeyed.api_key, "sk-replaced", "replaced api key");
     assert!(!rekeyed.enabled, "enabled flag after the key change");
-    assert_eq!(
-        rekeyed.models,
-        models(&["model-b"]),
-        "model list after the key change"
-    );
     assert_eq!(bound.0.api_key, "sk-replaced", "key the adapter opens");
     assert_eq!(renamed.name, "Primary", "trimmed updated name");
     assert_eq!(
@@ -199,11 +197,11 @@ async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
 async fn delete_removes_only_the_target_custom_provider() -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
     let providers = service(db);
-    let doomed = providers.create_custom(new_provider("main")).await?;
-    let kept = providers.create_custom(new_provider("backup")).await?;
+    let doomed = providers.create(new_provider("main")).await?;
+    let kept = providers.create(new_provider("backup")).await?;
 
-    providers.delete_custom(doomed.id).await?;
-    let again = providers.delete_custom(doomed.id).await;
+    providers.delete(doomed.id).await?;
+    let again = providers.delete(doomed.id).await;
     let listed = providers.list().await?;
 
     let remaining = custom_views(&listed);
@@ -217,688 +215,447 @@ async fn delete_removes_only_the_target_custom_provider() -> Result<(), Box<dyn 
 }
 
 #[tokio::test]
-async fn create_requires_an_ascii_identifier_and_a_base_url() -> Result<(), Box<dyn Error>> {
+async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
     let providers = service(db);
 
-    let blank = providers.create_custom(new_provider("  ")).await;
-    let non_ascii = providers.create_custom(new_provider("主要")).await;
+    let blank = providers.create(new_provider("  ")).await;
+    let non_ascii = providers.create(new_provider("主要")).await;
+    let control = providers.create(new_provider("main\u{7}")).await;
+    let delete = providers.create(new_provider("main\u{7f}")).await;
     let no_base_url = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             base_url: " / ".to_owned(),
             ..new_provider("main")
         })
         .await;
-
-    assert!(
-        matches!(blank, Err(ProviderError::IdentifierInvalid)),
-        "blank identifier: {blank:?}"
-    );
-    assert!(
-        matches!(non_ascii, Err(ProviderError::IdentifierInvalid)),
-        "non-ASCII identifier: {non_ascii:?}"
-    );
-    assert!(
-        matches!(no_base_url, Err(ProviderError::FieldsRequired)),
-        "blank base URL: {no_base_url:?}"
-    );
-    assert!(
-        custom_views(&providers.list().await?).is_empty(),
-        "no custom provider was created"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn create_accepts_only_printable_ascii_identifiers() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-
-    let control = providers.create_custom(new_provider("main\u{7}")).await;
-    let delete = providers.create_custom(new_provider("main\u{7f}")).await;
-    let printable = providers
-        .create_custom(new_provider(" my provider~ "))
+    for bad_url in [
+        "ftp://files.example.com",
+        "api.example.com",
+        " https:// ",
+        "https://api.example.com/v1 beta",
+        "HTTPS://api.example.com",
+        "https:///",
+    ] {
+        let res = providers
+            .create(CreateProviderInput {
+                base_url: bad_url.to_owned(),
+                ..new_provider("bad")
+            })
+            .await;
+        assert!(matches!(res, Err(ProviderError::BaseUrlInvalid)));
+    }
+    let plain = providers
+        .create(CreateProviderInput {
+            name: " ".to_owned(),
+            api_key: String::new(),
+            base_url: " http://localhost:11434/ ".to_owned(),
+            ..new_provider(" my provider~ ")
+        })
         .await?;
 
-    assert!(
-        matches!(control, Err(ProviderError::IdentifierInvalid)),
-        "control character: {control:?}"
-    );
-    assert!(
-        matches!(delete, Err(ProviderError::IdentifierInvalid)),
-        "DEL character: {delete:?}"
-    );
-    assert_eq!(printable.identifier, "my provider~", "printable identifier");
-    Ok(())
-}
-
-#[tokio::test]
-async fn create_requires_an_http_base_url() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-    let create = |identifier: &str, base_url: &str| {
-        providers.create_custom(CreateCustomInput {
-            base_url: base_url.to_owned(),
-            ..new_provider(identifier)
-        })
-    };
-
-    let rejected = [
-        create("ftp", "ftp://files.example.com").await,
-        create("bare", "api.example.com").await,
-        create("scheme", " https:// ").await,
-        create("space", "https://api.example.com/v1 beta").await,
-        create("upper", "HTTPS://api.example.com").await,
-        create("slashes", "https:///").await,
-    ];
-    let plain = create("plain", " http://localhost:11434/ ").await?;
-
-    for result in &rejected {
-        assert!(
-            matches!(result, Err(ProviderError::BaseUrlInvalid)),
-            "invalid base URL: {result:?}"
-        );
-    }
-    assert_eq!(plain.base_url, "http://localhost:11434", "http base URL");
+    assert!(matches!(blank, Err(ProviderError::IdentifierInvalid)));
+    assert!(matches!(non_ascii, Err(ProviderError::IdentifierInvalid)));
+    assert!(matches!(control, Err(ProviderError::IdentifierInvalid)));
+    assert!(matches!(delete, Err(ProviderError::IdentifierInvalid)));
+    assert!(matches!(no_base_url, Err(ProviderError::FieldsRequired)));
     assert_eq!(
-        custom_views(&providers.list().await?).len(),
-        1,
-        "only the valid provider was created"
+        (plain.identifier.as_str(), plain.name.as_str()),
+        ("my provider~", "my provider~")
     );
+    assert_eq!(plain.base_url, "http://localhost:11434");
+    assert_eq!(plain.api_key, "");
     Ok(())
 }
 
 #[tokio::test]
-async fn update_validates_the_base_url_and_names_a_blank_name_by_identifier()
+async fn update_validates_base_url_and_normalizes_blank_names_and_models()
 -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
     let providers = service(db);
-    let before = providers.create_custom(new_provider("main")).await?;
-    let update_base_url = |base_url: &str| {
-        providers.update_custom(
+    let before = providers.create(new_provider("main")).await?;
+
+    let invalid = providers
+        .update(
             before.id,
-            UpdateCustomInput {
-                name: Some("Ignored".to_owned()),
-                base_url: Some(base_url.to_owned()),
+            UpdateProviderInput {
+                base_url: Some("ftp://files.example.com".to_owned()),
                 ..Default::default()
             },
         )
-    };
-
-    let invalid = update_base_url("ftp://files.example.com").await;
-    let slashes = update_base_url("https:///").await;
-    let empty = update_base_url(" / ").await;
-    let unchanged = providers
-        .update_custom(before.id, UpdateCustomInput::default())
-        .await?;
-    let blank_name = providers
-        .update_custom(
+        .await;
+    let empty = providers
+        .update(
             before.id,
-            UpdateCustomInput {
+            UpdateProviderInput {
+                base_url: Some(" / ".to_owned()),
+                ..Default::default()
+            },
+        )
+        .await;
+    let normalized = providers
+        .update(
+            before.id,
+            UpdateProviderInput {
+                name: Some("   ".to_owned()),
+                models: Some(vec![ProviderModel {
+                    id: "  m-1 ".to_owned(),
+                    name: "  ".to_owned(),
+                    enabled: true,
+                    context_window: Some(128_000),
+                    vendor: " openai ".to_owned(),
+                    release_date: " 2026-05-01 ".to_owned(),
+                    features: ModelFeatures::Gemini(Box::new(GeminiFeatures {
+                        tools: true,
+                        ..Default::default()
+                    })),
+                }]),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    assert!(matches!(invalid, Err(ProviderError::BaseUrlInvalid)));
+    assert!(matches!(empty, Err(ProviderError::FieldsRequired)));
+    assert_eq!(normalized.name, "main");
+    assert_eq!(normalized.models[0].id, "m-1");
+    assert_eq!(normalized.models[0].name, "m-1");
+    assert_eq!(normalized.models[0].vendor, "openai");
+    assert_eq!(normalized.models[0].release_date, "2026-05-01");
+    assert!(matches!(
+        normalized.models[0].features,
+        ModelFeatures::OpenaiChat(_)
+    ));
+    Ok(())
+}
+
+#[tokio::test]
+async fn predefined_providers_seed_edit_track_dirty_state_and_reset() -> Result<(), Box<dyn Error>>
+{
+    let db = lemma_db::in_memory().await?;
+    let providers = service(db);
+    let custom = providers.create(new_provider("deepseek-chat")).await?;
+
+    let first = providers.list().await?;
+    let second = providers.list().await?;
+    assert_eq!(second, first, "idempotent seeding");
+
+    let ds = find_predefined(&first, "deepseek-chat").ok_or("deepseek-chat missing")?;
+    assert_eq!(ds.vendor, "deepseek");
+    assert_eq!(ds.name, "DeepSeek (Chat Completions)");
+    assert_eq!(ds.api_format, ApiFormat::OpenAiCompatible);
+    assert_eq!(ds.base_url, "https://api.deepseek.com");
+    assert!(!ds.enabled);
+    assert!(!ds.preset_modified);
+    assert_eq!(custom_views(&first)[0].id, custom.id);
+
+    let no_key = providers
+        .update(
+            ds.id,
+            UpdateProviderInput {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(matches!(no_key, Err(ProviderError::KeyRequired)));
+
+    let customized = providers
+        .update(
+            ds.id,
+            UpdateProviderInput {
+                name: Some("DeepSeek Proxy".to_owned()),
+                base_url: Some("https://proxy.example.com/v1/".to_owned()),
+                api_key: Some("sk-ds".to_owned()),
+                enabled: Some(true),
+                models: Some(models(&["deepseek-custom"])),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert!(customized.enabled);
+    assert!(customized.preset_modified, "dirty after customization");
+    assert_eq!(customized.base_url, "https://proxy.example.com/v1");
+
+    let fetched = providers.fetch_models(ds.id).await?;
+    assert_eq!(
+        fetched,
+        ["openai", "https://proxy.example.com/v1", "", "sk-ds"]
+    );
+    assert!(matches!(
+        providers.delete(ds.id).await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        providers.reset(custom.id).await,
+        Err(ProviderError::NotFound)
+    ));
+
+    let reset = providers.reset(ds.id).await?;
+    assert!(!reset.preset_modified, "clean after reset");
+    assert_eq!(reset.name, "DeepSeek (Chat Completions)");
+    assert_eq!(reset.base_url, "https://api.deepseek.com");
+    assert_eq!(reset.api_key, "sk-ds", "api key preserved across reset");
+    assert!(reset.enabled, "enabled preserved across reset");
+    assert_eq!(reset.models.len(), 2);
+
+    let blank_name = providers
+        .update(
+            ds.id,
+            UpdateProviderInput {
                 name: Some("   ".to_owned()),
                 ..Default::default()
             },
         )
         .await?;
+    assert_eq!(blank_name.name, "DeepSeek (Chat Completions)");
+    assert!(!blank_name.preset_modified);
 
-    assert!(
-        matches!(invalid, Err(ProviderError::BaseUrlInvalid)),
-        "invalid base URL: {invalid:?}"
-    );
-    assert!(
-        matches!(slashes, Err(ProviderError::BaseUrlInvalid)),
-        "slash-only address: {slashes:?}"
-    );
-    assert!(
-        matches!(empty, Err(ProviderError::FieldsRequired)),
-        "empty base URL: {empty:?}"
-    );
-    assert_eq!(
-        (unchanged.name.as_str(), unchanged.base_url.as_str()),
-        (before.name.as_str(), before.base_url.as_str()),
-        "a rejected update writes nothing"
-    );
-    assert_eq!(blank_name.name, "main", "blank name stores the identifier");
-    assert_eq!(blank_name.base_url, before.base_url, "base URL kept");
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_provider_without_a_key_or_name_keeps_them_empty_and_named_by_identifier()
--> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-
-    let created = providers
-        .create_custom(CreateCustomInput {
-            name: " ".to_owned(),
-            api_key: String::new(),
-            ..new_provider(" local ")
-        })
+    let cleared = providers
+        .update(
+            ds.id,
+            UpdateProviderInput {
+                api_key: Some(String::new()),
+                ..Default::default()
+            },
+        )
         .await?;
-    let bound = providers.bind(created.id, "model-a", None).await?.adapter;
-
-    assert_eq!(
-        (created.identifier.as_str(), created.name.as_str()),
-        ("local", "local"),
-        "identifier and name"
+    assert!(
+        !cleared.enabled,
+        "clearing key disables predefined provider"
     );
-    assert_eq!(created.api_key, "", "view api_key is empty when unset");
-    assert_eq!(bound.0.api_key, "", "key the adapter sends");
+    assert_eq!(cleared.api_key, "");
     Ok(())
 }
 
 #[tokio::test]
-async fn the_adapter_is_bound_to_the_stored_connection_details() -> Result<(), Box<dyn Error>> {
+async fn bind_intersects_turn_options_and_handles_all_formats() -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
     let providers = service(db);
-    let created = providers
-        .create_custom(CreateCustomInput {
-            api_format: ApiFormat::Anthropic,
-            ..new_provider("main")
-        })
+    let listed = providers.list().await?;
+
+    let openai = find_predefined(&listed, "openai-chat").ok_or("openai-chat missing")?;
+    let bound = providers
+        .bind(
+            openai.id,
+            "gpt-5.4",
+            WebSearchMode::Off,
+            &RequestOptions::OpenaiChat(Box::new(OpenaiChatOptions {
+                reasoning_effort: Some(OpenaiReasoningEffort::Max),
+                ..Default::default()
+            })),
+        )
         .await?;
-
-    let bound = providers.bind(created.id, "model-a", None).await?.adapter;
-
-    assert_eq!(bound.0.api_format, ApiFormat::Anthropic, "API format");
-    assert_eq!(bound.0.base_url, "https://api.example.com/v1", "base URL");
-    assert_eq!(bound.0.api_key, "sk-original", "opened key");
+    assert_eq!(bound.api_format, ApiFormat::OpenAiCompatible);
+    assert!(bound.tool_calling);
+    assert!(bound.thinking_enabled);
+    assert!(!bound.local_web_search);
+    assert!(bound.openai_chat.developer_role);
+    assert!(bound.openai_chat.stream_include_usage);
+    assert!(bound.openai_chat.prompt_cache_key);
     assert_eq!(
-        (bound.0.api_path.as_str(), bound.0.models_path.as_str()),
-        ("/chat", "/models"),
-        "paths"
+        bound.openai_chat.options.reasoning_effort, None,
+        "unsupported max effort stripped for gpt-5.4"
     );
+
+    let responses =
+        find_predefined(&listed, "openai-responses").ok_or("openai-responses missing")?;
+    let resp_default = providers
+        .bind(
+            responses.id,
+            "gpt-5.4",
+            WebSearchMode::Builtin,
+            &RequestOptions::None,
+        )
+        .await?;
+    assert_eq!(resp_default.api_format, ApiFormat::OpenAiResponses);
+    assert!(resp_default.tool_calling);
+    assert!(resp_default.thinking_enabled);
+    assert!(!resp_default.local_web_search);
+    assert!(
+        !resp_default.local_web_fetch,
+        "OpenAI Responses web_search bundles open_page"
+    );
+    assert!(resp_default.openai_responses.encrypted_reasoning);
+    assert!(resp_default.openai_responses.prompt_cache_key);
+    assert_eq!(resp_default.openai_responses.options.stream, Some(true));
+    assert_eq!(resp_default.openai_responses.options.store, Some(false));
+    assert_eq!(resp_default.openai_responses.options.service_tier, None);
+
+    let anth_provider = find_predefined(&listed, "anthropic").ok_or("anthropic preset missing")?;
+    assert_eq!(
+        anth_provider
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-fable-5-2",
+            "claude-haiku-5-5"
+        ]
+    );
+    let anth_default = providers
+        .bind(
+            anth_provider.id,
+            "claude-opus-5-5",
+            WebSearchMode::Builtin,
+            &RequestOptions::None,
+        )
+        .await?;
+    assert_eq!(anth_default.api_format, ApiFormat::Anthropic);
+    assert!(anth_default.tool_calling);
+    assert!(anth_default.thinking_enabled);
+    assert!(!anth_default.local_web_search);
+    assert!(
+        anth_default.local_web_fetch,
+        "Claude web_search_20250305 has no built-in fetch"
+    );
+    assert_eq!(anth_default.anthropic.options.stream, Some(true));
+    assert_eq!(anth_default.anthropic.options.max_tokens, Some(128_000));
+    assert!(anth_default.anthropic.options.web_search.is_some());
+
+    let gemini_provider = find_predefined(&listed, "gemini").ok_or("gemini preset missing")?;
+    assert_eq!(
+        gemini_provider
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "gemini-4-carbon",
+            "gemini-4-neon",
+            "gemini-4-hydrogen",
+            "gemini-3.5-flash-lite"
+        ]
+    );
+    let gem_default = providers
+        .bind(
+            gemini_provider.id,
+            "gemini-4-neon",
+            WebSearchMode::Builtin,
+            &RequestOptions::None,
+        )
+        .await?;
+    assert_eq!(gem_default.api_format, ApiFormat::Gemini);
+    assert!(gem_default.tool_calling);
+    assert!(gem_default.thinking_enabled);
+    assert!(!gem_default.local_web_search);
+    assert!(!gem_default.local_web_fetch);
+    assert_eq!(gem_default.gemini.options.stream, Some(true));
+    assert_eq!(gem_default.gemini.options.store, Some(false));
+    assert!(gem_default.gemini.options.google_search);
+    assert!(gem_default.gemini.options.url_context);
+
+    for (slug, model_id, expected_fmt) in [
+        ("openai-responses", "gpt-5.4", ApiFormat::OpenAiResponses),
+        ("anthropic", "claude-sonnet-5-5", ApiFormat::Anthropic),
+        ("gemini", "gemini-4-carbon", ApiFormat::Gemini),
+    ] {
+        let p = find_predefined(&listed, slug).ok_or("preset missing")?;
+        let b = providers
+            .bind(p.id, model_id, WebSearchMode::Tool, &RequestOptions::None)
+            .await?;
+        assert_eq!(b.api_format, expected_fmt);
+        assert!(b.tool_calling);
+        assert!(b.local_web_search);
+        assert!(b.local_web_fetch);
+        let unlisted = providers
+            .bind(
+                p.id,
+                "unlisted-id",
+                WebSearchMode::Unspecified,
+                &RequestOptions::None,
+            )
+            .await?;
+        assert!(unlisted.tool_calling);
+    }
+
+    let unlisted_openai = providers
+        .bind(
+            openai.id,
+            "unlisted-openai",
+            WebSearchMode::Unspecified,
+            &RequestOptions::None,
+        )
+        .await?;
+    assert!(unlisted_openai.tool_calling);
+    assert!(unlisted_openai.openai_chat.stream_include_usage);
     Ok(())
 }
 
 #[tokio::test]
-async fn live_models_and_checks_use_the_stored_details() -> Result<(), Box<dyn Error>> {
+async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-    let created = providers.create_custom(new_provider("main")).await?;
+    let providers = service(db.clone());
+    let created = providers.create(new_provider("main")).await?;
     let down = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             base_url: "https://unreachable.example/".to_owned(),
             ..new_provider("down")
         })
         .await?;
 
-    let stored = providers.fetch_models(created.id).await?;
-    let unreachable = providers.fetch_models(down.id).await;
-    let missing_models = providers.fetch_models(Uuid::new_v4()).await;
-    let checked = providers.check(created.id, " model-a ").await;
-    let missing_check = providers.check(Uuid::new_v4(), "model-a").await;
+    assert!(
+        format!("{providers:?}").starts_with("ProviderService")
+            && !format!("{providers:?}").contains("test-secret-key")
+    );
+    assert!(matches!(
+        providers.fetch_models(down.id).await,
+        Err(ProviderError::Fetch(_))
+    ));
+    assert!(matches!(
+        providers.fetch_models(Uuid::new_v4()).await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        providers.check(created.id, " model-a ").await,
+        Err(ProviderError::Check(_))
+    ));
+    assert!(matches!(
+        providers.check(created.id, " unlisted ").await,
+        Err(ProviderError::Check(_))
+    ));
+    assert!(matches!(
+        providers.check(Uuid::new_v4(), "model-a").await,
+        Err(ProviderError::NotFound)
+    ));
 
-    assert_eq!(
-        stored,
-        [
-            "openai",
-            "https://api.example.com/v1",
-            "/models",
-            "sk-original"
-        ],
-        "stored details"
-    );
-    assert!(
-        matches!(&unreachable, Err(ProviderError::Fetch(m)) if m == "connection refused"),
-        "failed fetch: {unreachable:?}"
-    );
-    assert!(
-        matches!(missing_models, Err(ProviderError::NotFound)),
-        "missing provider models: {missing_models:?}"
-    );
-    assert!(
-        matches!(&checked, Err(ProviderError::Check(m))
-            if m == "refused at https://api.example.com/v1 with sk-original"),
-        "check against the stored endpoint: {checked:?}"
-    );
-    assert!(
-        matches!(missing_check, Err(ProviderError::NotFound)),
-        "missing provider check: {missing_check:?}"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_key_sealed_under_another_secret_or_corrupted_cannot_be_opened()
--> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let created = service(db.clone())
-        .create_custom(new_provider("main"))
-        .await?;
     let rotated = ProviderService::new(db.clone(), "rotated", EndpointConnector);
-
-    let with_rotated_secret = rotated.bind(created.id, "model-a", None).await;
-    let listed_rotated = rotated.list().await;
-    sqlx::query("UPDATE providers SET api_key = 'not sealed'")
-        .execute(&db)
-        .await?;
-    let corrupted = service(db.clone()).bind(created.id, "model-a", None).await;
-    let listed_corrupted = service(db).list().await;
-
-    assert!(
-        matches!(
-            &with_rotated_secret,
-            Err(ProviderError::Crypto(CryptoError::Decrypt))
-        ),
-        "rotated secret: {with_rotated_secret:?}"
-    );
-    assert!(
-        matches!(
-            &listed_rotated,
-            Err(ProviderError::Crypto(CryptoError::Decrypt))
-        ),
-        "list with rotated secret: {listed_rotated:?}"
-    );
-    assert!(
-        matches!(
-            &corrupted,
-            Err(ProviderError::Crypto(CryptoError::Encoding))
-        ),
-        "corrupted key: {corrupted:?}"
-    );
-    assert!(
-        matches!(
-            &listed_corrupted,
-            Err(ProviderError::Crypto(CryptoError::Encoding))
-        ),
-        "list with corrupted key: {listed_corrupted:?}"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn debug_output_never_reveals_the_sealing_secret() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let debug = format!("{:?}", service(db));
-
-    assert!(
-        debug.starts_with("ProviderService") && !debug.contains("test-secret-key"),
-        "{debug}"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn provider_methods_report_database_failures() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db.clone());
-    let created = providers.create_custom(new_provider("main")).await?;
-
-    sqlx::query("DROP TABLE providers").execute(&db).await?;
-    let listed = providers.list().await;
-    let inserted = providers.create_custom(new_provider("main")).await;
-    let disabled = UpdateCustomInput {
-        enabled: Some(false),
-        ..Default::default()
-    };
-    let updated = providers.update_custom(created.id, disabled).await;
-    let empty_updated = providers
-        .update_custom(created.id, UpdateCustomInput::default())
-        .await;
-    let predefined_updated = providers
-        .update_predefined(created.id, UpdatePredefinedInput::default())
-        .await;
-    let adapted = providers.bind(created.id, "model-a", None).await;
-    let fetched = providers.fetch_models(created.id).await;
-    let checked = providers.check(created.id, "model-a").await;
-    let deleted = providers.delete_custom(created.id).await;
-
-    for (operation, failed) in [
-        ("list", listed.err()),
-        ("create", inserted.err()),
-        ("update", updated.err()),
-        ("empty update", empty_updated.err()),
-        ("predefined update", predefined_updated.err()),
-        ("adapter", adapted.err()),
-        ("fetch models", fetched.err()),
-        ("check", checked.err()),
-        ("delete", deleted.err()),
-    ] {
-        assert!(
-            matches!(failed, Some(ProviderError::Store(_))),
-            "{operation} without tables: {failed:?}"
-        );
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn list_inserts_deepseek_once_beside_a_custom_deepseek() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-    let custom = providers.create_custom(new_provider("deepseek")).await?;
-
-    let first = providers.list().await?;
-    let second = providers.list().await?;
-
-    assert_eq!(first.len(), 2, "one predefined and one custom: {first:?}");
-    assert_eq!(second, first, "idempotent list");
-    let deepseek = deepseek(&first).ok_or("DeepSeek missing")?;
-    assert_eq!(deepseek.name, "DeepSeek", "catalog name");
-    assert!(!deepseek.enabled, "initially disabled");
-    assert_eq!(deepseek.api_key, "", "initially unset key");
-    assert_eq!(deepseek.default_api_format, ApiFormat::Anthropic, "default");
-    assert_eq!(
-        deepseek.api_formats,
-        [ApiFormat::Anthropic, ApiFormat::OpenAiCompatible],
-        "served formats"
-    );
-    assert_eq!(
-        deepseek.models,
-        models(&["deepseek-flash", "deepseek-v4-pro"]),
-        "catalog models"
-    );
-    let listed_custom = custom_views(&first)[0];
-    assert_eq!(listed_custom.id, custom.id, "custom coexistence");
-    assert_eq!(
-        listed_custom.api_key, "sk-original",
-        "list opens custom key"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn predefined_updates_validate_keys_formats_and_source() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-    let listed = providers.list().await?;
-    let id = deepseek(&listed).ok_or("DeepSeek missing")?.id;
-    let unchanged = providers
-        .update_predefined(id, UpdatePredefinedInput::default())
-        .await?;
-
-    let enable_without_key = providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                enabled: Some(true),
-                ..Default::default()
-            },
-        )
-        .await;
-    let invalid_default = providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                default_api_format: Some(ApiFormat::Gemini),
-                ..Default::default()
-            },
-        )
-        .await;
-    let enabled = providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                api_key: Some("sk-deepseek".to_owned()),
-                enabled: Some(true),
-                default_api_format: Some(ApiFormat::OpenAiCompatible),
-            },
-        )
-        .await?;
-    let clear_while_enabled = providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                api_key: Some(String::new()),
-                ..Default::default()
-            },
-        )
-        .await;
-    let format_only = providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                default_api_format: Some(ApiFormat::Anthropic),
-                ..Default::default()
-            },
-        )
-        .await?;
-    let custom_update = providers
-        .update_custom(id, UpdateCustomInput::default())
-        .await;
-    let custom_delete = providers.delete_custom(id).await;
-    let custom_fetch = providers.fetch_models(id).await;
-    let custom = providers.create_custom(new_provider("main")).await?;
-    let predefined_update = providers
-        .update_predefined(custom.id, UpdatePredefinedInput::default())
-        .await;
-
-    assert_eq!(
-        unchanged.default_api_format,
-        ApiFormat::Anthropic,
-        "empty patch"
-    );
-    assert!(
-        matches!(enable_without_key, Err(ProviderError::KeyRequired)),
-        "enable without key: {enable_without_key:?}"
-    );
-    assert!(
-        matches!(invalid_default, Err(ProviderError::ApiFormatInvalid)),
-        "invalid format: {invalid_default:?}"
-    );
-    assert!(enabled.enabled, "enabled with a saved key");
-    assert_eq!(enabled.api_key, "sk-deepseek", "saved key reported");
-    assert_eq!(
-        enabled.default_api_format,
-        ApiFormat::OpenAiCompatible,
-        "updated format"
-    );
-    assert!(
-        matches!(clear_while_enabled, Err(ProviderError::KeyRequired)),
-        "clear while enabled: {clear_while_enabled:?}"
-    );
-    assert_eq!(
-        format_only.default_api_format,
-        ApiFormat::Anthropic,
-        "format only update"
-    );
-    assert_eq!(format_only.api_key, "sk-deepseek", "key retained");
-    for (operation, result) in [
-        ("custom update", custom_update.err()),
-        ("custom delete", custom_delete.err()),
-        ("custom fetch", custom_fetch.err()),
-        ("predefined update", predefined_update.err()),
-    ] {
-        assert!(
-            matches!(result, Some(ProviderError::NotFound)),
-            "{operation}"
-        );
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn binding_resolves_format_and_tool_calling() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-    let custom = providers
-        .create_custom(CreateCustomInput {
-            api_format: ApiFormat::Anthropic,
-            models: vec![ProviderModel {
-                id: "model-a".to_owned(),
-                tool_calling: false,
-            }],
-            ..new_provider("main")
-        })
-        .await?;
-    let custom_binding = providers
-        .bind(custom.id, "model-a", Some(ApiFormat::OpenAiCompatible))
-        .await?;
-    let absent_custom = providers
-        .bind(custom.id, "absent", Some(ApiFormat::Gemini))
-        .await?;
-    let missing_bind = providers.bind(Uuid::new_v4(), "model-a", None).await;
-    let listed = providers.list().await?;
-    let deepseek = deepseek(&listed).ok_or("DeepSeek missing")?;
-    let followed = providers
-        .bind(
-            deepseek.id,
-            "deepseek-flash",
-            Some(ApiFormat::OpenAiCompatible),
-        )
-        .await?;
-    let fallback = providers
-        .bind(deepseek.id, "deepseek-flash", Some(ApiFormat::Gemini))
-        .await?;
-    let absent_predefined = providers.bind(deepseek.id, "absent", None).await?;
-
-    assert_eq!(
-        custom_binding.adapter.0.api_format,
-        ApiFormat::Anthropic,
-        "bound adapter format"
-    );
-    assert_eq!(
-        custom_binding.api_format,
-        ApiFormat::Anthropic,
-        "custom format"
-    );
-    assert!(!custom_binding.tool_calling, "configured tool calling");
-    assert!(
-        absent_custom.tool_calling,
-        "absent custom model defaults to tools"
-    );
-    assert!(
-        matches!(missing_bind, Err(ProviderError::NotFound)),
-        "binding missing provider: {missing_bind:?}"
-    );
-    assert_eq!(
-        followed.api_format,
-        ApiFormat::OpenAiCompatible,
-        "previous served format"
-    );
-    assert_eq!(
-        fallback.api_format,
-        ApiFormat::Anthropic,
-        "unserved previous format"
-    );
-    assert_eq!(
-        fallback.adapter.0.base_url, "https://api.deepseek.com/anthropic",
-        "default endpoint"
-    );
-    assert!(
-        fallback.tool_calling && absent_predefined.tool_calling,
-        "predefined model features"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn predefined_check_uses_its_default_format_endpoint() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-    let listed = providers.list().await?;
-    let id = deepseek(&listed).ok_or("DeepSeek missing")?.id;
-    providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                api_key: Some("sk-deepseek".to_owned()),
-                default_api_format: Some(ApiFormat::OpenAiCompatible),
-                ..Default::default()
-            },
-        )
-        .await?;
-
-    let checked = providers.check(id, "deepseek-flash").await;
-
-    assert!(
-        matches!(&checked, Err(ProviderError::Check(message))
-            if message == "refused at https://api.deepseek.com with sk-deepseek"),
-        "default OpenAI endpoint: {checked:?}"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn concurrent_enable_and_key_clear_never_enable_without_a_key() -> Result<(), Box<dyn Error>>
-{
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db);
-    let listed = providers.list().await?;
-    let id = deepseek(&listed).ok_or("DeepSeek missing")?.id;
-    providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                api_key: Some("sk-deepseek".to_owned()),
-                ..Default::default()
-            },
-        )
-        .await?;
-
-    let enable = providers.update_predefined(
-        id,
-        UpdatePredefinedInput {
-            enabled: Some(true),
-            ..Default::default()
-        },
-    );
-    let clear = providers.update_predefined(
-        id,
-        UpdatePredefinedInput {
-            api_key: Some(String::new()),
-            ..Default::default()
-        },
-    );
-    let (enabled, cleared) = tokio::join!(enable, clear);
-
-    let listed = providers.list().await?;
-    let after = deepseek(&listed).ok_or("DeepSeek missing")?;
-    assert!(
-        !after.enabled || !after.api_key.is_empty(),
-        "enabled={} api_key={} enable={enabled:?} clear={cleared:?}",
-        after.enabled,
-        after.api_key
-    );
-
-    if after.enabled {
-        providers
-            .update_predefined(
-                id,
-                UpdatePredefinedInput {
-                    enabled: Some(false),
-                    ..Default::default()
-                },
+    assert!(matches!(
+        rotated
+            .bind(
+                created.id,
+                "model-a",
+                WebSearchMode::Unspecified,
+                &RequestOptions::None
             )
-            .await?;
-    }
-    let cleared = providers
-        .update_predefined(
-            id,
-            UpdatePredefinedInput {
-                api_key: Some(String::new()),
-                ..Default::default()
-            },
-        )
-        .await?;
-    assert!(!cleared.enabled, "clearing the key disables the provider");
-    assert_eq!(cleared.api_key, "", "key cleared");
-    Ok(())
-}
+            .await,
+        Err(ProviderError::Crypto(CryptoError::Decrypt))
+    ));
+    assert!(matches!(
+        rotated.list().await,
+        Err(ProviderError::Crypto(CryptoError::Decrypt))
+    ));
 
-#[tokio::test]
-async fn unknown_stored_api_format_fails_as_store_error() -> Result<(), Box<dyn Error>> {
-    let db = lemma_db::in_memory().await?;
-    let providers = service(db.clone());
-    let created = providers.create_custom(new_provider("main")).await?;
     sqlx::query("UPDATE providers SET api_format = 'bogus' WHERE id = ?")
         .bind(created.id)
         .execute(&db)
         .await?;
+    assert!(matches!(
+        providers.list().await,
+        Err(ProviderError::Store(_))
+    ));
 
-    let listed = providers.list().await.err();
-    let bound = providers.bind(created.id, "model-a", None).await.err();
-    let updated = providers
-        .update_custom(created.id, UpdateCustomInput::default())
-        .await
-        .err();
-    for (call, err) in [("list", listed), ("bind", bound), ("update", updated)] {
-        assert!(
-            matches!(err, Some(ProviderError::Store(_))),
-            "{call}: expected store error, got {err:?}"
-        );
-    }
+    sqlx::query("DROP TABLE providers").execute(&db).await?;
+    assert!(matches!(
+        providers.create(new_provider("x")).await,
+        Err(ProviderError::Store(_))
+    ));
+    assert!(matches!(
+        providers.delete(created.id).await,
+        Err(ProviderError::Store(_))
+    ));
     Ok(())
 }

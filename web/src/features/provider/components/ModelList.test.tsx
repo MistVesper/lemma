@@ -1,3 +1,4 @@
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5,10 +6,16 @@ import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
+import { AnthropicFeaturesSchema } from "@/gen/lemma/v1/anthropic_pb";
+
+import { newModel } from "../new-model";
 import type { Model } from "../store";
 import { ModelList } from "./ModelList";
 
-const model = (id: string, toolCalling = true): Model => ({ id, toolCalling });
+const model = (id: string, enabled = true): Model => ({
+    ...newModel(id, "openai"),
+    enabled,
+});
 
 function Harness({
     initial,
@@ -22,6 +29,7 @@ function Harness({
     const [models, setModels] = useState(initial);
     return (
         <ModelList
+            apiFormat="openai"
             models={models}
             fetchDisabled={fetchDisabled}
             onChange={setModels}
@@ -44,9 +52,9 @@ const renderList = (
     );
 const listed = () =>
     screen
-        .queryAllByRole("switch", { name: /Tool calling$/u })
+        .queryAllByRole("switch", { name: /Enable model$/u })
         .map((toggle) =>
-            toggle.getAttribute("aria-label")?.replace(/ Tool calling$/u, ""),
+            toggle.getAttribute("aria-label")?.replace(/ Enable model$/u, ""),
         );
 
 const addButton = (index: 0 | 1) => {
@@ -64,7 +72,7 @@ const typeNewModel = async (user: UserEvent, text: string) => {
     await user.type(screen.getByPlaceholderText("e.g. gpt-4o"), text);
 };
 
-it("adds a typed model with tool calling on and ignores blanks and duplicates", async () => {
+it("adds a typed model enabled and ignores blanks and duplicates", async () => {
     const user = userEvent.setup();
     renderList([model("gpt-4o")]);
 
@@ -76,7 +84,7 @@ it("adds a typed model with tool calling on and ignores blanks and duplicates", 
     expect(listed()).toEqual(["gpt-4o", "o3"]);
     expect(
         screen
-            .getByRole("switch", { name: "o3 Tool calling" })
+            .getByRole("switch", { name: "o3 Enable model" })
             .getAttribute("aria-checked"),
     ).toBe("true");
     expect(addField()).toBeNull();
@@ -129,18 +137,86 @@ it("removes listed models", async () => {
     expect(listed()).toEqual(["gpt-4o", "o3"]);
 });
 
-it("changes tool calling for only the selected model", async () => {
+it("changes enabled for only the selected model", async () => {
     const user = userEvent.setup();
     renderList([model("gpt-4o"), model("o3", false)]);
 
-    const gpt = screen.getByRole("switch", { name: "gpt-4o Tool calling" });
-    const o3 = screen.getByRole("switch", { name: "o3 Tool calling" });
+    const gpt = screen.getByRole("switch", { name: "gpt-4o Enable model" });
+    const o3 = screen.getByRole("switch", { name: "o3 Enable model" });
     await user.click(gpt);
     expect(gpt.getAttribute("aria-checked")).toBe("false");
     expect(o3.getAttribute("aria-checked")).toBe("false");
     await user.click(o3);
     expect(o3.getAttribute("aria-checked")).toBe("true");
     expect(gpt.getAttribute("aria-checked")).toBe("false");
+});
+
+it("shows each model's name, id, capabilities, and context window", () => {
+    renderList([
+        {
+            ...model("claude-opus-5"),
+            name: "Claude Opus 5",
+            vendor: "anthropic",
+            contextWindow: 200_000,
+            features: {
+                case: "anthropic",
+                value: create(AnthropicFeaturesSchema, {
+                    tools: true,
+                    imageInput: true,
+                }),
+            },
+        },
+    ]);
+
+    expect(screen.getByText("Claude Opus 5")).toBeDefined();
+    expect(screen.getByText("claude-opus-5")).toBeDefined();
+    expect(screen.getByLabelText("Context window").textContent).toBe("200K");
+    expect(screen.getByLabelText("Image input")).toBeDefined();
+    expect(screen.getByLabelText("Tool calling")).toBeDefined();
+    expect(screen.queryByLabelText("Reasoning")).toBeNull();
+});
+
+it("filters listed models by id or name", async () => {
+    const user = userEvent.setup();
+    renderList([
+        model("gpt-4o"),
+        { ...model("cx-9"), name: "Claude Opus 5" },
+        model("o3"),
+    ]);
+    const search = screen.getByPlaceholderText("Search models…");
+
+    await user.type(search, "OPUS");
+    expect(listed()).toEqual(["cx-9"]);
+    await user.clear(search);
+    await user.type(search, " 4o ");
+    expect(listed()).toEqual(["gpt-4o"]);
+    await user.type(search, "x");
+
+    expect(listed()).toEqual([]);
+    expect(
+        screen.getByText("No models match the current filter."),
+    ).toBeDefined();
+});
+
+it("edits a model from its row and keeps the list on cancel", async () => {
+    const user = userEvent.setup();
+    renderList([model("gpt-4o"), model("o3")]);
+
+    await user.click(screen.getAllByRole("button", { name: "Edit model" })[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Edit model" });
+    await user.type(within(dialog).getByLabelText("Display name"), " Omni");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("gpt-4o Omni")).toBeDefined();
+    await user.click(screen.getAllByRole("button", { name: "Edit model" })[1]!);
+    await user.click(
+        within(await screen.findByRole("dialog")).getByRole("button", {
+            name: "Cancel",
+        }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(listed()).toEqual(["gpt-4o", "o3"]);
 });
 
 it("shows why the model list could not be fetched", async () => {
@@ -159,7 +235,7 @@ it("shows why the model list could not be fetched", async () => {
     ).toBeDefined();
 });
 
-it("fetches once at a time and adds picked models with tool calling on", async () => {
+it("fetches once at a time and adds picked models enabled", async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<string[]>();
     const onFetch = vi.fn<() => Promise<string[]>>(() => pending.promise);
@@ -186,7 +262,7 @@ it("fetches once at a time and adds picked models with tool calling on", async (
     expect(listed()).toEqual(["gpt-4o", "o3"]);
     expect(
         screen
-            .getByRole("switch", { name: "o3 Tool calling" })
+            .getByRole("switch", { name: "o3 Enable model" })
             .getAttribute("aria-checked"),
     ).toBe("true");
 });

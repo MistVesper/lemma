@@ -409,4 +409,44 @@ describe("buildTurnSteps", () => {
             selfHealed: false,
         });
     });
+
+    it("shows built-in web searches as search steps with their cited sources", () => {
+        const search: UiContentBlock = {
+            kind: "web_search",
+            id: "ws1",
+            query: "lemma agents",
+            sources: [
+                { title: "Lemma", url: "https://lemma.test", snippet: "" },
+            ],
+            state: "running",
+            startedAt: 1000,
+        };
+
+        const [running] = buildTurnSteps([
+            assistant("a-live", { status: "streaming", blocks: [search] }),
+        ]);
+        const [settled] = buildTurnSteps([
+            assistant("a-done", { blocks: [search] }),
+        ]);
+
+        expect(running).toEqual({
+            id: "ws1",
+            kind: "tool",
+            toolName: "web_search",
+            argument: "lemma agents",
+            plainArgument: true,
+            startedAt: 1000,
+            finishedAt: undefined,
+            isError: false,
+            selfHealed: false,
+            state: "running",
+            detail: {
+                kind: "web",
+                hits: [
+                    { title: "Lemma", url: "https://lemma.test", snippet: "" },
+                ],
+            },
+        });
+        expect(settled?.state).toBe("done");
+    });
 });

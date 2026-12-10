@@ -13,7 +13,7 @@ import { ViewTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 
-import { clearSessionDraft } from "@/features/agent";
+import { forgetSession } from "@/features/agent";
 import { SessionList } from "@/features/session";
 import type { SessionDirectoryState } from "@/features/session";
 
@@ -72,7 +72,7 @@ export function SessionSidebar({
                                 setOpenMobile(false);
                                 void navigate(paths.home);
                             }}
-                            onSessionDeleted={clearSessionDraft}
+                            onSessionDeleted={forgetSession}
                         />
                     </div>
                 </ViewTransition>

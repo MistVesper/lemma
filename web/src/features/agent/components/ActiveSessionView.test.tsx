@@ -13,11 +13,15 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import type { ModelProviderGroup } from "@/features/provider";
 import {
     InputDelivery,
     InputDisposition,
+    RequestOptionsSchema,
     SessionEventSchema,
+    WebSearchMode,
 } from "@/gen/lemma/v1/agent_pb";
+import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
 import {
     ListMessagesResponseSchema,
     MessageStatus,
@@ -29,10 +33,10 @@ import type {
 } from "@/gen/lemma/v1/session_pb";
 
 import { useActiveSessionStore } from "../store";
+import type { TurnTarget } from "../turn-target";
 import type { ModelSelection } from "../useModelSelection";
 import { ActiveSessionView } from "./ActiveSessionView";
 import type { ActiveSessionViewProps } from "./ActiveSessionView";
-import type { SessionProviderGroup } from "./SessionComposer";
 
 type MessageInit = MessageInitShape<typeof MessageSchema>;
 
@@ -97,8 +101,22 @@ vi.mock("@/rpc/clients", () => ({
 
 const defaultOptions: ModelSelection[] = [{ providerId: "p1", model: "m1" }];
 
-const defaultProviders: SessionProviderGroup[] = [
-    { id: "p1", name: "Acme", enabled: true, models: [{ id: "m1" }] },
+const defaultProviders: ModelProviderGroup[] = [
+    {
+        id: "p1",
+        name: "Acme",
+        enabled: true,
+        models: [
+            {
+                id: "m1",
+                name: "m1",
+                features: {
+                    case: "openaiChat",
+                    value: create(OpenaiChatFeaturesSchema, { tools: true }),
+                },
+            },
+        ],
+    },
 ];
 
 const protoMessage = (
@@ -485,8 +503,7 @@ it("retries failed turns with or without selected model and handles retry errors
     });
     await user.click(screen.getByRole("button", { name: "Retry with m1" }));
     expect(useActiveSessionStore.getState().send).toHaveBeenCalledWith(
-        "p1",
-        "m1",
+        expect.objectContaining({ providerId: "p1", model: "m1" }),
         "First",
         "",
     );
@@ -500,8 +517,8 @@ it("renders streaming step, queued count, steer, follow-up, abort, and reconnect
     });
 
     const abort = vi.fn<() => Promise<void>>(() => Promise.resolve());
-    const steer = vi.fn<(p: string, m: string, c: string) => Promise<void>>(
-        () => Promise.resolve(),
+    const steer = vi.fn<(target: TurnTarget, c: string) => Promise<void>>(() =>
+        Promise.resolve(),
     );
     useActiveSessionStore.setState({
         abort,
@@ -525,7 +542,10 @@ it("renders streaming step, queued count, steer, follow-up, abort, and reconnect
 
     await user.type(composer(), "interrupt now");
     await user.click(screen.getByRole("button", { name: "Steer" }));
-    expect(steer).toHaveBeenCalledWith("p1", "m1", "interrupt now");
+    expect(steer).toHaveBeenCalledWith(
+        expect.objectContaining({ providerId: "p1", model: "m1" }),
+        "interrupt now",
+    );
 
     await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(abort).toHaveBeenCalledOnce();
@@ -723,4 +743,62 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
             expect.anything(),
         );
     });
+});
+
+it("opens the advanced parameter pane from the plus menu and sends what it switches on", async () => {
+    const user = userEvent.setup();
+    renderActive({
+        providers: [
+            {
+                id: "p1",
+                name: "Acme",
+                enabled: true,
+                models: [
+                    {
+                        id: "m1",
+                        name: "m1",
+                        features: {
+                            case: "openaiChat",
+                            value: create(OpenaiChatFeaturesSchema, {
+                                tools: true,
+                                temperature: { min: 0, max: 2 },
+                            }),
+                        },
+                    },
+                ],
+            },
+        ],
+    });
+    await waitFor(() => {
+        expect(rpc.listMessages).toHaveBeenCalled();
+    });
+    const toggleParams = async () => {
+        await user.click(screen.getByRole("button", { name: "More options" }));
+        await user.click(
+            await screen.findByRole("menuitemcheckbox", {
+                name: "Advanced parameters",
+            }),
+        );
+    };
+
+    await toggleParams();
+    await user.click(
+        await screen.findByRole("switch", { name: "Temperature" }),
+    );
+    await user.type(composer(), "warm{Enter}");
+    await waitFor(() => {
+        expect(rpc.sendInput).toHaveBeenCalledWith(
+            expect.objectContaining({
+                content: "warm",
+                webSearchMode: WebSearchMode.TOOL,
+                options: create(RequestOptionsSchema, {
+                    format: { case: "openaiChat", value: { temperature: 1 } },
+                }),
+            }),
+            expect.anything(),
+        );
+    });
+    await toggleParams();
+
+    expect(screen.queryByRole("switch", { name: "Temperature" })).toBeNull();
 });

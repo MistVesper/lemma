@@ -204,3 +204,49 @@ it("maps parentId, label, createdAtMs, and isBlankReply", () => {
         }),
     ).toBe(false);
 });
+
+it("maps a stored built-in web search with its cited sources", () => {
+    const reply = toUiMessage(
+        create(MessageSchema, {
+            id: "a-search",
+            role: "assistant",
+            blocks: [
+                {
+                    kind: {
+                        case: "webSearch",
+                        value: {
+                            id: "ws1",
+                            query: "lemma agents",
+                            sources: [
+                                {
+                                    title: "Lemma",
+                                    url: "https://lemma.test",
+                                    snippet: "Agents everywhere",
+                                },
+                            ],
+                        },
+                    },
+                },
+                { kind: { case: "text", value: { text: "Found it." } } },
+            ],
+        }),
+    );
+
+    expect(reply.blocks).toEqual([
+        {
+            kind: "web_search",
+            id: "ws1",
+            query: "lemma agents",
+            sources: [
+                {
+                    title: "Lemma",
+                    url: "https://lemma.test",
+                    snippet: "Agents everywhere",
+                },
+            ],
+            state: "done",
+        },
+        { kind: "text", text: "Found it." },
+    ]);
+    expect(reply.content).toBe("Found it.");
+});

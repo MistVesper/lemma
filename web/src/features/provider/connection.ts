@@ -1,5 +1,5 @@
 import type { ApiFormat } from "./api-format";
-import type { CustomProviderPatch } from "./store";
+import type { ProviderPatch } from "./store";
 
 /** The editable connection settings of a custom provider. */
 export interface ConnectionValues {
@@ -17,6 +17,11 @@ export const CONNECTION_PLACEHOLDERS: Record<
     openai: {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/chat/completions",
+        modelsPath: "/models",
+    },
+    openai_responses: {
+        baseUrl: "https://api.example.com/v1",
+        apiPath: "/responses",
         modelsPath: "/models",
     },
     anthropic: {
@@ -40,8 +45,8 @@ export function isBaseUrlValid(baseUrl: string): boolean {
 export function connectionPatch(
     values: ConnectionValues,
     saved: ConnectionValues,
-): CustomProviderPatch {
-    const patch: CustomProviderPatch = {};
+): ProviderPatch {
+    const patch: ProviderPatch = {};
     const apiKey = values.apiKey.trim();
     if (apiKey !== saved.apiKey) {
         patch.apiKey = apiKey;

@@ -1,3 +1,4 @@
+use lemma_model::{RequestOptions, WebSearchMode};
 use lemma_session::BranchTarget;
 use uuid::Uuid;
 
@@ -62,6 +63,10 @@ pub struct SendInputRequest {
     pub delivery: InputDelivery,
     /// Branch point when starting on an idle session.
     pub branch: BranchTarget,
+    /// Per-turn web search selection.
+    pub web_search_mode: WebSearchMode,
+    /// Format-scoped per-turn model parameters.
+    pub options: RequestOptions,
 }
 
 /// Accepted message ID and disposition returned by [`crate::Agent::send_input`].

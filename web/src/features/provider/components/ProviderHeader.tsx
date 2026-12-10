@@ -9,6 +9,7 @@ interface ProviderHeaderProps {
     enabled: boolean;
     toggleDisabled: boolean;
     onToggleEnabled: (enabled: boolean) => void;
+    resetAction: ReactNode;
     children: ReactNode;
 }
 
@@ -19,6 +20,7 @@ export function ProviderHeader({
     enabled,
     toggleDisabled,
     onToggleEnabled,
+    resetAction,
     children,
 }: ProviderHeaderProps) {
     const { t } = useTranslation();
@@ -29,6 +31,7 @@ export function ProviderHeader({
             badge={badge}
             actions={
                 <>
+                    {resetAction}
                     <span className="text-small text-muted-foreground">
                         {enabled
                             ? t("provider.statusEnabled")

@@ -8,10 +8,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures::{StreamExt, stream};
 use lemma_adapter::{ByteStream, HttpConnector, HttpTransport};
 use lemma_core::{
-    ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
-    ToolSpec, Usage,
+    ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay,
+    ToolCall, ToolCallReplay, ToolSpec, Usage, WebSearchContent, WebSearchSource,
 };
-use lemma_model::{Adapter, ApiFormat, Connector, Endpoint, ModelError, ModelRequest};
+use lemma_model::{
+    Adapter, AnthropicCacheControl, AnthropicCacheTtl, AnthropicEffort, AnthropicOptions,
+    AnthropicRequest, AnthropicServiceTier, AnthropicSpeed, AnthropicThinkingDisplay,
+    AnthropicThinkingType, AnthropicToolChoice, AnthropicWebSearchOptions, ApiFormat, Connector,
+    Endpoint, GeminiFunctionCallingMode, GeminiMediaResolution, GeminiOptions, GeminiRequest,
+    GeminiServiceTier, GeminiThinkingLevel, ModelError, ModelRequest, OpenaiChatOptions,
+    OpenaiChatRequest, OpenaiPromptCacheMode, OpenaiPromptCacheOptions, OpenaiPromptCacheRetention,
+    OpenaiPromptCacheTtl, OpenaiReasoningContext, OpenaiReasoningEffort, OpenaiReasoningMode,
+    OpenaiReasoningSummary, OpenaiResponsesOptions, OpenaiResponsesPromptCacheOptions,
+    OpenaiResponsesPromptCacheTtl, OpenaiResponsesRequest, OpenaiResponsesServiceTier,
+    OpenaiSearchContextSize, OpenaiServiceTier, OpenaiThinkingType, OpenaiToolChoice,
+    OpenaiVerbosity, OpenaiWebSearchOptions,
+};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -156,10 +168,10 @@ fn text(text: &str) -> ContentBlock {
     })
 }
 
-fn thinking(thinking: &str, signature: Option<&str>) -> ContentBlock {
+fn thinking(thinking: &str, replay: Option<ThinkingReplay>) -> ContentBlock {
     ContentBlock::Thinking(ThinkingContent {
         thinking: thinking.to_owned(),
-        signature: signature.map(str::to_owned),
+        replay,
         started_at: None,
         finished_at: None,
     })
@@ -170,6 +182,7 @@ fn call(id: &str, name: &str, arguments: Value) -> ToolCall {
         id: id.to_owned(),
         name: name.to_owned(),
         arguments,
+        replay: None,
     }
 }
 
@@ -207,7 +220,12 @@ fn history() -> ModelRequest {
             user("Hi"),
             assistant(
                 vec![
-                    thinking("plan", Some("sig")),
+                    thinking(
+                        "plan",
+                        Some(ThinkingReplay::Anthropic {
+                            signature: "sig".to_owned(),
+                        }),
+                    ),
                     text("Let me look."),
                     ContentBlock::ToolCall(call("call-1", "read_file", json!({ "path": "a.txt" }))),
                 ],
@@ -230,15 +248,75 @@ fn history() -> ModelRequest {
             description: "Reads a file.".to_owned(),
             parameters: json!({ "type": "object" }),
         }],
+        openai_chat: OpenaiChatRequest {
+            stream_include_usage: true,
+            options: OpenaiChatOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        openai_responses: OpenaiResponsesRequest {
+            encrypted_reasoning: true,
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                store: Some(false),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                max_tokens: Some(8192),
+                ..Default::default()
+            },
+        },
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
     }
 }
 
 fn ask() -> ModelRequest {
     ModelRequest {
         model: "m".to_owned(),
-        system_prompt: None,
         messages: vec![user("Hi")],
-        tools: Vec::new(),
+        openai_chat: OpenaiChatRequest {
+            stream_include_usage: true,
+            options: OpenaiChatOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        openai_responses: OpenaiResponsesRequest {
+            encrypted_reasoning: true,
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                store: Some(false),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                max_tokens: Some(8192),
+                ..Default::default()
+            },
+        },
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
     }
 }
 
@@ -408,6 +486,12 @@ async fn base_url_and_api_path_override_the_vendor_defaults() -> Result<(), Box<
             Vec::new(),
         ),
         (
+            ApiFormat::OpenAiResponses,
+            "/v2/responses",
+            "https://proxy.example/api/v2/responses",
+            Vec::new(),
+        ),
+        (
             ApiFormat::Anthropic,
             "/messages",
             "https://proxy.example/api/messages",
@@ -473,7 +557,7 @@ async fn openai_closes_open_blocks_when_the_stream_ends_without_done() -> Result
             StreamEvent::ThinkingDelta {
                 delta: "hmm".to_owned()
             },
-            StreamEvent::ThinkingEnd { signature: None },
+            StreamEvent::ThinkingEnd { replay: None },
             StreamEvent::TextStart,
             delta("Let me"),
             StreamEvent::TextEnd,
@@ -545,7 +629,7 @@ async fn anthropic_ignores_unknown_and_empty_stream_parts() -> Result<(), Box<dy
             StreamEvent::ThinkingDelta {
                 delta: "hm".to_owned()
             },
-            StreamEvent::ThinkingEnd { signature: None },
+            StreamEvent::ThinkingEnd { replay: None },
             StreamEvent::TextStart,
             delta("Hi"),
             StreamEvent::TextEnd,
@@ -635,6 +719,7 @@ async fn gemini_maps_the_finish_reason_of_a_text_answer() -> Result<(), Box<dyn 
 async fn a_malformed_payload_fails_the_stream() -> Result<(), Box<dyn Error>> {
     for (api_format, expected) in [
         (ApiFormat::OpenAiCompatible, "bad chunk: "),
+        (ApiFormat::OpenAiResponses, "bad event: "),
         (ApiFormat::Anthropic, "bad event: "),
         (ApiFormat::Gemini, "bad chunk: "),
     ] {
@@ -657,6 +742,7 @@ async fn a_malformed_payload_fails_the_stream() -> Result<(), Box<dyn Error>> {
 async fn a_refused_request_fails_before_streaming() -> Result<(), Box<dyn Error>> {
     for api_format in [
         ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiResponses,
         ApiFormat::Anthropic,
         ApiFormat::Gemini,
     ] {
@@ -714,6 +800,13 @@ async fn models_are_listed_from_each_vendor_format() -> Result<(), Box<dyn Error
             "https://api.openai.com/v1/models",
             Vec::new(),
             vec!["gpt-x"],
+        ),
+        (
+            endpoint(ApiFormat::OpenAiResponses),
+            json!({ "data": [{ "id": "gpt-5" }] }),
+            "https://api.openai.com/v1/models",
+            vec![header("authorization", "Bearer key")],
+            vec!["gpt-5"],
         ),
         (
             Endpoint {
@@ -822,7 +915,9 @@ data: {\"type\":\"message_stop\"}\n";
                 delta: "让我想想".to_owned()
             },
             StreamEvent::ThinkingEnd {
-                signature: Some("sig_abc".to_owned())
+                replay: Some(ThinkingReplay::Anthropic {
+                    signature: "sig_abc".to_owned(),
+                }),
             },
             StreamEvent::TextStart,
             delta("答案"),
@@ -926,7 +1021,7 @@ data: [DONE]\n";
             StreamEvent::ThinkingDelta {
                 delta: "想想".to_owned()
             },
-            StreamEvent::ThinkingEnd { signature: None },
+            StreamEvent::ThinkingEnd { replay: None },
             StreamEvent::TextStart,
             delta("答案"),
             StreamEvent::TextEnd,
@@ -1137,7 +1232,7 @@ async fn text_is_closed_before_reasoning_that_follows_it() -> Result<(), Box<dyn
             StreamEvent::ThinkingDelta {
                 delta: "B".to_owned()
             },
-            StreamEvent::ThinkingEnd { signature: None },
+            StreamEvent::ThinkingEnd { replay: None },
             done(StopReason::Stop, None),
         ],
         "events"
@@ -1167,7 +1262,9 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
                 delta: "一下".to_owned()
             },
             StreamEvent::ThinkingEnd {
-                signature: Some("sig_xyz".to_owned())
+                replay: Some(ThinkingReplay::Gemini {
+                    thought_signature: "sig_xyz".to_owned(),
+                }),
             },
             StreamEvent::TextStart,
             delta("答案"),
@@ -1208,10 +1305,1332 @@ async fn gemini_closes_a_thought_left_open_at_the_end_of_the_stream() -> Result<
             StreamEvent::ThinkingDelta {
                 delta: "hm".to_owned()
             },
-            StreamEvent::ThinkingEnd { signature: None },
+            StreamEvent::ThinkingEnd { replay: None },
             done(StopReason::Stop, None),
         ],
         "events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_replays_reasoning_content_on_active_turn_tool_calls_only()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
+    let req = ModelRequest {
+        model: "deepseek-v4-pro".to_owned(),
+        system_prompt: None,
+        messages: vec![
+            user("Earlier"),
+            assistant(
+                vec![
+                    thinking("old thought", None),
+                    ContentBlock::ToolCall(call("c0", "bash", json!({}))),
+                ],
+                StopReason::ToolUse,
+            ),
+            tool_result("c0", "bash", "ok", false),
+            assistant(vec![text("Earlier done")], StopReason::Stop),
+            user("Now"),
+            assistant(
+                vec![
+                    thinking("step 1 ", None),
+                    thinking(
+                        "ignored foreign",
+                        Some(ThinkingReplay::Gemini {
+                            thought_signature: "g_sig".to_owned(),
+                        }),
+                    ),
+                    thinking("step 2", None),
+                    ContentBlock::ToolCall(call("c1", "read_file", json!({ "path": "a.txt" }))),
+                ],
+                StopReason::ToolUse,
+            ),
+            tool_result("c1", "read_file", "contents", false),
+        ],
+        openai_chat: OpenaiChatRequest {
+            options: OpenaiChatOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    collect(&transport, endpoint(ApiFormat::OpenAiCompatible), req).await?;
+
+    let sent = transport.sent();
+    let msgs = &sent[0].body.as_ref().ok_or("missing body")?["messages"];
+    assert_eq!(
+        msgs[1].get("reasoning_content"),
+        None,
+        "prior turn clears reasoning_content"
+    );
+    assert_eq!(
+        msgs[5]["reasoning_content"], "step 1 step 2",
+        "active tool loop preserves unsigned reasoning_content"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_streams_encrypted_reasoning_text_and_a_function_call()
+-> Result<(), Box<dyn Error>> {
+    let lines = [
+        r#"{"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}"#,
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}"#,
+        r#"{"type":"response.reasoning_summary_text.delta","output_index":0,"delta":"Inspecting "}"#,
+        r#"{"type":"response.reasoning_summary_text.delta","output_index":0,"delta":"files"}"#,
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","encrypted_content":"enc_abc","summary":[{"type":"summary_text","text":"Inspecting files"}]}}"#,
+        r#"{"type":"response.output_text.delta","output_index":1,"delta":"Checking."}"#,
+        r#"{"type":"response.output_item.added","output_index":2,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":""}}"#,
+        r#"{"type":"response.function_call_arguments.delta","output_index":2,"item_id":"fc_1","delta":"{\"path\":"}"#,
+        r#"{"type":"response.function_call_arguments.delta","output_index":2,"item_id":"fc_1","delta":"\"a.txt\"}"}"#,
+        r#"{"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}"#,
+        r#"{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":18,"output_tokens":32}}}"#,
+        "[DONE]",
+    ];
+    let sse: String = lines.iter().map(|l| format!("data: {l}\n\n")).collect();
+    let transport = ScriptedTransport::streaming(&sse);
+
+    let events = collect(&transport, endpoint(ApiFormat::OpenAiResponses), ask()).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "Inspecting ".to_owned(),
+            },
+            StreamEvent::ThinkingDelta {
+                delta: "files".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::OpenAiResponses {
+                    id: "rs_1".to_owned(),
+                    encrypted_content: Some("enc_abc".to_owned()),
+                }),
+            },
+            StreamEvent::TextStart,
+            delta("Checking."),
+            StreamEvent::TextEnd,
+            StreamEvent::ToolCallStart {
+                id: "call_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: "{\"path\":".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: "\"a.txt\"}".to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_1".to_owned(),
+                    name: "read_file".to_owned(),
+                    arguments: json!({ "path": "a.txt" }),
+                    replay: Some(ToolCallReplay::OpenAiResponses {
+                        item_id: "fc_1".to_owned(),
+                    }),
+                },
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 18,
+                    output: 32,
+                }),
+            ),
+        ],
+        "responses stream events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_replays_its_own_reasoning_items_and_omits_foreign_signatures()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+    );
+    let req = ModelRequest {
+        model: "gpt-5".to_owned(),
+        system_prompt: Some("Be precise.".to_owned()),
+        messages: vec![
+            user("Hi"),
+            assistant(
+                vec![
+                    thinking(
+                        "summary",
+                        Some(ThinkingReplay::OpenAiResponses {
+                            id: "rs_1".to_owned(),
+                            encrypted_content: Some("enc_1".to_owned()),
+                        }),
+                    ),
+                    thinking(
+                        "claude thought",
+                        Some(ThinkingReplay::Anthropic {
+                            signature: "anth_sig".to_owned(),
+                        }),
+                    ),
+                    text("Looking."),
+                    ContentBlock::ToolCall(ToolCall {
+                        id: "call_1".to_owned(),
+                        name: "read_file".to_owned(),
+                        arguments: json!({ "path": "a.txt" }),
+                        replay: Some(ToolCallReplay::OpenAiResponses {
+                            item_id: "fc_1".to_owned(),
+                        }),
+                    }),
+                ],
+                StopReason::ToolUse,
+            ),
+            tool_result("call_1", "read_file", "hello", false),
+        ],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Reads a file.".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        openai_responses: OpenaiResponsesRequest {
+            encrypted_reasoning: true,
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                store: Some(false),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    collect(&transport, endpoint(ApiFormat::OpenAiResponses), req).await?;
+
+    assert_eq!(
+        transport.sent(),
+        [Sent {
+            url: "https://api.openai.com/v1/responses".to_owned(),
+            headers: vec![header("authorization", "Bearer key")],
+            body: Some(json!({
+                "model": "gpt-5",
+                "instructions": "Be precise.",
+                "store": false,
+                "include": ["reasoning.encrypted_content"],
+                "stream": true,
+                "input": [
+                    { "role": "user", "content": "Hi" },
+                    {
+                        "type": "reasoning",
+                        "id": "rs_1",
+                        "summary": [{ "type": "summary_text", "text": "summary" }],
+                        "encrypted_content": "enc_1",
+                    },
+                    {
+                        "type": "message",
+                        "role": "assistant",
+                        "content": [{ "type": "output_text", "text": "Looking." }],
+                    },
+                    {
+                        "type": "function_call",
+                        "id": "fc_1",
+                        "call_id": "call_1",
+                        "name": "read_file",
+                        "arguments": r#"{"path":"a.txt"}"#,
+                    },
+                    {
+                        "type": "function_call_output",
+                        "call_id": "call_1",
+                        "output": "hello",
+                    },
+                ],
+                "tools": [{
+                    "type": "function",
+                    "name": "read_file",
+                    "description": "Reads a file.",
+                    "parameters": { "type": "object" },
+                }],
+            })),
+        }],
+        "responses payload"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_maps_incomplete_and_error_events() -> Result<(), Box<dyn Error>> {
+    let incomplete = ScriptedTransport::streaming(
+        "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n\n",
+    );
+    let events = collect(&incomplete, endpoint(ApiFormat::OpenAiResponses), ask()).await?;
+    assert_eq!(events, [done(StopReason::Length, None)], "incomplete");
+
+    let failed = ScriptedTransport::streaming(
+        "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"quota exceeded\"}}}\n\n",
+    );
+    let err = collect(&failed, endpoint(ApiFormat::OpenAiResponses), ask()).await;
+    assert_eq!(
+        err.map_err(|e| e.to_string()),
+        Err("openai responses error: quota exceeded".to_owned()),
+        "failed"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_streams_and_replays_redacted_thinking_while_ignoring_foreign_signatures()
+-> Result<(), Box<dyn Error>> {
+    let sse = concat!(
+        "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"red_blob\"}}\n\n",
+        "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "data: {\"type\":\"message_stop\"}\n\n",
+    );
+    let stream_tx = ScriptedTransport::streaming(sse);
+    let events = collect(&stream_tx, endpoint(ApiFormat::Anthropic), ask()).await?;
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::AnthropicRedacted {
+                    data: "red_blob".to_owned(),
+                }),
+            },
+            done(StopReason::Stop, None),
+        ],
+        "redacted stream"
+    );
+
+    let replay_tx = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+    let req = ModelRequest {
+        model: "claude".to_owned(),
+        system_prompt: None,
+        messages: vec![
+            user("Hi"),
+            assistant(
+                vec![
+                    thinking(
+                        "",
+                        Some(ThinkingReplay::AnthropicRedacted {
+                            data: "red_blob".to_owned(),
+                        }),
+                    ),
+                    thinking(
+                        "openai summary",
+                        Some(ThinkingReplay::OpenAiResponses {
+                            id: "rs_1".to_owned(),
+                            encrypted_content: Some("enc_1".to_owned()),
+                        }),
+                    ),
+                    text("Answer"),
+                ],
+                StopReason::Stop,
+            ),
+            user("Follow up"),
+        ],
+        ..ask()
+    };
+    collect(&replay_tx, endpoint(ApiFormat::Anthropic), req).await?;
+    let sent = replay_tx.sent();
+    assert_eq!(
+        sent[0].body.as_ref().ok_or("missing body")?["messages"][1],
+        json!({
+            "role": "assistant",
+            "content": [
+                { "type": "redacted_thinking", "data": "red_blob" },
+                { "type": "text", "text": "Answer" },
+            ],
+        }),
+        "replayed anthropic blocks without foreign reasoning"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_calls()
+-> Result<(), Box<dyn Error>> {
+    let sse = concat!(
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"plan\",\"thought\":true,\"thoughtSignature\":\"sig_thought\"}]}}]}\n\n",
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"bash\",\"args\":{\"command\":\"pwd\"}},\"thoughtSignature\":\"sig_call\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+    );
+    let stream_tx = ScriptedTransport::streaming(sse);
+    let events = collect(&stream_tx, endpoint(ApiFormat::Gemini), ask()).await?;
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "plan".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Gemini {
+                    thought_signature: "sig_thought".to_owned(),
+                }),
+            },
+            StreamEvent::ToolCallStart {
+                id: "call_0".to_owned(),
+                name: "bash".to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_0".to_owned(),
+                    name: "bash".to_owned(),
+                    arguments: json!({ "command": "pwd" }),
+                    replay: Some(ToolCallReplay::Gemini {
+                        thought_signature: "sig_call".to_owned(),
+                    }),
+                },
+            },
+            done(StopReason::ToolUse, None),
+        ],
+        "gemini signed stream"
+    );
+
+    let replay_tx = ScriptedTransport::streaming("");
+    let req = ModelRequest {
+        model: "gemini-3-pro".to_owned(),
+        system_prompt: None,
+        messages: vec![
+            user("Run pwd"),
+            assistant(
+                vec![
+                    thinking(
+                        "plan",
+                        Some(ThinkingReplay::Gemini {
+                            thought_signature: "sig_thought".to_owned(),
+                        }),
+                    ),
+                    thinking(
+                        "claude thought",
+                        Some(ThinkingReplay::Anthropic {
+                            signature: "anth_sig".to_owned(),
+                        }),
+                    ),
+                    ContentBlock::ToolCall(ToolCall {
+                        id: "call_0".to_owned(),
+                        name: "bash".to_owned(),
+                        arguments: json!({ "command": "pwd" }),
+                        replay: Some(ToolCallReplay::Gemini {
+                            thought_signature: "sig_call".to_owned(),
+                        }),
+                    }),
+                ],
+                StopReason::ToolUse,
+            ),
+            tool_result("call_0", "bash", "/tmp", false),
+        ],
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    collect(&replay_tx, endpoint(ApiFormat::Gemini), req).await?;
+    let sent = replay_tx.sent();
+    assert_eq!(
+        sent[0].body.as_ref().ok_or("missing body")?["contents"][1],
+        json!({
+            "role": "model",
+            "parts": [
+                {
+                    "thought": true,
+                    "text": "plan",
+                    "thoughtSignature": "sig_thought",
+                },
+                {
+                    "functionCall": {
+                        "name": "bash",
+                        "args": { "command": "pwd" },
+                    },
+                    "thoughtSignature": "sig_call",
+                },
+            ],
+        }),
+        "gemini replayed signed parts"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_search_citations()
+-> Result<(), Box<dyn Error>> {
+    let bare_tx = ScriptedTransport::streaming(
+        r#"{"choices":[{"message":{"role":"assistant","reasoning_content":"brief thought","content":"Hello!","annotations":[{"type":"url_citation","url_citation":{"url":"https://example.com","title":"Ex"}}]},"finish_reason":"stop"}],"usage":{"prompt_tokens":11,"completion_tokens":5}}"#,
+    );
+    let bare_req = ModelRequest {
+        model: "bare-model".to_owned(),
+        system_prompt: Some("System instruction".to_owned()),
+        messages: vec![user("Hello")],
+        openai_chat: OpenaiChatRequest {
+            stream_include_usage: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bare_events = collect(&bare_tx, endpoint(ApiFormat::OpenAiCompatible), bare_req).await?;
+    assert_eq!(
+        bare_tx.sent()[0].body,
+        Some(json!({
+            "model": "bare-model",
+            "messages": [
+                { "role": "system", "content": "System instruction" },
+                { "role": "user", "content": "Hello" },
+            ],
+        })),
+        "unset stream omits stream and stream_options while parsing single JSON response"
+    );
+    assert_eq!(
+        bare_events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "brief thought".to_owned(),
+            },
+            StreamEvent::ThinkingEnd { replay: None },
+            StreamEvent::TextStart,
+            delta("Hello!"),
+            StreamEvent::TextEnd,
+            StreamEvent::WebSearchStart {
+                id: "web_search_0".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "web_search_0".to_owned(),
+                    query: String::new(),
+                    sources: vec![WebSearchSource {
+                        title: "Ex".to_owned(),
+                        url: "https://example.com".to_owned(),
+                        snippet: String::new(),
+                    }],
+                },
+            },
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 11,
+                    output: 5,
+                }),
+            ),
+        ]
+    );
+
+    let sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"ds_1\",\"type\":\"deepseek_web_search\",\"function\":{\"name\":\"deepseek_web_search\",\"arguments\":\"{}\"}}]}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Found it.\",\"annotations\":[{\"type\":\"url_citation\",\"url_citation\":{\"url\":\"https://openai.com/doc\",\"title\":\"OpenAI Doc\"}}]}}]}\n\n",
+        "data: {\"choices\":[],\"web_search\":[{\"title\":\"GLM Source\",\"link\":\"https://bigmodel.cn/doc\",\"content\":\"Excerpt\"}]}\n\n",
+        "data: [DONE]\n\n",
+    );
+    let full_tx = ScriptedTransport::streaming(sse);
+    let full_req = ModelRequest {
+        model: "gpt-5.6".to_owned(),
+        session_id: Some("sess-123".to_owned()),
+        system_prompt: Some("Dev prompt".to_owned()),
+        messages: vec![user("Search")],
+        tools: Vec::new(),
+        openai_chat: OpenaiChatRequest {
+            developer_role: true,
+            stream_include_usage: true,
+            prompt_cache_key: true,
+            options: OpenaiChatOptions {
+                reasoning_effort: Some(OpenaiReasoningEffort::High),
+                thinking: Some(OpenaiThinkingType::Enabled),
+                enable_thinking: Some(true),
+                service_tier: Some(OpenaiServiceTier::Priority),
+                web_search_options: Some(OpenaiWebSearchOptions {
+                    search_context_size: Some(OpenaiSearchContextSize::Medium),
+                }),
+                deepseek_web_search: true,
+                glm_web_search: true,
+                max_completion_tokens: Some(8192),
+                max_tokens: Some(4096),
+                verbosity: Some(OpenaiVerbosity::Low),
+                prompt_cache_options: Some(OpenaiPromptCacheOptions {
+                    mode: Some(OpenaiPromptCacheMode::Implicit),
+                    ttl: Some(OpenaiPromptCacheTtl::M30),
+                }),
+                prompt_cache_retention: Some(OpenaiPromptCacheRetention::H24),
+                temperature: Some(0.7),
+                top_p: Some(0.9),
+                top_k: Some(40),
+                frequency_penalty: Some(0.25),
+                presence_penalty: Some(-0.5),
+                parallel_tool_calls: Some(false),
+                stop: vec!["END".to_owned()],
+                stream: Some(true),
+                store: Some(false),
+                tool_choice: Some(OpenaiToolChoice::RequiredFirstStep),
+            },
+        },
+        ..Default::default()
+    };
+
+    let events = collect(&full_tx, endpoint(ApiFormat::OpenAiCompatible), full_req).await?;
+    let body = full_tx.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(body["messages"][0]["role"], "developer");
+    assert_eq!(body["stream_options"], json!({ "include_usage": true }));
+    assert_eq!(body["prompt_cache_key"], "sess-123");
+    assert_eq!(body["reasoning_effort"], "high");
+    assert_eq!(body["thinking"], json!({ "type": "enabled" }));
+    assert_eq!(body["enable_thinking"], true);
+    assert_eq!(body["service_tier"], "priority");
+    assert_eq!(
+        body["web_search_options"],
+        json!({ "search_context_size": "medium" })
+    );
+    assert_eq!(
+        body["tools"],
+        json!([
+            { "type": "deepseek_web_search" },
+            { "type": "deepseek_read_url" },
+            {
+                "type": "web_search",
+                "web_search": { "enable": true, "search_result": true },
+            },
+        ])
+    );
+    assert_eq!(body["max_completion_tokens"], 8192);
+    assert_eq!(body["max_tokens"], 4096);
+    assert_eq!(body["verbosity"], "low");
+    assert_eq!(
+        body["prompt_cache_options"],
+        json!({ "mode": "implicit", "ttl": "30m" })
+    );
+    assert_eq!(body["prompt_cache_retention"], "24h");
+    assert_eq!(body["temperature"], 0.7);
+    assert_eq!(body["top_p"], 0.9);
+    assert_eq!(body["top_k"], 40);
+    assert_eq!(body["frequency_penalty"], 0.25);
+    assert_eq!(body["presence_penalty"], -0.5);
+    assert_eq!(body["parallel_tool_calls"], false);
+    assert_eq!(body["stop"], json!(["END"]));
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["store"], false);
+    assert_eq!(body["tool_choice"], "required");
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Found it."),
+            StreamEvent::TextEnd,
+            StreamEvent::WebSearchStart {
+                id: "web_search_0".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "web_search_0".to_owned(),
+                    query: String::new(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "OpenAI Doc".to_owned(),
+                            url: "https://openai.com/doc".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "GLM Source".to_owned(),
+                            url: "https://bigmodel.cn/doc".to_owned(),
+                            snippet: "Excerpt".to_owned(),
+                        },
+                    ],
+                },
+            },
+            done(StopReason::Stop, None),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_streaming_json()
+-> Result<(), Box<dyn Error>> {
+    let json_tx = ScriptedTransport::streaming(
+        r#"{"status":"completed","output":[{"type":"reasoning","id":"rs_9","encrypted_content":"enc_9","summary":[{"text":"step plan"}]},{"type":"web_search_call","id":"ws_9","action":{"query":"rust async","sources":[{"url":"https://rust-lang.org","title":"Rust"}]}},{"type":"message","content":[{"text":"Answer here.","annotations":[{"type":"url_citation","url":"https://doc.rust-lang.org","title":"Rust Docs"}]}]},{"type":"function_call","id":"fc_9","call_id":"call_9","name":"bash","arguments":"{\"cmd\":\"ls\"}"}],"usage":{"input_tokens":42,"output_tokens":19}}"#,
+    );
+    let non_stream_req = ModelRequest {
+        model: "gpt-5.6".to_owned(),
+        step: 1,
+        messages: vec![user("Check")],
+        tools: vec![ToolSpec {
+            name: "bash".to_owned(),
+            description: "Run shell".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        openai_responses: OpenaiResponsesRequest {
+            options: OpenaiResponsesOptions {
+                stream: Some(false),
+                tool_choice: Some(OpenaiToolChoice::RequiredFirstStep),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let json_events = collect(
+        &json_tx,
+        endpoint(ApiFormat::OpenAiResponses),
+        non_stream_req,
+    )
+    .await?;
+    let json_body = json_tx.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(json_body["stream"], false);
+    assert_eq!(json_body.get("store"), None, "unset store omitted");
+    assert_eq!(json_body.get("include"), None, "unmounted include omitted");
+    assert_eq!(
+        json_body.get("tool_choice"),
+        None,
+        "RequiredFirstStep omitted on step 1"
+    );
+    assert_eq!(
+        json_events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "step plan".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::OpenAiResponses {
+                    id: "rs_9".to_owned(),
+                    encrypted_content: Some("enc_9".to_owned()),
+                }),
+            },
+            StreamEvent::WebSearchStart {
+                id: "ws_9".to_owned(),
+                query: "rust async".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_9".to_owned(),
+                    query: "rust async".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Rust".to_owned(),
+                        url: "https://rust-lang.org".to_owned(),
+                        snippet: String::new(),
+                    }],
+                },
+            },
+            StreamEvent::TextStart,
+            delta("Answer here."),
+            StreamEvent::TextEnd,
+            StreamEvent::ToolCallStart {
+                id: "call_9".to_owned(),
+                name: "bash".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"cmd":"ls"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_9".to_owned(),
+                    name: "bash".to_owned(),
+                    arguments: json!({ "cmd": "ls" }),
+                    replay: Some(ToolCallReplay::OpenAiResponses {
+                        item_id: "fc_9".to_owned(),
+                    }),
+                },
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 42,
+                    output: 19,
+                }),
+            ),
+        ]
+    );
+
+    let sse = concat!(
+        "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"web_search_call\",\"id\":\"ws_1\",\"action\":{\"query\":\"openai responses\"}}}\n\n",
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"web_search_call\",\"id\":\"ws_1\",\"action\":{\"query\":\"openai responses\",\"sources\":[{\"url\":\"https://openai.com/responses\",\"title\":\"Responses API\"}]}}}\n\n",
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"See docs.\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":4}}}\n\n",
+    );
+    let stream_tx = ScriptedTransport::streaming(sse);
+    let full_req = ModelRequest {
+        model: "gpt-5.6-sol".to_owned(),
+        session_id: Some("sess-resp-1".to_owned()),
+        step: 0,
+        system_prompt: Some("Follow instructions.".to_owned()),
+        messages: vec![user("Search")],
+        tools: Vec::new(),
+        openai_responses: OpenaiResponsesRequest {
+            encrypted_reasoning: true,
+            prompt_cache_key: true,
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                store: Some(false),
+                reasoning_effort: Some(OpenaiReasoningEffort::Xhigh),
+                reasoning_summary: Some(OpenaiReasoningSummary::Auto),
+                reasoning_context: Some(OpenaiReasoningContext::AllTurns),
+                reasoning_mode: Some(OpenaiReasoningMode::Pro),
+                service_tier: Some(OpenaiResponsesServiceTier::Ultrafast),
+                web_search: Some(OpenaiWebSearchOptions {
+                    search_context_size: Some(OpenaiSearchContextSize::High),
+                }),
+                tool_choice: Some(OpenaiToolChoice::RequiredFirstStep),
+                max_output_tokens: Some(32_768),
+                max_tool_calls: Some(5),
+                text_verbosity: Some(OpenaiVerbosity::Medium),
+                prompt_cache_options: Some(OpenaiResponsesPromptCacheOptions {
+                    mode: Some(OpenaiPromptCacheMode::Explicit),
+                    ttl: Some(OpenaiResponsesPromptCacheTtl::H12),
+                }),
+                prompt_cache_retention: Some(OpenaiPromptCacheRetention::H24),
+                temperature: Some(0.5),
+                top_p: Some(0.95),
+                parallel_tool_calls: Some(true),
+            },
+        },
+        ..Default::default()
+    };
+    let stream_events = collect(&stream_tx, endpoint(ApiFormat::OpenAiResponses), full_req).await?;
+    let body = stream_tx.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(body["instructions"], "Follow instructions.");
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["store"], false);
+    assert_eq!(body["prompt_cache_key"], "sess-resp-1");
+    assert_eq!(
+        body["include"],
+        json!([
+            "reasoning.encrypted_content",
+            "web_search_call.action.sources",
+        ])
+    );
+    assert_eq!(
+        body["reasoning"],
+        json!({
+            "effort": "xhigh",
+            "summary": "auto",
+            "context": "all_turns",
+            "mode": "pro",
+        })
+    );
+    assert_eq!(body["service_tier"], "ultrafast");
+    assert_eq!(
+        body["tools"],
+        json!([{ "type": "web_search", "search_context_size": "high" }])
+    );
+    assert_eq!(body["tool_choice"], "required");
+    assert_eq!(body["max_output_tokens"], 32_768);
+    assert_eq!(body["max_tool_calls"], 5);
+    assert_eq!(body["text"], json!({ "verbosity": "medium" }));
+    assert_eq!(
+        body["prompt_cache_options"],
+        json!({ "mode": "explicit", "ttl": "12h" })
+    );
+    assert_eq!(body["prompt_cache_retention"], "24h");
+    assert_eq!(body["temperature"], 0.5);
+    assert_eq!(body["top_p"], 0.95);
+    assert_eq!(body["parallel_tool_calls"], true);
+    assert_eq!(
+        stream_events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "ws_1".to_owned(),
+                query: "openai responses".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_1".to_owned(),
+                    query: "openai responses".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Responses API".to_owned(),
+                        url: "https://openai.com/responses".to_owned(),
+                        snippet: String::new(),
+                    }],
+                },
+            },
+            StreamEvent::TextStart,
+            delta("See docs."),
+            StreamEvent::TextEnd,
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 10,
+                    output: 4,
+                }),
+            ),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
+-> Result<(), Box<dyn Error>> {
+    let json_payload = json!({
+        "id": "msg_01",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+            { "type": "thinking", "thinking": "check rust", "signature": "sig_1" },
+            { "type": "redacted_thinking", "data": "enc_1" },
+            {
+                "type": "server_tool_use",
+                "id": "srvtoolu_1",
+                "name": "deepseek_web_search",
+                "input": { "action": "search", "queries": ["rust 2026", "cargo"] }
+            },
+            {
+                "type": "web_search_tool_result",
+                "tool_use_id": "srvtoolu_1",
+                "content": [
+                    {
+                        "type": "web_search_result",
+                        "title": "Rust Lang",
+                        "url": "https://www.rust-lang.org",
+                        "page_age": "1d"
+                    }
+                ]
+            },
+            { "type": "text", "text": "Here you go." },
+            {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "read_file",
+                "input": { "path": "Cargo.toml" }
+            }
+        ],
+        "stop_reason": "tool_use",
+        "usage": { "input_tokens": 42, "output_tokens": 17 }
+    })
+    .to_string();
+    let json_tx = ScriptedTransport::streaming(&json_payload);
+    let non_stream_req = ModelRequest {
+        model: "deepseek-v4-pro".to_owned(),
+        step: 1,
+        messages: vec![user("Check Cargo.toml")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Read file".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                deepseek_web_search: true,
+                tool_choice: Some(AnthropicToolChoice::AnyFirstStep),
+                disable_parallel_tool_use: Some(true),
+                thinking_display: Some(AnthropicThinkingDisplay::Summarized),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let json_events = collect(&json_tx, endpoint(ApiFormat::Anthropic), non_stream_req).await?;
+    let json_sent = &json_tx.sent()[0];
+    let json_body = json_sent.body.as_ref().ok_or("missing body")?;
+    assert!(json_body.get("stream").is_none());
+    assert!(json_body.get("max_tokens").is_none());
+    assert_eq!(
+        json_body["thinking"],
+        json!({ "type": "adaptive", "display": "summarized" })
+    );
+    assert_eq!(
+        json_body["tool_choice"],
+        json!({ "type": "auto", "disable_parallel_tool_use": true })
+    );
+    assert_eq!(
+        json_body["tools"],
+        json!([
+            {
+                "name": "read_file",
+                "description": "Read file",
+                "input_schema": { "type": "object" },
+            },
+            { "type": "deepseek_web_search", "name": "deepseek_web_search" },
+            { "type": "deepseek_read_url", "name": "deepseek_read_url" },
+        ])
+    );
+    assert_eq!(
+        json_events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "check rust".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Anthropic {
+                    signature: "sig_1".to_owned(),
+                }),
+            },
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::AnthropicRedacted {
+                    data: "enc_1".to_owned(),
+                }),
+            },
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_1".to_owned(),
+                query: "rust 2026, cargo".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_1".to_owned(),
+                    query: "rust 2026, cargo".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Rust Lang".to_owned(),
+                        url: "https://www.rust-lang.org".to_owned(),
+                        snippet: "1d".to_owned(),
+                    }],
+                },
+            },
+            StreamEvent::TextStart,
+            delta("Here you go."),
+            StreamEvent::TextEnd,
+            StreamEvent::ToolCallStart {
+                id: "toolu_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"Cargo.toml"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call("toolu_1", "read_file", json!({ "path": "Cargo.toml" })),
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 42,
+                    output: 17,
+                }),
+            ),
+        ]
+    );
+
+    let sse = concat!(
+        "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":15}}}\n\n",
+        "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_2\",\"name\":\"web_search\"}}\n\n",
+        "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"query\\\":\\\"claude 5.5\\\"}\"}}\n\n",
+        "data: {\"type\":\"content_block_stop\"}\n\n",
+        "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_2\",\"content\":[{\"type\":\"web_search_result\",\"title\":\"Claude Docs\",\"url\":\"https://platform.claude.com\"}]}}\n\n",
+        "data: {\"type\":\"content_block_stop\"}\n\n",
+        "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"text\"}}\n\n",
+        "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Found it.\"}}\n\n",
+        "data: {\"type\":\"content_block_stop\"}\n\n",
+        "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":9}}\n\n",
+        "data: {\"type\":\"message_stop\"}\n\n",
+    );
+    let stream_tx = ScriptedTransport::streaming(sse);
+    let full_req = ModelRequest {
+        model: "claude-opus-5-5".to_owned(),
+        step: 0,
+        system_prompt: Some("Be thorough.".to_owned()),
+        messages: vec![user("Search Claude 5.5")],
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                max_tokens: Some(128_000),
+                effort: Some(AnthropicEffort::Xhigh),
+                thinking: Some(AnthropicThinkingType::Enabled),
+                thinking_display: Some(AnthropicThinkingDisplay::Summarized),
+                thinking_budget_tokens: Some(16_384),
+                web_search: Some(AnthropicWebSearchOptions { max_uses: Some(5) }),
+                cache_control: Some(AnthropicCacheControl {
+                    ttl: Some(AnthropicCacheTtl::H1),
+                }),
+                tool_choice: Some(AnthropicToolChoice::AnyFirstStep),
+                disable_parallel_tool_use: Some(false),
+                service_tier: Some(AnthropicServiceTier::StandardOnly),
+                speed: Some(AnthropicSpeed::Fast),
+                stop_sequences: vec!["</done>".to_owned()],
+                temperature: Some(0.4),
+                top_p: Some(0.95),
+                top_k: Some(40),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let stream_events = collect(&stream_tx, endpoint(ApiFormat::Anthropic), full_req).await?;
+    let sent = &stream_tx.sent()[0];
+    assert_eq!(
+        sent.headers,
+        vec![
+            header("anthropic-version", "2023-06-01"),
+            header("x-api-key", "key"),
+            header("anthropic-beta", "fast-mode-2026-02-01"),
+        ]
+    );
+    let body = sent.body.as_ref().ok_or("missing body")?;
+    assert_eq!(body["system"], "Be thorough.");
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["max_tokens"], 128_000);
+    assert_eq!(body["output_config"], json!({ "effort": "xhigh" }));
+    assert_eq!(
+        body["thinking"],
+        json!({
+            "type": "enabled",
+            "budget_tokens": 16_384,
+            "display": "summarized",
+        })
+    );
+    assert_eq!(
+        body["tools"],
+        json!([{
+            "type": "web_search_20250305",
+            "name": "web_search",
+            "max_uses": 5,
+        }])
+    );
+    assert_eq!(
+        body["tool_choice"],
+        json!({ "type": "any", "disable_parallel_tool_use": false })
+    );
+    assert_eq!(
+        body["cache_control"],
+        json!({ "type": "ephemeral", "ttl": "1h" })
+    );
+    assert_eq!(body["service_tier"], "standard_only");
+    assert_eq!(body["speed"], "fast");
+    assert_eq!(body["stop_sequences"], json!(["</done>"]));
+    assert_eq!(body["temperature"], 0.4);
+    assert_eq!(body["top_p"], 0.95);
+    assert_eq!(body["top_k"], 40);
+    assert_eq!(
+        stream_events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_2".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_2".to_owned(),
+                    query: "claude 5.5".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Claude Docs".to_owned(),
+                        url: "https://platform.claude.com".to_owned(),
+                        snippet: String::new(),
+                    }],
+                },
+            },
+            StreamEvent::TextStart,
+            delta("Found it."),
+            StreamEvent::TextEnd,
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 15,
+                    output: 9,
+                }),
+            ),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Result<(), Box<dyn Error>>
+{
+    let sse = concat!(
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"toolCall\":{\"args\":{\"queries\":[\"gemini 4 neon\"]}}},{\"text\":\"thinking...\",\"thought\":true,\"thoughtSignature\":\"sig_g4\"}]},\"groundingMetadata\":{\"webSearchQueries\":[\"gemini 4 neon\"],\"groundingChunks\":[{\"web\":{\"uri\":\"https://aistudio.google.com/docs/models\",\"title\":\"Gemini Models\"}}]},\"urlContextMetadata\":{\"urlMetadata\":[{\"retrievedUrl\":\"https://aistudio.google.com/docs/thinking\"}]}}]}\n\n",
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini 4 is live.\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":22,\"candidatesTokenCount\":11}}\n\n",
+    );
+    let stream_tx = ScriptedTransport::streaming(sse);
+    let req = ModelRequest {
+        model: "gemini-4-neon".to_owned(),
+        step: 0,
+        system_prompt: Some("Cite sources.".to_owned()),
+        messages: vec![user("Search Gemini 4")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Reads a file.".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(true),
+                store: Some(false),
+                thinking_level: Some(GeminiThinkingLevel::Xhigh),
+                include_thoughts: Some(true),
+                service_tier: Some(GeminiServiceTier::Flex),
+                max_output_tokens: Some(65_536),
+                function_calling_mode: Some(GeminiFunctionCallingMode::AnyFirstStep),
+                google_search: true,
+                url_context: true,
+                temperature: Some(0.2),
+                top_p: Some(0.9),
+                top_k: Some(32),
+                stop_sequences: vec!["END".to_owned()],
+                presence_penalty: Some(0.1),
+                frequency_penalty: Some(-0.1),
+                seed: Some(7),
+                media_resolution: Some(GeminiMediaResolution::High),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let events = collect(&stream_tx, endpoint(ApiFormat::Gemini), req).await?;
+    let sent = &stream_tx.sent()[0];
+    assert_eq!(
+        sent.url,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse"
+    );
+    let body = sent.body.as_ref().ok_or("missing body")?;
+    assert_eq!(body["serviceTier"], "flex");
+    assert_eq!(body["store"], false);
+    assert_eq!(
+        body["tools"],
+        json!([
+            { "googleSearch": {} },
+            { "urlContext": {} },
+            {
+                "functionDeclarations": [{
+                    "name": "read_file",
+                    "description": "Reads a file.",
+                    "parameters": { "type": "object" },
+                }],
+            },
+        ])
+    );
+    assert_eq!(
+        body["toolConfig"],
+        json!({
+            "includeServerSideToolInvocations": true,
+            "functionCallingConfig": { "mode": "ANY" },
+        })
+    );
+    assert_eq!(
+        body["generationConfig"],
+        json!({
+            "maxOutputTokens": 65_536,
+            "temperature": 0.2,
+            "topP": 0.9,
+            "topK": 32,
+            "stopSequences": ["END"],
+            "presencePenalty": 0.1,
+            "frequencyPenalty": -0.1,
+            "seed": 7,
+            "mediaResolution": "MEDIA_RESOLUTION_HIGH",
+            "thinkingConfig": {
+                "thinkingLevel": "XHIGH",
+                "includeThoughts": true,
+            },
+        })
+    );
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "thinking...".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Gemini {
+                    thought_signature: "sig_g4".to_owned(),
+                }),
+            },
+            StreamEvent::TextStart,
+            delta("Gemini 4 is live."),
+            StreamEvent::TextEnd,
+            StreamEvent::WebSearchStart {
+                id: "grounding_0".to_owned(),
+                query: "gemini 4 neon".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "grounding_0".to_owned(),
+                    query: "gemini 4 neon".to_owned(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "Gemini Models".to_owned(),
+                            url: "https://aistudio.google.com/docs/models".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "https://aistudio.google.com/docs/thinking".to_owned(),
+                            url: "https://aistudio.google.com/docs/thinking".to_owned(),
+                            snippet: String::new(),
+                        },
+                    ],
+                },
+            },
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 22,
+                    output: 11,
+                }),
+            ),
+        ]
+    );
+
+    let single_json = r#"{"candidates":[{"content":{"parts":[{"text":"plan","thought":true,"thoughtSignature":"sig_ns"},{"functionCall":{"id":"fc_99","name":"read_file","args":{"path":"README.md"}},"thoughtSignature":"sig_fc"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5}}"#;
+    let json_tx = ScriptedTransport::streaming(single_json);
+    let non_stream_req = ModelRequest {
+        model: "gemini-4-carbon".to_owned(),
+        step: 1,
+        messages: vec![user("Read README")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Reads a file.".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        gemini: GeminiRequest {
+            options: GeminiOptions {
+                stream: Some(false),
+                function_calling_mode: Some(GeminiFunctionCallingMode::AnyFirstStep),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let json_events = collect(&json_tx, endpoint(ApiFormat::Gemini), non_stream_req).await?;
+    let json_sent = &json_tx.sent()[0];
+    assert_eq!(
+        json_sent.url,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-carbon:generateContent"
+    );
+    assert!(
+        json_sent
+            .body
+            .as_ref()
+            .ok_or("missing body")?
+            .get("toolConfig")
+            .is_none(),
+        "AnyFirstStep omitted on step 1"
+    );
+    assert_eq!(
+        json_events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingDelta {
+                delta: "plan".to_owned(),
+            },
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Gemini {
+                    thought_signature: "sig_ns".to_owned(),
+                }),
+            },
+            StreamEvent::ToolCallStart {
+                id: "fc_99".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"README.md"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "fc_99".to_owned(),
+                    name: "read_file".to_owned(),
+                    arguments: json!({ "path": "README.md" }),
+                    replay: Some(ToolCallReplay::Gemini {
+                        thought_signature: "sig_fc".to_owned(),
+                    }),
+                },
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 10,
+                    output: 5,
+                }),
+            ),
+        ]
     );
     Ok(())
 }

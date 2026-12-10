@@ -2,9 +2,10 @@ use futures::StreamExt;
 use uuid::Uuid;
 
 use lemma_core::{ContentBlock, Message, TextContent};
-use lemma_model::{Adapter, Connector, ModelRequest};
+use lemma_model::{Adapter, Connector, ModelRequest, RequestOptions, WebSearchMode};
 
 use crate::provider_error::ProviderError;
+use crate::provider_model::ModelFeatures;
 
 use super::providers::ProviderService;
 
@@ -26,9 +27,21 @@ impl<C: Connector> ProviderService<C> {
         if model.is_empty() {
             return Err(ProviderError::ModelRequired);
         }
-        let endpoint = self.endpoint(id).await?;
+        let row = self.find_verified_row(id).await?;
+        let unlisted;
+        let features = match row.models.iter().find(|entry| entry.id == model) {
+            Some(entry) => &entry.features,
+            None => {
+                unlisted = ModelFeatures::unlisted(row.api_format);
+                &unlisted
+            }
+        };
+        let resolved = features.resolve_turn(WebSearchMode::Off, &RequestOptions::None);
+        let endpoint = self.endpoint_from_row(&row)?;
         let request = ModelRequest {
             model: model.to_owned(),
+            session_id: None,
+            step: 0,
             system_prompt: None,
             messages: vec![Message::User {
                 content: vec![ContentBlock::Text(TextContent {
@@ -36,6 +49,10 @@ impl<C: Connector> ProviderService<C> {
                 })],
             }],
             tools: Vec::new(),
+            openai_chat: resolved.openai_chat,
+            openai_responses: resolved.openai_responses,
+            anthropic: resolved.anthropic,
+            gemini: resolved.gemini,
         };
         let mut events = self
             .connector

@@ -1,14 +1,22 @@
 use connectrpc::ConnectError;
 use lemma_model::ApiFormat;
 use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::model::{Features, FeaturesView};
 use lemma_proto::lemma::v1::{ErrorReason, Provider};
 use lemma_provider::{
-    ProviderError, ProviderModel, ProviderView, WebFunction, WebProviderKind, WebProviderView,
+    ModelFeatures, ProviderError, ProviderModel, ProviderSource, ProviderView, WebFunction,
+    WebProviderKind, WebProviderView,
 };
+
+use crate::anthropic_mapping::{anthropic_features_from_proto, anthropic_features_to_proto};
+use crate::gemini_mapping::{gemini_features_from_proto, gemini_features_to_proto};
+use crate::openai_chat_mapping::{features_from_proto, features_to_proto};
+use crate::openai_responses_mapping::{responses_features_from_proto, responses_features_to_proto};
 
 pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
     match format {
         v1::ApiFormat::Openai => Some(ApiFormat::OpenAiCompatible),
+        v1::ApiFormat::OpenaiResponses => Some(ApiFormat::OpenAiResponses),
         v1::ApiFormat::Anthropic => Some(ApiFormat::Anthropic),
         v1::ApiFormat::Gemini => Some(ApiFormat::Gemini),
         _ => None,
@@ -18,6 +26,7 @@ pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
 pub(crate) fn format_to_proto(format: ApiFormat) -> v1::ApiFormat {
     match format {
         ApiFormat::OpenAiCompatible => v1::ApiFormat::Openai,
+        ApiFormat::OpenAiResponses => v1::ApiFormat::OpenaiResponses,
         ApiFormat::Anthropic => v1::ApiFormat::Anthropic,
         ApiFormat::Gemini => v1::ApiFormat::Gemini,
     }
@@ -25,12 +34,35 @@ pub(crate) fn format_to_proto(format: ApiFormat) -> v1::ApiFormat {
 
 pub(crate) fn models_from_proto<'model: 'request, 'request>(
     models: impl IntoIterator<Item = &'request v1::ModelView<'model>>,
+    fallback_format: ApiFormat,
 ) -> Vec<ProviderModel> {
     models
         .into_iter()
-        .map(|model| ProviderModel {
-            id: model.id.to_string(),
-            tool_calling: model.tool_calling,
+        .map(|model| {
+            let features = match &model.features {
+                Some(FeaturesView::OpenaiChat(chat)) => {
+                    ModelFeatures::OpenaiChat(Box::new(features_from_proto(chat)))
+                }
+                Some(FeaturesView::OpenaiResponses(r)) => {
+                    ModelFeatures::OpenaiResponses(Box::new(responses_features_from_proto(r)))
+                }
+                Some(FeaturesView::Anthropic(a)) => {
+                    ModelFeatures::Anthropic(Box::new(anthropic_features_from_proto(a)))
+                }
+                Some(FeaturesView::Gemini(g)) => {
+                    ModelFeatures::Gemini(Box::new(gemini_features_from_proto(g)))
+                }
+                None => ModelFeatures::default_for(fallback_format),
+            };
+            ProviderModel {
+                id: model.id.to_string(),
+                name: model.name.to_string(),
+                enabled: model.enabled,
+                context_window: model.context_window,
+                vendor: model.vendor.to_string(),
+                release_date: model.release_date.to_string(),
+                features,
+            }
         })
         .collect()
 }
@@ -38,52 +70,55 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
 fn models_to_proto(models: Vec<ProviderModel>) -> Vec<v1::Model> {
     models
         .into_iter()
-        .map(|model| v1::Model {
-            id: model.id,
-            tool_calling: model.tool_calling,
-            ..Default::default()
+        .map(|model| {
+            let features = match model.features {
+                ModelFeatures::OpenaiChat(chat) => {
+                    Features::OpenaiChat(Box::new(features_to_proto(*chat)))
+                }
+                ModelFeatures::OpenaiResponses(resp) => {
+                    Features::OpenaiResponses(Box::new(responses_features_to_proto(*resp)))
+                }
+                ModelFeatures::Anthropic(anth) => {
+                    Features::Anthropic(Box::new(anthropic_features_to_proto(*anth)))
+                }
+                ModelFeatures::Gemini(gem) => {
+                    Features::Gemini(Box::new(gemini_features_to_proto(*gem)))
+                }
+            };
+            v1::Model {
+                id: model.id,
+                name: model.name,
+                enabled: model.enabled,
+                context_window: model.context_window,
+                vendor: model.vendor,
+                release_date: model.release_date,
+                features: Some(features),
+                ..Default::default()
+            }
         })
         .collect()
 }
 
 pub(crate) fn to_proto(view: ProviderView) -> Provider {
-    match view {
-        ProviderView::Custom(custom) => Provider {
-            id: custom.id.to_string(),
-            enabled: custom.enabled,
-            api_key: custom.api_key,
-            source: Some(v1::provider::Source::Custom(Box::new(v1::CustomProvider {
-                identifier: custom.identifier,
-                name: custom.name,
-                api_format: format_to_proto(custom.api_format).into(),
-                base_url: custom.base_url,
-                api_path: custom.api_path,
-                models_path: custom.models_path,
-                models: models_to_proto(custom.models),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        },
-        ProviderView::Predefined(predefined) => Provider {
-            id: predefined.id.to_string(),
-            enabled: predefined.enabled,
-            api_key: predefined.api_key,
-            source: Some(v1::provider::Source::Predefined(Box::new(
-                v1::PredefinedProvider {
-                    identifier: predefined.identifier,
-                    name: predefined.name,
-                    api_formats: predefined
-                        .api_formats
-                        .into_iter()
-                        .map(|format| format_to_proto(format).into())
-                        .collect(),
-                    default_api_format: format_to_proto(predefined.default_api_format).into(),
-                    models: models_to_proto(predefined.models),
-                    ..Default::default()
-                },
-            ))),
-            ..Default::default()
-        },
+    let source = match view.source {
+        ProviderSource::Predefined => v1::ProviderSource::Predefined,
+        ProviderSource::Custom => v1::ProviderSource::Custom,
+    };
+    Provider {
+        id: view.id.to_string(),
+        source: source.into(),
+        vendor: view.vendor,
+        identifier: view.identifier,
+        name: view.name,
+        enabled: view.enabled,
+        api_format: format_to_proto(view.api_format).into(),
+        base_url: view.base_url,
+        api_path: view.api_path,
+        models_path: view.models_path,
+        api_key: view.api_key,
+        models: models_to_proto(view.models),
+        preset_modified: view.preset_modified,
+        ..Default::default()
     }
 }
 

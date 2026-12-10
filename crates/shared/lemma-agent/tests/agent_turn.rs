@@ -12,14 +12,16 @@ use futures::{StreamExt, stream};
 use lemma_adapter::{HttpTransport, ReqwestTransport};
 use lemma_agent::{
     Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
-    SendInputRequest, SessionEvent, SessionEventKind,
+    RequestOptions, SendInputRequest, SessionEvent, SessionEventKind, WebSearchMode,
 };
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, TextContent, ToolCall};
 use lemma_model::{
     Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
+    OpenaiBoolFeature, OpenaiChatFeatures,
 };
 use lemma_provider::{
-    CreateCustomInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
+    CreateProviderInput, ModelFeatures, ProviderModel, ProviderService, UpdateWebInput,
+    WebProviderKind,
 };
 use lemma_session::{SessionError, SessionService};
 use serde_json::{Value, json};
@@ -47,6 +49,7 @@ impl Adapter for RecordingAdapter {
                         id: "call-1".into(),
                         name: self.call["name"].as_str().unwrap_or_default().into(),
                         arguments: self.call["arguments"].clone(),
+                        replay: None,
                     },
                 }),
                 Ok(StreamEvent::Done {
@@ -144,7 +147,7 @@ impl Setup {
             },
         );
         let provider_id = providers
-            .create_custom(CreateCustomInput {
+            .create(CreateProviderInput {
                 api_format: ApiFormat::OpenAiCompatible,
                 identifier: "main".to_owned(),
                 name: "Main".to_owned(),
@@ -154,7 +157,19 @@ impl Setup {
                 models_path: String::new(),
                 models: vec![ProviderModel {
                     id: "model-a".to_owned(),
-                    tool_calling,
+                    name: "model-a".to_owned(),
+                    enabled: true,
+                    context_window: None,
+                    vendor: String::new(),
+                    release_date: String::new(),
+                    features: ModelFeatures::OpenaiChat(Box::new(OpenaiChatFeatures {
+                        tools: tool_calling,
+                        stream_include_usage: true,
+                        enable_thinking: Some(OpenaiBoolFeature {
+                            default_value: Some(true),
+                        }),
+                        ..Default::default()
+                    })),
                 }],
             })
             .await?
@@ -194,6 +209,8 @@ impl Setup {
             content: "look around".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         }
     }
 
@@ -534,7 +551,7 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_cleans_up_o
         StalledConnector,
     ));
     let provider_id = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
             identifier: "stalled".to_owned(),
             name: "Stalled".to_owned(),
@@ -557,6 +574,8 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_cleans_up_o
             content: "wait".to_owned(),
             delivery: InputDelivery::Steer,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         })
         .await?;
     assert_eq!(
@@ -640,7 +659,7 @@ async fn mid_turn_persistence_failure_clears_queued_items_and_emits_turn_error()
         StalledConnector,
     ));
     let provider_id = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
             identifier: "stalled".to_owned(),
             name: "Stalled".to_owned(),
@@ -663,6 +682,8 @@ async fn mid_turn_persistence_failure_clears_queued_items_and_emits_turn_error()
             content: "trigger store failure".to_owned(),
             delivery: InputDelivery::FollowUp,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         })
         .await?;
     let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
@@ -678,6 +699,8 @@ async fn mid_turn_persistence_failure_clears_queued_items_and_emits_turn_error()
                     content: "queued".to_owned(),
                     delivery: InputDelivery::FollowUp,
                     branch: BranchTarget::ActiveLeaf,
+                    web_search_mode: WebSearchMode::Unspecified,
+                    options: RequestOptions::None,
                 })
                 .await?;
             sqlx::query("DROP TABLE session_index").execute(&db).await?;
@@ -708,7 +731,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         StalledConnector,
     ));
     let provider_id = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
             identifier: "stalled".to_owned(),
             name: "Stalled".to_owned(),
@@ -737,6 +760,8 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "first".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         })
         .await;
     assert!(
@@ -757,6 +782,8 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "running".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         })
         .await?;
     assert_eq!(
@@ -776,6 +803,8 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "second".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         })
         .await;
     assert!(
@@ -791,6 +820,8 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "branched steer".to_owned(),
             delivery: InputDelivery::Steer,
             branch: BranchTarget::Root,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         })
         .await;
     assert!(
@@ -836,6 +867,7 @@ impl Adapter for SteerAndFollowUpAdapter {
                             id: "t1".into(),
                             name: "bash".into(),
                             arguments: json!({ "command": cmd }),
+                            replay: None,
                         },
                     }),
                     Ok(StreamEvent::ToolCallEnd {
@@ -843,6 +875,7 @@ impl Adapter for SteerAndFollowUpAdapter {
                             id: "t2".into(),
                             name: "write_file".into(),
                             arguments: json!({ "path": "skipped.txt", "content": "nope" }),
+                            replay: None,
                         },
                     }),
                     Ok(StreamEvent::Done {
@@ -933,7 +966,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         SteerConnector(adapter),
     ));
     let provider_id = providers
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
             identifier: "steer-p".to_owned(),
             name: "SteerP".to_owned(),
@@ -941,10 +974,11 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel {
-                id: "m".to_owned(),
-                tool_calling: true,
-            }],
+            models: vec![ProviderModel::simple(
+                "m",
+                ApiFormat::OpenAiCompatible,
+                true,
+            )],
         })
         .await?
         .id;
@@ -959,6 +993,8 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             content: "initial task".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
+            web_search_mode: WebSearchMode::Unspecified,
+            options: RequestOptions::None,
         })
         .await?;
 
@@ -980,6 +1016,8 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                     content: "run after".to_owned(),
                     delivery: InputDelivery::FollowUp,
                     branch: BranchTarget::ActiveLeaf,
+                    web_search_mode: WebSearchMode::Unspecified,
+                    options: RequestOptions::None,
                 })
                 .await?;
             let steer = agent
@@ -990,6 +1028,8 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                     content: "pivot now".to_owned(),
                     delivery: InputDelivery::Steer,
                     branch: BranchTarget::ActiveLeaf,
+                    web_search_mode: WebSearchMode::Unspecified,
+                    options: RequestOptions::None,
                 })
                 .await?;
             assert_eq!(
@@ -1016,6 +1056,8 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                     content: "one more steer".to_owned(),
                     delivery: InputDelivery::Steer,
                     branch: BranchTarget::ActiveLeaf,
+                    web_search_mode: WebSearchMode::Unspecified,
+                    options: RequestOptions::None,
                 })
                 .await?;
             gate.notify_one();

@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.lemma.client.ApiFormat
 import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
 import io.github.mistvesper.lemma.client.ClientProvider
 import io.github.mistvesper.lemma.client.FakeLemmaClient
@@ -114,44 +113,16 @@ class PredefinedProviderDetailViewModelTest {
     }
 
     @Test
-    fun defaultFormatUsesTheServedOptionsAndPersistsImmediately() = runTest {
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved"))
-
-        assertEquals(
-            listOf(ApiFormat.Anthropic, ApiFormat.OpenAi),
-            viewModel.predefined.apiFormats,
-        )
-        viewModel.setDefaultApiFormat(ApiFormat.OpenAi)
-        advanceUntilIdle()
-
-        assertEquals(ApiFormat.OpenAi, viewModel.predefined.defaultApiFormat)
-        assertEquals(
-            listOf(
-                Call(
-                    "updatePredefinedProvider",
-                    "deepseek",
-                    ClientPredefinedProviderPatch(defaultApiFormat = ApiFormat.OpenAi),
-                )
-            ),
-            client.calls,
-        )
-    }
-
-    @Test
     fun rejectedImmediateChangesRevert() = runTest {
         client.onUpdatePredefinedProvider = { _, _ ->
             throw ServiceException(ServiceFailure.Network)
         }
         val viewModel = viewModel(stored.copy(apiKey = "sk-saved", enabled = true))
 
-        viewModel.setDefaultApiFormat(ApiFormat.OpenAi)
-        advanceUntilIdle()
-        assertEquals(ApiFormat.Anthropic, viewModel.predefined.defaultApiFormat)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
-
         viewModel.setEnabled(false)
         advanceUntilIdle()
         assertTrue(viewModel.provider.enabled)
+        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
     }
 
     @Test

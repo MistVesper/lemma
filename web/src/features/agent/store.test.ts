@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     InputDelivery,
     InputDisposition,
+    RequestOptionsSchema,
     SessionEventSchema,
+    WebSearchMode,
 } from "@/gen/lemma/v1/agent_pb";
 import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
 import {
@@ -20,9 +22,17 @@ import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
 
 import {
     beginCreatedSession,
-    clearSessionDraft,
+    forgetSession,
     useActiveSessionStore,
 } from "./store";
+import type { TurnTarget } from "./turn-target";
+
+const target = (providerId: string, model: string): TurnTarget => ({
+    providerId,
+    model,
+    webSearchMode: WebSearchMode.TOOL,
+    options: create(RequestOptionsSchema),
+});
 
 interface StreamResponse {
     event?: SessionEvent | undefined;
@@ -510,13 +520,12 @@ describe("send, steer, and followUp", () => {
             ]),
         );
 
-        await state().send("provider-1", "model-1", "what is in a?");
+        await state().send(target("provider-1", "model-1"), "what is in a?");
 
         expect(rpc.sendInput.mock.lastCall?.[0]).toEqual({
             sessionId: "session-1",
             content: "what is in a?",
-            providerId: "provider-1",
-            model: "model-1",
+            ...target("provider-1", "model-1"),
             delivery: InputDelivery.START,
         });
         expect(state().leafId).toBe("assistant-2");
@@ -546,13 +555,12 @@ describe("send, steer, and followUp", () => {
         );
         rpc.listMessages.mockRejectedValueOnce(new Error("reload hiccup"));
 
-        await state().send("p1", "m1", "new root", "");
+        await state().send(target("p1", "m1"), "new root", "");
 
         expect(rpc.sendInput.mock.lastCall?.[0]).toEqual({
             sessionId: "session-1",
             content: "new root",
-            providerId: "p1",
-            model: "m1",
+            ...target("p1", "m1"),
             delivery: InputDelivery.START,
             parentId: "",
         });
@@ -591,7 +599,7 @@ describe("send, steer, and followUp", () => {
             ]),
         );
 
-        await state().send("p1", "m1", "fork", "u-root");
+        await state().send(target("p1", "m1"), "fork", "u-root");
 
         expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
             parentId: "u-root",
@@ -601,29 +609,28 @@ describe("send, steer, and followUp", () => {
 
     it("queues followUp when send is called while streaming and handles steer and STARTED fallback", async () => {
         useActiveSessionStore.getState().reset();
-        await state().send("provider-1", "model-1", "hi");
-        await state().steer("provider-1", "model-1", "hi");
-        await state().followUp("provider-1", "model-1", "hi");
+        await state().send(target("provider-1", "model-1"), "hi");
+        await state().steer(target("provider-1", "model-1"), "hi");
+        await state().followUp(target("provider-1", "model-1"), "hi");
         expect(rpc.sendInput).not.toHaveBeenCalled();
 
         await state().open("session-1");
         useActiveSessionStore.setState({ streaming: true });
         state().setDraft("session-1", "queued draft");
 
-        await state().send("p1", "m1", "ignored branch", "u-other");
+        await state().send(target("p1", "m1"), "ignored branch", "u-other");
         expect(rpc.sendInput).not.toHaveBeenCalled();
 
         rpc.sendInput.mockResolvedValueOnce({
             messageId: "u-follow",
             disposition: InputDisposition.QUEUED_FOLLOW_UP,
         });
-        await state().send("p1", "m1", "queued draft");
+        await state().send(target("p1", "m1"), "queued draft");
         expect(state().drafts["session-1"]).toBeUndefined();
         expect(rpc.sendInput).toHaveBeenLastCalledWith({
             sessionId: "session-1",
             content: "queued draft",
-            providerId: "p1",
-            model: "m1",
+            ...target("p1", "m1"),
             delivery: InputDelivery.FOLLOW_UP,
         });
 
@@ -631,12 +638,11 @@ describe("send, steer, and followUp", () => {
             messageId: "u-steer",
             disposition: InputDisposition.QUEUED_STEER,
         });
-        await state().steer("p1", "m1", "steer now");
+        await state().steer(target("p1", "m1"), "steer now");
         expect(rpc.sendInput).toHaveBeenLastCalledWith({
             sessionId: "session-1",
             content: "steer now",
-            providerId: "p1",
-            model: "m1",
+            ...target("p1", "m1"),
             delivery: InputDelivery.STEER,
         });
 
@@ -671,7 +677,7 @@ describe("send, steer, and followUp", () => {
                 "a-started",
             ),
         );
-        await state().followUp("p1", "m1", "race start");
+        await state().followUp(target("p1", "m1"), "race start");
         expect(rpc.watchSession).toHaveBeenCalledWith(
             { sessionId: "session-1", afterSeq: 0n },
             expect.anything(),
@@ -684,7 +690,7 @@ describe("send, steer, and followUp", () => {
             new ConnectError("offline", Code.Unavailable),
         );
 
-        await state().send("provider-1", "model-1", "hi");
+        await state().send(target("provider-1", "model-1"), "hi");
 
         expect(state().items.at(-1)).toMatchObject({
             status: "error",
@@ -723,7 +729,7 @@ describe("send, steer, and followUp", () => {
             ),
         );
 
-        const sending = state().send("provider-1", "model-1", "hi");
+        const sending = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
             expect(state().reconnectingOffset).toBe(3);
         });
@@ -756,7 +762,7 @@ describe("send, steer, and followUp", () => {
             )
             .mockImplementation(() => stream([], reset));
 
-        const sending = state().send("provider-1", "model-1", "hi");
+        const sending = state().send(target("provider-1", "model-1"), "hi");
         await vi.advanceTimersByTimeAsync(500 + 1000 + 1500);
         await sending;
 
@@ -773,7 +779,7 @@ describe("send, steer, and followUp", () => {
             .mockReturnValueOnce(reload.promise)
             .mockResolvedValueOnce(treeResponse([]));
 
-        const finishing = state().send("provider-1", "model-1", "hi");
+        const finishing = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
             expect(rpc.listMessages).toHaveBeenCalledTimes(2);
         });
@@ -800,7 +806,7 @@ describe("send, steer, and followUp", () => {
         );
         rpc.abortSession.mockRejectedValue(new Error("already finished"));
 
-        const sending = state().send("provider-1", "model-1", "hi");
+        const sending = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
             expect(state().items.at(-1)?.content).toBe("partial");
         });
@@ -819,7 +825,7 @@ describe("send, steer, and followUp", () => {
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse([{ id: "other-1", role: "user" }], "other-1"),
         );
-        const switched = state().send("provider-1", "model-1", "hi");
+        const switched = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
             expect(rpc.watchSession).toHaveBeenCalled();
         });
@@ -966,7 +972,7 @@ describe("branching, rewind, and labeling", () => {
                 "a-new",
             ),
         );
-        await state().send("p1", "m1", "edited q");
+        await state().send(target("p1", "m1"), "edited q");
         expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
             parentId: "",
         });
@@ -1018,8 +1024,10 @@ describe("drafts and created session seeding", () => {
         state().setDraft("s2", "s2 draft");
         expect(state().drafts).toEqual({ "": "home draft", s2: "s2 draft" });
 
-        clearSessionDraft("s2");
-        clearSessionDraft("missing");
+        localStorage.setItem("lemma.request.s2", "{}");
+        forgetSession("s2");
+        forgetSession("missing");
+        expect(localStorage.getItem("lemma.request.s2")).toBeNull();
         expect(state().drafts).toEqual({ "": "home draft" });
 
         beginCreatedSession("s-created");

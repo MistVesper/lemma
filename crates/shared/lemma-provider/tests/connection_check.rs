@@ -8,7 +8,7 @@ use lemma_core::{StopReason, StreamEvent};
 use lemma_model::{
     Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
 };
-use lemma_provider::{CreateCustomInput, ProviderError, ProviderService};
+use lemma_provider::{CreateProviderInput, ProviderError, ProviderService};
 
 struct ScriptedAdapter;
 
@@ -51,7 +51,7 @@ async fn check(model: &str) -> Result<(), ProviderError> {
     let db = lemma_db::in_memory().await?;
     let service = ProviderService::new(db, "test-secret-key", ScriptedConnector);
     let created = service
-        .create_custom(CreateCustomInput {
+        .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
             identifier: "main".to_owned(),
             name: "Main".to_owned(),

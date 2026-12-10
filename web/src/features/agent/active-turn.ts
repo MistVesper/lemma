@@ -4,14 +4,13 @@ import type { InputDisposition, SessionEvent } from "@/gen/lemma/v1/agent_pb";
 import { prepareNewTurn, prepareResumedTurn } from "./active-path";
 import type { PreparedTurn, TurnStoreSlice } from "./active-path";
 import { createTurnEventReducer } from "./turn-event-reducer";
+import type { TurnTarget } from "./turn-target";
 import type { UiMessage } from "./ui-message";
 import { consumeWatchWithReconnect } from "./watch-reconnect";
 
-export interface SendTurnInputRequest {
+export interface SendTurnInputRequest extends TurnTarget {
     sessionId: string;
     content: string;
-    providerId: string;
-    model: string;
     delivery: InputDelivery;
     parentId?: string | undefined;
 }
@@ -192,15 +191,14 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
             treeMessages: UiMessage[];
             targetParentId: string | undefined;
             requestParentId: string | undefined;
-            providerId: string;
-            model: string;
+            target: TurnTarget;
             content: string;
         }): Promise<void> => {
             const prepared = prepareNewTurn(
                 input.treeMessages,
                 input.targetParentId,
-                input.providerId,
-                input.model,
+                input.target.providerId,
+                input.target.model,
                 input.content,
             );
             const own: LiveWatch = {
@@ -210,10 +208,9 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
             await execute(input.sessionId, own, prepared, async (signal) => {
                 await ports.sendInput(
                     {
+                        ...input.target,
                         sessionId: input.sessionId,
                         content: input.content,
-                        providerId: input.providerId,
-                        model: input.model,
                         delivery: InputDelivery.START,
                         parentId: input.requestParentId,
                     },

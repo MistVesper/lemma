@@ -100,3 +100,28 @@ export function useStoredValue<T>(
 
     return [value, setValue] as const;
 }
+
+/** Reads the typed value stored under `key` outside React. */
+export function readStoredValue<T>(key: StorageKey, codec: StoredCodec<T>): T {
+    return codec.parse(readRawStorage(key));
+}
+
+/** Writes `value` under `key` outside React and notifies mounted subscribers. */
+export function writeStoredValue<T>(
+    key: StorageKey,
+    codec: StoredCodec<T>,
+    value: T,
+): void {
+    try {
+        localStorage.setItem(key, codec.serialize(value));
+    } catch {}
+    notifyKey(key);
+}
+
+/** Removes the value under `key` and notifies mounted subscribers. */
+export function removeStoredValue(key: StorageKey): void {
+    try {
+        localStorage.removeItem(key);
+    } catch {}
+    notifyKey(key);
+}

@@ -1,4 +1,4 @@
-use lemma_core::{ContentBlock, Message};
+use lemma_core::{ContentBlock, Message, ThinkingReplay, ToolCallReplay};
 
 pub(crate) fn text_of(content: &[ContentBlock]) -> String {
     content
@@ -15,9 +15,13 @@ pub(crate) fn parse_args(arguments: &str, fallback: serde_json::Value) -> serde_
 }
 
 pub(crate) fn openai_messages(messages: &[Message]) -> Vec<serde_json::Value> {
+    let last_user = messages
+        .iter()
+        .rposition(|m| matches!(m, Message::User { .. }));
     messages
         .iter()
-        .map(|m| match m {
+        .enumerate()
+        .map(|(idx, m)| match m {
             Message::User { content } => serde_json::json!({
                 "role": "user",
                 "content": text_of(content),
@@ -38,6 +42,20 @@ pub(crate) fn openai_messages(messages: &[Message]) -> Vec<serde_json::Value> {
                     "role": "assistant",
                     "content": text_of(content),
                 });
+                if last_user.is_some_and(|u| idx > u) && !calls.is_empty() {
+                    let reasoning: String = content
+                        .iter()
+                        .filter_map(|b| match b {
+                            ContentBlock::Thinking(t) if t.replay.is_none() => {
+                                Some(t.thinking.as_str())
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    if !reasoning.is_empty() {
+                        msg["reasoning_content"] = serde_json::Value::String(reasoning);
+                    }
+                }
                 if !calls.is_empty() {
                     msg["tool_calls"] = serde_json::Value::Array(calls);
                 }
@@ -65,7 +83,17 @@ pub(crate) fn anthropic_messages(messages: &[Message]) -> Vec<serde_json::Value>
                 "content": text_of(content),
             }),
             Message::Assistant { content, .. } => {
-                let structured = content.iter().any(|b| !matches!(b, ContentBlock::Text(_)));
+                let structured = content.iter().any(|b| match b {
+                    ContentBlock::Text(_) | ContentBlock::WebSearch(_) => false,
+                    ContentBlock::ToolCall(_) => true,
+                    ContentBlock::Thinking(t) => matches!(
+                        t.replay,
+                        Some(
+                            ThinkingReplay::Anthropic { .. }
+                                | ThinkingReplay::AnthropicRedacted { .. }
+                        )
+                    ),
+                });
                 if !structured {
                     return serde_json::json!({
                         "role": "assistant",
@@ -75,23 +103,39 @@ pub(crate) fn anthropic_messages(messages: &[Message]) -> Vec<serde_json::Value>
                 let blocks: Vec<_> = content
                     .iter()
                     .filter_map(|b| match b {
-                        ContentBlock::Text(t) => Some(serde_json::json!({
-                            "type": "text",
-                            "text": t.text,
-                        })),
-                        ContentBlock::Thinking(t) => t.signature.as_ref().map(|signature| {
+                        ContentBlock::Text(t) => (!t.text.is_empty()).then(|| {
                             serde_json::json!({
-                                "type": "thinking",
-                                "thinking": t.thinking,
-                                "signature": signature,
+                                "type": "text",
+                                "text": t.text,
                             })
                         }),
+                        ContentBlock::Thinking(t) => match &t.replay {
+                            Some(ThinkingReplay::Anthropic { signature }) => {
+                                Some(serde_json::json!({
+                                    "type": "thinking",
+                                    "thinking": t.thinking,
+                                    "signature": signature,
+                                }))
+                            }
+                            Some(ThinkingReplay::AnthropicRedacted { data }) => {
+                                Some(serde_json::json!({
+                                    "type": "redacted_thinking",
+                                    "data": data,
+                                }))
+                            }
+                            None
+                            | Some(
+                                ThinkingReplay::OpenAiResponses { .. }
+                                | ThinkingReplay::Gemini { .. },
+                            ) => None,
+                        },
                         ContentBlock::ToolCall(c) => Some(serde_json::json!({
                             "type": "tool_use",
                             "id": c.id,
                             "name": c.name,
                             "input": c.arguments,
                         })),
+                        ContentBlock::WebSearch(_) => None,
                     })
                     .collect();
                 serde_json::json!({
@@ -126,30 +170,53 @@ pub(crate) fn gemini_contents(messages: &[Message]) -> Vec<serde_json::Value> {
                 "parts": [{ "text": text_of(content) }],
             }),
             Message::Assistant { content, .. } => {
-                let calls: Vec<_> = content
-                    .iter()
-                    .filter_map(|b| match b {
-                        ContentBlock::ToolCall(c) => Some(serde_json::json!({
-                            "functionCall": {
-                                "name": c.name,
-                                "args": c.arguments,
-                            },
-                        })),
-                        _ => None,
-                    })
-                    .collect();
-                if calls.is_empty() {
+                let structured = content.iter().any(|b| match b {
+                    ContentBlock::Text(_) | ContentBlock::WebSearch(_) => false,
+                    ContentBlock::ToolCall(_) => true,
+                    ContentBlock::Thinking(t) => {
+                        matches!(t.replay, Some(ThinkingReplay::Gemini { .. }))
+                    }
+                });
+                if !structured {
                     return serde_json::json!({
                         "role": "model",
                         "parts": [{ "text": text_of(content) }],
                     });
                 }
                 let mut parts = Vec::new();
-                let text = text_of(content);
-                if !text.is_empty() {
-                    parts.push(serde_json::json!({ "text": text }));
+                for block in content {
+                    match block {
+                        ContentBlock::Thinking(t) => {
+                            if let Some(ThinkingReplay::Gemini { thought_signature }) = &t.replay {
+                                parts.push(serde_json::json!({
+                                    "thought": true,
+                                    "text": t.thinking,
+                                    "thoughtSignature": thought_signature,
+                                }));
+                            }
+                        }
+                        ContentBlock::Text(t) if !t.text.is_empty() => {
+                            parts.push(serde_json::json!({ "text": t.text }));
+                        }
+                        ContentBlock::Text(_) => {}
+                        ContentBlock::ToolCall(c) => {
+                            let mut part = serde_json::json!({
+                                "functionCall": {
+                                    "name": c.name,
+                                    "args": c.arguments,
+                                },
+                            });
+                            if let Some(ToolCallReplay::Gemini { thought_signature }) = &c.replay {
+                                part["thoughtSignature"] = serde_json::json!(thought_signature);
+                            }
+                            parts.push(part);
+                        }
+                        ContentBlock::WebSearch(_) => {}
+                    }
                 }
-                parts.extend(calls);
+                if parts.is_empty() {
+                    parts.push(serde_json::json!({ "text": String::new() }));
+                }
                 serde_json::json!({
                     "role": "model",
                     "parts": parts,

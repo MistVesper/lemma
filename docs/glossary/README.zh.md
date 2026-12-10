@@ -29,11 +29,11 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **预置服务商** | predefined provider | 元数据与模型定义写在 `lemma-provider` 代码中、数据库行仅存 API 密钥、启用状态与默认 API 格式的模型服务商。 | `crates/shared/lemma-provider/src/preset.rs` |
+| **预置服务商** | predefined provider | 由 `lemma-provider` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其数据库行支持自定义编辑，也可重置回预置默认值。 | `crates/shared/lemma-provider/src/preset.rs` |
 | **自定义服务商** | custom provider | 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。 | `crates/shared/lemma-provider/src/provider_row.rs` |
 | **网页搜索与抓取服务商** | web provider | 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的加密 API 密钥以及在搜索与抓取回退链中的顺序。 | `crates/shared/lemma-provider/src/web_provider_kind.rs` |
-| **API 格式** | API format | 模型请求的线上协议（`openai`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。 | `crates/shared/lemma-model/src/endpoint.rs` |
-| **模型特性** | model feature | 会改变发往该模型请求内容的特性开关（如工具调用）。 | `crates/shared/lemma-provider/src/provider_model.rs` |
+| **API 格式** | API format | 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。 | `crates/shared/lemma-model/src/endpoint.rs` |
+| **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数求交的线上字段级特性（可含允许取值子集、数值范围与会话初始默认值）。 | `crates/shared/lemma-provider/src/provider_model.rs` |
 | **适配器** | adapter | `lemma-adapter` 中的 `lemma_model::Adapter` 实现，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/shared/lemma-adapter/src/model_adapter.rs` |
 
 ## 工具

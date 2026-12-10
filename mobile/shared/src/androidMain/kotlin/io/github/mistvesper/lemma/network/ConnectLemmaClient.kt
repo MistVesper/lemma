@@ -5,7 +5,7 @@ import com.connectrpc.ResponseMessage
 import io.github.mistvesper.gen.lemma.v1.SessionEvent
 import io.github.mistvesper.gen.lemma.v1.abortSessionRequest
 import io.github.mistvesper.gen.lemma.v1.createSessionRequest
-import io.github.mistvesper.gen.lemma.v1.deleteCustomProviderRequest
+import io.github.mistvesper.gen.lemma.v1.deleteProviderRequest
 import io.github.mistvesper.gen.lemma.v1.deleteSessionRequest
 import io.github.mistvesper.gen.lemma.v1.fetchModelsRequest
 import io.github.mistvesper.gen.lemma.v1.listMessagesRequest
@@ -70,7 +70,7 @@ class ConnectLemmaClient(private val rpc: LemmaRpcClient) : LemmaClient {
 
     override suspend fun createCustomProvider(input: ClientCustomProviderInput): ClientProvider {
         val request = customProviderCreateRequest(input)
-        return call { rpc.provider.createCustomProvider(request, emptyMap()) }.provider.toClient()
+        return call { rpc.provider.createProvider(request, emptyMap()) }.provider.toClient()
     }
 
     override suspend fun updateCustomProvider(
@@ -78,7 +78,7 @@ class ConnectLemmaClient(private val rpc: LemmaRpcClient) : LemmaClient {
         patch: ClientCustomProviderPatch,
     ): ClientProvider {
         val request = customProviderUpdateRequest(id, patch)
-        return call { rpc.provider.updateCustomProvider(request, emptyMap()) }.provider.toClient()
+        return call { rpc.provider.updateProvider(request, emptyMap()) }.provider.toClient()
     }
 
     override suspend fun updatePredefinedProvider(
@@ -86,9 +86,7 @@ class ConnectLemmaClient(private val rpc: LemmaRpcClient) : LemmaClient {
         patch: ClientPredefinedProviderPatch,
     ): ClientProvider {
         val request = predefinedProviderUpdateRequest(id, patch)
-        return call { rpc.provider.updatePredefinedProvider(request, emptyMap()) }
-            .provider
-            .toClient()
+        return call { rpc.provider.updateProvider(request, emptyMap()) }.provider.toClient()
     }
 
     override suspend fun listWebProviders(): List<ClientWebProvider> = call {
@@ -117,8 +115,8 @@ class ConnectLemmaClient(private val rpc: LemmaRpcClient) : LemmaClient {
 
     override suspend fun deleteCustomProvider(id: String) {
         call {
-            rpc.provider.deleteCustomProvider(
-                deleteCustomProviderRequest { this.id = id },
+            rpc.provider.deleteProvider(
+                deleteProviderRequest { this.id = id },
                 emptyMap(),
             )
         }

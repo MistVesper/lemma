@@ -110,8 +110,8 @@ sections:
         anchors:
           - crates/shared/lemma-provider/src/preset.rs
         def:
-          en: A model provider whose metadata and model definitions live in `lemma-provider` code while its database row stores only the API key, enabled flag, and default API format.
-          zh: 元数据与模型定义写在 `lemma-provider` 代码中、数据库行仅存 API 密钥、启用状态与默认 API 格式的模型服务商。
+          en: A single-format model provider seeded from `lemma-provider`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults.
+          zh: 由 `lemma-provider` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其数据库行支持自定义编辑，也可重置回预置默认值。
       - en: custom provider
         zh: 自定义服务商
         anchors:
@@ -133,16 +133,16 @@ sections:
         anchors:
           - crates/shared/lemma-model/src/endpoint.rs
         def:
-          en: The wire protocol of a model request (`openai`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`.
-          zh: 模型请求的线上协议（`openai`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。
+          en: The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`.
+          zh: 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。
       - en: model feature
         zh: 模型特性
         forbid_zh: ["模型能力", "模型功能"]
         anchors:
           - crates/shared/lemma-provider/src/provider_model.rs
         def:
-          en: A model capability flag (such as tool calling) that alters the requests sent to that model.
-          zh: 会改变发往该模型请求内容的特性开关（如工具调用）。
+          en: A format-specific wire-field capability (with optional allowed values, range bounds, and session default) declared on a model and intersected with per-turn request options.
+          zh: 在模型上按 API 格式声明并与每轮请求参数求交的线上字段级特性（可含允许取值子集、数值范围与会话初始默认值）。
       - en: adapter
         zh: 适配器
         anchors:

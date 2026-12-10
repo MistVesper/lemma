@@ -67,6 +67,7 @@ fn call(id: &str) -> ContentBlock {
         id: id.to_owned(),
         name: "read_file".to_owned(),
         arguments: json!({ "path": "notes.txt" }),
+        replay: None,
     })
 }
 
@@ -226,7 +227,7 @@ async fn unanswered_tool_calls_and_empty_assistant_nodes_are_sanitized_with_tool
             content: vec![
                 ContentBlock::Thinking(ThinkingContent {
                     thinking: "some reasoning".to_owned(),
-                    signature: None,
+                    replay: None,
                     started_at: None,
                     finished_at: None,
                 }),

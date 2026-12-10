@@ -146,13 +146,15 @@ class ConnectLemmaClientTest {
     @Test
     fun predefinedProviderUpdatesOnlyItsUserControlledFields() = runTest {
         val client = client()
-        val initial = client.listProviders().single()
+        val initial =
+            client.listProviders().first {
+                (it.source as? ClientPredefinedProvider)?.identifier == "deepseek-anthropic"
+            }
         val predefined = initial.source as ClientPredefinedProvider
 
-        assertEquals("deepseek", predefined.identifier)
-        assertEquals("DeepSeek", predefined.name)
-        assertEquals(listOf(ApiFormat.Anthropic, ApiFormat.OpenAi), predefined.apiFormats)
-        assertEquals(ApiFormat.Anthropic, predefined.defaultApiFormat)
+        assertEquals("deepseek-anthropic", predefined.identifier)
+        assertEquals("DeepSeek (Anthropic)", predefined.name)
+        assertEquals(ApiFormat.Anthropic, predefined.apiFormat)
         assertEquals(
             listOf("deepseek-flash", "deepseek-v4-pro"),
             predefined.models.map { it.id },
@@ -175,24 +177,11 @@ class ConnectLemmaClientTest {
                 ClientPredefinedProviderPatch(
                     apiKey = "sk-deepseek",
                     enabled = true,
-                    defaultApiFormat = ApiFormat.OpenAi,
                 ),
             )
 
         assertEquals("sk-deepseek", updated.apiKey)
         assertTrue(updated.enabled)
-        assertEquals(
-            ApiFormat.OpenAi,
-            (updated.source as ClientPredefinedProvider).defaultApiFormat,
-        )
-        val invalid =
-            assertFailsWith<ServiceException> {
-                client.updatePredefinedProvider(
-                    initial.id,
-                    ClientPredefinedProviderPatch(defaultApiFormat = ApiFormat.Gemini),
-                )
-            }
-        assertEquals(ServiceFailure.ApiFormatInvalid, invalid.failure)
     }
 
     @Test

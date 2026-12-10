@@ -3,6 +3,14 @@ session:
     platforms: [web, android]
     en: "More actions"
     zh: "更多操作"
+  cacheMode:
+    platforms: [web]
+    en: "Cache mode"
+    zh: "缓存模式"
+  cacheTtl:
+    platforms: [web]
+    en: "Cache TTL"
+    zh: "缓存时长"
   chooseOtherDirectory:
     platforms: [web]
     en: "Choose another directory…"
@@ -11,6 +19,10 @@ session:
     platforms: [web, android]
     en: "Code"
     zh: "代码"
+  composerMenu:
+    platforms: [web]
+    en: "More options"
+    zh: "更多选项"
   delete:
     platforms: [web, android]
     en: "Delete permanently"
@@ -72,6 +84,11 @@ session:
     platforms: [android]
     en: "Manage providers"
     zh: "管理服务商"
+  modelLevel:
+    platforms: [web]
+    params: { model: string, level: string }
+    en: "{model} · {level}"
+    zh: "{model} · {level}"
   noModelAction:
     platforms: [web]
     en: "Open settings"
@@ -84,6 +101,10 @@ session:
     platforms: [web]
     en: "No provider"
     zh: "暂无服务商"
+  noRequestParams:
+    platforms: [web]
+    en: "This model mounts no advanced parameters."
+    zh: "当前模型没有挂载高级参数。"
   openInPane:
     platforms: [web]
     en: "Open on right"
@@ -92,6 +113,15 @@ session:
     platforms: [web]
     en: "Jump to question"
     zh: "跳转到提问"
+  paramHelp:
+    platforms: [web]
+    params: { name: string }
+    en: "About {name}"
+    zh: "{name}说明"
+  paramsVerb:
+    platforms: [web]
+    en: "params"
+    zh: "参数"
   providerDisabledGoSettings:
     platforms: [web]
     en: "Disabled · Settings"
@@ -100,10 +130,19 @@ session:
     platforms: [web, android]
     en: "Regenerate"
     zh: "重新生成"
+  removeStop:
+    platforms: [web]
+    params: { value: string }
+    en: "Remove {value}"
+    zh: "移除 {value}"
   rename:
     platforms: [web, android]
     en: "Rename"
     zh: "重命名"
+  requestParams:
+    platforms: [web]
+    en: "Advanced parameters"
+    zh: "高级参数"
   retryWithModel:
     platforms: [web, android]
     params: { model: string }
@@ -137,6 +176,19 @@ session:
     platforms: [android]
     en: "Show sessions"
     zh: "显示会话列表"
+  stopPlaceholder:
+    platforms: [web]
+    en: "Type a stop string and press Enter"
+    zh: "输入停止词后按回车"
+  stopsFull:
+    platforms: [web]
+    plural: count
+    params: { count: number }
+    en:
+      one: "Up to {count} stop string"
+      other: "Up to {count} stop strings"
+    zh:
+      other: "最多 {count} 个停止词"
   today:
     platforms: [android]
     en: "Today"
@@ -211,3 +263,23 @@ session:
     platforms: [web]
     en: "tree"
     zh: "分支"
+  webSearch:
+    platforms: [web]
+    en: "Web search & fetch"
+    zh: "网页搜索与抓取"
+  webSearchBuiltin:
+    platforms: [web]
+    en: "Model built-in"
+    zh: "模型内置"
+  webSearchBuiltinUnavailable:
+    platforms: [web]
+    en: "This model mounts no built-in web search."
+    zh: "当前模型未挂载内置网页搜索。"
+  webSearchOff:
+    platforms: [web]
+    en: "Off"
+    zh: "关闭"
+  webSearchTool:
+    platforms: [web]
+    en: "Local tools"
+    zh: "本地工具"

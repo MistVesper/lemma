@@ -571,6 +571,106 @@ it("normalizes an empty turnError message", () => {
     expect(items()[0]).toMatchObject({ status: "error", error: undefined });
 });
 
+it("tracks built-in web searches from start to cited sources", () => {
+    const { reducer, items, currentStep } = harness();
+    const started = (query: string, ms: number) =>
+        reducer.applyEvent(
+            at(
+                {
+                    case: "webSearchStarted",
+                    value: { blockIndex: 1, id: "ws1", query },
+                },
+                ms,
+            ),
+        );
+    reducer.applyEvent(
+        at(
+            {
+                case: "blockDelta",
+                value: {
+                    blockIndex: 0,
+                    part: { case: "thinking", value: { content: "plan" } },
+                },
+            },
+            100,
+        ),
+    );
+
+    started("", 200);
+    expect(currentStep()).toEqual({ kind: "tool", name: "web_search" });
+    started("lemma", 250);
+    started("", 260);
+    reducer.applyEvent(
+        at(
+            {
+                case: "webSearchFinished",
+                value: {
+                    id: "ws1",
+                    query: "",
+                    sources: [
+                        {
+                            title: "Lemma",
+                            url: "https://lemma.test",
+                            snippet: "agents",
+                        },
+                    ],
+                },
+            },
+            300,
+        ),
+    );
+    expect(currentStep()).toBeNull();
+    reducer.applyEvent(
+        at(
+            {
+                case: "webSearchFinished",
+                value: { id: "ws2", query: "late", sources: [] },
+            },
+            400,
+        ),
+    );
+    reducer.applyEvent(
+        at(
+            {
+                case: "webSearchFinished",
+                value: { id: "ws2", query: "later", sources: [] },
+            },
+            450,
+        ),
+    );
+    reducer.applyEvent(
+        at({ case: "blockDelta", value: { blockIndex: 3 } }, 500),
+    );
+    reducer.applyEvent(create(SessionEventSchema, { seq: 9n }));
+
+    expect(items()[0]?.blocks).toEqual([
+        { kind: "thinking", thinking: "plan", startedAt: 100, finishedAt: 200 },
+        {
+            kind: "web_search",
+            id: "ws1",
+            query: "lemma",
+            sources: [
+                {
+                    title: "Lemma",
+                    url: "https://lemma.test",
+                    snippet: "agents",
+                },
+            ],
+            state: "done",
+            startedAt: 200,
+            finishedAt: 300,
+        },
+        {
+            kind: "web_search",
+            id: "ws2",
+            query: "later",
+            sources: [],
+            state: "done",
+            finishedAt: 450,
+        },
+    ]);
+});
+
 const thinkingDelta: Kind = {
     case: "blockDelta",
     value: {

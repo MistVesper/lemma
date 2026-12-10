@@ -5,9 +5,8 @@ import {
     InputGroupAddon,
     InputGroupButton,
     InputGroupInput,
-    SettingsRow,
+    SearchInput,
     SettingsSectionCompact,
-    Switch,
     XIcon,
 } from "@lemma/ui";
 import { useState } from "react";
@@ -15,17 +14,27 @@ import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
 
+import type { ApiFormat } from "../api-format";
+import { newModel } from "../new-model";
 import type { Model } from "../store";
 import { FetchModelsDialog } from "./FetchModelsDialog";
+import { ModelEditDialog } from "./ModelEditDialog";
+import { ModelRow } from "./ModelRow";
 
 interface ModelListProps {
+    apiFormat: ApiFormat;
     models: Model[];
     fetchDisabled: boolean;
     onChange: (models: Model[]) => void;
     onFetch: () => Promise<string[]>;
 }
 
+/**
+ * Editable model list of a provider: search, enable switches, removal, manual
+ * additions, and picks from the fetched upstream list.
+ */
 export function ModelList({
+    apiFormat,
     models,
     fetchDisabled,
     onChange,
@@ -36,7 +45,18 @@ export function ModelList({
     const [fetchError, setFetchError] = useState<string | null>(null);
     const [remote, setRemote] = useState<string[] | null>(null);
     const [adding, setAdding] = useState(false);
-    const [newModel, setNewModel] = useState("");
+    const [draftId, setDraftId] = useState("");
+    const [query, setQuery] = useState("");
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const q = query.trim().toLowerCase();
+    const visible =
+        q === ""
+            ? models
+            : models.filter(
+                  (model) =>
+                      model.id.toLowerCase().includes(q) ||
+                      model.name.toLowerCase().includes(q),
+              );
 
     const fetchRemote = async () => {
         setFetching(true);
@@ -51,22 +71,22 @@ export function ModelList({
     };
 
     const confirmAdd = () => {
-        const id = newModel.trim();
-        setNewModel("");
+        const id = draftId.trim();
+        setDraftId("");
         setAdding(false);
         if (id === "" || models.some((model) => model.id === id)) {
             return;
         }
-        onChange([...models, { id, toolCalling: true }]);
+        onChange([...models, newModel(id, apiFormat)]);
     };
 
     const remove = (id: string) =>
         onChange(models.filter((model) => model.id !== id));
 
-    const setToolCalling = (id: string, toolCalling: boolean) =>
+    const setEnabled = (id: string, enabled: boolean) =>
         onChange(
             models.map((model) =>
-                model.id === id ? { ...model, toolCalling } : model,
+                model.id === id ? { ...model, enabled } : model,
             ),
         );
 
@@ -98,39 +118,38 @@ export function ModelList({
                     </>
                 }
             >
-                {models.map((model) => (
-                    <SettingsRow
-                        key={model.id}
-                        label={
-                            <span className="font-mono text-small font-normal">
-                                {model.id}
-                            </span>
-                        }
-                    >
-                        <button
-                            type="button"
-                            aria-label={t("provider.removeModel")}
-                            onClick={() => remove(model.id)}
-                            className="cursor-pointer rounded-md px-2 py-0.5 text-caption text-subtle-foreground opacity-100 transition-opacity duration-fast outline-none hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60 pointer-fine:opacity-0 pointer-fine:group-hover/settings-row:opacity-100"
-                        >
-                            {t("provider.removeAction")}
-                        </button>
-                        <Switch
-                            checked={model.toolCalling}
-                            onCheckedChange={(checked) =>
-                                setToolCalling(model.id, checked)
-                            }
-                            aria-label={`${model.id} ${t("provider.toolCalling")}`}
+                {models.length > 0 && (
+                    <div className="py-2">
+                        <SearchInput
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder={t("provider.modelSearchPlaceholder")}
                         />
-                    </SettingsRow>
+                    </div>
+                )}
+                {visible.map((model) => (
+                    <ModelRow
+                        key={model.id}
+                        model={model}
+                        onEnabledChange={(enabled) =>
+                            setEnabled(model.id, enabled)
+                        }
+                        onEdit={() => setEditingId(model.id)}
+                        onRemove={() => remove(model.id)}
+                    />
                 ))}
+                {models.length > 0 && visible.length === 0 && (
+                    <p className="py-2.5 text-small text-muted-foreground">
+                        {t("provider.noModels")}
+                    </p>
+                )}
                 {adding && (
                     <div className="py-2">
                         <InputGroup>
                             <InputGroupInput
                                 aria-label={t("provider.addModel")}
-                                value={newModel}
-                                onChange={(e) => setNewModel(e.target.value)}
+                                value={draftId}
+                                onChange={(e) => setDraftId(e.target.value)}
                                 placeholder={t("provider.modelPlaceholder")}
                                 onKeyDown={(e) => {
                                     if (e.nativeEvent.isComposing) {
@@ -140,7 +159,7 @@ export function ModelList({
                                         e.preventDefault();
                                         confirmAdd();
                                     } else if (e.key === "Escape") {
-                                        setNewModel("");
+                                        setDraftId("");
                                         setAdding(false);
                                     }
                                 }}
@@ -150,7 +169,7 @@ export function ModelList({
                                     size="icon-xs"
                                     aria-label={t("provider.addModel")}
                                     onClick={confirmAdd}
-                                    disabled={newModel.trim() === ""}
+                                    disabled={draftId.trim() === ""}
                                 >
                                     <CheckIcon />
                                 </InputGroupButton>
@@ -158,7 +177,7 @@ export function ModelList({
                                     size="icon-xs"
                                     aria-label={t("common.cancel")}
                                     onClick={() => {
-                                        setNewModel("");
+                                        setDraftId("");
                                         setAdding(false);
                                     }}
                                 >
@@ -181,9 +200,22 @@ export function ModelList({
                 onAdd={(picked) => {
                     onChange([
                         ...models,
-                        ...picked.map((id) => ({ id, toolCalling: true })),
+                        ...picked.map((id) => newModel(id, apiFormat)),
                     ]);
                     setRemote(null);
+                }}
+            />
+            <ModelEditDialog
+                model={models.find((model) => model.id === editingId) ?? null}
+                apiFormat={apiFormat}
+                onClose={() => setEditingId(null)}
+                onSave={(edited) => {
+                    onChange(
+                        models.map((model) =>
+                            model.id === edited.id ? edited : model,
+                        ),
+                    );
+                    setEditingId(null);
                 }}
             />
         </>

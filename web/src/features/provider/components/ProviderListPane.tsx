@@ -9,6 +9,7 @@ import {
 } from "@lemma/ui";
 import { useTranslation } from "react-i18next";
 
+import { API_FORMAT_I18N_KEYS } from "../api-format";
 import type { Provider } from "../store";
 
 interface ProviderListPaneProps {
@@ -33,6 +34,7 @@ function ProviderGroup({
     onSelect: (id: string) => void;
     spaced: boolean;
 }) {
+    const { t } = useTranslation();
     return (
         <div className={cn("flex flex-col gap-0.5", spaced && "mt-3.5")}>
             <div className="px-2 pb-1 text-caption font-medium text-subtle-foreground">
@@ -73,6 +75,9 @@ function ProviderGroup({
                         </TooltipTrigger>
                         <TooltipContent side="right">
                             {displayName}
+                            <span className="opacity-70">
+                                {t(API_FORMAT_I18N_KEYS[provider.apiFormat])}
+                            </span>
                         </TooltipContent>
                     </Tooltip>
                 );

@@ -30,7 +30,7 @@ pub(crate) async fn list_models<T: HttpTransport>(
     endpoint: Endpoint,
 ) -> Result<Vec<String>, ModelError> {
     let default_path = match endpoint.api_format {
-        ApiFormat::OpenAiCompatible => "/models",
+        ApiFormat::OpenAiCompatible | ApiFormat::OpenAiResponses => "/models",
         ApiFormat::Anthropic => "/v1/models",
         ApiFormat::Gemini => "/v1beta/models",
     };
@@ -55,7 +55,7 @@ pub(crate) async fn list_models<T: HttpTransport>(
                 })
                 .collect())
         }
-        ApiFormat::OpenAiCompatible | ApiFormat::Anthropic => {
+        ApiFormat::OpenAiCompatible | ApiFormat::OpenAiResponses | ApiFormat::Anthropic => {
             let list: ModelList = serde_json::from_value(body).map_err(bad_body)?;
             Ok(list.data.into_iter().map(|m| m.id).collect())
         }

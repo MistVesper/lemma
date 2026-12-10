@@ -1,8 +1,9 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { newModel } from "./new-model";
 import { useProviderStore } from "./store";
-import type { CustomProvider, PredefinedProvider } from "./store";
+import type { Model, Provider } from "./store";
 import { useModelOptions } from "./useModelOptions";
 
 const rpc = vi.hoisted(() => ({
@@ -11,35 +12,26 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
-const customProvider = (
-    patch: Partial<CustomProvider> = {},
-): CustomProvider => ({
-    id: "custom",
-    source: "custom",
-    apiFormat: "openai",
-    identifier: "custom",
-    name: "Custom",
-    baseUrl: "",
-    apiKey: "",
-    apiPath: "",
-    modelsPath: "",
-    models: [],
-    enabled: true,
-    ...patch,
+const model = (id: string, enabled = true): Model => ({
+    ...newModel(id, "openai"),
+    name: `Model ${id}`,
+    enabled,
 });
 
-const predefinedProvider = (
-    patch: Partial<PredefinedProvider> = {},
-): PredefinedProvider => ({
-    id: "deepseek-id",
-    source: "predefined",
-    identifier: "deepseek",
-    name: "DeepSeek",
-    apiKey: "sk-deepseek",
-    apiFormats: ["anthropic", "openai"],
-    defaultApiFormat: "anthropic",
-    models: [{ id: "deepseek-flash", toolCalling: true }],
+const provider = (patch: Partial<Provider> = {}): Provider => ({
+    id: "custom",
+    source: "custom",
+    vendor: "",
+    identifier: "custom",
+    name: "Custom",
     enabled: true,
+    apiFormat: "openai",
+    baseUrl: "",
+    apiPath: "",
+    modelsPath: "",
+    apiKey: "",
+    models: [],
+    presetModified: false,
     ...patch,
 });
 
@@ -48,35 +40,69 @@ beforeEach(() => {
     useProviderStore.setState(useProviderStore.getInitialState());
 });
 
-it("offers models of enabled providers and returns all providers", () => {
-    const providers = [
-        predefinedProvider(),
-        customProvider({
-            id: "a",
-            name: "Acme",
-            models: [
-                { id: "m1", toolCalling: true },
-                { id: "m2", toolCalling: false },
-            ],
-        }),
-        customProvider({
-            id: "b",
-            name: "Beta",
-            models: [{ id: "m3", toolCalling: true }],
-            enabled: false,
-        }),
-        customProvider({ id: "c", name: "Cold", models: [] }),
-    ];
-    useProviderStore.setState({ loaded: true, list: providers });
+it("offers enabled models of enabled providers and lists every provider with its enabled models", () => {
+    useProviderStore.setState({
+        loaded: true,
+        list: [
+            provider({
+                id: "deepseek-id",
+                source: "predefined",
+                name: "DeepSeek",
+                models: [model("deepseek-flash")],
+            }),
+            provider({
+                id: "a",
+                name: "Acme",
+                models: [model("m1"), model("m2", false), model("m3")],
+            }),
+            provider({
+                id: "b",
+                name: "Beta",
+                enabled: false,
+                models: [model("m4")],
+            }),
+            provider({ id: "c", name: "Cold" }),
+        ],
+    });
 
     const { result } = renderHook(() => useModelOptions());
 
     expect(result.current.options).toEqual([
         { providerId: "deepseek-id", model: "deepseek-flash" },
         { providerId: "a", model: "m1" },
-        { providerId: "a", model: "m2" },
+        { providerId: "a", model: "m3" },
     ]);
-    expect(result.current.providers).toEqual(providers);
+    const { features } = newModel("any", "openai");
+    expect(result.current.providers).toEqual([
+        {
+            id: "deepseek-id",
+            name: "DeepSeek",
+            enabled: true,
+            models: [
+                {
+                    id: "deepseek-flash",
+                    name: "Model deepseek-flash",
+                    features,
+                },
+            ],
+        },
+        {
+            id: "a",
+            name: "Acme",
+            enabled: true,
+            models: [
+                { id: "m1", name: "Model m1", features },
+                { id: "m3", name: "Model m3", features },
+            ],
+        },
+        {
+            id: "b",
+            name: "Beta",
+            enabled: false,
+            models: [{ id: "m4", name: "Model m4", features }],
+        },
+        { id: "c", name: "Cold", enabled: true, models: [] },
+    ]);
     expect(rpc.listProviders).not.toHaveBeenCalled();
 });
 

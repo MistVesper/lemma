@@ -1,6 +1,12 @@
-use lemma_core::ToolCall;
+use lemma_core::{ToolCall, ToolSpec};
 use lemma_tool::{ExecEnv, ToolOutput, ToolProgress, ToolRegistry};
 use serde_json::Value;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WebToolFilter {
+    pub(crate) search: bool,
+    pub(crate) fetch: bool,
+}
 
 #[derive(Debug)]
 pub(crate) struct ToolRuntime<E> {
@@ -27,6 +33,19 @@ impl ToolOutcome {
 impl<E: ExecEnv> ToolRuntime<E> {
     pub(crate) fn new(registry: ToolRegistry<E>, env: E) -> Self {
         Self { registry, env }
+    }
+
+    pub(crate) fn specs(&self, tool_calling: bool, web: WebToolFilter) -> Vec<ToolSpec> {
+        if !tool_calling {
+            return Vec::new();
+        }
+        self.registry
+            .specs()
+            .into_iter()
+            .filter(|spec| {
+                (web.search || spec.name != "web_search") && (web.fetch || spec.name != "web_fetch")
+            })
+            .collect()
     }
 
     pub(crate) async fn run(&self, call: &ToolCall, on_update: ToolProgress<'_>) -> ToolOutcome {

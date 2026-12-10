@@ -47,6 +47,7 @@ impl Adapter for SlowBashWithSiblingAdapter {
                     id: "call-1".into(),
                     name: "bash".into(),
                     arguments: json!({ "command": command }),
+                    replay: None,
                 },
             }),
             Ok(StreamEvent::ToolCallEnd {
@@ -54,6 +55,7 @@ impl Adapter for SlowBashWithSiblingAdapter {
                     id: "call-2".into(),
                     name: "write_file".into(),
                     arguments: json!({ "path": "never.txt", "content": "nope" }),
+                    replay: None,
                 },
             }),
             Ok(StreamEvent::Done {

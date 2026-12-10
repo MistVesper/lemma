@@ -122,3 +122,13 @@ impl HttpTransport for ReqwestTransport {
         send(req).await?.text().await.map_err(error::transport)
     }
 }
+
+pub(crate) async fn collect_bytes(mut stream: ByteStream) -> Result<Vec<u8>, ModelError> {
+    use futures::StreamExt;
+
+    let mut out = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        out.extend(chunk?);
+    }
+    Ok(out)
+}

@@ -7,12 +7,11 @@ sealed interface ClientProviderSource {
     val models: List<ClientModel>
 }
 
-/** A predefined provider whose formats and models ship with Lemma. */
+/** A predefined provider whose single API format and default models ship with Lemma. */
 data class ClientPredefinedProvider(
     override val identifier: String,
     override val name: String,
-    val apiFormats: List<ApiFormat>,
-    val defaultApiFormat: ApiFormat,
+    val apiFormat: ApiFormat,
     override val models: List<ClientModel>,
 ) : ClientProviderSource
 

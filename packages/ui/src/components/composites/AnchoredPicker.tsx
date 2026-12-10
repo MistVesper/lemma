@@ -23,6 +23,7 @@ interface AnchoredPickerProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     trigger: ReactNode;
+    header?: ReactNode;
     searchPlaceholder: string;
     emptyText: string;
     groups: AnchoredPickerGroup[];
@@ -31,13 +32,14 @@ interface AnchoredPickerProps {
 }
 
 /**
- * 340px anchored searchable picker popover with grouped options and keyboard
- * navigation.
+ * 340px anchored searchable picker popover with grouped options, keyboard
+ * navigation from the search field, and optional `header` controls above it.
  */
 export function AnchoredPicker({
     open,
     onOpenChange,
     trigger,
+    header,
     searchPlaceholder,
     emptyText,
     groups,
@@ -98,6 +100,9 @@ export function AnchoredPicker({
         activeItem === undefined ? undefined : `${baseId}-opt-${activeItem.id}`;
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.target !== searchInputRef.current) {
+            return;
+        }
         if (event.key === "Escape") {
             event.preventDefault();
             handleOpenChange(false);
@@ -112,11 +117,7 @@ export function AnchoredPicker({
                 (current) =>
                     (current - 1 + flatItems.length) % flatItems.length,
             );
-        } else if (
-            event.key === "Enter" &&
-            event.target instanceof HTMLInputElement &&
-            activeItem !== undefined
-        ) {
+        } else if (event.key === "Enter" && activeItem !== undefined) {
             event.preventDefault();
             activeItem.onSelect();
             handleOpenChange(false);
@@ -145,6 +146,11 @@ export function AnchoredPicker({
                         onKeyDown={handleKeyDown}
                         className="w-85 origin-(--transform-origin) overflow-hidden rounded-lg border border-border bg-surface text-foreground shadow-overlay duration-fast ease-enter outline-none data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-fast data-closed:ease-exit data-closed:fade-out-0 data-closed:zoom-out-95"
                     >
+                        {header !== undefined && (
+                            <div className="border-b border-border p-1">
+                                {header}
+                            </div>
+                        )}
                         <SearchInput
                             inputRef={searchInputRef}
                             variant="flush"

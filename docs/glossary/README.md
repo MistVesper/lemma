@@ -29,11 +29,11 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **predefined provider** | 预置服务商 | A model provider whose metadata and model definitions live in `lemma-provider` code while its database row stores only the API key, enabled flag, and default API format. | `crates/shared/lemma-provider/src/preset.rs` |
+| **predefined provider** | 预置服务商 | A single-format model provider seeded from `lemma-provider`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults. | `crates/shared/lemma-provider/src/preset.rs` |
 | **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/shared/lemma-provider/src/provider_row.rs` |
 | **web provider** | 网页搜索与抓取服务商 | A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional encrypted API key, and ordering in search/fetch fallback chains. | `crates/shared/lemma-provider/src/web_provider_kind.rs` |
-| **API format** | API 格式 | The wire protocol of a model request (`openai`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`. | `crates/shared/lemma-model/src/endpoint.rs` |
-| **model feature** | 模型特性 | A model capability flag (such as tool calling) that alters the requests sent to that model. | `crates/shared/lemma-provider/src/provider_model.rs` |
+| **API format** | API 格式 | The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`. | `crates/shared/lemma-model/src/endpoint.rs` |
+| **model feature** | 模型特性 | A format-specific wire-field capability (with optional allowed values, range bounds, and session default) declared on a model and intersected with per-turn request options. | `crates/shared/lemma-provider/src/provider_model.rs` |
 | **adapter** | 适配器 | A `lemma_model::Adapter` implementation in `lemma-adapter` translating between canonical requests/events and one vendor wire format. | `crates/shared/lemma-adapter/src/model_adapter.rs` |
 
 ## Tools

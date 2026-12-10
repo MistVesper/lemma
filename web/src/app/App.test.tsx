@@ -9,6 +9,7 @@ import { InputDisposition, SessionEventSchema } from "@/gen/lemma/v1/agent_pb";
 import {
     ApiFormat,
     ProviderSchema,
+    ProviderSource,
     WebProvider_Kind,
     WebProviderSchema,
 } from "@/gen/lemma/v1/provider_pb";
@@ -217,15 +218,21 @@ it("creates a session for the first message and opens it", async () => {
         providers: [
             create(ProviderSchema, {
                 id: "p1",
+                source: ProviderSource.CUSTOM,
                 enabled: true,
-                source: {
-                    case: "custom",
-                    value: {
-                        apiFormat: ApiFormat.OPENAI,
-                        name: "Acme",
-                        models: [{ id: "m1", toolCalling: true }],
+                apiFormat: ApiFormat.OPENAI,
+                name: "Acme",
+                models: [
+                    {
+                        id: "m1",
+                        name: "m1",
+                        enabled: true,
+                        features: {
+                            case: "openaiChat",
+                            value: { tools: true },
+                        },
                     },
-                },
+                ],
             }),
         ],
     });
@@ -281,27 +288,39 @@ it("navigates settings with active counts and returns to the active session", as
         providers: [
             create(ProviderSchema, {
                 id: "p1",
+                source: ProviderSource.CUSTOM,
                 enabled: true,
-                source: {
-                    case: "custom",
-                    value: {
-                        apiFormat: ApiFormat.OPENAI,
-                        name: "Acme",
-                        models: [{ id: "m1", toolCalling: true }],
+                apiFormat: ApiFormat.OPENAI,
+                name: "Acme",
+                models: [
+                    {
+                        id: "m1",
+                        name: "m1",
+                        enabled: true,
+                        features: {
+                            case: "openaiChat",
+                            value: { tools: true },
+                        },
                     },
-                },
+                ],
             }),
             create(ProviderSchema, {
                 id: "p2",
+                source: ProviderSource.CUSTOM,
                 enabled: false,
-                source: {
-                    case: "custom",
-                    value: {
-                        apiFormat: ApiFormat.OPENAI,
-                        name: "Disabled",
-                        models: [{ id: "m2", toolCalling: true }],
+                apiFormat: ApiFormat.OPENAI,
+                name: "Disabled",
+                models: [
+                    {
+                        id: "m2",
+                        name: "m2",
+                        enabled: true,
+                        features: {
+                            case: "openaiChat",
+                            value: { tools: true },
+                        },
                     },
-                },
+                ],
             }),
         ],
     });

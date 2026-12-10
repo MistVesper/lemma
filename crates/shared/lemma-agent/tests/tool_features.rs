@@ -71,6 +71,7 @@ fn call(id: &str) -> ContentBlock {
         id: id.to_owned(),
         name: "read_file".to_owned(),
         arguments: json!({ "path": "notes.txt" }),
+        replay: None,
     })
 }
 
@@ -125,7 +126,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
             content: vec![
                 ContentBlock::Thinking(ThinkingContent {
                     thinking: "choose a tool".to_owned(),
-                    signature: None,
+                    replay: None,
                     started_at: None,
                     finished_at: None,
                 }),

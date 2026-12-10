@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
+import type { ParamState } from "@/features/provider";
+
 import type { SessionTreeRow } from "../session-tree";
 import type { TurnStep } from "../step-details";
 import { ComposerDock } from "./ComposerDock";
@@ -19,6 +21,11 @@ const makeStep = (patch: Partial<TurnStep>): TurnStep => ({
     detail: { kind: "output", text: "ok" },
     ...patch,
 });
+
+const NO_PARAMS = {
+    params: [],
+    onChangeParam: vi.fn<(name: string, state: ParamState) => void>(),
+};
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -43,6 +50,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -63,6 +71,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -81,6 +90,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -110,6 +120,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -130,6 +141,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -150,6 +162,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -160,6 +173,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             pane={{ mode: "code", code: "plain", language: "" }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -194,6 +208,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             pane={{ mode: "tree", rows, pathCount: 2 }}
             onSelectTreeRow={onSelectTreeRow}
             onSaveLabel={onSaveLabel}
+            {...NO_PARAMS}
             onClose={onClose}
         />,
     );
@@ -244,6 +259,7 @@ it("renders web hits that share a URL without a duplicate key warning", () => {
             }}
             onSelectTreeRow={vi.fn<(id: string) => void>()}
             onSaveLabel={vi.fn<(id: string, label: string) => void>()}
+            {...NO_PARAMS}
             onClose={vi.fn<() => void>()}
         />,
     );
@@ -251,4 +267,27 @@ it("renders web hits that share a URL without a duplicate key warning", () => {
     expect(screen.getByText("First excerpt")).toBeDefined();
     expect(screen.getByText("Second excerpt")).toBeDefined();
     expect(consoleError).not.toHaveBeenCalled();
+});
+
+it("shows the advanced parameter pane and its empty state", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn<() => void>();
+    render(
+        <SessionRightPane
+            pane={{ mode: "params" }}
+            onSelectTreeRow={vi.fn<(id: string) => void>()}
+            onSaveLabel={vi.fn<(id: string, label: string) => void>()}
+            {...NO_PARAMS}
+            onClose={onClose}
+        />,
+    );
+
+    expect(
+        screen.getByRole("heading", { level: 2, name: "Advanced parameters" }),
+    ).toBeDefined();
+    expect(
+        screen.getByText("This model mounts no advanced parameters."),
+    ).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledOnce();
 });

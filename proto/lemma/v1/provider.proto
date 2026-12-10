@@ -2,16 +2,22 @@ syntax = "proto3";
 
 package lemma.v1;
 
+import "lemma/v1/anthropic.proto";
+import "lemma/v1/gemini.proto";
+import "lemma/v1/openai_chat.proto";
+import "lemma/v1/openai_responses.proto";
+
 service ProviderService {
-  // Lists every provider, adding the missing predefined providers first.
+  // Lists every provider, seeding missing predefined providers first.
   rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
-  rpc CreateCustomProvider(CreateCustomProviderRequest) returns (CreateCustomProviderResponse);
-  rpc UpdateCustomProvider(UpdateCustomProviderRequest) returns (UpdateCustomProviderResponse);
-  // Enabling requires a saved API key; the default format must be one the provider serves.
-  rpc UpdatePredefinedProvider(UpdatePredefinedProviderRequest) returns (UpdatePredefinedProviderResponse);
-  rpc DeleteCustomProvider(DeleteCustomProviderRequest) returns (DeleteCustomProviderResponse);
+  rpc CreateProvider(CreateProviderRequest) returns (CreateProviderResponse);
+  rpc UpdateProvider(UpdateProviderRequest) returns (UpdateProviderResponse);
+  // Restores a predefined provider's name, endpoints, and models to built-in defaults while preserving api_key and enabled.
+  rpc ResetProvider(ResetProviderRequest) returns (ResetProviderResponse);
+  // Deletes a custom provider.
+  rpc DeleteProvider(DeleteProviderRequest) returns (DeleteProviderResponse);
   rpc FetchModels(FetchModelsRequest) returns (FetchModelsResponse);
-  // Sends a minimal generation request to confirm the provider answers; a predefined provider uses its default format.
+  // Sends a minimal generation request to confirm the provider answers.
   rpc CheckProvider(CheckProviderRequest) returns (CheckProviderResponse);
   rpc ListWebProviders(ListWebProvidersRequest) returns (ListWebProvidersResponse);
   rpc UpdateWebProvider(UpdateWebProviderRequest) returns (UpdateWebProviderResponse);
@@ -24,44 +30,48 @@ enum ApiFormat {
   API_FORMAT_OPENAI = 1; // OpenAI Chat Completions
   API_FORMAT_ANTHROPIC = 2; // Anthropic Messages
   API_FORMAT_GEMINI = 3; // Gemini generateContent
+  API_FORMAT_OPENAI_RESPONSES = 4; // OpenAI Responses
+}
+
+enum ProviderSource {
+  PROVIDER_SOURCE_UNSPECIFIED = 0;
+  PROVIDER_SOURCE_PREDEFINED = 1;
+  PROVIDER_SOURCE_CUSTOM = 2;
 }
 
 message Model {
   string id = 1;
-  // Requests to the model carry tool definitions and earlier tool calls only when true.
-  bool tool_calling = 2;
+  string name = 2;
+  bool enabled = 3;
+  optional uint32 context_window = 4;
+  string vendor = 5;
+  string release_date = 6;
+  oneof features {
+    OpenaiChatFeatures openai_chat = 10;
+    OpenaiResponsesFeatures openai_responses = 11;
+    AnthropicFeatures anthropic = 12;
+    GeminiFeatures gemini = 13;
+  }
 }
 
 message Provider {
   string id = 1;
-  bool enabled = 2;
+  ProviderSource source = 2;
+  // Vendor group identifier for predefined providers; empty for custom providers.
+  string vendor = 3;
+  // Machine identifier unique within source; immutable after creation.
+  string identifier = 4;
+  string name = 5;
+  bool enabled = 6;
+  ApiFormat api_format = 7;
+  string base_url = 8;
+  string api_path = 9;
+  string models_path = 10;
   // Decrypted API key; empty when unset.
-  string api_key = 3;
-  oneof source {
-    PredefinedProvider predefined = 4;
-    CustomProvider custom = 5;
-  }
-}
-
-// Provider whose formats, addresses, and models ship with Lemma; only the default format is user-set.
-message PredefinedProvider {
-  string identifier = 1; // Predefined type, such as deepseek
-  string name = 2;
-  repeated ApiFormat api_formats = 3;
-  // Format for a turn whose session has no previous reply in a format the provider serves.
-  ApiFormat default_api_format = 4;
-  repeated Model models = 5;
-}
-
-message CustomProvider {
-  // Machine identifier visible to users; restricted to printable ASCII, immutable after creation.
-  string identifier = 1;
-  string name = 2;
-  ApiFormat api_format = 3; // Immutable after creation
-  string base_url = 4; // Base URL as the vendor SDK takes it: https://api.openai.com/v1, https://api.anthropic.com, https://generativelanguage.googleapis.com
-  string api_path = 5; // Empty string uses the format default
-  string models_path = 6; // Empty string uses the format default
-  repeated Model models = 7;
+  string api_key = 11;
+  repeated Model models = 12;
+  // True when a predefined provider's configuration or models differ from built-in preset defaults.
+  bool preset_modified = 13;
 }
 
 // Explicit wrapper for list update or clearing operations.
@@ -76,7 +86,7 @@ message ListProvidersResponse {
   repeated Provider providers = 1;
 }
 
-message CreateCustomProviderRequest {
+message CreateProviderRequest {
   string identifier = 1;
   string name = 2;
   ApiFormat api_format = 3;
@@ -87,13 +97,12 @@ message CreateCustomProviderRequest {
   repeated Model models = 8;
 }
 
-message CreateCustomProviderResponse {
+message CreateProviderResponse {
   Provider provider = 1;
 }
 
-message UpdateCustomProviderRequest {
+message UpdateProviderRequest {
   string id = 1;
-  // Updates provided fields while preserving existing configuration.
   optional string name = 2;
   optional string base_url = 3;
   optional string api_key = 4;
@@ -103,27 +112,23 @@ message UpdateCustomProviderRequest {
   optional ProviderModelsPatch models = 8;
 }
 
-message UpdateCustomProviderResponse {
+message UpdateProviderResponse {
   Provider provider = 1;
 }
 
-message UpdatePredefinedProviderRequest {
+message ResetProviderRequest {
   string id = 1;
-  // Updates provided fields while preserving existing configuration.
-  optional string api_key = 2;
-  optional bool enabled = 3;
-  optional ApiFormat default_api_format = 4;
 }
 
-message UpdatePredefinedProviderResponse {
+message ResetProviderResponse {
   Provider provider = 1;
 }
 
-message DeleteCustomProviderRequest {
+message DeleteProviderRequest {
   string id = 1;
 }
 
-message DeleteCustomProviderResponse {}
+message DeleteProviderResponse {}
 
 message FetchModelsRequest {
   string id = 1;
@@ -139,7 +144,7 @@ message CheckProviderRequest {
 }
 
 message CheckProviderResponse {
-  // Upstream failure message; empty when the model answered
+  // Upstream failure message; empty when the model answered.
   string error = 1;
 }
 

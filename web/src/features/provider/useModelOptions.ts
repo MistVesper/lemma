@@ -1,27 +1,46 @@
-import type { Provider } from "./store";
+import type { ModelFeatures } from "./store";
 import { useProviders } from "./useProviders";
 
-/** A model a session can use, with the provider that serves it. */
-export interface ModelOption {
+interface ModelOption {
     providerId: string;
     model: string;
 }
 
-/** The models of every enabled provider and all configured providers. */
+/** A provider and its enabled models as sessions pick them. */
+export interface ModelProviderGroup {
+    id: string;
+    name: string;
+    enabled: boolean;
+    models: { id: string; name: string; features: ModelFeatures }[];
+}
+
+/**
+ * The enabled models of every enabled provider, and every provider with only
+ * its enabled models.
+ */
 export function useModelOptions(): {
     options: ModelOption[];
-    providers: Provider[];
+    providers: ModelProviderGroup[];
 } {
-    const list = useProviders((s) => s.list);
+    const providers: ModelProviderGroup[] = useProviders((s) => s.list).map(
+        (provider) => ({
+            id: provider.id,
+            name: provider.name,
+            enabled: provider.enabled,
+            models: provider.models
+                .filter((model) => model.enabled)
+                .map(({ id, name, features }) => ({ id, name, features })),
+        }),
+    );
     return {
-        options: list
-            .filter((p) => p.enabled && p.models.length > 0)
+        options: providers
+            .filter((p) => p.enabled)
             .flatMap((p) =>
                 p.models.map((model) => ({
                     providerId: p.id,
                     model: model.id,
                 })),
             ),
-        providers: list,
+        providers,
     };
 }

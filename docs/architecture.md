@@ -2,7 +2,7 @@
 
 English | [中文](architecture.zh.md)
 
-Read this before changing anything under `crates/`. Terms follow the [glossary](glossary/README.md); single-crate contracts (including the turn step loop, session event watching, steer/follow-up queueing, tool confinement, web fallback, and provider format stickiness) live in each crate's `//!` and `///` doc comments.
+Read this before changing anything under `crates/`. Terms follow the [glossary](glossary/README.md); single-crate contracts (including the turn step loop, session event watching, steer/follow-up queueing, tool confinement, web fallback, and provider preset seeding and reset) live in each crate's `//!` and `///` doc comments.
 
 ## Crate layers
 

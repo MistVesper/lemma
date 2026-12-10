@@ -5,13 +5,13 @@ import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.InputDisposition
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
+import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.WebProvider
+import io.github.mistvesper.gen.lemma.v1.anthropicFeatures
 import io.github.mistvesper.gen.lemma.v1.blockDelta
 import io.github.mistvesper.gen.lemma.v1.contentBlock
-import io.github.mistvesper.gen.lemma.v1.customProvider
 import io.github.mistvesper.gen.lemma.v1.message
 import io.github.mistvesper.gen.lemma.v1.model
-import io.github.mistvesper.gen.lemma.v1.predefinedProvider
 import io.github.mistvesper.gen.lemma.v1.provider
 import io.github.mistvesper.gen.lemma.v1.queueUpdated
 import io.github.mistvesper.gen.lemma.v1.queuedInput
@@ -64,8 +64,9 @@ class ProtoMappingTest {
             formats,
             formats.map { format ->
                 val mapped = provider {
+                    source = ProviderSource.PROVIDER_SOURCE_CUSTOM
                     apiKey = if (format == ApiFormat.OpenAi) "sk-test" else ""
-                    custom = customProvider { apiFormat = format.toProto() }
+                    apiFormat = format.toProto()
                 }
                     .toClient()
                 assertEquals(if (format == ApiFormat.OpenAi) "sk-test" else "", mapped.apiKey)
@@ -74,23 +75,19 @@ class ProtoMappingTest {
         )
         val predefined =
             provider {
-                predefined = predefinedProvider {
-                    identifier = "deepseek"
-                    name = "DeepSeek"
-                    apiFormats += ProtoApiFormat.API_FORMAT_ANTHROPIC
-                    apiFormats += ProtoApiFormat.API_FORMAT_OPENAI
-                    defaultApiFormat = ProtoApiFormat.API_FORMAT_ANTHROPIC
-                    models += model {
-                        id = "deepseek-flash"
-                        toolCalling = true
-                    }
-                    models += model { id = "deepseek-v4-pro" }
+                source = ProviderSource.PROVIDER_SOURCE_PREDEFINED
+                identifier = "deepseek-anthropic"
+                name = "DeepSeek"
+                apiFormat = ProtoApiFormat.API_FORMAT_ANTHROPIC
+                models += model {
+                    id = "deepseek-flash"
+                    anthropic = anthropicFeatures { tools = true }
                 }
+                models += model { id = "deepseek-v4-pro" }
             }
                 .toClient()
                 .source as ClientPredefinedProvider
-        assertEquals(listOf(ApiFormat.Anthropic, ApiFormat.OpenAi), predefined.apiFormats)
-        assertEquals(ApiFormat.Anthropic, predefined.defaultApiFormat)
+        assertEquals(ApiFormat.Anthropic, predefined.apiFormat)
         assertEquals(
             listOf(ClientModel("deepseek-flash", true), ClientModel("deepseek-v4-pro", false)),
             predefined.models,
@@ -98,12 +95,17 @@ class ProtoMappingTest {
 
         assertFailsWith<IllegalArgumentException> {
             provider {
-                custom = customProvider { apiFormat = ProtoApiFormat.API_FORMAT_UNSPECIFIED }
+                source = ProviderSource.PROVIDER_SOURCE_CUSTOM
+                apiFormat = ProtoApiFormat.API_FORMAT_UNSPECIFIED
             }
                 .toClient()
         }
         assertFailsWith<IllegalArgumentException> {
-            provider { custom = customProvider { apiFormatValue = 99 } }.toClient()
+            provider {
+                source = ProviderSource.PROVIDER_SOURCE_CUSTOM
+                apiFormatValue = 99
+            }
+                .toClient()
         }
         assertFailsWith<IllegalArgumentException> { provider {}.toClient() }
     }

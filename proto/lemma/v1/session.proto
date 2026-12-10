@@ -51,11 +51,24 @@ message ToolCallBlock {
   string arguments = 3;
 }
 
+message WebSearchSource {
+  string title = 1;
+  string url = 2;
+  string snippet = 3;
+}
+
+message WebSearchBlock {
+  string id = 1;
+  string query = 2;
+  repeated WebSearchSource sources = 3;
+}
+
 message ContentBlock {
   oneof kind {
     TextBlock text = 1;
     ThinkingBlock thinking = 2;
     ToolCallBlock tool_call = 3;
+    WebSearchBlock web_search = 4;
   }
 }
 

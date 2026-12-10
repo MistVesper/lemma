@@ -1,11 +1,14 @@
-use lemma_core::StopReason;
 use serde::Deserialize;
+
+use lemma_core::StopReason;
 
 #[derive(Deserialize)]
 pub(super) struct StreamChunk {
     #[serde(default)]
     pub(super) choices: Vec<StreamChoice>,
     pub(super) usage: Option<RawUsage>,
+    #[serde(default)]
+    pub(super) web_search: Vec<RawGlmWebSearch>,
 }
 
 #[derive(Deserialize)]
@@ -21,12 +24,38 @@ pub(super) struct StreamDelta {
     pub(super) reasoning: Option<String>,
     #[serde(default)]
     pub(super) tool_calls: Vec<RawToolCall>,
+    #[serde(default)]
+    pub(super) annotations: Vec<RawAnnotation>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawAnnotation {
+    #[serde(rename = "type")]
+    pub(super) kind: Option<String>,
+    pub(super) url_citation: Option<RawUrlCitation>,
+    pub(super) url: Option<String>,
+    pub(super) title: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawUrlCitation {
+    pub(super) url: Option<String>,
+    pub(super) title: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawGlmWebSearch {
+    pub(super) title: Option<String>,
+    pub(super) link: Option<String>,
+    pub(super) content: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub(super) struct RawToolCall {
     pub(super) index: Option<usize>,
     pub(super) id: Option<String>,
+    #[serde(rename = "type")]
+    pub(super) kind: Option<String>,
     pub(super) function: Option<RawFunction>,
 }
 

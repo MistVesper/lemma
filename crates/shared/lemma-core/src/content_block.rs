@@ -1,6 +1,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::thinking_replay::ThinkingReplay;
+use crate::tool_call_replay::ToolCallReplay;
+
 /// One block of message content, independent of any vendor format.
 ///
 /// Thinking blocks sit at the same level as text: every reasoning model
@@ -15,6 +18,8 @@ pub enum ContentBlock {
     Thinking(ThinkingContent),
     /// A request to execute a named tool.
     ToolCall(ToolCall),
+    /// A web search executed natively by the upstream provider.
+    WebSearch(WebSearchContent),
 }
 
 /// Plain text block.
@@ -27,11 +32,11 @@ pub struct TextContent {
 /// Model reasoning block.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThinkingContent {
-    /// The reasoning text.
+    /// The reasoning text; empty for opaque redacted or encrypted reasoning blocks.
     pub thinking: String,
-    /// Opaque vendor signature required to replay the block verbatim
-    /// (e.g. Anthropic signed thinking); `None` for unsigned reasoning.
-    pub signature: Option<String>,
+    /// Format-scoped token required to replay this block in multi-step turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<ThinkingReplay>,
     /// Server instant of the first reasoning delta.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<DateTime<Utc>>,
@@ -49,6 +54,34 @@ pub struct ToolCall {
     pub name: String,
     /// Call arguments, already parsed from the wire form.
     pub arguments: serde_json::Value,
+    /// Format-scoped token required to replay this call in multi-step turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<ToolCallReplay>,
+}
+
+/// One cited web result returned by a provider-executed web search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSearchSource {
+    /// Human-readable page title, or the URL when no title was reported.
+    pub title: String,
+    /// Target page URL.
+    pub url: String,
+    /// Short excerpt or annotation, when reported by the provider.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub snippet: String,
+}
+
+/// A web search executed server-side by the model provider within a single step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSearchContent {
+    /// Provider-assigned search block or item identifier.
+    pub id: String,
+    /// Search query or fetched URL, when reported by the provider.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub query: String,
+    /// Consulted or cited web sources.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<WebSearchSource>,
 }
 
 impl ContentBlock {
@@ -60,5 +93,12 @@ impl ContentBlock {
             Self::Text(t) => Some(&t.text),
             _ => None,
         }
+    }
+
+    /// Whether this block renders in client message views (false for opaque
+    /// replay-only reasoning blocks with empty text).
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        !matches!(self, Self::Thinking(t) if t.thinking.is_empty())
     }
 }

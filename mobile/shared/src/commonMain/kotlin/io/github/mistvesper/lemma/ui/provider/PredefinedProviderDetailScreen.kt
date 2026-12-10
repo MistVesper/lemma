@@ -28,8 +28,6 @@ import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.provider_api_key
 import lemma.mobile.shared.generated.resources.provider_api_key_desc
 import lemma.mobile.shared.generated.resources.provider_api_key_placeholder
-import lemma.mobile.shared.generated.resources.provider_default_api_format
-import lemma.mobile.shared.generated.resources.provider_default_api_format_desc
 import lemma.mobile.shared.generated.resources.provider_enable_needs_key
 import lemma.mobile.shared.generated.resources.provider_unsaved_changes
 import org.jetbrains.compose.resources.stringResource
@@ -80,16 +78,6 @@ internal fun PredefinedProviderDetailScreen(
                     if (viewModel.canEnable) null
                     else stringResource(Res.string.provider_enable_needs_key),
             )
-            LemmaField(
-                label = stringResource(Res.string.provider_default_api_format),
-                description = stringResource(Res.string.provider_default_api_format_desc),
-            ) {
-                ApiFormatPicker(
-                    apiFormat = predefined.defaultApiFormat,
-                    options = predefined.apiFormats,
-                    onSelect = viewModel::setDefaultApiFormat,
-                )
-            }
             ConnectionCheck(
                 models = predefined.models.map { it.id },
                 model = viewModel.checkModel,

@@ -9,7 +9,9 @@ use serde_json::json;
 use sqlx::SqlitePool;
 
 use lemma_agent::{SessionEvent, SessionEventKind};
-use lemma_core::{ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall};
+use lemma_core::{
+    ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
+};
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::{Message as StoredMessage, MessageStatus};
 
@@ -59,11 +61,16 @@ async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_ind
         id: "call-1".into(),
         name: "read_file".into(),
         arguments: json!({ "path": "a.txt" }),
+        replay: None,
     };
     let call2 = ToolCall {
         id: "call-2".into(),
         name: "read_file".into(),
         arguments: json!({ "path": "b.txt" }),
+        replay: None,
+    };
+    let sig1 = ThinkingReplay::Anthropic {
+        signature: "sig-1".into(),
     };
     let events = vec![
         Ok(StreamEvent::ThinkingStart),
@@ -71,7 +78,7 @@ async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_ind
             delta: "plan".into(),
         }),
         Ok(StreamEvent::ThinkingEnd {
-            signature: Some("sig-1".into()),
+            replay: Some(sig1.clone()),
         }),
         Ok(StreamEvent::TextStart),
         Ok(StreamEvent::TextDelta {
@@ -145,8 +152,8 @@ async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_ind
     assert!(
         matches!(
             &blocks[0],
-            ContentBlock::Thinking(ThinkingContent { thinking, signature, .. })
-                if thinking == "plan" && signature.as_deref() == Some("sig-1")
+            ContentBlock::Thinking(ThinkingContent { thinking, replay, .. })
+                if thinking == "plan" && replay.as_ref() == Some(&sig1)
         ),
         "block 0 thinking"
     );
@@ -216,5 +223,49 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
     assert_eq!(answer.status, MessageStatus::Error, "status");
     assert_eq!(answer.error.as_deref(), Some("connection reset"), "error");
     assert_eq!(answer.body.0.content(), [text("Hi")], "partial answer");
+    Ok(())
+}
+
+#[tokio::test]
+async fn opaque_encrypted_thinking_stays_persisted_without_shifting_visible_indices()
+-> Result<(), Box<dyn Error>> {
+    let db = lemma_db::in_memory().await?;
+    let encrypted = ThinkingReplay::OpenAiResponses {
+        id: "rs_1".into(),
+        encrypted_content: Some("enc_1".into()),
+    };
+    let events = vec![
+        Ok(StreamEvent::ThinkingStart),
+        Ok(StreamEvent::ThinkingEnd {
+            replay: Some(encrypted.clone()),
+        }),
+        Ok(StreamEvent::TextDelta { delta: "Hi".into() }),
+        Ok(StreamEvent::Done {
+            stop_reason: StopReason::Stop,
+            usage: None,
+        }),
+    ];
+
+    let (turn_events, answer) = answer(&db, events).await?;
+
+    let text_indices: Vec<_> = turn_events
+        .iter()
+        .filter_map(|ev| match &ev.kind {
+            SessionEventKind::TextDelta { block_index, .. } => Some(*block_index),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(text_indices, [0], "visible text starts at index 0");
+    let blocks = answer.body.0.content();
+    assert_eq!(blocks.len(), 2, "persisted blocks: {blocks:?}");
+    assert!(
+        matches!(
+            &blocks[0],
+            ContentBlock::Thinking(ThinkingContent { thinking, replay, .. })
+                if thinking.is_empty() && replay.as_ref() == Some(&encrypted)
+        ),
+        "encrypted replay block preserved"
+    );
+    assert_eq!(blocks[1], text("Hi"), "text block preserved");
     Ok(())
 }

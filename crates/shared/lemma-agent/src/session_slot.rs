@@ -1,13 +1,26 @@
 use std::collections::VecDeque;
 
 use chrono::{DateTime, Utc};
-use lemma_model::ApiFormat;
+use lemma_core::{Message, ToolSpec};
+use lemma_model::{
+    AnthropicRequest, ApiFormat, GeminiRequest, ModelRequest, OpenaiChatRequest,
+    OpenaiResponsesRequest,
+};
 use lemma_tool::CancelToken;
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
 use crate::send_input::{InputDisposition, QueueDelivery, QueuedInput, SendInputResult};
 use crate::session_event::{SessionEvent, SessionEventKind};
+use crate::tool_runtime::WebToolFilter;
+
+#[derive(Debug)]
+pub(crate) struct TurnRequests {
+    pub(crate) openai_chat: OpenaiChatRequest,
+    pub(crate) openai_responses: OpenaiResponsesRequest,
+    pub(crate) anthropic: AnthropicRequest,
+    pub(crate) gemini: GeminiRequest,
+}
 
 #[derive(Debug)]
 pub(crate) struct QueuedTurn<A> {
@@ -19,6 +32,33 @@ pub(crate) struct QueuedTurn<A> {
     pub(crate) adapter: A,
     pub(crate) api_format: ApiFormat,
     pub(crate) tool_calling: bool,
+    pub(crate) thinking_enabled: bool,
+    pub(crate) web_tools: WebToolFilter,
+    pub(crate) requests: Box<TurnRequests>,
+}
+
+impl<A> QueuedTurn<A> {
+    pub(crate) fn model_request(
+        &self,
+        session_id: Uuid,
+        step: u32,
+        system_prompt: &str,
+        messages: Vec<Message>,
+        tools: Vec<ToolSpec>,
+    ) -> ModelRequest {
+        ModelRequest {
+            model: self.model.clone(),
+            session_id: Some(session_id.to_string()),
+            step,
+            system_prompt: Some(system_prompt.to_owned()),
+            messages,
+            tools,
+            openai_chat: self.requests.openai_chat.clone(),
+            openai_responses: self.requests.openai_responses.clone(),
+            anthropic: self.requests.anthropic.clone(),
+            gemini: self.requests.gemini.clone(),
+        }
+    }
 }
 
 pub(crate) enum NextTurn<A> {
@@ -108,9 +148,8 @@ impl<A> Default for SessionSlot<A> {
 }
 
 impl<A> SessionSlot<A> {
-    pub(crate) fn running_api_format(&self) -> Option<Option<ApiFormat>> {
-        let state = self.state.borrow();
-        state.running.then_some(state.current_api_format)
+    pub(crate) fn is_running(&self) -> bool {
+        self.state.borrow().running
     }
 
     pub(crate) fn start_run(

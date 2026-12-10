@@ -2,13 +2,26 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { InputDisposition, SessionEventSchema } from "@/gen/lemma/v1/agent_pb";
+import {
+    InputDisposition,
+    RequestOptionsSchema,
+    SessionEventSchema,
+    WebSearchMode,
+} from "@/gen/lemma/v1/agent_pb";
 import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
 
 import { EMPTY_SESSION_SLICE } from "./active-path";
 import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
+import type { TurnTarget } from "./turn-target";
 import type { UiMessage } from "./ui-message";
+
+const TARGET: TurnTarget = {
+    providerId: "p1",
+    model: "m1",
+    webSearchMode: WebSearchMode.TOOL,
+    options: create(RequestOptionsSchema),
+};
 
 async function* stream(
     events: { event?: SessionEvent | undefined }[],
@@ -129,8 +142,7 @@ describe("createActiveTurnRunner", () => {
             treeMessages: [],
             targetParentId: undefined,
             requestParentId: undefined,
-            providerId: "p1",
-            model: "m1",
+            target: TARGET,
             content: "hello",
         });
 
@@ -170,8 +182,7 @@ describe("createActiveTurnRunner", () => {
             treeMessages: [],
             targetParentId: undefined,
             requestParentId: undefined,
-            providerId: "p1",
-            model: "m1",
+            target: TARGET,
             content: "err",
         });
 
@@ -190,8 +201,7 @@ describe("createActiveTurnRunner", () => {
             treeMessages: [],
             targetParentId: undefined,
             requestParentId: undefined,
-            providerId: "p1",
-            model: "m1",
+            target: TARGET,
             content: "stop",
         });
     });
@@ -217,8 +227,7 @@ describe("createActiveTurnRunner", () => {
             treeMessages: [],
             targetParentId: undefined,
             requestParentId: undefined,
-            providerId: "p1",
-            model: "m1",
+            target: TARGET,
             content: "hi",
         });
         expect(sendFailed.watchSession).not.toHaveBeenCalled();
@@ -240,8 +249,7 @@ describe("createActiveTurnRunner", () => {
             treeMessages: [],
             targetParentId: undefined,
             requestParentId: undefined,
-            providerId: "p1",
-            model: "m1",
+            target: TARGET,
             content: "abort early",
         });
         await sendAborted.runner.abort();

@@ -1,20 +1,18 @@
 use std::sync::Arc;
 
 use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult};
-use lemma_model::Connector;
+use lemma_model::{ApiFormat, Connector};
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::{
-    CheckProviderRequest, CheckProviderResponse, CreateCustomProviderRequest,
-    CreateCustomProviderResponse, DeleteCustomProviderRequest, DeleteCustomProviderResponse,
-    FetchModelsRequest, FetchModelsResponse, ListProvidersRequest, ListProvidersResponse,
-    ListWebProvidersRequest, ListWebProvidersResponse, SetWebProviderOrderRequest,
-    SetWebProviderOrderResponse, UpdateCustomProviderRequest, UpdateCustomProviderResponse,
-    UpdatePredefinedProviderRequest, UpdatePredefinedProviderResponse, UpdateWebProviderRequest,
-    UpdateWebProviderResponse,
+    CheckProviderRequest, CheckProviderResponse, CreateProviderRequest, CreateProviderResponse,
+    DeleteProviderRequest, DeleteProviderResponse, FetchModelsRequest, FetchModelsResponse,
+    ListProvidersRequest, ListProvidersResponse, ListWebProvidersRequest, ListWebProvidersResponse,
+    ResetProviderRequest, ResetProviderResponse, SetWebProviderOrderRequest,
+    SetWebProviderOrderResponse, UpdateProviderRequest, UpdateProviderResponse,
+    UpdateWebProviderRequest, UpdateWebProviderResponse,
 };
 use lemma_provider::{
-    CreateCustomInput, ProviderError, ProviderService, ProviderView, UpdateCustomInput,
-    UpdatePredefinedInput, UpdateWebInput,
+    CreateProviderInput, ProviderError, ProviderService, UpdateProviderInput, UpdateWebInput,
 };
 
 use crate::parse_id::parse_id;
@@ -48,34 +46,35 @@ impl<C: Connector> v1::ProviderService for ProviderRpc<C> {
         })
     }
 
-    async fn create_custom_provider(
+    async fn create_provider(
         &self,
         _ctx: RequestContext,
-        request: ServiceRequest<'_, CreateCustomProviderRequest>,
-    ) -> ServiceResult<CreateCustomProviderResponse> {
-        let input = CreateCustomInput {
-            api_format: require_format(request.api_format.as_known())?,
+        request: ServiceRequest<'_, CreateProviderRequest>,
+    ) -> ServiceResult<CreateProviderResponse> {
+        let api_format = require_format(request.api_format.as_known())?;
+        let input = CreateProviderInput {
+            api_format,
             identifier: request.identifier.to_string(),
             name: request.name.to_string(),
             base_url: request.base_url.to_string(),
             api_key: request.api_key.to_string(),
             api_path: request.api_path.to_string(),
             models_path: request.models_path.to_string(),
-            models: models_from_proto(request.models.iter()),
+            models: models_from_proto(request.models.iter(), api_format),
         };
-        let provider = self.domain.create_custom(input).await.map_err(map_domain)?;
-        Response::ok(CreateCustomProviderResponse {
-            provider: to_proto(ProviderView::Custom(provider)).into(),
+        let provider = self.domain.create(input).await.map_err(map_domain)?;
+        Response::ok(CreateProviderResponse {
+            provider: to_proto(provider).into(),
             ..Default::default()
         })
     }
 
-    async fn update_custom_provider(
+    async fn update_provider(
         &self,
         _ctx: RequestContext,
-        request: ServiceRequest<'_, UpdateCustomProviderRequest>,
-    ) -> ServiceResult<UpdateCustomProviderResponse> {
-        let input = UpdateCustomInput {
+        request: ServiceRequest<'_, UpdateProviderRequest>,
+    ) -> ServiceResult<UpdateProviderResponse> {
+        let input = UpdateProviderInput {
             name: request.name.map(ToString::to_string),
             base_url: request.base_url.map(ToString::to_string),
             api_key: request.api_key.map(ToString::to_string),
@@ -85,54 +84,45 @@ impl<C: Connector> v1::ProviderService for ProviderRpc<C> {
             models: request
                 .models
                 .as_option()
-                .map(|patch| models_from_proto(patch.models.iter())),
+                .map(|patch| models_from_proto(patch.models.iter(), ApiFormat::OpenAiCompatible)),
         };
         let provider = self
             .domain
-            .update_custom(parse_id(request.id)?, input)
+            .update(parse_id(request.id)?, input)
             .await
             .map_err(map_domain)?;
-        Response::ok(UpdateCustomProviderResponse {
-            provider: to_proto(ProviderView::Custom(provider)).into(),
+        Response::ok(UpdateProviderResponse {
+            provider: to_proto(provider).into(),
             ..Default::default()
         })
     }
 
-    async fn update_predefined_provider(
+    async fn reset_provider(
         &self,
         _ctx: RequestContext,
-        request: ServiceRequest<'_, UpdatePredefinedProviderRequest>,
-    ) -> ServiceResult<UpdatePredefinedProviderResponse> {
-        let default_api_format = request
-            .default_api_format
-            .map(|format| require_format(format.as_known()))
-            .transpose()?;
-        let input = UpdatePredefinedInput {
-            api_key: request.api_key.map(ToString::to_string),
-            enabled: request.enabled,
-            default_api_format,
-        };
+        request: ServiceRequest<'_, ResetProviderRequest>,
+    ) -> ServiceResult<ResetProviderResponse> {
         let provider = self
             .domain
-            .update_predefined(parse_id(request.id)?, input)
+            .reset(parse_id(request.id)?)
             .await
             .map_err(map_domain)?;
-        Response::ok(UpdatePredefinedProviderResponse {
-            provider: to_proto(ProviderView::Predefined(provider)).into(),
+        Response::ok(ResetProviderResponse {
+            provider: to_proto(provider).into(),
             ..Default::default()
         })
     }
 
-    async fn delete_custom_provider(
+    async fn delete_provider(
         &self,
         _ctx: RequestContext,
-        request: ServiceRequest<'_, DeleteCustomProviderRequest>,
-    ) -> ServiceResult<DeleteCustomProviderResponse> {
+        request: ServiceRequest<'_, DeleteProviderRequest>,
+    ) -> ServiceResult<DeleteProviderResponse> {
         self.domain
-            .delete_custom(parse_id(request.id)?)
+            .delete(parse_id(request.id)?)
             .await
             .map_err(map_domain)?;
-        Response::ok(DeleteCustomProviderResponse::default())
+        Response::ok(DeleteProviderResponse::default())
     }
 
     async fn fetch_models(

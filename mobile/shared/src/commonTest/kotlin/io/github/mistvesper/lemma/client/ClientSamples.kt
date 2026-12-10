@@ -23,7 +23,7 @@ fun sampleProvider(
             ),
     )
 
-/** A predefined provider serving OpenAI and Anthropic formats with tool-capable [models]. */
+/** A predefined provider serving Anthropic format with tool-capable [models]. */
 fun samplePredefinedProvider(
     id: String,
     vararg models: String,
@@ -38,8 +38,7 @@ fun samplePredefinedProvider(
             ClientPredefinedProvider(
                 identifier = id,
                 name = id,
-                apiFormats = listOf(ApiFormat.Anthropic, ApiFormat.OpenAi),
-                defaultApiFormat = ApiFormat.Anthropic,
+                apiFormat = ApiFormat.Anthropic,
                 models = models.map { ClientModel(it, toolCalling = true) },
             ),
     )

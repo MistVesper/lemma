@@ -23,14 +23,14 @@ use serde_json::{Value, json};
 const SEND_INPUT: &str = "/lemma.v1.AgentService/SendInput";
 const WATCH_SESSION: &str = "/lemma.v1.AgentService/WatchSession";
 const ABORT_SESSION: &str = "/lemma.v1.AgentService/AbortSession";
-const CREATE_PROVIDER: &str = "/lemma.v1.ProviderService/CreateCustomProvider";
+const CREATE_PROVIDER: &str = "/lemma.v1.ProviderService/CreateProvider";
 const CREATE_SESSION: &str = "/lemma.v1.SessionService/CreateSession";
 const LIST_SESSIONS: &str = "/lemma.v1.SessionService/ListSessions";
 const SET_LEAF: &str = "/lemma.v1.SessionService/SetSessionLeaf";
 const SET_LABEL: &str = "/lemma.v1.SessionService/SetMessageLabel";
 const MESSAGES: &str = "/lemma.v1.SessionService/ListMessages";
 const DELETE_SESSION: &str = "/lemma.v1.SessionService/DeleteSession";
-const UPDATE_PROVIDER: &str = "/lemma.v1.ProviderService/UpdateCustomProvider";
+const UPDATE_PROVIDER: &str = "/lemma.v1.ProviderService/UpdateProvider";
 
 #[cfg(windows)]
 const WAIT_FOR_GO: &str =
@@ -120,6 +120,31 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
             let seen = format!("tools:{offered_tools} history:{tool_history}");
             sse(&[delta(&json!({ "content": seen })), finish("stop")]).into_response()
         }
+        "search" => {
+            let role = request["messages"][0]["role"].as_str().unwrap_or_default();
+            let effort = request["reasoning_effort"].as_str().unwrap_or_default();
+            let tier = request["service_tier"].as_str().unwrap_or_default();
+            let cache_key_set = request.get("prompt_cache_key").is_some();
+            let ws_size = request["web_search_options"]["search_context_size"]
+                .as_str()
+                .unwrap_or_default();
+            let summary =
+                format!("role:{role} effort:{effort} tier:{tier} key:{cache_key_set} ws:{ws_size}");
+            sse(&[
+                delta(&json!({
+                    "content": summary,
+                    "annotations": [{
+                        "type": "url_citation",
+                        "url_citation": {
+                            "url": "https://openai.com/api",
+                            "title": "OpenAI API",
+                        },
+                    }],
+                })),
+                finish("stop"),
+            ])
+            .into_response()
+        }
         "hang" => {
             let first = Ok::<_, io::Error>(format!(
                 "data: {}\n\n",
@@ -131,6 +156,83 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
     }
 }
 
+async fn responses_endpoint(axum::Json(request): axum::Json<Value>) -> Response {
+    let effort = request["reasoning"]["effort"].as_str().unwrap_or_default();
+    let summary = request["reasoning"]["summary"].as_str().unwrap_or_default();
+    let tier = request["service_tier"].as_str().unwrap_or_default();
+    let store = request["store"].as_bool();
+    let has_sources = request["include"]
+        .as_array()
+        .is_some_and(|arr| arr.iter().any(|v| v == "web_search_call.action.sources"));
+    let text =
+        format!("effort:{effort} summary:{summary} tier:{tier} store:{store:?} inc:{has_sources}");
+    let payload = [
+        json!({
+            "type": "response.output_item.done",
+            "output_index": 0,
+            "item": {
+                "type": "web_search_call",
+                "id": "ws_rpc",
+                "action": {
+                    "query": "openai responses spec",
+                    "sources": [{ "url": "https://openai.com/responses", "title": "Responses" }],
+                },
+            },
+        }),
+        json!({ "type": "response.output_text.delta", "delta": text }),
+        json!({ "type": "response.completed", "response": { "status": "completed" } }),
+    ];
+    let body: String = payload.iter().map(|ev| format!("data: {ev}\n\n")).collect();
+    ([("content-type", "text/event-stream")], body).into_response()
+}
+
+async fn anthropic_endpoint(axum::Json(request): axum::Json<Value>) -> Response {
+    let effort = request["output_config"]["effort"]
+        .as_str()
+        .unwrap_or_default();
+    let thinking = request["thinking"]["type"].as_str().unwrap_or_default();
+    let display = request["thinking"]["display"].as_str().unwrap_or_default();
+    let ttl = request["cache_control"]["ttl"].as_str().unwrap_or_default();
+    let has_ws = request["tools"]
+        .as_array()
+        .is_some_and(|arr| arr.iter().any(|t| t["type"] == "web_search_20250305"));
+    let text = format!("effort:{effort} think:{thinking}/{display} ttl:{ttl} ws:{has_ws}");
+    let payload = [
+        json!({
+            "type": "content_block_start",
+            "content_block": {
+                "type": "server_tool_use",
+                "id": "srvtoolu_rpc",
+                "name": "web_search",
+                "input": { "query": "claude messages spec" },
+            },
+        }),
+        json!({ "type": "content_block_stop" }),
+        json!({
+            "type": "content_block_start",
+            "content_block": {
+                "type": "web_search_tool_result",
+                "tool_use_id": "srvtoolu_rpc",
+                "content": [{
+                    "type": "web_search_result",
+                    "title": "Claude API",
+                    "url": "https://platform.claude.com",
+                }],
+            },
+        }),
+        json!({ "type": "content_block_stop" }),
+        json!({ "type": "content_block_start", "content_block": { "type": "text" } }),
+        json!({
+            "type": "content_block_delta",
+            "delta": { "type": "text_delta", "text": text },
+        }),
+        json!({ "type": "content_block_stop" }),
+        json!({ "type": "message_stop" }),
+    ];
+    let body: String = payload.iter().map(|ev| format!("data: {ev}\n\n")).collect();
+    ([("content-type", "text/event-stream")], body).into_response()
+}
+
 struct Setup {
     engine: TestEngine,
     provider_id: String,
@@ -139,7 +241,12 @@ struct Setup {
 
 async fn setup() -> Result<Setup, Box<dyn Error>> {
     let engine = TestEngine::open().await?;
-    let base_url = serve(Router::new().route("/v1/chat/completions", post(completions))).await?;
+    let base_url = serve(
+        Router::new()
+            .route("/v1/chat/completions", post(completions))
+            .route("/v1/responses", post(responses_endpoint)),
+    )
+    .await?;
     let provider = engine
         .call(
             CREATE_PROVIDER,
@@ -841,7 +948,16 @@ async fn a_model_without_tool_calling_sees_no_tools_and_no_earlier_tool_calls()
             UPDATE_PROVIDER,
             &json!({
                 "id": setup.provider_id,
-                "models": { "models": [{ "id": "plain", "toolCalling": false }] },
+                "models": {
+                    "models": [{
+                        "id": "plain",
+                        "enabled": true,
+                        "openaiChat": {
+                            "tools": false,
+                            "stream": { "defaultValue": true },
+                        },
+                    }],
+                },
             }),
         )
         .await?;
@@ -1191,5 +1307,420 @@ async fn branching_labels_and_leaf_updates_operate_on_the_message_tree()
     assert_reason(&bad_branch, ErrorReason::InvalidBranchPoint);
 
     setup.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut setup = setup().await?;
+    let updated = setup
+        .engine
+        .call(
+            UPDATE_PROVIDER,
+            &json!({
+                "id": setup.provider_id,
+                "models": {
+                    "models": [{
+                        "id": "search",
+                        "name": "Search Model",
+                        "enabled": true,
+                        "openaiChat": {
+                            "tools": true,
+                            "developerRole": true,
+                            "streamIncludeUsage": true,
+                            "promptCacheKey": true,
+                            "stream": { "defaultValue": true },
+                            "reasoningEffort": {
+                                "values": ["OPENAI_REASONING_EFFORT_HIGH"],
+                            },
+                            "serviceTier": {
+                                "values": ["OPENAI_SERVICE_TIER_FLEX"],
+                            },
+                            "webSearchOptions": {
+                                "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_HIGH"],
+                                "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+                            },
+                        },
+                    }],
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(updated.status, 200);
+
+    let sent = setup
+        .engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": setup.session_id,
+                "providerId": setup.provider_id,
+                "model": "search",
+                "content": "find docs",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "openaiChat": {
+                        "stream": true,
+                        "reasoningEffort": "OPENAI_REASONING_EFFORT_HIGH",
+                        "serviceTier": "OPENAI_SERVICE_TIER_FLEX",
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200);
+    let mut frames = setup.watch(0).await?;
+    let (events, _) = setup.engine.finish(&mut frames).await?;
+
+    assert!(
+        labels(&events)
+            .contains(&"text:0:role:developer effort:high tier:flex key:true ws:high".to_owned()),
+        "outbound wire fields matched: {:?}",
+        labels(&events)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|ev| ev["event"].get("webSearchFinished").is_some()),
+        "webSearchFinished event emitted: {events:?}"
+    );
+
+    let msgs = setup.messages().await?;
+    assert_eq!(
+        msgs[1]["blocks"][1]["webSearch"]["sources"][0]["url"],
+        "https://openai.com/api"
+    );
+
+    setup.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_options_and_builtin_web_search_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let base_url = serve(Router::new().route("/v1/responses", post(responses_endpoint))).await?;
+    let created = engine
+        .call(
+            CREATE_PROVIDER,
+            &json!({
+                "apiFormat": "API_FORMAT_OPENAI_RESPONSES",
+                "identifier": "resp-vendor",
+                "baseUrl": format!("{base_url}/v1"),
+                "apiKey": "sk-resp",
+                "models": [{
+                    "id": "gpt-5.6-sol",
+                    "name": "GPT-5.6 Sol",
+                    "enabled": true,
+                    "openaiResponses": {
+                        "tools": true,
+                        "encryptedReasoning": true,
+                        "promptCacheKey": true,
+                        "stream": { "defaultValue": true },
+                        "store": { "defaultValue": false },
+                        "reasoningEffort": {
+                            "values": ["OPENAI_REASONING_EFFORT_XHIGH"],
+                        },
+                        "reasoningSummary": {
+                            "values": ["OPENAI_REASONING_SUMMARY_AUTO"],
+                            "defaultValue": "OPENAI_REASONING_SUMMARY_AUTO",
+                        },
+                        "serviceTier": {
+                            "values": ["OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST"],
+                        },
+                        "webSearch": {
+                            "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_HIGH"],
+                            "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+                        },
+                    },
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let provider_id = created.body["provider"]["id"]
+        .as_str()
+        .ok_or("no provider id")?
+        .to_owned();
+    let session = engine.call(CREATE_SESSION, &json!({})).await?;
+    let session_id = session.body["session"]["id"]
+        .as_str()
+        .ok_or("no session id")?
+        .to_owned();
+
+    let sent = engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": session_id,
+                "providerId": provider_id,
+                "model": "gpt-5.6-sol",
+                "content": "search responses",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "openaiResponses": {
+                        "stream": true,
+                        "store": false,
+                        "reasoningEffort": "OPENAI_REASONING_EFFORT_XHIGH",
+                        "reasoningSummary": "OPENAI_REASONING_SUMMARY_AUTO",
+                        "serviceTier": "OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST",
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200, "{sent:?}");
+    let mut frames = engine
+        .stream(
+            WATCH_SESSION,
+            &json!({ "sessionId": session_id, "afterSeq": 0 }),
+        )
+        .await?;
+    let (events, _) = engine.finish(&mut frames).await?;
+    assert!(
+        labels(&events).contains(
+            &"text:1:effort:xhigh summary:auto tier:ultrafast store:Some(false) inc:true"
+                .to_owned()
+        ),
+        "responses wire fields matched: {:?}",
+        labels(&events)
+    );
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_options_and_builtin_web_search_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let base_url = serve(Router::new().route("/v1/messages", post(anthropic_endpoint))).await?;
+    let created = engine
+        .call(
+            CREATE_PROVIDER,
+            &json!({
+                "apiFormat": "API_FORMAT_ANTHROPIC",
+                "identifier": "anth-vendor",
+                "baseUrl": base_url,
+                "apiKey": "sk-ant",
+                "models": [{
+                    "id": "claude-opus-5-5",
+                    "name": "Claude Opus 5.5",
+                    "enabled": true,
+                    "anthropic": {
+                        "tools": true,
+                        "stream": { "defaultValue": true },
+                        "maxTokens": { "max": 128000, "defaultValue": 128000 },
+                        "effort": {
+                            "values": ["ANTHROPIC_EFFORT_XHIGH"],
+                        },
+                        "thinking": {
+                            "types": ["ANTHROPIC_THINKING_TYPE_ADAPTIVE"],
+                            "defaultType": "ANTHROPIC_THINKING_TYPE_ADAPTIVE",
+                        },
+                        "thinkingDisplay": {
+                            "values": ["ANTHROPIC_THINKING_DISPLAY_SUMMARIZED"],
+                            "defaultValue": "ANTHROPIC_THINKING_DISPLAY_SUMMARIZED",
+                        },
+                        "webSearch": { "maxUsesLimit": 5 },
+                        "cacheControl": {
+                            "ttls": ["ANTHROPIC_CACHE_TTL_1H"],
+                        },
+                    },
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let provider_id = created.body["provider"]["id"]
+        .as_str()
+        .ok_or("no provider id")?
+        .to_owned();
+    let session = engine.call(CREATE_SESSION, &json!({})).await?;
+    let session_id = session.body["session"]["id"]
+        .as_str()
+        .ok_or("no session id")?
+        .to_owned();
+
+    let sent = engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": session_id,
+                "providerId": provider_id,
+                "model": "claude-opus-5-5",
+                "content": "search anthropic",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "anthropic": {
+                        "stream": true,
+                        "maxTokens": 64000,
+                        "effort": "ANTHROPIC_EFFORT_XHIGH",
+                        "thinking": "ANTHROPIC_THINKING_TYPE_ADAPTIVE",
+                        "thinkingDisplay": "ANTHROPIC_THINKING_DISPLAY_SUMMARIZED",
+                        "cacheControl": { "ttl": "ANTHROPIC_CACHE_TTL_1H" },
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200, "{sent:?}");
+    let mut frames = engine
+        .stream(
+            WATCH_SESSION,
+            &json!({ "sessionId": session_id, "afterSeq": 0 }),
+        )
+        .await?;
+    let (events, _) = engine.finish(&mut frames).await?;
+    assert!(
+        labels(&events)
+            .contains(&"text:1:effort:xhigh think:adaptive/summarized ttl:1h ws:true".to_owned()),
+        "anthropic wire fields matched: {:?}",
+        labels(&events)
+    );
+    engine.close().await;
+    Ok(())
+}
+
+async fn gemini_generate_endpoint(axum::Json(request): axum::Json<Value>) -> Response {
+    let level = request["generationConfig"]["thinkingConfig"]["thinkingLevel"]
+        .as_str()
+        .unwrap_or_default();
+    let inc_thoughts = request["generationConfig"]["thinkingConfig"]["includeThoughts"]
+        .as_bool()
+        .unwrap_or(false);
+    let tier = request["serviceTier"].as_str().unwrap_or_default();
+    let store = request["store"].as_bool();
+    let server_inv = request["toolConfig"]["includeServerSideToolInvocations"]
+        .as_bool()
+        .unwrap_or(false);
+    let tools = request["tools"].as_array().cloned().unwrap_or_default();
+    let has_gsearch = tools.iter().any(|t| t.get("googleSearch").is_some());
+    let has_url_ctx = tools.iter().any(|t| t.get("urlContext").is_some());
+    let has_local_fetch = tools
+        .iter()
+        .filter_map(|t| t["functionDeclarations"].as_array())
+        .flatten()
+        .any(|f| f["name"] == "web_fetch");
+    let text = format!(
+        "level:{level} thoughts:{inc_thoughts} tier:{tier} store:{store:?} inv:{server_inv} gs:{has_gsearch} url:{has_url_ctx} lfetch:{has_local_fetch}"
+    );
+    axum::Json(json!({
+        "candidates": [{
+            "content": {
+                "role": "model",
+                "parts": [{ "text": text }],
+            },
+            "finishReason": "STOP",
+            "groundingMetadata": {
+                "webSearchQueries": ["gemini 4 carbon"],
+                "groundingChunks": [{
+                    "web": {
+                        "uri": "https://aistudio.google.com/docs/models/gemini-4-carbon",
+                        "title": "Gemini 4 Carbon",
+                    },
+                }],
+            },
+        }],
+        "usageMetadata": { "promptTokenCount": 30, "candidatesTokenCount": 12 },
+    }))
+    .into_response()
+}
+
+#[tokio::test]
+async fn gemini_options_builtin_web_tools_and_non_streaming_round_trip_through_agent_rpc()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let base_url = serve(Router::new().route(
+        "/v1beta/models/gemini-4-carbon:generateContent",
+        post(gemini_generate_endpoint),
+    ))
+    .await?;
+    let created = engine
+        .call(
+            CREATE_PROVIDER,
+            &json!({
+                "apiFormat": "API_FORMAT_GEMINI",
+                "identifier": "gem-vendor",
+                "baseUrl": base_url,
+                "apiKey": "goog-key",
+                "models": [{
+                    "id": "gemini-4-carbon",
+                    "name": "Gemini 4 Carbon",
+                    "enabled": true,
+                    "gemini": {
+                        "tools": true,
+                        "googleSearch": true,
+                        "urlContext": true,
+                        "stream": { "defaultValue": true },
+                        "store": { "defaultValue": false },
+                        "thinkingLevel": {
+                            "values": ["GEMINI_THINKING_LEVEL_HIGH"],
+                        },
+                        "includeThoughts": { "defaultValue": true },
+                        "serviceTier": {
+                            "values": ["GEMINI_SERVICE_TIER_PRIORITY"],
+                        },
+                        "maxOutputTokens": { "max": 65536, "defaultValue": 65536 },
+                    },
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let provider_id = created.body["provider"]["id"]
+        .as_str()
+        .ok_or("no provider id")?
+        .to_owned();
+    let session = engine.call(CREATE_SESSION, &json!({})).await?;
+    let session_id = session.body["session"]["id"]
+        .as_str()
+        .ok_or("no session id")?
+        .to_owned();
+
+    let sent = engine
+        .call(
+            SEND_INPUT,
+            &json!({
+                "sessionId": session_id,
+                "providerId": provider_id,
+                "model": "gemini-4-carbon",
+                "content": "search gemini 4 carbon",
+                "webSearchMode": "WEB_SEARCH_MODE_BUILTIN",
+                "options": {
+                    "gemini": {
+                        "stream": false,
+                        "store": false,
+                        "thinkingLevel": "GEMINI_THINKING_LEVEL_HIGH",
+                        "includeThoughts": true,
+                        "serviceTier": "GEMINI_SERVICE_TIER_PRIORITY",
+                    },
+                },
+            }),
+        )
+        .await?;
+    assert_eq!(sent.status, 200, "{sent:?}");
+    let mut frames = engine
+        .stream(
+            WATCH_SESSION,
+            &json!({ "sessionId": session_id, "afterSeq": 0 }),
+        )
+        .await?;
+    let (events, _) = engine.finish(&mut frames).await?;
+    assert!(
+        labels(&events).contains(
+            &"text:0:level:HIGH thoughts:true tier:priority store:Some(false) inv:true gs:true url:true lfetch:false"
+                .to_owned()
+        ),
+        "gemini wire fields matched: {:?}",
+        labels(&events)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|ev| ev["event"].get("webSearchFinished").is_some()),
+        "webSearchFinished event emitted: {events:?}"
+    );
+    engine.close().await;
     Ok(())
 }

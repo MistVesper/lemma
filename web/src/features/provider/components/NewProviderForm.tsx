@@ -179,6 +179,7 @@ export function NewProviderForm({
                 <ConnectionFields
                     apiFormat={apiFormat}
                     values={connection}
+                    apiKeyDescription={undefined}
                     onChange={setConnection}
                 />
             </SettingsSectionCompact>

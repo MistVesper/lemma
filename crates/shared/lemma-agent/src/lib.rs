@@ -44,6 +44,7 @@ mod web_tools;
 
 pub use agent::Agent;
 pub use agent_error::AgentError;
+pub use lemma_model::{RequestOptions, WebSearchMode};
 pub use lemma_session::BranchTarget;
 pub use send_input::{
     InputDelivery, InputDisposition, QueueDelivery, QueuedInput, SendInputRequest, SendInputResult,

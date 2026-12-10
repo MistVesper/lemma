@@ -9,17 +9,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useActiveSessionStore } from "../store";
-import type { ModelSelection } from "../useModelSelection";
 import { useStopwatch } from "../useStopwatch";
-import { ModelPickerPopover } from "./ModelPickerPopover";
-
-/** Provider and its enabled model ids displayed in the model picker. */
-export interface SessionProviderGroup {
-    id: string;
-    name: string;
-    enabled: boolean;
-    models: { id: string }[];
-}
 
 interface SessionComposerProps {
     sessionKey: string;
@@ -27,14 +17,9 @@ interface SessionComposerProps {
     onSteer?: ((trimmedText: string) => void) | undefined;
     streaming: boolean;
     focusTrigger?: number | undefined;
-    model: ModelSelection | null;
-    providers: SessionProviderGroup[];
-    modelPickerOpen: boolean;
-    onModelPickerOpenChange: (open: boolean) => void;
-    onSelectModel: (selection: ModelSelection) => void;
-    onOpenProviders: () => void;
-    directorySlot: ReactNode;
-    trailingFooter?: ReactNode;
+    disabled: boolean;
+    footerStart: ReactNode;
+    modelControl: ReactNode;
     dock?: ReactNode;
     running?:
         | {
@@ -49,8 +34,9 @@ interface SessionComposerProps {
 
 /**
  * 680px composer with an optional top dock, a collapsible live status bar, an
- * auto-growing input, and the footer controls; it owns the per-session draft
- * subscription so typing never re-renders the turn stage.
+ * auto-growing input, the `footerStart` controls, and the `modelControl` beside
+ * send; it owns the per-session draft subscription so typing never re-renders
+ * the turn stage. A `disabled` composer has no model to send to.
  */
 export function SessionComposer({
     sessionKey,
@@ -58,14 +44,9 @@ export function SessionComposer({
     onSteer,
     streaming,
     focusTrigger,
-    model,
-    providers,
-    modelPickerOpen,
-    onModelPickerOpenChange,
-    onSelectModel,
-    onOpenProviders,
-    directorySlot,
-    trailingFooter,
+    disabled,
+    footerStart,
+    modelControl,
     dock,
     running,
 }: SessionComposerProps) {
@@ -79,7 +60,6 @@ export function SessionComposer({
     const prevFocusTriggerRef = useRef(focusTrigger);
     const elapsed = useStopwatch(running?.startedAtMs);
     const trimmed = draft.trim();
-    const disabled = model === null;
     const sendAllowed = trimmed !== "" && !disabled;
     const placeholder = disabled
         ? t("session.noModelPlaceholder")
@@ -187,16 +167,7 @@ export function SessionComposer({
             />
             <div className="flex items-center justify-between gap-2 px-2.5 pb-2">
                 <div className="flex min-w-0 flex-1 items-center gap-1">
-                    {directorySlot}
-                    <ModelPickerPopover
-                        open={modelPickerOpen}
-                        onOpenChange={onModelPickerOpenChange}
-                        model={model}
-                        providers={providers}
-                        onSelectModel={onSelectModel}
-                        onOpenProviders={onOpenProviders}
-                    />
-                    {trailingFooter}
+                    {footerStart}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                     {streaming && onSteer !== undefined && sendAllowed && (
@@ -209,6 +180,7 @@ export function SessionComposer({
                             {t("agent.steer")}
                         </Button>
                     )}
+                    {modelControl}
                     <AnimateIcon
                         animateOnHover
                         asChild

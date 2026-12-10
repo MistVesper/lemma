@@ -1,0 +1,153 @@
+import type { GeminiFeatures } from "@/gen/lemma/v1/gemini_pb";
+
+import {
+    GEMINI_FUNCTION_CALLING_MODES,
+    GEMINI_MEDIA_RESOLUTIONS,
+    GEMINI_SERVICE_TIERS,
+    GEMINI_THINKING_LEVELS,
+} from "./anthropic-gemini-enum-choices";
+import type { FeatureSpecs } from "./feature-spec";
+
+/** Gemini generateContent features in proto field order. */
+export const GEMINI_SPECS: FeatureSpecs<GeminiFeatures> = {
+    tools: {
+        kind: "flag",
+        surface: "capability",
+        wire: "tools[].functionDeclarations",
+    },
+    imageInput: {
+        kind: "flag",
+        surface: "capability",
+        wire: "contents[].parts[].inlineData",
+    },
+    audioInput: {
+        kind: "flag",
+        surface: "capability",
+        wire: "contents[].parts[].inlineData",
+    },
+    fileInput: {
+        kind: "flag",
+        surface: "capability",
+        wire: "contents[].parts[].inlineData",
+    },
+    videoInput: {
+        kind: "flag",
+        surface: "capability",
+        wire: "contents[].parts[].inlineData",
+    },
+    googleSearch: {
+        kind: "flag",
+        surface: "web",
+        wire: "tools[].googleSearch",
+    },
+    urlContext: { kind: "flag", surface: "web", wire: "tools[].urlContext" },
+    stream: {
+        kind: "bool",
+        surface: "params",
+        wire: ":streamGenerateContent?alt=sse",
+    },
+    store: { kind: "bool", surface: "params", wire: "store" },
+    thinkingLevel: {
+        kind: "enum",
+        surface: "pill",
+        wire: "generationConfig.thinkingConfig.thinkingLevel",
+        choices: GEMINI_THINKING_LEVELS,
+    },
+    thinkingBudget: {
+        kind: "range",
+        surface: "params",
+        wire: "generationConfig.thinkingConfig.thinkingBudget",
+        vendors: ["legacy"],
+        integer: true,
+        min: -1,
+        max: 32768,
+        step: 1,
+        initial: -1,
+    },
+    includeThoughts: {
+        kind: "bool",
+        surface: "params",
+        wire: "generationConfig.thinkingConfig.includeThoughts",
+    },
+    serviceTier: {
+        kind: "enum",
+        surface: "pill",
+        wire: "serviceTier",
+        choices: GEMINI_SERVICE_TIERS,
+    },
+    maxOutputTokens: {
+        kind: "limit",
+        surface: "params",
+        wire: "generationConfig.maxOutputTokens",
+        mountMax: 65536,
+    },
+    functionCallingMode: {
+        kind: "enum",
+        surface: "params",
+        wire: "toolConfig.functionCallingConfig.mode",
+        choices: GEMINI_FUNCTION_CALLING_MODES,
+    },
+    temperature: {
+        kind: "range",
+        surface: "params",
+        wire: "generationConfig.temperature",
+        integer: false,
+        min: 0,
+        max: 2,
+        step: 0.1,
+        initial: 1,
+    },
+    topP: {
+        kind: "range",
+        surface: "params",
+        wire: "generationConfig.topP",
+        integer: false,
+        min: 0,
+        max: 1,
+        step: 0.05,
+        initial: 1,
+    },
+    topK: {
+        kind: "range",
+        surface: "params",
+        wire: "generationConfig.topK",
+        integer: true,
+        min: 1,
+        max: 100,
+        step: 1,
+        initial: 40,
+    },
+    stopSequences: {
+        kind: "stop",
+        surface: "params",
+        wire: "generationConfig.stopSequences",
+        mountMax: 5,
+    },
+    presencePenalty: {
+        kind: "range",
+        surface: "params",
+        wire: "generationConfig.presencePenalty",
+        integer: false,
+        min: -2,
+        max: 2,
+        step: 0.1,
+        initial: 0,
+    },
+    frequencyPenalty: {
+        kind: "range",
+        surface: "params",
+        wire: "generationConfig.frequencyPenalty",
+        integer: false,
+        min: -2,
+        max: 2,
+        step: 0.1,
+        initial: 0,
+    },
+    seed: { kind: "seed", surface: "params", wire: "generationConfig.seed" },
+    mediaResolution: {
+        kind: "enum",
+        surface: "params",
+        wire: "generationConfig.mediaResolution",
+        choices: GEMINI_MEDIA_RESOLUTIONS,
+    },
+};

@@ -6,23 +6,16 @@ import type {
     TurnStarted,
 } from "@/gen/lemma/v1/agent_pb";
 
+import { contentEventPatch } from "./turn-content-event";
 import {
     appendStartedTurn,
-    appendToolOutputDelta,
     applyStartedStep,
     bindPlaceholderTurn,
-    nextRunningToolStep,
     normalizeId,
-    settleToolCall,
     toUiQueuedInput,
 } from "./turn-step-transition";
 import type { UiQueuedInput } from "./turn-step-transition";
-import {
-    appendToolCall,
-    applyTextBlockDelta,
-    applyThinkingBlockDelta,
-    settleStreamingMessage,
-} from "./ui-message";
+import { settleStreamingMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
 
 export type { UiQueuedInput };
@@ -202,67 +195,6 @@ export function createTurnEventReducer({
             case "stepStarted":
                 startStep(kind.value, at);
                 break;
-            case "blockDelta": {
-                const { blockIndex, part } = kind.value;
-                if (part.case === "text") {
-                    patchCurrent(
-                        (it) =>
-                            applyTextBlockDelta(
-                                it,
-                                blockIndex,
-                                part.value.content,
-                                at,
-                            ),
-                        () => ({ currentStep: null }),
-                    );
-                } else if (part.case === "thinking") {
-                    patchCurrent(
-                        (it) =>
-                            applyThinkingBlockDelta(
-                                it,
-                                blockIndex,
-                                part.value.content,
-                                at,
-                            ),
-                        () => ({ currentStep: { kind: "thinking" } }),
-                    );
-                }
-                break;
-            }
-            case "toolCallStarted":
-                patchCurrent(
-                    (it) =>
-                        appendToolCall(
-                            it,
-                            {
-                                id: kind.value.callId,
-                                name: kind.value.name,
-                                arguments: kind.value.arguments,
-                            },
-                            at,
-                        ),
-                    () => ({
-                        currentStep: { kind: "tool", name: kind.value.name },
-                    }),
-                );
-                break;
-            case "toolCallUpdated":
-                patchCurrent(
-                    (it) =>
-                        appendToolOutputDelta(
-                            it,
-                            kind.value.callId,
-                            kind.value.outputDelta,
-                        ),
-                    () => ({}),
-                );
-                break;
-            case "toolCallFinished":
-                patchCurrent(
-                    (it) => settleToolCall(it, kind.value, at),
-                    (next) => ({ currentStep: nextRunningToolStep(next) }),
-                );
-                break;
             case "queueUpdated":
                 set((s) => ({
                     items: s.items,
@@ -283,8 +215,12 @@ export function createTurnEventReducer({
                             : kind.value.message,
                 });
                 break;
-            case undefined:
-                break;
+            default: {
+                const patch = contentEventPatch(kind, at);
+                if (patch !== undefined) {
+                    patchCurrent(patch.apply, patch.extra);
+                }
+            }
         }
     };
 

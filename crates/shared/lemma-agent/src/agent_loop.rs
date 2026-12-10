@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use lemma_core::{ContentBlock, ToolCall};
-use lemma_model::{Adapter, ModelRequest};
+use lemma_model::Adapter;
 use lemma_session::{Message as StoredMessage, SessionService};
 use lemma_tool::{CancelToken, ExecEnv};
 
@@ -59,6 +59,7 @@ impl<E: ExecEnv> AgentLoop<E> {
 
         loop {
             let mut leaf_id = self.begin_turn(&turn, parent_id, slot).await?;
+            let mut step: u32 = 0;
             let next_turn = loop {
                 if cancel.is_cancelled() {
                     slot.finish_with_terminal(SessionEventKind::TurnAborted, Utc::now());
@@ -66,7 +67,8 @@ impl<E: ExecEnv> AgentLoop<E> {
                 }
                 let entries = self.sessions.all_messages(self.session_id).await?;
                 let messages = lemma_session::build_context_path(&entries, leaf_id)?;
-                let messages = history::for_model(messages, turn.tool_calling);
+                let messages =
+                    history::for_model(messages, turn.tool_calling, turn.thinking_enabled);
                 let assistant_id = Uuid::new_v4();
                 let assistant_at = Utc::now();
                 slot.emit_at(
@@ -78,16 +80,13 @@ impl<E: ExecEnv> AgentLoop<E> {
                         model: turn.model.clone(),
                     },
                 );
-                let req = ModelRequest {
-                    model: turn.model.clone(),
-                    system_prompt: Some(self.system_prompt.clone()),
+                let req = turn.model_request(
+                    self.session_id,
+                    step,
+                    &self.system_prompt,
                     messages,
-                    tools: if turn.tool_calling {
-                        self.tools.registry.specs()
-                    } else {
-                        Vec::new()
-                    },
-                };
+                    self.tools.specs(turn.tool_calling, turn.web_tools),
+                );
                 let mut outcome = stream::run_stream(
                     &turn.adapter,
                     req,
@@ -135,6 +134,7 @@ impl<E: ExecEnv> AgentLoop<E> {
                     {
                         ToolsStep::Completed(next_leaf) => {
                             leaf_id = next_leaf;
+                            step = step.saturating_add(1);
                             continue;
                         }
                         ToolsStep::Steered { next_leaf, steered } => {
@@ -190,16 +190,16 @@ impl<E: ExecEnv> AgentLoop<E> {
         slot: &SessionSlot<A>,
         cancel: &CancelToken,
     ) -> Result<ToolsStep<A>, LoopError> {
-        let calls: Vec<(u32, &ToolCall)> = blocks
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, block)| match block {
-                ContentBlock::ToolCall(call) => {
-                    Some((u32::try_from(idx).unwrap_or(u32::MAX), call))
-                }
-                ContentBlock::Text(_) | ContentBlock::Thinking(_) => None,
-            })
-            .collect();
+        let mut calls: Vec<(u32, &ToolCall)> = Vec::new();
+        let mut visible_idx: u32 = 0;
+        for block in blocks {
+            if let ContentBlock::ToolCall(call) = block {
+                calls.push((visible_idx, call));
+            }
+            if block.is_visible() {
+                visible_idx = visible_idx.saturating_add(1);
+            }
+        }
 
         let mut leaf_id = assistant_id;
         for (pos, &(block_index, call)) in calls.iter().enumerate() {

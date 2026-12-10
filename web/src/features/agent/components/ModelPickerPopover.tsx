@@ -2,31 +2,56 @@ import { AnchoredPicker, PickerTrigger } from "@lemma/ui";
 import type { AnchoredPickerGroup } from "@lemma/ui";
 import { useTranslation } from "react-i18next";
 
+import type {
+    ModelProviderGroup,
+    ParamState,
+    RequestParam,
+} from "@/features/provider";
+
+import { pillLevel, pillParams } from "../param-surfaces";
 import type { ModelSelection } from "../useModelSelection";
-import type { SessionProviderGroup } from "./SessionComposer";
+import { PillParamRows } from "./PillParamRows";
+
+type PickerProviderGroup = Pick<
+    ModelProviderGroup,
+    "id" | "name" | "enabled"
+> & { models: readonly { id: string; name: string }[] };
 
 interface ModelPickerPopoverProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     model: ModelSelection | null;
-    providers: SessionProviderGroup[];
+    providers: PickerProviderGroup[];
+    params: RequestParam[];
     onSelectModel: (selection: ModelSelection) => void;
+    onChangeParam: (name: string, state: ParamState) => void;
     onOpenProviders: () => void;
 }
 
 /**
- * Searchable model picker popover grouped by provider, including disabled
- * provider links.
+ * The composer's model capsule: a searchable model picker grouped by provider,
+ * including disabled provider links, with the selected model's thinking and
+ * service levels above the search; the trigger names the model and its first
+ * switched-on level.
  */
 export function ModelPickerPopover({
     open,
     onOpenChange,
     model,
     providers,
+    params,
     onSelectModel,
+    onChangeParam,
     onOpenProviders,
 }: ModelPickerPopoverProps) {
     const { t } = useTranslation();
+    const pills = pillParams(params);
+    const level = pillLevel(pills);
+    const name =
+        providers
+            .find((provider) => provider.id === model?.providerId)
+            ?.models.find((entry) => entry.id === model?.model)?.name ??
+        t("session.selectModel");
 
     const groups: AnchoredPickerGroup[] = providers.flatMap((provider) => {
         if (!provider.enabled) {
@@ -52,7 +77,8 @@ export function ModelPickerPopover({
                 label: provider.name,
                 items: provider.models.map((entry) => ({
                     id: `${provider.id}:${entry.id}`,
-                    label: entry.id,
+                    label: entry.name,
+                    ...(entry.name === entry.id ? {} : { sublabel: entry.id }),
                     mono: true,
                     selected:
                         model?.providerId === provider.id &&
@@ -81,6 +107,14 @@ export function ModelPickerPopover({
             open={open}
             onOpenChange={onOpenChange}
             side="top"
+            header={
+                pills.length === 0 ? undefined : (
+                    <PillParamRows
+                        params={pills}
+                        onChange={onChangeParam}
+                    />
+                )
+            }
             searchPlaceholder={t("session.filterModels")}
             emptyText={
                 providers.length === 0
@@ -91,7 +125,11 @@ export function ModelPickerPopover({
             footerAction={footerAction}
             trigger={
                 <PickerTrigger
-                    label={model?.model ?? t("session.selectModel")}
+                    label={
+                        level === undefined
+                            ? name
+                            : t("session.modelLevel", { model: name, level })
+                    }
                     chevron
                 />
             }

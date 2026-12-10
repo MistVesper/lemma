@@ -13,13 +13,9 @@ const renderComposer = (props: Partial<Props>) => {
     const base: Props = {
         sessionKey: "s1",
         streaming: false,
-        model: { providerId: "p1", model: "m1" },
-        providers: [],
-        modelPickerOpen: false,
-        onModelPickerOpenChange: vi.fn<(open: boolean) => void>(),
-        onSelectModel: vi.fn<Props["onSelectModel"]>(),
-        onOpenProviders: vi.fn<() => void>(),
-        directorySlot: <span>Directory</span>,
+        disabled: false,
+        footerStart: <span>Directory</span>,
+        modelControl: <span>Model</span>,
     };
     const element = (next: Partial<Props>) => (
         <TooltipProvider>
@@ -41,11 +37,7 @@ it("submits trimmed draft on Enter, supports follow-up and steer while streaming
     const user = userEvent.setup();
     const onSubmit = vi.fn<(text: string) => void>();
     const onSteer = vi.fn<(text: string) => void>();
-    const { rerender } = renderComposer({
-        onSubmit,
-        onSteer,
-        trailingFooter: <span>Tree</span>,
-    });
+    const { rerender } = renderComposer({ onSubmit, onSteer });
 
     const textarea = screen.getByRole("textbox", { name: "Type a message…" });
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty(
@@ -54,7 +46,7 @@ it("submits trimmed draft on Enter, supports follow-up and steer while streaming
     );
     expect(screen.queryByRole("button", { name: "Steer" })).toBeNull();
     expect(screen.getByText("Directory")).toBeDefined();
-    expect(screen.getByText("Tree")).toBeDefined();
+    expect(screen.getByText("Model")).toBeDefined();
 
     fireEvent.keyDown(textarea, { key: "Enter" });
     await user.type(textarea, "  hello  ");
@@ -129,7 +121,7 @@ it("focuses the input when the focus trigger changes and shows the dock, running
 
 it("disables the input without a model", () => {
     useActiveSessionStore.getState().setDraft("s1", "hello");
-    renderComposer({ model: null });
+    renderComposer({ disabled: true });
 
     const textarea = screen.getByRole("textbox", {
         name: "Configure a provider and model to start…",

@@ -5,7 +5,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { InputDisposition, SessionEventSchema } from "@/gen/lemma/v1/agent_pb";
+import type { ModelProviderGroup } from "@/features/provider";
+import {
+    InputDisposition,
+    SessionEventSchema,
+    WebSearchMode,
+} from "@/gen/lemma/v1/agent_pb";
+import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
 import { ListMessagesResponseSchema } from "@/gen/lemma/v1/session_pb";
 import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
 
@@ -13,7 +19,6 @@ import { useActiveSessionStore } from "../store";
 import type { ModelSelection } from "../useModelSelection";
 import { NewSessionStage } from "./NewSessionStage";
 import type { NewSessionStageProps } from "./NewSessionStage";
-import type { SessionProviderGroup } from "./SessionComposer";
 import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
 const rpc = vi.hoisted(() => ({
@@ -44,8 +49,22 @@ vi.mock("@/rpc/clients", () => ({
 
 const defaultOptions: ModelSelection[] = [{ providerId: "p1", model: "m1" }];
 
-const defaultProviders: SessionProviderGroup[] = [
-    { id: "p1", name: "Acme", enabled: true, models: [{ id: "m1" }] },
+const defaultProviders: ModelProviderGroup[] = [
+    {
+        id: "p1",
+        name: "Acme",
+        enabled: true,
+        models: [
+            {
+                id: "m1",
+                name: "m1",
+                features: {
+                    case: "openaiChat",
+                    value: create(OpenaiChatFeaturesSchema, { tools: true }),
+                },
+            },
+        ],
+    },
 ];
 
 const defaultDirectoryControl: SessionDirectoryControl = {
@@ -119,7 +138,12 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
         content: "start here",
+        providerId: "p1",
+        model: "m1",
+        webSearchMode: WebSearchMode.TOOL,
     });
+    expect(localStorage.getItem("lemma.request")).toBeNull();
+    expect(localStorage.getItem("lemma.request.new")).not.toBeNull();
 
     rerender(
         <TooltipProvider>

@@ -9,15 +9,17 @@ type RightPaneState =
     | { mode: "closed" }
     | { mode: "step"; sessionId: string; stepId: string }
     | { mode: "code"; sessionId: string; code: string; language: string }
-    | { mode: "tree"; sessionId: string };
+    | { mode: "tree" | "params"; sessionId: string };
 
 export interface SessionRightPaneController {
     activePane: ActiveRightPane | undefined;
     inspectedStepId: string | undefined;
     isTreeOpen: boolean;
+    isParamsOpen: boolean;
     openStep: (stepId: string) => void;
     openCode: (code: string, language: string) => void;
     toggleTree: () => void;
+    toggleParams: () => void;
     close: () => void;
 }
 
@@ -42,7 +44,7 @@ export function useSessionRightPane(
                 event.key.toLowerCase() === "k"
             ) {
                 event.preventDefault();
-                setPane((current) => toggleTreeForSession(current, sessionId));
+                setPane((current) => togglePane(current, "tree", sessionId));
             }
         };
         window.addEventListener("keydown", handleKeyDown);
@@ -71,26 +73,32 @@ export function useSessionRightPane(
         };
     } else if (effectivePane.mode === "tree") {
         activePane = { mode: "tree", ...tree };
+    } else if (effectivePane.mode === "params") {
+        activePane = { mode: "params" };
     }
 
     return {
         activePane,
         inspectedStepId: inspectedStep?.id,
         isTreeOpen: effectivePane.mode === "tree",
+        isParamsOpen: effectivePane.mode === "params",
         openStep: (stepId) => setPane({ mode: "step", sessionId, stepId }),
         openCode: (code, language) =>
             setPane({ mode: "code", sessionId, code, language }),
         toggleTree: () =>
-            setPane((current) => toggleTreeForSession(current, sessionId)),
+            setPane((current) => togglePane(current, "tree", sessionId)),
+        toggleParams: () =>
+            setPane((current) => togglePane(current, "params", sessionId)),
         close: () => setPane({ mode: "closed" }),
     };
 }
 
-function toggleTreeForSession(
+function togglePane(
     current: RightPaneState,
+    mode: "tree" | "params",
     sessionId: string,
 ): RightPaneState {
-    return current.mode === "tree" && current.sessionId === sessionId
+    return current.mode === mode && current.sessionId === sessionId
         ? { mode: "closed" }
-        : { mode: "tree", sessionId };
+        : { mode, sessionId };
 }

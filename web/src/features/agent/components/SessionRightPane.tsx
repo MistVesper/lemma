@@ -1,21 +1,27 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
+import type { ParamState, RequestParam } from "@/features/provider";
+
 import type { SessionTreeRow } from "../session-tree";
 import { stepVerb } from "../step-details";
 import type { TurnStep } from "../step-details";
+import { RequestParamsPane } from "./RequestParamsPane";
 import { SessionTreePane } from "./SessionTreePane";
 import { StepDetailPane } from "./StepDetailPane";
 
 export type ActiveRightPane =
     | { mode: "step"; step: TurnStep }
     | { mode: "code"; code: string; language: string }
-    | { mode: "tree"; rows: SessionTreeRow[]; pathCount: number };
+    | { mode: "tree"; rows: SessionTreeRow[]; pathCount: number }
+    | { mode: "params" };
 
 interface SessionRightPaneProps {
     pane: ActiveRightPane;
+    params: RequestParam[];
     onSelectTreeRow: (id: string) => void;
     onSaveLabel: (id: string, label: string) => void;
+    onChangeParam: (name: string, state: ParamState) => void;
     onClose: () => void;
 }
 
@@ -34,13 +40,15 @@ function stepMeta(step: TurnStep, t: TFunction): string | undefined {
 }
 
 /**
- * Right-side inspector drawer for timeline steps, code blocks, and the session
- * branch tree.
+ * Right-side inspector drawer for timeline steps, code blocks, the session
+ * branch tree, and the advanced request parameters.
  */
 export function SessionRightPane({
     pane,
+    params,
     onSelectTreeRow,
     onSaveLabel,
+    onChangeParam,
     onClose,
 }: SessionRightPaneProps) {
     const { t } = useTranslation();
@@ -83,6 +91,14 @@ export function SessionRightPane({
                     pathCount={pane.pathCount}
                     onSelectRow={onSelectTreeRow}
                     onSaveLabel={onSaveLabel}
+                    onClose={onClose}
+                />
+            );
+        case "params":
+            return (
+                <RequestParamsPane
+                    params={params}
+                    onChange={onChangeParam}
                     onClose={onClose}
                 />
             );

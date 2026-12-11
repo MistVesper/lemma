@@ -89,42 +89,36 @@ impl State {
         }
     }
 
+    fn open_text(&mut self, out: &mut Vec<StreamEvent>) {
+        if !self.text_open {
+            self.close_thinking(out, None);
+            self.text_open = true;
+            out.push(StreamEvent::TextStart);
+        }
+    }
+
+    fn open_thinking(&mut self, out: &mut Vec<StreamEvent>) {
+        if !self.thinking_open {
+            self.close_text(out);
+            self.thinking_open = true;
+            out.push(StreamEvent::ThinkingStart);
+        }
+    }
+
     fn wrap(&mut self, events: Vec<StreamEvent>) -> Vec<StreamEvent> {
         let mut out = Vec::with_capacity(events.len() + 2);
         for event in events {
             match event {
-                StreamEvent::TextStart => {
-                    self.close_thinking(&mut out, None);
-                    if !self.text_open {
-                        self.text_open = true;
-                        out.push(StreamEvent::TextStart);
-                    }
-                }
+                StreamEvent::TextStart => self.open_text(&mut out),
                 StreamEvent::TextEnd => self.close_text(&mut out),
                 StreamEvent::TextDelta { .. } => {
-                    if !self.text_open {
-                        self.close_thinking(&mut out, None);
-                        self.text_open = true;
-                        out.push(StreamEvent::TextStart);
-                    }
+                    self.open_text(&mut out);
                     out.push(event);
                 }
-                StreamEvent::ThinkingStart => {
-                    self.close_text(&mut out);
-                    if !self.thinking_open {
-                        self.thinking_open = true;
-                        out.push(StreamEvent::ThinkingStart);
-                    }
-                }
-                StreamEvent::ThinkingEnd { replay } => {
-                    self.close_thinking(&mut out, replay);
-                }
+                StreamEvent::ThinkingStart => self.open_thinking(&mut out),
+                StreamEvent::ThinkingEnd { replay } => self.close_thinking(&mut out, replay),
                 StreamEvent::ThinkingDelta { .. } => {
-                    if !self.thinking_open {
-                        self.close_text(&mut out);
-                        self.thinking_open = true;
-                        out.push(StreamEvent::ThinkingStart);
-                    }
+                    self.open_thinking(&mut out);
                     out.push(event);
                 }
                 StreamEvent::ToolCallStart { .. }

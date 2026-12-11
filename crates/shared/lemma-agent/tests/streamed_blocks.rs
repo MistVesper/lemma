@@ -3,6 +3,7 @@
 mod common;
 
 use std::error::Error;
+use std::sync::{Mutex, PoisonError};
 
 use futures::stream;
 use serde_json::json;
@@ -11,6 +12,7 @@ use sqlx::SqlitePool;
 use lemma_agent::{SessionEvent, SessionEventKind};
 use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
+    WebSearchContent, WebSearchSource,
 };
 use lemma_model::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::{Message as StoredMessage, MessageStatus};
@@ -29,6 +31,20 @@ impl Adapter for Scripted {
             .map(|event| event.map_err(ModelError::new))
             .collect();
         Ok(Box::pin(stream::iter(events)))
+    }
+}
+
+#[derive(Debug)]
+struct Steps(Mutex<Vec<Vec<StreamEvent>>>);
+
+impl Adapter for Steps {
+    async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+        let events = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(0);
+        Ok(Box::pin(stream::iter(events.into_iter().map(Ok))))
     }
 }
 
@@ -51,6 +67,21 @@ fn text(text: &str) -> ContentBlock {
     ContentBlock::Text(TextContent {
         text: text.to_owned(),
     })
+}
+
+fn encrypted_replay() -> ThinkingReplay {
+    ThinkingReplay::OpenAiResponses {
+        id: "rs_1".into(),
+        encrypted_content: Some("enc_1".into()),
+    }
+}
+
+fn source(url: &str) -> WebSearchSource {
+    WebSearchSource {
+        title: url.to_owned(),
+        url: url.to_owned(),
+        snippet: String::new(),
+    }
 }
 
 #[tokio::test]
@@ -230,10 +261,7 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
 async fn opaque_encrypted_thinking_stays_persisted_without_shifting_visible_indices()
 -> Result<(), Box<dyn Error>> {
     let db = lemma_db::in_memory().await?;
-    let encrypted = ThinkingReplay::OpenAiResponses {
-        id: "rs_1".into(),
-        encrypted_content: Some("enc_1".into()),
-    };
+    let encrypted = encrypted_replay();
     let events = vec![
         Ok(StreamEvent::ThinkingStart),
         Ok(StreamEvent::ThinkingEnd {
@@ -267,5 +295,144 @@ async fn opaque_encrypted_thinking_stays_persisted_without_shifting_visible_indi
         "encrypted replay block preserved"
     );
     assert_eq!(blocks[1], text("Hi"), "text block preserved");
+    Ok(())
+}
+
+#[tokio::test]
+async fn opaque_thinking_before_a_tool_call_keeps_the_call_at_index_zero()
+-> Result<(), Box<dyn Error>> {
+    let db = lemma_db::in_memory().await?;
+    let steps = Steps(Mutex::new(vec![
+        vec![
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingEnd {
+                replay: Some(encrypted_replay()),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call-1".into(),
+                    name: "missing_tool".into(),
+                    arguments: json!({}),
+                    replay: None,
+                },
+            },
+            StreamEvent::Done {
+                stop_reason: StopReason::ToolUse,
+                usage: None,
+            },
+        ],
+        vec![
+            StreamEvent::TextDelta {
+                delta: "done".into(),
+            },
+            StreamEvent::Done {
+                stop_reason: StopReason::Stop,
+                usage: None,
+            },
+        ],
+    ]));
+    let env = setup(&db, steps, true).await?;
+
+    let turn_events = env.run(env.request()).await?;
+
+    let started: Vec<_> = turn_events
+        .iter()
+        .filter_map(|ev| match &ev.kind {
+            SessionEventKind::ToolCallStarted {
+                block_index,
+                call_id,
+                ..
+            } => Some((*block_index, call_id.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(started, [(0, "call-1")]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn repeated_and_unannounced_web_searches_settle_into_one_block_each()
+-> Result<(), Box<dyn Error>> {
+    let db = lemma_db::in_memory().await?;
+    let events = vec![
+        Ok(StreamEvent::ThinkingStart),
+        Ok(StreamEvent::ThinkingEnd {
+            replay: Some(encrypted_replay()),
+        }),
+        Ok(StreamEvent::WebSearchStart {
+            id: "ws_1".into(),
+            query: String::new(),
+        }),
+        Ok(StreamEvent::WebSearchStart {
+            id: "ws_1".into(),
+            query: "rust".into(),
+        }),
+        Ok(StreamEvent::WebSearchStart {
+            id: "ws_1".into(),
+            query: String::new(),
+        }),
+        Ok(StreamEvent::WebSearchEnd {
+            search: WebSearchContent {
+                id: "ws_1".into(),
+                query: String::new(),
+                sources: vec![source("https://a.example"), source("https://a.example")],
+            },
+        }),
+        Ok(StreamEvent::WebSearchEnd {
+            search: WebSearchContent {
+                id: "ws_2".into(),
+                query: "docs".into(),
+                sources: vec![source("https://b.example")],
+            },
+        }),
+        Ok(StreamEvent::TextDelta { delta: "Hi".into() }),
+        Ok(StreamEvent::Done {
+            stop_reason: StopReason::Stop,
+            usage: None,
+        }),
+    ];
+
+    let (turn_events, answer) = answer(&db, events).await?;
+
+    let searches: Vec<_> = turn_events
+        .iter()
+        .filter_map(|ev| match &ev.kind {
+            SessionEventKind::WebSearchStarted {
+                block_index,
+                id,
+                query,
+            } => Some(format!("started:{block_index}:{id}:{query}")),
+            SessionEventKind::WebSearchFinished { id, query, sources } => {
+                Some(format!("finished:{id}:{query}:{}", sources.len()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        searches,
+        [
+            "started:0:ws_1:",
+            "started:0:ws_1:rust",
+            "started:0:ws_1:rust",
+            "finished:ws_1:rust:1",
+            "finished:ws_2:docs:1",
+        ]
+    );
+    assert_eq!(
+        &answer.body.0.content()[1..],
+        [
+            ContentBlock::WebSearch(WebSearchContent {
+                id: "ws_1".into(),
+                query: "rust".into(),
+                sources: vec![source("https://a.example")],
+            }),
+            ContentBlock::WebSearch(WebSearchContent {
+                id: "ws_2".into(),
+                query: "docs".into(),
+                sources: vec![source("https://b.example")],
+            }),
+            text("Hi"),
+        ]
+    );
     Ok(())
 }

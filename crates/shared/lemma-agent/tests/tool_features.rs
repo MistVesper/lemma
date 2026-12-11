@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use lemma_core::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
+    WebSearchContent,
 };
 use lemma_model::{Adapter, ApiFormat, BoxEventStream, ModelError, ModelRequest};
 use lemma_session::{Message as StoredMessage, MessageBody, MessageStatus};
@@ -98,6 +99,11 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
                 ContentBlock::Text(TextContent {
                     text: "kept text".to_owned(),
                 }),
+                ContentBlock::WebSearch(WebSearchContent {
+                    id: "ws_1".to_owned(),
+                    query: "notes".to_owned(),
+                    sources: Vec::new(),
+                }),
                 call("c1"),
             ],
             stop_reason: StopReason::ToolUse,
@@ -171,6 +177,14 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         recorded.messages[1].tool_calls().count(),
         0,
         "call stripped"
+    );
+    assert!(
+        matches!(
+            &recorded.messages[1],
+            Message::Assistant { content, .. } if content.len() == 1
+        ),
+        "web search and call stripped: {:?}",
+        recorded.messages[1]
     );
     assert_eq!(recorded.messages[2].visible_text(), "hello", "new user");
     let stored = env.sessions.all_messages(env.session_id).await?;

@@ -203,6 +203,16 @@ impl<C: Connector> ProviderService<C> {
         Ok(())
     }
 
+    /// Returns the API format a stored provider was created with.
+    ///
+    /// # Errors
+    ///
+    /// [`ProviderError::NotFound`] when no such provider exists and
+    /// [`ProviderError::Store`] when the database fails.
+    pub async fn api_format(&self, id: Uuid) -> Result<ApiFormat, ProviderError> {
+        Ok(self.find_row(id).await?.api_format)
+    }
+
     pub(super) async fn find_row(&self, id: Uuid) -> Result<ProviderRow, ProviderError> {
         sqlx::query_as::<_, ProviderTuple>(
             "SELECT id, api_format, source, identifier, name, base_url,

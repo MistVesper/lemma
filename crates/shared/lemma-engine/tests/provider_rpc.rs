@@ -529,11 +529,28 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
                     "apiFormat": kind,
                     "identifier": format!("p{index}"),
                     "baseUrl": "https://api.example.com",
-                    "models": [{ "id": "m", "enabled": true, feat_key: { "tools": true } }],
+                    "models": [
+                        { "id": "m", "enabled": true, feat_key: { "tools": true } },
+                        { "id": "bare", "enabled": true },
+                    ],
                 }),
             )
             .await?;
         assert_eq!(reply.body["provider"]["apiFormat"], kind);
+        assert_eq!(reply.body["provider"]["models"][1][feat_key], json!({}));
+        let id = reply.body["provider"]["id"]
+            .as_str()
+            .ok_or("no provider id")?;
+        let updated = engine
+            .call(
+                UPDATE,
+                &json!({
+                    "id": id,
+                    "models": { "models": [{ "id": "bare", "enabled": true }] },
+                }),
+            )
+            .await?;
+        assert_eq!(updated.body["provider"]["models"][0][feat_key], json!({}));
     }
 
     let unknown = "00000000-0000-4000-8000-000000000000";

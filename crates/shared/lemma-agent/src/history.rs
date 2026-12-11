@@ -26,23 +26,27 @@ pub(crate) fn for_model(
                 stop_reason,
                 usage,
             } => {
-                let content: Vec<_> = content
-                    .into_iter()
-                    .filter(|block| match block {
-                        ContentBlock::ToolCall(call) => tool_calling && answered.contains(&call.id),
-                        ContentBlock::Thinking(_) => thinking_enabled,
-                        ContentBlock::Text(_) => true,
-                        ContentBlock::WebSearch(_) => false,
-                    })
-                    .collect();
-                let keep = content.iter().any(|block| match block {
-                    ContentBlock::Text(text) => !text.text.is_empty(),
-                    ContentBlock::Thinking(_) => tool_calling && thinking_enabled,
-                    ContentBlock::ToolCall(_) => true,
-                    ContentBlock::WebSearch(_) => false,
-                });
-                keep.then_some(Message::Assistant {
-                    content,
+                let mut replayed = Vec::with_capacity(content.len());
+                let mut substantive = false;
+                for block in content {
+                    match &block {
+                        ContentBlock::ToolCall(call)
+                            if tool_calling && answered.contains(&call.id) =>
+                        {
+                            substantive = true;
+                        }
+                        ContentBlock::Thinking(_) if thinking_enabled => {
+                            substantive |= tool_calling;
+                        }
+                        ContentBlock::Text(text) => substantive |= !text.text.is_empty(),
+                        ContentBlock::ToolCall(_)
+                        | ContentBlock::Thinking(_)
+                        | ContentBlock::WebSearch(_) => continue,
+                    }
+                    replayed.push(block);
+                }
+                substantive.then_some(Message::Assistant {
+                    content: replayed,
                     stop_reason,
                     usage,
                 })

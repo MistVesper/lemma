@@ -198,15 +198,19 @@ class ConnectLemmaClientTest {
             }
         assertEquals(ServiceFailure.ProviderKeyRequired, rejected.failure)
 
+        val keyed =
+            client.updatePredefinedProvider(
+                initial.id,
+                ClientPredefinedProviderPatch(apiKey = "sk-deepseek"),
+            )
         val updated =
             client.updatePredefinedProvider(
                 initial.id,
-                ClientPredefinedProviderPatch(
-                    apiKey = "sk-deepseek",
-                    enabled = true,
-                ),
+                ClientPredefinedProviderPatch(enabled = true),
             )
 
+        assertEquals("sk-deepseek", keyed.apiKey)
+        assertFalse(keyed.enabled)
         assertEquals("sk-deepseek", updated.apiKey)
         assertTrue(updated.enabled)
     }

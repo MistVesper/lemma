@@ -1,0 +1,359 @@
+//! OpenAI-compatible Chat Completions responses: single JSON bodies, citation
+//! bookkeeping, and the option objects sent without their sub-fields.
+
+mod common;
+
+use std::error::Error;
+
+use lemma_core::{ContentBlock, StopReason, StreamEvent, Usage, WebSearchContent, WebSearchSource};
+use lemma_model::{
+    ApiFormat, ModelRequest, OpenaiChatOptions, OpenaiChatRequest, OpenaiPromptCacheOptions,
+    OpenaiWebSearchOptions,
+};
+use serde_json::{Value, json};
+
+use crate::common::{
+    ScriptedTransport, assistant, call, collect, delta, done, endpoint, tool_result, user,
+};
+
+fn json_request() -> ModelRequest {
+    ModelRequest {
+        model: "m".to_owned(),
+        messages: vec![user("Hi")],
+        openai_chat: OpenaiChatRequest {
+            options: OpenaiChatOptions {
+                stream: Some(false),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn openai_chat_json_emits_only_real_tool_calls_and_deduplicated_citations()
+-> Result<(), Box<dyn Error>> {
+    let body = r#"{
+        "choices": [{
+            "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                    {"id":"call-1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}},
+                    {"id":"ds-1","type":"deepseek_web_search","function":{"name":"deepseek_web_search","arguments":"{}"}},
+                    {"id":"ds-2","type":"deepseek_read_url","function":{"name":"read_url","arguments":"{}"}},
+                    {"id":"call-2","type":"function","function":{"name":"deepseek_web_search","arguments":"{}"}},
+                    {"id":"","type":"function","function":{"name":"no_id","arguments":"{}"}},
+                    {"id":"call-3","type":"function","function":{"name":"","arguments":"{}"}},
+                    {"id":"call-9","type":"function","function":null},
+                    {"id":"call-4","type":"function","function":{"name":"bash","arguments":"not json"}},
+                    {"id":"call-5","type":"function","function":{"name":"list_files"}}
+                ],
+                "annotations": [
+                    {"type":"file_citation","file_citation":{"file_id":"f-1"}},
+                    {"type":"url_citation","url":"https://example.com/a","title":"A"},
+                    {"url":"https://example.com/b"},
+                    {"type":"url_citation","url_citation":{"url":"https://example.com/a","title":"Duplicate"}},
+                    {"type":"url_citation","url_citation":{"title":"Unlinked"}}
+                ]
+            },
+            "finish_reason": "stop"
+        }],
+        "web_search": [
+            {"title":"GLM","link":"https://bigmodel.cn/doc","content":"Excerpt"},
+            {"title":"Unlinked","content":"no link"},
+            {"link":"https://bigmodel.cn/doc","title":"Duplicate","content":"again"}
+        ],
+        "usage": {"prompt_tokens":12,"completion_tokens":3}
+    }"#;
+    let transport = ScriptedTransport::streaming(body);
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiCompatible),
+        json_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ToolCallStart {
+                id: "call-1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"a.txt"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call("call-1", "read_file", json!({ "path": "a.txt" })),
+            },
+            StreamEvent::ToolCallStart {
+                id: "call-4".to_owned(),
+                name: "bash".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: "not json".to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call("call-4", "bash", Value::String("not json".to_owned())),
+            },
+            StreamEvent::ToolCallStart {
+                id: "call-5".to_owned(),
+                name: "list_files".to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call("call-5", "list_files", Value::String(String::new())),
+            },
+            StreamEvent::WebSearchStart {
+                id: "web_search_0".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "web_search_0".to_owned(),
+                    query: String::new(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "GLM".to_owned(),
+                            url: "https://bigmodel.cn/doc".to_owned(),
+                            snippet: "Excerpt".to_owned(),
+                        },
+                        WebSearchSource {
+                            title: "A".to_owned(),
+                            url: "https://example.com/a".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "https://example.com/b".to_owned(),
+                            url: "https://example.com/b".to_owned(),
+                            snippet: String::new(),
+                        },
+                    ],
+                },
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 12,
+                    output: 3,
+                }),
+            ),
+        ],
+        "events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_json_reports_the_finish_reason_of_a_choice_without_a_message()
+-> Result<(), Box<dyn Error>> {
+    for (body, stop_reason) in [
+        (
+            r#"{"choices":[{"finish_reason":"length"}]}"#,
+            StopReason::Length,
+        ),
+        (r#"{"choices":[]}"#, StopReason::Stop),
+    ] {
+        let transport = ScriptedTransport::streaming(body);
+
+        let events = collect(
+            &transport,
+            endpoint(ApiFormat::OpenAiCompatible),
+            json_request(),
+        )
+        .await?;
+
+        assert_eq!(events, [done(stop_reason, None)], "{body}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_json_rejects_a_malformed_body_and_surfaces_an_error_object()
+-> Result<(), Box<dyn Error>> {
+    for (body, expected) in [
+        (r#"{"choices":["#, "bad completion json: "),
+        (
+            r#"{"error":{"message":"model not found"}}"#,
+            "openai chat error: model not found",
+        ),
+        (r#"{"error":{}}"#, "openai chat error: "),
+    ] {
+        let transport = ScriptedTransport::streaming(body);
+
+        let result = collect(
+            &transport,
+            endpoint(ApiFormat::OpenAiCompatible),
+            json_request(),
+        )
+        .await;
+
+        let Err(error) = result else {
+            return Err(format!("accepted {body}").into());
+        };
+        assert!(error.message.starts_with(expected), "{body}: {error}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_sends_empty_search_and_cache_option_objects_when_no_field_is_set()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
+    let request = ModelRequest {
+        model: "m".to_owned(),
+        messages: vec![user("Hi")],
+        openai_chat: OpenaiChatRequest {
+            options: OpenaiChatOptions {
+                stream: Some(true),
+                web_search_options: Some(OpenaiWebSearchOptions {
+                    search_context_size: None,
+                }),
+                prompt_cache_options: Some(OpenaiPromptCacheOptions {
+                    mode: None,
+                    ttl: None,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), request).await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(body["web_search_options"], json!({}), "web_search_options");
+    assert_eq!(
+        body["prompt_cache_options"],
+        json!({}),
+        "prompt_cache_options"
+    );
+    assert_eq!(events, [done(StopReason::Stop, None)], "events");
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_replays_a_pending_tool_call_without_reasoning_when_the_turn_had_none()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
+    let request = ModelRequest {
+        model: "m".to_owned(),
+        messages: vec![
+            user("Weather in Paris?"),
+            assistant(
+                vec![ContentBlock::ToolCall(call(
+                    "call_1",
+                    "get_weather",
+                    json!({ "city": "Paris" }),
+                ))],
+                StopReason::ToolUse,
+            ),
+            tool_result("call_1", "get_weather", "Sunny", false),
+        ],
+        openai_chat: OpenaiChatRequest {
+            options: OpenaiChatOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    collect(&transport, endpoint(ApiFormat::OpenAiCompatible), request).await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(
+        body["messages"],
+        json!([
+            { "role": "user", "content": "Weather in Paris?" },
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": { "name": "get_weather", "arguments": "{\"city\":\"Paris\"}" },
+                }],
+            },
+            { "role": "tool", "tool_call_id": "call_1", "content": "Sunny" },
+        ]),
+        "messages"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_stream_keeps_unique_citations_and_titles_unnamed_sources_with_their_url()
+-> Result<(), Box<dyn Error>> {
+    let sse = concat!(
+        r#"data: {"choices":[{"delta":{"content":"Found.","annotations":["#,
+        r#"{"type":"file_citation","file_citation":{"file_id":"f-1"}},"#,
+        r#"{"type":"url_citation","url":"https://example.com/a","title":"A"},"#,
+        r#"{"url":"https://example.com/b"},"#,
+        r#"{"type":"url_citation","url_citation":{"url":"https://example.com/a","title":"Duplicate"}},"#,
+        r#"{"type":"url_citation","url_citation":{"title":"Unlinked"}}"#,
+        r#"]}}]}"#,
+        "\n\n",
+        r#"data: {"choices":[],"web_search":[{"title":"GLM","link":"https://bigmodel.cn/doc","content":"Excerpt"}]}"#,
+        "\n\n",
+        "data: [DONE]\n\n",
+    );
+    let transport = ScriptedTransport::streaming(sse);
+    let request = ModelRequest {
+        model: "m".to_owned(),
+        messages: vec![user("Hi")],
+        openai_chat: OpenaiChatRequest {
+            options: OpenaiChatOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), request).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Found."),
+            StreamEvent::TextEnd,
+            StreamEvent::WebSearchStart {
+                id: "web_search_0".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "web_search_0".to_owned(),
+                    query: String::new(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "A".to_owned(),
+                            url: "https://example.com/a".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "https://example.com/b".to_owned(),
+                            url: "https://example.com/b".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "GLM".to_owned(),
+                            url: "https://bigmodel.cn/doc".to_owned(),
+                            snippet: "Excerpt".to_owned(),
+                        },
+                    ],
+                },
+            },
+            done(StopReason::Stop, None),
+        ],
+        "events"
+    );
+    Ok(())
+}

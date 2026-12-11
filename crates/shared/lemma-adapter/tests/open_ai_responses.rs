@@ -1,0 +1,835 @@
+//! OpenAI Responses history encoding, wire option omissions, single JSON bodies, and stream events for partial or unindexed vendor items.
+
+mod common;
+
+use std::error::Error;
+
+use lemma_core::{
+    ContentBlock, StopReason, StreamEvent, ThinkingReplay, ToolCall, ToolCallReplay, Usage,
+    WebSearchContent, WebSearchSource,
+};
+use lemma_model::{
+    ApiFormat, ModelRequest, OpenaiPromptCacheMode, OpenaiResponsesOptions,
+    OpenaiResponsesPromptCacheOptions, OpenaiResponsesPromptCacheTtl, OpenaiResponsesRequest,
+    OpenaiWebSearchOptions,
+};
+use serde_json::json;
+
+use crate::common::{
+    ScriptedTransport, assistant, call, collect, delta, done, endpoint, text, thinking,
+    tool_result, user,
+};
+
+fn sse(lines: &[&str]) -> String {
+    lines
+        .iter()
+        .map(|line| format!("data: {line}\n\n"))
+        .collect()
+}
+
+fn streaming_request() -> ModelRequest {
+    ModelRequest {
+        model: "m".to_owned(),
+        messages: vec![user("Hi")],
+        openai_responses: OpenaiResponsesRequest {
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn json_request() -> ModelRequest {
+    ModelRequest {
+        model: "m".to_owned(),
+        messages: vec![user("Hi")],
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn openai_responses_encodes_reasoning_replay_without_optional_fields_and_skips_empty_blocks()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.completed","response":{"status":"completed"}}"#,
+    ]));
+    let req = ModelRequest {
+        model: "gpt-5".to_owned(),
+        messages: vec![
+            user("Hi"),
+            assistant(
+                vec![
+                    thinking(
+                        "",
+                        Some(ThinkingReplay::OpenAiResponses {
+                            id: String::new(),
+                            encrypted_content: Some("enc_1".to_owned()),
+                        }),
+                    ),
+                    thinking(
+                        "plan",
+                        Some(ThinkingReplay::OpenAiResponses {
+                            id: "rs_1".to_owned(),
+                            encrypted_content: None,
+                        }),
+                    ),
+                    text(""),
+                    ContentBlock::ToolCall(call("call-1", "read_file", json!({ "path": "a.txt" }))),
+                    ContentBlock::WebSearch(WebSearchContent {
+                        id: "ws_1".to_owned(),
+                        query: "rust async".to_owned(),
+                        sources: Vec::new(),
+                    }),
+                ],
+                StopReason::ToolUse,
+            ),
+            tool_result("call-1", "read_file", "hello", false),
+        ],
+        openai_responses: OpenaiResponsesRequest {
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    collect(&transport, endpoint(ApiFormat::OpenAiResponses), req).await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(
+        body["input"],
+        json!([
+            { "role": "user", "content": "Hi" },
+            { "type": "reasoning", "summary": [], "encrypted_content": "enc_1" },
+            {
+                "type": "reasoning",
+                "id": "rs_1",
+                "summary": [{ "type": "summary_text", "text": "plan" }],
+            },
+            {
+                "type": "function_call",
+                "call_id": "call-1",
+                "name": "read_file",
+                "arguments": r#"{"path":"a.txt"}"#,
+            },
+            { "type": "function_call_output", "call_id": "call-1", "output": "hello" },
+        ]),
+        "responses input items"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_omits_unset_web_search_context_and_prompt_cache_fields()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.completed","response":{"status":"completed"}}"#,
+    ]));
+    let mode_only = ModelRequest {
+        openai_responses: OpenaiResponsesRequest {
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                web_search: Some(OpenaiWebSearchOptions {
+                    search_context_size: None,
+                }),
+                prompt_cache_options: Some(OpenaiResponsesPromptCacheOptions {
+                    mode: Some(OpenaiPromptCacheMode::Implicit),
+                    ttl: None,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..streaming_request()
+    };
+    let ttl_only = ModelRequest {
+        openai_responses: OpenaiResponsesRequest {
+            options: OpenaiResponsesOptions {
+                stream: Some(true),
+                prompt_cache_options: Some(OpenaiResponsesPromptCacheOptions {
+                    mode: None,
+                    ttl: Some(OpenaiResponsesPromptCacheTtl::M30),
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..streaming_request()
+    };
+
+    collect(&transport, endpoint(ApiFormat::OpenAiResponses), mode_only).await?;
+    collect(&transport, endpoint(ApiFormat::OpenAiResponses), ttl_only).await?;
+
+    let sent = transport.sent();
+    let mode_body = sent[0].body.clone().ok_or("missing body")?;
+    let ttl_body = sent[1].body.clone().ok_or("missing body")?;
+    assert_eq!(
+        mode_body["tools"],
+        json!([{ "type": "web_search" }]),
+        "web search tool without a context size"
+    );
+    assert_eq!(
+        mode_body["prompt_cache_options"],
+        json!({ "mode": "implicit" }),
+        "prompt cache mode without a ttl"
+    );
+    assert_eq!(
+        ttl_body["prompt_cache_options"],
+        json!({ "ttl": "30m" }),
+        "prompt cache ttl without a mode"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_rejects_a_malformed_or_failed_json_response() -> Result<(), Box<dyn Error>>
+{
+    let malformed = ScriptedTransport::streaming("{not json");
+
+    let malformed_result = collect(
+        &malformed,
+        endpoint(ApiFormat::OpenAiResponses),
+        json_request(),
+    )
+    .await;
+
+    let Err(error) = malformed_result else {
+        return Err("accepted a malformed json body".into());
+    };
+    assert!(
+        error.message.starts_with("bad responses json: "),
+        "malformed json body: {}",
+        error.message
+    );
+
+    let failed =
+        ScriptedTransport::streaming(r#"{"status":"failed","error":{"message":"quota exceeded"}}"#);
+
+    let failed_result = collect(
+        &failed,
+        endpoint(ApiFormat::OpenAiResponses),
+        json_request(),
+    )
+    .await;
+
+    assert_eq!(
+        failed_result.map_err(|e| e.message),
+        Err("openai responses error: quota exceeded".to_owned()),
+        "failed json body"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_reads_refusals_and_skips_empty_and_unknown_json_output_items()
+-> Result<(), Box<dyn Error>> {
+    let body = r#"{
+        "status": "completed",
+        "output": [
+            {"type":"message","content":[
+                {"type":"refusal","refusal":"I can't help with that."},
+                {"type":"output_text","text":""}
+            ]},
+            {"type":"message","content":[{"type":"output_text","text":""}]},
+            {"type":"file_search_call","id":"fs_1","status":"completed"},
+            {"type":"message","content":[{"type":"output_text","text":"Hello."}]}
+        ],
+        "usage": {"input_tokens":5,"output_tokens":3}
+    }"#;
+    let transport = ScriptedTransport::streaming(body);
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        json_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("I can't help with that."),
+            StreamEvent::TextEnd,
+            StreamEvent::TextStart,
+            delta("Hello."),
+            StreamEvent::TextEnd,
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 5,
+                    output: 3
+                })
+            ),
+        ],
+        "json response events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_reports_length_for_an_incomplete_json_response()
+-> Result<(), Box<dyn Error>> {
+    let body = r#"{
+        "status": "incomplete",
+        "incomplete_details": {"reason": "max_output_tokens"},
+        "output": [{"type":"message","content":[{"type":"output_text","text":"Partial"}]}],
+        "usage": {"input_tokens":7,"output_tokens":2}
+    }"#;
+    let transport = ScriptedTransport::streaming(body);
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        json_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Partial"),
+            StreamEvent::TextEnd,
+            done(
+                StopReason::Length,
+                Some(Usage {
+                    input: 7,
+                    output: 2
+                })
+            ),
+        ],
+        "incomplete json response events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_pairs_function_call_events_by_item_id_without_output_index()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":""}}"#,
+        r#"{"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":"{\"path\":"}"#,
+        r#"{"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":""}"#,
+        r#"{"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":"\"a.txt\"}"}"#,
+        r#"{"type":"response.output_item.done","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}"#,
+        r#"{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":9,"output_tokens":4}}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ToolCallStart {
+                id: "call_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"#.to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#""a.txt"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_1".to_owned(),
+                    name: "read_file".to_owned(),
+                    arguments: json!({ "path": "a.txt" }),
+                    replay: Some(ToolCallReplay::OpenAiResponses {
+                        item_id: "fc_1".to_owned(),
+                    }),
+                },
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 9,
+                    output: 4
+                })
+            ),
+        ],
+        "unindexed function call events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_waits_for_the_call_id_and_name_before_emitting_a_tool_call()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}"#,
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}"#,
+        r#"{"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","id":"fc_2","call_id":"call_2","name":"bash","arguments":"{\"cmd\":\"ls\"}"}}"#,
+        r#"{"type":"response.output_item.done","output_index":1,"item":{"type":"function_call","id":"fc_2","call_id":"call_2","name":"bash","arguments":"{\"cmd\":\"ls\"}"}}"#,
+        r#"{"type":"response.function_call_arguments.delta","output_index":2,"item_id":"fc_3","delta":"{}"}"#,
+        r#"{"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","call_id":"call_3","name":"bash"}}"#,
+        r#"{"type":"response.output_item.added","output_index":3,"item":{"type":"function_call","id":"fc_4","call_id":"call_4","arguments":""}}"#,
+        r#"{"type":"response.output_item.done","output_index":3,"item":{"type":"function_call","id":"fc_4","call_id":"call_4","arguments":"{}"}}"#,
+        r#"{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":11,"output_tokens":6}}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ToolCallStart {
+                id: "call_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"a.txt"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_1".to_owned(),
+                    name: "read_file".to_owned(),
+                    arguments: json!({ "path": "a.txt" }),
+                    replay: Some(ToolCallReplay::OpenAiResponses {
+                        item_id: "fc_1".to_owned(),
+                    }),
+                },
+            },
+            StreamEvent::ToolCallStart {
+                id: "call_2".to_owned(),
+                name: "bash".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"cmd":"ls"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_2".to_owned(),
+                    name: "bash".to_owned(),
+                    arguments: json!({ "cmd": "ls" }),
+                    replay: Some(ToolCallReplay::OpenAiResponses {
+                        item_id: "fc_2".to_owned(),
+                    }),
+                },
+            },
+            StreamEvent::ToolCallStart {
+                id: "call_3".to_owned(),
+                name: "bash".to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_3".to_owned(),
+                    name: "bash".to_owned(),
+                    arguments: json!({}),
+                    replay: None,
+                },
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 11,
+                    output: 6
+                })
+            ),
+        ],
+        "partial function call items"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_closes_a_pending_tool_call_when_the_stream_ends()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":""}}"#,
+        r#"{"type":"response.function_call_arguments.delta","output_index":0,"item_id":"fc_1","delta":"{\"path\":\"a.txt\"}"}"#,
+        "[DONE]",
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ToolCallStart {
+                id: "call_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"a.txt"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: ToolCall {
+                    id: "call_1".to_owned(),
+                    name: "read_file".to_owned(),
+                    arguments: json!({ "path": "a.txt" }),
+                    replay: Some(ToolCallReplay::OpenAiResponses {
+                        item_id: "fc_1".to_owned(),
+                    }),
+                },
+            },
+            done(StopReason::ToolUse, None),
+        ],
+        "tool call closed at the end of the stream"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_ignores_message_items_and_reasoning_without_a_summary()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}"#,
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}"#,
+        r#"{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","content":[]}}"#,
+        r#"{"type":"response.output_text.delta","output_index":1,"item_id":"msg_1","delta":"Hello."}"#,
+        r#"{"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"Hello.","annotations":[]}]}}"#,
+        r#"{"type":"response.completed","response":{"status":"completed"}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::OpenAiResponses {
+                    id: "rs_1".to_owned(),
+                    encrypted_content: None,
+                }),
+            },
+            StreamEvent::TextStart,
+            delta("Hello."),
+            StreamEvent::TextEnd,
+            done(StopReason::Stop, None),
+        ],
+        "message items and empty reasoning"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_ends_a_stream_whose_terminal_event_has_no_response()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[r#"{"type":"response.completed"}"#]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [done(StopReason::Stop, None)],
+        "terminal event without a response snapshot"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_reports_stream_errors_from_either_payload_shape()
+-> Result<(), Box<dyn Error>> {
+    for (payload, expected) in [
+        (
+            r#"{"type":"error","error":{"message":"rate limit reached"}}"#,
+            "openai responses error: rate limit reached",
+        ),
+        (
+            r#"{"type":"error","message":"stream disconnected"}"#,
+            "openai responses error: stream disconnected",
+        ),
+    ] {
+        let transport = ScriptedTransport::streaming(&sse(&[payload]));
+
+        let result = collect(
+            &transport,
+            endpoint(ApiFormat::OpenAiResponses),
+            streaming_request(),
+        )
+        .await;
+
+        assert_eq!(
+            result.map_err(|e| e.message),
+            Err(expected.to_owned()),
+            "{payload}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_attaches_annotations_to_the_search_without_sources()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"web_search_call","id":"ws_1","action":{"query":"rust async"}}}"#,
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"web_search_call","id":"ws_1"}}"#,
+        r#"{"type":"response.output_text.annotation.added","output_index":1,"item_id":"msg_1","annotation":{"type":"url_citation","url":"https://doc.rust-lang.org","title":"Rust Docs"}}"#,
+        r#"{"type":"response.output_text.annotation.added","output_index":1,"item_id":"msg_1","annotation":{"type":"url_citation","url":"https://example.com"}}"#,
+        r#"{"type":"response.output_text.annotation.added","output_index":1,"item_id":"msg_1","annotation":{"type":"url_citation","url":"https://doc.rust-lang.org","title":"Rust Docs"}}"#,
+        r#"{"type":"response.output_text.annotation.added","output_index":1,"item_id":"msg_1","annotation":{"type":"file_citation","file_id":"file_1"}}"#,
+        r#"{"type":"response.output_text.annotation.added","output_index":1,"item_id":"msg_1","annotation":{"type":"url_citation","title":"Unlinked"}}"#,
+        r#"{"type":"response.output_text.delta","output_index":1,"item_id":"msg_1","delta":"See docs."}"#,
+        r#"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","id":"msg_1","content":[{"type":"output_text","text":"See docs.","annotations":[{"type":"url_citation","url":"https://doc.rust-lang.org","title":"Rust Docs"},{"type":"url_citation","url":"https://blog.rust-lang.org","title":"Rust Blog"}]}]}],"usage":{"input_tokens":12,"output_tokens":5}}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "ws_1".to_owned(),
+                query: "rust async".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_1".to_owned(),
+                    query: "rust async".to_owned(),
+                    sources: Vec::new(),
+                },
+            },
+            StreamEvent::TextStart,
+            delta("See docs."),
+            StreamEvent::TextEnd,
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_1".to_owned(),
+                    query: "rust async".to_owned(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "Rust Docs".to_owned(),
+                            url: "https://doc.rust-lang.org".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "https://example.com".to_owned(),
+                            url: "https://example.com".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "Rust Blog".to_owned(),
+                            url: "https://blog.rust-lang.org".to_owned(),
+                            snippet: String::new(),
+                        },
+                    ],
+                },
+            },
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 12,
+                    output: 5
+                })
+            ),
+        ],
+        "citations attached to the search without sources"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_synthesizes_a_search_for_citations_without_a_search_call()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_text.annotation.added","output_index":0,"item_id":"msg_1","annotation":{"type":"url_citation","url":"https://openai.com/docs","title":"OpenAI Docs"}}"#,
+        r#"{"type":"response.output_text.delta","output_index":0,"item_id":"msg_1","delta":"Per the docs."}"#,
+        r#"{"type":"response.completed","response":{"status":"completed"}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Per the docs."),
+            StreamEvent::TextEnd,
+            StreamEvent::WebSearchStart {
+                id: "ws_0".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_0".to_owned(),
+                    query: String::new(),
+                    sources: vec![WebSearchSource {
+                        title: "OpenAI Docs".to_owned(),
+                        url: "https://openai.com/docs".to_owned(),
+                        snippet: String::new(),
+                    }],
+                },
+            },
+            done(StopReason::Stop, None),
+        ],
+        "synthesized citation search"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_ends_a_search_that_never_completes() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"web_search_call","id":"ws_1","action":{"query":"rust async"}}}"#,
+        "[DONE]",
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "ws_1".to_owned(),
+                query: "rust async".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_1".to_owned(),
+                    query: "rust async".to_owned(),
+                    sources: Vec::new(),
+                },
+            },
+            done(StopReason::Stop, None),
+        ],
+        "search closed at the end of the stream"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_names_unidentified_searches_and_filters_their_sources()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"web_search_call","action":{"type":"open_page","url":"https://openai.com/responses"}}}"#,
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"web_search_call","action":{"type":"open_page","url":"https://openai.com/responses","sources":[{"url":"https://openai.com/responses","title":"Responses API"},{"url":"https://openai.com/responses"},{"title":"Unlinked"},{"url":"https://platform.openai.com"}]}}}"#,
+        r#"{"type":"response.completed","response":{"status":"completed"}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "ws_0".to_owned(),
+                query: "https://openai.com/responses".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_0".to_owned(),
+                    query: "https://openai.com/responses".to_owned(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "Responses API".to_owned(),
+                            url: "https://openai.com/responses".to_owned(),
+                            snippet: String::new(),
+                        },
+                        WebSearchSource {
+                            title: "https://platform.openai.com".to_owned(),
+                            url: "https://platform.openai.com".to_owned(),
+                            snippet: String::new(),
+                        },
+                    ],
+                },
+            },
+            done(StopReason::Stop, None),
+        ],
+        "unidentified search events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_responses_ignores_a_repeated_web_search_added_event() -> Result<(), Box<dyn Error>>
+{
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"web_search_call","id":"ws_1","action":{"query":"rust async"}}}"#,
+        r#"{"type":"response.output_item.added","output_index":0,"item":{"type":"web_search_call","id":"ws_1","action":{"query":"rust async tokio"}}}"#,
+        r#"{"type":"response.output_item.added","output_index":1,"item":{"type":"web_search_call","id":"ws_2"}}"#,
+        r#"{"type":"response.output_item.added","output_index":1,"item":{"type":"web_search_call","id":"ws_2"}}"#,
+        r#"{"type":"response.output_item.done","output_index":0,"item":{"type":"web_search_call","id":"ws_1","action":{"query":"rust async tokio"}}}"#,
+        r#"{"type":"response.completed","response":{"status":"completed"}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "ws_1".to_owned(),
+                query: "rust async".to_owned(),
+            },
+            StreamEvent::WebSearchStart {
+                id: "ws_2".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_1".to_owned(),
+                    query: "rust async tokio".to_owned(),
+                    sources: Vec::new(),
+                },
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "ws_2".to_owned(),
+                    query: String::new(),
+                    sources: Vec::new(),
+                },
+            },
+            done(StopReason::Stop, None),
+        ],
+        "repeated added events"
+    );
+    Ok(())
+}

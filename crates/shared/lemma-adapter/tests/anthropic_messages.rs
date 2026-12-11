@@ -1,0 +1,569 @@
+//! Anthropic Messages request encoding, history replay, and single-JSON
+//! responses through `HttpConnector`.
+
+mod common;
+
+use std::error::Error;
+
+use lemma_core::{
+    ContentBlock, Message, StopReason, StreamEvent, ThinkingReplay, ToolSpec, Usage,
+    WebSearchContent, WebSearchSource,
+};
+use lemma_model::{
+    AnthropicCacheControl, AnthropicOptions, AnthropicRequest, AnthropicThinkingType,
+    AnthropicToolChoice, AnthropicWebSearchOptions, ApiFormat, ModelRequest,
+};
+use serde_json::json;
+
+use crate::common::{
+    ScriptedTransport, assistant, call, collect, delta, done, endpoint, text, tool_result, user,
+};
+
+fn json_request() -> ModelRequest {
+    ModelRequest {
+        model: "claude-opus-5-5".to_owned(),
+        messages: vec![user("Hi")],
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions::default(),
+        },
+        ..Default::default()
+    }
+}
+
+fn stream_request(messages: Vec<Message>) -> ModelRequest {
+    ModelRequest {
+        model: "claude-opus-5-5".to_owned(),
+        messages,
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn anthropic_omits_optional_web_search_cap_cache_ttl_and_thinking_display()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+    let request = ModelRequest {
+        model: "claude-opus-5-5".to_owned(),
+        messages: vec![user("Search the docs")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Read file".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                web_search: Some(AnthropicWebSearchOptions { max_uses: None }),
+                cache_control: Some(AnthropicCacheControl { ttl: None }),
+                thinking: Some(AnthropicThinkingType::Adaptive),
+                tool_choice: Some(AnthropicToolChoice::None),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+
+    let sent = transport.sent();
+    let body = sent[0].body.as_ref().ok_or("missing body")?;
+    assert_eq!(
+        body["tools"],
+        json!([
+            {
+                "name": "read_file",
+                "description": "Read file",
+                "input_schema": { "type": "object" },
+            },
+            { "type": "web_search_20250305", "name": "web_search" },
+        ]),
+        "tools"
+    );
+    assert_eq!(
+        body["tool_choice"],
+        json!({ "type": "none" }),
+        "tool choice"
+    );
+    assert_eq!(
+        body["cache_control"],
+        json!({ "type": "ephemeral" }),
+        "cache control"
+    );
+    assert_eq!(body["thinking"], json!({ "type": "adaptive" }), "thinking");
+    assert_eq!(events, [done(StopReason::Stop, None)], "events");
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_sends_a_forced_tool_choice_without_the_parallel_flag_when_it_is_unset()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+    let request = ModelRequest {
+        model: "claude-opus-5-5".to_owned(),
+        messages: vec![user("Read the file")],
+        tools: vec![ToolSpec {
+            name: "read_file".to_owned(),
+            description: "Read file".to_owned(),
+            parameters: json!({ "type": "object" }),
+        }],
+        anthropic: AnthropicRequest {
+            options: AnthropicOptions {
+                stream: Some(true),
+                tool_choice: Some(AnthropicToolChoice::Any),
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+
+    collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(body["tool_choice"], json!({ "type": "any" }), "tool choice");
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_replay_drops_server_web_search_blocks_from_history() -> Result<(), Box<dyn Error>>
+{
+    let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+    let request = stream_request(vec![
+        user("Find the serde docs"),
+        assistant(
+            vec![
+                ContentBlock::WebSearch(WebSearchContent {
+                    id: "srvtoolu_1".to_owned(),
+                    query: "serde docs".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "serde".to_owned(),
+                        url: "https://docs.rs/serde".to_owned(),
+                        snippet: String::new(),
+                    }],
+                }),
+                text("Reading it."),
+                ContentBlock::ToolCall(call("call-1", "read_file", json!({ "path": "a.txt" }))),
+            ],
+            StopReason::ToolUse,
+        ),
+        tool_result("call-1", "read_file", "ok", false),
+    ]);
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+
+    let sent = transport.sent();
+    let body = sent[0].body.as_ref().ok_or("missing body")?;
+    assert_eq!(
+        body["messages"],
+        json!([
+            { "role": "user", "content": "Find the serde docs" },
+            {
+                "role": "assistant",
+                "content": [
+                    { "type": "text", "text": "Reading it." },
+                    {
+                        "type": "tool_use",
+                        "id": "call-1",
+                        "name": "read_file",
+                        "input": { "path": "a.txt" },
+                    },
+                ],
+            },
+            {
+                "role": "user",
+                "content": [{
+                    "type": "tool_result",
+                    "tool_use_id": "call-1",
+                    "content": "ok",
+                    "is_error": false,
+                }],
+            },
+        ]),
+        "replayed history"
+    );
+    assert_eq!(events, [done(StopReason::Stop, None)], "events");
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_json_rejects_a_malformed_body_and_reports_an_error_payload()
+-> Result<(), Box<dyn Error>> {
+    let malformed = ScriptedTransport::streaming("{not json");
+
+    let result = collect(&malformed, endpoint(ApiFormat::Anthropic), json_request()).await;
+
+    let Err(error) = result else {
+        return Err("a malformed body was accepted".into());
+    };
+    assert!(
+        error.message.starts_with("bad anthropic json: "),
+        "malformed body: {error}"
+    );
+
+    let failing = ScriptedTransport::streaming(
+        &json!({
+            "type": "error",
+            "error": { "type": "overloaded_error", "message": "Overloaded" },
+        })
+        .to_string(),
+    );
+
+    let result = collect(&failing, endpoint(ApiFormat::Anthropic), json_request()).await;
+
+    assert_eq!(
+        result.map_err(|e| e.to_string()),
+        Err("anthropic error: Overloaded".to_owned()),
+        "error payload"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_json_defaults_the_stop_reason_and_drops_tokenless_usage()
+-> Result<(), Box<dyn Error>> {
+    let tool_payload = json!({
+        "type": "message",
+        "content": [{
+            "type": "tool_use",
+            "id": "toolu_1",
+            "name": "read_file",
+            "input": { "path": "a.txt" },
+        }],
+        "usage": { "cache_read_input_tokens": 12 },
+    })
+    .to_string();
+    let tool_transport = ScriptedTransport::streaming(&tool_payload);
+
+    let tool_events = collect(
+        &tool_transport,
+        endpoint(ApiFormat::Anthropic),
+        json_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        tool_events,
+        [
+            StreamEvent::ToolCallStart {
+                id: "toolu_1".to_owned(),
+                name: "read_file".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: r#"{"path":"a.txt"}"#.to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call("toolu_1", "read_file", json!({ "path": "a.txt" })),
+            },
+            done(StopReason::ToolUse, None),
+        ],
+        "tool call without a stop reason"
+    );
+
+    let text_payload = json!({
+        "type": "message",
+        "content": [{ "type": "text", "text": "Hi" }],
+    })
+    .to_string();
+    let text_transport = ScriptedTransport::streaming(&text_payload);
+
+    let text_events = collect(
+        &text_transport,
+        endpoint(ApiFormat::Anthropic),
+        json_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        text_events,
+        [
+            StreamEvent::TextStart,
+            delta("Hi"),
+            StreamEvent::TextEnd,
+            done(StopReason::Stop, None),
+        ],
+        "text without a stop reason"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_json_ignores_empty_blocks_and_unknown_block_kinds() -> Result<(), Box<dyn Error>>
+{
+    let payload = json!({
+        "type": "message",
+        "content": [
+            { "type": "thinking", "thinking": "", "signature": "sig_1" },
+            { "type": "redacted_thinking", "data": "" },
+            {
+                "type": "server_tool_use",
+                "id": "srvtoolu_1",
+                "name": "code_execution",
+                "input": { "code": "print(1)" },
+            },
+            { "type": "text", "text": "" },
+            { "type": "tool_use", "id": "toolu_1", "name": "list_files" },
+            { "type": "mcp_tool_use", "id": "mcp_1", "name": "search", "input": {} },
+        ],
+        "stop_reason": "tool_use",
+        "usage": { "input_tokens": 3, "output_tokens": 4 },
+    })
+    .to_string();
+    let transport = ScriptedTransport::streaming(&payload);
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), json_request()).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Anthropic {
+                    signature: "sig_1".to_owned(),
+                }),
+            },
+            StreamEvent::ToolCallStart {
+                id: "toolu_1".to_owned(),
+                name: "list_files".to_owned(),
+            },
+            StreamEvent::ToolCallDelta {
+                delta: "{}".to_owned(),
+            },
+            StreamEvent::ToolCallEnd {
+                call: call("toolu_1", "list_files", json!({})),
+            },
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 3,
+                    output: 4,
+                })
+            ),
+        ],
+        "events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_json_settles_searches_with_fallback_queries_and_deduplicated_sources()
+-> Result<(), Box<dyn Error>> {
+    let payload = json!({
+        "type": "message",
+        "content": [
+            {
+                "type": "server_tool_use",
+                "id": "srvtoolu_1",
+                "name": "deepseek_web_search",
+                "input": {
+                    "action": "read_url",
+                    "queries": [],
+                    "url": "https://docs.rs/serde",
+                },
+            },
+            {
+                "type": "web_search_tool_result",
+                "tool_use_id": "srvtoolu_1",
+                "content": [
+                    { "type": "web_search_result", "title": "Unlinked" },
+                    {
+                        "type": "web_search_result",
+                        "title": "serde",
+                        "url": "https://docs.rs/serde",
+                        "snippet": "Serde documentation",
+                    },
+                    {
+                        "type": "web_search_result",
+                        "title": "serde again",
+                        "url": "https://docs.rs/serde",
+                    },
+                    {
+                        "type": "web_search_result",
+                        "url": "https://crates.io/crates/serde",
+                        "page_age": "2d",
+                    },
+                ],
+            },
+            {
+                "type": "server_tool_use",
+                "id": "srvtoolu_2",
+                "name": "web_search",
+                "input": { "query": "rust 2026" },
+            },
+            {
+                "type": "web_search_tool_result",
+                "tool_use_id": "srvtoolu_2",
+                "content": {
+                    "type": "web_search_tool_result_error",
+                    "error_code": "max_uses_exceeded",
+                },
+            },
+            {
+                "type": "server_tool_use",
+                "id": "srvtoolu_3",
+                "name": "web_search",
+                "input": { "query": "cargo nextest" },
+            },
+        ],
+        "stop_reason": "end_turn",
+    })
+    .to_string();
+    let transport = ScriptedTransport::streaming(&payload);
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), json_request()).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_1".to_owned(),
+                query: "https://docs.rs/serde".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_1".to_owned(),
+                    query: "https://docs.rs/serde".to_owned(),
+                    sources: vec![
+                        WebSearchSource {
+                            title: "serde".to_owned(),
+                            url: "https://docs.rs/serde".to_owned(),
+                            snippet: "Serde documentation".to_owned(),
+                        },
+                        WebSearchSource {
+                            title: "https://crates.io/crates/serde".to_owned(),
+                            url: "https://crates.io/crates/serde".to_owned(),
+                            snippet: "2d".to_owned(),
+                        },
+                    ],
+                },
+            },
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_2".to_owned(),
+                query: "rust 2026".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_2".to_owned(),
+                    query: "rust 2026".to_owned(),
+                    sources: Vec::new(),
+                },
+            },
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_3".to_owned(),
+                query: "cargo nextest".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_3".to_owned(),
+                    query: "cargo nextest".to_owned(),
+                    sources: Vec::new(),
+                },
+            },
+            done(StopReason::Stop, None),
+        ],
+        "events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_stream_ignores_foreign_server_tools_and_unknown_blocks()
+-> Result<(), Box<dyn Error>> {
+    let lines = [
+        r#"{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"code_execution","input":{}}}"#,
+        r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"code\":\"print(1)\"}"}}"#,
+        r#"{"type":"content_block_stop","index":0}"#,
+        r#"{"type":"content_block_start","index":1,"content_block":{"type":"mcp_tool_use","id":"mcp_1","name":"search","input":{}}}"#,
+        r#"{"type":"content_block_stop","index":1}"#,
+        r#"{"type":"content_block_start","index":2,"content_block":{"type":"text"}}"#,
+        r#"{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"Ran it."}}"#,
+        r#"{"type":"content_block_stop","index":2}"#,
+        r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#,
+        r#"{"type":"message_stop"}"#,
+    ];
+    let sse: String = lines
+        .iter()
+        .map(|line| format!("data: {line}\n\n"))
+        .collect();
+    let transport = ScriptedTransport::streaming(&sse);
+    let request = stream_request(vec![user("Run it")]);
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Ran it."),
+            StreamEvent::TextEnd,
+            done(StopReason::Stop, None),
+        ],
+        "events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_stream_takes_a_search_query_from_the_streamed_input_or_the_start_event()
+-> Result<(), Box<dyn Error>> {
+    let lines = [
+        r#"{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}"#,
+        r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"serde derive\"}"}}"#,
+        r#"{"type":"content_block_stop","index":0}"#,
+        r#"{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","title":"Derive","url":"https://serde.rs/derive.html"}]}}"#,
+        r#"{"type":"content_block_stop","index":1}"#,
+        r#"{"type":"content_block_start","index":2,"content_block":{"type":"server_tool_use","id":"srvtoolu_2","name":"web_search","input":{"query":"serde rename"}}}"#,
+        r#"{"type":"content_block_stop","index":2}"#,
+        r#"{"type":"content_block_start","index":3,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_2","content":[]}}"#,
+        r#"{"type":"content_block_stop","index":3}"#,
+        r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#,
+        r#"{"type":"message_stop"}"#,
+    ];
+    let sse: String = lines
+        .iter()
+        .map(|line| format!("data: {line}\n\n"))
+        .collect();
+    let transport = ScriptedTransport::streaming(&sse);
+    let request = stream_request(vec![user("How do I derive and rename?")]);
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_1".to_owned(),
+                query: String::new(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_1".to_owned(),
+                    query: "serde derive".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Derive".to_owned(),
+                        url: "https://serde.rs/derive.html".to_owned(),
+                        snippet: String::new(),
+                    }],
+                },
+            },
+            StreamEvent::WebSearchStart {
+                id: "srvtoolu_2".to_owned(),
+                query: "serde rename".to_owned(),
+            },
+            StreamEvent::WebSearchEnd {
+                search: WebSearchContent {
+                    id: "srvtoolu_2".to_owned(),
+                    query: "serde rename".to_owned(),
+                    sources: Vec::new(),
+                },
+            },
+            done(StopReason::Stop, None),
+        ],
+        "events"
+    );
+    Ok(())
+}

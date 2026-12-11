@@ -982,6 +982,34 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
 }
 
 #[tokio::test]
+async fn a_thought_signature_without_thought_text_closes_the_text_and_adds_a_replayable_thought()
+-> Result<(), Box<dyn Error>> {
+    let sse = "\
+data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi\"}]}}]}\n\
+data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"thoughtSignature\":\"sig_only\"}]},\"finishReason\":\"STOP\"}]}\n";
+    let transport = ScriptedTransport::streaming(sse);
+
+    let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Hi"),
+            StreamEvent::TextEnd,
+            StreamEvent::ThinkingStart,
+            StreamEvent::ThinkingEnd {
+                replay: Some(ThinkingReplay::Gemini {
+                    thought_signature: "sig_only".to_owned(),
+                }),
+            },
+            done(StopReason::Stop, None),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn gemini_closes_a_thought_left_open_at_the_end_of_the_stream() -> Result<(), Box<dyn Error>>
 {
     let transport = ScriptedTransport::streaming(

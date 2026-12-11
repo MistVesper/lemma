@@ -317,4 +317,27 @@ fn resolve_activates_mounted_web_search_and_disables_thinking_when_turned_off() 
             .options
             .glm_web_search
     );
+
+    let without_builtin = OpenaiChatFeatures::default().resolve(WebSearchMode::Builtin, None);
+    assert!(!without_builtin.builtin_web_search);
+    assert_eq!(without_builtin.request.options.web_search_options, None);
+}
+
+#[test]
+fn resolve_without_session_options_applies_the_default_thinking_type() {
+    let features = OpenaiChatFeatures {
+        thinking: Some(OpenaiThinkingFeature {
+            types: vec![OpenaiThinkingType::Enabled, OpenaiThinkingType::Disabled],
+            default_type: Some(OpenaiThinkingType::Disabled),
+        }),
+        ..Default::default()
+    };
+
+    let resolved = features.resolve(WebSearchMode::Unspecified, None);
+
+    assert_eq!(
+        resolved.request.options.thinking,
+        Some(OpenaiThinkingType::Disabled)
+    );
+    assert!(!resolved.thinking_enabled);
 }

@@ -214,9 +214,6 @@ pub(crate) fn gemini_contents(messages: &[Message]) -> Vec<serde_json::Value> {
                         ContentBlock::WebSearch(_) => {}
                     }
                 }
-                if parts.is_empty() {
-                    parts.push(serde_json::json!({ "text": String::new() }));
-                }
                 serde_json::json!({
                     "role": "model",
                     "parts": parts,

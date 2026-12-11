@@ -6,7 +6,7 @@ use lemma_model::Connector;
 
 use crate::preset;
 use crate::provider_error::ProviderError;
-use crate::provider_row::{self, ProviderSource, ProviderTuple};
+use crate::provider_row::{ProviderSettingsTuple, ProviderSource};
 
 use super::provider_view::ProviderView;
 use super::providers::ProviderService;
@@ -52,7 +52,7 @@ impl<C: Connector> ProviderService<C> {
         }
         let preset = preset::find(&current.identifier).ok_or(ProviderError::NotFound)?;
         let models = preset.default_models();
-        let updated = sqlx::query_as::<_, ProviderTuple>(
+        let settings = sqlx::query_as::<_, ProviderSettingsTuple>(
             "UPDATE providers
              SET name = ?,
                  base_url = ?,
@@ -60,8 +60,7 @@ impl<C: Connector> ProviderService<C> {
                  models_path = '',
                  models = ?
              WHERE id = ? AND source = 'predefined'
-             RETURNING id, api_format, source, identifier, name, base_url,
-                       api_key, api_path, models_path, models, enabled",
+             RETURNING name, base_url, api_key, api_path, models_path, models, enabled",
         )
         .bind(preset.name)
         .bind(preset.base_url)
@@ -69,9 +68,8 @@ impl<C: Connector> ProviderService<C> {
         .bind(id)
         .fetch_optional(&self.db)
         .await?
-        .map(provider_row::from_tuple)
-        .transpose()?
         .ok_or(ProviderError::NotFound)?;
-        self.view(&updated)?.ok_or(ProviderError::NotFound)
+        self.view(&current.with_settings(settings))?
+            .ok_or(ProviderError::NotFound)
     }
 }

@@ -14,7 +14,6 @@ struct SearchEntry {
     id: String,
     query: String,
     has_sources: bool,
-    started: bool,
     ended: bool,
 }
 
@@ -33,17 +32,12 @@ impl SearchTracker {
             if !query.is_empty() {
                 existing.query.clone_from(&query);
             }
-            if existing.started {
-                return Vec::new();
-            }
-            existing.started = true;
-            return vec![StreamEvent::WebSearchStart { id, query }];
+            return Vec::new();
         }
         self.searches.push(SearchEntry {
             id: id.clone(),
             query: query.clone(),
             has_sources: false,
-            started: true,
             ended: false,
         });
         vec![StreamEvent::WebSearchStart { id, query }]
@@ -65,13 +59,6 @@ impl SearchTracker {
             if !query.is_empty() {
                 entry.query.clone_from(&query);
             }
-            if !entry.started {
-                entry.started = true;
-                out.push(StreamEvent::WebSearchStart {
-                    id: id.clone(),
-                    query: entry.query.clone(),
-                });
-            }
             entry.ended = true;
             entry.has_sources = entry.has_sources || !sources.is_empty();
             entry.query.clone()
@@ -84,7 +71,6 @@ impl SearchTracker {
                 id: id.clone(),
                 query: query.clone(),
                 has_sources: !sources.is_empty(),
-                started: true,
                 ended: true,
             });
             query
@@ -126,7 +112,7 @@ impl SearchTracker {
 
     pub(super) fn flush(&mut self, events: &mut Vec<StreamEvent>) {
         for entry in &mut self.searches {
-            if entry.started && !entry.ended {
+            if !entry.ended {
                 entry.ended = true;
                 events.push(StreamEvent::WebSearchEnd {
                     search: WebSearchContent {

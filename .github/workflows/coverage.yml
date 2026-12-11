@@ -61,11 +61,12 @@ jobs:
       - name: Coverage
         # NEXTEST_PROFILE selects the ci profile, which also writes JUnit
         # XML for the test-results upload below.
-        run: just rust-cov --lcov --output-path lcov.info
+        run: just rust-cov --lcov --output-path lcov.info --show-missing-lines
         env:
           NEXTEST_PROFILE: ci
 
       - name: Upload to Codecov
+        if: always()
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

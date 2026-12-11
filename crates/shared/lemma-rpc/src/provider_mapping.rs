@@ -34,7 +34,7 @@ pub(crate) fn format_to_proto(format: ApiFormat) -> v1::ApiFormat {
 
 pub(crate) fn models_from_proto<'model: 'request, 'request>(
     models: impl IntoIterator<Item = &'request v1::ModelView<'model>>,
-    fallback_format: ApiFormat,
+    api_format: ApiFormat,
 ) -> Vec<ProviderModel> {
     models
         .into_iter()
@@ -52,7 +52,7 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
                 Some(FeaturesView::Gemini(g)) => {
                     ModelFeatures::Gemini(Box::new(gemini_features_from_proto(g)))
                 }
-                None => ModelFeatures::default_for(fallback_format),
+                None => ModelFeatures::default_for(api_format),
             };
             ProviderModel {
                 id: model.id.to_string(),
@@ -155,7 +155,6 @@ pub(crate) fn map_domain(e: ProviderError) -> ConnectError {
         ProviderError::FieldsRequired => {
             lemma_proto::app_error(ErrorReason::ProviderFieldsRequired)
         }
-        ProviderError::ApiFormatInvalid => lemma_proto::app_error(ErrorReason::ApiFormatInvalid),
         ProviderError::KeyRequired => lemma_proto::app_error(ErrorReason::ProviderKeyRequired),
         ProviderError::ModelRequired => lemma_proto::app_error(ErrorReason::ModelRequired),
         ProviderError::IdentifierInvalid => {

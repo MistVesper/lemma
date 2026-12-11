@@ -144,6 +144,33 @@ class ConnectLemmaClientTest {
     }
 
     @Test
+    fun customProviderModelsKeepToolCallingInEveryApiFormat() = runTest {
+        val client = client()
+        val requested = listOf(ClientModel("tools", true), ClientModel("plain", false))
+        val flipped = requested.map { it.copy(toolCalling = !it.toolCalling) }
+
+        val created =
+            ApiFormat.entries.map { format ->
+                client.createCustomProvider(
+                    vendorInput()
+                        .copy(apiFormat = format, identifier = "vendor-$format", models = requested)
+                )
+            }
+        val updated = created.map {
+            client.updateCustomProvider(it.id, ClientCustomProviderPatch(models = flipped))
+        }
+
+        assertEquals(
+            ApiFormat.entries.map { it to requested },
+            created.map { it.source as ClientCustomProvider }.map { it.apiFormat to it.models },
+        )
+        assertEquals(
+            ApiFormat.entries.map { it to flipped },
+            updated.map { it.source as ClientCustomProvider }.map { it.apiFormat to it.models },
+        )
+    }
+
+    @Test
     fun predefinedProviderUpdatesOnlyItsUserControlledFields() = runTest {
         val client = client()
         val initial =
@@ -171,15 +198,19 @@ class ConnectLemmaClientTest {
             }
         assertEquals(ServiceFailure.ProviderKeyRequired, rejected.failure)
 
+        val keyed =
+            client.updatePredefinedProvider(
+                initial.id,
+                ClientPredefinedProviderPatch(apiKey = "sk-deepseek"),
+            )
         val updated =
             client.updatePredefinedProvider(
                 initial.id,
-                ClientPredefinedProviderPatch(
-                    apiKey = "sk-deepseek",
-                    enabled = true,
-                ),
+                ClientPredefinedProviderPatch(enabled = true),
             )
 
+        assertEquals("sk-deepseek", keyed.apiKey)
+        assertFalse(keyed.enabled)
         assertEquals("sk-deepseek", updated.apiKey)
         assertTrue(updated.enabled)
     }

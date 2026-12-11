@@ -374,9 +374,11 @@ async fn openai_chat_all_27_features_round_trip_through_provider_rpc() -> Result
                 "OPENAI_REASONING_CONTEXT_CURRENT_TURN",
                 "OPENAI_REASONING_CONTEXT_ALL_TURNS",
             ],
+            "defaultValue": "OPENAI_REASONING_CONTEXT_CURRENT_TURN",
         },
         "reasoningMode": {
             "values": ["OPENAI_REASONING_MODE_STANDARD", "OPENAI_REASONING_MODE_PRO"],
+            "defaultValue": "OPENAI_REASONING_MODE_PRO",
         },
         "serviceTier": {
             "values": [
@@ -388,6 +390,7 @@ async fn openai_chat_all_27_features_round_trip_through_provider_rpc() -> Result
                 "OPENAI_RESPONSES_SERVICE_TIER_FAST",
                 "OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST",
             ],
+            "defaultValue": "OPENAI_RESPONSES_SERVICE_TIER_FLEX",
         },
         "webSearch": {
             "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_MEDIUM"],
@@ -400,6 +403,7 @@ async fn openai_chat_all_27_features_round_trip_through_provider_rpc() -> Result
                 "OPENAI_TOOL_CHOICE_REQUIRED",
                 "OPENAI_TOOL_CHOICE_REQUIRED_FIRST_STEP",
             ],
+            "defaultValue": "OPENAI_TOOL_CHOICE_REQUIRED_FIRST_STEP",
         },
         "maxOutputTokens": { "max": 128000 },
         "maxToolCalls": { "max": 16 },
@@ -452,6 +456,20 @@ async fn openai_chat_all_27_features_round_trip_through_provider_rpc() -> Result
     assert_eq!(
         got_resp["promptCacheOptions"]["defaultValue"]["ttl"],
         "OPENAI_RESPONSES_PROMPT_CACHE_TTL_12H"
+    );
+    assert_eq!(
+        json!([
+            got_resp["reasoningContext"]["defaultValue"],
+            got_resp["reasoningMode"]["defaultValue"],
+            got_resp["serviceTier"]["defaultValue"],
+            got_resp["toolChoice"]["defaultValue"],
+        ]),
+        json!([
+            "OPENAI_REASONING_CONTEXT_CURRENT_TURN",
+            "OPENAI_REASONING_MODE_PRO",
+            "OPENAI_RESPONSES_SERVICE_TIER_FLEX",
+            "OPENAI_TOOL_CHOICE_REQUIRED_FIRST_STEP",
+        ])
     );
     engine.close().await;
     Ok(())
@@ -529,16 +547,35 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
                     "apiFormat": kind,
                     "identifier": format!("p{index}"),
                     "baseUrl": "https://api.example.com",
-                    "models": [{ "id": "m", "enabled": true, feat_key: { "tools": true } }],
+                    "models": [
+                        { "id": "m", "enabled": true, feat_key: { "tools": true } },
+                        { "id": "bare", "enabled": true },
+                    ],
                 }),
             )
             .await?;
         assert_eq!(reply.body["provider"]["apiFormat"], kind);
+        assert_eq!(reply.body["provider"]["models"][1][feat_key], json!({}));
+        let id = reply.body["provider"]["id"]
+            .as_str()
+            .ok_or("no provider id")?;
+        let updated = engine
+            .call(
+                UPDATE,
+                &json!({
+                    "id": id,
+                    "models": { "models": [{ "id": "bare", "enabled": true }] },
+                }),
+            )
+            .await?;
+        assert_eq!(updated.body["provider"]["models"][0][feat_key], json!({}));
     }
 
     let unknown = "00000000-0000-4000-8000-000000000000";
     let mut no_kind = provider("https://api.example.com");
     no_kind["apiFormat"] = json!("API_FORMAT_UNSPECIFIED");
+    let mut blank_identifier = provider("https://api.example.com");
+    blank_identifier["identifier"] = json!(" ");
     let cases = [
         (
             engine.call(CREATE, &no_kind).await?,
@@ -570,6 +607,32 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
                 .await?,
             ErrorReason::ProviderFieldsRequired,
         ),
+        (
+            engine.call(CREATE, &blank_identifier).await?,
+            ErrorReason::ProviderIdentifierInvalid,
+        ),
+        (
+            engine.call(CREATE, &provider(" ")).await?,
+            ErrorReason::ProviderFieldsRequired,
+        ),
+        (
+            engine
+                .call(
+                    ORDER_WEB,
+                    &json!({ "function": "FUNCTION_SEARCH", "ids": ["not-a-uuid"] }),
+                )
+                .await?,
+            ErrorReason::IdInvalid,
+        ),
+        (
+            engine
+                .call(
+                    UPDATE,
+                    &json!({ "id": unknown, "models": { "models": [] } }),
+                )
+                .await?,
+            ErrorReason::ProviderNotFound,
+        ),
     ];
     for (reply, reason) in &cases {
         assert_reason(reply, *reason);
@@ -577,6 +640,8 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
 
     let base_url = vendor().await?;
     let id = create(&engine, &provider(&base_url)).await?;
+    let taken = engine.call(CREATE, &provider(&base_url)).await?;
+    assert_reason(&taken, ErrorReason::ProviderIdentifierTaken);
     let answering = engine
         .call(CHECK, &json!({ "id": id, "model": " m1 " }))
         .await?;
@@ -785,6 +850,190 @@ async fn gemini_all_23_features_round_trip_through_provider_rpc() -> Result<(), 
         created.body["provider"]["models"][0]["gemini"],
         full_features
     );
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn unspecified_enum_values_in_model_features_are_dropped() -> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let cases = [
+        (
+            "API_FORMAT_OPENAI",
+            "openaiChat",
+            json!({
+                "reasoningEffort": {
+                    "values": ["OPENAI_REASONING_EFFORT_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_REASONING_EFFORT_UNSPECIFIED",
+                },
+                "thinking": {
+                    "types": ["OPENAI_THINKING_TYPE_UNSPECIFIED"],
+                    "defaultType": "OPENAI_THINKING_TYPE_UNSPECIFIED",
+                },
+                "serviceTier": {
+                    "values": ["OPENAI_SERVICE_TIER_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_SERVICE_TIER_UNSPECIFIED",
+                },
+                "webSearchOptions": {
+                    "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_UNSPECIFIED"],
+                    "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_UNSPECIFIED",
+                },
+                "verbosity": {
+                    "values": ["OPENAI_VERBOSITY_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_VERBOSITY_UNSPECIFIED",
+                },
+                "promptCacheOptions": {
+                    "ttls": ["OPENAI_PROMPT_CACHE_TTL_UNSPECIFIED"],
+                    "defaultValue": {
+                        "mode": "OPENAI_PROMPT_CACHE_MODE_UNSPECIFIED",
+                        "ttl": "OPENAI_PROMPT_CACHE_TTL_UNSPECIFIED",
+                    },
+                },
+                "promptCacheRetention": {
+                    "values": ["OPENAI_PROMPT_CACHE_RETENTION_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_PROMPT_CACHE_RETENTION_UNSPECIFIED",
+                },
+                "toolChoice": {
+                    "values": ["OPENAI_TOOL_CHOICE_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_TOOL_CHOICE_UNSPECIFIED",
+                },
+            }),
+            json!({
+                "reasoningEffort": {},
+                "thinking": {},
+                "serviceTier": {},
+                "webSearchOptions": {},
+                "verbosity": {},
+                "promptCacheOptions": { "defaultValue": {} },
+                "promptCacheRetention": {},
+                "toolChoice": {},
+            }),
+        ),
+        (
+            "API_FORMAT_OPENAI_RESPONSES",
+            "openaiResponses",
+            json!({
+                "reasoningSummary": {
+                    "values": ["OPENAI_REASONING_SUMMARY_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_REASONING_SUMMARY_UNSPECIFIED",
+                },
+                "reasoningContext": {
+                    "values": ["OPENAI_REASONING_CONTEXT_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_REASONING_CONTEXT_UNSPECIFIED",
+                },
+                "reasoningMode": {
+                    "values": ["OPENAI_REASONING_MODE_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_REASONING_MODE_UNSPECIFIED",
+                },
+                "serviceTier": {
+                    "values": ["OPENAI_RESPONSES_SERVICE_TIER_UNSPECIFIED"],
+                    "defaultValue": "OPENAI_RESPONSES_SERVICE_TIER_UNSPECIFIED",
+                },
+                "promptCacheOptions": {
+                    "ttls": ["OPENAI_RESPONSES_PROMPT_CACHE_TTL_UNSPECIFIED"],
+                    "defaultValue": {
+                        "mode": "OPENAI_PROMPT_CACHE_MODE_UNSPECIFIED",
+                        "ttl": "OPENAI_RESPONSES_PROMPT_CACHE_TTL_UNSPECIFIED",
+                    },
+                },
+            }),
+            json!({
+                "reasoningSummary": {},
+                "reasoningContext": {},
+                "reasoningMode": {},
+                "serviceTier": {},
+                "promptCacheOptions": { "defaultValue": {} },
+            }),
+        ),
+        (
+            "API_FORMAT_ANTHROPIC",
+            "anthropic",
+            json!({
+                "effort": {
+                    "values": ["ANTHROPIC_EFFORT_UNSPECIFIED"],
+                    "defaultValue": "ANTHROPIC_EFFORT_UNSPECIFIED",
+                },
+                "thinking": {
+                    "types": ["ANTHROPIC_THINKING_TYPE_UNSPECIFIED"],
+                    "defaultType": "ANTHROPIC_THINKING_TYPE_UNSPECIFIED",
+                },
+                "thinkingDisplay": {
+                    "values": ["ANTHROPIC_THINKING_DISPLAY_UNSPECIFIED"],
+                    "defaultValue": "ANTHROPIC_THINKING_DISPLAY_UNSPECIFIED",
+                },
+                "cacheControl": {
+                    "ttls": ["ANTHROPIC_CACHE_TTL_UNSPECIFIED"],
+                    "defaultValue": { "ttl": "ANTHROPIC_CACHE_TTL_UNSPECIFIED" },
+                },
+                "toolChoice": {
+                    "values": ["ANTHROPIC_TOOL_CHOICE_UNSPECIFIED"],
+                    "defaultValue": "ANTHROPIC_TOOL_CHOICE_UNSPECIFIED",
+                },
+                "serviceTier": {
+                    "values": ["ANTHROPIC_SERVICE_TIER_UNSPECIFIED"],
+                    "defaultValue": "ANTHROPIC_SERVICE_TIER_UNSPECIFIED",
+                },
+                "speed": {
+                    "values": ["ANTHROPIC_SPEED_UNSPECIFIED"],
+                    "defaultValue": "ANTHROPIC_SPEED_UNSPECIFIED",
+                },
+            }),
+            json!({
+                "effort": {},
+                "thinking": {},
+                "thinkingDisplay": {},
+                "cacheControl": { "defaultValue": {} },
+                "toolChoice": {},
+                "serviceTier": {},
+                "speed": {},
+            }),
+        ),
+        (
+            "API_FORMAT_GEMINI",
+            "gemini",
+            json!({
+                "thinkingLevel": {
+                    "values": ["GEMINI_THINKING_LEVEL_UNSPECIFIED"],
+                    "defaultValue": "GEMINI_THINKING_LEVEL_UNSPECIFIED",
+                },
+                "serviceTier": {
+                    "values": ["GEMINI_SERVICE_TIER_UNSPECIFIED"],
+                    "defaultValue": "GEMINI_SERVICE_TIER_UNSPECIFIED",
+                },
+                "functionCallingMode": {
+                    "values": ["GEMINI_FUNCTION_CALLING_MODE_UNSPECIFIED"],
+                    "defaultValue": "GEMINI_FUNCTION_CALLING_MODE_UNSPECIFIED",
+                },
+                "mediaResolution": {
+                    "values": ["GEMINI_MEDIA_RESOLUTION_UNSPECIFIED"],
+                    "defaultValue": "GEMINI_MEDIA_RESOLUTION_UNSPECIFIED",
+                },
+            }),
+            json!({
+                "thinkingLevel": {},
+                "serviceTier": {},
+                "functionCallingMode": {},
+                "mediaResolution": {},
+            }),
+        ),
+    ];
+    for (index, (format, feat_key, features, kept)) in cases.into_iter().enumerate() {
+        let created = engine
+            .call(
+                CREATE,
+                &json!({
+                    "apiFormat": format,
+                    "identifier": format!("unspecified-{index}"),
+                    "baseUrl": "https://api.example.com",
+                    "models": [{ "id": "m", "enabled": true, feat_key: features }],
+                }),
+            )
+            .await?;
+        assert_eq!(
+            created.body["provider"]["models"][0][feat_key], kept,
+            "{format}"
+        );
+    }
     engine.close().await;
     Ok(())
 }

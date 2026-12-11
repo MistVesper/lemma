@@ -4,7 +4,7 @@ use uuid::Uuid;
 use lemma_model::ApiFormat;
 
 use crate::provider_error::ProviderError;
-use crate::provider_model::ProviderModel;
+use crate::provider_model::{self, ProviderModel};
 
 /// Origin of a stored provider record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,11 +41,39 @@ pub(crate) struct ProviderRow {
     pub(crate) enabled: bool,
 }
 
+impl ProviderRow {
+    pub(crate) fn with_settings(
+        self,
+        (name, base_url, api_key, api_path, models_path, models, enabled): ProviderSettingsTuple,
+    ) -> Self {
+        Self {
+            models: provider_model::normalize_models(models.0, self.api_format),
+            name,
+            base_url,
+            api_key,
+            api_path,
+            models_path,
+            enabled,
+            ..self
+        }
+    }
+}
+
 pub(crate) type ProviderTuple = (
     Uuid,
     String,
     String,
     String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    Json<Vec<ProviderModel>>,
+    bool,
+);
+
+pub(crate) type ProviderSettingsTuple = (
     String,
     String,
     String,
@@ -85,11 +113,7 @@ pub(crate) fn from_tuple(
         api_key,
         api_path,
         models_path,
-        models: models
-            .0
-            .into_iter()
-            .map(|m| m.normalized(api_format))
-            .collect(),
+        models: provider_model::normalize_models(models.0, api_format),
         enabled,
     })
 }

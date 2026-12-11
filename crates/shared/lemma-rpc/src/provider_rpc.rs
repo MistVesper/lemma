@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult};
-use lemma_model::{ApiFormat, Connector};
+use lemma_model::Connector;
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::{
     CheckProviderRequest, CheckProviderResponse, CreateProviderRequest, CreateProviderResponse,
@@ -74,6 +74,14 @@ impl<C: Connector> v1::ProviderService for ProviderRpc<C> {
         _ctx: RequestContext,
         request: ServiceRequest<'_, UpdateProviderRequest>,
     ) -> ServiceResult<UpdateProviderResponse> {
+        let id = parse_id(request.id)?;
+        let models = match request.models.as_option() {
+            Some(patch) => {
+                let api_format = self.domain.api_format(id).await.map_err(map_domain)?;
+                Some(models_from_proto(patch.models.iter(), api_format))
+            }
+            None => None,
+        };
         let input = UpdateProviderInput {
             name: request.name.map(ToString::to_string),
             base_url: request.base_url.map(ToString::to_string),
@@ -81,16 +89,9 @@ impl<C: Connector> v1::ProviderService for ProviderRpc<C> {
             api_path: request.api_path.map(ToString::to_string),
             models_path: request.models_path.map(ToString::to_string),
             enabled: request.enabled,
-            models: request
-                .models
-                .as_option()
-                .map(|patch| models_from_proto(patch.models.iter(), ApiFormat::OpenAiCompatible)),
+            models,
         };
-        let provider = self
-            .domain
-            .update(parse_id(request.id)?, input)
-            .await
-            .map_err(map_domain)?;
+        let provider = self.domain.update(id, input).await.map_err(map_domain)?;
         Response::ok(UpdateProviderResponse {
             provider: to_proto(provider).into(),
             ..Default::default()

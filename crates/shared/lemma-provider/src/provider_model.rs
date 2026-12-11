@@ -235,7 +235,7 @@ impl ProviderModel {
         }
     }
 
-    pub(crate) fn normalized(mut self, api_format: ApiFormat) -> Self {
+    fn normalized(mut self, api_format: ApiFormat) -> Self {
         self.id = self.id.trim().to_owned();
         self.name = self.name.trim().to_owned();
         if self.name.is_empty() {
@@ -246,4 +246,14 @@ impl ProviderModel {
         self.features = self.features.normalize(api_format);
         self
     }
+}
+
+pub(crate) fn normalize_models(
+    models: Vec<ProviderModel>,
+    api_format: ApiFormat,
+) -> Vec<ProviderModel> {
+    models
+        .into_iter()
+        .map(|model| model.normalized(api_format))
+        .collect()
 }

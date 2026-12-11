@@ -5,13 +5,17 @@ import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.InputDisposition
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
+import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.WebProvider
 import io.github.mistvesper.gen.lemma.v1.anthropicFeatures
 import io.github.mistvesper.gen.lemma.v1.blockDelta
 import io.github.mistvesper.gen.lemma.v1.contentBlock
+import io.github.mistvesper.gen.lemma.v1.geminiFeatures
 import io.github.mistvesper.gen.lemma.v1.message
 import io.github.mistvesper.gen.lemma.v1.model
+import io.github.mistvesper.gen.lemma.v1.openaiChatFeatures
+import io.github.mistvesper.gen.lemma.v1.openaiResponsesFeatures
 import io.github.mistvesper.gen.lemma.v1.provider
 import io.github.mistvesper.gen.lemma.v1.queueUpdated
 import io.github.mistvesper.gen.lemma.v1.queuedInput
@@ -32,6 +36,9 @@ import io.github.mistvesper.gen.lemma.v1.turnDone
 import io.github.mistvesper.gen.lemma.v1.turnError
 import io.github.mistvesper.gen.lemma.v1.turnStarted
 import io.github.mistvesper.gen.lemma.v1.webProvider
+import io.github.mistvesper.gen.lemma.v1.webSearchBlock
+import io.github.mistvesper.gen.lemma.v1.webSearchFinished
+import io.github.mistvesper.gen.lemma.v1.webSearchStarted
 import io.github.mistvesper.lemma.client.AgentStreamEvent
 import io.github.mistvesper.lemma.client.ApiFormat
 import io.github.mistvesper.lemma.client.ClientContentBlock
@@ -54,6 +61,16 @@ import kotlin.test.assertFailsWith
 private val AT: Timestamp = Timestamp.newBuilder().setSeconds(12).setNanos(345_000_000).build()
 private const val AT_MILLIS = 12_345L
 
+private fun toolCallingModel(format: ApiFormat): Model = model {
+    id = "m"
+    when (format) {
+        ApiFormat.OpenAi -> openaiChat = openaiChatFeatures { tools = true }
+        ApiFormat.OpenAiResponses -> openaiResponses = openaiResponsesFeatures { tools = true }
+        ApiFormat.Anthropic -> anthropic = anthropicFeatures { tools = true }
+        ApiFormat.Gemini -> gemini = geminiFeatures { tools = true }
+    }
+}
+
 class ProtoMappingTest {
 
     @Test
@@ -67,10 +84,13 @@ class ProtoMappingTest {
                     source = ProviderSource.PROVIDER_SOURCE_CUSTOM
                     apiKey = if (format == ApiFormat.OpenAi) "sk-test" else ""
                     apiFormat = format.toProto()
+                    models += toolCallingModel(format)
                 }
                     .toClient()
                 assertEquals(if (format == ApiFormat.OpenAi) "sk-test" else "", mapped.apiKey)
-                (mapped.source as ClientCustomProvider).apiFormat
+                val custom = mapped.source as ClientCustomProvider
+                assertEquals(listOf(ClientModel("m", true)), custom.models)
+                custom.apiFormat
             },
         )
         val predefined =
@@ -108,6 +128,7 @@ class ProtoMappingTest {
                 .toClient()
         }
         assertFailsWith<IllegalArgumentException> { provider {}.toClient() }
+        assertFailsWith<IllegalArgumentException> { provider { sourceValue = 99 }.toClient() }
     }
 
     @Test
@@ -204,6 +225,12 @@ class ProtoMappingTest {
                     id = "c1"
                     name = "bash"
                     arguments = "{}"
+                }
+            }
+            blocks += contentBlock {
+                webSearch = webSearchBlock {
+                    id = "ws1"
+                    query = "lemma"
                 }
             }
             blocks += contentBlock {}
@@ -370,6 +397,18 @@ class ProtoMappingTest {
                 sessionEvent { turnDone = turnDone {} },
                 sessionEvent { turnAborted = turnAborted {} },
                 sessionEvent { turnError = turnError { message = "boom" } },
+                sessionEvent {
+                    webSearchStarted = webSearchStarted {
+                        id = "ws1"
+                        query = "lemma"
+                    }
+                },
+                sessionEvent {
+                    webSearchFinished = webSearchFinished {
+                        id = "ws1"
+                        query = "lemma"
+                    }
+                },
                 sessionEvent {},
             )
 
@@ -382,6 +421,8 @@ class ProtoMappingTest {
                 AgentStreamEvent.TurnAborted(5, AT_MILLIS),
                 AgentStreamEvent.TurnError(6, "boom", AT_MILLIS),
                 AgentStreamEvent.Unknown(7, AT_MILLIS),
+                AgentStreamEvent.Unknown(8, AT_MILLIS),
+                AgentStreamEvent.Unknown(9, AT_MILLIS),
             ),
             events.mapIndexed { idx, ev ->
                 ev.toBuilder().setSeq(idx + 1L).setOccurredAt(AT).build().toStreamEvent()

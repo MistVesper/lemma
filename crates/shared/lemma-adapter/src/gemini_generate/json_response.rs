@@ -114,9 +114,7 @@ fn emit_part(
             id: id.clone(),
             name: call.name.clone(),
         });
-        if !raw_args.is_empty() {
-            events.push(StreamEvent::ToolCallDelta { delta: raw_args });
-        }
+        events.push(StreamEvent::ToolCallDelta { delta: raw_args });
         events.push(StreamEvent::ToolCallEnd {
             call: ToolCall {
                 id,

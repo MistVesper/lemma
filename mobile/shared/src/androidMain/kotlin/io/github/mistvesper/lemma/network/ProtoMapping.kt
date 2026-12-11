@@ -175,8 +175,9 @@ private fun WebProvider.Kind.toClient(): ClientWebProviderKind =
     }
 
 private fun Model.toClient(): ClientModel {
+    val features: Model.FeaturesCase = featuresCase
     val tools =
-        when (featuresCase) {
+        when (features) {
             Model.FeaturesCase.OPENAI_CHAT -> openaiChat.tools
             Model.FeaturesCase.OPENAI_RESPONSES -> openaiResponses.tools
             Model.FeaturesCase.ANTHROPIC -> anthropic.tools

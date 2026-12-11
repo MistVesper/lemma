@@ -81,13 +81,15 @@ private fun TurnStarted.toStreamEvent(seq: Long, at: Long?) =
 private fun StepStarted.toStreamEvent(seq: Long, at: Long?) =
     AgentStreamEvent.StepStarted(seq, messageId, parentId, providerId, model, at)
 
-private fun BlockDelta.toStreamEvent(seq: Long, at: Long?): AgentStreamEvent =
-    when (partCase) {
+private fun BlockDelta.toStreamEvent(seq: Long, at: Long?): AgentStreamEvent {
+    val part: BlockDelta.PartCase = partCase
+    return when (part) {
         BlockDelta.PartCase.TEXT -> AgentStreamEvent.TextDelta(seq, blockIndex, text.content, at)
         BlockDelta.PartCase.THINKING ->
             AgentStreamEvent.ThinkingDelta(seq, blockIndex, thinking.content, at)
         BlockDelta.PartCase.PART_NOT_SET -> AgentStreamEvent.Unknown(seq, at)
     }
+}
 
 private fun InputDisposition.toClient(): ClientInputDisposition =
     when (this) {

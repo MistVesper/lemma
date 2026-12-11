@@ -17,14 +17,14 @@ Ask for every suspect passage: **could a reader at HEAD, with no access to any s
 7. **Hedges and planning residue:** "probably fine for now", "should be enough", "we may want to". State the actual bound or open an issue; delete the hedge.
 8. **Authoring-language slips:** Chinese working fragments in English prose, or unlisted English fragments in Chinese prose. Translate per [glossary.yaml](../../../../docs/glossary/glossary.yaml) or delete.
 
-## What is not leakage
+## Non-leakage cases
 
 - **Issue references:** `#123` resolves at HEAD; keep on any surface.
 - **Commit message bodies:** sanctioned home for change history, alternatives, and decisions (classes 1, 4, 5, and 8 still apply; classes 2 and 3 do not).
 - **Suppression reasons:** `oxlint-disable … -- reason`, `#[allow(…)]` justifications, and `// SAFETY:` proofs are required prose; fix false reasons, never delete them.
 - **Counterfactual-present regression pins:** "without X, Y happens", "a naive X would…".
 - **Measured bounds:** "(measured: …)" calibrating a constant.
-- **Runtime old and new states:** "canceling a turn marks the streaming message interrupted" describes runtime lifecycle, not repository history.
+- **Runtime old and new states:** "canceling a turn marks the streaming message interrupted" describes runtime lifecycle rather than repository history.
 - **External references:** RFC sections, upstream style guides, vendor API docs.
 - **Project voice:** "we" as project voice.
 

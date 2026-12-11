@@ -19,11 +19,11 @@ For broad surveys, split independent domains across subagents (turn loop and ses
 - **Actionable distinctions:** collapse public states or flags that trigger identical consumer behavior; retain distinctions governing authorization, durability, or ownership.
 - **Subsystem vs. narrower behavior:** check whether a smaller explicit rule deletes a whole mechanism; when a production caller exists, present the capability trade-off to the user.
 - **Single source of truth:** hunt hand-synchronized copies — client caches shadowing server state, parallel enums mapped 1:1, or prose inventories duplicating source or config.
-- **Net maintenance cost:** trace pass-through config, duplicated component trees, and helpers with independent upgrade lifecycles; relocating complexity or adding a sync check is not a reduction.
+- **Net maintenance cost:** trace pass-through config, duplicated component trees, and helpers with independent upgrade lifecycles; reject changes that merely relocate complexity or add a sync check without reducing obligations.
 
 ## Reachability, ownership, and dependencies
 
-Search exact symbols, field reads/writes, enum variants, generated proto fields across Rust/TypeScript/Kotlin, config keys, environment variables, and `justfile` recipes across the full repository layout, including `.github/workflows/` and `scripts/`. Tests and type declarations prove a contract, not a shipped producer or consumer. Removing a proto field requires `reserved` on its field number.
+Search exact symbols, field reads/writes, enum variants, generated proto fields across Rust/TypeScript/Kotlin, config keys, environment variables, and `justfile` recipes across the full repository layout, including `.github/workflows/` and `scripts/`. Require a shipped producer and consumer beyond tests and type declarations. Removing a proto field requires `reserved` on its field number.
 
 Classify each candidate with its owner, producer/consumer path, removed cost, remaining surface, and strongest retention argument:
 

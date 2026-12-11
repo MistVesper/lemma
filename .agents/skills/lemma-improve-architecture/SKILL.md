@@ -11,7 +11,7 @@ This skill restructures code that stays; [lemma-prune](../lemma-prune/SKILL.md) 
 
 ## Vocabulary
 
-Read [references/vocabulary.md](references/vocabulary.md) before exploring and use its terms exactly in every candidate: **module**, **interface**, **implementation**, **depth**, **seam**, **adapter**, **leverage**, **locality**. Domain nouns come from [docs/glossary/README.md](../../../docs/glossary/README.md): say "the turn loop", not "the AgentLoop service".
+Read [references/vocabulary.md](references/vocabulary.md) before exploring and use its terms exactly in every candidate: **module**, **interface**, **implementation**, **depth**, **seam**, **adapter**, **leverage**, **locality**. Domain nouns come from [docs/glossary/README.md](../../../docs/glossary/README.md) (for example, use "the turn loop" in place of "the AgentLoop service").
 
 ## 1. Scope
 
@@ -50,6 +50,6 @@ Place decisions as they settle, after the user approves each write:
 
 ## Implementing
 
-Implementation is a separate request. Before editing, write the plan in the conversation from the settled decisions: modules merged or moved, the agreed interface, migrated call sites, shallow-module tests replaced by tests at the new interface ([references/deepening.md](references/deepening.md#testing-replace-dont-layer)), and the verification check per step ([lemma-pre-push-checks](../lemma-pre-push-checks/SKILL.md)).
+Implementation is a separate request. Before editing, write the plan in the conversation from the settled decisions: modules merged or moved, the agreed interface, migrated call sites, shallow-module tests replaced by tests at the new interface ([references/deepening.md](references/deepening.md#testing-replacement)), and the verification check per step ([lemma-pre-push-checks](../lemma-pre-push-checks/SKILL.md)).
 
 When done, hand the diff, plan, and executed checks to a fresh read-only pass (a subagent when available) to verify the agreed interface, complete caller migration, replaced tests, and updated docs and `docs/glossary/glossary.yaml`; route follow-ups back to a writing pass.

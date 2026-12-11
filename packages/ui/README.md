@@ -23,7 +23,7 @@ Two control pairs are easy to confuse:
 
 Feature code styles exclusively through semantic theme utilities. Exact color, radius, type-scale, and motion values live in [design/tokens.json](../../design/README.md); `src/styles/tokens.css` adds font stacks, shadows, and the web-only `vendor-*` badge tints (`vendor-openai`, `vendor-deepseek`, `vendor-glm`, `vendor-kimi`, `vendor-qwen`), and maps them into Tailwind.
 
-| Type role      | Use                                                                |
+| Type role      | Usage                                                              |
 | -------------- | ------------------------------------------------------------------ |
 | `text-caption` | Timestamps, shortcut badges, group labels, code headers            |
 | `text-small`   | Sidebar rows, pickers, timelines, descriptions, and monospace code |

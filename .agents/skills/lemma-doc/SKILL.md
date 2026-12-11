@@ -5,7 +5,7 @@ description: Use when creating, restructuring, reviewing, auditing, or trimming 
 
 # Lemma documentation and prose
 
-Write enough to preserve the contract, then remove reasoning transcripts, repetition, and decoration. Apply the root and subtree `AGENTS.md` files first, then this workflow. [docs/AGENTS.md](../../../docs/AGENTS.md) owns document structure, the tier taxonomy, writing rules, and the slop checklist; the [bilingual contract](../../../docs/i18n/README.md) owns pairs. This skill is guidance, not a script.
+Write enough to preserve the contract, then remove reasoning transcripts, repetition, and decoration. Apply the root and subtree `AGENTS.md` files first, then this workflow. [docs/AGENTS.md](../../../docs/AGENTS.md) owns document structure, the tier taxonomy, writing rules, and the slop checklist; the [bilingual contract](../../../docs/i18n/README.md) owns pairs. This skill provides editorial guidance requiring judgment at each site.
 
 ## Inputs and exclusions
 
@@ -16,7 +16,7 @@ Write enough to preserve the contract, then remove reasoning transcripts, repeti
 ## Documentation workflow
 
 1. Read the root and subtree `AGENTS.md`, [docs/AGENTS.md](../../../docs/AGENTS.md), the target page, the code and tests it describes, and its pairing record if paired.
-2. Place the page at its owning tier. Keep crate and package contracts beside their code; use `docs/` for cross-crate architecture, workflow, and shared conventions. A fact with an existing home gets a link, not a second copy.
+2. Place the page at its owning tier. Keep crate and package contracts beside their code; use `docs/` for cross-crate architecture, workflow, and shared conventions. Link to any fact that already has an authoritative home instead of copying it.
 3. Classify the page as tutorial or reference, then follow [document structure](../../../docs/AGENTS.md#document-structure).
 4. For paired documents, update the counterpart in the same pass with [glossary.yaml](../../../docs/glossary/glossary.yaml) loaded ([lemma-translate-docs](../lemma-translate-docs/SKILL.md)).
 5. Fact-check every operation, command, default, error, and platform difference against the current checkout: read the authoritative source (`justfile`, `package.json`, `Cargo.toml`, `.proto`, `design/tokens.json`), run claimed commands when permitted (or state how to verify commands needing keys, devices, or unapproved workspace builds), and delete anything that fails to reproduce.
@@ -39,7 +39,7 @@ Add or restore prose when code, types, and structure do not communicate a requir
 - **JSDoc and KDoc:** compact contracts on exported public interfaces with the same coverage as `///`; omit on self-explanatory members.
 - **Other code comments:** none by default ([conventions](../../../AGENTS.md#conventions)). Move non-obvious rationale to the owning doc or commit body; keep at most a one-line pointer when a subtle invariant or security boundary cannot live in names or types. Delete control-flow narration and code restatement.
 - **Tests:** test names state the pinned behavior. Comment only non-obvious test design (fixtures, platform accommodations, indirect observation).
-- **READMEs:** state consumer contracts (configuration, semantics, failures, limitations, extension points), not API catalogs or doc-comment restatements.
+- **READMEs:** state consumer contracts (configuration, semantics, failures, limitations, extension points), omitting API catalogs and doc-comment restatements.
 - **Commit bodies:** lead with why, then the decision and alternatives ([lemma-commit](../lemma-commit/SKILL.md)).
 - **Skills and agent instructions:** state behavioral guardrails and explicit scope limits; link sources of truth instead of repeating them.
 - **Configuration comments** (`justfile`, workflows, Gradle, Vite): explain access limits, non-obvious wiring or load order, and build workarounds. A `justfile` recipe comment is its `just --list` summary.

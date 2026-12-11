@@ -8,7 +8,7 @@ Write a user-facing explanation of the candidate before spawning subagents:
 
 - the constraints any new interface must satisfy;
 - the dependencies it relies on and their category from [deepening.md](deepening.md);
-- a rough code sketch that makes the constraints concrete, not a proposal.
+- a rough code sketch illustrating the constraints without proposing a final design.
 
 Show it, then continue at once; the user reads while the subagents work.
 
@@ -25,4 +25,4 @@ Each returns the interface (types, entry points, parameters, invariants, orderin
 
 ## 3. Compare
 
-Present the designs one at a time, then compare them in prose by depth, locality, and seam placement. Give your own recommendation; propose a hybrid when elements combine well. Be opinionated: the user wants a strong read, not a menu.
+Present the designs one at a time, then compare them in prose by depth, locality, and seam placement. Give your own recommendation; propose a hybrid when elements combine well. State a clear preference rather than an unranked menu.

@@ -40,7 +40,7 @@ npm ci
 
 ### Environment variables
 
-| Variable | Read by | Meaning |
+| Variable | Reader | Meaning |
 | --- | --- | --- |
 | `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.db`, `sessions/`, `blobs/`, `secrets.json`, and `workspaces/` (default `./data`) |
 | `LEMMA_PORT` | `lemma-daemon` | TCP port `lemma-daemon` binds on `127.0.0.1` (default `1025`) |

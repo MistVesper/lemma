@@ -6,7 +6,8 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 - **Scaffold with generators** (`cargo new`, `buf init`, `npm create`).
 - **Names, modules, and types explain themselves.** Use plain terms, one term per concept ([glossary](docs/glossary/README.md)), singular for one item or modifier (`lemma-provider`, `features/provider/`, `ProviderPanel`), and plural for collections (`crates/`, `messages: Vec<Message>`, `list_messages`). Keep one primary item per file with public entry points above private helpers in order of first use.
-- **No inline comments by default.** Design rationale belongs in docs or commit bodies; doc comments use the compact subtree `AGENTS.md` forms; deferred work goes to GitHub issues (`just source-check`, Clippy, and oxlint enforce file size, naming, marker, and debug-output bans).
+- **Keep control flow linear and internal parameters explicit.** Use guard clauses and early returns to avoid deep nesting; require explicit arguments on internal functions, constructors, and types, reserving defaults for user-facing or external configuration entry points.
+- **No inline comments by default, and enforce rules via lints.** Design rationale belongs in docs or commit bodies; doc comments use the compact subtree `AGENTS.md` forms; deferred work goes to GitHub issues. Encode repeatable conventions in Clippy, oxlint, Detekt, or `just source-check` (`just source-check`, Clippy, and oxlint enforce file size, naming, marker, and debug-output bans).
 - **Write logic for a defined scenario.** Explain the concrete scenario before adding defensive limits, fallbacks, validation, or degraded paths, and let the user decide.
 - **Phrase specs and docs positively by default;** boundaries and exclusions may use negative phrasing.
 
@@ -18,7 +19,9 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 ## Answering and acting on requests
 
-- **Verify hypotheses before agreeing.** Treat confirmation-seeking questions ("right?", "对吧？", "是不是？") and prescribed fixes as open hypotheses; check code and contracts first and open with the finding, never filler agreement.
+- **Communicate with the user in Chinese in an objective technical register.** Use established academic and industry terms ([glossary](docs/glossary/README.md)), avoiding coined labels, colloquialisms, personification, metaphor, hyperbole, and "X, not Y" ("是 X，不是 Y") phrasing; name every referent explicitly and use neutral nouns for table headers and categories (repository code, comments, commit messages, `AGENTS.md`, and skills remain English per [docs/i18n/README.md](docs/i18n/README.md#scope-and-exclusions)).
+- **State boundaries once without defensive disclaimers.** Answer directly without hedging, preemptive refutation of claims the user never made, or reflexive negative qualifiers ("不能证明", "不代表", "不等于", "不足以判断", "不能保证"); state material unknowns, preconditions, and risks plainly once.
+- **Verify hypotheses before agreeing.** Treat confirmation-seeking questions ("right?", "对吧？", "是不是？") and prescribed fixes as open hypotheses; check code and contracts first and open with the finding, omitting filler agreement.
 - **Lead with the correction and stop before editing.** When a premise, diagnosis, or requested mechanism is wrong or inferior, state the concrete codebase evidence in the first sentence, propose the root-cause fix, and wait for alignment before changing files.
 
 ## Verification

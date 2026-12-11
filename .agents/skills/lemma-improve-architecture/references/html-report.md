@@ -79,7 +79,7 @@ If a diagram needs a paragraph to be understood, redraw the diagram.
 
 ## Style
 
-Editorial, not dashboard: generous whitespace, optional `font-serif` headings, one accent (emerald or indigo) plus red for leakage and amber for warnings. Module labels inside diagrams use `text-xs uppercase tracking-wider`.
+Editorial layout (omitting dashboard chrome): generous whitespace, optional `font-serif` headings, one accent (emerald or indigo) plus red for leakage and amber for warnings. Module labels inside diagrams use `text-xs uppercase tracking-wider`.
 
 ## Top recommendation
 

@@ -12,7 +12,7 @@ Classify each document as tutorial (an ordered path introducing prerequisites st
 
 Each fact has one home: the tier whose job it is; elsewhere, link there.
 
-| Tier                                                                                           | Job                                                                                         | Does NOT belong there                                                                                                      |
+| Tier                                                                                           | Responsibility                                                                              | Excluded content                                                                                                           |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Root `AGENTS.md`                                                                               | Standing orders needed in every task, linking their authoritative homes                     | Worked examples, situational procedures, duplicated `just` or formatter rules                                              |
 | Subtree `AGENTS.md` (`crates/`, `web/`, `desktop/`, `mobile/`, `packages/`, `proto/`, `docs/`) | Orders and invariants specific to that subtree                                              | Repo-wide rules, routine `just` command tables                                                                             |
@@ -27,11 +27,12 @@ Each fact has one home: the tier whose job it is; elsewhere, link there.
 
 ## Writing rules
 
-- **Document current state.** Keep history in commits; prose describes live behavior, not changes or stack positions.
+- **Document current state.** Keep history in commits; prose describes live behavior without change narration or stack positions.
 - **One physical line per paragraph:** use editor soft-wrap; code blocks, tables, and lists keep their formatting.
 - **Pairs update together:** for human-facing Markdown in scope of [docs/i18n/README.md](i18n/README.md#scope-and-exclusions), update the counterpart with [glossary/glossary.yaml](glossary/glossary.yaml) loaded and re-record the pair in the same commit.
-- **Doc comments state complete contracts, not reasoning transcripts.** `//!`, `///`, JSDoc, and KDoc preserve behavior, failure, timing, ownership, and consequences; delete narration, walkthroughs, and code restatement ([lemma-doc](../.agents/skills/lemma-doc/SKILL.md)).
-- **Write directly:** name the exact check, type, API, operation, or behavior instead of vague labels.
+- **Doc comments state complete contracts.** `//!`, `///`, JSDoc, and KDoc preserve behavior, failure, timing, ownership, and consequences; delete reasoning transcripts, narration, walkthroughs, and code restatement ([lemma-doc](../.agents/skills/lemma-doc/SKILL.md)).
+- **Write directly in an objective technical register:** name the exact check, type, API, operation, behavior, and referent explicitly; use neutral nouns for table headers and category names; omit colloquialisms, personification, metaphor, hyperbole, promotional headings, and "X, not Y" ("是 X，不是 Y") contrastive phrasing.
+- **State preconditions, unknowns, and limitations once:** omit defensive disclaimers and repeated negative qualifiers.
 
 ## The slop checklist
 

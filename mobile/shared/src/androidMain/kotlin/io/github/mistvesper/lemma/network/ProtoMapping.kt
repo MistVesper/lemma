@@ -28,13 +28,14 @@ import io.github.mistvesper.lemma.client.MessageStatus
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
-internal fun Provider.toClient(): ClientProvider =
-    ClientProvider(
+internal fun Provider.toClient(): ClientProvider {
+    val providerSource: ProviderSource = source
+    return ClientProvider(
         id = id,
         enabled = enabled,
         apiKey = apiKey,
         source =
-            when (source) {
+            when (providerSource) {
                 ProviderSource.PROVIDER_SOURCE_PREDEFINED ->
                     ClientPredefinedProvider(
                         identifier = identifier,
@@ -56,6 +57,7 @@ internal fun Provider.toClient(): ClientProvider =
                     throw IllegalArgumentException("Provider source is not set")
             },
     )
+}
 
 internal fun WebProvider.toClient(): ClientWebProvider =
     ClientWebProvider(

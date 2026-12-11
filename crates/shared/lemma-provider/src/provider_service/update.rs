@@ -5,10 +5,11 @@ use lemma_model::Connector;
 
 use crate::preset;
 use crate::provider_error::ProviderError;
-use crate::provider_row::{self, ProviderSource, ProviderTuple};
+use crate::provider_model;
+use crate::provider_row::{ProviderSettingsTuple, ProviderSource};
 
 use super::provider_view::ProviderView;
-use super::providers::{ProviderService, normalize_models, valid_base_url};
+use super::providers::{ProviderService, valid_base_url};
 use super::update_input::UpdateProviderInput;
 
 impl<C: Connector> ProviderService<C> {
@@ -77,13 +78,13 @@ impl<C: Connector> ProviderService<C> {
         let models_path = input.models_path.map(|s| s.trim().to_owned());
         let models = input
             .models
-            .map(|list| Json(normalize_models(list, current.api_format)));
+            .map(|list| Json(provider_model::normalize_models(list, current.api_format)));
         let missing_error = if enabling_saved_key {
             ProviderError::KeyRequired
         } else {
             ProviderError::NotFound
         };
-        let updated = sqlx::query_as::<_, ProviderTuple>(
+        let settings = sqlx::query_as::<_, ProviderSettingsTuple>(
             "UPDATE providers
              SET name = COALESCE(?, name),
                  base_url = COALESCE(?, base_url),
@@ -93,8 +94,7 @@ impl<C: Connector> ProviderService<C> {
                  models = COALESCE(?, models),
                  enabled = COALESCE(?, enabled)
              WHERE id = ? AND (NOT ? OR api_key != '')
-             RETURNING id, api_format, source, identifier, name, base_url,
-                       api_key, api_path, models_path, models, enabled",
+             RETURNING name, base_url, api_key, api_path, models_path, models, enabled",
         )
         .bind(name)
         .bind(base_url)
@@ -107,9 +107,8 @@ impl<C: Connector> ProviderService<C> {
         .bind(enabling_saved_key)
         .fetch_optional(&self.db)
         .await?
-        .map(provider_row::from_tuple)
-        .transpose()?
         .ok_or(missing_error)?;
-        self.view(&updated)?.ok_or(ProviderError::NotFound)
+        self.view(&current.with_settings(settings))?
+            .ok_or(ProviderError::NotFound)
     }
 }

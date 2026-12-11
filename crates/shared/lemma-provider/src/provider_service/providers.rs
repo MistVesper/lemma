@@ -9,7 +9,7 @@ use lemma_model::{ApiFormat, Connector};
 
 use crate::preset;
 use crate::provider_error::ProviderError;
-use crate::provider_model::ProviderModel;
+use crate::provider_model;
 use crate::provider_row::{self, ProviderRow, ProviderSource, ProviderTuple};
 
 use super::create_input::CreateProviderInput;
@@ -140,7 +140,7 @@ impl<C: Connector> ProviderService<C> {
         let id = Uuid::new_v4();
         let api_path = input.api_path.trim().to_owned();
         let models_path = input.models_path.trim().to_owned();
-        let models = normalize_models(input.models, input.api_format);
+        let models = provider_model::normalize_models(input.models, input.api_format);
         sqlx::query(
             "INSERT INTO providers (
                  id, api_format, source, identifier, name, base_url,
@@ -217,16 +217,6 @@ impl<C: Connector> ProviderService<C> {
         .transpose()?
         .ok_or(ProviderError::NotFound)
     }
-}
-
-pub(super) fn normalize_models(
-    models: Vec<ProviderModel>,
-    api_format: ApiFormat,
-) -> Vec<ProviderModel> {
-    models
-        .into_iter()
-        .map(|model| model.normalized(api_format))
-        .collect()
 }
 
 pub(super) fn valid_base_url(raw: &str) -> Result<&str, ProviderError> {

@@ -128,8 +128,16 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
             let ws_size = request["web_search_options"]["search_context_size"]
                 .as_str()
                 .unwrap_or_default();
-            let summary =
-                format!("role:{role} effort:{effort} tier:{tier} key:{cache_key_set} ws:{ws_size}");
+            let thinking = request["thinking"]["type"].as_str().unwrap_or_default();
+            let verbosity = request["verbosity"].as_str().unwrap_or_default();
+            let retention = request["prompt_cache_retention"]
+                .as_str()
+                .unwrap_or_default();
+            let choice = request["tool_choice"].as_str().unwrap_or_default();
+            let stop = &request["stop"];
+            let summary = format!(
+                "role:{role} effort:{effort} tier:{tier} key:{cache_key_set} ws:{ws_size} think:{thinking} verb:{verbosity} ret:{retention} choice:{choice} stop:{stop}"
+            );
             sse(&[
                 delta(&json!({
                     "content": summary,
@@ -164,8 +172,21 @@ async fn responses_endpoint(axum::Json(request): axum::Json<Value>) -> Response 
     let has_sources = request["include"]
         .as_array()
         .is_some_and(|arr| arr.iter().any(|v| v == "web_search_call.action.sources"));
-    let text =
-        format!("effort:{effort} summary:{summary} tier:{tier} store:{store:?} inc:{has_sources}");
+    let context = request["reasoning"]["context"].as_str().unwrap_or_default();
+    let mode = request["reasoning"]["mode"].as_str().unwrap_or_default();
+    let choice = request["tool_choice"].as_str().unwrap_or_default();
+    let verbosity = request["text"]["verbosity"].as_str().unwrap_or_default();
+    let retention = request["prompt_cache_retention"]
+        .as_str()
+        .unwrap_or_default();
+    let ws_size = request["tools"]
+        .as_array()
+        .and_then(|tools| tools.iter().find(|tool| tool["type"] == "web_search"))
+        .and_then(|tool| tool["search_context_size"].as_str())
+        .unwrap_or_default();
+    let text = format!(
+        "effort:{effort} summary:{summary} tier:{tier} store:{store:?} inc:{has_sources} ctx:{context} mode:{mode} choice:{choice} verb:{verbosity} ret:{retention} ws:{ws_size}"
+    );
     let payload = [
         json!({
             "type": "response.output_item.done",
@@ -193,10 +214,18 @@ async fn anthropic_endpoint(axum::Json(request): axum::Json<Value>) -> Response 
     let thinking = request["thinking"]["type"].as_str().unwrap_or_default();
     let display = request["thinking"]["display"].as_str().unwrap_or_default();
     let ttl = request["cache_control"]["ttl"].as_str().unwrap_or_default();
-    let has_ws = request["tools"]
+    let web_search = request["tools"]
         .as_array()
-        .is_some_and(|arr| arr.iter().any(|t| t["type"] == "web_search_20250305"));
-    let text = format!("effort:{effort} think:{thinking}/{display} ttl:{ttl} ws:{has_ws}");
+        .and_then(|arr| arr.iter().find(|t| t["type"] == "web_search_20250305"));
+    let has_ws = web_search.is_some();
+    let uses = web_search.map_or(Value::Null, |tool| tool["max_uses"].clone());
+    let choice = request["tool_choice"]["type"].as_str().unwrap_or_default();
+    let tier = request["service_tier"].as_str().unwrap_or_default();
+    let speed = request["speed"].as_str().unwrap_or_default();
+    let stop = &request["stop_sequences"];
+    let text = format!(
+        "effort:{effort} think:{thinking}/{display} ttl:{ttl} ws:{has_ws} uses:{uses} choice:{choice} tier:{tier} speed:{speed} stop:{stop}"
+    );
     let payload = [
         json!({
             "type": "content_block_start",
@@ -1338,9 +1367,19 @@ async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc
                                 "values": ["OPENAI_SERVICE_TIER_FLEX"],
                             },
                             "webSearchOptions": {
-                                "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_HIGH"],
+                                "contextSizes": [
+                                    "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+                                    "OPENAI_SEARCH_CONTEXT_SIZE_MEDIUM",
+                                ],
                                 "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
                             },
+                            "thinking": { "types": ["OPENAI_THINKING_TYPE_ENABLED"] },
+                            "verbosity": { "values": ["OPENAI_VERBOSITY_LOW"] },
+                            "promptCacheRetention": {
+                                "values": ["OPENAI_PROMPT_CACHE_RETENTION_24H"],
+                            },
+                            "toolChoice": { "values": ["OPENAI_TOOL_CHOICE_REQUIRED"] },
+                            "stop": { "maxSequences": 2 },
                         },
                     }],
                 },
@@ -1364,6 +1403,14 @@ async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc
                         "stream": true,
                         "reasoningEffort": "OPENAI_REASONING_EFFORT_HIGH",
                         "serviceTier": "OPENAI_SERVICE_TIER_FLEX",
+                        "thinking": "OPENAI_THINKING_TYPE_ENABLED",
+                        "webSearchOptions": {
+                            "searchContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_MEDIUM",
+                        },
+                        "verbosity": "OPENAI_VERBOSITY_LOW",
+                        "promptCacheRetention": "OPENAI_PROMPT_CACHE_RETENTION_24H",
+                        "toolChoice": "OPENAI_TOOL_CHOICE_REQUIRED",
+                        "stop": ["END"],
                     },
                 },
             }),
@@ -1374,8 +1421,10 @@ async fn openai_chat_options_and_builtin_web_search_round_trip_through_agent_rpc
     let (events, _) = setup.engine.finish(&mut frames).await?;
 
     assert!(
-        labels(&events)
-            .contains(&"text:0:role:developer effort:high tier:flex key:true ws:high".to_owned()),
+        labels(&events).contains(
+            &"text:0:role:developer effort:high tier:flex key:true ws:medium think:enabled verb:low ret:24h choice:required stop:[\"END\"]"
+                .to_owned()
+        ),
         "outbound wire fields matched: {:?}",
         labels(&events)
     );
@@ -1430,8 +1479,20 @@ async fn openai_responses_options_and_builtin_web_search_round_trip_through_agen
                             "values": ["OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST"],
                         },
                         "webSearch": {
-                            "contextSizes": ["OPENAI_SEARCH_CONTEXT_SIZE_HIGH"],
+                            "contextSizes": [
+                                "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+                                "OPENAI_SEARCH_CONTEXT_SIZE_LOW",
+                            ],
                             "defaultContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_HIGH",
+                        },
+                        "reasoningContext": {
+                            "values": ["OPENAI_REASONING_CONTEXT_CURRENT_TURN"],
+                        },
+                        "reasoningMode": { "values": ["OPENAI_REASONING_MODE_PRO"] },
+                        "toolChoice": { "values": ["OPENAI_TOOL_CHOICE_AUTO"] },
+                        "textVerbosity": { "values": ["OPENAI_VERBOSITY_HIGH"] },
+                        "promptCacheRetention": {
+                            "values": ["OPENAI_PROMPT_CACHE_RETENTION_IN_MEMORY"],
                         },
                     },
                 }],
@@ -1465,6 +1526,12 @@ async fn openai_responses_options_and_builtin_web_search_round_trip_through_agen
                         "reasoningEffort": "OPENAI_REASONING_EFFORT_XHIGH",
                         "reasoningSummary": "OPENAI_REASONING_SUMMARY_AUTO",
                         "serviceTier": "OPENAI_RESPONSES_SERVICE_TIER_ULTRAFAST",
+                        "reasoningContext": "OPENAI_REASONING_CONTEXT_CURRENT_TURN",
+                        "reasoningMode": "OPENAI_REASONING_MODE_PRO",
+                        "webSearch": { "searchContextSize": "OPENAI_SEARCH_CONTEXT_SIZE_LOW" },
+                        "toolChoice": "OPENAI_TOOL_CHOICE_AUTO",
+                        "textVerbosity": "OPENAI_VERBOSITY_HIGH",
+                        "promptCacheRetention": "OPENAI_PROMPT_CACHE_RETENTION_IN_MEMORY",
                     },
                 },
             }),
@@ -1480,7 +1547,7 @@ async fn openai_responses_options_and_builtin_web_search_round_trip_through_agen
     let (events, _) = engine.finish(&mut frames).await?;
     assert!(
         labels(&events).contains(
-            &"text:1:effort:xhigh summary:auto tier:ultrafast store:Some(false) inc:true"
+            &"text:1:effort:xhigh summary:auto tier:ultrafast store:Some(false) inc:true ctx:current_turn mode:pro choice:auto verb:high ret:in_memory ws:low"
                 .to_owned()
         ),
         "responses wire fields matched: {:?}",
@@ -1526,6 +1593,12 @@ async fn anthropic_options_and_builtin_web_search_round_trip_through_agent_rpc()
                         "cacheControl": {
                             "ttls": ["ANTHROPIC_CACHE_TTL_1H"],
                         },
+                        "toolChoice": { "values": ["ANTHROPIC_TOOL_CHOICE_ANY"] },
+                        "serviceTier": {
+                            "values": ["ANTHROPIC_SERVICE_TIER_STANDARD_ONLY"],
+                        },
+                        "speed": { "values": ["ANTHROPIC_SPEED_FAST"] },
+                        "stopSequences": { "maxSequences": 2 },
                     },
                 }],
             }),
@@ -1559,6 +1632,11 @@ async fn anthropic_options_and_builtin_web_search_round_trip_through_agent_rpc()
                         "thinking": "ANTHROPIC_THINKING_TYPE_ADAPTIVE",
                         "thinkingDisplay": "ANTHROPIC_THINKING_DISPLAY_SUMMARIZED",
                         "cacheControl": { "ttl": "ANTHROPIC_CACHE_TTL_1H" },
+                        "webSearch": { "maxUses": 3 },
+                        "toolChoice": "ANTHROPIC_TOOL_CHOICE_ANY",
+                        "serviceTier": "ANTHROPIC_SERVICE_TIER_STANDARD_ONLY",
+                        "speed": "ANTHROPIC_SPEED_FAST",
+                        "stopSequences": ["END"],
                     },
                 },
             }),
@@ -1573,8 +1651,10 @@ async fn anthropic_options_and_builtin_web_search_round_trip_through_agent_rpc()
         .await?;
     let (events, _) = engine.finish(&mut frames).await?;
     assert!(
-        labels(&events)
-            .contains(&"text:1:effort:xhigh think:adaptive/summarized ttl:1h ws:true".to_owned()),
+        labels(&events).contains(
+            &"text:1:effort:xhigh think:adaptive/summarized ttl:1h ws:true uses:3 choice:any tier:standard_only speed:fast stop:[\"END\"]"
+                .to_owned()
+        ),
         "anthropic wire fields matched: {:?}",
         labels(&events)
     );
@@ -1602,8 +1682,15 @@ async fn gemini_generate_endpoint(axum::Json(request): axum::Json<Value>) -> Res
         .filter_map(|t| t["functionDeclarations"].as_array())
         .flatten()
         .any(|f| f["name"] == "web_fetch");
+    let fc = request["toolConfig"]["functionCallingConfig"]["mode"]
+        .as_str()
+        .unwrap_or_default();
+    let media = request["generationConfig"]["mediaResolution"]
+        .as_str()
+        .unwrap_or_default();
+    let stop = &request["generationConfig"]["stopSequences"];
     let text = format!(
-        "level:{level} thoughts:{inc_thoughts} tier:{tier} store:{store:?} inv:{server_inv} gs:{has_gsearch} url:{has_url_ctx} lfetch:{has_local_fetch}"
+        "level:{level} thoughts:{inc_thoughts} tier:{tier} store:{store:?} inv:{server_inv} gs:{has_gsearch} url:{has_url_ctx} lfetch:{has_local_fetch} fc:{fc} media:{media} stop:{stop}"
     );
     axum::Json(json!({
         "candidates": [{
@@ -1662,6 +1749,11 @@ async fn gemini_options_builtin_web_tools_and_non_streaming_round_trip_through_a
                             "values": ["GEMINI_SERVICE_TIER_PRIORITY"],
                         },
                         "maxOutputTokens": { "max": 65536, "defaultValue": 65536 },
+                        "functionCallingMode": {
+                            "values": ["GEMINI_FUNCTION_CALLING_MODE_VALIDATED"],
+                        },
+                        "mediaResolution": { "values": ["GEMINI_MEDIA_RESOLUTION_LOW"] },
+                        "stopSequences": { "maxSequences": 2 },
                     },
                 }],
             }),
@@ -1694,6 +1786,9 @@ async fn gemini_options_builtin_web_tools_and_non_streaming_round_trip_through_a
                         "thinkingLevel": "GEMINI_THINKING_LEVEL_HIGH",
                         "includeThoughts": true,
                         "serviceTier": "GEMINI_SERVICE_TIER_PRIORITY",
+                        "functionCallingMode": "GEMINI_FUNCTION_CALLING_MODE_VALIDATED",
+                        "mediaResolution": "GEMINI_MEDIA_RESOLUTION_LOW",
+                        "stopSequences": ["END"],
                     },
                 },
             }),
@@ -1709,7 +1804,7 @@ async fn gemini_options_builtin_web_tools_and_non_streaming_round_trip_through_a
     let (events, _) = engine.finish(&mut frames).await?;
     assert!(
         labels(&events).contains(
-            &"text:0:level:HIGH thoughts:true tier:priority store:Some(false) inv:true gs:true url:true lfetch:false"
+            &"text:0:level:HIGH thoughts:true tier:priority store:Some(false) inv:true gs:true url:true lfetch:false fc:VALIDATED media:MEDIA_RESOLUTION_LOW stop:[\"END\"]"
                 .to_owned()
         ),
         "gemini wire fields matched: {:?}",
@@ -1720,6 +1815,90 @@ async fn gemini_options_builtin_web_tools_and_non_streaming_round_trip_through_a
             .iter()
             .any(|ev| ev["event"].get("webSearchFinished").is_some()),
         "webSearchFinished event emitted: {events:?}"
+    );
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn off_and_tool_web_search_modes_skip_builtin_web_tools() -> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let base_url = serve(Router::new().route(
+        "/v1beta/models/gemini-4-carbon:generateContent",
+        post(gemini_generate_endpoint),
+    ))
+    .await?;
+    let created = engine
+        .call(
+            CREATE_PROVIDER,
+            &json!({
+                "apiFormat": "API_FORMAT_GEMINI",
+                "identifier": "gem-modes",
+                "baseUrl": base_url,
+                "apiKey": "goog-key",
+                "models": [{
+                    "id": "gemini-4-carbon",
+                    "name": "Gemini 4 Carbon",
+                    "enabled": true,
+                    "gemini": {
+                        "tools": true,
+                        "googleSearch": true,
+                        "urlContext": true,
+                        "thinkingLevel": {
+                            "values": ["GEMINI_THINKING_LEVEL_LOW", "GEMINI_THINKING_LEVEL_HIGH"],
+                            "defaultValue": "GEMINI_THINKING_LEVEL_LOW",
+                        },
+                    },
+                }],
+            }),
+        )
+        .await?;
+    assert_eq!(created.status, 200, "{created:?}");
+    let provider_id = created.body["provider"]["id"]
+        .as_str()
+        .ok_or("no provider id")?
+        .to_owned();
+
+    let mut texts = Vec::new();
+    for mode in ["WEB_SEARCH_MODE_OFF", "WEB_SEARCH_MODE_TOOL"] {
+        let session = engine.call(CREATE_SESSION, &json!({})).await?;
+        let session_id = session.body["session"]["id"]
+            .as_str()
+            .ok_or("no session id")?
+            .to_owned();
+        let sent = engine
+            .call(
+                SEND_INPUT,
+                &json!({
+                    "sessionId": session_id,
+                    "providerId": provider_id,
+                    "model": "gemini-4-carbon",
+                    "content": "look it up",
+                    "webSearchMode": mode,
+                    "options": {},
+                }),
+            )
+            .await?;
+        assert_eq!(sent.status, 200, "{sent:?}");
+        let mut frames = engine
+            .stream(
+                WATCH_SESSION,
+                &json!({ "sessionId": session_id, "afterSeq": 0 }),
+            )
+            .await?;
+        let (events, _) = engine.finish(&mut frames).await?;
+        texts.extend(
+            labels(&events)
+                .into_iter()
+                .filter(|label| label.starts_with("text:")),
+        );
+    }
+    assert_eq!(
+        texts,
+        [
+            "text:0:level:LOW thoughts:false tier: store:None inv:false gs:false url:false lfetch:false fc: media: stop:null",
+            "text:0:level:LOW thoughts:false tier: store:None inv:false gs:false url:false lfetch:true fc: media: stop:null",
+        ]
     );
     engine.close().await;
     Ok(())

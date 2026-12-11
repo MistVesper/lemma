@@ -25,7 +25,7 @@ internal fun customProviderCreateRequest(input: ClientCustomProviderInput): Crea
         baseUrl = input.baseUrl
         apiKey = input.apiKey
         apiPath = input.apiPath
-        models.addAll(input.models.map { it.toProto(input.apiFormat) })
+        models.addAll(input.models.map { it.toProto() })
     }
 
 internal fun customProviderUpdateRequest(

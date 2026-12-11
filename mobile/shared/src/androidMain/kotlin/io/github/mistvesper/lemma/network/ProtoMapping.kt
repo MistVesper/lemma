@@ -1,19 +1,13 @@
 package io.github.mistvesper.lemma.network
 
 import com.google.protobuf.Timestamp
-import io.github.mistvesper.gen.lemma.v1.AnthropicBoolFeature
-import io.github.mistvesper.gen.lemma.v1.AnthropicFeatures
-import io.github.mistvesper.gen.lemma.v1.AnthropicTokenLimitFeature
 import io.github.mistvesper.gen.lemma.v1.ApiFormat as ProtoApiFormat
 import io.github.mistvesper.gen.lemma.v1.ContentBlock
-import io.github.mistvesper.gen.lemma.v1.GeminiBoolFeature
-import io.github.mistvesper.gen.lemma.v1.GeminiFeatures
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
 import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.OpenaiBoolFeature
 import io.github.mistvesper.gen.lemma.v1.OpenaiChatFeatures
-import io.github.mistvesper.gen.lemma.v1.OpenaiResponsesFeatures
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.Session
@@ -82,60 +76,23 @@ internal fun ApiFormat.toProto(): ProtoApiFormat =
         ApiFormat.Gemini -> ProtoApiFormat.API_FORMAT_GEMINI
     }
 
-private const val NEW_ANTHROPIC_MODEL_MAX_TOKENS = 32_768
-
-internal fun ClientModel.toProto(apiFormat: ApiFormat = ApiFormat.OpenAi): Model {
-    val builder = Model.newBuilder().setId(id).setName(id).setEnabled(true)
-    val streamOn = OpenaiBoolFeature.newBuilder().setDefaultValue(true).build()
-    val storeOff = OpenaiBoolFeature.newBuilder().setDefaultValue(false).build()
-    return when (apiFormat) {
-        ApiFormat.OpenAi ->
-            builder
-                .setOpenaiChat(
-                    OpenaiChatFeatures.newBuilder()
-                        .setTools(toolCalling)
-                        .setStreamIncludeUsage(true)
-                        .setStream(streamOn)
-                        .build()
-                )
+/**
+ * Encodes a model with basic OpenAI Chat features; the engine converts them to the provider's API
+ * format and keeps [ClientModel.toolCalling].
+ */
+internal fun ClientModel.toProto(): Model =
+    Model.newBuilder()
+        .setId(id)
+        .setName(id)
+        .setEnabled(true)
+        .setOpenaiChat(
+            OpenaiChatFeatures.newBuilder()
+                .setTools(toolCalling)
+                .setStreamIncludeUsage(true)
+                .setStream(OpenaiBoolFeature.newBuilder().setDefaultValue(true).build())
                 .build()
-        ApiFormat.OpenAiResponses ->
-            builder
-                .setOpenaiResponses(
-                    OpenaiResponsesFeatures.newBuilder()
-                        .setTools(toolCalling)
-                        .setStream(streamOn)
-                        .setStore(storeOff)
-                        .build()
-                )
-                .build()
-        ApiFormat.Anthropic ->
-            builder
-                .setAnthropic(
-                    AnthropicFeatures.newBuilder()
-                        .setTools(toolCalling)
-                        .setStream(AnthropicBoolFeature.newBuilder().setDefaultValue(true).build())
-                        .setMaxTokens(
-                            AnthropicTokenLimitFeature.newBuilder()
-                                .setMax(NEW_ANTHROPIC_MODEL_MAX_TOKENS)
-                                .setDefaultValue(NEW_ANTHROPIC_MODEL_MAX_TOKENS)
-                                .build()
-                        )
-                        .build()
-                )
-                .build()
-        ApiFormat.Gemini ->
-            builder
-                .setGemini(
-                    GeminiFeatures.newBuilder()
-                        .setTools(toolCalling)
-                        .setStream(GeminiBoolFeature.newBuilder().setDefaultValue(true).build())
-                        .setStore(GeminiBoolFeature.newBuilder().setDefaultValue(false).build())
-                        .build()
-                )
-                .build()
-    }
-}
+        )
+        .build()
 
 internal fun Session.toClient(): ClientSession =
     ClientSession(

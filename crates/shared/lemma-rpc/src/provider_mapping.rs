@@ -155,7 +155,6 @@ pub(crate) fn map_domain(e: ProviderError) -> ConnectError {
         ProviderError::FieldsRequired => {
             lemma_proto::app_error(ErrorReason::ProviderFieldsRequired)
         }
-        ProviderError::ApiFormatInvalid => lemma_proto::app_error(ErrorReason::ApiFormatInvalid),
         ProviderError::KeyRequired => lemma_proto::app_error(ErrorReason::ProviderKeyRequired),
         ProviderError::ModelRequired => lemma_proto::app_error(ErrorReason::ModelRequired),
         ProviderError::IdentifierInvalid => {

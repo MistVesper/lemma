@@ -16,9 +16,6 @@ pub enum ProviderError {
     /// The base URL does not start with `http://` or `https://` or contains whitespace.
     #[error("provider base url invalid")]
     BaseUrlInvalid,
-    /// The requested API format is unspecified or not served by the provider.
-    #[error("api format invalid")]
-    ApiFormatInvalid,
     /// Enabling a key-authenticated provider requires a saved API key.
     #[error("provider key required")]
     KeyRequired,

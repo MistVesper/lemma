@@ -13,9 +13,7 @@ pub(crate) trait SseParser: Send + 'static {
     /// extracts token usage from APIs providing usage metrics on the last chunk.
     fn on_eof(&mut self) -> Option<Usage>;
     /// Events emitted at stream closure, ahead of the synthesized `Done`.
-    fn flush(&mut self) -> Vec<StreamEvent> {
-        Vec::new()
-    }
+    fn flush(&mut self) -> Vec<StreamEvent>;
     /// Stop reason reported for the EOF-synthesized `Done`; APIs with a
     /// terminal event leave the default.
     fn on_stop_reason(&self) -> StopReason {

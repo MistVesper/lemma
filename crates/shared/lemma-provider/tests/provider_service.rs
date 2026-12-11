@@ -7,8 +7,9 @@ use uuid::Uuid;
 
 use lemma_crypto::CryptoError;
 use lemma_model::{
-    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, GeminiFeatures, ModelError,
-    ModelRequest, OpenaiChatOptions, OpenaiReasoningEffort, RequestOptions, WebSearchMode,
+    Adapter, AnthropicFeatures, ApiFormat, BoxEventStream, Connector, Endpoint, GeminiBoolFeature,
+    GeminiFeatures, ModelError, ModelRequest, OpenaiChatFeatures, OpenaiChatOptions,
+    OpenaiReasoningEffort, RequestOptions, WebSearchMode,
 };
 use lemma_provider::{
     CreateProviderInput, ModelFeatures, ProviderError, ProviderModel, ProviderService,
@@ -399,6 +400,28 @@ async fn predefined_providers_seed_edit_track_dirty_state_and_reset() -> Result<
     assert!(reset.enabled, "enabled preserved across reset");
     assert_eq!(reset.models.len(), 2);
 
+    let disabled = providers
+        .update(
+            ds.id,
+            UpdateProviderInput {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .await?;
+    let reenabled = providers
+        .update(
+            ds.id,
+            UpdateProviderInput {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert!(!disabled.enabled);
+    assert!(reenabled.enabled, "re-enabling reuses the saved key");
+    assert_eq!(reenabled.api_key, "sk-ds");
+
     let blank_name = providers
         .update(
             ds.id,
@@ -647,6 +670,12 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
         providers.list().await,
         Err(ProviderError::Store(_))
     ));
+    assert!(matches!(
+        providers
+            .update(created.id, UpdateProviderInput::default())
+            .await,
+        Err(ProviderError::Store(_))
+    ));
 
     sqlx::query("DROP TABLE providers").execute(&db).await?;
     assert!(matches!(
@@ -656,6 +685,105 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
     assert!(matches!(
         providers.delete(created.id).await,
         Err(ProviderError::Store(_))
+    ));
+    Ok(())
+}
+
+#[tokio::test]
+async fn models_declared_in_another_format_get_basic_features_that_keep_tool_calling()
+-> Result<(), Box<dyn Error>> {
+    let db = lemma_db::in_memory().await?;
+    let providers = service(db);
+    let foreign = |id: &str, features: ModelFeatures| ProviderModel {
+        features,
+        ..ProviderModel::simple(id, ApiFormat::Gemini, false)
+    };
+    let created = providers
+        .create(CreateProviderInput {
+            api_format: ApiFormat::Gemini,
+            models: vec![
+                foreign(
+                    "chat",
+                    ModelFeatures::OpenaiChat(Box::new(OpenaiChatFeatures {
+                        tools: true,
+                        ..Default::default()
+                    })),
+                ),
+                foreign("responses", ModelFeatures::OpenaiResponses(Box::default())),
+                foreign(
+                    "anthropic",
+                    ModelFeatures::Anthropic(Box::new(AnthropicFeatures {
+                        tools: true,
+                        ..Default::default()
+                    })),
+                ),
+            ],
+            ..new_provider("gemini")
+        })
+        .await?;
+
+    let basic = |tools| {
+        ModelFeatures::Gemini(Box::new(GeminiFeatures {
+            tools,
+            stream: Some(GeminiBoolFeature {
+                default_value: Some(true),
+            }),
+            store: Some(GeminiBoolFeature {
+                default_value: Some(false),
+            }),
+            ..Default::default()
+        }))
+    };
+    let features: Vec<_> = created.models.iter().map(|model| &model.features).collect();
+    assert_eq!(features, [&basic(true), &basic(false), &basic(true)]);
+    assert_eq!(providers.api_format(created.id).await?, ApiFormat::Gemini);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
+-> Result<(), Box<dyn Error>> {
+    let db = lemma_db::in_memory().await?;
+    let providers = service(db.clone());
+    let retired = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO providers (
+             id, api_format, source, identifier, name, base_url,
+             api_key, api_path, models_path, models, enabled, created_at
+         )
+         VALUES (?, 'openai', 'predefined', 'retired-preset', 'Retired',
+                 'https://retired.example.com', '', '', '', '[]', 1, '2026-01-01T00:00:00Z')",
+    )
+    .bind(retired)
+    .execute(&db)
+    .await?;
+
+    let listed = providers.list().await?;
+    assert!(listed.iter().all(|view| view.id != retired), "{listed:?}");
+    assert!(matches!(
+        providers
+            .bind(
+                retired,
+                "model-a",
+                WebSearchMode::Unspecified,
+                &RequestOptions::None
+            )
+            .await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        providers.fetch_models(retired).await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        providers
+            .update(retired, UpdateProviderInput::default())
+            .await,
+        Err(ProviderError::NotFound)
+    ));
+    assert!(matches!(
+        providers.reset(retired).await,
+        Err(ProviderError::NotFound)
     ));
     Ok(())
 }

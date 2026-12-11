@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,6 +47,6 @@ class LemmaPasswordFieldTest {
 
 private fun SemanticsNodeInteraction.shownText(): String {
     val layouts = mutableListOf<TextLayoutResult>()
-    performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
     return layouts.single().layoutInput.text.text
 }

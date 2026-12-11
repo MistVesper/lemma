@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 `tokens.json` follows the [W3C Design Tokens Community Group format](https://www.designtokens.org/tr/drafts/format/) (`$value` on tokens, `$type` inherited from groups):
 
 - Palette colors are static `#rrggbb` or `#rrggbbaa` values; `light` and `dark` define matching semantic color roles referencing palette entries.
-- `radius` and `typography` dimensions use pixel units (`lineHeight` is a pixel dimension, not a unitless multiplier); font families stay with each client.
+- `radius` and `typography` dimensions use pixel units (`lineHeight` is a pixel dimension rather than a unitless multiplier); font families stay with each client.
 - `motion` holds millisecond durations and cubic Bézier `[x1, y1, x2, y2]` easings (consumed by web only).
 
 Color roles fall into five families:

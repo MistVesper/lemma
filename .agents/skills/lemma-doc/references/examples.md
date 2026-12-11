@@ -1,6 +1,6 @@
 # Distilled prose examples
 
-Use these examples to identify the governing principle, not as text templates. "Balanced" preserves every load-bearing proposition with the least explanation needed at that location.
+Use these examples to identify the governing principle rather than copying them as text templates. "Balanced" preserves every load-bearing proposition with the least explanation needed at that location.
 
 ## Preserve every factual clause
 
@@ -10,15 +10,15 @@ Use these examples to identify the governing principle, not as text templates. "
 
 **Balanced:** "`messages.provider_id` has no foreign key so deleting a provider preserves historical turns."
 
-Remove decoration and repetition, not propositions. The missing foreign key and the preservation of historical turns are separate facts.
+Preserve every proposition while removing decoration and repetition. The missing foreign key and the preservation of historical turns are separate facts.
 
 ## Explicit skill scope is functional
 
 **Over-trimmed:** "Read the sources and use judgment."
 
-**Balanced:** "This skill is guidance, not a script. Use judgment beyond the named checks; documented requirements still apply."
+**Balanced:** "This skill provides guidance; use judgment beyond the named checks while applying documented requirements."
 
-Keep the explicit limitation because it changes how an agent applies the workflow. Trim repeated persuasion, not the guardrail.
+Keep the explicit limitation because it changes how an agent applies the workflow. Trim repeated persuasion while preserving the guardrail.
 
 ## Preserve ownership and timing
 
@@ -86,7 +86,7 @@ Keep the fuller sentence unless a link or surrounding contract already lists the
 
 **Balanced:** Leave model-visible wording unchanged in a prose-only pass and report it. Change it in a task that owns tool behavior, state the change in the commit body, and exercise it in a session against a real provider.
 
-## Limitations are contracts, not debt inventories
+## State contract limitations without debt inventories
 
 **Over-trimmed:** Omitting that changing the secret key makes every stored provider key unreadable.
 

@@ -16,7 +16,7 @@ Classify each candidate's dependencies; the category decides how the deepened mo
 - A port needs at least two justified adapters, typically production and test. A single-adapter seam is indirection.
 - Keep internal seams internal. Do not widen the interface because a test uses an internal seam.
 
-## Testing: replace, don't layer
+## Testing replacement
 
 - Tests at the deepened module's interface replace the tests on the shallow modules it absorbs; delete the old ones.
-- Tests assert observable outcomes through the interface, not internal state, and survive internal refactors while preserving the coverage thresholds in [testing.md](../../../../docs/testing.md).
+- Tests assert observable outcomes through the interface without inspecting internal state, and survive internal refactors while preserving the coverage thresholds in [testing.md](../../../../docs/testing.md).

@@ -17,12 +17,12 @@ agent:
         zh: "正在运行 {name}…"
 ```
 
-| Field       | Required | Meaning                                                                  |
-| ----------- | -------- | ------------------------------------------------------------------------ |
-| `en`, `zh`  | Yes      | English and Chinese text, or plural-form maps when `plural` is present.  |
-| `params`    | No       | Named parameters (`string` or `number`), referenced in text as `{name}`. |
-| `platforms` | No       | List of `web` / `android`; omitted includes both.                        |
-| `plural`    | No       | Name of a `number` parameter in `params` selecting the plural form.      |
+| Field       | Requirement | Meaning                                                                  |
+| ----------- | ----------- | ------------------------------------------------------------------------ |
+| `en`, `zh`  | Required    | English and Chinese text, or plural-form maps when `plural` is present.  |
+| `params`    | Optional    | Named parameters (`string` or `number`), referenced in text as `{name}`. |
+| `platforms` | Optional    | List of `web` / `android`; omitted includes both.                        |
+| `plural`    | Optional    | Name of a `number` parameter in `params` selecting the plural form.      |
 
 Every placeholder must name a declared parameter, and every declared parameter must appear in the sole form or plural `other` form. English plurals require `one` and `other`; Chinese plurals require `other`.
 

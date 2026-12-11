@@ -33,7 +33,7 @@ Risk: <if destructive or migration>
 
 ## Type taxonomy
 
-| Type       | Use when                                                   |
+| Type       | Scope                                                      |
 | ---------- | ---------------------------------------------------------- |
 | `feat`     | New behavior, capability, surface visible to a user/caller |
 | `fix`      | Bug fix — observable wrong behavior is now right           |
@@ -57,10 +57,10 @@ Recommended for non-trivial changes; wrap at 72 chars (up to 100 for URLs/paths)
 ## Atomicity
 
 - **One concern per commit.** Split changes that can be reviewed or reverted independently.
-- **Split by scope, not by build state.** Only the branch tip must build and pass checks; order commits so dependencies come first.
+- **Split by scope independently of intermediate build state.** Only the branch tip must build and pass checks; order commits so dependencies come first.
 - **Tests for behavior changes ship in the same commit.**
 - **Squash WIP before push.** Never rewrite a published commit on `main`; follow up with a new commit instead.
-- **Land on `main` through a merge commit, never a squash merge,** so split commits survive. The merge commit keeps Git's default title (`Merge pull request #N from …` or `Merge branch '…'`).
+- **Land on `main` through a merge commit** (avoiding squash merges) so split commits survive. The merge commit keeps Git's default title (`Merge pull request #N from …` or `Merge branch '…'`).
 - **Catch up with `main` via `git rebase main`,** never by merging `main` into a feature branch. Pushing a rebased branch follows [lemma-pre-push-checks](../lemma-pre-push-checks/SKILL.md#push).
 
 ## Examples

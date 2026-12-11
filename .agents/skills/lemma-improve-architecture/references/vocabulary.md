@@ -11,7 +11,7 @@ Use these terms exactly; do not substitute "component", "service", "API", "layer
 - **Implementation**: the code inside a module. Distinct from adapter: a small adapter can have a large implementation (a SeaORM store), and a large adapter a small one (an in-memory fake).
 - **Depth**: leverage at the interface, the behavior a caller or test can exercise per unit of interface it has to learn. A module is deep when much behavior sits behind a small interface, shallow when the interface is nearly as complex as the implementation.
 - **Seam** (Michael Feathers): a place where behavior can change without editing that place; the location of a module's interface. Where the seam goes is its own decision, separate from what goes behind it. Avoid: boundary.
-- **Adapter**: a concrete thing that satisfies an interface at a seam. It names a role, not substance.
+- **Adapter**: a concrete thing that satisfies an interface at a seam, naming the role at that seam.
 - **Leverage**: what callers get from depth: more capability per unit of interface learned. One implementation pays back across N call sites and M tests.
 - **Locality**: what maintainers get from depth: change, bugs, knowledge, and verification concentrate in one place. Fix once, fixed everywhere.
 
@@ -19,7 +19,7 @@ A module has exactly one interface. Depth is measured against it. A seam is wher
 
 ## Principles
 
-- **Depth is a property of the interface, not the implementation.** A deep module can be composed internally of small, swappable parts; they are not part of its interface. A module can have internal seams, private to its implementation and used by its own tests, besides the external seam at its interface.
+- **Depth is a property of the interface independently of internal decomposition.** A deep module can be composed internally of small, swappable parts; they are not part of its interface. A module can have internal seams, private to its implementation and used by its own tests, besides the external seam at its interface.
 - **The deletion test.** Imagine deleting the module. If complexity vanishes, it was a pass-through. If complexity reappears across N callers, it was earning its keep.
 - **The interface is the test surface.** Callers and tests cross the same seam. A test that has to reach past the interface signals a module of the wrong shape.
 - **One adapter means a hypothetical seam; two adapters mean a real one.** Introduce a seam only where something actually varies across it.

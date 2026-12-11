@@ -220,8 +220,17 @@ fn zero_thinking_budget_marks_thinking_disabled_and_wire_strings_match_spec() {
     assert!(!off.thinking_enabled);
     assert_eq!(off.request.options.thinking_budget, Some(0));
 
-    assert_eq!(GeminiThinkingLevel::Minimal.as_str(), "MINIMAL");
-    assert_eq!(GeminiThinkingLevel::Xhigh.as_str(), "XHIGH");
+    assert_eq!(
+        [
+            GeminiThinkingLevel::Minimal,
+            GeminiThinkingLevel::Low,
+            GeminiThinkingLevel::Medium,
+            GeminiThinkingLevel::High,
+            GeminiThinkingLevel::Xhigh,
+        ]
+        .map(GeminiThinkingLevel::as_str),
+        ["MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"]
+    );
     assert_eq!(GeminiServiceTier::Standard.as_str(), "standard");
     assert_eq!(GeminiServiceTier::Flex.as_str(), "flex");
     assert_eq!(GeminiServiceTier::Priority.as_str(), "priority");
@@ -230,15 +239,84 @@ fn zero_thinking_budget_marks_thinking_disabled_and_wire_strings_match_spec() {
         "MEDIA_RESOLUTION_MEDIUM"
     );
     assert_eq!(
-        GeminiFunctionCallingMode::Validated.wire_mode_for_step(0),
-        Some("VALIDATED")
-    );
-    assert_eq!(
-        GeminiFunctionCallingMode::AnyFirstStep.wire_mode_for_step(0),
-        Some("ANY")
+        [
+            GeminiFunctionCallingMode::Auto,
+            GeminiFunctionCallingMode::None,
+            GeminiFunctionCallingMode::Any,
+            GeminiFunctionCallingMode::Validated,
+            GeminiFunctionCallingMode::AnyFirstStep,
+        ]
+        .map(|mode| mode.wire_mode_for_step(0)),
+        [
+            Some("AUTO"),
+            Some("NONE"),
+            Some("ANY"),
+            Some("VALIDATED"),
+            Some("ANY")
+        ]
     );
     assert_eq!(
         GeminiFunctionCallingMode::AnyFirstStep.wire_mode_for_step(1),
         None
+    );
+}
+
+#[test]
+fn unset_upper_bounds_pass_values_through_and_unusable_values_are_dropped() {
+    let features = GeminiFeatures {
+        max_output_tokens: Some(GeminiTokenLimitFeature {
+            max: 0,
+            default_value: None,
+        }),
+        thinking_budget: Some(GeminiThinkingBudgetFeature {
+            min: 128,
+            max: 0,
+            default_value: None,
+        }),
+        temperature: Some(GeminiFloatRangeFeature {
+            min: 0.0,
+            max: 2.0,
+            default_value: None,
+        }),
+        top_p: Some(GeminiFloatRangeFeature {
+            min: 0.5,
+            max: 0.0,
+            default_value: None,
+        }),
+        top_k: Some(GeminiIntRangeFeature {
+            min: 1,
+            max: 0,
+            default_value: None,
+        }),
+        stop_sequences: Some(GeminiStopSequencesFeature { max_sequences: 0 }),
+        ..Default::default()
+    };
+    let caller = GeminiOptions {
+        max_output_tokens: Some(0),
+        thinking_budget: Some(64),
+        temperature: Some(f64::NAN),
+        top_p: Some(3.0),
+        top_k: Some(500),
+        stop_sequences: ["s1", "s2", "s3", "s4", "s5", "s6"]
+            .map(str::to_owned)
+            .to_vec(),
+        ..Default::default()
+    };
+    let opts = features
+        .resolve(WebSearchMode::Off, Some(&caller))
+        .request
+        .options;
+    assert_eq!(
+        opts.max_output_tokens, None,
+        "a zero token limit is dropped"
+    );
+    assert_eq!(opts.thinking_budget, Some(64));
+    assert_eq!(opts.temperature, None, "a non-finite value is dropped");
+    assert_eq!(opts.top_p, Some(3.0));
+    assert_eq!(opts.top_k, Some(500));
+    assert_eq!(
+        opts.stop_sequences,
+        ["s1", "s2", "s3", "s4", "s5"],
+        "an unset sequence limit allows five"
     );
 }

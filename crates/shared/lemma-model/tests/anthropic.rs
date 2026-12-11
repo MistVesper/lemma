@@ -278,3 +278,53 @@ fn deepseek_web_search_and_wire_strings_match_spec() {
         None
     );
 }
+
+#[test]
+fn unset_upper_bounds_only_enforce_minimums() {
+    let features = AnthropicFeatures {
+        max_tokens: Some(AnthropicTokenLimitFeature {
+            max: 0,
+            default_value: None,
+        }),
+        web_search: Some(AnthropicWebSearchFeature {
+            max_uses_limit: None,
+            default_max_uses: None,
+        }),
+        temperature: Some(AnthropicFloatRangeFeature {
+            min: 0.5,
+            max: 0.0,
+            default_value: None,
+        }),
+        top_k: Some(AnthropicIntRangeFeature {
+            min: 1,
+            max: 0,
+            default_value: None,
+        }),
+        stop_sequences: Some(AnthropicStopSequencesFeature { max_sequences: 0 }),
+        ..Default::default()
+    };
+    let caller = AnthropicOptions {
+        max_tokens: Some(0),
+        web_search: Some(AnthropicWebSearchOptions { max_uses: Some(0) }),
+        temperature: Some(3.0),
+        top_k: Some(0),
+        stop_sequences: ["s1", "s2", "s3", "s4", "s5"].map(str::to_owned).to_vec(),
+        ..Default::default()
+    };
+    let opts = features
+        .resolve(WebSearchMode::Unspecified, Some(&caller))
+        .request
+        .options;
+    assert_eq!(opts.max_tokens, Some(1));
+    assert_eq!(
+        opts.web_search,
+        Some(AnthropicWebSearchOptions { max_uses: Some(1) })
+    );
+    assert_eq!(opts.temperature, Some(3.0));
+    assert_eq!(opts.top_k, Some(1));
+    assert_eq!(
+        opts.stop_sequences,
+        ["s1", "s2", "s3", "s4"],
+        "an unset sequence limit allows four"
+    );
+}

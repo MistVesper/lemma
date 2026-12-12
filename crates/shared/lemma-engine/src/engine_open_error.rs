@@ -7,10 +7,11 @@ use thiserror::Error;
 /// Failures of [`Engine::open`](crate::Engine::open), by startup step.
 #[derive(Debug, Error)]
 pub enum EngineOpenError {
-    /// The data directory could not be created or `secrets.json` written.
+    /// An existing `secrets.json` could not be read, or the data directory or
+    /// a new `secrets.json` could not be created.
     #[error("{0}")]
     Secrets(String),
-    /// `secrets.json` could not be parsed or serialized.
+    /// `secrets.json` could not be parsed.
     #[error("secrets.json: {0}")]
     SecretsJson(JsonError),
     /// `lemma.db` could not be opened or created.

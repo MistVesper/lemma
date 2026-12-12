@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use axum::Router;
@@ -18,9 +19,13 @@ pub struct Engine {
 
 impl Engine {
     /// Opens the engine over `data_dir`: loads `secrets.json`, generating it
-    /// on first run, opens and migrates `lemma.db`, and rebuilds
-    /// `session_index` from `sessions/*.jsonl`. Turns run tools in the
-    /// session's directory, or else in its workspace under `workspaces/`.
+    /// only when the file is absent (written to a staged file readable only
+    /// by its owner on Unix, then renamed into place), opens and migrates
+    /// `lemma.db`, and rebuilds `session_index` from `sessions/*.jsonl`.
+    /// An existing `secrets.json` that cannot be read fails the open and stays
+    /// untouched, since replacing it would make every sealed API key
+    /// unreadable. Turns run tools in the session's directory, or else in its
+    /// workspace under `workspaces/`.
     ///
     /// # Errors
     ///
@@ -53,22 +58,36 @@ impl Engine {
 }
 
 fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {
-    use rand::RngExt;
-
     let path = data_dir.join("secrets.json");
     match fs::read_to_string(&path) {
         Ok(raw) => serde_json::from_str(&raw).map_err(EngineOpenError::SecretsJson),
-        Err(_) => {
-            let secrets = Secrets {
-                secret_key: hex::encode(rand::rng().random::<[u8; 32]>()),
-            };
-            fs::create_dir_all(data_dir).map_err(|e| {
-                EngineOpenError::Secrets(format!("create {}: {e}", data_dir.display()))
-            })?;
-            let json = serde_json::to_string(&secrets).map_err(EngineOpenError::SecretsJson)?;
-            fs::write(&path, json)
-                .map_err(|e| EngineOpenError::Secrets(format!("write {}: {e}", path.display())))?;
-            Ok(secrets)
-        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => create_secrets(data_dir, &path)
+            .map_err(|e| EngineOpenError::Secrets(format!("create {}: {e}", path.display()))),
+        Err(e) => Err(EngineOpenError::Secrets(format!(
+            "read {}: {e}",
+            path.display()
+        ))),
     }
+}
+
+fn create_secrets(data_dir: &Path, path: &Path) -> io::Result<Secrets> {
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+
+    use rand::RngExt;
+
+    let secrets = Secrets {
+        secret_key: hex::encode(rand::rng().random::<[u8; 32]>()),
+    };
+    fs::create_dir_all(data_dir)?;
+    let staged = path.with_extension("json.tmp");
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(&staged)?;
+    serde_json::to_writer(&mut file, &secrets)?;
+    file.sync_all()?;
+    fs::rename(&staged, path)?;
+    Ok(secrets)
 }

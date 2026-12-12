@@ -34,7 +34,7 @@ All three hosts share one data-directory layout: `sessions/` (append-only `.json
 
 - **Wire schema and error classification:** `proto/lemma/v1` ([proto/AGENTS.md](../proto/AGENTS.md)) attaches a closed `ErrorReason` (`errors.proto`) via `ErrorInfo` on localizable business errors; infrastructure failures return internal Connect errors with raw English messages and no reason.
 - **Session input and event streams:** `AgentService.SendInput` validates requests synchronously and either starts a session run or enqueues `steer` / `follow-up` input; `AgentService.WatchSession` replays and streams sequenced `SessionEvent`s (including block-indexed deltas and live tool updates) until the session drains to idle, delivering mid-turn failures as terminal `turn_error` events.
-- **Transport:** ConnectRPC handlers currently serve unauthenticated requests over local loopback HTTP in `lemma-daemon` and over `InProcessTransport` in `lemma-napi` and `lemma-uniffi`.
+- **Transport:** ConnectRPC handlers currently serve unauthenticated requests over local loopback HTTP in `lemma-daemon` and over `InProcessTransport` in `lemma-napi` and `lemma-uniffi`; `lemma-daemon` answers only requests whose host is `localhost`, a `.localhost` subdomain, or a loopback IP address, so DNS names rebound to the loopback address cannot reach it.
 
 ## Persistence
 

@@ -34,7 +34,7 @@
 
 - **传输契约与错误分类**：`proto/lemma/v1`（[proto/AGENTS.md](../proto/AGENTS.md)）对可本地化业务错误通过 `ErrorInfo` 附加封闭枚举 `ErrorReason`（`errors.proto`）；基础设施故障返回不带错误原因、附原始英文信息的内部 Connect 错误。
 - **会话输入与事件流**：`AgentService.SendInput` 同步校验请求并启动会话运行或排入 `steer` / `follow-up` 输入；`AgentService.WatchSession` 重放并实时推送带序号的 `SessionEvent`（含按块索引的增量与实时工具输出），直至会话排空回到空闲，中途失败以终止性 `turn_error` 事件送出。
-- **传输通道**：ConnectRPC 处理器当前在 `lemma-daemon` 中通过本地回环 HTTP、在 `lemma-napi` 与 `lemma-uniffi` 中通过 `InProcessTransport` 提供无鉴权传输。
+- **传输通道**：ConnectRPC 处理器当前在 `lemma-daemon` 中通过本地回环 HTTP、在 `lemma-napi` 与 `lemma-uniffi` 中通过 `InProcessTransport` 提供无鉴权传输；`lemma-daemon` 只响应主机为 `localhost`、`.localhost` 子域名或回环 IP 地址的请求，因此重新解析到回环地址的 DNS 域名无法访问它。
 
 ## 持久化
 

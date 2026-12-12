@@ -9,12 +9,12 @@ runs:
       run: rustup toolchain install
 
     - name: Install cargo-binstall
-      uses: jdx/mise-action@v4
+      uses: jdx/mise-action@v5
       with:
         install_args: cargo:cargo-binstall
 
     - name: Setup mise tools
-      uses: jdx/mise-action@v4
+      uses: jdx/mise-action@v5
       with:
         install_args: java node buf protobuf just cargo:cargo-ndk mr-boxington
 

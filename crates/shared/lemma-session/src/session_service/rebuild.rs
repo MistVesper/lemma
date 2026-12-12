@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::io;
+use std::path::Path;
 
 use tokio::fs;
 use uuid::Uuid;
 
 use crate::session::Session;
-use crate::session_entry;
+use crate::session_entry::{self, ParsedSessionLog};
 use crate::session_error::SessionError;
 use crate::tree;
 
@@ -14,11 +15,15 @@ use super::sessions::{SessionService, insert_session_row};
 impl SessionService {
     /// Rebuilds `session_index` from the `*.jsonl` session logs on disk,
     /// preserving valid active `leaf_id`s and removing stale index rows.
+    /// Bytes after a log's last newline belong to an append that did not
+    /// complete and are ignored; a log without one complete line belongs to
+    /// a create that did not complete and is deleted.
     ///
     /// # Errors
     ///
-    /// [`SessionError::Store`] when reading `sessions/`, parsing a session log,
-    /// or updating `session_index` fails.
+    /// [`SessionError::Store`] when reading `sessions/` or updating
+    /// `session_index` fails, or naming the session log that cannot be read,
+    /// parsed, or deleted.
     pub async fn rebuild_index(&self) -> Result<(), SessionError> {
         let existing: HashMap<Uuid, Option<Uuid>> =
             sqlx::query_as::<_, (Uuid, Option<Uuid>)>("SELECT id, leaf_id FROM session_index")
@@ -44,8 +49,12 @@ impl SessionService {
             if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
                 continue;
             }
-            let raw = fs::read_to_string(&path).await?;
-            let parsed = session_entry::parse_session_log(&raw)?;
+            let Some(parsed) = read_log(&path)
+                .await
+                .map_err(|e| SessionError::Store(format!("{}: {e}", path.display())))?
+            else {
+                continue;
+            };
             let preserved_leaf = match existing.get(&parsed.id).copied().flatten() {
                 Some(id) if tree::is_valid_turn_boundary(id, &parsed.messages).is_ok() => Some(id),
                 _ => parsed.messages.last().map(|m| m.id),
@@ -70,4 +79,13 @@ impl SessionService {
         tx.commit().await?;
         Ok(())
     }
+}
+
+async fn read_log(path: &Path) -> Result<Option<ParsedSessionLog>, SessionError> {
+    let raw = fs::read(path).await?;
+    if session_entry::complete_len(&raw) == 0 {
+        fs::remove_file(path).await?;
+        return Ok(None);
+    }
+    session_entry::parse_session_log(&raw).map(Some)
 }

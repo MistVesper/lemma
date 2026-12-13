@@ -1,4 +1,4 @@
-import { cn } from "@lemma/ui";
+import { cn } from "@/ui";
 import type { ParseKeys } from "i18next";
 import { useTranslation } from "react-i18next";
 

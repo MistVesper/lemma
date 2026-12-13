@@ -1,4 +1,4 @@
-import { isShortcutIgnored } from "@lemma/ui";
+import { isShortcutIgnored } from "@/ui";
 import { useEffect, useState } from "react";
 
 import type { ConversationTurn } from "./active-path";

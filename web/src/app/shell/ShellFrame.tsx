@@ -1,4 +1,4 @@
-import { Sidebar, SidebarInset, useSidebar } from "@lemma/ui";
+import { Sidebar, SidebarInset, useSidebar } from "@/ui";
 import { ViewTransition } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";

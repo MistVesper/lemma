@@ -1,4 +1,4 @@
-import { cn, DrawerHeader, SearchInput } from "@lemma/ui";
+import { cn, DrawerHeader, SearchInput } from "@/ui";
 import { useId, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,4 @@
-import { cn } from "@lemma/ui";
+import { cn } from "@/ui";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 

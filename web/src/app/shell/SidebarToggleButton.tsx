@@ -4,7 +4,7 @@ import {
     TooltipContent,
     TooltipTrigger,
     useSidebar,
-} from "@lemma/ui";
+} from "@/ui";
 import { useTranslation } from "react-i18next";
 
 /** Collapses or expands the sidebar, labeled with the action it takes next. */

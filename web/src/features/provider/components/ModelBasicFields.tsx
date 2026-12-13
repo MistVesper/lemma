@@ -1,4 +1,4 @@
-import { Input, SettingsField } from "@lemma/ui";
+import { Input, SettingsField } from "@/ui";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 

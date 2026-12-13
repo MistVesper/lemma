@@ -1,5 +1,5 @@
-import { AnchoredPicker, PickerTrigger, toast } from "@lemma/ui";
-import type { AnchoredPickerItem } from "@lemma/ui";
+import { AnchoredPicker, PickerTrigger, toast } from "@/ui";
+import type { AnchoredPickerItem } from "@/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

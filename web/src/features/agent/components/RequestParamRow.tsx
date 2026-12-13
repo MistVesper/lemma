@@ -4,7 +4,7 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
+} from "@/ui";
 import { useTranslation } from "react-i18next";
 
 import { allowedChoices, WireValueSelect } from "@/features/provider";

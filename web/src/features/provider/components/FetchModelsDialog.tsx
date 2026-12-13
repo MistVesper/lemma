@@ -9,7 +9,7 @@ import {
     DialogHeader,
     DialogTitle,
     SearchInput,
-} from "@lemma/ui";
+} from "@/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

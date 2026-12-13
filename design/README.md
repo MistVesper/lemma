@@ -30,7 +30,7 @@ Color roles fall into five families:
 
 | File                                                           | Consumer                                                                                                                                  |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/ui/src/styles/tokens.gen.css`                        | Imported by `packages/ui/src/styles/tokens.css` (Tailwind `@theme` radii/typography in `rem`, motion vars, light/dark/preview color vars) |
+| `web/src/ui/styles/tokens.gen.css`                             | Imported by `web/src/ui/styles/tokens.css` (Tailwind `@theme` radii/typography in `rem`, motion vars, light/dark/preview color vars) |
 | `desktop/src/gen/theme-colors.ts`                              | Read by `desktop/src/main-window.ts` (`background`, `sidebar`, `foreground` per theme)                                                    |
 | `mobile/shared/build/generated/source/tokens/…/LemmaTokens.kt` | Provided through `LemmaTheme` (`LemmaColorScheme`, `LemmaTypography` in `sp`, `LemmaShapes` in `dp`)                                      |
 

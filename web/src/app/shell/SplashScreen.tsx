@@ -1,4 +1,4 @@
-import { Wordmark } from "@lemma/ui";
+import { Wordmark } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 /**

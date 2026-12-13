@@ -4,7 +4,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@lemma/ui";
+} from "@/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 

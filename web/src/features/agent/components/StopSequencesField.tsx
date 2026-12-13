@@ -1,4 +1,4 @@
-import { Input, XIcon } from "@lemma/ui";
+import { Input, XIcon } from "@/ui";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";

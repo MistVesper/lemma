@@ -13,7 +13,7 @@ import {
     TooltipContent,
     TooltipTrigger,
     Trash2Icon,
-} from "@lemma/ui";
+} from "@/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 

@@ -3,7 +3,7 @@ import {
     Button,
     CornerDownLeftIcon,
     formatDuration,
-} from "@lemma/ui";
+} from "@/ui";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";

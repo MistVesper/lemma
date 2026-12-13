@@ -13,7 +13,7 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 ## Engineering principles
 
-- **Keep no backward compatibility.** Delete obsolete code, APIs, fields, and settings outright. Discuss persisted-data migrations (such as `crates/shared/lemma-db/migrations/`) with the user in detail before writing them.
+- **Keep no backward compatibility.** Delete obsolete code, APIs, fields, and settings outright. Discuss persisted-data migrations (such as `crates/lemma-store/migrations/`) with the user in detail before writing them.
 - **Build the simplest long-term design for the current requirement.** Add no speculative abstraction or option; grow end-to-end in layers; keep modules focused on one concern ([lemma-improve-architecture](.agents/skills/lemma-improve-architecture/SKILL.md)).
 - **Reuse before writing, and follow proven designs.** Prefer mature third-party libraries unless a stated requirement rules them out; study how mature products solve the problem before designing.
 

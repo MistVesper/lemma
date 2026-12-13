@@ -1,4 +1,4 @@
-import { Button, PasswordInput, SettingsField, Switch, toast } from "@lemma/ui";
+import { Button, PasswordInput, SettingsField, Switch, toast } from "@/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 

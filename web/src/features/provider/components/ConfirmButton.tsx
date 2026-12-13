@@ -1,4 +1,4 @@
-import { Button } from "@lemma/ui";
+import { Button } from "@/ui";
 import { useState } from "react";
 
 interface ConfirmButtonProps {

@@ -6,7 +6,7 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
+} from "@/ui";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import type { DragEvent } from "react";

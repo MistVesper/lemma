@@ -1,8 +1,13 @@
-import { git, readText } from "../shared/repository.ts";
+import fs from "node:fs";
+import path from "node:path";
+
+import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
+    ARCHITECTURE_PATH_RULES,
     checkCrateArchitecture,
     checkMobileBoundaries,
     checkNpmDependencyRanges,
+    checkPathRuleCoverage,
     checkProtoBuildList,
     checkSqlOwnership,
 } from "./architecture-rules.ts";
@@ -16,7 +21,10 @@ const tracked = git([
     "-z",
 ])
     .split("\0")
-    .filter(Boolean)
+    .filter(
+        (file) =>
+            file !== "" && fs.existsSync(path.join(ROOT_DIR, file)),
+    )
     .toSorted();
 
 function loadEntries(predicate: (file: string) => boolean) {
@@ -27,6 +35,7 @@ function loadEntries(predicate: (file: string) => boolean) {
 }
 
 const problems: string[] = [];
+checkPathRuleCoverage(tracked, ARCHITECTURE_PATH_RULES, problems);
 const workspaceCargo = readText("Cargo.toml") ?? "";
 const crateManifests = loadEntries(
     (file) => file.startsWith("crates/") && file.endsWith("/Cargo.toml"),
@@ -44,7 +53,7 @@ checkSqlOwnership(rustSources, problems);
 const protoFiles = tracked.filter(
     (file) => file.startsWith("proto/lemma/v1/") && file.endsWith(".proto"),
 );
-const buildRsPath = "crates/shared/lemma-proto/build.rs";
+const buildRsPath = "crates/lemma-proto/build.rs";
 checkProtoBuildList(
     protoFiles,
     buildRsPath,

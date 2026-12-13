@@ -9,7 +9,7 @@ import {
     SettingsField,
     SettingsPage,
     SettingsSectionCompact,
-} from "@lemma/ui";
+} from "@/ui";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";

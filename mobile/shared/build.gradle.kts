@@ -170,21 +170,8 @@ kotlin {
     sourceSets {
         androidMain {
             kotlin.srcDir(generateProtoBindings)
-            kotlin.srcDir("build/generated/source/uniffi")
-            dependencies {
-                implementation(libs.connect.kotlin)
-                implementation(libs.connect.kotlin.okhttp)
-                implementation(libs.connect.kotlin.javalite.ext)
-                implementation(libs.okhttp)
-                implementation(libs.protobuf.javalite)
-                implementation(libs.protobuf.kotlin.lite)
-                implementation(libs.kotlinx.coroutines.android)
-                implementation(project.dependencies.variantOf(libs.jna) { artifactType("aar") })
-                runtimeOnly(libs.rustls.platform.verifier)
-            }
-        }
-        commonMain {
             kotlin.srcDir(generateDesignTokens)
+            kotlin.srcDir("build/generated/source/uniffi")
             dependencies {
                 implementation(libs.compose.runtime)
                 implementation(libs.compose.foundation)
@@ -200,14 +187,27 @@ kotlin {
                 implementation(libs.markdown.renderer)
                 implementation(libs.markdown.renderer.m3)
                 implementation(libs.highlights)
+                implementation(libs.connect.kotlin)
+                implementation(libs.connect.kotlin.okhttp)
+                implementation(libs.connect.kotlin.javalite.ext)
+                implementation(libs.okhttp)
+                implementation(libs.protobuf.javalite)
+                implementation(libs.protobuf.kotlin.lite)
+                implementation(libs.kotlinx.coroutines.android)
+                implementation(project.dependencies.variantOf(libs.jna) { artifactType("aar") })
+                runtimeOnly(libs.rustls.platform.verifier)
             }
         }
-        commonTest.dependencies {
+        commonMain {
+            dependencies {
+                implementation(libs.compose.runtime)
+                implementation(libs.compose.components.resources)
+            }
+        }
+        getByName("androidHostTest").dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.multiplatform.settings.test)
-        }
-        getByName("androidHostTest").dependencies {
             implementation(libs.jna)
             implementation(libs.okhttp.mockwebserver)
             implementation(libs.robolectric)
@@ -294,8 +294,8 @@ val buildLemmaUniffiHost =
     tasks.register<Exec>("buildLemmaUniffiHost") {
         workingDir = rootProject.projectDir
         commandLine("cargo", "build", "-p", "lemma-uniffi")
-        inputs.dir(rootProject.file("crates/uniffi/lemma-uniffi/src"))
-        inputs.file(rootProject.file("crates/uniffi/lemma-uniffi/Cargo.toml"))
+        inputs.dir(rootProject.file("crates/lemma-uniffi/src"))
+        inputs.file(rootProject.file("crates/lemma-uniffi/Cargo.toml"))
         inputs.file(rootProject.file("Cargo.lock"))
         outputs.file(rootProject.file(lemmaHostLibPath))
     }
@@ -333,11 +333,11 @@ val generateUniffiBindings =
             "kotlin",
             "--no-format",
             "--config",
-            "crates/uniffi/lemma-uniffi/uniffi.toml",
+            "crates/lemma-uniffi/uniffi.toml",
             "--out-dir",
             uniffiGeneratedDir.get().asFile.absolutePath,
         )
-        inputs.file(rootProject.file("crates/uniffi/lemma-uniffi/uniffi.toml"))
+        inputs.file(rootProject.file("crates/lemma-uniffi/uniffi.toml"))
         inputs.file(rootProject.file(lemmaHostLibPath))
         outputs.dir(uniffiGeneratedDir)
     }
@@ -362,8 +362,8 @@ val buildLemmaUniffiJniLibs =
         )
         inputs.property("rustProfile", lemmaRustProfile)
         inputs.property("abis", lemmaAndroidAbis)
-        inputs.dir(rootProject.file("crates/uniffi/lemma-uniffi/src"))
-        inputs.file(rootProject.file("crates/uniffi/lemma-uniffi/Cargo.toml"))
+        inputs.dir(rootProject.file("crates/lemma-uniffi/src"))
+        inputs.file(rootProject.file("crates/lemma-uniffi/Cargo.toml"))
         inputs.file(rootProject.file("Cargo.lock"))
         outputs.dir(lemmaJniLibsDir)
         val outputDir = lemmaJniLibsDir.asFile

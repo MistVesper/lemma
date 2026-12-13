@@ -1,4 +1,4 @@
-import { isShortcutIgnored } from "@lemma/ui";
+import { isShortcutIgnored } from "@/ui";
 import { useEffect } from "react";
 import { Outlet, useNavigate, useParams } from "react-router";
 

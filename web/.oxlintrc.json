@@ -24,8 +24,8 @@
             "entryPoint": "src/index.css"
         },
         "shadcn": {
-            "componentImports": ["^@lemma/ui$"],
-            "themeImports": ["^@lemma/ui/"]
+            "componentImports": ["^@/ui$"],
+            "themeImports": ["^@/ui/"]
         }
     },
     "rules": {
@@ -110,6 +110,10 @@
                         "message": "import a feature through its index, @/features/<name>"
                     },
                     {
+                        "group": ["@/ui/*/**"],
+                        "message": "import UI building blocks through @/ui"
+                    },
+                    {
                         "group": [
                             "@base-ui/*",
                             "@animate-ui/*",
@@ -123,13 +127,64 @@
                             "streamdown",
                             "use-stick-to-bottom"
                         ],
-                        "message": "import UI building blocks from @lemma/ui"
+                        "message": "import UI building blocks through @/ui"
                     }
                 ]
             }
         ]
     },
     "overrides": [
+        {
+            "files": ["src/ui/**"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "clsx",
+                                "message": "import cn from @/ui/lib/cn"
+                            },
+                            {
+                                "name": "tailwind-merge",
+                                "message": "import cn from @/ui/lib/cn"
+                            }
+                        ],
+                        "patterns": [
+                            {
+                                "group": [
+                                    "@/platform/**",
+                                    "@/rpc/**",
+                                    "@/store/**",
+                                    "@/features/**",
+                                    "@/app/**"
+                                ],
+                                "message": "ui sits at the bottom of the dependency graph"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": [
+                "src/ui/primitives/**",
+                "src/ui/composites/**",
+                "src/ui/icons/**"
+            ],
+            "rules": {
+                "shadcn/no-restyle": "off",
+                "shadcn/no-arbitrary-values": "off",
+                "jsx-a11y/prefer-tag-over-role": "off",
+                "shadcn/require-static-classes": "off"
+            }
+        },
+        {
+            "files": ["src/ui/composites/Wordmark.tsx"],
+            "rules": {
+                "shadcn/no-raw-colors": "off"
+            }
+        },
         {
             "files": ["src/platform/**"],
             "rules": {
@@ -199,6 +254,10 @@
                                 "message": "import a feature through its index, @/features/<name>"
                             },
                             {
+                                "group": ["@/ui/*/**"],
+                                "message": "import UI building blocks through @/ui"
+                            },
+                            {
                                 "group": [
                                     "@base-ui/*",
                                     "@animate-ui/*",
@@ -212,7 +271,7 @@
                                     "streamdown",
                                     "use-stick-to-bottom"
                                 ],
-                                "message": "import UI building blocks from @lemma/ui"
+                                "message": "import UI building blocks through @/ui"
                             },
                             {
                                 "group": ["@/rpc/*", "!@/rpc/errors"],

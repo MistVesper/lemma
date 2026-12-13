@@ -1,4 +1,4 @@
-import type { ModelBrand } from "@lemma/ui";
+import type { ModelBrand } from "@/ui";
 
 import type { Model } from "./store";
 

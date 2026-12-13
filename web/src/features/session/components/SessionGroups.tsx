@@ -6,7 +6,7 @@ import {
     SidebarMenuItem,
     Skeleton,
     useSidebar,
-} from "@lemma/ui";
+} from "@/ui";
 import { useId, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";

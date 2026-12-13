@@ -1,4 +1,4 @@
-import { Toaster } from "@lemma/ui";
+import { Toaster } from "@/ui";
 import { useTheme } from "next-themes";
 
 import { getPlatform } from "@/platform/platform";

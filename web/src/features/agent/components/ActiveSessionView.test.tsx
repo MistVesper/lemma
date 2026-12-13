@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { toast, Toaster, TooltipProvider } from "@lemma/ui";
+import { toast, Toaster, TooltipProvider } from "@/ui";
 import {
     act,
     fireEvent,

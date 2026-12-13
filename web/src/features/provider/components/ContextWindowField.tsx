@@ -1,4 +1,4 @@
-import { NumberField, SettingsField, Slider } from "@lemma/ui";
+import { NumberField, SettingsField, Slider } from "@/ui";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 

@@ -1,4 +1,4 @@
-import { cn } from "@lemma/ui";
+import { cn } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 import type { SessionTreeRow } from "../session-tree";

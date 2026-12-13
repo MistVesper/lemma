@@ -1,4 +1,4 @@
-import { Button } from "@lemma/ui";
+import { Button } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 interface SaveBarProps {

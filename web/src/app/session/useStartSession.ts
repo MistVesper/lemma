@@ -1,4 +1,4 @@
-import { useSidebar } from "@lemma/ui";
+import { useSidebar } from "@/ui";
 import { useNavigate } from "react-router";
 
 import { paths } from "../route-paths";

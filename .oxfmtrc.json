@@ -27,7 +27,7 @@
         "**/coverage/**",
         "web/src/gen/**",
         "web/src/i18n/locales/**",
-        "packages/ui/src/styles/tokens.gen.css",
+        "web/src/ui/styles/tokens.gen.css",
         "desktop/src/gen/**",
         "desktop/out/**",
         "desktop/.vite/**",
@@ -54,15 +54,6 @@
             "options": {
                 "sortTailwindcss": {
                     "stylesheet": "./web/src/index.css",
-                    "functions": ["cn", "cva"]
-                }
-            }
-        },
-        {
-            "files": ["packages/ui/src/**/*.ts", "packages/ui/src/**/*.tsx"],
-            "options": {
-                "sortTailwindcss": {
-                    "stylesheet": "./packages/ui/src/styles/index.css",
                     "functions": ["cn", "cva"]
                 }
             }

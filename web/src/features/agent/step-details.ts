@@ -1,4 +1,4 @@
-import { formatDuration } from "@lemma/ui";
+import { formatDuration } from "@/ui";
 import type { TFunction } from "i18next";
 
 import {

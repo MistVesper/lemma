@@ -1,4 +1,4 @@
-import { Toaster, TooltipProvider } from "@lemma/ui";
+import { Toaster, TooltipProvider } from "@/ui";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";

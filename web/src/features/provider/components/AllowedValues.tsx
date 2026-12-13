@@ -1,4 +1,4 @@
-import { Checkbox } from "@lemma/ui";
+import { Checkbox } from "@/ui";
 
 import type { EnumChoices } from "../feature-catalog/feature-spec";
 

@@ -1,4 +1,4 @@
-import { SettingsPage, SettingsSection, Skeleton, toast } from "@lemma/ui";
+import { SettingsPage, SettingsSection, Skeleton, toast } from "@/ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 

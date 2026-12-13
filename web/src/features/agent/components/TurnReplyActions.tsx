@@ -6,7 +6,7 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
+} from "@/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

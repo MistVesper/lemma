@@ -14,10 +14,7 @@ import {
 import { readTokenFile } from "./token-tree.ts";
 
 const TOKENS_PATH = path.join(ROOT_DIR, "design/tokens.json");
-const UI_CSS_PATH = path.join(
-    ROOT_DIR,
-    "packages/ui/src/styles/tokens.gen.css",
-);
+const UI_CSS_PATH = path.join(ROOT_DIR, "web/src/ui/styles/tokens.gen.css");
 const DESKTOP_TS_PATH = path.join(ROOT_DIR, "desktop/src/gen/theme-colors.ts");
 const ANDROID_KT_PATH = path.join(
     ROOT_DIR,

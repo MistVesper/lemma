@@ -18,7 +18,7 @@ web/src/gen
 web/src/i18n/locales
 mobile/shared/src/commonMain/composeResources/values/strings.xml
 mobile/shared/src/commonMain/composeResources/values-zh/strings.xml
-packages/ui/src/styles/tokens.gen.css
+web/src/ui/styles/tokens.gen.css
 desktop/src/gen/
 
 # Desktop (Electron Forge)
@@ -57,8 +57,6 @@ web/coverage/
 web/junit.xml
 desktop/coverage/
 desktop/junit.xml
-packages/ui/coverage/
-packages/ui/junit.xml
 
 # Mobile / Gradle
 .gradle/

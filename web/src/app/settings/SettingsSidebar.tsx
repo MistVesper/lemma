@@ -6,7 +6,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from "@lemma/ui";
+} from "@/ui";
 import { ViewTransition } from "react";
 import { useTranslation } from "react-i18next";
 

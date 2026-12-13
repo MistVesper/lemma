@@ -1,4 +1,4 @@
-@import "@lemma/ui/styles.css";
+@import "./ui/styles/index.css";
 
 .app-titlebar {
     position: fixed;

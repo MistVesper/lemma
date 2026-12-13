@@ -1,4 +1,4 @@
-import { Button, XIcon } from "@lemma/ui";
+import { Button, XIcon } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 import { BOOL_CHOICES } from "../feature-catalog/allowed-values";

@@ -6,7 +6,7 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
+} from "@/ui";
 import { useTranslation } from "react-i18next";
 
 export interface DirectoryGroupHeaderProps {

@@ -31,6 +31,5 @@ just rust-dev
 - [双语文档](docs/i18n/README.zh.md)：中英文配对文档及其检查，以及 GitHub issue 与 PR 的翻译。
 - [设计令牌](design/README.zh.md)：各客户端共用的颜色、圆角、字号与动效设计令牌，及其生成产物。
 - [界面文案](i18n/README.zh.md)：客户端界面文案的 YAML 源文件，以及生成的网页端与 Android 资源。
-- [共享 UI 组件](packages/ui/README.zh.md)：`@lemma/ui` 控件、样式规则、设置页与动效工具类。
 - [AGENTS.md](AGENTS.md)：仓库结构与工程约定。
 - [Skills](.agents/skills/README.md)：智能体技能的目录结构与命名。

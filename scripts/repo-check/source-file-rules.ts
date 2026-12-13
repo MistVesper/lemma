@@ -14,27 +14,28 @@ const SNAKE_CASE = /^[a-z][a-z0-9_]*$/u;
 const PASCAL_CASE = /^[A-Z][A-Za-z0-9]*$/u;
 const KEBAB_CASE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const HOOK = /^use[A-Z][A-Za-z0-9]*$/u;
-const FEATURE_ENTRY = /^web\/src\/features\/[^/]+\/index\.ts$/u;
+const BARREL_ENTRY = /^web\/src\/(?:features\/[^/]+|ui)\/index\.ts$/u;
+const UI_PRIMITIVE_COMPONENT = /^web\/src\/ui\/primitives\/.+\.tsx$/u;
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*$/gmu;
 const RE_EXPORT =
     /export\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+["'][^"']+["']\s*;?/gu;
 const RUST_TEST_MODULE = /^#\[cfg\(test\)\]\nmod tests \{\n/mu;
 const DEFERRED_MARKER = new RegExp(
-    [
-        String.raw`\b(?:T`,
-        "ODO|F",
-        "IXME|X",
-        "XX|H",
-        String.raw`ACK)\b|\[D`,
-        "EBUG-",
-    ].join(""),
+    [String.raw`\b(?:T`, "ODO|F", "IXME|X", "XX|H", String.raw`ACK)\b|\[D`, "EBUG-"].join(""),
     "u",
 );
 const CATCH_ALL_SEGMENT = /^(?:utils?|helpers?|misc|common)$/iu;
-const RUST_INTEGRATION_COMMON = /^crates\/.*\/tests\/common\/mod\.rs$/u;
+const RUST_INTEGRATION_COMMON = /^crates\/lemma-[^/]+\/tests\/common\/mod\.rs$/u;
 const ENCAPSULATED_COMPONENT =
-    /^(?:web\/src\/|packages\/ui\/src\/components\/composites\/).+\.tsx$/u;
+    /^web\/src\/(?!ui\/(?:primitives|icons)\/).+\.tsx$/u;
 const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
+
+export const SOURCE_PATH_RULES = [
+    { name: "BARREL_ENTRY", pattern: BARREL_ENTRY },
+    { name: "UI_PRIMITIVE_COMPONENT", pattern: UI_PRIMITIVE_COMPONENT },
+    { name: "RUST_INTEGRATION_COMMON", pattern: RUST_INTEGRATION_COMMON },
+    { name: "ENCAPSULATED_COMPONENT", pattern: ENCAPSULATED_COMPONENT },
+] as const;
 const OXLINT_DISABLE =
     /^\s*\/\/\s*oxlint-disable(?:-next-line|-line)?\b(.*)$/gmu;
 const KOTLIN_PACKAGE = /^package\s+([A-Za-z0-9_.]+)/mu;
@@ -202,7 +203,7 @@ function checkReExport(
         code.trim() !== "" &&
         code.replaceAll(RE_EXPORT, "").trim() === "" &&
         !packageEntries.has(file) &&
-        !FEATURE_ENTRY.test(file)
+        !BARREL_ENTRY.test(file)
     ) {
         problems.push(
             `${file}: re-export-only module; import from the defining modules instead`,

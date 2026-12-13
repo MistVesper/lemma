@@ -1,4 +1,4 @@
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@lemma/ui";
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 export type ComposerDockState =

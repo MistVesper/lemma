@@ -8,7 +8,7 @@ import {
     SelectValue,
     SettingsField,
     XIcon,
-} from "@lemma/ui";
+} from "@/ui";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,4 @@
-import { PickerTrigger, toast } from "@lemma/ui";
+import { PickerTrigger, toast } from "@/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 

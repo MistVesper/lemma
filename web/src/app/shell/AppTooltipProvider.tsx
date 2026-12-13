@@ -1,4 +1,4 @@
-import { TooltipProvider } from "@lemma/ui";
+import { TooltipProvider } from "@/ui";
 import type { ReactNode } from "react";
 
 import { getPlatform } from "@/platform/platform";

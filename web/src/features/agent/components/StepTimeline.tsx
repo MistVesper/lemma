@@ -1,4 +1,4 @@
-import { ChevronRightIcon, cn } from "@lemma/ui";
+import { ChevronRightIcon, cn } from "@/ui";
 import { useId } from "react";
 
 export interface StepTimelineRow {

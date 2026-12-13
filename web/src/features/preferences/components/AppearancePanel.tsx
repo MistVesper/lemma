@@ -7,7 +7,7 @@ import {
     SettingsField,
     SettingsPage,
     SettingsSection,
-} from "@lemma/ui";
+} from "@/ui";
 import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";

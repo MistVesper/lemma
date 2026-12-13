@@ -1,4 +1,4 @@
-import { SettingsPage, Switch } from "@lemma/ui";
+import { SettingsPage, Switch } from "@/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 

@@ -1,4 +1,4 @@
-import { NumberField, Slider } from "@lemma/ui";
+import { NumberField, Slider } from "@/ui";
 
 import type { RequestParam } from "@/features/provider";
 

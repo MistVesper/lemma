@@ -1,4 +1,4 @@
-import { NumberField } from "@lemma/ui";
+import { NumberField } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 import type { FeatureConfig } from "../feature-catalog/feature-config";

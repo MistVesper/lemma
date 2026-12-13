@@ -1,4 +1,4 @@
-import { formatClockTime } from "@lemma/ui";
+import { formatClockTime } from "@/ui";
 
 import { resolveActivePath } from "./active-path";
 import type { UiMessage } from "./ui-message";

@@ -6,7 +6,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     useSidebar,
-} from "@lemma/ui";
+} from "@/ui";
 import { useTranslation } from "react-i18next";
 import { NavLink, useMatch } from "react-router";
 

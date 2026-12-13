@@ -1,4 +1,4 @@
-import { formatClockTime } from "@lemma/ui";
+import { formatClockTime } from "@/ui";
 
 export interface SessionSummary {
     id: string;

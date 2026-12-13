@@ -3,25 +3,19 @@ syntax = "proto3";
 package lemma.v1;
 
 import "google/protobuf/timestamp.proto";
-import "lemma/v1/anthropic.proto";
-import "lemma/v1/gemini.proto";
-import "lemma/v1/openai_chat.proto";
-import "lemma/v1/openai_responses.proto";
 import "lemma/v1/session.proto";
 
 service AgentService {
   rpc SendInput(SendInputRequest) returns (SendInputResponse);
   rpc WatchSession(WatchSessionRequest) returns (stream WatchSessionResponse);
+  rpc WatchSessionStatuses(WatchSessionStatusesRequest) returns (stream WatchSessionStatusesResponse);
   rpc AbortSession(AbortSessionRequest) returns (AbortSessionResponse);
 }
 
 enum InputDelivery {
   INPUT_DELIVERY_UNSPECIFIED = 0;
-  // Starts a new turn on an idle session; fails with SESSION_BUSY when a turn is already running.
   INPUT_DELIVERY_START = 1;
-  // Interrupts a running turn after the active tool call finishes, or starts immediately when idle.
   INPUT_DELIVERY_STEER = 2;
-  // Queues the message to run right after the active turn finishes, or starts immediately when idle.
   INPUT_DELIVERY_FOLLOW_UP = 3;
 }
 
@@ -39,13 +33,22 @@ enum WebSearchMode {
   WEB_SEARCH_MODE_TOOL = 3;
 }
 
-message RequestOptions {
-  oneof format {
-    OpenaiChatOptions openai_chat = 1;
-    OpenaiResponsesOptions openai_responses = 2;
-    AnthropicOptions anthropic = 3;
-    GeminiOptions gemini = 4;
+message StringList {
+  repeated string items = 1;
+}
+
+message ParamValue {
+  oneof kind {
+    bool flag = 1;
+    int64 int_val = 2;
+    double float_val = 3;
+    string str_val = 4;
+    StringList list_val = 5;
   }
+}
+
+message RequestParams {
+  map<string, ParamValue> values = 1;
 }
 
 message QueuedInput {
@@ -58,7 +61,6 @@ message QueuedInput {
 
 message TurnStarted {
   string message_id = 1;
-  // Parent message id under which this user message was appended; absent at the root.
   optional string parent_id = 2;
   string content = 3;
   string provider_id = 4;
@@ -67,7 +69,6 @@ message TurnStarted {
 
 message StepStarted {
   string message_id = 1;
-  // Parent message id of this assistant step in the session tree.
   string parent_id = 2;
   string provider_id = 3;
   string model = 4;
@@ -93,22 +94,16 @@ message ToolCallStarted {
   uint32 block_index = 1;
   string call_id = 2;
   string name = 3;
-  // Invocation arguments formatted as serialized JSON text.
   string arguments = 4;
 }
 
 message ToolCallUpdated {
   string call_id = 1;
-  // Incremental output text emitted while the tool is running.
   string output_delta = 2;
 }
 
-message ToolCallFinished {
-  string call_id = 1;
-  string content = 2;
-  bool is_error = 3;
-  // UI-only structured metadata formatted as serialized JSON text; empty when absent.
-  string details = 4;
+message MessageSettled {
+  Message message = 1;
 }
 
 message WebSearchStarted {
@@ -135,6 +130,14 @@ message TurnError {
   string message = 1;
 }
 
+message TurnOutcome {
+  oneof kind {
+    TurnDone done = 1;
+    TurnAborted aborted = 2;
+    TurnError error = 3;
+  }
+}
+
 message SessionEvent {
   uint64 seq = 1;
   google.protobuf.Timestamp occurred_at = 2;
@@ -144,7 +147,7 @@ message SessionEvent {
     BlockDelta block_delta = 5;
     ToolCallStarted tool_call_started = 6;
     ToolCallUpdated tool_call_updated = 7;
-    ToolCallFinished tool_call_finished = 8;
+    MessageSettled message_settled = 8;
     QueueUpdated queue_updated = 9;
     TurnDone turn_done = 10;
     TurnAborted turn_aborted = 11;
@@ -160,11 +163,12 @@ message SendInputRequest {
   string provider_id = 3;
   string model = 4;
   InputDelivery delivery = 5;
-  // Branch point when starting on an idle session: omitted continues from the active leaf,
-  // empty string starts a new root branch, and a message id appends under that message.
-  optional string parent_id = 6;
-  WebSearchMode web_search_mode = 7;
-  optional RequestOptions options = 8;
+  WebSearchMode web_search_mode = 6;
+  oneof branch {
+    bool from_root = 7;
+    string parent_message_id = 8;
+  }
+  optional RequestParams params = 9;
 }
 
 message SendInputResponse {
@@ -174,12 +178,28 @@ message SendInputResponse {
 
 message WatchSessionRequest {
   string session_id = 1;
-  // Last event sequence number already processed by the caller; 0 replays from the start of the active or latest run.
   uint64 after_seq = 2;
+  uint64 epoch = 3;
 }
 
 message WatchSessionResponse {
-  SessionEvent event = 1;
+  repeated SessionEvent events = 1;
+  uint64 epoch = 2;
+  bool reset = 3;
+  TurnOutcome last_outcome = 4;
+}
+
+message WatchSessionStatusesRequest {}
+
+message SessionStatus {
+  string session_id = 1;
+  optional string active_message_id = 2;
+  TurnOutcome last_outcome = 3;
+  google.protobuf.Timestamp updated_at = 4;
+}
+
+message WatchSessionStatusesResponse {
+  repeated SessionStatus changed = 1;
 }
 
 message AbortSessionRequest {

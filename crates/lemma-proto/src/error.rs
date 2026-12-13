@@ -25,6 +25,7 @@ fn transport_code(reason: ErrorReason) -> ErrorCode {
         | ErrorReason::ProviderIdentifierInvalid
         | ErrorReason::ProviderIdentifierTaken
         | ErrorReason::ProviderBaseUrlInvalid
+        | ErrorReason::ModelParamsInvalid
         | ErrorReason::IdInvalid
         | ErrorReason::TitleRequired
         | ErrorReason::InvalidBranchPoint
@@ -43,6 +44,7 @@ fn message(reason: ErrorReason) -> &'static str {
         ErrorReason::ProviderIdentifierInvalid => "identifier must be non-empty printable ASCII",
         ErrorReason::ProviderIdentifierTaken => "identifier already taken",
         ErrorReason::ProviderBaseUrlInvalid => "base_url must start with http:// or https://",
+        ErrorReason::ModelParamsInvalid => "invalid model parameters",
         ErrorReason::IdInvalid => "invalid id",
         ErrorReason::TitleRequired => "title required",
         ErrorReason::SessionNotFound => "session not found",

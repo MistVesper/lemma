@@ -2,13 +2,8 @@ syntax = "proto3";
 
 package lemma.v1;
 
-import "lemma/v1/anthropic.proto";
-import "lemma/v1/gemini.proto";
-import "lemma/v1/openai_chat.proto";
-import "lemma/v1/openai_responses.proto";
-
 service ProviderService {
-  // Lists every provider, seeding missing predefined providers first.
+  // Lists every provider together with the canonical capability and parameter catalogs.
   rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
   rpc CreateProvider(CreateProviderRequest) returns (CreateProviderResponse);
   rpc UpdateProvider(UpdateProviderRequest) returns (UpdateProviderResponse);
@@ -27,16 +22,94 @@ service ProviderService {
 // Wire format of one model request.
 enum ApiFormat {
   API_FORMAT_UNSPECIFIED = 0;
-  API_FORMAT_OPENAI = 1; // OpenAI Chat Completions
-  API_FORMAT_ANTHROPIC = 2; // Anthropic Messages
-  API_FORMAT_GEMINI = 3; // Gemini generateContent
-  API_FORMAT_OPENAI_RESPONSES = 4; // OpenAI Responses
+  API_FORMAT_OPENAI = 1;
+  API_FORMAT_ANTHROPIC = 2;
+  API_FORMAT_GEMINI = 3;
+  API_FORMAT_OPENAI_RESPONSES = 4;
 }
 
 enum ProviderSource {
   PROVIDER_SOURCE_UNSPECIFIED = 0;
   PROVIDER_SOURCE_PREDEFINED = 1;
   PROVIDER_SOURCE_CUSTOM = 2;
+}
+
+enum ParamSurface {
+  PARAM_SURFACE_UNSPECIFIED = 0;
+  PARAM_SURFACE_CAPABILITY = 1;
+  PARAM_SURFACE_PILL = 2;
+  PARAM_SURFACE_PARAMS = 3;
+  PARAM_SURFACE_WEB = 4;
+}
+
+message ModelCapabilities {
+  bool tools = 1;
+  bool image_input = 2;
+  bool audio_input = 3;
+  bool video_input = 4;
+  bool file_input = 5;
+  bool developer_role = 6;
+  bool stream_include_usage = 7;
+  bool prompt_cache_key = 8;
+  bool encrypted_reasoning = 9;
+  bool deepseek_web_search = 10;
+  bool glm_web_search = 11;
+  bool google_search = 12;
+  bool url_context = 13;
+}
+
+message BoolDomain {
+  optional bool default_value = 1;
+}
+
+message IntRangeDomain {
+  optional int64 min = 1;
+  optional int64 max = 2;
+  optional int64 default_value = 3;
+}
+
+message FloatRangeDomain {
+  double min = 1;
+  double max = 2;
+  optional double default_value = 3;
+}
+
+message EnumDomain {
+  repeated string values = 1;
+  optional string default_value = 2;
+}
+
+message StringListDomain {
+  uint32 max_items = 1;
+}
+
+message ParamSpec {
+  string key = 1;
+  oneof domain {
+    BoolDomain flag = 2;
+    IntRangeDomain int_range = 3;
+    FloatRangeDomain float_range = 4;
+    EnumDomain choice = 5;
+    StringListDomain string_list = 6;
+  }
+}
+
+message CapabilityCatalogItem {
+  ApiFormat api_format = 1;
+  string key = 2;
+  ParamSurface surface = 3;
+  string wire = 4;
+  repeated string vendors = 5;
+}
+
+message ParamCatalogItem {
+  ApiFormat api_format = 1;
+  ParamSpec template = 2;
+  ParamSurface surface = 3;
+  string wire = 4;
+  string group = 5;
+  optional double step = 6;
+  repeated string vendors = 7;
 }
 
 message Model {
@@ -46,20 +119,14 @@ message Model {
   optional uint32 context_window = 4;
   string vendor = 5;
   string release_date = 6;
-  oneof features {
-    OpenaiChatFeatures openai_chat = 10;
-    OpenaiResponsesFeatures openai_responses = 11;
-    AnthropicFeatures anthropic = 12;
-    GeminiFeatures gemini = 13;
-  }
+  ModelCapabilities capabilities = 7;
+  repeated ParamSpec params = 8;
 }
 
 message Provider {
   string id = 1;
   ProviderSource source = 2;
-  // Vendor group identifier for predefined providers; empty for custom providers.
   string vendor = 3;
-  // Machine identifier unique within source; immutable after creation.
   string identifier = 4;
   string name = 5;
   bool enabled = 6;
@@ -67,23 +134,21 @@ message Provider {
   string base_url = 8;
   string api_path = 9;
   string models_path = 10;
-  // Decrypted API key; empty when unset.
   string api_key = 11;
   repeated Model models = 12;
-  // True when a predefined provider's configuration or models differ from built-in preset defaults.
   bool preset_modified = 13;
 }
 
-// Explicit wrapper for list update or clearing operations.
 message ProviderModelsPatch {
   repeated Model models = 1;
 }
 
 message ListProvidersRequest {}
 
-// Predefined providers come first, then custom providers.
 message ListProvidersResponse {
   repeated Provider providers = 1;
+  repeated CapabilityCatalogItem capability_catalog = 2;
+  repeated ParamCatalogItem param_catalog = 3;
 }
 
 message CreateProviderRequest {
@@ -144,14 +209,12 @@ message CheckProviderRequest {
 }
 
 message CheckProviderResponse {
-  // Upstream failure message; empty when the model answered.
   string error = 1;
 }
 
 message WebProvider {
   enum Kind {
     KIND_UNSPECIFIED = 0;
-    // Local HTTP fetch without any account.
     KIND_NATIVE = 1;
     KIND_EXA = 2;
     KIND_DEEPSEEK = 3;
@@ -161,24 +224,19 @@ message WebProvider {
   Kind kind = 2;
   string name = 3;
   bool enabled = 4;
-  // Decrypted API key; empty for native or when unset.
   string api_key = 5;
-  // Position in the search fallback order, lowest first; native has no search and keeps zero.
   int32 search_rank = 6;
-  // Position in the fetch fallback order, lowest first.
   int32 fetch_rank = 7;
 }
 
 message ListWebProvidersRequest {}
 
-// All web providers, ordered by ascending `Kind` value.
 message ListWebProvidersResponse {
   repeated WebProvider providers = 1;
 }
 
 message UpdateWebProviderRequest {
   string id = 1;
-  // Replaces the stored key; an empty string clears it and disables the provider.
   optional string api_key = 2;
   optional bool enabled = 3;
 }
@@ -195,7 +253,6 @@ message SetWebProviderOrderRequest {
   }
 
   Function function = 1;
-  // Every provider supporting the function, in the order calls should try them.
   repeated string ids = 2;
 }
 

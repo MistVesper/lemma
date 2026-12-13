@@ -1,35 +1,21 @@
 [workspace]
 members = [
-    "crates/daemon/lemma-daemon",
-    "crates/shared/lemma-proto",
-    "crates/shared/lemma-provider",
-    "crates/shared/lemma-session",
-    "crates/shared/lemma-engine",
-    "crates/shared/lemma-rpc",
-    "crates/shared/lemma-crypto",
-    "crates/shared/lemma-core",
-    "crates/shared/lemma-db",
-    "crates/shared/lemma-adapter",
-    "crates/shared/lemma-agent",
-    "crates/shared/lemma-model",
-    "crates/shared/lemma-tool",
-    "crates/uniffi/lemma-uniffi",
-    "crates/napi/lemma-napi",
+    "crates/lemma-core",
+    "crates/lemma-daemon",
+    "crates/lemma-engine",
+    "crates/lemma-exec",
+    "crates/lemma-napi",
+    "crates/lemma-proto",
+    "crates/lemma-store",
+    "crates/lemma-uniffi",
 ]
 default-members = [
-    "crates/daemon/lemma-daemon",
-    "crates/shared/lemma-proto",
-    "crates/shared/lemma-provider",
-    "crates/shared/lemma-session",
-    "crates/shared/lemma-engine",
-    "crates/shared/lemma-rpc",
-    "crates/shared/lemma-crypto",
-    "crates/shared/lemma-core",
-    "crates/shared/lemma-db",
-    "crates/shared/lemma-adapter",
-    "crates/shared/lemma-agent",
-    "crates/shared/lemma-model",
-    "crates/shared/lemma-tool",
+    "crates/lemma-core",
+    "crates/lemma-daemon",
+    "crates/lemma-engine",
+    "crates/lemma-exec",
+    "crates/lemma-proto",
+    "crates/lemma-store",
 ]
 resolver = "2"
 
@@ -52,18 +38,11 @@ dunce = "1.0.5"
 futures = "0.3.34"
 hex = "0.4.3"
 jni = "0.22.4"
-lemma-adapter = { path = "crates/shared/lemma-adapter" }
-lemma-agent = { path = "crates/shared/lemma-agent" }
-lemma-db = { path = "crates/shared/lemma-db" }
-lemma-session = { path = "crates/shared/lemma-session" }
-lemma-crypto = { path = "crates/shared/lemma-crypto" }
-lemma-engine = { path = "crates/shared/lemma-engine" }
-lemma-rpc = { path = "crates/shared/lemma-rpc" }
-lemma-proto = { path = "crates/shared/lemma-proto" }
-lemma-provider = { path = "crates/shared/lemma-provider" }
-lemma-tool = { path = "crates/shared/lemma-tool" }
-lemma-core = { path = "crates/shared/lemma-core" }
-lemma-model = { path = "crates/shared/lemma-model" }
+lemma-core = { path = "crates/lemma-core" }
+lemma-engine = { path = "crates/lemma-engine" }
+lemma-exec = { path = "crates/lemma-exec" }
+lemma-proto = { path = "crates/lemma-proto" }
+lemma-store = { path = "crates/lemma-store" }
 libc = "0.2.189"
 napi = { version = "3.15.0", features = ["async"] }
 napi-build = "2.6.0"

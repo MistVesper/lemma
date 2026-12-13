@@ -1,0 +1,244 @@
+use std::sync::Arc;
+
+use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
+use lemma_core::Connector;
+use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::{
+    CheckProviderRequest, CheckProviderResponse, CreateProviderRequest, CreateProviderResponse,
+    DeleteProviderRequest, DeleteProviderResponse, ErrorReason, FetchModelsRequest,
+    FetchModelsResponse, ListProvidersRequest, ListProvidersResponse, ListWebProvidersRequest,
+    ListWebProvidersResponse, ResetProviderRequest, ResetProviderResponse,
+    SetWebProviderOrderRequest, SetWebProviderOrderResponse, UpdateProviderRequest,
+    UpdateProviderResponse, UpdateWebProviderRequest, UpdateWebProviderResponse,
+};
+use lemma_store::provider::{
+    CreateProviderInput, ProviderError, ProviderService, UpdateProviderInput, UpdateWebInput,
+    WebFunction, WebProviderKind, WebProviderView,
+};
+
+use crate::rpc::parse_id::parse_id;
+use crate::rpc::provider_mapping::{
+    capability_catalog_to_proto, map_domain, models_from_proto, param_catalog_to_proto,
+    require_format, to_proto,
+};
+
+#[derive(Debug)]
+pub(crate) struct ProviderRpc<C> {
+    domain: Arc<ProviderService<C>>,
+}
+
+impl<C: Connector> ProviderRpc<C> {
+    #[must_use]
+    pub(crate) fn new(domain: Arc<ProviderService<C>>) -> Self {
+        Self { domain }
+    }
+}
+
+#[allow(refining_impl_trait)]
+impl<C: Connector> v1::ProviderService for ProviderRpc<C> {
+    async fn list_providers(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, ListProvidersRequest>,
+    ) -> ServiceResult<ListProvidersResponse> {
+        let providers = self.domain.list().await.map_err(map_domain)?;
+        Response::ok(ListProvidersResponse {
+            providers: providers.into_iter().map(to_proto).collect(),
+            capability_catalog: capability_catalog_to_proto(),
+            param_catalog: param_catalog_to_proto(),
+            ..Default::default()
+        })
+    }
+
+    async fn create_provider(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, CreateProviderRequest>,
+    ) -> ServiceResult<CreateProviderResponse> {
+        let api_format = require_format(request.api_format.as_known())?;
+        let input = CreateProviderInput {
+            api_format,
+            identifier: request.identifier.to_string(),
+            name: request.name.to_string(),
+            base_url: request.base_url.to_string(),
+            api_key: request.api_key.to_string(),
+            api_path: request.api_path.to_string(),
+            models_path: request.models_path.to_string(),
+            models: models_from_proto(request.models.iter())?,
+        };
+        let provider = self.domain.create(input).await.map_err(map_domain)?;
+        Response::ok(CreateProviderResponse {
+            provider: to_proto(provider).into(),
+            ..Default::default()
+        })
+    }
+
+    async fn update_provider(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, UpdateProviderRequest>,
+    ) -> ServiceResult<UpdateProviderResponse> {
+        let id = parse_id(request.id)?;
+        let models = match request.models.as_option() {
+            Some(patch) => Some(models_from_proto(patch.models.iter())?),
+            None => None,
+        };
+        let input = UpdateProviderInput {
+            name: request.name.map(ToString::to_string),
+            base_url: request.base_url.map(ToString::to_string),
+            api_key: request.api_key.map(ToString::to_string),
+            api_path: request.api_path.map(ToString::to_string),
+            models_path: request.models_path.map(ToString::to_string),
+            enabled: request.enabled,
+            models,
+        };
+        let provider = self.domain.update(id, input).await.map_err(map_domain)?;
+        Response::ok(UpdateProviderResponse {
+            provider: to_proto(provider).into(),
+            ..Default::default()
+        })
+    }
+
+    async fn reset_provider(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, ResetProviderRequest>,
+    ) -> ServiceResult<ResetProviderResponse> {
+        let provider = self
+            .domain
+            .reset(parse_id(request.id)?)
+            .await
+            .map_err(map_domain)?;
+        Response::ok(ResetProviderResponse {
+            provider: to_proto(provider).into(),
+            ..Default::default()
+        })
+    }
+
+    async fn delete_provider(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, DeleteProviderRequest>,
+    ) -> ServiceResult<DeleteProviderResponse> {
+        self.domain
+            .delete(parse_id(request.id)?)
+            .await
+            .map_err(map_domain)?;
+        Response::ok(DeleteProviderResponse::default())
+    }
+
+    async fn fetch_models(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, FetchModelsRequest>,
+    ) -> ServiceResult<FetchModelsResponse> {
+        let models = self
+            .domain
+            .fetch_models(parse_id(request.id)?)
+            .await
+            .map_err(map_domain)?;
+        Response::ok(FetchModelsResponse {
+            models,
+            ..Default::default()
+        })
+    }
+
+    async fn check_provider(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, CheckProviderRequest>,
+    ) -> ServiceResult<CheckProviderResponse> {
+        let id = parse_id(request.id)?;
+        let error = match self.domain.check(id, request.model).await {
+            Ok(()) => String::new(),
+            Err(ProviderError::Check(message)) => message,
+            Err(e) => return Err(map_domain(e)),
+        };
+        Response::ok(CheckProviderResponse {
+            error,
+            ..Default::default()
+        })
+    }
+
+    async fn list_web_providers(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, ListWebProvidersRequest>,
+    ) -> ServiceResult<ListWebProvidersResponse> {
+        let providers = self.domain.list_web().await.map_err(map_domain)?;
+        Response::ok(ListWebProvidersResponse {
+            providers: providers.into_iter().map(web_to_proto).collect(),
+            ..Default::default()
+        })
+    }
+
+    async fn update_web_provider(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, UpdateWebProviderRequest>,
+    ) -> ServiceResult<UpdateWebProviderResponse> {
+        let input = UpdateWebInput {
+            api_key: request.api_key.map(ToString::to_string),
+            enabled: request.enabled,
+        };
+        let provider = self
+            .domain
+            .update_web(parse_id(request.id)?, input)
+            .await
+            .map_err(map_domain)?;
+        Response::ok(UpdateWebProviderResponse {
+            provider: web_to_proto(provider).into(),
+            ..Default::default()
+        })
+    }
+
+    async fn set_web_provider_order(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, SetWebProviderOrderRequest>,
+    ) -> ServiceResult<SetWebProviderOrderResponse> {
+        let function = web_function_from_proto(request.function.as_known())?;
+        let ids: Vec<_> = request
+            .ids
+            .iter()
+            .map(|id| parse_id(id))
+            .collect::<Result<_, _>>()?;
+        let providers = self
+            .domain
+            .set_web_order(function, &ids)
+            .await
+            .map_err(map_domain)?;
+        Response::ok(SetWebProviderOrderResponse {
+            providers: providers.into_iter().map(web_to_proto).collect(),
+            ..Default::default()
+        })
+    }
+}
+
+fn web_to_proto(view: WebProviderView) -> v1::WebProvider {
+    let kind = match view.kind {
+        WebProviderKind::Native => v1::web_provider::Kind::Native,
+        WebProviderKind::Exa => v1::web_provider::Kind::Exa,
+        WebProviderKind::DeepSeek => v1::web_provider::Kind::Deepseek,
+    };
+    v1::WebProvider {
+        id: view.id.to_string(),
+        kind: kind.into(),
+        name: view.name,
+        enabled: view.enabled,
+        api_key: view.api_key,
+        search_rank: view.search_rank,
+        fetch_rank: view.fetch_rank,
+        ..Default::default()
+    }
+}
+
+fn web_function_from_proto(
+    function: Option<v1::set_web_provider_order_request::Function>,
+) -> Result<WebFunction, ConnectError> {
+    match function {
+        Some(v1::set_web_provider_order_request::Function::Search) => Ok(WebFunction::Search),
+        Some(v1::set_web_provider_order_request::Function::Fetch) => Ok(WebFunction::Fetch),
+        _ => Err(lemma_proto::app_error(ErrorReason::ProviderFieldsRequired)),
+    }
+}

@@ -929,6 +929,98 @@ async fn rebuild_index_recovers_sessions_preserves_valid_leaves_and_prunes_stale
 }
 
 #[tokio::test]
+async fn an_append_that_did_not_complete_is_ignored_and_replaced_by_the_next_append()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let db = lemma_db::in_memory().await?;
+    let sessions = SessionService::new(db, &data.0);
+    let session = sessions.create(None).await?;
+    let first = entry(session.id, None, "first", at(0));
+    sessions.append_message(first.clone()).await?;
+    let log_path = data
+        .0
+        .join("sessions")
+        .join(format!("{}.jsonl", session.id));
+    let mut torn = fs::read(&log_path)?;
+    torn.extend_from_slice(b"{\"type\":\"message\",\"body\":\"\xe4\xbd");
+    fs::write(&log_path, torn)?;
+
+    let before = sessions.all_messages(session.id).await?;
+    let second = entry(session.id, Some(first.id), "second", at(1));
+    sessions.append_message(second.clone()).await?;
+    let after = sessions.all_messages(session.id).await?;
+
+    assert_eq!(
+        before.iter().map(|m| m.id).collect::<Vec<_>>(),
+        vec![first.id],
+        "reads ignore the incomplete line"
+    );
+    assert_eq!(
+        after.iter().map(|m| m.id).collect::<Vec<_>>(),
+        vec![first.id, second.id],
+        "the next append replaces the incomplete line"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn rebuild_index_ignores_incomplete_appends_and_deletes_incomplete_creates()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let db = lemma_db::in_memory().await?;
+    let sessions = SessionService::new(db, &data.0);
+    let kept = sessions.create(None).await?;
+    sessions.rename(kept.id, "Kept").await?;
+    let sessions_dir = data.0.join("sessions");
+    let kept_log = sessions_dir.join(format!("{}.jsonl", kept.id));
+    let mut torn = fs::read(&kept_log)?;
+    torn.extend_from_slice(b"{\"type\":\"session_info\",\"title\":\"Lo");
+    fs::write(&kept_log, torn)?;
+    let partial_header = sessions_dir.join(format!("{}.jsonl", Uuid::new_v4()));
+    fs::write(&partial_header, b"{\"type\":\"header\",\"vers")?;
+    let empty = sessions_dir.join(format!("{}.jsonl", Uuid::new_v4()));
+    fs::write(&empty, b"")?;
+
+    sessions.rebuild_index().await?;
+
+    let listed = sessions.list_sessions().await?;
+    assert_eq!(
+        listed
+            .iter()
+            .map(|s| (s.id, s.title.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(kept.id, "Kept")],
+        "only the session whose create completed is listed"
+    );
+    assert!(!partial_header.exists(), "a partial header is deleted");
+    assert!(!empty.exists(), "an empty log is deleted");
+    Ok(())
+}
+
+#[tokio::test]
+async fn rebuild_index_names_a_session_log_with_a_corrupt_line() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let db = lemma_db::in_memory().await?;
+    let sessions = SessionService::new(db, &data.0);
+    let session = sessions.create(None).await?;
+    let log_path = data
+        .0
+        .join("sessions")
+        .join(format!("{}.jsonl", session.id));
+    let mut corrupt = fs::read(&log_path)?;
+    corrupt.extend_from_slice(b"not-json\n");
+    fs::write(&log_path, corrupt)?;
+
+    let error = sessions.rebuild_index().await.err();
+
+    assert!(
+        matches!(&error, Some(SessionError::Store(message)) if message.contains(&log_path.display().to_string())),
+        "{error:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn blob_store_deduplicates_validates_hashes_and_reports_io_errors()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;

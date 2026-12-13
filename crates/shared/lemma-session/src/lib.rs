@@ -11,6 +11,10 @@
 //!   from disk). Branching appends under [`BranchTarget::Root`] or a settled
 //!   non-user turn boundary without `ToolResult` children
 //!   ([`is_valid_turn_boundary`]), never rewriting existing nodes.
+//! - **Interrupted writes:** bytes after a log's last newline belong to an
+//!   append that did not complete; reads ignore them, the next append
+//!   truncates them, and [`SessionService::rebuild_index`] deletes a log
+//!   without one complete line, whose create did not complete.
 //! - **Context path and format resolution:** [`build_context_path`] walks
 //!   `parent_id` from leaf to root so sibling branches never enter model
 //!   context; [`SessionService::resolve_branch_parent`] validates the branch

@@ -1,4 +1,5 @@
-//! The HTTP application over a stub API and the web build in `web/dist`.
+//! The HTTP application over a stub API and the web build in `web/dist`,
+//! addressed to a loopback host unless a test says otherwise.
 
 use std::error::Error;
 use std::fs;
@@ -13,6 +14,7 @@ use tokio::sync::oneshot;
 use tower::ServiceExt;
 
 const API: &str = "/lemma.v1.SessionService/ListSessions";
+const LOOPBACK_HOST: &str = "127.0.0.1:1025";
 
 fn api() -> Router {
     Router::new().route(API, post(|| async { "api" }))
@@ -23,7 +25,21 @@ async fn send(request: Request<Body>) -> Result<Response<Body>, Box<dyn Error>> 
 }
 
 async fn get(uri: &str) -> Result<Response<Body>, Box<dyn Error>> {
-    send(Request::get(uri).body(Body::empty())?).await
+    send(
+        Request::get(uri)
+            .header(header::HOST, LOOPBACK_HOST)
+            .body(Body::empty())?,
+    )
+    .await
+}
+
+async fn post_api(host: &str) -> Result<Response<Body>, Box<dyn Error>> {
+    send(
+        Request::post(API)
+            .header(header::HOST, host)
+            .body(Body::empty())?,
+    )
+    .await
 }
 
 fn header_of(response: &Response<Body>, name: HeaderName) -> Option<&str> {
@@ -96,13 +112,71 @@ async fn a_missing_file_is_not_found() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn api_routes_answer_before_the_web_build() -> Result<(), Box<dyn Error>> {
-    let response = send(Request::post(API).body(Body::empty())?).await?;
+    let response = post_api(LOOPBACK_HOST).await?;
 
     assert_eq!(response.status(), StatusCode::OK, "status");
     assert_eq!(
         to_bytes(response.into_body(), usize::MAX).await?,
         "api",
         "body"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn requests_addressed_to_a_loopback_host_are_served() -> Result<(), Box<dyn Error>> {
+    for host in [
+        "localhost:5173",
+        "LOCALHOST",
+        "app.localhost:1025",
+        "127.0.0.1",
+        "127.8.9.1:1025",
+        "[::1]:1025",
+    ] {
+        let response = post_api(host).await?;
+
+        assert_eq!(response.status(), StatusCode::OK, "{host}");
+    }
+    let absolute = send(
+        Request::post(format!("http://localhost:1025{API}"))
+            .header(header::HOST, "evil.example:1025")
+            .body(Body::empty())?,
+    )
+    .await?;
+    assert_eq!(
+        absolute.status(),
+        StatusCode::OK,
+        "an absolute-form target names the host"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn requests_addressed_to_any_other_host_are_forbidden() -> Result<(), Box<dyn Error>> {
+    for host in [
+        "evil.example:1025",
+        "localhost.evil.example",
+        "localhost.",
+        "192.168.1.2:1025",
+        "[::ffff:127.0.0.1]:1025",
+        "",
+    ] {
+        let api = post_api(host).await?;
+        let page = send(
+            Request::get("/")
+                .header(header::HOST, host)
+                .body(Body::empty())?,
+        )
+        .await?;
+
+        assert_eq!(api.status(), StatusCode::FORBIDDEN, "API for {host:?}");
+        assert_eq!(page.status(), StatusCode::FORBIDDEN, "page for {host:?}");
+    }
+    let hostless = send(Request::post(API).body(Body::empty())?).await?;
+    assert_eq!(
+        hostless.status(),
+        StatusCode::FORBIDDEN,
+        "a request without a host"
     );
     Ok(())
 }

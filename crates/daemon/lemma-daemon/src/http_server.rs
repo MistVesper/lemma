@@ -1,13 +1,17 @@
 use std::io;
 
-use axum::Router;
+use axum::{Router, middleware};
 use tokio::net::TcpListener;
 
-use crate::web;
+use crate::{loopback_host, web};
 
-/// Wraps `api` with the web build as fallback.
+/// Wraps `api` with the web build as fallback, answering only requests whose
+/// host is `localhost`, a `.localhost` subdomain, or a loopback IP address;
+/// any other host, including a page's own domain rebound to the loopback
+/// interface, gets 403 Forbidden.
 pub fn app(api: Router) -> Router {
     api.fallback(web::handler)
+        .layer(middleware::from_fn(loopback_host::require_loopback_host))
 }
 
 /// Serves [`app`] of `api` on `listener` until `shutdown` completes.

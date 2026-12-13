@@ -1,9 +1,14 @@
+use serde::{Deserialize, Serialize};
+
 /// API format of a provider, selecting the adapter that speaks it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ApiFormat {
     /// OpenAI chat-completions and compatible APIs.
+    #[serde(rename = "openai")]
     OpenAiCompatible,
     /// OpenAI Responses API.
+    #[serde(rename = "openai_responses")]
     OpenAiResponses,
     /// Anthropic Messages API.
     Anthropic,
@@ -12,10 +17,18 @@ pub enum ApiFormat {
 }
 
 impl ApiFormat {
+    /// All supported API formats in declaration order.
+    pub const ALL: [Self; 4] = [
+        Self::OpenAiCompatible,
+        Self::OpenAiResponses,
+        Self::Anthropic,
+        Self::Gemini,
+    ];
+
     /// Wire string stored for this format: `"openai"`, `"openai_responses"`,
     /// `"anthropic"`, or `"gemini"`.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::OpenAiCompatible => "openai",
             Self::OpenAiResponses => "openai_responses",
@@ -42,9 +55,7 @@ impl ApiFormat {
 pub struct Endpoint {
     /// API format.
     pub api_format: ApiFormat,
-    /// Base URL in the form the vendor SDK takes: `https://api.openai.com/v1`,
-    /// `https://api.anthropic.com`, `https://generativelanguage.googleapis.com`;
-    /// empty selects the vendor default.
+    /// Base URL in the form the vendor SDK takes; empty selects the vendor default.
     pub base_url: String,
     /// Plaintext API key; empty sends no credentials.
     pub api_key: String,

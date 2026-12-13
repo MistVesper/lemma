@@ -1,7 +1,7 @@
 use std::pin::Pin;
 
+use crate::StreamEvent;
 use futures::Stream;
-use lemma_core::StreamEvent;
 
 use crate::endpoint::Endpoint;
 use crate::model_error::ModelError;

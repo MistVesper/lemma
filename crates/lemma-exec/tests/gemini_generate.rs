@@ -177,8 +177,21 @@ async fn non_streaming_parts_without_text_emit_only_their_signature_and_call()
     )
     .await?;
 
+    assert_eq!(events.len(), 5, "{events:?}");
+    let StreamEvent::ToolCallStart {
+        id: synth_id,
+        name: start_name,
+    } = &events[2]
+    else {
+        return Err(format!("expected ToolCallStart at index 2, got {events:?}").into());
+    };
+    assert!(
+        synth_id.starts_with("call_0_0_") && synth_id.len() == "call_0_0_".len() + 8,
+        "unique synthetic id: {synth_id}"
+    );
+    assert_eq!(start_name, "read_file");
     assert_eq!(
-        events,
+        events[0..2],
         [
             StreamEvent::ThinkingStart,
             StreamEvent::ThinkingEnd {
@@ -186,15 +199,13 @@ async fn non_streaming_parts_without_text_emit_only_their_signature_and_call()
                     thought_signature: "sig_only".to_owned(),
                 }),
             },
-            StreamEvent::ToolCallStart {
-                id: "call_0".to_owned(),
-                name: "read_file".to_owned(),
-            },
-            StreamEvent::ToolCallDelta {
-                delta: r#"{"path":"README.md"}"#.to_owned(),
-            },
+        ]
+    );
+    assert_eq!(
+        events[3..],
+        [
             StreamEvent::ToolCallEnd {
-                call: call("call_0", "read_file", json!({ "path": "README.md" })),
+                call: call(synth_id, "read_file", json!({ "path": "README.md" })),
             },
             done(
                 StopReason::ToolUse,
@@ -340,5 +351,40 @@ async fn a_streamed_function_call_keeps_the_id_gemini_assigns() -> Result<(), Bo
         ],
         "events"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn synthetic_gemini_tool_ids_include_step_index_and_never_collide_across_steps()
+-> Result<(), Box<dyn Error>> {
+    let sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"bash\",\"args\":{}}}]},\"finishReason\":\"STOP\"}]}\n\n";
+    let mut step0_req = ask();
+    step0_req.step = 0;
+    let mut step1_req = ask();
+    step1_req.step = 1;
+
+    let step0 = collect(
+        &ScriptedTransport::streaming(sse),
+        endpoint(ApiFormat::Gemini),
+        step0_req,
+    )
+    .await?;
+    let step1 = collect(
+        &ScriptedTransport::streaming(sse),
+        endpoint(ApiFormat::Gemini),
+        step1_req,
+    )
+    .await?;
+
+    let (
+        Some(StreamEvent::ToolCallStart { id: id0, .. }),
+        Some(StreamEvent::ToolCallStart { id: id1, .. }),
+    ) = (step0.first(), step1.first())
+    else {
+        return Err("expected ToolCallStart events".into());
+    };
+    assert!(id0.starts_with("call_0_0_"), "{id0}");
+    assert!(id1.starts_with("call_1_0_"), "{id1}");
+    assert_ne!(id0, id1);
     Ok(())
 }

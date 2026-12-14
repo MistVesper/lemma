@@ -324,14 +324,14 @@ async fn openai_responses_pairs_function_call_events_by_item_id_without_output_i
                 delta: r#""a.txt"}"#.to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_1".to_owned(),
-                    name: "read_file".to_owned(),
-                    arguments: json!({ "path": "a.txt" }),
-                    replay: Some(ToolCallReplay::OpenAiResponses {
+                call: ToolCall::from_value(
+                    "call_1",
+                    "read_file",
+                    json!({ "path": "a.txt" }),
+                    Some(ToolCallReplay::OpenAiResponses {
                         item_id: "fc_1".to_owned(),
                     }),
-                },
+                ),
             },
             done(
                 StopReason::ToolUse,
@@ -379,14 +379,14 @@ async fn openai_responses_waits_for_the_call_id_and_name_before_emitting_a_tool_
                 delta: r#"{"path":"a.txt"}"#.to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_1".to_owned(),
-                    name: "read_file".to_owned(),
-                    arguments: json!({ "path": "a.txt" }),
-                    replay: Some(ToolCallReplay::OpenAiResponses {
+                call: ToolCall::from_value(
+                    "call_1",
+                    "read_file",
+                    json!({ "path": "a.txt" }),
+                    Some(ToolCallReplay::OpenAiResponses {
                         item_id: "fc_1".to_owned(),
                     }),
-                },
+                ),
             },
             StreamEvent::ToolCallStart {
                 id: "call_2".to_owned(),
@@ -396,26 +396,21 @@ async fn openai_responses_waits_for_the_call_id_and_name_before_emitting_a_tool_
                 delta: r#"{"cmd":"ls"}"#.to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_2".to_owned(),
-                    name: "bash".to_owned(),
-                    arguments: json!({ "cmd": "ls" }),
-                    replay: Some(ToolCallReplay::OpenAiResponses {
+                call: ToolCall::from_value(
+                    "call_2",
+                    "bash",
+                    json!({ "cmd": "ls" }),
+                    Some(ToolCallReplay::OpenAiResponses {
                         item_id: "fc_2".to_owned(),
                     }),
-                },
+                ),
             },
             StreamEvent::ToolCallStart {
                 id: "call_3".to_owned(),
                 name: "bash".to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_3".to_owned(),
-                    name: "bash".to_owned(),
-                    arguments: json!({}),
-                    replay: None,
-                },
+                call: ToolCall::from_value("call_3", "bash", json!({}), None),
             },
             done(
                 StopReason::ToolUse,
@@ -457,14 +452,14 @@ async fn openai_responses_closes_a_pending_tool_call_when_the_stream_ends()
                 delta: r#"{"path":"a.txt"}"#.to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_1".to_owned(),
-                    name: "read_file".to_owned(),
-                    arguments: json!({ "path": "a.txt" }),
-                    replay: Some(ToolCallReplay::OpenAiResponses {
+                call: ToolCall::from_value(
+                    "call_1",
+                    "read_file",
+                    json!({ "path": "a.txt" }),
+                    Some(ToolCallReplay::OpenAiResponses {
                         item_id: "fc_1".to_owned(),
                     }),
-                },
+                ),
             },
             done(StopReason::ToolUse, None),
         ],

@@ -3,6 +3,8 @@ use std::mem;
 use lemma_core::{StreamEvent, WebSearchContent, WebSearchSource};
 use serde_json::Value;
 
+use crate::adapter::web_search_tracker::WebSearchTracker;
+
 #[derive(Default)]
 pub(super) struct ServerSearches {
     pending: Vec<(String, String)>,
@@ -90,24 +92,10 @@ fn extract_sources(content: Option<&Value>) -> Vec<WebSearchSource> {
     let Some(items) = content.and_then(Value::as_array) else {
         return Vec::new();
     };
-    let mut out = Vec::new();
+    let mut tracker = WebSearchTracker::default();
     for item in items {
-        let Some(url) = item
-            .get("url")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-        else {
-            continue;
-        };
-        if out.iter().any(|src: &WebSearchSource| src.url == url) {
-            continue;
-        }
-        let title = item
-            .get("title")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(url)
-            .to_owned();
+        let url = item.get("url").and_then(Value::as_str).map(str::to_owned);
+        let title = item.get("title").and_then(Value::as_str).map(str::to_owned);
         let snippet = item
             .get("snippet")
             .and_then(Value::as_str)
@@ -119,11 +107,7 @@ fn extract_sources(content: Option<&Value>) -> Vec<WebSearchSource> {
             })
             .unwrap_or_default()
             .to_owned();
-        out.push(WebSearchSource {
-            title,
-            url: url.to_owned(),
-            snippet,
-        });
+        tracker.push_source(url, title, snippet);
     }
-    out
+    tracker.take_sources()
 }

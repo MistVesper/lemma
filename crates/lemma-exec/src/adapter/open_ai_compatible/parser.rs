@@ -1,24 +1,38 @@
-use std::mem;
+use std::collections::BTreeMap;
 
-use lemma_core::ModelError;
-use lemma_core::{StopReason, StreamEvent, ToolCall, Usage, WebSearchContent, WebSearchSource};
+use lemma_core::{BoxEventStream, ModelError, StopReason, StreamEvent, ToolCall, Usage};
 
 use crate::adapter::error;
-use crate::adapter::sse::SseParser;
+use crate::adapter::http_transport::{self, ByteStream};
+use crate::adapter::sse::{self, SseParser};
+use crate::adapter::web_search_tracker::WebSearchTracker;
 
 use super::stream_chunk::{
     self, RawAnnotation, RawGlmWebSearch, RawToolCall, RawUsage, StreamChunk,
 };
 
+const MAX_TOOL_CALLS_PER_STEP: usize = 128;
+
 pub(super) struct Parser {
-    pub(super) usage: Option<RawUsage>,
-    pub(super) stop: StopReason,
-    pub(super) tools: Vec<ToolAcc>,
-    pub(super) citations: Vec<WebSearchSource>,
+    usage: Option<RawUsage>,
+    stop: StopReason,
+    tools: BTreeMap<u32, ToolAcc>,
+    citations: WebSearchTracker,
+}
+
+impl Default for Parser {
+    fn default() -> Self {
+        Self {
+            usage: None,
+            stop: StopReason::Stop,
+            tools: BTreeMap::new(),
+            citations: WebSearchTracker::default(),
+        }
+    }
 }
 
 #[derive(Default)]
-pub(super) struct ToolAcc {
+struct ToolAcc {
     id: String,
     name: String,
     args: String,
@@ -27,6 +41,27 @@ pub(super) struct ToolAcc {
 }
 
 impl Parser {
+    pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
+        let raw = http_transport::collect_bytes(bytes).await?;
+        let mut chunk: StreamChunk = serde_json::from_slice(&raw)
+            .map_err(|e| error::protocol(format!("bad completion json: {e}")))?;
+        for choice in &mut chunk.choices {
+            if let Some(delta) = &mut choice.delta {
+                for (pos, call) in delta.tool_calls.iter_mut().enumerate() {
+                    call.index
+                        .get_or_insert(u32::try_from(pos).unwrap_or(u32::MAX));
+                }
+            }
+        }
+        let mut parser = Self::default();
+        let mut events = parser.parse_chunk(chunk, true)?;
+        let usage = parser.on_eof();
+        let stop_reason = parser.on_stop_reason();
+        events.extend(parser.flush());
+        events.push(StreamEvent::Done { stop_reason, usage });
+        Ok(sse::stream_assembled(events))
+    }
+
     fn usage(&mut self) -> Option<Usage> {
         self.usage.take().map(|u| Usage {
             input: u.prompt_tokens,
@@ -36,20 +71,13 @@ impl Parser {
 
     fn end_tool(acc: &mut ToolAcc) -> StreamEvent {
         acc.ended = true;
-        let arguments = serde_json::from_str(&acc.args)
-            .unwrap_or_else(|_| serde_json::Value::String(acc.args.clone()));
         StreamEvent::ToolCallEnd {
-            call: ToolCall {
-                id: acc.id.clone(),
-                name: acc.name.clone(),
-                arguments,
-                replay: None,
-            },
+            call: ToolCall::from_raw_arguments(acc.id.clone(), acc.name.clone(), &acc.args, None),
         }
     }
 
     fn end_pending_tools(&mut self, events: &mut Vec<StreamEvent>) {
-        for acc in &mut self.tools {
+        for acc in self.tools.values_mut() {
             if acc.started && !acc.ended {
                 events.push(Self::end_tool(acc));
             }
@@ -57,29 +85,7 @@ impl Parser {
     }
 
     fn has_started_tools(&self) -> bool {
-        self.tools.iter().any(|acc| acc.started)
-    }
-
-    fn push_citation(
-        &mut self,
-        raw_url: Option<String>,
-        raw_title: Option<String>,
-        snippet: String,
-    ) {
-        let Some(url) = raw_url.filter(|s| !s.is_empty()) else {
-            return;
-        };
-        if self.citations.iter().any(|src| src.url == url) {
-            return;
-        }
-        let title = raw_title
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| url.clone());
-        self.citations.push(WebSearchSource {
-            title,
-            url,
-            snippet,
-        });
+        self.tools.values().any(|acc| acc.started)
     }
 
     fn record_annotations(&mut self, annotations: Vec<RawAnnotation>) {
@@ -91,37 +97,24 @@ impl Parser {
                 Some(cite) => (cite.url.or(ann.url), cite.title.or(ann.title)),
                 None => (ann.url, ann.title),
             };
-            self.push_citation(raw_url, raw_title, String::new());
+            self.citations
+                .push_source(raw_url, raw_title, String::new());
         }
     }
 
     fn record_glm_search(&mut self, items: Vec<RawGlmWebSearch>) {
         for item in items {
             let snippet = item.content.unwrap_or_default();
-            self.push_citation(item.link, item.title, snippet);
+            self.citations.push_source(item.link, item.title, snippet);
         }
     }
 
-    fn flush_citations(&mut self, events: &mut Vec<StreamEvent>) {
-        if self.citations.is_empty() {
-            return;
-        }
-        let sources = mem::take(&mut self.citations);
-        let id = "web_search_0".to_owned();
-        events.push(StreamEvent::WebSearchStart {
-            id: id.clone(),
-            query: String::new(),
-        });
-        events.push(StreamEvent::WebSearchEnd {
-            search: WebSearchContent {
-                id,
-                query: String::new(),
-                sources,
-            },
-        });
-    }
-
-    fn tool_events(&mut self, calls: Vec<RawToolCall>, events: &mut Vec<StreamEvent>) {
+    fn tool_events(
+        &mut self,
+        calls: Vec<RawToolCall>,
+        complete: bool,
+        events: &mut Vec<StreamEvent>,
+    ) -> Result<(), ModelError> {
         for call in calls {
             if matches!(
                 call.kind.as_deref(),
@@ -133,69 +126,63 @@ impl Parser {
                 continue;
             }
             let index = call.index.unwrap_or(0);
-            if self.tools.len() <= index {
-                self.tools.resize_with(index + 1, ToolAcc::default);
+            if !self.tools.contains_key(&index) && self.tools.len() >= MAX_TOOL_CALLS_PER_STEP {
+                return Err(error::protocol(format!(
+                    "tool calls exceed {MAX_TOOL_CALLS_PER_STEP} per step"
+                )));
             }
+            let acc = self.tools.entry(index).or_default();
             if let Some(id) = call.id {
-                self.tools[index].id = id;
+                acc.id = id;
             }
             let fragment = match call.function {
                 Some(f) => {
                     if let Some(name) = f.name {
-                        self.tools[index].name = name;
+                        acc.name = name;
                     }
                     f.arguments.filter(|a| !a.is_empty())
                 }
                 None => None,
             };
-            let acc = &mut self.tools[index];
-            let start_pending = !acc.started && !acc.id.is_empty() && !acc.name.is_empty();
-            if start_pending {
+            if !acc.started && !acc.id.is_empty() && !acc.name.is_empty() {
                 acc.started = true;
-                let id = acc.id.clone();
-                let name = acc.name.clone();
-                events.push(StreamEvent::ToolCallStart { id, name });
+                events.push(StreamEvent::ToolCallStart {
+                    id: acc.id.clone(),
+                    name: acc.name.clone(),
+                });
             }
-            let acc = &mut self.tools[index];
             if let Some(fragment) = fragment {
                 acc.args.push_str(&fragment);
                 if acc.started {
                     events.push(StreamEvent::ToolCallDelta { delta: fragment });
                 }
             }
-        }
-    }
-}
-
-impl SseParser for Parser {
-    fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
-        if data == "[DONE]" {
-            let mut events = Vec::new();
-            if self.stop == StopReason::Stop && self.has_started_tools() {
-                self.stop = StopReason::ToolUse;
+            if complete && acc.started && !acc.ended {
+                events.push(Self::end_tool(acc));
             }
-            self.end_pending_tools(&mut events);
-            self.flush_citations(&mut events);
-            events.push(StreamEvent::Done {
-                stop_reason: self.stop,
-                usage: self.usage(),
-            });
-            return Ok(events);
         }
-        let chunk: StreamChunk =
-            serde_json::from_str(data).map_err(|e| error::protocol(format!("bad chunk: {e}")))?;
+        Ok(())
+    }
+
+    fn parse_chunk(
+        &mut self,
+        chunk: StreamChunk,
+        complete_tools: bool,
+    ) -> Result<Vec<StreamEvent>, ModelError> {
+        if let Some(err) = chunk.error {
+            let msg = err.message.unwrap_or_default();
+            return Err(error::protocol(format!("openai chat error: {msg}")));
+        }
         let mut events = Vec::new();
         if let Some(usage) = chunk.usage {
             self.usage = Some(usage);
         }
         self.record_glm_search(chunk.web_search);
         let choice = chunk.choices.into_iter().next();
-        if let Some(reason) = choice.as_ref().and_then(|c| c.finish_reason.as_deref()) {
-            self.stop = stream_chunk::map_finish_reason(reason);
-            if reason == "tool_calls" {
-                self.end_pending_tools(&mut events);
-            }
-        }
+        let finish_reason = choice
+            .as_ref()
+            .and_then(|c| c.finish_reason.as_deref())
+            .map(str::to_owned);
         if let Some(delta) = choice.and_then(|c| c.delta) {
             let reasoning = delta
                 .reasoning_content
@@ -209,9 +196,36 @@ impl SseParser for Parser {
                 events.push(StreamEvent::TextDelta { delta: content });
             }
             self.record_annotations(delta.annotations);
-            self.tool_events(delta.tool_calls, &mut events);
+            self.tool_events(delta.tool_calls, complete_tools, &mut events)?;
+        }
+        if let Some(reason) = finish_reason.as_deref() {
+            self.stop = stream_chunk::map_finish_reason(reason);
+            if reason == "tool_calls" {
+                self.end_pending_tools(&mut events);
+            }
         }
         Ok(events)
+    }
+}
+
+impl SseParser for Parser {
+    fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
+        if data == "[DONE]" {
+            let mut events = Vec::new();
+            if self.stop == StopReason::Stop && self.has_started_tools() {
+                self.stop = StopReason::ToolUse;
+            }
+            self.end_pending_tools(&mut events);
+            self.citations.flush_synthetic("web_search_0", &mut events);
+            events.push(StreamEvent::Done {
+                stop_reason: self.stop,
+                usage: self.usage(),
+            });
+            return Ok(events);
+        }
+        let chunk: StreamChunk =
+            serde_json::from_str(data).map_err(|e| error::protocol(format!("bad chunk: {e}")))?;
+        self.parse_chunk(chunk, false)
     }
 
     fn on_eof(&mut self) -> Option<Usage> {
@@ -229,7 +243,7 @@ impl SseParser for Parser {
     fn flush(&mut self) -> Vec<StreamEvent> {
         let mut events = Vec::new();
         self.end_pending_tools(&mut events);
-        self.flush_citations(&mut events);
+        self.citations.flush_synthetic("web_search_0", &mut events);
         events
     }
 }

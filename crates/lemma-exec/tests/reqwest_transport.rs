@@ -1,11 +1,16 @@
 //! `ReqwestTransport` against a real HTTP server on the loopback interface.
 
+use std::convert::Infallible;
 use std::error::Error;
+use std::future::pending;
+use std::time::Duration;
 
 use axum::Router;
+use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
-use futures::StreamExt;
+use bytes::Bytes;
+use futures::{StreamExt, stream};
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -34,11 +39,15 @@ async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn E
     let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
 
     let mut stream = ReqwestTransport::new()
-        .post_stream(format!("{base}/stream"), key(), json!({ "model": "m" }))
+        .post_stream(
+            format!("{base}/stream"),
+            key(),
+            Bytes::from_static(br#"{"model":"m"}"#),
+        )
         .await?;
     let mut body = Vec::new();
     while let Some(chunk) = stream.next().await {
-        body.extend(chunk?);
+        body.extend_from_slice(&chunk?);
     }
 
     assert_eq!(
@@ -50,11 +59,50 @@ async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn E
 }
 
 #[tokio::test]
+async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<dyn Error>> {
+    let router = Router::new().route(
+        "/stall",
+        post(|| async {
+            let s = stream::once(async { Ok::<Bytes, Infallible>(Bytes::from_static(b"first")) })
+                .chain(stream::once(async {
+                    pending::<()>().await;
+                    Ok::<Bytes, Infallible>(Bytes::new())
+                }));
+            Body::from_stream(s)
+        }),
+    );
+    let base = serve(router).await?;
+
+    let mut stream = ReqwestTransport::with_stream_idle_timeout(Duration::from_millis(80))
+        .post_stream(
+            format!("{base}/stall"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
+        .await?;
+    let first = stream.next().await.ok_or("missing first chunk")??;
+    assert_eq!(&first[..], b"first");
+    let second = stream.next().await.ok_or("missing timeout error")?;
+    let Err(err) = second else {
+        return Err("stalled stream did not time out".into());
+    };
+    assert!(
+        err.message.contains("stream idle timeout"),
+        "expected idle timeout, got {err}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn an_error_status_fails_with_the_status_and_body() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
 
     let result = ReqwestTransport::new()
-        .post_stream(format!("{base}/stream"), Vec::new(), json!({}))
+        .post_stream(
+            format!("{base}/stream"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
         .await;
 
     let Err(error) = result else {
@@ -86,7 +134,11 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
     });
 
     let result = ReqwestTransport::new()
-        .post_stream(format!("http://{address}/stream"), Vec::new(), json!({}))
+        .post_stream(
+            format!("http://{address}/stream"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
         .await;
 
     let Err(error) = result else {
@@ -126,7 +178,8 @@ async fn a_get_returns_the_json_body() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
-async fn a_get_returns_the_text_body() -> Result<(), Box<dyn Error>> {
+async fn a_get_bytes_returns_bounded_bodies_and_rejects_oversized_responses()
+-> Result<(), Box<dyn Error>> {
     let router = Router::new().route(
         "/page",
         get(|headers: HeaderMap| async move {
@@ -141,10 +194,17 @@ async fn a_get_returns_the_text_body() -> Result<(), Box<dyn Error>> {
     let base = serve(router).await?;
 
     let body = ReqwestTransport::new()
-        .get_text(format!("{base}/page"), key())
+        .get_bytes(format!("{base}/page"), key(), 1024)
         .await?;
+    assert_eq!(&body[..], b"<p>key</p>");
 
-    assert_eq!(body, "<p>key</p>");
+    let too_large = ReqwestTransport::new()
+        .get_bytes(format!("{base}/page"), key(), 4)
+        .await;
+    let Err(err) = too_large else {
+        return Err("oversized response was not rejected".into());
+    };
+    assert!(err.message.contains("exceeds 4-byte limit"), "{err}");
     Ok(())
 }
 
@@ -170,7 +230,11 @@ async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dy
     drop(listener);
 
     let result = ReqwestTransport::new()
-        .post_stream(format!("http://{address}/stream"), Vec::new(), json!({}))
+        .post_stream(
+            format!("http://{address}/stream"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
         .await;
 
     let Err(error) = result else {

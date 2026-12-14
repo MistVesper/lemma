@@ -859,7 +859,7 @@ async fn openai_keeps_the_raw_arguments_of_a_call_cut_off_by_the_length_limit()
                 delta: "{\"comm".to_owned()
             },
             StreamEvent::ToolCallEnd {
-                call: call("c1", "bash", json!("{\"comm"))
+                call: ToolCall::from_raw_arguments("c1", "bash", "{\"comm", None)
             },
             done(StopReason::Length, None),
         ],
@@ -939,6 +939,14 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
 
     let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
 
+    let synth_id = events
+        .iter()
+        .find_map(|ev| match ev {
+            StreamEvent::ToolCallStart { id, .. } => Some(id.clone()),
+            _ => None,
+        })
+        .ok_or("missing ToolCallStart")?;
+    assert!(synth_id.starts_with("call_0_0_"), "{synth_id}");
     assert_eq!(
         events,
         [
@@ -958,11 +966,11 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
             delta("答案"),
             StreamEvent::TextEnd,
             StreamEvent::ToolCallStart {
-                id: "call_0".to_owned(),
+                id: synth_id.clone(),
                 name: "get_weather".to_owned()
             },
             StreamEvent::ToolCallEnd {
-                call: call("call_0", "get_weather", json!({ "city": "北京" }))
+                call: call(&synth_id, "get_weather", json!({ "city": "北京" }))
             },
             done(
                 StopReason::ToolUse,
@@ -1139,14 +1147,14 @@ async fn openai_responses_streams_encrypted_reasoning_text_and_a_function_call()
                 delta: "\"a.txt\"}".to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_1".to_owned(),
-                    name: "read_file".to_owned(),
-                    arguments: json!({ "path": "a.txt" }),
-                    replay: Some(ToolCallReplay::OpenAiResponses {
+                call: ToolCall::from_value(
+                    "call_1",
+                    "read_file",
+                    json!({ "path": "a.txt" }),
+                    Some(ToolCallReplay::OpenAiResponses {
                         item_id: "fc_1".to_owned(),
                     }),
-                },
+                ),
             },
             done(
                 StopReason::ToolUse,
@@ -1188,14 +1196,14 @@ async fn openai_responses_replays_its_own_reasoning_items_and_omits_foreign_sign
                         }),
                     ),
                     text("Looking."),
-                    ContentBlock::ToolCall(ToolCall {
-                        id: "call_1".to_owned(),
-                        name: "read_file".to_owned(),
-                        arguments: json!({ "path": "a.txt" }),
-                        replay: Some(ToolCallReplay::OpenAiResponses {
+                    ContentBlock::ToolCall(ToolCall::from_value(
+                        "call_1",
+                        "read_file",
+                        json!({ "path": "a.txt" }),
+                        Some(ToolCallReplay::OpenAiResponses {
                             item_id: "fc_1".to_owned(),
                         }),
-                    }),
+                    )),
                 ],
                 StopReason::ToolUse,
             ),
@@ -1368,6 +1376,14 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
     );
     let stream_tx = ScriptedTransport::streaming(sse);
     let events = collect(&stream_tx, endpoint(ApiFormat::Gemini), ask()).await?;
+    let gemini_call_id = events
+        .iter()
+        .find_map(|ev| match ev {
+            StreamEvent::ToolCallStart { id, .. } => Some(id.clone()),
+            _ => None,
+        })
+        .ok_or("missing Gemini ToolCallStart")?;
+    assert!(gemini_call_id.starts_with("call_0_0_"), "{gemini_call_id}");
     assert_eq!(
         events,
         [
@@ -1381,18 +1397,18 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
                 }),
             },
             StreamEvent::ToolCallStart {
-                id: "call_0".to_owned(),
+                id: gemini_call_id.clone(),
                 name: "bash".to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_0".to_owned(),
-                    name: "bash".to_owned(),
-                    arguments: json!({ "command": "pwd" }),
-                    replay: Some(ToolCallReplay::Gemini {
+                call: ToolCall::from_value(
+                    &gemini_call_id,
+                    "bash",
+                    json!({ "command": "pwd" }),
+                    Some(ToolCallReplay::Gemini {
                         thought_signature: "sig_call".to_owned(),
                     }),
-                },
+                ),
             },
             done(StopReason::ToolUse, None),
         ],
@@ -1419,14 +1435,14 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
                             signature: "anth_sig".to_owned(),
                         }),
                     ),
-                    ContentBlock::ToolCall(ToolCall {
-                        id: "call_0".to_owned(),
-                        name: "bash".to_owned(),
-                        arguments: json!({ "command": "pwd" }),
-                        replay: Some(ToolCallReplay::Gemini {
+                    ContentBlock::ToolCall(ToolCall::from_value(
+                        "call_0",
+                        "bash",
+                        json!({ "command": "pwd" }),
+                        Some(ToolCallReplay::Gemini {
                             thought_signature: "sig_call".to_owned(),
                         }),
-                    }),
+                    )),
                 ],
                 StopReason::ToolUse,
             ),
@@ -1753,14 +1769,14 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
                 delta: r#"{"cmd":"ls"}"#.to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call_9".to_owned(),
-                    name: "bash".to_owned(),
-                    arguments: json!({ "cmd": "ls" }),
-                    replay: Some(ToolCallReplay::OpenAiResponses {
+                call: ToolCall::from_value(
+                    "call_9",
+                    "bash",
+                    json!({ "cmd": "ls" }),
+                    Some(ToolCallReplay::OpenAiResponses {
                         item_id: "fc_9".to_owned(),
                     }),
-                },
+                ),
             },
             done(
                 StopReason::ToolUse,
@@ -2333,18 +2349,15 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
                 id: "fc_99".to_owned(),
                 name: "read_file".to_owned(),
             },
-            StreamEvent::ToolCallDelta {
-                delta: r#"{"path":"README.md"}"#.to_owned(),
-            },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "fc_99".to_owned(),
-                    name: "read_file".to_owned(),
-                    arguments: json!({ "path": "README.md" }),
-                    replay: Some(ToolCallReplay::Gemini {
+                call: ToolCall::from_value(
+                    "fc_99",
+                    "read_file",
+                    json!({ "path": "README.md" }),
+                    Some(ToolCallReplay::Gemini {
                         thought_signature: "sig_fc".to_owned(),
                     }),
-                },
+                ),
             },
             done(
                 StopReason::ToolUse,

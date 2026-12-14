@@ -1,16 +1,17 @@
-use futures::stream;
+use lemma_core::{
+    BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage,
+};
 use serde_json::Value;
-
-use lemma_core::{BoxEventStream, ModelError};
-use lemma_core::{StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage};
 
 use crate::adapter::error;
 use crate::adapter::http_transport::{self, ByteStream};
+use crate::adapter::request;
+use crate::adapter::sse;
 
 use super::event::{self, ContentBlockStart, MessageResponse};
 use super::web_search::ServerSearches;
 
-pub(super) async fn parse(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
+pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
     let raw = http_transport::collect_bytes(bytes).await?;
     let resp: MessageResponse = serde_json::from_slice(&raw)
         .map_err(|e| error::protocol(format!("bad anthropic json: {e}")))?;
@@ -22,7 +23,7 @@ pub(super) async fn parse(bytes: ByteStream) -> Result<BoxEventStream, ModelErro
     let mut searches = ServerSearches::default();
     let mut called_tool = false;
     for block in resp.content {
-        emit_block(block, &mut searches, &mut called_tool, &mut events);
+        emit_snapshot_block(block, &mut searches, &mut called_tool, &mut events);
     }
     searches.flush(&mut events);
     let stop_reason = match resp.stop_reason.as_deref() {
@@ -31,20 +32,16 @@ pub(super) async fn parse(bytes: ByteStream) -> Result<BoxEventStream, ModelErro
         None => StopReason::Stop,
     };
     let usage = resp.usage.and_then(|u| {
-        if u.input_tokens.is_none() && u.output_tokens.is_none() {
-            None
-        } else {
-            Some(Usage {
-                input: u.input_tokens.unwrap_or(0),
-                output: u.output_tokens.unwrap_or(0),
-            })
-        }
+        (u.input_tokens.is_some() || u.output_tokens.is_some()).then(|| Usage {
+            input: u.input_tokens.unwrap_or(0),
+            output: u.output_tokens.unwrap_or(0),
+        })
     });
     events.push(StreamEvent::Done { stop_reason, usage });
-    Ok(Box::pin(stream::iter(events.into_iter().map(Ok))))
+    Ok(sse::stream_assembled(events))
 }
 
-fn emit_block(
+fn emit_snapshot_block(
     block: ContentBlockStart,
     searches: &mut ServerSearches,
     called_tool: &mut bool,
@@ -94,23 +91,16 @@ fn emit_block(
             *called_tool = true;
             let id = block.id.unwrap_or_default();
             let name = block.name.unwrap_or_default();
-            let arguments = block
-                .input
-                .unwrap_or_else(|| Value::Object(Default::default()));
-            let raw_args = serde_json::to_string(&arguments).unwrap_or_default();
-            events.push(StreamEvent::ToolCallStart {
-                id: id.clone(),
-                name: name.clone(),
-            });
+            let call = ToolCall::from_value(
+                id.clone(),
+                name.clone(),
+                block.input.unwrap_or(Value::Null),
+                None,
+            );
+            let raw_args = request::stringify_args(&call.arguments);
+            events.push(StreamEvent::ToolCallStart { id, name });
             events.push(StreamEvent::ToolCallDelta { delta: raw_args });
-            events.push(StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id,
-                    name,
-                    arguments,
-                    replay: None,
-                },
-            });
+            events.push(StreamEvent::ToolCallEnd { call });
         }
         _ => {}
     }

@@ -1,4 +1,6 @@
-use lemma_core::{ContentBlock, Message, ThinkingReplay, ToolCallReplay};
+use lemma_core::{ContentBlock, Message, ThinkingReplay};
+use serde::Serialize;
+use serde_json::{Map, Value};
 
 pub(crate) fn text_of(content: &[ContentBlock]) -> String {
     content
@@ -10,78 +12,162 @@ pub(crate) fn text_of(content: &[ContentBlock]) -> String {
         .collect()
 }
 
-pub(crate) fn parse_args(arguments: &str, fallback: serde_json::Value) -> serde_json::Value {
-    serde_json::from_str(arguments).unwrap_or(fallback)
+pub(crate) fn stringify_args(args: &Map<String, Value>) -> String {
+    serde_json::to_string(args).unwrap_or_else(|_| "{}".to_owned())
 }
 
-pub(crate) fn openai_messages(messages: &[Message]) -> Vec<serde_json::Value> {
+#[derive(Serialize)]
+pub(crate) struct OpenAiMessage<'msg> {
+    pub(crate) role: &'msg str,
+    pub(crate) content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reasoning_content: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) tool_calls: Vec<OpenAiToolCall<'msg>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tool_call_id: Option<&'msg str>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct OpenAiToolCall<'msg> {
+    id: &'msg str,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    function: OpenAiToolFunction<'msg>,
+}
+
+#[derive(Serialize)]
+struct OpenAiToolFunction<'msg> {
+    name: &'msg str,
+    arguments: String,
+}
+
+pub(crate) fn openai_messages<'msg>(
+    messages: &'msg [Message],
+    system_prompt: Option<(&'static str, &'msg str)>,
+) -> Vec<OpenAiMessage<'msg>> {
     let last_user = messages
         .iter()
         .rposition(|m| matches!(m, Message::User { .. }));
-    messages
-        .iter()
-        .enumerate()
-        .map(|(idx, m)| match m {
-            Message::User { content } => serde_json::json!({
-                "role": "user",
-                "content": text_of(content),
+    let mut out = Vec::with_capacity(messages.len() + usize::from(system_prompt.is_some()));
+    if let Some((role, prompt)) = system_prompt {
+        out.push(OpenAiMessage {
+            role,
+            content: prompt.to_owned(),
+            reasoning_content: None,
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+        });
+    }
+    for (idx, m) in messages.iter().enumerate() {
+        match m {
+            Message::User { content } => out.push(OpenAiMessage {
+                role: "user",
+                content: text_of(content),
+                reasoning_content: None,
+                tool_calls: Vec::new(),
+                tool_call_id: None,
             }),
             Message::Assistant { content, .. } => {
-                let calls: Vec<_> = content
+                let tool_calls: Vec<OpenAiToolCall<'msg>> = content
                     .iter()
                     .filter_map(|b| match b {
-                        ContentBlock::ToolCall(c) => Some(serde_json::json!({
-                            "id": c.id,
-                            "type": "function",
-                            "function": { "name": c.name, "arguments": c.arguments.to_string() },
-                        })),
+                        ContentBlock::ToolCall(c) => Some(OpenAiToolCall {
+                            id: &c.id,
+                            kind: "function",
+                            function: OpenAiToolFunction {
+                                name: &c.name,
+                                arguments: stringify_args(&c.arguments),
+                            },
+                        }),
                         _ => None,
                     })
                     .collect();
-                let mut msg = serde_json::json!({
-                    "role": "assistant",
-                    "content": text_of(content),
+                let reasoning_content =
+                    if last_user.is_some_and(|u| idx > u) && !tool_calls.is_empty() {
+                        let reasoning: String = content
+                            .iter()
+                            .filter_map(|b| match b {
+                                ContentBlock::Thinking(t) if t.replay.is_none() => {
+                                    Some(t.thinking.as_str())
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        (!reasoning.is_empty()).then_some(reasoning)
+                    } else {
+                        None
+                    };
+                out.push(OpenAiMessage {
+                    role: "assistant",
+                    content: text_of(content),
+                    reasoning_content,
+                    tool_calls,
+                    tool_call_id: None,
                 });
-                if last_user.is_some_and(|u| idx > u) && !calls.is_empty() {
-                    let reasoning: String = content
-                        .iter()
-                        .filter_map(|b| match b {
-                            ContentBlock::Thinking(t) if t.replay.is_none() => {
-                                Some(t.thinking.as_str())
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                    if !reasoning.is_empty() {
-                        msg["reasoning_content"] = serde_json::Value::String(reasoning);
-                    }
-                }
-                if !calls.is_empty() {
-                    msg["tool_calls"] = serde_json::Value::Array(calls);
-                }
-                msg
             }
             Message::ToolResult {
                 tool_call_id,
                 content,
                 ..
-            } => serde_json::json!({
-                "role": "tool",
-                "tool_call_id": tool_call_id,
-                "content": text_of(content),
+            } => out.push(OpenAiMessage {
+                role: "tool",
+                content: text_of(content),
+                reasoning_content: None,
+                tool_calls: Vec::new(),
+                tool_call_id: Some(tool_call_id),
             }),
-        })
-        .collect()
+        }
+    }
+    out
 }
 
-pub(crate) fn anthropic_messages(messages: &[Message]) -> Vec<serde_json::Value> {
+#[derive(Serialize)]
+pub(crate) struct AnthropicMessage<'msg> {
+    role: &'static str,
+    content: AnthropicContent<'msg>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum AnthropicContent<'msg> {
+    Plain(String),
+    Blocks(Vec<AnthropicBlock<'msg>>),
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum AnthropicBlock<'msg> {
+    Text {
+        text: &'msg str,
+    },
+    Thinking {
+        thinking: &'msg str,
+        signature: &'msg str,
+    },
+    RedactedThinking {
+        data: &'msg str,
+    },
+    ToolUse {
+        id: &'msg str,
+        name: &'msg str,
+        input: &'msg Map<String, Value>,
+    },
+    ToolResult {
+        tool_use_id: &'msg str,
+        content: String,
+        is_error: bool,
+    },
+}
+
+pub(crate) fn anthropic_messages(messages: &[Message]) -> Vec<AnthropicMessage<'_>> {
     messages
         .iter()
         .map(|m| match m {
-            Message::User { content } => serde_json::json!({
-                "role": "user",
-                "content": text_of(content),
-            }),
+            Message::User { content } => AnthropicMessage {
+                role: "user",
+                content: AnthropicContent::Plain(text_of(content)),
+            },
             Message::Assistant { content, .. } => {
                 let structured = content.iter().any(|b| match b {
                     ContentBlock::Text(_) | ContentBlock::WebSearch(_) => false,
@@ -95,144 +181,55 @@ pub(crate) fn anthropic_messages(messages: &[Message]) -> Vec<serde_json::Value>
                     ),
                 });
                 if !structured {
-                    return serde_json::json!({
-                        "role": "assistant",
-                        "content": text_of(content),
-                    });
+                    return AnthropicMessage {
+                        role: "assistant",
+                        content: AnthropicContent::Plain(text_of(content)),
+                    };
                 }
-                let blocks: Vec<_> = content
+                let blocks = content
                     .iter()
                     .filter_map(|b| match b {
-                        ContentBlock::Text(t) => (!t.text.is_empty()).then(|| {
-                            serde_json::json!({
-                                "type": "text",
-                                "text": t.text,
-                            })
-                        }),
+                        ContentBlock::Text(t) => {
+                            (!t.text.is_empty()).then_some(AnthropicBlock::Text { text: &t.text })
+                        }
                         ContentBlock::Thinking(t) => match &t.replay {
                             Some(ThinkingReplay::Anthropic { signature }) => {
-                                Some(serde_json::json!({
-                                    "type": "thinking",
-                                    "thinking": t.thinking,
-                                    "signature": signature,
-                                }))
+                                Some(AnthropicBlock::Thinking {
+                                    thinking: &t.thinking,
+                                    signature,
+                                })
                             }
                             Some(ThinkingReplay::AnthropicRedacted { data }) => {
-                                Some(serde_json::json!({
-                                    "type": "redacted_thinking",
-                                    "data": data,
-                                }))
+                                Some(AnthropicBlock::RedactedThinking { data })
                             }
-                            None
-                            | Some(
-                                ThinkingReplay::OpenAiResponses { .. }
-                                | ThinkingReplay::Gemini { .. },
-                            ) => None,
+                            _ => None,
                         },
-                        ContentBlock::ToolCall(c) => Some(serde_json::json!({
-                            "type": "tool_use",
-                            "id": c.id,
-                            "name": c.name,
-                            "input": c.arguments,
-                        })),
+                        ContentBlock::ToolCall(c) => Some(AnthropicBlock::ToolUse {
+                            id: &c.id,
+                            name: &c.name,
+                            input: &c.arguments,
+                        }),
                         ContentBlock::WebSearch(_) => None,
                     })
                     .collect();
-                serde_json::json!({
-                    "role": "assistant",
-                    "content": blocks,
-                })
+                AnthropicMessage {
+                    role: "assistant",
+                    content: AnthropicContent::Blocks(blocks),
+                }
             }
             Message::ToolResult {
                 tool_call_id,
                 content,
                 is_error,
                 ..
-            } => serde_json::json!({
-                "role": "user",
-                "content": [{
-                    "type": "tool_result",
-                    "tool_use_id": tool_call_id,
-                    "content": text_of(content),
-                    "is_error": is_error,
-                }],
-            }),
-        })
-        .collect()
-}
-
-pub(crate) fn gemini_contents(messages: &[Message]) -> Vec<serde_json::Value> {
-    messages
-        .iter()
-        .map(|m| match m {
-            Message::User { content } => serde_json::json!({
-                "role": "user",
-                "parts": [{ "text": text_of(content) }],
-            }),
-            Message::Assistant { content, .. } => {
-                let structured = content.iter().any(|b| match b {
-                    ContentBlock::Text(_) | ContentBlock::WebSearch(_) => false,
-                    ContentBlock::ToolCall(_) => true,
-                    ContentBlock::Thinking(t) => {
-                        matches!(t.replay, Some(ThinkingReplay::Gemini { .. }))
-                    }
-                });
-                if !structured {
-                    return serde_json::json!({
-                        "role": "model",
-                        "parts": [{ "text": text_of(content) }],
-                    });
-                }
-                let mut parts = Vec::new();
-                for block in content {
-                    match block {
-                        ContentBlock::Thinking(t) => {
-                            if let Some(ThinkingReplay::Gemini { thought_signature }) = &t.replay {
-                                parts.push(serde_json::json!({
-                                    "thought": true,
-                                    "text": t.thinking,
-                                    "thoughtSignature": thought_signature,
-                                }));
-                            }
-                        }
-                        ContentBlock::Text(t) if !t.text.is_empty() => {
-                            parts.push(serde_json::json!({ "text": t.text }));
-                        }
-                        ContentBlock::Text(_) => {}
-                        ContentBlock::ToolCall(c) => {
-                            let mut part = serde_json::json!({
-                                "functionCall": {
-                                    "name": c.name,
-                                    "args": c.arguments,
-                                },
-                            });
-                            if let Some(ToolCallReplay::Gemini { thought_signature }) = &c.replay {
-                                part["thoughtSignature"] = serde_json::json!(thought_signature);
-                            }
-                            parts.push(part);
-                        }
-                        ContentBlock::WebSearch(_) => {}
-                    }
-                }
-                serde_json::json!({
-                    "role": "model",
-                    "parts": parts,
-                })
-            }
-            Message::ToolResult {
-                tool_name, content, ..
-            } => serde_json::json!({
-                "role": "user",
-                "parts": [{
-                    "functionResponse": {
-                        "name": tool_name,
-                        "response": parse_args(
-                            &text_of(content),
-                            serde_json::json!({ "text": text_of(content) }),
-                        ),
-                    },
-                }],
-            }),
+            } => AnthropicMessage {
+                role: "user",
+                content: AnthropicContent::Blocks(vec![AnthropicBlock::ToolResult {
+                    tool_use_id: tool_call_id,
+                    content: text_of(content),
+                    is_error: *is_error,
+                }]),
+            },
         })
         .collect()
 }

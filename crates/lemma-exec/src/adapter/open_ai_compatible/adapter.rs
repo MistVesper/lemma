@@ -1,12 +1,14 @@
-use serde_json::{Map, Value, json};
-
+use bytes::Bytes;
 use lemma_core::{
     Adapter, BoxEventStream, BuiltinWebSearchWire, Endpoint, ModelError, ModelRequest,
-    ResolvedWireParams, StopReason, ToolSpec,
+    ResolvedWireParams, ToolSpec,
 };
+use serde::Serialize;
+use serde_json::Value;
 
-use crate::adapter::http_transport::HttpTransport;
-use crate::adapter::{connection, request, sse};
+use crate::adapter::http_transport::{self, HttpTransport};
+use crate::adapter::request::{self, OpenAiMessage};
+use crate::adapter::{connection, sse};
 
 use super::parser::Parser;
 
@@ -37,159 +39,209 @@ impl<T: HttpTransport> Adapter for OpenAiCompatible<T> {
         };
         let url = format!("{}{}", connection::base_url(endpoint), path);
         let streaming = req.wire.stream == Some(true);
-        let body = build_body(req);
+        let body = build_body(&req)?;
         let headers = connection::credential_headers(endpoint);
         let bytes = self.transport.post_stream(url, headers, body).await?;
         if streaming {
-            Ok(sse::events_from_sse(
-                bytes,
-                Parser {
-                    usage: None,
-                    stop: StopReason::Stop,
-                    tools: Vec::new(),
-                    citations: Vec::new(),
-                },
-            ))
+            Ok(sse::events_from_sse(bytes, Parser::default()))
         } else {
-            super::json_response::parse(bytes).await
+            Parser::parse_json(bytes).await
         }
     }
 }
 
-fn build_body(req: ModelRequest) -> Value {
-    let mut messages = request::openai_messages(&req.messages);
-    if let Some(prompt) = req.system_prompt {
-        let role = if req.capabilities.developer_role {
-            "developer"
-        } else {
-            "system"
-        };
-        messages.insert(0, json!({ "role": role, "content": prompt }));
-    }
-    let mut body = json!({
-        "model": req.model,
-        "messages": messages,
-    });
+#[derive(Serialize)]
+struct StreamOptions {
+    include_usage: bool,
+}
+
+#[derive(Serialize)]
+struct ThinkingSpec<'req> {
+    #[serde(rename = "type")]
+    kind: &'req str,
+}
+
+#[derive(Serialize)]
+struct WebSearchOptions<'req> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search_context_size: Option<&'req str>,
+}
+
+#[derive(Serialize)]
+struct PromptCacheOptions<'req> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ttl: Option<&'req str>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type")]
+enum ChatTool<'req> {
+    #[serde(rename = "function")]
+    Function { function: ChatFunction<'req> },
+    #[serde(rename = "deepseek_web_search")]
+    DeepSeekSearch,
+    #[serde(rename = "deepseek_read_url")]
+    DeepSeekReadUrl,
+    #[serde(rename = "web_search")]
+    GlmWebSearch { web_search: GlmSearchCfg },
+}
+
+#[derive(Serialize)]
+struct ChatFunction<'req> {
+    name: &'req str,
+    description: &'req str,
+    parameters: &'req Value,
+}
+
+#[derive(Serialize)]
+struct GlmSearchCfg {
+    enable: bool,
+    search_result: bool,
+}
+
+#[derive(Serialize)]
+struct ChatBody<'req> {
+    model: &'req str,
+    messages: Vec<OpenAiMessage<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream_options: Option<StreamOptions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    store: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_key: Option<&'req str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<ChatTool<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_choice: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<ThinkingSpec<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enable_thinking: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    service_tier: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_search_options: Option<WebSearchOptions<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_completion_tokens: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verbosity: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_options: Option<PromptCacheOptions<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_retention: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    top_p: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    top_k: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frequency_penalty: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    presence_penalty: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parallel_tool_calls: Option<bool>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    stop: &'req [String],
+}
+
+fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
+    let sys_role = if req.capabilities.developer_role {
+        "developer"
+    } else {
+        "system"
+    };
+    let system_prompt = req.system_prompt.as_deref().map(|p| (sys_role, p));
+    let messages = request::openai_messages(&req.messages, system_prompt);
     let opts = &req.wire;
-    if let Some(stream) = opts.stream {
-        body["stream"] = json!(stream);
-    }
-    if req.capabilities.stream_include_usage && opts.stream == Some(true) {
-        body["stream_options"] = json!({ "include_usage": true });
-    }
-    if let Some(store) = opts.store {
-        body["store"] = json!(store);
-    }
-    if req.capabilities.prompt_cache_key
-        && let Some(session_id) = req.session_id.filter(|s| !s.is_empty())
-    {
-        body["prompt_cache_key"] = Value::String(session_id);
-    }
     let tools = encode_tools(&req.tools, opts);
-    if !tools.is_empty() {
-        body["tools"] = Value::Array(tools);
-        if let Some(ref choice) = opts.tool_choice {
-            body["tool_choice"] = json!(choice);
-        }
-    }
-    apply_options(&mut body, opts);
-    body
+    let tool_choice = (!tools.is_empty())
+        .then_some(opts.tool_choice.as_deref())
+        .flatten();
+    let stream_options = (req.capabilities.stream_include_usage && opts.stream == Some(true))
+        .then_some(StreamOptions {
+            include_usage: true,
+        });
+    let prompt_cache_key = req
+        .capabilities
+        .prompt_cache_key
+        .then(|| req.session_id.as_deref().filter(|s| !s.is_empty()))
+        .flatten();
+    let web_search_options = match &opts.builtin_web_search {
+        Some(BuiltinWebSearchWire::Openai { context_size }) => Some(WebSearchOptions {
+            search_context_size: context_size.as_deref(),
+        }),
+        _ => None,
+    };
+    let body = ChatBody {
+        model: &req.model,
+        messages,
+        stream: opts.stream,
+        stream_options,
+        store: opts.store,
+        prompt_cache_key,
+        tools,
+        tool_choice,
+        reasoning_effort: opts.reasoning_effort.as_deref(),
+        thinking: opts.thinking.as_deref().map(|kind| ThinkingSpec { kind }),
+        enable_thinking: opts.enable_thinking,
+        service_tier: opts.service_tier.as_deref(),
+        web_search_options,
+        max_completion_tokens: opts.max_completion_tokens,
+        max_tokens: opts.max_tokens,
+        verbosity: opts.verbosity.as_deref(),
+        prompt_cache_options: opts.prompt_cache.as_ref().map(|c| PromptCacheOptions {
+            mode: c.mode.as_deref(),
+            ttl: c.ttl.as_deref(),
+        }),
+        prompt_cache_retention: opts.prompt_cache_retention.as_deref(),
+        temperature: opts.temperature,
+        top_p: opts.top_p,
+        top_k: opts.top_k,
+        frequency_penalty: opts.frequency_penalty,
+        presence_penalty: opts.presence_penalty,
+        parallel_tool_calls: opts.parallel_tool_calls,
+        stop: &opts.stop,
+    };
+    http_transport::serialize_body(&body)
 }
 
-fn encode_tools(specs: &[ToolSpec], opts: &ResolvedWireParams) -> Vec<Value> {
-    let mut tools: Vec<Value> = specs
+fn encode_tools<'req>(
+    specs: &'req [ToolSpec],
+    opts: &'req ResolvedWireParams,
+) -> Vec<ChatTool<'req>> {
+    let mut tools: Vec<ChatTool<'req>> = specs
         .iter()
-        .map(|t| {
-            json!({
-                "type": "function",
-                "function": {
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.parameters,
-                },
-            })
+        .map(|t| ChatTool::Function {
+            function: ChatFunction {
+                name: &t.name,
+                description: &t.description,
+                parameters: &t.parameters,
+            },
         })
         .collect();
     match &opts.builtin_web_search {
         Some(BuiltinWebSearchWire::DeepSeek) => {
-            tools.push(json!({ "type": "deepseek_web_search" }));
-            tools.push(json!({ "type": "deepseek_read_url" }));
+            tools.push(ChatTool::DeepSeekSearch);
+            tools.push(ChatTool::DeepSeekReadUrl);
         }
         Some(BuiltinWebSearchWire::Glm) => {
-            tools.push(json!({
-                "type": "web_search",
-                "web_search": {
-                    "enable": true,
-                    "search_result": true,
+            tools.push(ChatTool::GlmWebSearch {
+                web_search: GlmSearchCfg {
+                    enable: true,
+                    search_result: true,
                 },
-            }));
+            });
         }
         _ => {}
     }
     tools
-}
-
-fn apply_options(body: &mut Value, opts: &ResolvedWireParams) {
-    if let Some(ref effort) = opts.reasoning_effort {
-        body["reasoning_effort"] = json!(effort);
-    }
-    if let Some(ref thinking) = opts.thinking {
-        body["thinking"] = json!({ "type": thinking });
-    }
-    if let Some(enable) = opts.enable_thinking {
-        body["enable_thinking"] = json!(enable);
-    }
-    if let Some(ref tier) = opts.service_tier {
-        body["service_tier"] = json!(tier);
-    }
-    if let Some(BuiltinWebSearchWire::Openai { context_size }) = &opts.builtin_web_search {
-        let mut obj = Map::new();
-        if let Some(size) = context_size {
-            obj.insert("search_context_size".to_owned(), json!(size));
-        }
-        body["web_search_options"] = Value::Object(obj);
-    }
-    if let Some(limit) = opts.max_completion_tokens {
-        body["max_completion_tokens"] = json!(limit);
-    }
-    if let Some(limit) = opts.max_tokens {
-        body["max_tokens"] = json!(limit);
-    }
-    if let Some(ref verbosity) = opts.verbosity {
-        body["verbosity"] = json!(verbosity);
-    }
-    if let Some(ref cache) = opts.prompt_cache {
-        let mut obj = Map::new();
-        if let Some(ref mode) = cache.mode {
-            obj.insert("mode".to_owned(), json!(mode));
-        }
-        if let Some(ref ttl) = cache.ttl {
-            obj.insert("ttl".to_owned(), json!(ttl));
-        }
-        body["prompt_cache_options"] = Value::Object(obj);
-    }
-    if let Some(ref retention) = opts.prompt_cache_retention {
-        body["prompt_cache_retention"] = json!(retention);
-    }
-    if let Some(temp) = opts.temperature {
-        body["temperature"] = json!(temp);
-    }
-    if let Some(top_p) = opts.top_p {
-        body["top_p"] = json!(top_p);
-    }
-    if let Some(top_k) = opts.top_k {
-        body["top_k"] = json!(top_k);
-    }
-    if let Some(freq) = opts.frequency_penalty {
-        body["frequency_penalty"] = json!(freq);
-    }
-    if let Some(pres) = opts.presence_penalty {
-        body["presence_penalty"] = json!(pres);
-    }
-    if let Some(parallel) = opts.parallel_tool_calls {
-        body["parallel_tool_calls"] = json!(parallel);
-    }
-    if !opts.stop.is_empty() {
-        body["stop"] = json!(opts.stop);
-    }
 }

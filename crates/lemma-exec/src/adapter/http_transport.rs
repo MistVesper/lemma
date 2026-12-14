@@ -1,21 +1,26 @@
 use std::pin::Pin;
 use std::time::Duration;
 
-use futures::Stream;
+use bytes::Bytes;
+use futures::{Stream, StreamExt, stream};
 use lemma_core::ModelError;
-use reqwest::{Client, RequestBuilder, Response};
+use reqwest::{Client, RequestBuilder, Response, header};
+use serde::Serialize;
 use serde_json::Value;
+use tokio::time;
 
 use crate::adapter::error;
 
-/// Raw response body as a byte stream.
-pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Vec<u8>, ModelError>> + Send>>;
+/// Raw response body as a zero-copy byte stream.
+pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, ModelError>> + Send>>;
 
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const GET_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Pluggable HTTP layer for provider calls; clones share one underlying client.
 pub trait HttpTransport: Clone + Send + Sync + 'static {
-    /// Sends a POST with a JSON body and returns the response as a byte
+    /// Sends a POST with a pre-serialized JSON body and returns the response as a byte
     /// stream.
     ///
     /// # Errors
@@ -26,7 +31,7 @@ pub trait HttpTransport: Clone + Send + Sync + 'static {
         &self,
         url: String,
         headers: Vec<(String, String)>,
-        body: Value,
+        body: Bytes,
     ) -> impl Future<Output = Result<ByteStream, ModelError>> + Send;
 
     /// Sends a GET and parses the response body as JSON, within a 10-second
@@ -42,31 +47,53 @@ pub trait HttpTransport: Clone + Send + Sync + 'static {
         headers: Vec<(String, String)>,
     ) -> impl Future<Output = Result<Value, ModelError>> + Send;
 
-    /// Sends a GET and returns the response body as text, within a 10-second
-    /// limit.
+    /// Sends a GET and streams up to `max_bytes` of the response body, within a
+    /// 10-second limit.
     ///
     /// # Errors
     ///
-    /// [`ModelError`] when the request fails or times out, or the status is
-    /// not 2xx.
-    fn get_text(
+    /// [`ModelError`] when the request fails or times out, the status is not
+    /// 2xx, or the response exceeds `max_bytes`.
+    fn get_bytes(
         &self,
         url: String,
         headers: Vec<(String, String)>,
-    ) -> impl Future<Output = Result<String, ModelError>> + Send;
+        max_bytes: usize,
+    ) -> impl Future<Output = Result<Bytes, ModelError>> + Send;
 }
 
-/// Default transport backed by reqwest.
-#[derive(Debug, Clone, Default)]
+/// Default transport backed by reqwest with a 15-second connect timeout and
+/// a 15-minute per-chunk stream idle timeout.
+#[derive(Debug, Clone)]
 pub struct ReqwestTransport {
     client: Client,
+    stream_idle_timeout: Duration,
+}
+
+impl Default for ReqwestTransport {
+    fn default() -> Self {
+        Self::with_stream_idle_timeout(STREAM_IDLE_TIMEOUT)
+    }
 }
 
 impl ReqwestTransport {
-    /// Creates the transport with a fresh client.
+    /// Creates the transport with production connect and stream-idle timeouts.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates the transport with a custom per-chunk stream idle timeout.
+    #[must_use]
+    pub fn with_stream_idle_timeout(stream_idle_timeout: Duration) -> Self {
+        let client = Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .build()
+            .unwrap_or_default();
+        Self {
+            client,
+            stream_idle_timeout,
+        }
     }
 }
 
@@ -92,16 +119,30 @@ impl HttpTransport for ReqwestTransport {
         &self,
         url: String,
         headers: Vec<(String, String)>,
-        body: Value,
+        body: Bytes,
     ) -> Result<ByteStream, ModelError> {
-        use futures::StreamExt;
-
-        let resp = send(with_headers(self.client.post(&url).json(&body), headers)).await?;
-        let stream: ByteStream = Box::pin(
-            resp.bytes_stream()
-                .map(|r| r.map(|b| b.to_vec()).map_err(error::transport)),
+        let req = with_headers(
+            self.client
+                .post(&url)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(body),
+            headers,
         );
-        Ok(stream)
+        let resp = send(req).await?;
+        let idle = self.stream_idle_timeout;
+        let inner = resp.bytes_stream();
+        let timed = stream::try_unfold(inner, move |mut s| async move {
+            match time::timeout(idle, s.next()).await {
+                Ok(Some(Ok(chunk))) => Ok(Some((chunk, s))),
+                Ok(Some(Err(err))) => Err(error::transport(err)),
+                Ok(None) => Ok(None),
+                Err(_) => Err(error::transport(format!(
+                    "stream idle timeout after {} seconds",
+                    idle.as_secs()
+                ))),
+            }
+        });
+        Ok(Box::pin(timed))
     }
 
     async fn get_json(
@@ -113,22 +154,47 @@ impl HttpTransport for ReqwestTransport {
         send(req).await?.json().await.map_err(error::transport)
     }
 
-    async fn get_text(
+    async fn get_bytes(
         &self,
         url: String,
         headers: Vec<(String, String)>,
-    ) -> Result<String, ModelError> {
+        max_bytes: usize,
+    ) -> Result<Bytes, ModelError> {
         let req = with_headers(self.client.get(&url).timeout(GET_TIMEOUT), headers);
-        send(req).await?.text().await.map_err(error::transport)
+        let resp = send(req).await?;
+        if let Some(len) = resp.content_length()
+            && len > u64::try_from(max_bytes).unwrap_or(u64::MAX)
+        {
+            return Err(ModelError::new(format!(
+                "response size {len} exceeds {max_bytes}-byte limit"
+            )));
+        }
+        let mut stream = resp.bytes_stream();
+        let mut out = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(error::transport)?;
+            if out.len().saturating_add(chunk.len()) > max_bytes {
+                return Err(ModelError::new(format!(
+                    "response exceeds {max_bytes}-byte limit"
+                )));
+            }
+            out.extend_from_slice(&chunk);
+        }
+        Ok(Bytes::from(out))
     }
 }
 
-pub(crate) async fn collect_bytes(mut stream: ByteStream) -> Result<Vec<u8>, ModelError> {
-    use futures::StreamExt;
+pub(crate) fn serialize_body<S: Serialize>(payload: &S) -> Result<Bytes, ModelError> {
+    let mut buf = Vec::with_capacity(512);
+    serde_json::to_writer(&mut buf, payload)
+        .map_err(|e| error::protocol(format!("serialize request: {e}")))?;
+    Ok(Bytes::from(buf))
+}
 
+pub(crate) async fn collect_bytes(mut stream: ByteStream) -> Result<Vec<u8>, ModelError> {
     let mut out = Vec::new();
     while let Some(chunk) = stream.next().await {
-        out.extend(chunk?);
+        out.extend_from_slice(&chunk?);
     }
     Ok(out)
 }

@@ -38,6 +38,7 @@ mod open_ai_responses;
 mod request;
 mod sse;
 mod web;
+mod web_search_tracker;
 
 pub use http_connector::HttpConnector;
 pub use http_transport::{ByteStream, HttpTransport, ReqwestTransport};

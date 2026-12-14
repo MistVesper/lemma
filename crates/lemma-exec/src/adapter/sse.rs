@@ -1,8 +1,9 @@
+use std::mem;
 use std::pin::Pin;
 
 use futures::{Stream, StreamExt, stream};
-use lemma_core::{BoxEventStream, ModelError};
-use lemma_core::{StopReason, StreamEvent, ThinkingReplay, Usage};
+use lemma_core::{BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, Usage};
+use serde::de::IgnoredAny;
 
 use crate::adapter::http_transport::ByteStream;
 
@@ -21,54 +22,15 @@ pub(crate) trait SseParser: Send + 'static {
     }
 }
 
-type ByteLines = Pin<Box<dyn Stream<Item = Result<String, ModelError>> + Send>>;
-
-fn lines(bytes: ByteStream) -> ByteLines {
-    Box::pin(stream::try_unfold(
-        (bytes, Vec::<u8>::new()),
-        |(mut bytes, mut buf)| async move {
-            loop {
-                if let Some(pos) = buf.iter().position(|b| *b == b'\n') {
-                    let raw: Vec<u8> = buf.drain(..=pos).collect();
-                    let line = String::from_utf8_lossy(&raw)
-                        .trim_end_matches('\r')
-                        .to_string();
-                    return Ok(Some((line, (bytes, buf))));
-                }
-                match bytes.next().await {
-                    Some(Ok(chunk)) => buf.extend_from_slice(&chunk),
-                    Some(Err(e)) => return Err(e),
-                    None if buf.is_empty() => return Ok(None),
-                    None => {
-                        let line = String::from_utf8_lossy(&buf).trim().to_string();
-                        buf.clear();
-                        return Ok(Some((line, (bytes, buf))));
-                    }
-                }
-            }
-        },
-    ))
-}
-
-struct State {
-    lines: ByteLines,
-    parser: Box<dyn SseParser>,
+/// Normalizes text and thinking block start/end boundaries around raw adapter events.
+#[derive(Default)]
+pub(crate) struct BlockAssembler {
     text_open: bool,
     thinking_open: bool,
-    done_seen: bool,
+    pub(crate) done_seen: bool,
 }
 
-impl State {
-    fn new(bytes: ByteStream, parser: impl SseParser) -> Self {
-        Self {
-            lines: lines(bytes),
-            parser: Box::new(parser),
-            text_open: false,
-            thinking_open: false,
-            done_seen: false,
-        }
-    }
-
+impl BlockAssembler {
     fn close_text(&mut self, out: &mut Vec<StreamEvent>) {
         if self.text_open {
             self.text_open = false;
@@ -103,32 +65,31 @@ impl State {
         }
     }
 
-    fn wrap(&mut self, events: Vec<StreamEvent>) -> Vec<StreamEvent> {
-        let mut out = Vec::with_capacity(events.len() + 2);
+    pub(crate) fn push_all(&mut self, events: Vec<StreamEvent>, out: &mut Vec<StreamEvent>) {
         for event in events {
             match event {
-                StreamEvent::TextStart => self.open_text(&mut out),
-                StreamEvent::TextEnd => self.close_text(&mut out),
+                StreamEvent::TextStart => self.open_text(out),
+                StreamEvent::TextEnd => self.close_text(out),
                 StreamEvent::TextDelta { .. } => {
-                    self.open_text(&mut out);
+                    self.open_text(out);
                     out.push(event);
                 }
-                StreamEvent::ThinkingStart => self.open_thinking(&mut out),
-                StreamEvent::ThinkingEnd { replay } => self.close_thinking(&mut out, replay),
+                StreamEvent::ThinkingStart => self.open_thinking(out),
+                StreamEvent::ThinkingEnd { replay } => self.close_thinking(out, replay),
                 StreamEvent::ThinkingDelta { .. } => {
-                    self.open_thinking(&mut out);
+                    self.open_thinking(out);
                     out.push(event);
                 }
                 StreamEvent::ToolCallStart { .. }
                 | StreamEvent::WebSearchStart { .. }
                 | StreamEvent::WebSearchEnd { .. } => {
-                    self.close_text(&mut out);
-                    self.close_thinking(&mut out, None);
+                    self.close_text(out);
+                    self.close_thinking(out, None);
                     out.push(event);
                 }
                 StreamEvent::Done { .. } => {
-                    self.close_text(&mut out);
-                    self.close_thinking(&mut out, None);
+                    self.close_text(out);
+                    self.close_thinking(out, None);
                     self.done_seen = true;
                     out.push(event);
                 }
@@ -137,53 +98,127 @@ impl State {
                 }
             }
         }
-        out
     }
 }
 
-/// Turns an upstream byte stream into canonical events. Only `data:` lines
-/// are considered.
-///
-/// Beyond the parser's events, the stream synthesizes the canonical block
-/// lifecycle: `TextDelta` opens a text block with `TextStart`,
-/// `ThinkingDelta` opens a thinking block with `ThinkingStart` (collecting
-/// any emitted signature fragments), an open block closes before a different
-/// block kind starts, and any open block closes ahead of the terminal `Done`.
-/// `Done` is emitted exactly once, at the terminal event or at EOF.
-pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxEventStream {
-    let s = stream::try_unfold(
-        (
-            State::new(bytes, parser),
-            Vec::<StreamEvent>::new().into_iter(),
-        ),
-        |(mut state, mut pending)| async move {
+type SseDataFrames = Pin<Box<dyn Stream<Item = Result<String, ModelError>> + Send>>;
+
+fn sse_data_frames(bytes: ByteStream) -> SseDataFrames {
+    Box::pin(stream::try_unfold(
+        (bytes, Vec::<u8>::new(), 0_usize, String::new(), false),
+        |(mut bytes, mut buf, mut cursor, mut data_buf, mut eof)| async move {
             loop {
-                if let Some(event) = pending.next() {
-                    return Ok(Some((event, (state, pending))));
+                if let Some(rel) = memchr::memchr(b'\n', &buf[cursor..]) {
+                    let line_end = cursor + rel;
+                    let raw = &buf[cursor..line_end];
+                    let trimmed_raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+                    let line = String::from_utf8_lossy(trimmed_raw).into_owned();
+                    cursor = line_end + 1;
+                    if cursor >= 8192 && cursor * 2 >= buf.len() {
+                        buf.drain(..cursor);
+                        cursor = 0;
+                    }
+                    if line.is_empty() {
+                        if !data_buf.is_empty() {
+                            let frame = mem::take(&mut data_buf);
+                            return Ok(Some((frame, (bytes, buf, cursor, data_buf, eof))));
+                        }
+                        continue;
+                    }
+                    let Some(rest) = line.strip_prefix("data:") else {
+                        continue;
+                    };
+                    let payload = rest.strip_prefix(' ').unwrap_or(rest);
+                    if data_buf.is_empty() {
+                        data_buf.push_str(payload);
+                    } else if is_complete_payload(&data_buf) {
+                        let completed = mem::replace(&mut data_buf, payload.to_owned());
+                        return Ok(Some((completed, (bytes, buf, cursor, data_buf, eof))));
+                    } else {
+                        data_buf.push('\n');
+                        data_buf.push_str(payload);
+                    }
+                    continue;
                 }
-                if state.done_seen {
+                if cursor > 0 {
+                    buf.drain(..cursor);
+                    cursor = 0;
+                }
+                if eof {
+                    if !data_buf.is_empty() {
+                        let frame = mem::take(&mut data_buf);
+                        return Ok(Some((frame, (bytes, buf, cursor, data_buf, eof))));
+                    }
                     return Ok(None);
                 }
-                match state.lines.next().await {
-                    Some(Ok(line)) => {
-                        let data = match line.strip_prefix("data:") {
-                            Some(d) => d.trim(),
-                            None => continue,
-                        };
-                        let events = state.parser.parse_line(data)?;
-                        pending = state.wrap(events).into_iter();
-                    }
-                    Some(Err(e)) => return Err(e),
+                match bytes.next().await {
+                    Some(Ok(chunk)) => buf.extend_from_slice(&chunk),
+                    Some(Err(err)) => return Err(err),
                     None => {
-                        let usage = state.parser.on_eof();
-                        let stop_reason = state.parser.on_stop_reason();
-                        let mut events = state.parser.flush();
-                        events.push(StreamEvent::Done { stop_reason, usage });
-                        pending = state.wrap(events).into_iter();
+                        eof = true;
+                        if !buf.is_empty() {
+                            buf.push(b'\n');
+                        }
+                    }
+                }
+            }
+        },
+    ))
+}
+
+fn is_complete_payload(data: &str) -> bool {
+    let trimmed = data.trim();
+    trimmed == "[DONE]" || serde_json::from_str::<IgnoredAny>(trimmed).is_ok()
+}
+
+pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxEventStream {
+    let frames = sse_data_frames(bytes);
+    let s = stream::try_unfold(
+        (
+            frames,
+            Box::new(parser) as Box<dyn SseParser>,
+            BlockAssembler::default(),
+            Vec::<StreamEvent>::new().into_iter(),
+        ),
+        |(mut frames, mut parser, mut assembler, mut pending)| async move {
+            loop {
+                if let Some(event) = pending.next() {
+                    return Ok(Some((event, (frames, parser, assembler, pending))));
+                }
+                if assembler.done_seen {
+                    return Ok(None);
+                }
+                match frames.next().await {
+                    Some(Ok(data)) => {
+                        let trimmed = data.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        let raw_events = parser.parse_line(trimmed)?;
+                        let mut wrapped = Vec::with_capacity(raw_events.len() + 2);
+                        assembler.push_all(raw_events, &mut wrapped);
+                        pending = wrapped.into_iter();
+                    }
+                    Some(Err(err)) => return Err(err),
+                    None => {
+                        let usage = parser.on_eof();
+                        let stop_reason = parser.on_stop_reason();
+                        let mut raw_events = parser.flush();
+                        raw_events.push(StreamEvent::Done { stop_reason, usage });
+                        let mut wrapped = Vec::with_capacity(raw_events.len() + 2);
+                        assembler.push_all(raw_events, &mut wrapped);
+                        pending = wrapped.into_iter();
                     }
                 }
             }
         },
     );
     Box::pin(s)
+}
+
+pub(crate) fn stream_assembled(raw_events: Vec<StreamEvent>) -> BoxEventStream {
+    let mut assembler = BlockAssembler::default();
+    let mut out = Vec::with_capacity(raw_events.len() + 2);
+    assembler.push_all(raw_events, &mut out);
+    Box::pin(stream::iter(out.into_iter().map(Ok)))
 }

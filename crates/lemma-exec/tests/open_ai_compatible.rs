@@ -7,9 +7,10 @@ use std::error::Error;
 
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, ContentBlock, ModelRequest, PromptCacheWire,
-    ResolvedWireParams, StopReason, StreamEvent, Usage, WebSearchContent, WebSearchSource,
+    ResolvedWireParams, StopReason, StreamEvent, ToolCall, Usage, WebSearchContent,
+    WebSearchSource,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::common::{
     ScriptedTransport, assistant, call, collect, delta, done, endpoint, tool_result, user,
@@ -93,14 +94,14 @@ async fn openai_chat_json_emits_only_real_tool_calls_and_deduplicated_citations(
                 delta: "not json".to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: call("call-4", "bash", Value::String("not json".to_owned())),
+                call: ToolCall::from_raw_arguments("call-4", "bash", "not json", None),
             },
             StreamEvent::ToolCallStart {
                 id: "call-5".to_owned(),
                 name: "list_files".to_owned(),
             },
             StreamEvent::ToolCallEnd {
-                call: call("call-5", "list_files", Value::String(String::new())),
+                call: ToolCall::from_raw_arguments("call-5", "list_files", "", None),
             },
             StreamEvent::WebSearchStart {
                 id: "web_search_0".to_owned(),
@@ -341,4 +342,66 @@ async fn openai_chat_stream_keeps_unique_citations_and_titles_unnamed_sources_wi
         "events"
     );
     Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slots()
+-> Result<(), Box<dyn Error>> {
+    let multiline = concat!(
+        ": comment\n",
+        "data: {\n",
+        "data:   \"choices\": [{\"delta\": {\"content\": \"multi\"}}]\n",
+        "data: }\n\n",
+        "data: [DONE]\n\n",
+    );
+    let transport = ScriptedTransport::streaming(multiline);
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiCompatible),
+        ask_streaming(),
+    )
+    .await?;
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("multi"),
+            StreamEvent::TextEnd,
+            done(StopReason::Stop, None),
+        ]
+    );
+
+    let huge_sse: String = (0..129_u32)
+        .map(|idx| {
+            format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":{},\"id\":\"c_{idx}\",\"function\":{{\"name\":\"bash\",\"arguments\":\"{{}}\"}}}}]}}}}]}}\n\n",
+                idx.saturating_mul(1_000_000)
+            )
+        })
+        .collect();
+    let overflow = collect(
+        &ScriptedTransport::streaming(&huge_sse),
+        endpoint(ApiFormat::OpenAiCompatible),
+        ask_streaming(),
+    )
+    .await;
+    assert!(
+        overflow
+            .err()
+            .is_some_and(|e| e.message.contains("exceed 128 per step")),
+        "capped at 128 sparse tool indices without OOM"
+    );
+    Ok(())
+}
+
+fn ask_streaming() -> ModelRequest {
+    ModelRequest {
+        model: "m".to_owned(),
+        messages: vec![user("Hi")],
+        wire: ResolvedWireParams {
+            stream: Some(true),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

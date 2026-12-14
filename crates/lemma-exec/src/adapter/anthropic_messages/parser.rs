@@ -1,7 +1,6 @@
 use std::mem;
 
-use lemma_core::ModelError;
-use lemma_core::{StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage};
+use lemma_core::{ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage};
 
 use crate::adapter::error;
 use crate::adapter::sse::SseParser;
@@ -10,14 +9,26 @@ use super::event::{self, ContentBlockStart, Delta, Event, RawUsage};
 use super::web_search::ServerSearches;
 
 pub(super) struct Parser {
-    pub(super) input: Option<i64>,
-    pub(super) output: Option<i64>,
-    pub(super) stop: StopReason,
-    pub(super) block: Block,
-    pub(super) searches: ServerSearches,
+    input: Option<i64>,
+    output: Option<i64>,
+    stop: StopReason,
+    block: Block,
+    searches: ServerSearches,
 }
 
-pub(super) enum Block {
+impl Default for Parser {
+    fn default() -> Self {
+        Self {
+            input: None,
+            output: None,
+            stop: StopReason::Stop,
+            block: Block::None,
+            searches: ServerSearches::default(),
+        }
+    }
+}
+
+enum Block {
     None,
     Text,
     Thinking {
@@ -40,10 +51,7 @@ pub(super) enum Block {
 
 impl Parser {
     fn usage(&self) -> Option<Usage> {
-        if self.input.is_none() && self.output.is_none() {
-            return None;
-        }
-        Some(Usage {
+        (self.input.is_some() || self.output.is_some()).then(|| Usage {
             input: self.input.unwrap_or(0),
             output: self.output.unwrap_or(0),
         })
@@ -70,14 +78,13 @@ impl Parser {
                 };
                 vec![StreamEvent::ThinkingStart]
             }
-            "redacted_thinking" => {
-                if let Some(data) = block.data.filter(|d| !d.is_empty()) {
+            "redacted_thinking" => match block.data.filter(|d| !d.is_empty()) {
+                Some(data) => {
                     self.block = Block::RedactedThinking { data };
                     vec![StreamEvent::ThinkingStart]
-                } else {
-                    Vec::new()
                 }
-            }
+                None => Vec::new(),
+            },
             "tool_use" => {
                 let id = block.id.unwrap_or_default();
                 let name = block.name.unwrap_or_default();
@@ -155,8 +162,7 @@ impl Parser {
     }
 
     fn block_stop(&mut self) -> Vec<StreamEvent> {
-        let block = mem::replace(&mut self.block, Block::None);
-        match block {
+        match mem::replace(&mut self.block, Block::None) {
             Block::Text => vec![StreamEvent::TextEnd],
             Block::Thinking { signature } => {
                 let replay =
@@ -168,18 +174,9 @@ impl Parser {
                     (!data.is_empty()).then_some(ThinkingReplay::AnthropicRedacted { data });
                 vec![StreamEvent::ThinkingEnd { replay }]
             }
-            Block::Tool { id, name, args } => {
-                let arguments =
-                    serde_json::from_str(&args).unwrap_or(serde_json::Value::String(args));
-                vec![StreamEvent::ToolCallEnd {
-                    call: ToolCall {
-                        id,
-                        name,
-                        arguments,
-                        replay: None,
-                    },
-                }]
-            }
+            Block::Tool { id, name, args } => vec![StreamEvent::ToolCallEnd {
+                call: ToolCall::from_raw_arguments(id, name, &args, None),
+            }],
             Block::ServerSearch { id, query, args } => {
                 self.searches.record_stop(id, query, &args);
                 Vec::new()
@@ -194,14 +191,10 @@ impl SseParser for Parser {
         let event: Event =
             serde_json::from_str(data).map_err(|e| error::protocol(format!("bad event: {e}")))?;
         match event.kind.as_str() {
-            "content_block_start" => Ok(match event.content_block {
-                Some(block) => self.block_start(block),
-                None => Vec::new(),
-            }),
-            "content_block_delta" => Ok(match event.delta {
-                Some(delta) => self.block_delta(delta),
-                None => Vec::new(),
-            }),
+            "content_block_start" => Ok(event
+                .content_block
+                .map_or_else(Vec::new, |b| self.block_start(b))),
+            "content_block_delta" => Ok(event.delta.map_or_else(Vec::new, |d| self.block_delta(d))),
             "content_block_stop" => Ok(self.block_stop()),
             "message_start" => {
                 if let Some(u) = event.message.and_then(|m| m.usage) {

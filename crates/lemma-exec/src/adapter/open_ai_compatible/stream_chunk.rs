@@ -1,6 +1,5 @@
-use serde::Deserialize;
-
 use lemma_core::StopReason;
+use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub(super) struct StreamChunk {
@@ -9,10 +8,17 @@ pub(super) struct StreamChunk {
     pub(super) usage: Option<RawUsage>,
     #[serde(default)]
     pub(super) web_search: Vec<RawGlmWebSearch>,
+    pub(super) error: Option<ChunkError>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ChunkError {
+    pub(super) message: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub(super) struct StreamChoice {
+    #[serde(alias = "message")]
     pub(super) delta: Option<StreamDelta>,
     pub(super) finish_reason: Option<String>,
 }
@@ -52,7 +58,7 @@ pub(super) struct RawGlmWebSearch {
 
 #[derive(Deserialize)]
 pub(super) struct RawToolCall {
-    pub(super) index: Option<usize>,
+    pub(super) index: Option<u32>,
     pub(super) id: Option<String>,
     #[serde(rename = "type")]
     pub(super) kind: Option<String>,

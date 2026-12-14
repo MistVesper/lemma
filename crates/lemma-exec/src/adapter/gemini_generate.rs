@@ -1,7 +1,8 @@
 mod adapter;
 mod chunk;
+mod contents;
 mod grounding;
-mod json_response;
 mod parser;
+mod wire_body;
 
 pub(crate) use adapter::GeminiGenerate;

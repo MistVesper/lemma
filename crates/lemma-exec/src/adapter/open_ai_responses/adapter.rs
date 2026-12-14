@@ -1,16 +1,17 @@
-use serde_json::{Map, Value, json};
-
+use bytes::Bytes;
 use lemma_core::{
     Adapter, BoxEventStream, BuiltinWebSearchWire, Endpoint, ModelError, ModelRequest,
-    ResolvedWireParams, StopReason, ToolSpec,
+    ResolvedWireParams, ToolSpec,
 };
+use serde::Serialize;
+use serde_json::Value;
 
-use crate::adapter::http_transport::HttpTransport;
+use crate::adapter::http_transport::{self, HttpTransport};
 use crate::adapter::{connection, sse};
 
-use super::input;
+use super::input::{self, InputItem};
 use super::parser::Parser;
-use super::web_search::SearchTracker;
+use super::snapshot;
 
 /// Calls `POST <base_url>/responses`, or the endpoint's `api_path`, with a bearer token.
 #[derive(Debug)]
@@ -38,35 +39,108 @@ impl<T: HttpTransport> Adapter for OpenAiResponses<T> {
         };
         let url = format!("{}{}", connection::base_url(endpoint), path);
         let streaming = req.wire.stream == Some(true);
-        let body = build_body(req);
+        let body = build_body(&req)?;
         let headers = connection::credential_headers(endpoint);
         let bytes = self.transport.post_stream(url, headers, body).await?;
         if streaming {
-            Ok(sse::events_from_sse(
-                bytes,
-                Parser {
-                    usage: None,
-                    stop: StopReason::Stop,
-                    called_tool: false,
-                    reasoning_streamed: false,
-                    tools: Vec::new(),
-                    searches: SearchTracker::default(),
-                },
-            ))
+            Ok(sse::events_from_sse(bytes, Parser::default()))
         } else {
-            super::json_response::parse(bytes).await
+            snapshot::parse_json(bytes).await
         }
     }
 }
 
-fn build_body(req: ModelRequest) -> Value {
-    let mut body = json!({
-        "model": req.model,
-        "input": input::encode(&req.messages),
-    });
-    if let Some(prompt) = req.system_prompt {
-        body["instructions"] = prompt.into();
+#[derive(Serialize)]
+#[serde(tag = "type")]
+enum ResponsesTool<'req> {
+    #[serde(rename = "function")]
+    Function {
+        name: &'req str,
+        description: &'req str,
+        parameters: &'req Value,
+    },
+    #[serde(rename = "web_search")]
+    WebSearch {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        search_context_size: Option<&'req str>,
+    },
+}
+
+#[derive(Serialize)]
+struct ReasoningOptions<'req> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<&'req str>,
+}
+
+impl ReasoningOptions<'_> {
+    fn is_empty(&self) -> bool {
+        self.effort.is_none()
+            && self.summary.is_none()
+            && self.context.is_none()
+            && self.mode.is_none()
     }
+}
+
+#[derive(Serialize)]
+struct TextOptions<'req> {
+    verbosity: &'req str,
+}
+
+#[derive(Serialize)]
+struct PromptCacheOptions<'req> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ttl: Option<&'req str>,
+}
+
+#[derive(Serialize)]
+struct ResponsesBody<'req> {
+    model: &'req str,
+    input: Vec<InputItem<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instructions: Option<&'req str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    include: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_key: Option<&'req str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<ResponsesTool<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_choice: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    store: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning: Option<ReasoningOptions<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    service_tier: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_output_tokens: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tool_calls: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<TextOptions<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_options: Option<PromptCacheOptions<'req>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_retention: Option<&'req str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    top_p: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parallel_tool_calls: Option<bool>,
+}
+
+fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
     let opts = &req.wire;
     let mut include = Vec::new();
     if req.capabilities.encrypted_reasoning {
@@ -78,103 +152,67 @@ fn build_body(req: ModelRequest) -> Value {
     ) {
         include.push("web_search_call.action.sources");
     }
-    if !include.is_empty() {
-        body["include"] = json!(include);
-    }
-    if req.capabilities.prompt_cache_key
-        && let Some(session_id) = req.session_id.filter(|s| !s.is_empty())
-    {
-        body["prompt_cache_key"] = Value::String(session_id);
-    }
     let tools = encode_tools(&req.tools, opts);
-    if !tools.is_empty() {
-        body["tools"] = Value::Array(tools);
-        if let Some(ref choice) = opts.tool_choice {
-            body["tool_choice"] = json!(choice);
-        }
-    }
-    apply_options(&mut body, opts);
-    body
+    let tool_choice = (!tools.is_empty())
+        .then_some(opts.tool_choice.as_deref())
+        .flatten();
+    let prompt_cache_key = req
+        .capabilities
+        .prompt_cache_key
+        .then(|| req.session_id.as_deref().filter(|s| !s.is_empty()))
+        .flatten();
+    let reasoning = ReasoningOptions {
+        effort: opts.reasoning_effort.as_deref(),
+        summary: opts.reasoning_summary.as_deref(),
+        context: opts.reasoning_context.as_deref(),
+        mode: opts.reasoning_mode.as_deref(),
+    };
+    let body = ResponsesBody {
+        model: &req.model,
+        input: input::encode(&req.messages),
+        instructions: req.system_prompt.as_deref(),
+        include,
+        prompt_cache_key,
+        tools,
+        tool_choice,
+        stream: opts.stream,
+        store: opts.store,
+        reasoning: (!reasoning.is_empty()).then_some(reasoning),
+        service_tier: opts.service_tier.as_deref(),
+        max_output_tokens: opts.max_output_tokens,
+        max_tool_calls: opts.max_tool_calls,
+        text: opts
+            .text_verbosity
+            .as_deref()
+            .map(|verbosity| TextOptions { verbosity }),
+        prompt_cache_options: opts.prompt_cache.as_ref().map(|c| PromptCacheOptions {
+            mode: c.mode.as_deref(),
+            ttl: c.ttl.as_deref(),
+        }),
+        prompt_cache_retention: opts.prompt_cache_retention.as_deref(),
+        temperature: opts.temperature,
+        top_p: opts.top_p,
+        parallel_tool_calls: opts.parallel_tool_calls,
+    };
+    http_transport::serialize_body(&body)
 }
 
-fn encode_tools(specs: &[ToolSpec], opts: &ResolvedWireParams) -> Vec<Value> {
-    let mut tools: Vec<Value> = specs
+fn encode_tools<'req>(
+    specs: &'req [ToolSpec],
+    opts: &'req ResolvedWireParams,
+) -> Vec<ResponsesTool<'req>> {
+    let mut tools: Vec<ResponsesTool<'req>> = specs
         .iter()
-        .map(|t| {
-            json!({
-                "type": "function",
-                "name": t.name,
-                "description": t.description,
-                "parameters": t.parameters,
-            })
+        .map(|t| ResponsesTool::Function {
+            name: &t.name,
+            description: &t.description,
+            parameters: &t.parameters,
         })
         .collect();
     if let Some(BuiltinWebSearchWire::Openai { context_size }) = &opts.builtin_web_search {
-        let mut obj = Map::new();
-        obj.insert("type".to_owned(), json!("web_search"));
-        if let Some(size) = context_size {
-            obj.insert("search_context_size".to_owned(), json!(size));
-        }
-        tools.push(Value::Object(obj));
+        tools.push(ResponsesTool::WebSearch {
+            search_context_size: context_size.as_deref(),
+        });
     }
     tools
-}
-
-fn apply_options(body: &mut Value, opts: &ResolvedWireParams) {
-    if let Some(stream) = opts.stream {
-        body["stream"] = json!(stream);
-    }
-    if let Some(store) = opts.store {
-        body["store"] = json!(store);
-    }
-    let mut reasoning = Map::new();
-    if let Some(ref effort) = opts.reasoning_effort {
-        reasoning.insert("effort".to_owned(), json!(effort));
-    }
-    if let Some(ref summary) = opts.reasoning_summary {
-        reasoning.insert("summary".to_owned(), json!(summary));
-    }
-    if let Some(ref context) = opts.reasoning_context {
-        reasoning.insert("context".to_owned(), json!(context));
-    }
-    if let Some(ref mode) = opts.reasoning_mode {
-        reasoning.insert("mode".to_owned(), json!(mode));
-    }
-    if !reasoning.is_empty() {
-        body["reasoning"] = Value::Object(reasoning);
-    }
-    if let Some(ref tier) = opts.service_tier {
-        body["service_tier"] = json!(tier);
-    }
-    if let Some(limit) = opts.max_output_tokens {
-        body["max_output_tokens"] = json!(limit);
-    }
-    if let Some(limit) = opts.max_tool_calls {
-        body["max_tool_calls"] = json!(limit);
-    }
-    if let Some(ref verbosity) = opts.text_verbosity {
-        body["text"] = json!({ "verbosity": verbosity });
-    }
-    if let Some(ref cache) = opts.prompt_cache {
-        let mut obj = Map::new();
-        if let Some(ref mode) = cache.mode {
-            obj.insert("mode".to_owned(), json!(mode));
-        }
-        if let Some(ref ttl) = cache.ttl {
-            obj.insert("ttl".to_owned(), json!(ttl));
-        }
-        body["prompt_cache_options"] = Value::Object(obj);
-    }
-    if let Some(ref retention) = opts.prompt_cache_retention {
-        body["prompt_cache_retention"] = json!(retention);
-    }
-    if let Some(temp) = opts.temperature {
-        body["temperature"] = json!(temp);
-    }
-    if let Some(top_p) = opts.top_p {
-        body["top_p"] = json!(top_p);
-    }
-    if let Some(parallel) = opts.parallel_tool_calls {
-        body["parallel_tool_calls"] = json!(parallel);
-    }
 }

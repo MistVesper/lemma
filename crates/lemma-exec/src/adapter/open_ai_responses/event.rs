@@ -4,7 +4,7 @@ use serde::Deserialize;
 pub(super) struct Event {
     #[serde(rename = "type")]
     pub(super) kind: String,
-    pub(super) output_index: Option<usize>,
+    pub(super) output_index: Option<u32>,
     pub(super) item_id: Option<String>,
     pub(super) delta: Option<String>,
     pub(super) item: Option<OutputItem>,

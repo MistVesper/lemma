@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bytes::Bytes;
 use futures::{StreamExt, stream};
 use lemma_core::{
     Adapter, ApiFormat, Connector, ContentBlock, Endpoint, Message, ModelCapabilities, ModelError,
@@ -61,18 +62,18 @@ impl HttpTransport for ScriptedTransport {
         &self,
         url: String,
         headers: Vec<(String, String)>,
-        body: Value,
+        body: Bytes,
     ) -> Result<ByteStream, ModelError> {
         self.record(Sent {
             url,
             headers,
-            body: Some(body),
+            body: serde_json::from_slice(&body).ok(),
         });
         let chunks = self
             .chunks
             .clone()
             .into_iter()
-            .map(|chunk| chunk.map(String::into_bytes).map_err(ModelError::new));
+            .map(|chunk| chunk.map(Bytes::from).map_err(ModelError::new));
         Ok(Box::pin(stream::iter(chunks)))
     }
 
@@ -89,17 +90,23 @@ impl HttpTransport for ScriptedTransport {
         Ok(self.listing.clone())
     }
 
-    async fn get_text(
+    async fn get_bytes(
         &self,
         url: String,
         headers: Vec<(String, String)>,
-    ) -> Result<String, ModelError> {
+        max_bytes: usize,
+    ) -> Result<Bytes, ModelError> {
         self.record(Sent {
             url,
             headers,
             body: None,
         });
-        Ok(self.text.clone())
+        if self.text.len() > max_bytes {
+            return Err(ModelError::new(format!(
+                "response exceeds {max_bytes}-byte limit"
+            )));
+        }
+        Ok(Bytes::from(self.text.clone()))
     }
 }
 
@@ -111,7 +118,7 @@ impl HttpTransport for RefusingTransport {
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-        _body: Value,
+        _body: Bytes,
     ) -> Result<ByteStream, ModelError> {
         Err(ModelError::new("upstream 401: bad key".to_owned()))
     }
@@ -124,11 +131,12 @@ impl HttpTransport for RefusingTransport {
         Err(ModelError::new("upstream 401: bad key".to_owned()))
     }
 
-    async fn get_text(
+    async fn get_bytes(
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-    ) -> Result<String, ModelError> {
+        _max_bytes: usize,
+    ) -> Result<Bytes, ModelError> {
         Err(ModelError::new("upstream 401: bad key".to_owned()))
     }
 }
@@ -163,12 +171,7 @@ pub(crate) fn thinking(thinking: &str, replay: Option<ThinkingReplay>) -> Conten
 }
 
 pub(crate) fn call(id: &str, name: &str, arguments: Value) -> ToolCall {
-    ToolCall {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        arguments,
-        replay: None,
-    }
+    ToolCall::from_value(id, name, arguments, None)
 }
 
 pub(crate) fn tool_result(id: &str, name: &str, output: &str, is_error: bool) -> Message {

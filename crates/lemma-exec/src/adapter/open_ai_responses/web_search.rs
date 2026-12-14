@@ -1,13 +1,13 @@
-use std::mem;
-
 use lemma_core::{StreamEvent, WebSearchContent, WebSearchSource};
+
+use crate::adapter::web_search_tracker::WebSearchTracker;
 
 use super::event::{OutputItem, RawAnnotation, WebSearchAction};
 
 #[derive(Default)]
 pub(super) struct SearchTracker {
     searches: Vec<SearchEntry>,
-    citations: Vec<WebSearchSource>,
+    citations: WebSearchTracker,
 }
 
 struct SearchEntry {
@@ -20,13 +20,14 @@ struct SearchEntry {
 impl SearchTracker {
     pub(super) fn item_added(
         &mut self,
-        output_index: Option<usize>,
+        output_index: Option<u32>,
         item: OutputItem,
     ) -> Vec<StreamEvent> {
+        let fallback_idx = output_index.map_or(self.searches.len(), |i| i as usize);
         let id = item
             .id
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("ws_{}", output_index.unwrap_or(self.searches.len())));
+            .unwrap_or_else(|| format!("ws_{fallback_idx}"));
         let query = action_query(item.action.as_ref());
         if let Some(existing) = self.searches.iter_mut().find(|entry| entry.id == id) {
             if !query.is_empty() {
@@ -45,13 +46,14 @@ impl SearchTracker {
 
     pub(super) fn item_done(
         &mut self,
-        output_index: Option<usize>,
+        output_index: Option<u32>,
         item: OutputItem,
     ) -> Vec<StreamEvent> {
+        let fallback_idx = output_index.map_or(self.searches.len(), |i| i as usize);
         let id = item
             .id
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("ws_{}", output_index.unwrap_or(self.searches.len())));
+            .unwrap_or_else(|| format!("ws_{fallback_idx}"));
         let query = action_query(item.action.as_ref());
         let sources = action_sources(item.action);
         let mut out = Vec::new();
@@ -93,21 +95,8 @@ impl SearchTracker {
         {
             return;
         }
-        let Some(url) = annotation.url.filter(|s| !s.is_empty()) else {
-            return;
-        };
-        if self.citations.iter().any(|src| src.url == url) {
-            return;
-        }
-        let title = annotation
-            .title
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| url.clone());
-        self.citations.push(WebSearchSource {
-            title,
-            url,
-            snippet: String::new(),
-        });
+        self.citations
+            .push_source(annotation.url, annotation.title, String::new());
     }
 
     pub(super) fn flush(&mut self, events: &mut Vec<StreamEvent>) {
@@ -123,10 +112,10 @@ impl SearchTracker {
                 });
             }
         }
-        if self.citations.is_empty() {
+        if !self.citations.has_sources() {
             return;
         }
-        let citations = mem::take(&mut self.citations);
+        let citations = self.citations.take_sources();
         if let Some(entry) = self.searches.iter_mut().rfind(|e| !e.has_sources) {
             entry.has_sources = true;
             events.push(StreamEvent::WebSearchEnd {
@@ -166,26 +155,11 @@ fn action_query(action: Option<&WebSearchAction>) -> String {
 }
 
 fn action_sources(action: Option<WebSearchAction>) -> Vec<WebSearchSource> {
-    let mut out = Vec::new();
-    let Some(act) = action else {
-        return out;
-    };
-    for raw in act.sources {
-        let Some(url) = raw.url.filter(|s| !s.is_empty()) else {
-            continue;
-        };
-        if out.iter().any(|src: &WebSearchSource| src.url == url) {
-            continue;
+    let mut tracker = WebSearchTracker::default();
+    if let Some(act) = action {
+        for raw in act.sources {
+            tracker.push_source(raw.url, raw.title, String::new());
         }
-        let title = raw
-            .title
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| url.clone());
-        out.push(WebSearchSource {
-            title,
-            url,
-            snippet: String::new(),
-        });
     }
-    out
+    tracker.take_sources()
 }

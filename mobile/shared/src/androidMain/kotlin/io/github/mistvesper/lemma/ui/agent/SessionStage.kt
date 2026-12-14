@@ -119,9 +119,9 @@ internal fun SessionStage(
                 )
             }
         }
-        viewModel.reconnectOffset?.let { offset ->
+        if (viewModel.reconnectOffset != null) {
             Text(
-                text = stringResource(Res.string.agent_reconnecting, offset),
+                text = stringResource(Res.string.agent_reconnecting),
                 style = LemmaTheme.typography.small,
                 color = LemmaTheme.colors.warning,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

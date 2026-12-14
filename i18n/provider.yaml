@@ -160,14 +160,6 @@ provider:
     platforms: [web]
     en: "Custom endpoint paths"
     zh: "自定义接口路径"
-  defaultMode:
-    platforms: [web]
-    en: "Default mode"
-    zh: "默认模式"
-  defaultTtl:
-    platforms: [web]
-    en: "Default TTL"
-    zh: "默认缓存时长"
   deleteConfirmInline:
     platforms: [web]
     en: "Click again to confirm deletion (API key and models cannot be recovered)"
@@ -283,8 +275,8 @@ provider:
   webInactiveTool:
     platforms: [web]
     params: { tool: string }
-    en: "No enabled backend; {tool} is not registered"
-    zh: "无已启用后端，不注册 {tool}"
+    en: "No enabled backend; {tool} is unavailable"
+    zh: "无已启用后端，{tool} 暂不可用"
   webLocalNoKey:
     platforms: [web]
     en: "Runs locally · no key needed"
@@ -308,13 +300,13 @@ provider:
     zh: "启用服务商"
   extendedFeatures:
     platforms: [web]
-    en: "Request features"
-    zh: "请求特性"
+    en: "Request parameters"
+    zh: "请求参数"
   extendedFeaturesDesc:
     platforms: [web]
     params: { format: string }
-    en: "{format} request fields. Click a field to mount it on this model."
-    zh: "{format} 格式的请求字段，点击即可挂载到该模型。"
+    en: "Optional {format} request parameters. Select a parameter to enable it for this model."
+    zh: "{format} 可选请求参数，点击即可为该模型启用。"
   fetchModelList:
     platforms: [web, android]
     en: "Fetch model list"
@@ -426,8 +418,8 @@ provider:
   mountFeature:
     platforms: [web]
     params: { name: string }
-    en: "Mount {name}"
-    zh: "挂载{name}"
+    en: "Add {name}"
+    zh: "添加{name}"
   noLimit:
     platforms: [web]
     en: "No limit"
@@ -520,8 +512,8 @@ provider:
   unmountFeature:
     platforms: [web]
     params: { name: string }
-    en: "Unmount {name}"
-    zh: "卸载{name}"
+    en: "Remove {name}"
+    zh: "移除{name}"
   unsavedChanges:
     platforms: [web, android]
     en: "You have unsaved changes."

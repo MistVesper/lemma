@@ -36,9 +36,9 @@ class RunningStepTest {
     }
 
     @Test
-    fun aBrokenStreamShowsTheEventItResumesFrom() {
+    fun aBrokenStreamShowsReconnectingStatus() {
         assertEquals(
-            UiText.Resource(Res.string.agent_reconnecting, listOf(3L)),
+            UiText.Resource(Res.string.agent_reconnecting),
             runningStep(reply, 3L),
         )
     }

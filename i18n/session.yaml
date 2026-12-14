@@ -3,14 +3,6 @@ session:
     platforms: [web, android]
     en: "More actions"
     zh: "更多操作"
-  cacheMode:
-    platforms: [web]
-    en: "Cache mode"
-    zh: "缓存模式"
-  cacheTtl:
-    platforms: [web]
-    en: "Cache TTL"
-    zh: "缓存时长"
   chooseOtherDirectory:
     platforms: [web]
     en: "Choose another directory…"
@@ -89,6 +81,14 @@ session:
     params: { model: string, level: string }
     en: "{model} · {level}"
     zh: "{model} · {level}"
+  noEnabledModels:
+    platforms: [web]
+    en: "No enabled models. Enable one in settings."
+    zh: "暂无可用模型，请前往设置启用。"
+  noMatchingDirectories:
+    platforms: [web]
+    en: "No matching directories."
+    zh: "没有匹配的目录。"
   noModelAction:
     platforms: [web]
     en: "Open settings"
@@ -103,8 +103,8 @@ session:
     zh: "暂无服务商"
   noRequestParams:
     platforms: [web]
-    en: "This model mounts no advanced parameters."
-    zh: "当前模型没有挂载高级参数。"
+    en: "No optional advanced parameters for this model."
+    zh: "当前模型无可选高级参数。"
   openInPane:
     platforms: [web]
     en: "Open on right"
@@ -273,8 +273,8 @@ session:
     zh: "模型内置"
   webSearchBuiltinUnavailable:
     platforms: [web]
-    en: "This model mounts no built-in web search."
-    zh: "当前模型未挂载内置网页搜索。"
+    en: "Built-in web search is unavailable for this model."
+    zh: "当前模型不支持内置网页搜索。"
   webSearchOff:
     platforms: [web]
     en: "Off"

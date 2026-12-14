@@ -40,7 +40,7 @@ import lemma.mobile.shared.generated.resources.session_list_title
 import lemma.mobile.shared.generated.resources.session_today
 import lemma.mobile.shared.generated.resources.session_yesterday
 import lemma.mobile.shared.generated.resources.sidebar_app_settings
-import lemma.mobile.shared.generated.resources.sidebar_start_session
+import lemma.mobile.shared.generated.resources.sidebar_new_session
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -75,7 +75,7 @@ internal fun SessionDrawer(
             )
             Spacer(modifier = Modifier.height(16.dp))
             LemmaButton(
-                text = stringResource(Res.string.sidebar_start_session),
+                text = stringResource(Res.string.sidebar_new_session),
                 onClick = onNewSession,
                 modifier = Modifier.fillMaxWidth(),
                 variant = LemmaButtonVariant.Primary,

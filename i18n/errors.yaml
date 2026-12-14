@@ -35,6 +35,10 @@ errors:
     platforms: [web, android]
     en: "Message not found"
     zh: "消息不存在"
+  modelParamsInvalid:
+    platforms: [web, android]
+    en: "Invalid model parameters"
+    zh: "模型参数配置无效"
   modelRequired:
     platforms: [web, android]
     en: "Please select a model"

@@ -12,7 +12,7 @@ import lemma.mobile.shared.generated.resources.agent_thinking_in_progress
  */
 internal fun runningStep(reply: UiMessage?, reconnectOffset: Long?): UiText {
     if (reconnectOffset != null) {
-        return UiText.Resource(Res.string.agent_reconnecting, listOf(reconnectOffset))
+        return UiText.Resource(Res.string.agent_reconnecting)
     }
     val tool = reply?.toolCalls.orEmpty().firstOrNull { it.running }
     return if (tool == null) {

@@ -22,6 +22,7 @@ it.each([
     [ErrorReason.MESSAGE_NOT_FOUND, "errors.messageNotFound"],
     [ErrorReason.INVALID_BRANCH_POINT, "errors.invalidBranchPoint"],
     [ErrorReason.SESSION_BUSY, "errors.sessionBusy"],
+    [ErrorReason.MODEL_PARAMS_INVALID, "errors.modelParamsInvalid"],
 ])("maps app error reason %s to i18n key", (reason, key) => {
     expect(errorText(withReason(reason), t)).toBe(key);
 });

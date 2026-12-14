@@ -12,7 +12,7 @@ use crate::agent::session_event::SessionStatusSnapshot;
 
 #[derive(Debug)]
 pub(crate) struct StatusHub {
-    latest: Mutex<HashMap<Uuid, SessionStatusSnapshot>>,
+    latest: Arc<Mutex<HashMap<Uuid, SessionStatusSnapshot>>>,
     tx: broadcast::Sender<Vec<SessionStatusSnapshot>>,
 }
 
@@ -20,7 +20,7 @@ impl Default for StatusHub {
     fn default() -> Self {
         let (tx, _) = broadcast::channel(256);
         Self {
-            latest: Mutex::new(HashMap::new()),
+            latest: Arc::new(Mutex::new(HashMap::new())),
             tx,
         }
     }
@@ -49,35 +49,23 @@ impl StatusHub {
         let _ = self.tx.send(vec![cleared]);
     }
 
-    fn snapshot_all(&self) -> Vec<SessionStatusSnapshot> {
-        let mut items: Vec<_> = self
-            .latest
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .values()
-            .cloned()
-            .collect();
-        items.sort_by_key(|s| s.session_id);
-        items
-    }
-
     pub(crate) fn subscribe(
         self: &Arc<Self>,
         shutdown: CancelToken,
     ) -> impl Stream<Item = Vec<SessionStatusSnapshot>> + Send + 'static + use<> {
         let rx = self.tx.subscribe();
-        let initial = self.snapshot_all();
-        let hub = Arc::clone(self);
+        let latest = Arc::clone(&self.latest);
+        let initial = snapshot_latest(&latest);
         stream::unfold(
-            (rx, Some(initial), hub, shutdown),
-            |(mut rx, mut pending, hub, shutdown)| async move {
+            (rx, Some(initial), latest, shutdown),
+            |(mut rx, mut pending, latest, shutdown)| async move {
                 if shutdown.is_cancelled() {
                     return None;
                 }
                 if let Some(first) = pending.take()
                     && !first.is_empty()
                 {
-                    return Some((first, (rx, None, hub, shutdown)));
+                    return Some((first, (rx, None, latest, shutdown)));
                 }
                 loop {
                     let received = tokio::select! {
@@ -86,14 +74,11 @@ impl StatusHub {
                         msg = rx.recv() => msg,
                     };
                     match received {
-                        Ok(changed) if !changed.is_empty() => {
-                            return Some((changed, (rx, None, hub, shutdown)));
-                        }
-                        Ok(_) => {}
+                        Ok(changed) => return Some((changed, (rx, None, latest, shutdown))),
                         Err(RecvError::Lagged(_)) => {
-                            let full = hub.snapshot_all();
+                            let full = snapshot_latest(&latest);
                             if !full.is_empty() {
-                                return Some((full, (rx, None, hub, shutdown)));
+                                return Some((full, (rx, None, latest, shutdown)));
                             }
                         }
                         Err(RecvError::Closed) => return None,
@@ -101,5 +86,80 @@ impl StatusHub {
                 }
             },
         )
+    }
+}
+
+fn snapshot_latest(
+    latest: &Mutex<HashMap<Uuid, SessionStatusSnapshot>>,
+) -> Vec<SessionStatusSnapshot> {
+    let mut items: Vec<_> = latest
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .cloned()
+        .collect();
+    items.sort_by_key(|s| s.session_id);
+    items
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use chrono::Utc;
+    use futures::StreamExt;
+    use lemma_exec::tool::CancelToken;
+    use uuid::Uuid;
+
+    use crate::agent::session_event::SessionStatusSnapshot;
+
+    use super::StatusHub;
+
+    #[tokio::test]
+    async fn status_hub_delivers_initial_snapshot_lagged_recovery_and_closed_shutdown() {
+        let hub = Arc::new(StatusHub::default());
+        let s1 = Uuid::new_v4();
+        let s2 = Uuid::new_v4();
+        let snap1 = SessionStatusSnapshot {
+            session_id: s1,
+            active_message_id: None,
+            last_outcome: None,
+            updated_at: Utc::now(),
+        };
+        let snap2 = SessionStatusSnapshot {
+            session_id: s2,
+            active_message_id: None,
+            last_outcome: None,
+            updated_at: Utc::now(),
+        };
+        hub.publish(snap1.clone());
+        hub.publish(snap2);
+
+        let pre_cancelled = CancelToken::new();
+        pre_cancelled.cancel();
+        let mut closed_stream = Box::pin(hub.subscribe(pre_cancelled));
+        assert!(closed_stream.next().await.is_none());
+
+        let shutdown = CancelToken::new();
+        let mut stream = Box::pin(hub.subscribe(shutdown));
+        let first = stream.next().await;
+        assert_eq!(first.as_ref().map(Vec::len), Some(2));
+
+        for _ in 0..300 {
+            hub.publish(snap1.clone());
+        }
+        let recovered = stream.next().await;
+        assert_eq!(recovered.as_ref().map(Vec::len), Some(2));
+
+        hub.remove(s1);
+        hub.remove(s2);
+        for _ in 0..300 {
+            hub.remove(s1);
+        }
+        let after_empty_lag = stream.next().await;
+        assert_eq!(after_empty_lag.as_ref().map(Vec::len), Some(1));
+
+        drop(hub);
+        while stream.next().await.is_some() {}
     }
 }

@@ -1,14 +1,15 @@
-import { Button, PasswordInput, SettingsField, Switch, toast } from "@/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
+import { Button, PasswordInput, SettingsField, Switch, toast } from "@/ui";
 
-import type { WebProvider, WebProviderKind, WebProviderPatch } from "../store";
+import { WebProviderKind } from "../store";
+import type { WebProvider, WebProviderPatch } from "../store";
 
 const HOSTS: Partial<Record<WebProviderKind, string>> = {
-    exa: "api.exa.ai",
-    deepseek: "api.deepseek.com",
+    [WebProviderKind.EXA]: "api.exa.ai",
+    [WebProviderKind.DEEPSEEK]: "api.deepseek.com",
 };
 
 interface WebProviderDetailProps {
@@ -36,7 +37,7 @@ export function WebProviderDetail({
     const canSave = trimmedKey !== provider.apiKey && trimmedKey !== "";
     const switchDisabled =
         busy ||
-        (provider.kind !== "native" &&
+        (provider.kind !== WebProviderKind.NATIVE &&
             provider.apiKey === "" &&
             trimmedKey === "");
     const host = HOSTS[provider.kind];
@@ -61,7 +62,9 @@ export function WebProviderDetail({
 
     const toggle = (enabled: boolean) => {
         const includeDraft =
-            enabled && provider.kind !== "native" && provider.apiKey === "";
+            enabled &&
+            provider.kind !== WebProviderKind.NATIVE &&
+            provider.apiKey === "";
         const patch: WebProviderPatch = includeDraft
             ? { apiKey: trimmedKey, enabled }
             : { enabled };
@@ -93,7 +96,7 @@ export function WebProviderDetail({
                     </span>
                 }
                 description={
-                    provider.kind === "native" ? (
+                    provider.kind === WebProviderKind.NATIVE ? (
                         <>
                             <span>{t("provider.webNativeDesc")}</span>
                             {" · "}
@@ -113,7 +116,7 @@ export function WebProviderDetail({
                     })}
                 />
             </SettingsField>
-            {provider.kind !== "native" && (
+            {provider.kind !== WebProviderKind.NATIVE && (
                 <div className="flex flex-wrap items-center gap-2 pb-3.5">
                     <div className="min-w-0 flex-1">
                         <PasswordInput

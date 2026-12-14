@@ -1,56 +1,19 @@
-import type { MessageInitShape } from "@bufbuild/protobuf";
 import { create } from "zustand";
 
-import {
-    ApiFormat as ApiFormatProto,
-    ProviderSource as ProviderSourceProto,
-} from "@/gen/lemma/v1/provider_pb";
+import { ProviderSource } from "@/gen/lemma/v1/provider_pb";
 import type {
-    Model as ModelProto,
-    ModelSchema,
-    Provider as ProviderProto,
+    ApiFormat,
+    CapabilityCatalogItem,
+    Model,
+    Provider,
+    ParamCatalogItem,
 } from "@/gen/lemma/v1/provider_pb";
 import { providerClient } from "@/rpc/clients";
-import { singleFlight } from "@/store/loaded-hook";
+import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
+import type { LoadState } from "@/store/loaded-hook";
 
-import type { ApiFormat } from "./api-format";
-
-/**
- * Format-scoped model feature declarations, kept exactly as the daemon sent
- * them.
- */
-export type ModelFeatures = Exclude<
-    ModelProto["features"],
-    { case: undefined }
->;
-
-/** A model of a provider; saving a model list writes every field back unchanged. */
-export interface Model {
-    id: string;
-    name: string;
-    enabled: boolean;
-    contextWindow: number | undefined;
-    vendor: string;
-    releaseDate: string;
-    features: ModelFeatures;
-}
-
-/** A configured provider as the settings pages and the model picker read it. */
-export interface Provider {
-    id: string;
-    source: "predefined" | "custom";
-    vendor: string;
-    identifier: string;
-    name: string;
-    enabled: boolean;
-    apiFormat: ApiFormat;
-    baseUrl: string;
-    apiPath: string;
-    modelsPath: string;
-    apiKey: string;
-    models: Model[];
-    presetModified: boolean;
-}
+export { ProviderSource };
+export type { CapabilityCatalogItem, Model, ParamCatalogItem, Provider };
 
 export interface ProviderPatch {
     name?: string;
@@ -62,7 +25,7 @@ export interface ProviderPatch {
     models?: Model[];
 }
 
-interface NewProvider {
+export interface NewProvider {
     apiFormat: ApiFormat;
     identifier: string;
     name: string;
@@ -74,7 +37,9 @@ interface NewProvider {
 
 export interface ProviderState {
     list: Provider[];
-    loaded: boolean;
+    capabilityCatalog: CapabilityCatalogItem[];
+    paramCatalog: ParamCatalogItem[];
+    loadState: LoadState;
     refresh: () => Promise<void>;
     create: (input: NewProvider) => Promise<Provider>;
     update: (id: string, patch: ProviderPatch) => Promise<void>;
@@ -84,33 +49,37 @@ export interface ProviderState {
     checkProvider: (id: string, model: string) => Promise<string>;
 }
 
-const API_FORMAT_PROTOS: Record<ApiFormat, ApiFormatProto> = {
-    openai: ApiFormatProto.OPENAI,
-    openai_responses: ApiFormatProto.OPENAI_RESPONSES,
-    anthropic: ApiFormatProto.ANTHROPIC,
-    gemini: ApiFormatProto.GEMINI,
-};
-
-export const useProviderStore = create<ProviderState>()((set) => ({
+export const useProviderStore = create<ProviderState>()((set, get) => ({
     list: [],
-    loaded: false,
+    capabilityCatalog: [],
+    paramCatalog: [],
+    loadState: LOADING_STATE,
 
     refresh: singleFlight(async () => {
-        const res = await providerClient.listProviders({});
-        set({ list: res.providers.map(toProvider), loaded: true });
+        if (get().loadState.status === "error") {
+            set({ loadState: LOADING_STATE });
+        }
+        try {
+            const res = await providerClient.listProviders({});
+            set({
+                list: res.providers,
+                capabilityCatalog: res.capabilityCatalog,
+                paramCatalog: res.paramCatalog,
+                loadState: READY_STATE,
+            });
+        } catch (error) {
+            set({ loadState: { status: "error", error } });
+        }
     }),
 
     create: async (input) => {
-        const res = await providerClient.createProvider({
-            ...input,
-            apiFormat: API_FORMAT_PROTOS[input.apiFormat],
-        });
+        const res = await providerClient.createProvider(input);
         if (res.provider === undefined) {
             throw new Error("no provider in response");
         }
-        const provider = toProvider(res.provider);
-        set((s) => ({ list: [...s.list, provider] }));
-        return provider;
+        const created = res.provider;
+        set((s) => ({ list: [...s.list, created] }));
+        return created;
     },
 
     update: async (id, patch) => {
@@ -120,12 +89,12 @@ export const useProviderStore = create<ProviderState>()((set) => ({
             baseUrl: patch.baseUrl,
             apiKey: patch.apiKey,
             enabled: patch.enabled,
+            apiPath: patch.apiPath,
+            modelsPath: patch.modelsPath,
             models:
                 patch.models === undefined
                     ? undefined
-                    : { models: patch.models.map(toProtoModel) },
-            apiPath: patch.apiPath,
-            modelsPath: patch.modelsPath,
+                    : { models: patch.models },
         });
         replaceProvider(set, id, res.provider);
     },
@@ -154,80 +123,10 @@ export const useProviderStore = create<ProviderState>()((set) => ({
 function replaceProvider(
     set: (updater: (state: ProviderState) => Partial<ProviderState>) => void,
     id: string,
-    proto: ProviderProto | undefined,
+    updated: Provider | undefined,
 ): void {
-    if (proto === undefined) {
+    if (updated === undefined) {
         return;
     }
-    const provider = toProvider(proto);
-    set((s) => ({ list: s.list.map((p) => (p.id === id ? provider : p)) }));
-}
-
-function toProvider(p: ProviderProto): Provider {
-    return {
-        id: p.id,
-        source: toSource(p.source),
-        vendor: p.vendor,
-        identifier: p.identifier,
-        name: p.name,
-        enabled: p.enabled,
-        apiFormat: toApiFormat(p.apiFormat),
-        baseUrl: p.baseUrl,
-        apiPath: p.apiPath,
-        modelsPath: p.modelsPath,
-        apiKey: p.apiKey,
-        models: p.models.map(toStoreModel),
-        presetModified: p.presetModified,
-    };
-}
-
-function toSource(source: ProviderSourceProto): Provider["source"] {
-    switch (source) {
-        case ProviderSourceProto.PREDEFINED:
-            return "predefined";
-        case ProviderSourceProto.CUSTOM:
-            return "custom";
-        default:
-            throw new Error("no source in provider response");
-    }
-}
-
-function toStoreModel(m: ModelProto): Model {
-    if (m.features.case === undefined) {
-        throw new Error("no features in model response");
-    }
-    return {
-        id: m.id,
-        name: m.name,
-        enabled: m.enabled,
-        contextWindow: m.contextWindow,
-        vendor: m.vendor,
-        releaseDate: m.releaseDate,
-        features: m.features,
-    };
-}
-
-function toProtoModel(m: Model): MessageInitShape<typeof ModelSchema> {
-    return {
-        id: m.id,
-        name: m.name,
-        enabled: m.enabled,
-        contextWindow: m.contextWindow,
-        vendor: m.vendor,
-        releaseDate: m.releaseDate,
-        features: m.features,
-    };
-}
-
-function toApiFormat(format: ApiFormatProto): ApiFormat {
-    switch (format) {
-        case ApiFormatProto.OPENAI_RESPONSES:
-            return "openai_responses";
-        case ApiFormatProto.ANTHROPIC:
-            return "anthropic";
-        case ApiFormatProto.GEMINI:
-            return "gemini";
-        default:
-            return "openai";
-    }
+    set((s) => ({ list: s.list.map((p) => (p.id === id ? updated : p)) }));
 }

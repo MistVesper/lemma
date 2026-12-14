@@ -57,7 +57,7 @@ it("attaches the desktop Bearer token to loopback RPC requests", async () => {
         sessions: [],
     });
     expect(fetch).toHaveBeenCalledOnce();
-    expect(String(fetch.mock.calls[0]?.[0])).toBe(
+    expect(fetch.mock.calls[0]?.[0]).toBe(
         "http://127.0.0.1:54321/lemma.v1.SessionService/ListSessions",
     );
     const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers);

@@ -1,3 +1,6 @@
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     Button,
     ChevronDownIcon,
@@ -8,11 +11,9 @@ import {
     Input,
     SettingsField,
 } from "@/ui";
-import { useId, useState } from "react";
-import { useTranslation } from "react-i18next";
 
-import type { ApiFormat } from "../api-format";
-import { CONNECTION_PLACEHOLDERS, isBaseUrlValid } from "../connection";
+import { ApiFormat } from "../api-format";
+import { connectionPlaceholders, isBaseUrlValid } from "../connection";
 import type { ConnectionValues } from "../connection";
 import { ApiKeyField } from "./ApiKeyField";
 
@@ -37,7 +38,7 @@ export function ConnectionFields({
     const [pathsOpen, setPathsOpen] = useState(
         values.apiPath !== "" || values.modelsPath !== "",
     );
-    const placeholders = CONNECTION_PLACEHOLDERS[apiFormat];
+    const placeholders = connectionPlaceholders(apiFormat);
     const baseUrlInvalid =
         values.baseUrl.trim() !== "" && !isBaseUrlValid(values.baseUrl);
 
@@ -94,7 +95,7 @@ export function ConnectionFields({
                                 label={t("provider.apiPath")}
                                 htmlFor={apiPathId}
                                 description={
-                                    apiFormat === "gemini"
+                                    apiFormat === ApiFormat.GEMINI
                                         ? t("provider.apiPathDescGemini")
                                         : t("provider.apiPathDesc")
                                 }

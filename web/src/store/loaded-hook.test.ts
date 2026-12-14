@@ -1,8 +1,14 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand";
 
-import { createLoadedHook, singleFlight } from "./loaded-hook";
+import {
+    createLoadedHook,
+    LOADING_STATE,
+    READY_STATE,
+    singleFlight,
+} from "./loaded-hook";
+import type { LoadState } from "./loaded-hook";
 
 describe("singleFlight", () => {
     it("deduplicates concurrent calls and allows subsequent calls after settling", async () => {
@@ -48,39 +54,63 @@ describe("singleFlight", () => {
     });
 });
 
+function makeRetryableStore(fetchList: () => Promise<string[]>) {
+    return createStore<{
+        items: string[];
+        loadState: LoadState;
+        refresh: () => Promise<void>;
+    }>()((set, get) => ({
+        items: [],
+        loadState: LOADING_STATE,
+        refresh: singleFlight(async () => {
+            if (get().loadState.status === "error") {
+                set({ loadState: LOADING_STATE });
+            }
+            try {
+                const items = await fetchList();
+                set({ items, loadState: READY_STATE });
+            } catch (error) {
+                set({ loadState: { status: "error", error } });
+            }
+        }),
+    }));
+}
+
 describe("createLoadedHook", () => {
-    it("triggers refresh once on mount when unloaded and skips when already loaded", async () => {
-        const list = Promise.withResolvers<string[]>();
+    it("transitions loading -> error -> ready on manual retry without infinite loops", async () => {
+        const failed = Promise.withResolvers<string[]>();
+        const succeeded = Promise.withResolvers<string[]>();
         const fetchList = vi
             .fn<() => Promise<string[]>>()
-            .mockReturnValueOnce(list.promise);
-        const store = createStore<{
-            items: string[];
-            loaded: boolean;
-            refresh: () => Promise<void>;
-        }>()((set) => ({
-            items: [],
-            loaded: false,
-            refresh: singleFlight(async () => {
-                const items = await fetchList();
-                set({ items, loaded: true });
-            }),
-        }));
+            .mockReturnValueOnce(failed.promise)
+            .mockReturnValueOnce(succeeded.promise);
+        const store = makeRetryableStore(fetchList);
         const useTestItems = createLoadedHook(store);
 
         const first = renderHook(() => useTestItems((s) => s.items));
         const second = renderHook(() => useTestItems());
 
         expect(fetchList).toHaveBeenCalledTimes(1);
-        list.resolve(["a"]);
+        failed.reject(new Error("offline"));
+
+        await waitFor(() => {
+            expect(second.result.current.loadState.status).toBe("error");
+        });
+        expect(fetchList).toHaveBeenCalledTimes(1);
+
+        act(() => {
+            void second.result.current.refresh();
+        });
+        expect(fetchList).toHaveBeenCalledTimes(2);
+        succeeded.resolve(["a"]);
 
         await waitFor(() => {
             expect(first.result.current).toEqual(["a"]);
-            expect(second.result.current.loaded).toBe(true);
+            expect(second.result.current.loadState.status).toBe("ready");
         });
 
         const third = renderHook(() => useTestItems((s) => s.items));
         expect(third.result.current).toEqual(["a"]);
-        expect(fetchList).toHaveBeenCalledTimes(1);
+        expect(fetchList).toHaveBeenCalledTimes(2);
     });
 });

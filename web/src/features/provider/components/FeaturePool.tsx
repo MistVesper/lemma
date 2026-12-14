@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+
 import {
     Button,
     PlusIcon,
@@ -5,28 +7,27 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/ui";
-import { useTranslation } from "react-i18next";
 
-import type { FeatureEntry } from "../model-features";
+import type { ExtendedFeatureEntry } from "../model-features";
 import { VendorBadges } from "./VendorBadges";
 
 interface FeaturePoolProps {
-    entries: FeatureEntry[];
-    onMount: (entry: FeatureEntry) => void;
+    entries: readonly ExtendedFeatureEntry[];
+    onMount: (entry: ExtendedFeatureEntry) => void;
 }
 
 /**
- * Unmounted request features of a model as compact chips; a click mounts the
- * feature, and the tooltip shows its wire field and description.
+ * Unmounted optional web capabilities and request parameters as compact chips;
+ * clicking a chip enables it on the model.
  */
 export function FeaturePool({ entries, onMount }: FeaturePoolProps) {
     const { t } = useTranslation();
     return (
         <div className="flex flex-wrap gap-1.5">
             {entries.map((entry) => {
-                const label = t(`modelFeature.${entry.name}.label`);
+                const label = t(`modelFeature.${entry.key}.label`);
                 return (
-                    <Tooltip key={entry.name}>
+                    <Tooltip key={entry.key}>
                         <TooltipTrigger
                             render={
                                 <Button
@@ -42,13 +43,13 @@ export function FeaturePool({ entries, onMount }: FeaturePoolProps) {
                         >
                             <PlusIcon />
                             {label}
-                            <VendorBadges vendors={entry.spec.vendors ?? []} />
+                            <VendorBadges vendors={entry.vendors} />
                         </TooltipTrigger>
                         <TooltipContent className="flex-col items-start">
                             <code className="rounded-sm bg-background/15 px-1 font-mono">
-                                {entry.spec.wire}
+                                {entry.wire}
                             </code>
-                            <span>{t(`modelFeature.${entry.name}.desc`)}</span>
+                            <span>{t(`modelFeature.${entry.key}.desc`)}</span>
                         </TooltipContent>
                     </Tooltip>
                 );

@@ -1,63 +1,28 @@
 import { expect, it } from "vitest";
 
+import { ApiFormat } from "@/gen/lemma/v1/provider_pb";
+
 import { newModel } from "./new-model";
 
 it.each([
-    [
-        "openai",
-        {
-            case: "openaiChat",
-            value: {
-                tools: true,
-                streamIncludeUsage: true,
-                stream: { defaultValue: true },
-            },
-        },
-    ],
-    [
-        "openai_responses",
-        {
-            case: "openaiResponses",
-            value: {
-                tools: true,
-                stream: { defaultValue: true },
-                store: { defaultValue: false },
-            },
-        },
-    ],
-    [
-        "anthropic",
-        {
-            case: "anthropic",
-            value: {
-                tools: true,
-                stream: { defaultValue: true },
-                maxTokens: { max: 32768, defaultValue: 32768 },
-            },
-        },
-    ],
-    [
-        "gemini",
-        {
-            case: "gemini",
-            value: {
-                tools: true,
-                stream: { defaultValue: true },
-                store: { defaultValue: false },
-            },
-        },
-    ],
+    [ApiFormat.OPENAI, true, ["stream"]],
+    [ApiFormat.UNSPECIFIED, true, ["stream"]],
+    [ApiFormat.OPENAI_RESPONSES, false, ["stream", "store"]],
+    [ApiFormat.ANTHROPIC, false, ["stream", "max_tokens"]],
+    [ApiFormat.GEMINI, false, ["stream", "store"]],
 ] as const)(
-    "creates an enabled streaming %s model with tool calling",
-    (apiFormat, features) => {
-        expect(newModel("m1", apiFormat)).toMatchObject({
+    "creates an enabled streaming model for format %s with tool calling",
+    (apiFormat, streamIncludeUsage, paramKeys) => {
+        const created = newModel("m1", apiFormat);
+        expect(created).toMatchObject({
             id: "m1",
             name: "m1",
             enabled: true,
-            contextWindow: undefined,
             vendor: "",
             releaseDate: "",
-            features,
+            capabilities: { tools: true, streamIncludeUsage },
         });
+        expect(created.contextWindow).toBeUndefined();
+        expect(created.params.map((p) => p.key)).toEqual(paramKeys);
     },
 );

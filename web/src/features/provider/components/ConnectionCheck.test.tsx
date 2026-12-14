@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
+import { ApiFormat } from "../api-format";
 import { ConnectionCheck } from "./ConnectionCheck";
 
 type Props = Parameters<typeof ConnectionCheck>[0];
@@ -13,7 +14,7 @@ const props = (patch: Partial<Props> = {}): Props => ({
         apiKey: "key",
         baseUrl: "url",
         apiPath: "path",
-        apiFormat: "openai",
+        apiFormat: ApiFormat.OPENAI,
     },
     disabled: false,
     onCheck: () => Promise.resolve(""),
@@ -84,7 +85,7 @@ it("drops a result once the connection settings change", async () => {
                     apiKey: "other",
                     baseUrl: "url",
                     apiPath: "path",
-                    apiFormat: "openai",
+                    apiFormat: ApiFormat.OPENAI,
                 },
                 onCheck: () => answer.promise,
             })}

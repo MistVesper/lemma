@@ -1,4 +1,9 @@
-import type { ModelFeatures } from "./store";
+import type {
+    ApiFormat,
+    Model,
+    ParamCatalogItem,
+} from "@/gen/lemma/v1/provider_pb";
+
 import { useProviders } from "./useProviders";
 
 interface ModelOption {
@@ -11,27 +16,30 @@ export interface ModelProviderGroup {
     id: string;
     name: string;
     enabled: boolean;
-    models: { id: string; name: string; features: ModelFeatures }[];
+    apiFormat: ApiFormat;
+    models: Model[];
 }
 
 /**
- * The enabled models of every enabled provider, and every provider with only
- * its enabled models.
+ * The enabled models of every enabled provider, every provider with only its
+ * enabled models, and the request parameter catalog.
  */
 export function useModelOptions(): {
     options: ModelOption[];
     providers: ModelProviderGroup[];
+    paramCatalog: ParamCatalogItem[];
 } {
-    const providers: ModelProviderGroup[] = useProviders((s) => s.list).map(
-        (provider) => ({
-            id: provider.id,
-            name: provider.name,
-            enabled: provider.enabled,
-            models: provider.models
-                .filter((model) => model.enabled)
-                .map(({ id, name, features }) => ({ id, name, features })),
-        }),
-    );
+    const { list, paramCatalog } = useProviders((s) => ({
+        list: s.list,
+        paramCatalog: s.paramCatalog,
+    }));
+    const providers: ModelProviderGroup[] = list.map((provider) => ({
+        id: provider.id,
+        name: provider.name,
+        enabled: provider.enabled,
+        apiFormat: provider.apiFormat,
+        models: provider.models.filter((model) => model.enabled),
+    }));
     return {
         options: providers
             .filter((p) => p.enabled)
@@ -42,5 +50,6 @@ export function useModelOptions(): {
                 })),
             ),
         providers,
+        paramCatalog,
     };
 }

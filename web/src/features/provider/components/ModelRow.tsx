@@ -1,3 +1,7 @@
+import type { ParseKeys } from "i18next";
+import type { ComponentType, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     ClapperboardIcon,
     EyeIcon,
@@ -15,9 +19,6 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/ui";
-import type { ParseKeys } from "i18next";
-import type { ComponentType, ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { modelBrand } from "../model-brand";
 import { formatContextWindow, modelCapabilities } from "../model-capabilities";
@@ -81,14 +82,12 @@ export function ModelRow({
                             </code>
                         </span>
                         <span className="flex items-center gap-1.5 font-normal text-muted-foreground empty:hidden">
-                            {modelCapabilities(model.features).map(
-                                (capability) => (
-                                    <CapabilityIcon
-                                        key={capability}
-                                        capability={capability}
-                                    />
-                                ),
-                            )}
+                            {modelCapabilities(model).map((capability) => (
+                                <CapabilityIcon
+                                    key={capability}
+                                    capability={capability}
+                                />
+                            ))}
                             {model.contextWindow !== undefined && (
                                 <span
                                     aria-label={t("provider.contextWindow")}

@@ -1,6 +1,7 @@
-import { NumberField, SettingsField, Slider } from "@/ui";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+
+import { NumberField, SettingsField, Slider } from "@/ui";
 
 import { formatContextWindow } from "../model-capabilities";
 

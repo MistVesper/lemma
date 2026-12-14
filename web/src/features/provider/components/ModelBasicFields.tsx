@@ -1,8 +1,11 @@
-import { Input, SettingsField } from "@/ui";
+import { create } from "@bufbuild/protobuf";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Model } from "../store";
+import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
+import type { Model } from "@/gen/lemma/v1/provider_pb";
+import { Input, SettingsField } from "@/ui";
+
 import { ContextWindowField } from "./ContextWindowField";
 import { ModelVendorSelect } from "./ModelVendorSelect";
 
@@ -21,6 +24,8 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
     const nameField = useId();
     const vendorField = useId();
     const dateField = useId();
+    const patch = (fields: Partial<Model>) =>
+        onChange(create(ModelSchema, { ...model, ...fields }));
     return (
         <>
             <div className="grid gap-x-4 sm:grid-cols-2">
@@ -44,9 +49,7 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
                         id={nameField}
                         value={model.name}
                         placeholder={model.id}
-                        onChange={(e) =>
-                            onChange({ ...model, name: e.target.value })
-                        }
+                        onChange={(e) => patch({ name: e.target.value })}
                     />
                 </SettingsField>
                 <SettingsField
@@ -57,7 +60,7 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
                     <ModelVendorSelect
                         id={vendorField}
                         vendor={model.vendor}
-                        onChange={(vendor) => onChange({ ...model, vendor })}
+                        onChange={(vendor) => patch({ vendor })}
                     />
                 </SettingsField>
                 <SettingsField
@@ -68,17 +71,13 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
                         id={dateField}
                         type="date"
                         value={model.releaseDate}
-                        onChange={(e) =>
-                            onChange({ ...model, releaseDate: e.target.value })
-                        }
+                        onChange={(e) => patch({ releaseDate: e.target.value })}
                     />
                 </SettingsField>
             </div>
             <ContextWindowField
                 value={model.contextWindow}
-                onChange={(contextWindow) =>
-                    onChange({ ...model, contextWindow })
-                }
+                onChange={(contextWindow) => patch({ contextWindow })}
             />
         </>
     );

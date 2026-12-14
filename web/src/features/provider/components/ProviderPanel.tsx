@@ -1,3 +1,8 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { errorText } from "@/i18n/error-text";
+import type { LoadState } from "@/store/loaded-hook";
 import {
     Button,
     Empty,
@@ -8,10 +13,6 @@ import {
     SettingsPage,
     toast,
 } from "@/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
-
-import { errorText } from "@/i18n/error-text";
 
 import type { Provider } from "../store";
 import { useProviders } from "../useProviders";
@@ -22,20 +23,24 @@ import { ProviderListPane } from "./ProviderListPane";
 
 type PanelView =
     | { kind: "loading" }
+    | { kind: "error"; error: unknown }
     | { kind: "creating" }
     | { kind: "empty" }
     | { kind: "detail"; provider: Provider };
 
 function resolvePanelView(
     creating: boolean,
-    loaded: boolean,
+    loadState: LoadState,
     selected: Provider | null,
 ): PanelView {
+    if (loadState.status === "loading") {
+        return { kind: "loading" };
+    }
+    if (loadState.status === "error") {
+        return { kind: "error", error: loadState.error };
+    }
     if (creating) {
         return { kind: "creating" };
-    }
-    if (!loaded) {
-        return { kind: "loading" };
     }
     if (selected === null) {
         return { kind: "empty" };
@@ -49,11 +54,12 @@ export function ProviderPanel() {
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
 
+    const ready = store.loadState.status === "ready";
     const effectiveSelectedId =
-        selectedId ?? (store.loaded ? (store.list[0]?.id ?? null) : null);
+        selectedId ?? (ready ? (store.list[0]?.id ?? null) : null);
     const selected =
         store.list.find((p) => p.id === effectiveSelectedId) ?? null;
-    const view = resolvePanelView(creating, store.loaded, selected);
+    const view = resolvePanelView(creating, store.loadState, selected);
 
     const handleSaveNew = async (data: NewProviderData) => {
         const provider = await store.create({
@@ -85,7 +91,7 @@ export function ProviderPanel() {
     const listPane = (
         <ProviderListPane
             providers={store.list}
-            loaded={store.loaded}
+            loadState={store.loadState}
             creating={creating}
             selectedId={creating ? null : effectiveSelectedId}
             onSelect={(id) => {
@@ -113,6 +119,8 @@ export function ProviderPanel() {
                 key={provider.id}
                 index={listPane}
                 provider={provider}
+                capabilityCatalog={store.capabilityCatalog}
+                paramCatalog={store.paramCatalog}
                 onSave={(patch) => store.update(provider.id, patch)}
                 onToggleEnabled={(enabled) =>
                     void applyPatch(() =>
@@ -132,6 +140,22 @@ export function ProviderPanel() {
 
     return (
         <SettingsPage index={listPane}>
+            {view.kind === "error" && (
+                <Empty>
+                    <EmptyDescription>
+                        {errorText(view.error, t)}
+                    </EmptyDescription>
+                    <EmptyContent>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void store.refresh()}
+                        >
+                            {t("common.retry")}
+                        </Button>
+                    </EmptyContent>
+                </Empty>
+            )}
             {view.kind === "empty" && (
                 <Empty>
                     <EmptyHeader>

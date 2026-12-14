@@ -1,3 +1,8 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+import { errorText } from "@/i18n/error-text";
 import {
     Button,
     CheckIcon,
@@ -9,11 +14,6 @@ import {
     SettingsField,
     XIcon,
 } from "@/ui";
-import { useState } from "react";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-
-import { errorText } from "@/i18n/error-text";
 
 import type { ApiFormat } from "../api-format";
 
@@ -59,8 +59,8 @@ const STATUS_TONES = {
 } satisfies Record<CheckStatus, "default" | "success" | "destructive">;
 
 const STATUS_ICONS: Partial<Record<CheckStatus, ReactNode>> = {
-    passed: <CheckIcon animate />,
-    failed: <XIcon animate />,
+    passed: <CheckIcon />,
+    failed: <XIcon />,
 };
 
 const matchesSnapshot = (

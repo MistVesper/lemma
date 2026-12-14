@@ -1,149 +1,213 @@
-import { NumberField } from "@/ui";
+import { create } from "@bufbuild/protobuf";
 import { useTranslation } from "react-i18next";
 
-import type { FeatureConfig } from "../feature-catalog/feature-config";
+import {
+    FloatRangeDomainSchema,
+    IntRangeDomainSchema,
+    ParamSpecSchema,
+    StringListDomainSchema,
+} from "@/gen/lemma/v1/provider_pb";
+import type { ParamCatalogItem, ParamSpec } from "@/gen/lemma/v1/provider_pb";
+import { NumberField } from "@/ui";
+
 import { ConfigLine } from "./ConfigLine";
 
-type NumberConfig = Extract<
-    FeatureConfig,
-    { kind: "limit" | "range" | "seed" | "maxUses" | "stop" }
+const MAX_STRING_LIST_CAP = 64;
+const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
+
+type NumericParamDomain = Extract<
+    ParamSpec["domain"],
+    { case: "intRange" | "floatRange" | "stringList" }
 >;
 
 interface NumberFeatureFieldsProps {
-    config: NumberConfig;
-    onChange: (config: NumberConfig) => void;
+    keyName: string;
+    domain: NumericParamDomain;
+    catalog: ParamCatalogItem;
+    onChange: (spec: ParamSpec) => void;
 }
 
 /**
- * The numeric bounds a model accepts for a feature and the value new sessions
- * start with; an empty default sends nothing until the session switches it on.
+ * Numeric bounds and new-session default controls for `intRange`, `floatRange`,
+ * and `stringList` parameters.
  */
 export function NumberFeatureFields({
-    config,
+    keyName,
+    domain,
+    catalog,
     onChange,
 }: NumberFeatureFieldsProps) {
     const { t } = useTranslation();
-    switch (config.kind) {
-        case "limit":
+    const template = catalog.template?.domain;
+    switch (domain.case) {
+        case "intRange": {
+            const min = toOptNum(domain.value.min);
+            const max = toOptNum(domain.value.max);
+            const def = toOptNum(domain.value.defaultValue);
+            const floor =
+                template?.case === "intRange"
+                    ? toOptNum(template.value.min)
+                    : undefined;
+            const unbounded = floor === undefined && min === undefined;
+            const step = catalog.step ?? 1;
+            const emit = (
+                nextMin: number | undefined,
+                nextMax: number | undefined,
+                nextDef: number | undefined,
+            ) =>
+                onChange(
+                    create(ParamSpecSchema, {
+                        key: keyName,
+                        domain: {
+                            case: "intRange",
+                            value: create(IntRangeDomainSchema, {
+                                min: toOptBig(nextMin),
+                                max: toOptBig(nextMax),
+                                defaultValue: toOptBig(nextDef),
+                            }),
+                        },
+                    }),
+                );
             return (
                 <>
-                    <NumberLine
-                        label={t("provider.upperLimit")}
-                        value={config.max === 0 ? undefined : config.max}
-                        min={1}
-                        integer
-                        placeholder={t("provider.noLimit")}
-                        onChange={(max) =>
-                            onChange({ ...config, max: max ?? 0 })
-                        }
-                    />
+                    {!unbounded && (
+                        <>
+                            {floor !== 1 && (
+                                <NumberLine
+                                    label={t("provider.rangeMin")}
+                                    value={min}
+                                    min={floor}
+                                    max={max}
+                                    step={step}
+                                    integer
+                                    placeholder={t("provider.noLimit")}
+                                    onChange={(nextMin) =>
+                                        emit(nextMin ?? floor, max, def)
+                                    }
+                                />
+                            )}
+                            <NumberLine
+                                label={
+                                    floor === 1
+                                        ? t("provider.upperLimit")
+                                        : t("provider.rangeMax")
+                                }
+                                value={max}
+                                min={min ?? floor}
+                                step={step}
+                                integer
+                                placeholder={t("provider.noLimit")}
+                                onChange={(nextMax) => emit(min, nextMax, def)}
+                            />
+                        </>
+                    )}
                     <NumberLine
                         label={t("provider.sessionDefault")}
-                        value={config.defaultValue}
-                        min={1}
-                        max={config.max === 0 ? undefined : config.max}
+                        value={def}
+                        min={min ?? floor}
+                        max={max}
+                        step={step}
                         integer
                         placeholder={t("provider.notSent")}
-                        onChange={(defaultValue) =>
-                            onChange({ ...config, defaultValue })
-                        }
+                        onChange={(nextDef) => emit(min, max, nextDef)}
                     />
                 </>
             );
-        case "range":
+        }
+        case "floatRange": {
+            const { min, max, defaultValue } = domain.value;
+            const floor =
+                template?.case === "floatRange"
+                    ? template.value.min
+                    : undefined;
+            const ceiling =
+                template?.case === "floatRange"
+                    ? template.value.max
+                    : undefined;
+            const step = catalog.step ?? 0.1;
+            const emit = (
+                nextMin: number,
+                nextMax: number,
+                nextDef: number | undefined,
+            ) =>
+                onChange(
+                    create(ParamSpecSchema, {
+                        key: keyName,
+                        domain: {
+                            case: "floatRange",
+                            value: create(FloatRangeDomainSchema, {
+                                min: nextMin,
+                                max: nextMax,
+                                defaultValue: nextDef,
+                            }),
+                        },
+                    }),
+                );
             return (
                 <>
                     <NumberLine
                         label={t("provider.rangeMin")}
-                        value={config.min}
-                        min={config.floor}
-                        max={config.max}
-                        step={config.step}
-                        integer={config.integer}
+                        value={min}
+                        min={floor}
+                        max={max}
+                        step={step}
+                        integer={false}
                         placeholder={undefined}
-                        onChange={(min) =>
-                            onChange({ ...config, min: min ?? config.min })
+                        onChange={(nextMin) =>
+                            emit(nextMin ?? min, max, defaultValue)
                         }
                     />
                     <NumberLine
                         label={t("provider.rangeMax")}
-                        value={config.max}
-                        min={config.min}
-                        max={config.ceiling}
-                        step={config.step}
-                        integer={config.integer}
+                        value={max}
+                        min={min}
+                        max={ceiling}
+                        step={step}
+                        integer={false}
                         placeholder={undefined}
-                        onChange={(max) =>
-                            onChange({ ...config, max: max ?? config.max })
+                        onChange={(nextMax) =>
+                            emit(min, nextMax ?? max, defaultValue)
                         }
                     />
                     <NumberLine
                         label={t("provider.sessionDefault")}
-                        value={config.defaultValue}
-                        min={config.min}
-                        max={config.max}
-                        step={config.step}
-                        integer={config.integer}
+                        value={defaultValue}
+                        min={min}
+                        max={max}
+                        step={step}
+                        integer={false}
                         placeholder={t("provider.notSent")}
-                        onChange={(defaultValue) =>
-                            onChange({ ...config, defaultValue })
-                        }
+                        onChange={(nextDef) => emit(min, max, nextDef)}
                     />
                 </>
             );
-        case "seed":
-            return (
-                <NumberLine
-                    label={t("provider.sessionDefault")}
-                    value={config.defaultValue}
-                    integer
-                    placeholder={t("provider.notSent")}
-                    onChange={(defaultValue) =>
-                        onChange({ ...config, defaultValue })
-                    }
-                />
-            );
-        case "maxUses":
-            return (
-                <>
-                    <NumberLine
-                        label={t("provider.upperLimit")}
-                        value={config.limit}
-                        min={1}
-                        integer
-                        placeholder={t("provider.noLimit")}
-                        onChange={(limit) => onChange({ ...config, limit })}
-                    />
-                    <NumberLine
-                        label={t("provider.sessionDefault")}
-                        value={config.defaultValue}
-                        min={1}
-                        max={config.limit}
-                        integer
-                        placeholder={t("provider.notSent")}
-                        onChange={(defaultValue) =>
-                            onChange({ ...config, defaultValue })
-                        }
-                    />
-                </>
-            );
-        case "stop":
+        }
+        case "stringList": {
+            const current = domain.value.maxItems;
             return (
                 <NumberLine
                     label={t("provider.maxSequences")}
-                    value={config.maxSequences}
+                    value={current}
                     min={1}
-                    max={config.cap}
+                    max={MAX_STRING_LIST_CAP}
                     integer
                     placeholder={undefined}
-                    onChange={(maxSequences) =>
-                        onChange({
-                            ...config,
-                            maxSequences: maxSequences ?? config.maxSequences,
-                        })
+                    onChange={(maxItems) =>
+                        onChange(
+                            create(ParamSpecSchema, {
+                                key: keyName,
+                                domain: {
+                                    case: "stringList",
+                                    value: create(StringListDomainSchema, {
+                                        maxItems: maxItems ?? current,
+                                    }),
+                                },
+                            }),
+                        )
                     }
                 />
             );
+        }
     }
 }
 
@@ -157,8 +221,6 @@ interface NumberLineProps {
     placeholder: string | undefined;
     onChange: (value: number | undefined) => void;
 }
-
-const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 function NumberLine({
     label,
@@ -192,4 +254,12 @@ function NumberLine({
             </div>
         </ConfigLine>
     );
+}
+
+function toOptNum(value: bigint | undefined): number | undefined {
+    return value === undefined ? undefined : Number(value);
+}
+
+function toOptBig(value: number | undefined): bigint | undefined {
+    return value === undefined ? undefined : BigInt(Math.round(value));
 }

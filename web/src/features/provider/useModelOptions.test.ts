@@ -1,37 +1,53 @@
+import { create } from "@bufbuild/protobuf";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import {
+    ApiFormat,
+    ModelSchema,
+    ProviderSchema,
+    ProviderSource,
+} from "@/gen/lemma/v1/provider_pb";
+import type { Model, Provider } from "@/gen/lemma/v1/provider_pb";
+import { READY_STATE } from "@/store/loaded-hook";
+
 import { newModel } from "./new-model";
 import { useProviderStore } from "./store";
-import type { Model, Provider } from "./store";
 import { useModelOptions } from "./useModelOptions";
 
 const rpc = vi.hoisted(() => ({
-    listProviders: vi.fn<(req: object) => Promise<{ providers: [] }>>(),
+    listProviders:
+        vi.fn<
+            (
+                req: object,
+            ) => Promise<{
+                providers: [];
+                capabilityCatalog: [];
+                paramCatalog: [];
+            }>
+        >(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
-const model = (id: string, enabled = true): Model => ({
-    ...newModel(id, "openai"),
-    name: `Model ${id}`,
-    enabled,
-});
+const model = (id: string, enabled = true): Model =>
+    create(ModelSchema, {
+        ...newModel(id, ApiFormat.OPENAI),
+        name: `Model ${id}`,
+        enabled,
+    });
 
-const provider = (patch: Partial<Provider> = {}): Provider => ({
-    id: "custom",
-    source: "custom",
-    vendor: "",
-    identifier: "custom",
-    name: "Custom",
-    enabled: true,
-    apiFormat: "openai",
-    baseUrl: "",
-    apiPath: "",
-    modelsPath: "",
-    apiKey: "",
-    models: [],
-    presetModified: false,
+const provider = (
+    patch: Omit<Partial<Provider>, "$typeName" | "$unknown"> = {},
+): Provider => ({
+    ...create(ProviderSchema, {
+        id: "custom",
+        source: ProviderSource.CUSTOM,
+        identifier: "custom",
+        name: "Custom",
+        enabled: true,
+        apiFormat: ApiFormat.OPENAI,
+    }),
     ...patch,
 });
 
@@ -42,11 +58,11 @@ beforeEach(() => {
 
 it("offers enabled models of enabled providers and lists every provider with its enabled models", () => {
     useProviderStore.setState({
-        loaded: true,
+        loadState: READY_STATE,
         list: [
             provider({
                 id: "deepseek-id",
-                source: "predefined",
+                source: ProviderSource.PREDEFINED,
                 name: "DeepSeek",
                 models: [model("deepseek-flash")],
             }),
@@ -72,47 +88,32 @@ it("offers enabled models of enabled providers and lists every provider with its
         { providerId: "a", model: "m1" },
         { providerId: "a", model: "m3" },
     ]);
-    const { features } = newModel("any", "openai");
-    expect(result.current.providers).toEqual([
-        {
-            id: "deepseek-id",
-            name: "DeepSeek",
-            enabled: true,
-            models: [
-                {
-                    id: "deepseek-flash",
-                    name: "Model deepseek-flash",
-                    features,
-                },
-            ],
-        },
-        {
-            id: "a",
-            name: "Acme",
-            enabled: true,
-            models: [
-                { id: "m1", name: "Model m1", features },
-                { id: "m3", name: "Model m3", features },
-            ],
-        },
-        {
-            id: "b",
-            name: "Beta",
-            enabled: false,
-            models: [{ id: "m4", name: "Model m4", features }],
-        },
-        { id: "c", name: "Cold", enabled: true, models: [] },
+    expect(
+        result.current.providers.map((p) => [
+            p.id,
+            p.enabled,
+            p.models.map((m) => m.id),
+        ]),
+    ).toEqual([
+        ["deepseek-id", true, ["deepseek-flash"]],
+        ["a", true, ["m1", "m3"]],
+        ["b", false, ["m4"]],
+        ["c", true, []],
     ]);
     expect(rpc.listProviders).not.toHaveBeenCalled();
 });
 
 it("loads the providers on first use", async () => {
-    rpc.listProviders.mockResolvedValue({ providers: [] });
+    rpc.listProviders.mockResolvedValue({
+        providers: [],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
 
     renderHook(() => useModelOptions());
 
     await vi.waitFor(() => {
-        expect(useProviderStore.getState().loaded).toBe(true);
+        expect(useProviderStore.getState().loadState.status).toBe("ready");
     });
     expect(rpc.listProviders).toHaveBeenCalledOnce();
 });

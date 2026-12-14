@@ -1,37 +1,78 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 
-import { AnthropicFeaturesSchema } from "@/gen/lemma/v1/anthropic_pb";
+import {
+    BoolDomainSchema,
+    IntRangeDomainSchema,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamSpecSchema,
+} from "@/gen/lemma/v1/provider_pb";
 
 import { formatContextWindow, modelCapabilities } from "./model-capabilities";
 
 it("lists mounted capabilities once each, in display order", () => {
-    const features = {
-        case: "anthropic" as const,
-        value: create(AnthropicFeaturesSchema, {
-            deepseekWebSearch: true,
-            thinkingBudgetTokens: { min: 1024, max: 32000 },
-            effort: {},
-            tools: true,
+    const model = create(ModelSchema, {
+        capabilities: create(ModelCapabilitiesSchema, {
             imageInput: true,
+            audioInput: true,
+            videoInput: true,
+            fileInput: true,
+            tools: true,
+            deepseekWebSearch: true,
         }),
-    };
+        params: [
+            create(ParamSpecSchema, {
+                key: "thinking_budget_tokens",
+                domain: {
+                    case: "intRange",
+                    value: create(IntRangeDomainSchema, {
+                        min: 1024n,
+                        max: 32_000n,
+                    }),
+                },
+            }),
+        ],
+    });
 
-    expect(modelCapabilities(features)).toEqual([
+    expect(modelCapabilities(model)).toEqual([
         "image",
+        "audio",
+        "video",
+        "file",
         "tools",
         "reasoning",
         "web",
     ]);
 });
 
-it("lists nothing for a model without mounted capabilities", () => {
-    const features = {
-        case: "anthropic" as const,
-        value: create(AnthropicFeaturesSchema, { stream: {} }),
-    };
+it("detects web capability from web parameter specs and glm/google/url flags", () => {
+    const byWebParam = create(ModelSchema, {
+        params: [create(ParamSpecSchema, { key: "web_search_max_uses" })],
+    });
+    const byGlm = create(ModelSchema, {
+        capabilities: create(ModelCapabilitiesSchema, { glmWebSearch: true }),
+    });
+    const byGoogle = create(ModelSchema, {
+        capabilities: create(ModelCapabilitiesSchema, { googleSearch: true }),
+    });
+    const byUrl = create(ModelSchema, {
+        capabilities: create(ModelCapabilitiesSchema, { urlContext: true }),
+    });
+    const none = create(ModelSchema, {
+        params: [
+            create(ParamSpecSchema, {
+                key: "stream",
+                domain: { case: "flag", value: create(BoolDomainSchema) },
+            }),
+        ],
+    });
 
-    expect(modelCapabilities(features)).toEqual([]);
+    expect(modelCapabilities(byWebParam)).toEqual(["web"]);
+    expect(modelCapabilities(byGlm)).toEqual(["web"]);
+    expect(modelCapabilities(byGoogle)).toEqual(["web"]);
+    expect(modelCapabilities(byUrl)).toEqual(["web"]);
+    expect(modelCapabilities(none)).toEqual([]);
 });
 
 it.each([

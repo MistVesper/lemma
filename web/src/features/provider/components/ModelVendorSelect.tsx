@@ -1,3 +1,7 @@
+import type { ParseKeys } from "i18next";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     ModelBrandIcon,
     Select,
@@ -6,9 +10,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/ui";
-import type { ParseKeys } from "i18next";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { modelBrand } from "../model-brand";
 

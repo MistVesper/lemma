@@ -1,3 +1,8 @@
+import { useId, useState } from "react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+import { errorText } from "@/i18n/error-text";
 import {
     Button,
     Input,
@@ -10,20 +15,15 @@ import {
     SettingsPage,
     SettingsSectionCompact,
 } from "@/ui";
-import { useId, useState } from "react";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
-
-import { API_FORMAT_I18N_KEYS, API_FORMATS } from "../api-format";
-import type { ApiFormat } from "../api-format";
+import { API_FORMAT_I18N_KEYS, API_FORMATS, ApiFormat } from "../api-format";
+import type { KnownApiFormat } from "../api-format";
 import { isBaseUrlValid } from "../connection";
 import type { ConnectionValues } from "../connection";
 import { ConnectionFields } from "./ConnectionFields";
 
 export interface NewProviderData extends ConnectionValues {
-    apiFormat: ApiFormat;
+    apiFormat: KnownApiFormat;
     identifier: string;
     name: string;
 }
@@ -44,7 +44,9 @@ export function NewProviderForm({
     const nameId = useId();
     const identifierId = useId();
     const formatId = useId();
-    const [apiFormat, setApiFormat] = useState<ApiFormat>("openai");
+    const [apiFormat, setApiFormat] = useState<KnownApiFormat>(
+        ApiFormat.OPENAI,
+    );
     const [identifier, setIdentifier] = useState("");
     const [name, setName] = useState("");
     const [connection, setConnection] = useState<ConnectionValues>({

@@ -1,3 +1,15 @@
+import { create } from "@bufbuild/protobuf";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
+import type {
+    ApiFormat,
+    CapabilityCatalogItem,
+    Model,
+    ParamCatalogItem,
+} from "@/gen/lemma/v1/provider_pb";
+import { errorText } from "@/i18n/error-text";
 import {
     Button,
     CheckIcon,
@@ -5,18 +17,13 @@ import {
     InputGroupAddon,
     InputGroupButton,
     InputGroupInput,
+    isImeComposing,
     SearchInput,
     SettingsSectionCompact,
     XIcon,
 } from "@/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
-
-import type { ApiFormat } from "../api-format";
 import { newModel } from "../new-model";
-import type { Model } from "../store";
 import { FetchModelsDialog } from "./FetchModelsDialog";
 import { ModelEditDialog } from "./ModelEditDialog";
 import { ModelRow } from "./ModelRow";
@@ -24,6 +31,8 @@ import { ModelRow } from "./ModelRow";
 interface ModelListProps {
     apiFormat: ApiFormat;
     models: Model[];
+    capabilityCatalog: readonly CapabilityCatalogItem[];
+    paramCatalog: readonly ParamCatalogItem[];
     fetchDisabled: boolean;
     onChange: (models: Model[]) => void;
     onFetch: () => Promise<string[]>;
@@ -36,6 +45,8 @@ interface ModelListProps {
 export function ModelList({
     apiFormat,
     models,
+    capabilityCatalog,
+    paramCatalog,
     fetchDisabled,
     onChange,
     onFetch,
@@ -86,7 +97,9 @@ export function ModelList({
     const setEnabled = (id: string, enabled: boolean) =>
         onChange(
             models.map((model) =>
-                model.id === id ? { ...model, enabled } : model,
+                model.id === id
+                    ? create(ModelSchema, { ...model, enabled })
+                    : model,
             ),
         );
 
@@ -152,7 +165,7 @@ export function ModelList({
                                 onChange={(e) => setDraftId(e.target.value)}
                                 placeholder={t("provider.modelPlaceholder")}
                                 onKeyDown={(e) => {
-                                    if (e.nativeEvent.isComposing) {
+                                    if (isImeComposing(e.nativeEvent)) {
                                         return;
                                     }
                                     if (e.key === "Enter") {
@@ -208,6 +221,8 @@ export function ModelList({
             <ModelEditDialog
                 model={models.find((model) => model.id === editingId) ?? null}
                 apiFormat={apiFormat}
+                capabilityCatalog={capabilityCatalog}
+                paramCatalog={paramCatalog}
                 onClose={() => setEditingId(null)}
                 onSave={(edited) => {
                     onChange(

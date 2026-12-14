@@ -6,16 +6,18 @@ import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
-import { AnthropicFeaturesSchema } from "@/gen/lemma/v1/anthropic_pb";
+import {
+    ApiFormat,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+} from "@/gen/lemma/v1/provider_pb";
 
 import { newModel } from "../new-model";
 import type { Model } from "../store";
 import { ModelList } from "./ModelList";
 
-const model = (id: string, enabled = true): Model => ({
-    ...newModel(id, "openai"),
-    enabled,
-});
+const model = (id: string, enabled = true): Model =>
+    create(ModelSchema, { ...newModel(id, ApiFormat.OPENAI), enabled });
 
 function Harness({
     initial,
@@ -29,8 +31,10 @@ function Harness({
     const [models, setModels] = useState(initial);
     return (
         <ModelList
-            apiFormat="openai"
+            apiFormat={ApiFormat.OPENAI}
             models={models}
+            capabilityCatalog={[]}
+            paramCatalog={[]}
             fetchDisabled={fetchDisabled}
             onChange={setModels}
             onFetch={onFetch}
@@ -97,6 +101,7 @@ it("keeps the add field open while an input method composes", async () => {
     await typeNewModel(user, "gpt");
     const field = screen.getByPlaceholderText("e.g. gpt-4o");
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
     fireEvent.keyDown(field, { key: "Escape", isComposing: true });
 
     expect(listed()).toEqual([]);
@@ -153,19 +158,16 @@ it("changes enabled for only the selected model", async () => {
 
 it("shows each model's name, id, capabilities, and context window", () => {
     renderList([
-        {
+        create(ModelSchema, {
             ...model("claude-opus-5"),
             name: "Claude Opus 5",
             vendor: "anthropic",
             contextWindow: 200_000,
-            features: {
-                case: "anthropic",
-                value: create(AnthropicFeaturesSchema, {
-                    tools: true,
-                    imageInput: true,
-                }),
-            },
-        },
+            capabilities: create(ModelCapabilitiesSchema, {
+                tools: true,
+                imageInput: true,
+            }),
+        }),
     ]);
 
     expect(screen.getByText("Claude Opus 5")).toBeDefined();
@@ -180,7 +182,7 @@ it("filters listed models by id or name", async () => {
     const user = userEvent.setup();
     renderList([
         model("gpt-4o"),
-        { ...model("cx-9"), name: "Claude Opus 5" },
+        create(ModelSchema, { ...model("cx-9"), name: "Claude Opus 5" }),
         model("o3"),
     ]);
     const search = screen.getByPlaceholderText("Search models…");

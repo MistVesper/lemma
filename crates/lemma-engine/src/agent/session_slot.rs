@@ -49,11 +49,7 @@ impl<A> SessionSlot<A> {
 
     pub(crate) async fn wait_idle(&self) {
         let mut rx = self.state.subscribe();
-        while rx.borrow_and_update().running {
-            if rx.changed().await.is_err() {
-                break;
-            }
-        }
+        while rx.borrow_and_update().running && rx.changed().await.is_ok() {}
     }
 
     pub(crate) fn start_run(&self, user_message_id: Uuid, cancel: CancelToken) {
@@ -224,5 +220,72 @@ impl<A> SessionSlot<A> {
             );
             true
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use lemma_core::{ApiFormat, ModelCapabilities, ResolvedTurnPlan, StepParams};
+    use lemma_exec::tool::CancelToken;
+    use uuid::Uuid;
+
+    use crate::agent::QueueDelivery;
+    use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+    use crate::agent::slot_state::QueuedTurn;
+
+    use super::SessionSlot;
+
+    fn queued(delivery: QueueDelivery) -> QueuedTurn<()> {
+        QueuedTurn {
+            user_message_id: Uuid::new_v4(),
+            content: "next".to_owned(),
+            provider_id: Uuid::new_v4(),
+            model: "m".to_owned(),
+            delivery,
+            adapter: (),
+            api_format: ApiFormat::OpenAiCompatible,
+            plan: Box::new(ResolvedTurnPlan {
+                tool_calling: false,
+                thinking_enabled: false,
+                local_web_search: false,
+                local_web_fetch: false,
+                capabilities: ModelCapabilities::default(),
+                step_params: StepParams::default(),
+            }),
+        }
+    }
+
+    #[test]
+    fn slot_sweep_and_abort_cover_idle_queued_and_immediate_modes() {
+        let slot: SessionSlot<()> = SessionSlot::default();
+        slot.abort();
+        slot.sweep_if_expired(None);
+
+        let cancel1 = CancelToken::new();
+        slot.start_run(Uuid::new_v4(), cancel1.clone());
+        slot.sweep_if_expired(Some(1));
+        assert!(slot.is_running());
+        slot.shutdown_immediate();
+        assert!(cancel1.is_immediate());
+
+        let cancel2 = CancelToken::new();
+        slot.start_run(Uuid::new_v4(), cancel2.clone());
+        assert!(slot.try_enqueue(queued(QueueDelivery::Steer)).is_ok());
+        slot.abort();
+        assert!(cancel2.is_cancelled() && !cancel2.is_immediate());
+        assert!(slot.state.borrow().steer.is_empty());
+
+        let gen_id = slot.finish_with_terminal(
+            SessionEventKind::TurnAborted,
+            TurnOutcome::Aborted,
+            Utc::now(),
+        );
+        slot.sweep_if_expired(Some(gen_id.wrapping_add(1)));
+        assert!(!slot.state.borrow().events.is_empty());
+        slot.sweep_if_expired(Some(gen_id));
+        assert!(slot.state.borrow().events.is_empty());
+        slot.sweep_if_expired(Some(gen_id));
+        assert!(slot.state.borrow().events.is_empty());
     }
 }

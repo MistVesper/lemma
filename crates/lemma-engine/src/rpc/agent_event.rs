@@ -214,3 +214,80 @@ fn queued_input(item: DomainQueuedInput) -> QueuedInput {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use buffa::{Message, MessageView};
+    use lemma_core::{TurnParams, WebSearchMode};
+    use lemma_proto::lemma::v1::{
+        self, ParamValue, RequestParams, RequestParamsView, StringList, param_value,
+    };
+
+    use super::{turn_params_from_proto, web_search_mode_from_proto};
+
+    #[test]
+    fn proto_mapping_covers_web_modes_and_all_param_values() -> Result<(), Box<dyn Error>> {
+        assert_eq!(
+            web_search_mode_from_proto(Some(v1::WebSearchMode::Off)),
+            WebSearchMode::Off
+        );
+        assert_eq!(
+            web_search_mode_from_proto(Some(v1::WebSearchMode::Builtin)),
+            WebSearchMode::Builtin
+        );
+        assert_eq!(
+            web_search_mode_from_proto(Some(v1::WebSearchMode::Tool)),
+            WebSearchMode::Tool
+        );
+        assert_eq!(web_search_mode_from_proto(None), WebSearchMode::Unspecified);
+        assert_eq!(turn_params_from_proto(None), TurnParams::ModelDefaults);
+
+        let mut req = RequestParams::default();
+        req.values.insert(
+            "flag".to_owned(),
+            ParamValue {
+                kind: Some(param_value::Kind::Flag(true)),
+                ..Default::default()
+            },
+        );
+        req.values.insert(
+            "int".to_owned(),
+            ParamValue {
+                kind: Some(param_value::Kind::IntVal(4)),
+                ..Default::default()
+            },
+        );
+        req.values.insert(
+            "float".to_owned(),
+            ParamValue {
+                kind: Some(param_value::Kind::FloatVal(0.5)),
+                ..Default::default()
+            },
+        );
+        req.values.insert(
+            "str".to_owned(),
+            ParamValue {
+                kind: Some(param_value::Kind::StrVal("high".to_owned())),
+                ..Default::default()
+            },
+        );
+        req.values.insert(
+            "list".to_owned(),
+            ParamValue {
+                kind: Some(param_value::Kind::ListVal(Box::new(StringList {
+                    items: vec!["END".to_owned()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        );
+        req.values.insert("empty".to_owned(), ParamValue::default());
+        let encoded = req.encode_to_vec();
+        let view = RequestParamsView::decode_view(&encoded)?;
+        let parsed = turn_params_from_proto(Some(&view));
+        assert!(matches!(parsed, TurnParams::Explicit(map) if map.len() == 5));
+        Ok(())
+    }
+}

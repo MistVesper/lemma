@@ -199,5 +199,20 @@ async fn a_dropped_providers_table_fails_the_provider_seed_step() -> Result<(), 
         matches!(error, EngineOpenError::ProviderSeed(_)),
         "{error:?}"
     );
+
+    let lock_dir = DataDir::new();
+    fs::create_dir_all(lock_dir.0.join("lemma.lock"))?;
+    let lock_err = open_error(Engine::open(&lock_dir.0).await);
+    assert!(
+        matches!(lock_err, EngineOpenError::Secrets(_)),
+        "{lock_err:?}"
+    );
+
+    let live_dir = DataDir::new();
+    let engine = Engine::open(&live_dir.0).await?;
+    engine.shutdown();
+    let cb = engine.shutdown_fn();
+    cb();
+    engine.close().await;
     Ok(())
 }

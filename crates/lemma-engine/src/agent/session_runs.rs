@@ -194,3 +194,64 @@ impl<A: Send + Sync + 'static> SessionRuns<A> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use chrono::Utc;
+    use lemma_store::session::Session;
+    use tokio::time;
+    use uuid::Uuid;
+
+    use crate::agent::loaded_tree::LoadedTree;
+    use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+
+    use super::SessionRuns;
+
+    #[tokio::test]
+    async fn post_run_cleanup_sweeps_after_grace_and_eviction_stops_at_budget() {
+        let runs: Arc<SessionRuns<()>> = Arc::new(SessionRuns::with_limits(
+            300,
+            Duration::from_millis(10),
+            Duration::ZERO,
+        ));
+        let now = Utc::now();
+        let s1 = Uuid::new_v4();
+        let s2 = Uuid::new_v4();
+        for sid in [s1, s2] {
+            let h = runs.handle(sid);
+            let mut guard = h.tree_lock.lock().await;
+            guard.tree = Some(LoadedTree::from_session(
+                Session {
+                    id: sid,
+                    title: "S".to_owned(),
+                    leaf_id: None,
+                    directory: None,
+                    created_at: now,
+                    updated_at: now,
+                },
+                Vec::new(),
+            ));
+        }
+        assert_eq!(runs.resident_tree_count(), 2);
+        runs.evict_over_budget();
+        assert_eq!(
+            runs.resident_tree_count(),
+            1,
+            "evicts oldest tree and breaks once within budget"
+        );
+
+        let h2 = runs.handle(s2);
+        let gen_id =
+            h2.slot
+                .finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
+        runs.schedule_post_run_cleanup(s2, gen_id);
+        runs.schedule_post_run_cleanup(Uuid::new_v4(), 1);
+        time::sleep(Duration::from_millis(40)).await;
+        assert!(h2.slot.state.borrow().events.is_empty());
+        runs.remove(s1);
+        runs.remove(Uuid::new_v4());
+    }
+}

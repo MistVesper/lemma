@@ -35,6 +35,10 @@ pub(crate) async fn run_stream<A: Adapter, O: Fn(DateTime<Utc>, SessionEventKind
         },
         () = cancel.cancelled() => StepEnd::Aborted,
     };
+    finalize_outcome(acc, end, has_tools)
+}
+
+fn finalize_outcome(mut acc: Accumulator, end: StepEnd, has_tools: bool) -> StepOutcome {
     let ended_at = acc.ended_at.unwrap_or_else(Utc::now);
     acc.close_open(None);
     let stop_reason = match end {
@@ -70,4 +74,56 @@ async fn drain<O: Fn(DateTime<Utc>, SessionEventKind)>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::stream;
+    use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent};
+    use lemma_exec::tool::CancelToken;
+
+    use super::run_stream;
+
+    struct EmptyToolUseAdapter;
+
+    impl Adapter for EmptyToolUseAdapter {
+        async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+            Ok(Box::pin(stream::iter([
+                Ok(StreamEvent::TextDelta {
+                    delta: "ok".to_owned(),
+                }),
+                Ok(StreamEvent::Done {
+                    stop_reason: StopReason::ToolUse,
+                    usage: None,
+                }),
+            ])))
+        }
+    }
+
+    #[tokio::test]
+    async fn completed_tool_use_without_tool_calls_normalizes_stop_reason_to_stop() {
+        let outcome = run_stream(
+            &EmptyToolUseAdapter,
+            ModelRequest::default(),
+            true,
+            &|_, _| {},
+            &CancelToken::new(),
+        )
+        .await;
+        assert_eq!(outcome.stop_reason, StopReason::Stop);
+
+        let aborted = super::finalize_outcome(
+            super::Accumulator {
+                blocks: Vec::new(),
+                open: None,
+                usage: None,
+                stop_reason: StopReason::ToolUse,
+                pending_thinking: None,
+                ended_at: None,
+            },
+            super::StepEnd::Aborted,
+            true,
+        );
+        assert_eq!(aborted.stop_reason, StopReason::Aborted);
+    }
 }

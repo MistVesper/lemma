@@ -53,14 +53,14 @@ impl LoopbackServer {
     ///
     /// [`EngineOpenError`] when opening `data_dir` or binding `127.0.0.1:0` fails.
     pub async fn start(data_dir: &Path) -> Result<Self, EngineOpenError> {
+        Self::start_on(data_dir, "127.0.0.1:0").await
+    }
+
+    async fn start_on(data_dir: &Path, bind_addr: &str) -> Result<Self, EngineOpenError> {
         let engine = Engine::open(data_dir).await?;
-        let listener = TcpListener::bind("127.0.0.1:0")
+        let (listener, port) = bind_listener(bind_addr)
             .await
             .map_err(|e| EngineOpenError::Bind(e.to_string()))?;
-        let port = listener
-            .local_addr()
-            .map_err(|e| EngineOpenError::Bind(e.to_string()))?
-            .port();
         let token = hex::encode(rand::rng().random::<[u8; 32]>());
         let shutdown = CancelToken::new();
         let agent = engine.shutdown_handle();
@@ -203,5 +203,39 @@ fn apply_desktop_cors(headers: &mut HeaderMap, preflight: bool) {
             header::ACCESS_CONTROL_EXPOSE_HEADERS,
             HeaderValue::from_static(EXPOSE_HEADERS),
         );
+    }
+}
+
+async fn bind_listener(addr: &str) -> io::Result<(TcpListener, u16)> {
+    let listener = TcpListener::bind(addr).await?;
+    let port = listener.local_addr()?.port();
+    Ok((listener, port))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::{env, fs};
+
+    use tokio::net::TcpListener;
+    use uuid::Uuid;
+
+    use super::{EngineOpenError, LoopbackServer};
+
+    #[tokio::test]
+    async fn start_on_binds_ephemeral_and_reports_in_use_failure() -> Result<(), Box<dyn Error>> {
+        let ok_dir = env::temp_dir().join(format!("lemma-bind-ok-{}", Uuid::new_v4()));
+        let started = LoopbackServer::start_on(&ok_dir, "127.0.0.1:0").await?;
+        assert!(started.port() > 0);
+        started.close().await;
+        let _ = fs::remove_dir_all(&ok_dir);
+
+        let occupied = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = occupied.local_addr()?;
+        let dir = env::temp_dir().join(format!("lemma-bind-fail-{}", Uuid::new_v4()));
+        let res = LoopbackServer::start_on(&dir, &addr.to_string()).await;
+        let _ = fs::remove_dir_all(&dir);
+        assert!(matches!(res, Err(EngineOpenError::Bind(_))));
+        Ok(())
     }
 }

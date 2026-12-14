@@ -145,16 +145,15 @@ impl<A> SlotState<A> {
         window.tail_bytes += chunk_len;
         while window.tail_entries.len() > 1
             && window.tail_bytes.saturating_sub(window.tail_entries[0].1) >= TOOL_RETAIN_HALF_BYTES
+            && let Some((evict_idx, evict_len)) = window.tail_entries.pop_front()
         {
-            if let Some((evict_idx, evict_len)) = window.tail_entries.pop_front() {
-                window.tail_bytes = window.tail_bytes.saturating_sub(evict_len);
-                if let Some(ev) = self.events.get_mut(evict_idx) {
-                    ev.kind = SessionEventKind::ToolCallUpdated {
-                        call_id: String::new(),
-                        output_delta: String::new(),
-                    };
-                }
-            }
+            window.tail_bytes = window.tail_bytes.saturating_sub(evict_len);
+            let _ = self.events.get_mut(evict_idx).map(|ev| {
+                ev.kind = SessionEventKind::ToolCallUpdated {
+                    call_id: String::new(),
+                    output_delta: String::new(),
+                };
+            });
         }
     }
 

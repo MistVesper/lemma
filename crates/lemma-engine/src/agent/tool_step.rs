@@ -28,16 +28,7 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
         blocks: &[ContentBlock],
         cancel: &CancelToken,
     ) -> Result<ToolsStep<A>, LoopError> {
-        let mut calls: Vec<(u32, &ToolCall)> = Vec::new();
-        let mut visible_idx: u32 = 0;
-        for block in blocks {
-            if let ContentBlock::ToolCall(call) = block {
-                calls.push((visible_idx, call));
-            }
-            if block.is_visible() {
-                visible_idx = visible_idx.saturating_add(1);
-            }
-        }
+        let calls = visible_tool_calls(blocks);
 
         let slot = &self.handle.slot;
         let mut leaf_id = assistant_id;
@@ -100,6 +91,20 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
         );
         Ok(result_id)
     }
+}
+
+fn visible_tool_calls(blocks: &[ContentBlock]) -> Vec<(u32, &ToolCall)> {
+    let mut calls = Vec::new();
+    let mut visible_idx: u32 = 0;
+    for block in blocks {
+        if let ContentBlock::ToolCall(call) = block {
+            calls.push((visible_idx, call));
+        }
+        if block.is_visible() {
+            visible_idx = visible_idx.saturating_add(1);
+        }
+    }
+    calls
 }
 
 fn emit_tool_started<A>(

@@ -99,15 +99,12 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         handle.slot.abort();
         handle.slot.wait_idle().await;
         let mut state = handle.tree_lock.lock().await;
-        if state.deleted {
-            return Err(SessionError::NotFound);
-        }
         state.deleted = true;
         state.tree = None;
         state.log = None;
         let res = self.sessions.delete(session_id).await;
-        drop(state);
         self.runs.remove(session_id);
+        drop(state);
         res
     }
 
@@ -186,10 +183,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     pub(super) async fn ensure_session_exists(&self, session_id: Uuid) -> Result<(), AgentError> {
         if let Some(handle) = self.runs.existing_handle(session_id) {
             let state = handle.tree_lock.lock().await;
-            if state.deleted {
-                return Err(AgentError::SessionNotFound);
-            }
-            if state.tree.is_some() {
+            if !state.deleted && state.tree.is_some() {
                 return Ok(());
             }
         }

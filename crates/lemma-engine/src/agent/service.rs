@@ -113,9 +113,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
 
         let handle = self.runs.handle(req.session_id);
         let mut tree_state = handle.tree_lock.lock().await;
-        if tree_state.deleted {
-            return Err(AgentError::SessionNotFound);
-        }
         if handle.slot.is_running()
             && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
         {

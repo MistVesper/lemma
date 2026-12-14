@@ -122,14 +122,11 @@ where
 
     let deadline = Instant::now() + cursor.coalesce_window;
     loop {
-        let wait = tokio::select! {
+        tokio::select! {
             biased;
             () = cursor.shutdown.cancelled() => break,
             () = time::sleep_until(deadline) => break,
-            res = cursor.rx.changed() => res,
-        };
-        if wait.is_err() {
-            break;
+            _ = cursor.rx.changed() => {}
         }
         let step = inspect_state(&mut cursor, &mut batch, &mut has_structural);
         epoch = step.epoch;
@@ -279,4 +276,218 @@ fn push_coalesced(batch: &mut Vec<SessionEvent>, incoming: &SessionEvent) {
         }
     }
     batch.push(incoming.clone());
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use chrono::Utc;
+    use futures::StreamExt;
+    use lemma_exec::tool::CancelToken;
+    use tokio::time;
+    use uuid::Uuid;
+
+    use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+    use crate::agent::session_slot::SessionSlot;
+
+    use super::watch_frames;
+
+    fn noop_idle() {}
+
+    #[tokio::test]
+    async fn watch_frames_covers_coalescing_empty_updates_reset_delete_and_shutdown() {
+        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+
+        let cancelled = CancelToken::new();
+        cancelled.cancel();
+        let shut_frames: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            0,
+            0,
+            Duration::from_millis(20),
+            cancelled,
+            noop_idle,
+        )
+        .collect()
+        .await;
+        assert!(shut_frames.is_empty());
+
+        let idle_frames: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            0,
+            0,
+            Duration::from_millis(20),
+            CancelToken::new(),
+            noop_idle,
+        )
+        .collect()
+        .await;
+        assert!(idle_frames.is_empty());
+
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let producer = Arc::clone(&slot);
+        let task = tokio::spawn(async move {
+            time::sleep(Duration::from_millis(10)).await;
+            let now = Utc::now();
+            producer.emit_at(
+                now,
+                SessionEventKind::ToolCallUpdated {
+                    call_id: "c1".to_owned(),
+                    output_delta: String::new(),
+                },
+            );
+            producer.emit_at(
+                now,
+                SessionEventKind::TextDelta {
+                    block_index: 0,
+                    content: "a".to_owned(),
+                },
+            );
+            time::sleep(Duration::from_millis(10)).await;
+            producer.emit_at(
+                Utc::now(),
+                SessionEventKind::TextDelta {
+                    block_index: 0,
+                    content: "b".to_owned(),
+                },
+            );
+            time::sleep(Duration::from_millis(90)).await;
+            producer.emit_at(
+                Utc::now(),
+                SessionEventKind::ThinkingDelta {
+                    block_index: 0,
+                    content: "t1".to_owned(),
+                },
+            );
+            time::sleep(Duration::from_millis(10)).await;
+            let end = Utc::now();
+            producer.emit_at(
+                end,
+                SessionEventKind::ThinkingDelta {
+                    block_index: 0,
+                    content: "t2".to_owned(),
+                },
+            );
+            producer.emit_at(
+                end,
+                SessionEventKind::ToolCallUpdated {
+                    call_id: "c1".to_owned(),
+                    output_delta: "o1".to_owned(),
+                },
+            );
+            producer.emit_at(
+                end,
+                SessionEventKind::ToolCallUpdated {
+                    call_id: "c1".to_owned(),
+                    output_delta: "o2".to_owned(),
+                },
+            );
+            let _ =
+                producer.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, end);
+        });
+        let frames: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            0,
+            0,
+            Duration::from_millis(60),
+            CancelToken::new(),
+            noop_idle,
+        )
+        .collect()
+        .await;
+        let _ = task.await;
+        assert!(frames.len() >= 2);
+
+        let replay_frames: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            0,
+            0,
+            Duration::ZERO,
+            CancelToken::new(),
+            noop_idle,
+        )
+        .collect()
+        .await;
+        assert_eq!(replay_frames.len(), 1);
+
+        let reset_frames: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            0,
+            frames[0].epoch.wrapping_add(1),
+            Duration::ZERO,
+            CancelToken::new(),
+            noop_idle,
+        )
+        .collect()
+        .await;
+        assert_eq!(reset_frames.len(), 1);
+        assert!(reset_frames[0].reset);
+
+        let wait_cancel = CancelToken::new();
+        let wait_cancel_bg = wait_cancel.clone();
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let cancel_task = tokio::spawn(async move {
+            time::sleep(Duration::from_millis(15)).await;
+            wait_cancel_bg.cancel();
+        });
+        let cancelled_while_waiting: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            0,
+            0,
+            Duration::from_millis(40),
+            wait_cancel,
+            noop_idle,
+        )
+        .collect()
+        .await;
+        let _ = cancel_task.await;
+        assert!(cancelled_while_waiting.is_empty());
+
+        let coal_cancel = CancelToken::new();
+        let coal_cancel_bg = coal_cancel.clone();
+        slot.emit_at(
+            Utc::now(),
+            SessionEventKind::TextDelta {
+                block_index: 0,
+                content: "c".to_owned(),
+            },
+        );
+        let coal_task = tokio::spawn(async move {
+            time::sleep(Duration::from_millis(10)).await;
+            coal_cancel_bg.cancel();
+        });
+        let cancelled_in_coalesce: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            0,
+            0,
+            Duration::from_millis(80),
+            coal_cancel,
+            noop_idle,
+        )
+        .collect()
+        .await;
+        let _ = coal_task.await;
+        assert_eq!(cancelled_in_coalesce.len(), 1);
+
+        let deleter = Arc::clone(&slot);
+        let del_task = tokio::spawn(async move {
+            time::sleep(Duration::from_millis(10)).await;
+            deleter.mark_deleted();
+        });
+        let after_seq = slot.state.borrow().next_seq.saturating_sub(1);
+        let after_delete: Vec<_> = watch_frames(
+            Arc::clone(&slot),
+            after_seq,
+            0,
+            Duration::from_millis(20),
+            CancelToken::new(),
+            noop_idle,
+        )
+        .collect()
+        .await;
+        let _ = del_task.await;
+        assert!(after_delete.is_empty());
+    }
 }

@@ -35,7 +35,6 @@ fn map_agent_error(e: AgentError) -> ConnectError {
     match e {
         AgentError::ContentRequired => lemma_proto::app_error(ErrorReason::ContentRequired),
         AgentError::ModelRequired => lemma_proto::app_error(ErrorReason::ModelRequired),
-        AgentError::TitleRequired => lemma_proto::app_error(ErrorReason::TitleRequired),
         AgentError::ProviderNotFound => lemma_proto::app_error(ErrorReason::ProviderNotFound),
         AgentError::SessionNotFound => lemma_proto::app_error(ErrorReason::SessionNotFound),
         AgentError::MessageNotFound => lemma_proto::app_error(ErrorReason::MessageNotFound),

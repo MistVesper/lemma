@@ -155,3 +155,29 @@ pub(crate) fn tool_result(
         finished_at: Some(finished_at),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use lemma_core::ApiFormat;
+    use uuid::Uuid;
+
+    use super::aborted_assistant;
+
+    #[test]
+    fn aborted_assistant_records_turn_metadata_when_present() {
+        let pid = Uuid::new_v4();
+        let with_meta = aborted_assistant(
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Some((pid, "gpt-5", ApiFormat::OpenAiResponses)),
+            Utc::now(),
+        );
+        assert_eq!(with_meta.provider_id, Some(pid));
+        assert_eq!(with_meta.model.as_deref(), Some("gpt-5"));
+        assert_eq!(with_meta.api_format, Some(ApiFormat::OpenAiResponses));
+
+        let without_meta = aborted_assistant(Uuid::new_v4(), Uuid::new_v4(), None, Utc::now());
+        assert_eq!(without_meta.provider_id, None);
+    }
+}

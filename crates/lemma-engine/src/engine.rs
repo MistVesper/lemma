@@ -1,4 +1,4 @@
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -92,16 +92,9 @@ fn acquire_data_dir_lock(data_dir: &Path) -> Result<File, EngineOpenError> {
         .truncate(false)
         .open(&lock_path)
         .map_err(|e| EngineOpenError::Secrets(format!("open {}: {e}", lock_path.display())))?;
-    match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(EngineOpenError::DataDirLocked(
-            lock_path.display().to_string(),
-        )),
-        Err(TryLockError::Error(e)) => Err(EngineOpenError::Secrets(format!(
-            "lock {}: {e}",
-            lock_path.display()
-        ))),
-    }
+    file.try_lock()
+        .map_err(|_| EngineOpenError::DataDirLocked(lock_path.display().to_string()))?;
+    Ok(file)
 }
 
 fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {

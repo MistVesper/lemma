@@ -11,9 +11,6 @@ pub enum AgentError {
     /// The model id is empty after trimming.
     #[error("model required")]
     ModelRequired,
-    /// The session title is empty after trimming.
-    #[error("title required")]
-    TitleRequired,
     /// The provider is absent.
     #[error("provider not found")]
     ProviderNotFound,
@@ -55,14 +52,13 @@ impl From<ProviderError> for AgentError {
 impl From<SessionError> for AgentError {
     fn from(err: SessionError) -> Self {
         match err {
-            SessionError::TitleRequired => Self::TitleRequired,
             SessionError::NotFound => Self::SessionNotFound,
             SessionError::MessageNotFound => Self::MessageNotFound,
             SessionError::InvalidBranchPoint => Self::InvalidBranchPoint,
             SessionError::DirectoryNotFound(dir) => Self::DirectoryNotFound(dir),
-            other @ (SessionError::Missing(_) | SessionError::Store(_)) => {
-                Self::Store(other.to_string())
-            }
+            other @ (SessionError::TitleRequired
+            | SessionError::Missing(_)
+            | SessionError::Store(_)) => Self::Store(other.to_string()),
         }
     }
 }

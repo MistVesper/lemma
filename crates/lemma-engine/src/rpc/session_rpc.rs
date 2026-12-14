@@ -32,13 +32,12 @@ fn map_domain(e: SessionError) -> ConnectError {
         SessionError::TitleRequired => lemma_proto::app_error(ErrorReason::TitleRequired),
         SessionError::NotFound => lemma_proto::app_error(ErrorReason::SessionNotFound),
         SessionError::MessageNotFound => lemma_proto::app_error(ErrorReason::MessageNotFound),
-        SessionError::InvalidBranchPoint => lemma_proto::app_error(ErrorReason::InvalidBranchPoint),
         SessionError::DirectoryNotFound(_) => {
             lemma_proto::app_error(ErrorReason::DirectoryNotFound)
         }
-        e @ (SessionError::Missing(_) | SessionError::Store(_)) => {
-            ConnectError::internal(e.to_string())
-        }
+        e @ (SessionError::InvalidBranchPoint
+        | SessionError::Missing(_)
+        | SessionError::Store(_)) => ConnectError::internal(e.to_string()),
     }
 }
 
@@ -172,5 +171,38 @@ impl<C: Connector> v1::SessionService for SessionRpc<C> {
         let id = parse_id(request.id)?;
         self.agent.delete_session(id).await.map_err(map_domain)?;
         Response::ok(DeleteSessionResponse::default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use connectrpc::ErrorCode;
+
+    use crate::agent::AgentError;
+
+    use super::map_leaf_error;
+
+    #[test]
+    fn map_leaf_error_maps_all_variants() {
+        assert_eq!(
+            map_leaf_error(AgentError::SessionBusy).code,
+            ErrorCode::FailedPrecondition
+        );
+        assert_eq!(
+            map_leaf_error(AgentError::SessionNotFound).code,
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            map_leaf_error(AgentError::MessageNotFound).code,
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            map_leaf_error(AgentError::InvalidBranchPoint).code,
+            ErrorCode::InvalidArgument
+        );
+        assert_eq!(
+            map_leaf_error(AgentError::Store("boom".to_owned())).code,
+            ErrorCode::Internal
+        );
     }
 }

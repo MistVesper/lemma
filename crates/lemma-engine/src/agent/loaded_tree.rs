@@ -218,3 +218,178 @@ fn estimate_message_bytes(msg: &StoredMessage) -> usize {
         .sum();
     256 + content_bytes
 }
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent, ToolCall};
+    use lemma_store::session::{BranchTarget, Message as StoredMessage, MessageStatus, Session};
+    use serde_json::Map;
+    use uuid::Uuid;
+
+    use super::{LoadedTree, SessionError};
+
+    fn make_session(leaf_id: Option<Uuid>) -> Session {
+        let now = Utc::now();
+        Session {
+            id: Uuid::new_v4(),
+            title: "Original".to_owned(),
+            leaf_id,
+            directory: None,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    fn make_msg(session_id: Uuid, parent_id: Option<Uuid>, body: CoreMessage) -> StoredMessage {
+        StoredMessage {
+            id: Uuid::new_v4(),
+            session_id,
+            parent_id,
+            body,
+            status: MessageStatus::Done,
+            error: None,
+            provider_id: None,
+            model: None,
+            api_format: None,
+            label: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn loaded_tree_covers_missing_leaf_boundaries_rename_and_orphan_tool_results() {
+        let empty = LoadedTree::from_session(make_session(None), Vec::new());
+        assert!(empty.unclosed_actions().is_empty());
+        assert!(matches!(
+            empty.resolve_branch_parent(BranchTarget::ActiveLeaf),
+            Ok(None)
+        ));
+        assert!(matches!(
+            empty.resolve_branch_parent(BranchTarget::Root),
+            Ok(None)
+        ));
+        assert!(matches!(
+            empty.validate_turn_boundary(Uuid::new_v4()),
+            Err(SessionError::MessageNotFound)
+        ));
+
+        let missing_leaf = Uuid::new_v4();
+        let mut tree = LoadedTree::from_session(make_session(Some(missing_leaf)), Vec::new());
+        assert!(matches!(
+            tree.resolve_branch_parent(BranchTarget::ActiveLeaf),
+            Err(SessionError::Missing(_))
+        ));
+        assert!(tree.unclosed_actions().is_empty());
+
+        let now = Utc::now();
+        tree.apply_rename("Renamed".to_owned(), now);
+        assert_eq!(tree.meta.title, "Renamed");
+
+        let sid = tree.meta.id;
+        let user = tree.push_message(make_msg(
+            sid,
+            None,
+            CoreMessage::User {
+                content: vec![ContentBlock::Text(TextContent {
+                    text: "hi".to_owned(),
+                })],
+            },
+        ));
+        assert_eq!(
+            tree.unclosed_actions().len(),
+            1,
+            "user leaf without child needs synthetic abort"
+        );
+        assert!(matches!(
+            tree.validate_turn_boundary(user.id),
+            Err(SessionError::InvalidBranchPoint)
+        ));
+        assert!(matches!(
+            tree.resolve_branch_parent(BranchTarget::ActiveLeaf),
+            Err(SessionError::InvalidBranchPoint)
+        ));
+        assert!(matches!(
+            tree.resolve_branch_parent(BranchTarget::Message(user.id)),
+            Err(SessionError::InvalidBranchPoint)
+        ));
+
+        let assistant = tree.push_message(make_msg(
+            sid,
+            Some(user.id),
+            CoreMessage::Assistant {
+                content: vec![ContentBlock::ToolCall(ToolCall::new(
+                    "c1",
+                    "bash",
+                    Map::new(),
+                ))],
+                stop_reason: StopReason::ToolUse,
+                usage: None,
+            },
+        ));
+        assert!(matches!(
+            tree.validate_turn_boundary(assistant.id),
+            Err(SessionError::InvalidBranchPoint)
+        ));
+        assert_eq!(tree.unclosed_actions().len(), 1);
+
+        let plain_assistant = tree.push_message(make_msg(
+            sid,
+            Some(user.id),
+            CoreMessage::Assistant {
+                content: vec![ContentBlock::Text(TextContent {
+                    text: "done".to_owned(),
+                })],
+                stop_reason: StopReason::Stop,
+                usage: None,
+            },
+        ));
+        assert_eq!(
+            tree.resolve_branch_parent(BranchTarget::ActiveLeaf).ok(),
+            Some(Some(plain_assistant.id))
+        );
+        assert_eq!(
+            tree.resolve_branch_parent(BranchTarget::Message(plain_assistant.id))
+                .ok(),
+            Some(Some(plain_assistant.id))
+        );
+        assert!(tree.unclosed_actions().is_empty());
+
+        tree.apply_leaf(Some(user.id), now);
+        assert!(
+            tree.unclosed_actions().is_empty(),
+            "user leaf with child needs no synthetic abort"
+        );
+
+        let tool_under_user = tree.push_message(make_msg(
+            sid,
+            Some(user.id),
+            CoreMessage::ToolResult {
+                tool_call_id: "c1".to_owned(),
+                tool_name: "bash".to_owned(),
+                content: Vec::new(),
+                is_error: false,
+                details: None,
+                started_at: None,
+                finished_at: None,
+            },
+        ));
+        assert!(tree.unclosed_actions().is_empty());
+        assert!(tree.validate_turn_boundary(tool_under_user.id).is_ok());
+
+        let orphan_tool = tree.push_message(make_msg(
+            sid,
+            None,
+            CoreMessage::ToolResult {
+                tool_call_id: "c2".to_owned(),
+                tool_name: "bash".to_owned(),
+                content: Vec::new(),
+                is_error: false,
+                details: None,
+                started_at: None,
+                finished_at: None,
+            },
+        ));
+        assert!(tree.validate_turn_boundary(orphan_tool.id).is_ok());
+    }
+}

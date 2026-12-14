@@ -29,7 +29,7 @@ use lemma_store::provider::{
 use lemma_store::session::{Message as StoredMessage, MessageStatus, SessionError, SessionService};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
-use tokio::time;
+use tokio::{task, time};
 use uuid::Uuid;
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
@@ -1118,17 +1118,29 @@ struct BurstDeltaAdapter;
 
 impl Adapter for BurstDeltaAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        let mut items = Vec::new();
-        for i in 0..20 {
-            items.push(Ok(StreamEvent::TextDelta {
-                delta: format!("w{i} "),
-            }));
-        }
-        items.push(Ok(StreamEvent::Done {
-            stop_reason: StopReason::Stop,
-            usage: None,
-        }));
-        Ok(Box::pin(stream::iter(items)))
+        let s = stream::unfold(0_u8, |step| async move {
+            if step > 7 {
+                return None;
+            }
+            match step {
+                0 => time::sleep(Duration::from_millis(15)).await,
+                1..=5 => task::yield_now().await,
+                6 => time::sleep(Duration::from_millis(80)).await,
+                _ => time::sleep(Duration::from_millis(10)).await,
+            }
+            let event = if step < 7 {
+                Ok(StreamEvent::TextDelta {
+                    delta: format!("w{step} "),
+                })
+            } else {
+                Ok(StreamEvent::Done {
+                    stop_reason: StopReason::Stop,
+                    usage: None,
+                })
+            };
+            Some((event, step + 1))
+        });
+        Ok(Box::pin(s))
     }
 }
 
@@ -1201,7 +1213,7 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
         None,
         512,
         Duration::from_millis(40),
-        Duration::from_millis(16),
+        Duration::from_millis(80),
     );
 
     let recovered = agent.list_messages(unclosed.id).await?;
@@ -1238,15 +1250,20 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     assert!(!frames.is_empty());
     let epoch = frames[0].epoch;
     assert!(epoch > 0);
-    let text_delta_count: usize = frames
+    let text_deltas: Vec<&str> = frames
         .iter()
         .flat_map(|f| &f.events)
-        .filter(|e| matches!(e.kind, SessionEventKind::TextDelta { .. }))
-        .count();
-    assert_eq!(
-        text_delta_count, 1,
-        "20 adjacent TextDelta events coalesced into 1 delta event"
+        .filter_map(|e| match &e.kind {
+            SessionEventKind::TextDelta { content, .. } => Some(content.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        text_deltas.len() < 7,
+        "adjacent TextDelta events coalesce within the window, got {}",
+        text_deltas.len()
     );
+    assert_eq!(text_deltas.concat(), "w0 w1 w2 w3 w4 w5 w6 ");
 
     let wrong_epoch: Vec<_> = agent
         .watch_session_frames(unclosed.id, 1, epoch.wrapping_add(1))
@@ -1271,6 +1288,13 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     );
     assert_eq!(expired_seq[0].last_outcome, Some(TurnOutcome::Done));
     assert_eq!(agent.resident_tree_count(), 0);
+    agent.shutdown();
+    let after_shutdown: Vec<_> = agent
+        .watch_session_frames(unclosed.id, 0, 0)
+        .await?
+        .collect()
+        .await;
+    assert!(after_shutdown.is_empty());
     Ok(())
 }
 

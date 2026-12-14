@@ -78,25 +78,36 @@ impl<A> SessionHandle<A> {
         state: &'guard mut HandleTreeState,
         sessions: &SessionService,
     ) -> Result<&'guard mut LoadedTree, SessionError> {
+        self.ensure_loaded_parts(state, sessions)
+            .await
+            .map(|(tree, _)| tree)
+    }
+
+    async fn ensure_loaded_parts<'guard>(
+        &self,
+        state: &'guard mut HandleTreeState,
+        sessions: &SessionService,
+    ) -> Result<(&'guard mut LoadedTree, &'guard mut Option<File>), SessionError> {
         if state.deleted {
             return Err(SessionError::NotFound);
         }
-        if state.tree.is_none() {
-            let meta = sessions
-                .find(self.session_id)
-                .await?
-                .ok_or(SessionError::NotFound)?;
-            let parsed = read_parsed_log(&sessions.log_path(self.session_id)).await?;
-            state.tree = Some(LoadedTree::from_session(meta, parsed.messages));
-            if !self.slot.is_running() {
-                self.close_open_turn_locked(state, sessions, None, false)
-                    .await?;
+        let tree = match state.tree.take() {
+            Some(tree) => tree,
+            None => {
+                let meta = sessions
+                    .find(self.session_id)
+                    .await?
+                    .ok_or(SessionError::NotFound)?;
+                let parsed = read_parsed_log(&sessions.log_path(self.session_id)).await?;
+                let mut loaded = LoadedTree::from_session(meta, parsed.messages);
+                if !self.slot.is_running() {
+                    self.close_open_turn_parts(&mut loaded, &mut state.log, sessions, None, false)
+                        .await?;
+                }
+                loaded
             }
-        }
-        state
-            .tree
-            .as_mut()
-            .ok_or_else(|| SessionError::Store("loaded tree missing".to_owned()))
+        };
+        Ok((state.tree.insert(tree), &mut state.log))
     }
 
     pub(crate) async fn append_settled(
@@ -105,20 +116,17 @@ impl<A> SessionHandle<A> {
         entry: StoredMessage,
     ) -> Result<Arc<StoredMessage>, SessionError> {
         let mut state = self.tree_lock.lock().await;
-        self.ensure_loaded(&mut state, sessions).await?;
-        self.append_settled_locked(&mut state, sessions, entry)
-            .await
+        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
+        self.append_settled_parts(tree, log, sessions, entry).await
     }
 
-    pub(crate) async fn append_settled_locked(
+    async fn append_settled_parts(
         &self,
-        state: &mut HandleTreeState,
+        tree: &mut LoadedTree,
+        log: &mut Option<File>,
         sessions: &SessionService,
         entry: StoredMessage,
     ) -> Result<Arc<StoredMessage>, SessionError> {
-        if state.deleted {
-            return Err(SessionError::NotFound);
-        }
         let record = SessionEntry::Message {
             id: entry.id,
             parent_id: entry.parent_id,
@@ -130,7 +138,7 @@ impl<A> SessionHandle<A> {
             api_format: entry.api_format.map(|f| f.as_str().to_owned()),
             created_at: entry.created_at,
         };
-        let (file_size, mtime_ns) = self.write_record(state, sessions, &record).await?;
+        let (file_size, mtime_ns) = self.write_record(log, sessions, &record).await?;
         sessions
             .record_log_append(
                 self.session_id,
@@ -140,10 +148,6 @@ impl<A> SessionHandle<A> {
                 mtime_ns,
             )
             .await?;
-        let tree = state
-            .tree
-            .as_mut()
-            .ok_or_else(|| SessionError::Store("loaded tree missing".to_owned()))?;
         Ok(tree.push_message(entry))
     }
 
@@ -157,22 +161,23 @@ impl<A> SessionHandle<A> {
         if state.deleted {
             return Ok(());
         }
-        self.ensure_loaded(&mut state, sessions).await?;
-        self.close_open_turn_locked(&mut state, sessions, turn_meta, emit_events)
+        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
+        self.close_open_turn_parts(tree, log, sessions, turn_meta, emit_events)
             .await
     }
 
-    async fn close_open_turn_locked(
+    async fn close_open_turn_parts(
         &self,
-        state: &mut HandleTreeState,
+        tree: &mut LoadedTree,
+        log: &mut Option<File>,
         sessions: &SessionService,
         turn_meta: Option<(Uuid, &str, ApiFormat)>,
         emit_events: bool,
     ) -> Result<(), SessionError> {
-        let (actions, mut current_leaf) = match &state.tree {
-            Some(tree) => (tree.unclosed_actions(), tree.meta.leaf_id),
-            None => return Ok(()),
+        let Some(mut current_leaf) = tree.meta.leaf_id else {
+            return Ok(());
         };
+        let actions = tree.unclosed_actions();
         for action in actions {
             let now = Utc::now();
             let entry = match action {
@@ -182,21 +187,18 @@ impl<A> SessionHandle<A> {
                 UnclosedTurnAction::CancelledToolResult {
                     tool_call_id,
                     tool_name,
-                } => {
-                    let Some(parent_id) = current_leaf else {
-                        continue;
-                    };
-                    persist::cancelled_tool_result(
-                        self.session_id,
-                        parent_id,
-                        tool_call_id,
-                        tool_name,
-                        now,
-                    )
-                }
+                } => persist::cancelled_tool_result(
+                    self.session_id,
+                    current_leaf,
+                    tool_call_id,
+                    tool_name,
+                    now,
+                ),
             };
-            let settled = self.append_settled_locked(state, sessions, entry).await?;
-            current_leaf = Some(settled.id);
+            let settled = self
+                .append_settled_parts(tree, log, sessions, entry)
+                .await?;
+            current_leaf = settled.id;
             if emit_events {
                 self.slot.emit_at(
                     settled.created_at,
@@ -228,15 +230,13 @@ impl<A> SessionHandle<A> {
         if self.slot.is_running() {
             return Ok(None);
         }
-        let tree = self.ensure_loaded(&mut state, sessions).await?;
+        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
         if let Some(target_id) = leaf_id {
             tree.validate_turn_boundary(target_id)?;
         }
-        state.log = None;
+        *log = None;
         let updated = sessions.set_leaf(self.session_id, leaf_id).await?;
-        if let Some(t) = &mut state.tree {
-            t.apply_leaf(updated.leaf_id, updated.updated_at);
-        }
+        tree.apply_leaf(updated.leaf_id, updated.updated_at);
         Ok(Some(updated))
     }
 
@@ -247,21 +247,15 @@ impl<A> SessionHandle<A> {
         label: &str,
     ) -> Result<StoredMessage, SessionError> {
         let mut state = self.tree_lock.lock().await;
-        if !self
-            .ensure_loaded(&mut state, sessions)
-            .await?
-            .index_by_id
-            .contains_key(&message_id)
-        {
+        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
+        if !tree.index_by_id.contains_key(&message_id) {
             return Err(SessionError::MessageNotFound);
         }
-        state.log = None;
+        *log = None;
         let updated = sessions
             .set_message_label(self.session_id, message_id, label)
             .await?;
-        if let Some(t) = &mut state.tree {
-            let _ = t.apply_label(message_id, updated.label.clone(), Utc::now());
-        }
+        let _ = tree.apply_label(message_id, updated.label.clone(), Utc::now());
         Ok(updated)
     }
 
@@ -284,16 +278,160 @@ impl<A> SessionHandle<A> {
 
     async fn write_record(
         &self,
-        state: &mut HandleTreeState,
+        log: &mut Option<File>,
         sessions: &SessionService,
         record: &SessionEntry,
     ) -> Result<(i64, i64), SessionError> {
-        if state.log.is_none() {
-            state.log = Some(open_append_log(&sessions.log_path(self.session_id)).await?);
-        }
-        let Some(file) = state.log.as_mut() else {
-            return Err(SessionError::Store("append log unavailable".to_owned()));
+        let file = match log {
+            Some(file) => file,
+            None => log.insert(open_append_log(&sessions.log_path(self.session_id)).await?),
         };
         append_entry_to_file(file, record).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::{env, fs};
+
+    use chrono::Utc;
+    use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent, ToolCall};
+    use lemma_exec::tool::CancelToken;
+    use lemma_store::db;
+    use lemma_store::session::{
+        Message as StoredMessage, MessageStatus, SessionError, SessionService,
+    };
+    use serde_json::Map;
+    use uuid::Uuid;
+
+    use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+
+    use super::SessionHandle;
+
+    fn stored_msg(session_id: Uuid, parent_id: Option<Uuid>, body: CoreMessage) -> StoredMessage {
+        StoredMessage {
+            id: Uuid::new_v4(),
+            session_id,
+            parent_id,
+            body,
+            status: MessageStatus::Done,
+            error: None,
+            provider_id: None,
+            model: None,
+            api_format: None,
+            label: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    #[tokio::test]
+    async fn handle_guards_deleted_and_locked_eviction_and_updates_loaded_rename()
+    -> Result<(), Box<dyn Error>> {
+        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
+        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let session = sessions.create(None).await?;
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+
+        let unloaded_rename = handle.rename(&sessions, "Before Load").await?;
+        assert_eq!(unloaded_rename.title, "Before Load");
+
+        handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let _ = handle.list_messages(&sessions).await?;
+        assert!(handle.set_leaf(&sessions, None).await?.is_none());
+        assert_eq!(handle.try_evict_idle(), 0, "running handle skips eviction");
+        let _ = handle.slot.finish_with_terminal(
+            SessionEventKind::TurnDone,
+            TurnOutcome::Done,
+            Utc::now(),
+        );
+        assert!(handle.try_evict_idle() > 0, "idle handle evicts tree");
+
+        let _ = handle.list_messages(&sessions).await?;
+        let _ = handle.list_messages(&sessions).await?;
+        handle.close_open_turn(&sessions, None, false).await?;
+
+        let user = handle
+            .append_settled(
+                &sessions,
+                stored_msg(
+                    session.id,
+                    None,
+                    CoreMessage::User {
+                        content: vec![ContentBlock::Text(TextContent {
+                            text: "hi".to_owned(),
+                        })],
+                    },
+                ),
+            )
+            .await?;
+        handle.close_open_turn(&sessions, None, true).await?;
+
+        let tool_assistant = handle
+            .append_settled(
+                &sessions,
+                stored_msg(
+                    session.id,
+                    Some(user.id),
+                    CoreMessage::Assistant {
+                        content: vec![ContentBlock::ToolCall(ToolCall::new(
+                            "c1",
+                            "bash",
+                            Map::new(),
+                        ))],
+                        stop_reason: StopReason::ToolUse,
+                        usage: None,
+                    },
+                ),
+            )
+            .await?;
+        handle.close_open_turn(&sessions, None, false).await?;
+        let tree_after_close = handle.list_messages(&sessions).await?;
+        let closed_leaf = tree_after_close.leaf_id.ok_or("missing closed leaf")?;
+        assert!(
+            handle
+                .set_leaf(&sessions, Some(tool_assistant.id))
+                .await
+                .is_err()
+        );
+        assert!(
+            handle
+                .set_leaf(&sessions, Some(closed_leaf))
+                .await?
+                .is_some()
+        );
+        assert!(handle.set_leaf(&sessions, None).await?.is_some());
+
+        assert!(matches!(
+            handle
+                .set_message_label(&sessions, Uuid::new_v4(), "missing")
+                .await,
+            Err(SessionError::MessageNotFound)
+        ));
+        let labeled = handle
+            .set_message_label(&sessions, user.id, "checkpoint")
+            .await?;
+        assert_eq!(labeled.label.as_deref(), Some("checkpoint"));
+
+        let renamed = handle.rename(&sessions, "Loaded Title").await?;
+        assert_eq!(renamed.title, "Loaded Title");
+
+        {
+            let mut state = handle.tree_lock.lock().await;
+            assert_eq!(handle.try_evict_idle(), 0, "busy lock skips eviction");
+            state.deleted = true;
+            assert!(matches!(
+                handle.ensure_loaded(&mut state, &sessions).await,
+                Err(SessionError::NotFound)
+            ));
+        }
+        assert_eq!(handle.try_evict_idle(), 0, "deleted handle skips eviction");
+        handle.close_open_turn(&sessions, None, false).await?;
+        assert!(matches!(
+            handle.rename(&sessions, "After Delete").await,
+            Err(SessionError::NotFound)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

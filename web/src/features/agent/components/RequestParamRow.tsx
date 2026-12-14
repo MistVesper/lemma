@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+
+import type { ParamState, RequestParam } from "@/features/provider";
 import {
     CircleQuestionMarkIcon,
     Switch,
@@ -5,10 +8,6 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/ui";
-import { useTranslation } from "react-i18next";
-
-import { allowedChoices, WireValueSelect } from "@/features/provider";
-import type { ParamState, RequestParam } from "@/features/provider";
 
 import { NumberParamField } from "./NumberParamField";
 import { ParamChoiceSelect } from "./ParamChoiceSelect";
@@ -49,7 +48,7 @@ export function RequestParamRow({ param, onChange }: RequestParamRowProps) {
                         </TooltipTrigger>
                         <TooltipContent className="flex-col items-start">
                             <code className="rounded-sm bg-background/15 px-1 font-mono">
-                                {param.spec.wire}
+                                {param.meta.wire}
                             </code>
                             <span>{t(`modelFeature.${param.name}.desc`)}</span>
                         </TooltipContent>
@@ -81,7 +80,6 @@ function ParamValueField({
     label: string;
     onChange: (state: ParamState) => void;
 }) {
-    const { t } = useTranslation();
     switch (param.kind) {
         case "bool":
         case "choice":
@@ -92,10 +90,25 @@ function ParamValueField({
                     onChange={onChange}
                 />
             );
-        case "number":
+        case "int":
             return (
                 <NumberParamField
-                    config={param.config}
+                    min={param.min}
+                    max={param.max}
+                    step={param.step}
+                    integer
+                    label={label}
+                    value={param.state.value}
+                    onChange={(value) => onChange({ ...param.state, value })}
+                />
+            );
+        case "float":
+            return (
+                <NumberParamField
+                    min={param.min}
+                    max={param.max}
+                    step={param.step}
+                    integer={false}
                     label={label}
                     value={param.state.value}
                     onChange={(value) => onChange({ ...param.state, value })}
@@ -106,42 +119,9 @@ function ParamValueField({
                 <StopSequencesField
                     label={label}
                     value={param.state.value}
-                    max={param.config.maxSequences}
+                    max={param.maxItems}
                     onChange={(value) => onChange({ ...param.state, value })}
                 />
-            );
-        case "cache":
-            return (
-                <div className="flex flex-col gap-2">
-                    {param.config.modes.length > 0 && (
-                        <div className="flex items-center justify-between gap-3">
-                            <span className="text-small text-muted-foreground">
-                                {t("session.cacheMode")}
-                            </span>
-                            <WireValueSelect
-                                label={t("session.cacheMode")}
-                                value={param.state.mode}
-                                choices={param.config.modes}
-                                onChange={(mode) =>
-                                    onChange({ ...param.state, mode })
-                                }
-                            />
-                        </div>
-                    )}
-                    <div className="flex items-center justify-between gap-3">
-                        <span className="text-small text-muted-foreground">
-                            {t("session.cacheTtl")}
-                        </span>
-                        <WireValueSelect
-                            label={t("session.cacheTtl")}
-                            value={param.state.ttl}
-                            choices={allowedChoices(param.config)}
-                            onChange={(ttl) =>
-                                onChange({ ...param.state, ttl })
-                            }
-                        />
-                    </div>
-                </div>
             );
     }
 }

@@ -1,12 +1,7 @@
-import {
-    Button,
-    cn,
-    formatClockTime,
-    formatDuration,
-    Markdown,
-} from "@/ui";
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import { Button, cn, formatClockTime, formatDuration, Markdown } from "@/ui";
 
 import type { ConversationTurn } from "../active-path";
 import { buildStepsSummary, stepVerb } from "../step-details";
@@ -16,7 +11,7 @@ import { StepTimeline } from "./StepTimeline";
 import type { StepTimelineRow } from "./StepTimeline";
 import { TurnReplyActions } from "./TurnReplyActions";
 
-interface TurnViewProps {
+export interface TurnViewProps {
     turn: ConversationTurn;
     activePaneStepId: string | undefined;
     streaming?: boolean | undefined;
@@ -27,11 +22,19 @@ interface TurnViewProps {
         | undefined;
 }
 
+const QED_MARK = (
+    <span
+        aria-hidden="true"
+        className="qed-mark"
+    />
+);
+
 /**
  * Single conversation turn with sticky user card, collapsible step timeline,
- * final reply, and settled actions.
+ * final reply, and settled actions. Memoized so settled historical turns do not
+ * re-render during live-turn streaming deltas.
  */
-export function TurnView({
+export const TurnView = memo(function TurnView({
     turn,
     activePaneStepId,
     streaming = false,
@@ -41,6 +44,20 @@ export function TurnView({
 }: TurnViewProps) {
     const { t } = useTranslation();
     const [stepsOpen, setStepsOpen] = useState(false);
+
+    const renderCodeActions = useCallback(
+        (block: { code: string; language: string }) => (
+            <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => onInspectCode(block.code, block.language)}
+            >
+                {t("session.openInPane")}
+            </Button>
+        ),
+        [onInspectCode, t],
+    );
 
     const timeLabel =
         turn.userMessage.createdAtMs === undefined
@@ -113,26 +130,8 @@ export function TurnView({
             {showReply && (
                 <Markdown
                     streaming={reply.status === "streaming"}
-                    endMark={
-                        reply.status === "done" ? (
-                            <span
-                                aria-hidden="true"
-                                className="qed-mark"
-                            />
-                        ) : undefined
-                    }
-                    renderCodeActions={(block) => (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() =>
-                                onInspectCode(block.code, block.language)
-                            }
-                        >
-                            {t("session.openInPane")}
-                        </Button>
-                    )}
+                    endMark={reply.status === "done" ? QED_MARK : undefined}
+                    renderCodeActions={renderCodeActions}
                 >
                     {reply.content}
                 </Markdown>
@@ -158,7 +157,7 @@ export function TurnView({
             )}
         </div>
     );
-}
+});
 
 function turnFooterMeta(
     turn: ConversationTurn,

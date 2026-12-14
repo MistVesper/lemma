@@ -5,7 +5,12 @@ import userEvent from "@testing-library/user-event";
 import type { Window as HappyWindow } from "happy-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { InputDisposition, SessionEventSchema } from "@/gen/lemma/v1/agent_pb";
+import {
+    InputDisposition,
+    SessionEventSchema,
+    WatchSessionResponseSchema,
+} from "@/gen/lemma/v1/agent_pb";
+import type { WatchSessionStatusesResponse } from "@/gen/lemma/v1/agent_pb";
 import {
     ApiFormat,
     ProviderSchema,
@@ -28,7 +33,16 @@ const rpc = vi.hoisted(() => ({
     listMessages: vi.fn<(req: object) => Promise<object>>(),
     setSessionLeaf: vi.fn<(req: object) => Promise<object>>(),
     setMessageLabel: vi.fn<(req: object) => Promise<object>>(),
-    listProviders: vi.fn<(req: object) => Promise<{ providers: Provider[] }>>(),
+    listProviders:
+        vi.fn<
+            (
+                req: object,
+            ) => Promise<{
+                providers: Provider[];
+                capabilityCatalog: never[];
+                paramCatalog: never[];
+            }>
+        >(),
     listWebProviders:
         vi.fn<(req: object) => Promise<{ providers: WebProvider[] }>>(),
     sendInput:
@@ -38,6 +52,13 @@ const rpc = vi.hoisted(() => ({
             ) => Promise<{ messageId: string; disposition: InputDisposition }>
         >(),
     watchSession: vi.fn<(req: object) => AsyncIterable<object>>(),
+    watchSessionStatuses:
+        vi.fn<
+            (
+                req: object,
+                opts?: { signal?: AbortSignal },
+            ) => AsyncIterable<WatchSessionStatusesResponse>
+        >(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -52,7 +73,11 @@ vi.mock("@/rpc/clients", () => ({
         listProviders: rpc.listProviders,
         listWebProviders: rpc.listWebProviders,
     },
-    agentClient: { sendInput: rpc.sendInput, watchSession: rpc.watchSession },
+    agentClient: {
+        sendInput: rpc.sendInput,
+        watchSession: rpc.watchSession,
+        watchSessionStatuses: rpc.watchSessionStatuses,
+    },
 }));
 
 const session = (id: string, title: string, directory = "") =>
@@ -122,13 +147,35 @@ const atPath = (path: string) =>
 
 const doneStream = async function* () {
     await Promise.resolve();
-    yield {
-        event: create(SessionEventSchema, {
-            seq: 1n,
-            kind: { case: "turnDone", value: {} },
-        }),
-    };
+    yield create(WatchSessionResponseSchema, {
+        epoch: 1n,
+        events: [
+            create(SessionEventSchema, {
+                seq: 1n,
+                kind: { case: "turnDone", value: {} },
+            }),
+        ],
+    });
 };
+
+function idleStatuses(
+    signal?: AbortSignal,
+): AsyncIterable<WatchSessionStatusesResponse> {
+    return {
+        [Symbol.asyncIterator]() {
+            return {
+                next: () =>
+                    new Promise((resolve) => {
+                        signal?.addEventListener(
+                            "abort",
+                            () => resolve({ value: undefined, done: true }),
+                            { once: true },
+                        );
+                    }),
+            };
+        },
+    };
+}
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -148,8 +195,15 @@ beforeEach(() => {
     rpc.listMessages.mockResolvedValue(create(ListMessagesResponseSchema, {}));
     rpc.setSessionLeaf.mockResolvedValue({});
     rpc.setMessageLabel.mockResolvedValue({});
-    rpc.listProviders.mockResolvedValue({ providers: [] });
+    rpc.listProviders.mockResolvedValue({
+        providers: [],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
     rpc.listWebProviders.mockResolvedValue({ providers: [] });
+    rpc.watchSessionStatuses.mockImplementation((_req, opts) =>
+        idleStatuses(opts?.signal),
+    );
 });
 
 afterEach(() => {
@@ -216,6 +270,8 @@ it("opens sessions, starts new ones from sidebar, directory, and Ctrl+N", async 
 it("creates a session for the first message and opens it", async () => {
     const user = userEvent.setup();
     rpc.listProviders.mockResolvedValue({
+        capabilityCatalog: [],
+        paramCatalog: [],
         providers: [
             create(ProviderSchema, {
                 id: "p1",
@@ -228,10 +284,7 @@ it("creates a session for the first message and opens it", async () => {
                         id: "m1",
                         name: "m1",
                         enabled: true,
-                        features: {
-                            case: "openaiChat",
-                            value: { tools: true },
-                        },
+                        capabilities: { tools: true },
                     },
                 ],
             }),
@@ -286,6 +339,8 @@ it("remembers a collapsed sidebar and reopens it from the floating trigger", asy
 it("navigates settings with active counts and returns to the active session", async () => {
     const user = userEvent.setup();
     rpc.listProviders.mockResolvedValue({
+        capabilityCatalog: [],
+        paramCatalog: [],
         providers: [
             create(ProviderSchema, {
                 id: "p1",
@@ -298,10 +353,7 @@ it("navigates settings with active counts and returns to the active session", as
                         id: "m1",
                         name: "m1",
                         enabled: true,
-                        features: {
-                            case: "openaiChat",
-                            value: { tools: true },
-                        },
+                        capabilities: { tools: true },
                     },
                 ],
             }),
@@ -316,10 +368,7 @@ it("navigates settings with active counts and returns to the active session", as
                         id: "m2",
                         name: "m2",
                         enabled: true,
-                        features: {
-                            case: "openaiChat",
-                            value: { tools: true },
-                        },
+                        capabilities: { tools: true },
                     },
                 ],
             }),

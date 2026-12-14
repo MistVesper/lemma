@@ -1,11 +1,10 @@
 import { NumberField, Slider } from "@/ui";
 
-import type { RequestParam } from "@/features/provider";
-
-type NumberConfig = Extract<RequestParam, { kind: "number" }>["config"];
-
 interface NumberParamFieldProps {
-    config: NumberConfig;
+    min: number | undefined;
+    max: number | undefined;
+    step: number;
+    integer: boolean;
     label: string;
     value: number;
     onChange: (value: number) => void;
@@ -18,12 +17,14 @@ const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
  * beside the exact number; an unbounded parameter takes the number alone.
  */
 export function NumberParamField({
-    config,
+    min,
+    max,
+    step,
+    integer,
     label,
     value,
     onChange,
 }: NumberParamFieldProps) {
-    const { min, max, step, integer } = numberBounds(config);
     return (
         <div className="flex items-center gap-3">
             {min !== undefined && max !== undefined && (
@@ -55,32 +56,4 @@ export function NumberParamField({
             </div>
         </div>
     );
-}
-
-function numberBounds(config: NumberConfig): {
-    min: number | undefined;
-    max: number | undefined;
-    step: number;
-    integer: boolean;
-} {
-    switch (config.kind) {
-        case "range":
-            return {
-                min: config.min,
-                max: config.max,
-                step: config.step,
-                integer: config.integer,
-            };
-        case "limit":
-            return {
-                min: 1,
-                max: config.max > 0 ? config.max : undefined,
-                step: 1,
-                integer: true,
-            };
-        case "maxUses":
-            return { min: 1, max: config.limit, step: 1, integer: true };
-        case "seed":
-            return { min: undefined, max: undefined, step: 1, integer: true };
-    }
 }

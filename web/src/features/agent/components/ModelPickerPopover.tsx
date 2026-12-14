@@ -1,5 +1,3 @@
-import { AnchoredPicker, PickerTrigger } from "@/ui";
-import type { AnchoredPickerGroup } from "@/ui";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -7,6 +5,8 @@ import type {
     ParamState,
     RequestParam,
 } from "@/features/provider";
+import { AnchoredPicker, PickerTrigger } from "@/ui";
+import type { AnchoredPickerGroup } from "@/ui";
 
 import { pillLevel, pillParams } from "../param-surfaces";
 import type { ModelSelection } from "../useModelSelection";
@@ -119,7 +119,9 @@ export function ModelPickerPopover({
             emptyText={
                 providers.length === 0
                     ? t("session.noProvider")
-                    : t("provider.noModels")
+                    : hasEnabledModels
+                      ? t("provider.noModels")
+                      : t("session.noEnabledModels")
             }
             groups={groups}
             footerAction={footerAction}

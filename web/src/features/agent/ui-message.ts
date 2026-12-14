@@ -1,15 +1,10 @@
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 
-import { MessageStatus } from "@/gen/lemma/v1/session_pb";
+import { MessageRole, MessageStatus } from "@/gen/lemma/v1/session_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
 
-import {
-    appendTextDelta,
-    appendThinkingDelta,
-    closeOpenThinkingBlocks,
-    deriveBlockSummary,
-} from "./content-blocks";
+import { closeOpenThinkingBlocks, deriveBlockSummary } from "./content-blocks";
 import type { UiContentBlock } from "./content-blocks";
 
 export type { UiContentBlock };
@@ -59,71 +54,9 @@ export function isBlankReply(item: UiMessage): boolean {
     return item.blocks.length === 0 && item.content === "";
 }
 
-/** Updates `item` with a text block delta at `blockIndex`. */
-export function applyTextBlockDelta(
-    item: UiMessage,
-    blockIndex: number,
-    delta: string,
-    at: number | undefined,
-): UiMessage {
-    return withBlocks(
-        item,
-        appendTextDelta(item.blocks, blockIndex, delta, at),
-    );
-}
-
-/** Updates `item` with a thinking block delta at `blockIndex`. */
-export function applyThinkingBlockDelta(
-    item: UiMessage,
-    blockIndex: number,
-    delta: string,
-    at: number | undefined,
-): UiMessage {
-    return withBlocks(
-        item,
-        appendThinkingDelta(item.blocks, blockIndex, delta, at),
-    );
-}
-
-/**
- * Appends a started tool call block and running execution entry, closing open
- * thinking blocks.
- */
-export function appendToolCall(
-    item: UiMessage,
-    call: { id: string; name: string; arguments: string },
-    at: number | undefined,
-): UiMessage {
-    const blocks: UiContentBlock[] = [
-        ...closeOpenThinkingBlocks(item.blocks, at),
-        {
-            kind: "tool_call",
-            id: call.id,
-            name: call.name,
-            arguments: call.arguments,
-        },
-    ];
-    return {
-        ...withBlocks(item, blocks),
-        toolCalls: [
-            ...item.toolCalls,
-            {
-                id: call.id,
-                name: call.name,
-                arguments: call.arguments,
-                output: "",
-                details: "",
-                isError: false,
-                state: "running",
-                startedAt: at,
-            },
-        ],
-    };
-}
-
 /**
  * Marks a streaming assistant message settled and closes any open thinking
- * interval.
+ * interval, marking any unfinished tool calls done.
  */
 export function settleStreamingMessage(
     item: UiMessage,
@@ -131,14 +64,26 @@ export function settleStreamingMessage(
     at: number | undefined,
     patch: Partial<UiMessage> = {},
 ): UiMessage {
+    const toolCalls = item.toolCalls.some((tc) => tc.state === "running")
+        ? item.toolCalls.map((tc) =>
+              tc.state === "running"
+                  ? {
+                        ...tc,
+                        state: "done" as const,
+                        finishedAt: tc.finishedAt ?? at,
+                    }
+                  : tc,
+          )
+        : item.toolCalls;
     return {
         ...withBlocks(item, closeOpenThinkingBlocks(item.blocks, at)),
+        toolCalls,
         status,
         ...patch,
     };
 }
 
-/** Maps a stored message to its UI message. */
+/** Maps a stored proto `Message` to its `UiMessage`. */
 export function toUiMessage(m: Message): UiMessage {
     const blocks: UiContentBlock[] = [];
     const toolCalls: UiToolCall[] = [];
@@ -193,12 +138,7 @@ export function toUiMessage(m: Message): UiMessage {
             m.parentId === undefined || m.parentId === ""
                 ? undefined
                 : m.parentId,
-        role:
-            m.role === "user"
-                ? "user"
-                : m.role === "tool"
-                  ? "tool"
-                  : "assistant",
+        role: roleFromProto(m.role),
         blocks,
         ...deriveBlockSummary(blocks),
         status: statusFromProto(m.status),
@@ -271,6 +211,17 @@ export function withBlocks(
 
 function epochMillis(value: Timestamp | undefined): number | undefined {
     return value === undefined ? undefined : timestampDate(value).getTime();
+}
+
+function roleFromProto(role: MessageRole): UiMessage["role"] {
+    switch (role) {
+        case MessageRole.USER:
+            return "user";
+        case MessageRole.TOOL:
+            return "tool";
+        default:
+            return "assistant";
+    }
 }
 
 function statusFromProto(s: MessageStatus): UiMessage["status"] {

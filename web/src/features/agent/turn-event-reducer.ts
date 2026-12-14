@@ -5,17 +5,21 @@ import type {
     StepStarted,
     TurnStarted,
 } from "@/gen/lemma/v1/agent_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
 
 import { contentEventPatch } from "./turn-content-event";
 import {
-    appendStartedTurn,
+    applySettledMessage,
     applyStartedStep,
     bindPlaceholderTurn,
+    buildStartedTurnPair,
+    finalizePriorTurnItems,
+    nextRunningToolStep,
     normalizeId,
     toUiQueuedInput,
 } from "./turn-step-transition";
 import type { UiQueuedInput } from "./turn-step-transition";
-import { settleStreamingMessage } from "./ui-message";
+import { settleStreamingMessage, toUiMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
 
 export type { UiQueuedInput };
@@ -28,23 +32,28 @@ export type LiveStep =
 
 /** The slice of active session state the reducer reads and patches. */
 export interface TurnEventSlice {
-    items: UiMessage[];
+    liveItems: UiMessage[];
     currentStep: LiveStep;
-    reconnectingOffset: number | null;
     queuedInputs: UiQueuedInput[];
 }
 
 /** Applies a patch computed from the current slice. */
 export type TurnEventSet = (
-    fn: (s: TurnEventSlice) => Partial<TurnEventSlice> & { items: UiMessage[] },
+    fn: (
+        s: TurnEventSlice,
+    ) => Partial<TurnEventSlice> & {
+        liveItems: UiMessage[];
+        completedItems?: UiMessage[] | undefined;
+        structural?: boolean | undefined;
+    },
 ) => void;
 
 /**
- * Applies a session watch stream's events to the active session items and
+ * Applies a session watch stream's events to the active live turn items and
  * queue.
  */
 export interface TurnEventReducer {
-    applyEvent: (event?: SessionEvent) => void;
+    applyEvent: (event?: SessionEvent) => boolean;
     updateCurrent: (patch: Partial<UiMessage>) => void;
 }
 
@@ -55,12 +64,13 @@ export interface TurnEventReducerOptions {
     initialId: string;
     userPlaceholderId?: string | undefined;
     onUserStarted: (messageId: string, parentId?: string) => void;
-    onStepStarted?: ((messageId: string) => void) | undefined;
+    onLeafChanged?: ((leafId: string) => void) | undefined;
 }
 
 /**
- * Creates the reducer for one session watch lifecycle, tracking active turns
- * and steps.
+ * Creates the reducer for one session watch lifecycle, keeping `liveItems`
+ * scoped strictly to the active turn and emitting `completedItems` only when a
+ * queued follow-up or steer turn starts.
  */
 export function createTurnEventReducer({
     set,
@@ -69,7 +79,7 @@ export function createTurnEventReducer({
     initialId,
     userPlaceholderId,
     onUserStarted,
-    onStepStarted,
+    onLeafChanged,
 }: TurnEventReducerOptions): TurnEventReducer {
     let currentId = initialId;
     let pendingPlaceholderId = userPlaceholderId;
@@ -79,10 +89,11 @@ export function createTurnEventReducer({
     const patchCurrent = (
         fn: (it: UiMessage) => UiMessage,
         extra: (it: UiMessage) => Partial<TurnEventSlice>,
+        structural = false,
     ) => {
         set((s) => {
             let sliceExtra: Partial<TurnEventSlice> = {};
-            const items = s.items.map((it) => {
+            const liveItems = s.liveItems.map((it) => {
                 if (it.id !== currentId) {
                     return it;
                 }
@@ -90,7 +101,7 @@ export function createTurnEventReducer({
                 sliceExtra = extra(next);
                 return next;
             });
-            return { items, ...sliceExtra };
+            return { liveItems, ...sliceExtra, structural };
         });
     };
 
@@ -99,6 +110,7 @@ export function createTurnEventReducer({
             (it) => ({ ...it, ...patch }),
             (next) =>
                 next.status === "streaming" ? {} : { currentStep: null },
+            true,
         );
     };
 
@@ -110,6 +122,7 @@ export function createTurnEventReducer({
         patchCurrent(
             (it) => settleStreamingMessage(it, status, at, patch),
             () => ({ currentStep: null }),
+            true,
         );
     };
 
@@ -130,8 +143,9 @@ export function createTurnEventReducer({
             pendingPlaceholderId = undefined;
             set((s) => ({
                 currentStep: null,
-                items: bindPlaceholderTurn(
-                    s.items,
+                structural: true,
+                liveItems: bindPlaceholderTurn(
+                    s.liveItems,
                     placeholderId,
                     value,
                     activeProviderId,
@@ -147,9 +161,13 @@ export function createTurnEventReducer({
         currentId = aiTempId;
         set((s) => ({
             currentStep: null,
-            items: appendStartedTurn(
-                s.items,
+            structural: true,
+            completedItems: finalizePriorTurnItems(
+                s.liveItems,
                 prevAssistantId,
+                at,
+            ),
+            liveItems: buildStartedTurnPair(
                 aiTempId,
                 value,
                 activeProviderId,
@@ -158,7 +176,7 @@ export function createTurnEventReducer({
             ),
         }));
         onUserStarted(value.messageId, parentId);
-        onStepStarted?.(aiTempId);
+        onLeafChanged?.(aiTempId);
     };
 
     const startStep = (value: StepStarted, at: number | undefined) => {
@@ -167,8 +185,9 @@ export function createTurnEventReducer({
         currentId = value.messageId;
         set((s) => ({
             currentStep: null,
-            items: applyStartedStep(
-                s.items,
+            structural: true,
+            liveItems: applyStartedStep(
+                s.liveItems,
                 prevId,
                 value,
                 activeProviderId,
@@ -176,13 +195,48 @@ export function createTurnEventReducer({
                 at,
             ),
         }));
-        onStepStarted?.(value.messageId);
+        onLeafChanged?.(value.messageId);
     };
 
-    const applyEvent = (event?: SessionEvent) => {
-        const kind = event?.kind;
-        if (kind === undefined) {
+    const settleMessage = (
+        proto: Message | undefined,
+        at: number | undefined,
+    ) => {
+        if (proto === undefined) {
             return;
+        }
+        const settled = toUiMessage(proto);
+        syncModel(settled.providerId, settled.model);
+        set((s) => {
+            const res = applySettledMessage(
+                s.liveItems,
+                currentId,
+                pendingPlaceholderId,
+                settled,
+                at,
+            );
+            currentId = res.nextCurrentId;
+            if (res.clearedPlaceholder) {
+                pendingPlaceholderId = undefined;
+            }
+            const active = res.items.find((it) => it.id === currentId);
+            const extra =
+                settled.role === "tool"
+                    ? { currentStep: nextRunningToolStep(active) }
+                    : {};
+            return { liveItems: res.items, ...extra, structural: true };
+        });
+        if (settled.role === "user") {
+            onUserStarted(settled.id, settled.parentId);
+        } else {
+            onLeafChanged?.(settled.id);
+        }
+    };
+
+    const applyEvent = (event?: SessionEvent): boolean => {
+        const kind = event?.kind;
+        if (kind === undefined || kind.case === undefined) {
+            return false;
         }
         const at =
             event?.occurredAt === undefined
@@ -191,22 +245,26 @@ export function createTurnEventReducer({
         switch (kind.case) {
             case "turnStarted":
                 startTurn(kind.value, at);
-                break;
+                return true;
             case "stepStarted":
                 startStep(kind.value, at);
-                break;
+                return true;
+            case "messageSettled":
+                settleMessage(kind.value.message, at);
+                return true;
             case "queueUpdated":
                 set((s) => ({
-                    items: s.items,
+                    liveItems: s.liveItems,
                     queuedInputs: kind.value.items.map(toUiQueuedInput),
+                    structural: true,
                 }));
-                break;
+                return true;
             case "turnDone":
                 finishReply(at, "done");
-                break;
+                return true;
             case "turnAborted":
                 finishReply(at, "aborted");
-                break;
+                return true;
             case "turnError":
                 finishReply(at, "error", {
                     error:
@@ -214,12 +272,16 @@ export function createTurnEventReducer({
                             ? undefined
                             : kind.value.message,
                 });
-                break;
+                return true;
             default: {
+                const isDelta =
+                    kind.case === "blockDelta" ||
+                    kind.case === "toolCallUpdated";
                 const patch = contentEventPatch(kind, at);
                 if (patch !== undefined) {
-                    patchCurrent(patch.apply, patch.extra);
+                    patchCurrent(patch.apply, patch.extra, !isDelta);
                 }
+                return !isDelta;
             }
         }
     };

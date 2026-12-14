@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     Button,
     cn,
@@ -7,8 +10,6 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 function RegenerateButton({
     disabled,

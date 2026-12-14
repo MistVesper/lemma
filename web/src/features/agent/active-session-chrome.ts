@@ -52,23 +52,30 @@ export function resolveComposerDock(input: {
  * streaming.
  */
 export function runningComposerStatus(
-    session: TurnStoreSlice & { abort: () => Promise<void> },
+    session: Pick<
+        TurnStoreSlice,
+        | "streaming"
+        | "reconnecting"
+        | "currentStep"
+        | "queuedInputs"
+        | "turnStartedAtMs"
+    >,
+    onStop: () => void,
     t: TFunction,
 ) {
     if (!session.streaming) {
         return;
     }
-    const stepLabel =
-        session.reconnectingOffset === null
-            ? session.currentStep?.kind === "tool"
-                ? t("agent.runningTool", { name: session.currentStep.name })
-                : t("agent.thinkingInProgress")
-            : t("agent.reconnecting", { offset: session.reconnectingOffset });
+    const stepLabel = session.reconnecting
+        ? t("agent.reconnecting")
+        : session.currentStep?.kind === "tool"
+          ? t("agent.runningTool", { name: session.currentStep.name })
+          : t("agent.thinkingInProgress");
     return {
         stepLabel,
         queuedCount: session.queuedInputs.length,
         startedAtMs: session.turnStartedAtMs ?? undefined,
-        warn: session.reconnectingOffset !== null,
-        onStop: () => void session.abort(),
+        warn: session.reconnecting,
+        onStop,
     };
 }

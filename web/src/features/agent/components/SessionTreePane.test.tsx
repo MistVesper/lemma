@@ -37,7 +37,7 @@ const ROWS: SessionTreeRow[] = [
     },
 ];
 
-it("filters, navigates from the search box, selects rows, and saves or cancels inline labels", async () => {
+it("supports WAI-ARIA tree keyboard navigation, search filtering, and inline label editing", async () => {
     const user = userEvent.setup();
     const onSelectRow = vi.fn<(id: string) => void>();
     const onSaveLabel = vi.fn<(id: string, label: string) => void>();
@@ -57,7 +57,25 @@ it("filters, navigates from the search box, selects rows, and saves or cancels i
     expect(
         screen.getByRole("heading", { level: 2, name: "Session tree" }),
     ).toBeDefined();
+    expect(screen.getByRole("tree", { name: "Session tree" })).toBeDefined();
     expect(screen.getByText("2 paths")).toBeDefined();
+
+    const treeItems = screen.getAllByRole("treeitem");
+    expect(treeItems).toHaveLength(3);
+    expect(treeItems[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(treeItems[1]?.getAttribute("aria-selected")).toBe("false");
+    expect(treeItems[0]?.tabIndex).toBe(0);
+    expect(treeItems[1]?.tabIndex).toBe(-1);
+
+    treeItems[0]?.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(treeItems[1]);
+    await user.keyboard("{End}");
+    expect(document.activeElement).toBe(treeItems[2]);
+    await user.keyboard("{Home}");
+    expect(document.activeElement).toBe(treeItems[0]);
+    await user.keyboard(" ");
+    expect(onSelectRow).toHaveBeenCalledWith("n1");
 
     const search = screen.getByRole("searchbox", { name: "Search tree…" });
     expect(search.getAttribute("aria-controls")).not.toBeNull();
@@ -88,6 +106,7 @@ it("filters, navigates from the search box, selects rows, and saves or cancels i
 
     await user.click(screen.getByRole("button", { name: "Edit label" }));
     const editInput = screen.getByRole("textbox", { name: "Label…" });
+    expect(document.activeElement).toBe(editInput);
     await user.type(editInput, "{Escape}");
     expect(screen.queryByRole("textbox", { name: "Label…" })).toBeNull();
 

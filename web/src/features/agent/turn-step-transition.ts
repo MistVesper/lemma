@@ -2,12 +2,13 @@ import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
 import type {
     QueuedInput,
     StepStarted,
-    ToolCallFinished,
     TurnStarted,
 } from "@/gen/lemma/v1/agent_pb";
 
 import { isBlankReply, settleStreamingMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
+
+export { applySettledMessage } from "./settled-message";
 
 /** Queued steer or follow-up message waiting on the active session run. */
 export interface UiQueuedInput {
@@ -59,12 +60,24 @@ export function bindPlaceholderTurn(
 }
 
 /**
- * Appends a newly started user turn and streaming assistant placeholder onto
- * `items`.
+ * Settles any trailing streaming assistant message on `items` before starting a
+ * follow-up or steer turn.
  */
-export function appendStartedTurn(
+export function finalizePriorTurnItems(
     items: UiMessage[],
     prevAssistantId: string,
+    at: number | undefined,
+): UiMessage[] {
+    return items.flatMap((it) => {
+        if (it.id !== prevAssistantId || it.status !== "streaming") {
+            return [it];
+        }
+        return isBlankReply(it) ? [] : [settleStreamingMessage(it, "done", at)];
+    });
+}
+
+/** Builds the `[user, streamingAssistant]` pair for a newly started turn. */
+export function buildStartedTurnPair(
     aiTempId: string,
     value: TurnStarted,
     providerId: string,
@@ -72,13 +85,6 @@ export function appendStartedTurn(
     at: number | undefined,
 ): UiMessage[] {
     const parentId = normalizeId(value.parentId);
-    const settled = items.flatMap((it) => {
-        if (it.id !== prevAssistantId || it.status !== "streaming") {
-            return [it];
-        }
-        return isBlankReply(it) ? [] : [settleStreamingMessage(it, "done", at)];
-    });
-    const withoutDup = settled.filter((it) => it.id !== value.messageId);
     const userMsg: UiMessage = {
         id: value.messageId,
         parentId,
@@ -93,7 +99,6 @@ export function appendStartedTurn(
         createdAtMs: at,
     };
     return [
-        ...withoutDup,
         userMsg,
         makeStreamingAssistant(
             aiTempId,
@@ -106,8 +111,8 @@ export function appendStartedTurn(
 }
 
 /**
- * Binds an existing blank assistant placeholder or appends a new streaming
- * assistant step.
+ * Binds an existing blank assistant placeholder or settles the prior step and
+ * appends a new streaming assistant step.
  */
 export function applyStartedStep(
     items: UiMessage[],
@@ -130,8 +135,13 @@ export function applyStartedStep(
                 : it,
         );
     }
+    const settledPrior = items.map((it) =>
+        it.id === currentId && it.status === "streaming"
+            ? settleStreamingMessage(it, "done", at)
+            : it,
+    );
     return [
-        ...items,
+        ...settledPrior,
         makeStreamingAssistant(
             value.messageId,
             parentId,
@@ -157,39 +167,13 @@ export function appendToolOutputDelta(
 }
 
 /**
- * Marks a running tool call settled with its model output, structured
- * `details`, error flag, and finish instant.
- */
-export function settleToolCall(
-    item: UiMessage,
-    finished: ToolCallFinished,
-    at: number | undefined,
-): UiMessage {
-    return {
-        ...item,
-        toolCalls: item.toolCalls.map((tc) =>
-            tc.id === finished.callId
-                ? {
-                      ...tc,
-                      output: finished.content,
-                      details: finished.details,
-                      isError: finished.isError,
-                      state: "done",
-                      finishedAt: at,
-                  }
-                : tc,
-        ),
-    };
-}
-
-/**
  * Resolves the next active tool `LiveStep` from any remaining running tool call
  * on `item`.
  */
 export function nextRunningToolStep(
-    item: UiMessage,
+    item: UiMessage | undefined,
 ): { kind: "tool"; name: string } | null {
-    const running = item.toolCalls.find((tc) => tc.state === "running");
+    const running = item?.toolCalls.find((tc) => tc.state === "running");
     return running === undefined ? null : { kind: "tool", name: running.name };
 }
 

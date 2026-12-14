@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
-    AnimateIcon,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -14,8 +16,6 @@ import {
     TooltipTrigger,
     Trash2Icon,
 } from "@/ui";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { formatSessionTime } from "../grouping";
 import type { SessionSummary } from "../grouping";
@@ -35,25 +35,20 @@ function SessionActions({ children }: { children: ReactNode }) {
     return (
         <DropdownMenu>
             <Tooltip>
-                <AnimateIcon
-                    animateOnHover
-                    asChild
+                <TooltipTrigger
+                    render={
+                        <DropdownMenuTrigger
+                            render={
+                                <SidebarMenuAction
+                                    showOnHover
+                                    aria-label={t("session.actions")}
+                                />
+                            }
+                        />
+                    }
                 >
-                    <TooltipTrigger
-                        render={
-                            <DropdownMenuTrigger
-                                render={
-                                    <SidebarMenuAction
-                                        showOnHover
-                                        aria-label={t("session.actions")}
-                                    />
-                                }
-                            />
-                        }
-                    >
-                        <EllipsisIcon />
-                    </TooltipTrigger>
-                </AnimateIcon>
+                    <EllipsisIcon />
+                </TooltipTrigger>
                 <TooltipContent>{t("session.actions")}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent
@@ -154,27 +149,17 @@ export function SessionItem({
                 <TooltipContent side="right">{titleLabel}</TooltipContent>
             </Tooltip>
             <SessionActions>
-                <AnimateIcon
-                    animateOnHover
-                    asChild
+                <DropdownMenuItem onClick={() => onRequestRename(session)}>
+                    <PencilIcon />
+                    {t("session.rename")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => onDelete(session.id)}
                 >
-                    <DropdownMenuItem onClick={() => onRequestRename(session)}>
-                        <PencilIcon />
-                        {t("session.rename")}
-                    </DropdownMenuItem>
-                </AnimateIcon>
-                <AnimateIcon
-                    animateOnHover
-                    asChild
-                >
-                    <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => onDelete(session.id)}
-                    >
-                        <Trash2Icon />
-                        {t("session.delete")}
-                    </DropdownMenuItem>
-                </AnimateIcon>
+                    <Trash2Icon />
+                    {t("session.delete")}
+                </DropdownMenuItem>
             </SessionActions>
         </SidebarMenuItem>
     );

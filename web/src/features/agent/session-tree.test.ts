@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildSessionTree } from "./session-tree";
+import { buildSessionTree, countSessionPaths } from "./session-tree";
 import type { UiMessage } from "./ui-message";
 
 const msg = (
@@ -22,6 +22,7 @@ const msg = (
 
 describe("buildSessionTree", () => {
     it("returns empty tree for empty messages", () => {
+        expect(countSessionPaths([])).toBe(0);
         expect(buildSessionTree([], undefined)).toEqual({
             rows: [],
             pathCount: 0,
@@ -90,6 +91,7 @@ describe("buildSessionTree", () => {
         const tree = buildSessionTree(messages, "a2b");
 
         expect(tree.pathCount).toBe(4);
+        expect(countSessionPaths(messages)).toBe(4);
         expect(
             tree.rows.map((r) => ({
                 id: r.id,

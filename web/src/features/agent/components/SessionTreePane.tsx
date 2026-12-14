@@ -1,7 +1,8 @@
-import { cn, DrawerHeader, SearchInput } from "@/ui";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+
+import { cn, DrawerHeader, SearchInput } from "@/ui";
 
 import type { SessionTreeRow } from "../session-tree";
 import { TreePaneRow } from "./TreePaneRow";
@@ -15,8 +16,8 @@ const FILTERS = [
 ] as const;
 
 /**
- * Session branch tree drawer with combobox search, filter pills, fork rails,
- * and inline labeling.
+ * Session branch tree drawer with combobox search, filter pills, WAI-ARIA
+ * `role="tree"` keyboard navigation, fork rails, and inline labeling.
  */
 export function SessionTreePane({
     rows,
@@ -32,7 +33,8 @@ export function SessionTreePane({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
-    const listboxId = useId();
+    const treeId = useId();
+    const rowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<TreePaneFilter>("all");
     const [cursor, setCursor] = useState(0);
@@ -66,19 +68,42 @@ export function SessionTreePane({
             ? -1
             : Math.min(cursor, visibleRows.length - 1);
     const activeRow = visibleRows[safeCursor];
-    const handleNavigationKeyDown = (
-        event: KeyboardEvent<HTMLInputElement>,
+
+    const moveCursor = (nextIndex: number, focusDom: boolean) => {
+        setCursor(nextIndex);
+        if (focusDom) {
+            for (const [idx, el] of rowRefs.current) {
+                if (idx === nextIndex) {
+                    el.focus();
+                }
+            }
+        }
+    };
+
+    const handleKeyNavigation = (
+        event: KeyboardEvent<HTMLElement>,
+        focusDom: boolean,
     ) => {
-        if (event.key === "ArrowDown" && visibleRows.length > 0) {
+        const len = visibleRows.length;
+        if (len === 0) {
+            return;
+        }
+        if (event.key === "ArrowDown") {
             event.preventDefault();
-            setCursor((current) => (current + 1) % visibleRows.length);
-        } else if (event.key === "ArrowUp" && visibleRows.length > 0) {
+            moveCursor((safeCursor + 1) % len, focusDom);
+        } else if (event.key === "ArrowUp") {
             event.preventDefault();
-            setCursor(
-                (current) =>
-                    (current - 1 + visibleRows.length) % visibleRows.length,
-            );
-        } else if (event.key === "Enter" && activeRow !== undefined) {
+            moveCursor((safeCursor - 1 + len) % len, focusDom);
+        } else if (event.key === "Home" && focusDom) {
+            event.preventDefault();
+            moveCursor(0, true);
+        } else if (event.key === "End" && focusDom) {
+            event.preventDefault();
+            moveCursor(len - 1, true);
+        } else if (
+            (event.key === "Enter" || (focusDom && event.key === " ")) &&
+            activeRow !== undefined
+        ) {
             event.preventDefault();
             onSelectRow(activeRow.id);
         }
@@ -103,9 +128,9 @@ export function SessionTreePane({
             </DrawerHeader>
             <div className="flex flex-col gap-2 border-b border-border px-3 py-2.5">
                 <SearchInput
-                    aria-controls={listboxId}
+                    aria-controls={treeId}
                     value={query}
-                    onKeyDown={handleNavigationKeyDown}
+                    onKeyDown={(e) => handleKeyNavigation(e, false)}
                     onChange={(event) => {
                         setQuery(event.currentTarget.value);
                         setCursor(0);
@@ -138,7 +163,9 @@ export function SessionTreePane({
                 </div>
             </div>
             <div
-                id={listboxId}
+                id={treeId}
+                role="tree"
+                aria-label={t("session.treeTitle")}
                 className="min-h-0 flex-1 overflow-y-auto p-2"
             >
                 {visibleRows.length === 0 ? (
@@ -153,6 +180,15 @@ export function SessionTreePane({
                             active={index === safeCursor}
                             isEditing={editingId === row.id}
                             draft={draft}
+                            rowRef={(el) => {
+                                if (el === null) {
+                                    rowRefs.current.delete(index);
+                                } else {
+                                    rowRefs.current.set(index, el);
+                                }
+                            }}
+                            onFocusRow={() => setCursor(index)}
+                            onTreeKeyDown={(e) => handleKeyNavigation(e, true)}
                             onSelect={() => onSelectRow(row.id)}
                             onStartEdit={() => {
                                 setEditingId(row.id);

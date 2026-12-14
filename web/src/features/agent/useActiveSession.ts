@@ -5,15 +5,18 @@ import { useActiveSessionStore } from "./store";
 import type { ActiveSessionState } from "./store";
 
 const selectActiveSession = (s: ActiveSessionState) => ({
+    loadState: s.loadState,
     treeMessages: s.treeMessages,
     leafId: s.leafId,
-    items: s.items,
+    settledTurns: s.settledTurns,
+    liveTurn: s.liveTurn,
     streaming: s.streaming,
     turnStartedAtMs: s.turnStartedAtMs,
     currentStep: s.currentStep,
-    reconnectingOffset: s.reconnectingOffset,
+    reconnecting: s.reconnecting,
     queuedInputs: s.queuedInputs,
     rewind: s.rewind,
+    open: s.open,
     send: s.send,
     steer: s.steer,
     followUp: s.followUp,
@@ -33,7 +36,10 @@ type ActiveSessionViewSlice = ReturnType<typeof selectActiveSession>;
 export function useActiveSession(sessionId: string): ActiveSessionViewSlice {
     useEffect(() => {
         const current = useActiveSessionStore.getState();
-        if (current.loadedSessionId !== sessionId) {
+        if (
+            current.sessionId !== sessionId ||
+            current.loadState.status === "loading"
+        ) {
             void current.open(sessionId);
         }
     }, [sessionId]);

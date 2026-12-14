@@ -1,26 +1,36 @@
 import { create } from "zustand";
 
 import {
-    markSessionSeen,
     markSessionTurnFinished,
     setSessionActiveTurn,
 } from "@/features/session";
-import { InputDelivery, InputDisposition } from "@/gen/lemma/v1/agent_pb";
+import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
 import { i18n } from "@/i18n";
 import { errorText } from "@/i18n/error-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
+import { LOADING_STATE, READY_STATE } from "@/store/loaded-hook";
+import type { LoadState } from "@/store/loaded-hook";
 
 import {
     EMPTY_SESSION_SLICE,
+    groupTurns,
     resolveActivePath,
     resolveSendParent,
 } from "./active-path";
 import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
+import {
+    labelActiveMessage,
+    openActiveSession,
+    restoreDraftIfEmpty,
+    sendQueuedInput,
+    startNewActiveSession,
+    switchActiveLeaf,
+} from "./session-actions";
+import type { SessionActionPorts } from "./session-actions";
 import { forgetSessionRequest } from "./session-request";
 import {
     buildCancelRewindPatch,
-    buildMessageLabelPatch,
     buildRewindPatch,
     parseMessageList,
     setDraftEntry,
@@ -30,12 +40,17 @@ import type { TurnTarget } from "./turn-target";
 
 export interface ActiveSessionState extends TurnStoreSlice {
     sessionId: string | null;
-    loadedSessionId: string | null;
+    loadState: LoadState;
     rewind: RewindState | null;
     drafts: Record<string, string>;
     setDraft: (sessionKey: string, text: string) => void;
     clearDraft: (sessionKey: string) => void;
     beginCreatedSession: (sessionId: string) => void;
+    startNewSession: (input: {
+        directory: string | undefined;
+        target: TurnTarget;
+        content: string;
+    }) => Promise<{ sessionId: string; turn: Promise<void> }>;
     open: (sessionId: string) => Promise<void>;
     send: (
         target: TurnTarget,
@@ -56,50 +71,27 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     set,
     get,
 ) => {
-    const hydrateSession = async (
-        sessionId: string,
-        isCurrent?: () => boolean,
-    ) => {
-        const res = await sessionClient.listMessages({ sessionId });
-        if (
-            (isCurrent !== undefined && !isCurrent()) ||
-            get().sessionId !== sessionId
-        ) {
-            return null;
-        }
-        const { treeMessages, leafId, items, activeMessageId } =
-            parseMessageList(res);
-        if (isCurrent !== undefined) {
-            set({ treeMessages, leafId, items });
-            return null;
-        }
-        setSessionActiveTurn(sessionId, activeMessageId);
-        if (activeMessageId !== undefined) {
-            return { treeMessages, activeMessageId };
-        }
-        set({
-            sessionId,
-            loadedSessionId: sessionId,
-            treeMessages,
-            leafId,
-            items,
-            rewind: null,
-        });
-        return null;
-    };
+    let openGen = 0;
 
     const runner = createActiveTurnRunner({
-        patchStore: (p) => set(typeof p === "function" ? (s) => p(s) : p),
-        sendInput: ({ parentId, ...req }, signal) =>
+        patchStore: (patch) => set(patch),
+        sendInput: ({ branch, ...req }, signal) =>
             agentClient.sendInput(
-                parentId === undefined ? req : { ...req, parentId },
+                branch === undefined ? req : { ...req, branch },
                 { signal },
             ),
-        watchSession: (sessionId, afterSeq, signal) =>
-            agentClient.watchSession({ sessionId, afterSeq }, { signal }),
+        watchSession: (sessionId, afterSeq, epoch, signal) =>
+            agentClient.watchSession(
+                { sessionId, afterSeq, epoch },
+                { signal },
+            ),
         abortSession: (sessionId) => agentClient.abortSession({ sessionId }),
-        reload: async (sessionId, isCurrent) => {
-            await hydrateSession(sessionId, isCurrent);
+        reloadSnapshot: async (sessionId, isCurrent) => {
+            const res = await sessionClient.listMessages({ sessionId });
+            if (!isCurrent() || get().sessionId !== sessionId) {
+                return null;
+            }
+            return parseMessageList(res);
         },
         failedText: (cause) => errorText(cause, i18n.t),
         onUserMessageStarted: setSessionActiveTurn,
@@ -116,40 +108,27 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         },
     });
 
-    const sendQueued = async (
-        delivery: InputDelivery.STEER | InputDelivery.FOLLOW_UP,
-        target: TurnTarget,
-        content: string,
-    ) => {
-        const { sessionId } = get();
-        if (sessionId === null) {
-            return;
-        }
-        set((s) => ({ drafts: setDraftEntry(s.drafts, sessionId, "") }));
-        const res = await agentClient.sendInput({
-            ...target,
-            sessionId,
-            content,
-            delivery,
-        });
-        if (
-            res.disposition === InputDisposition.STARTED &&
-            get().sessionId === sessionId &&
-            !runner.isWatching(sessionId)
-        ) {
-            const { treeMessages, leafId } = get();
-            await runner.watch({
+    const ports: SessionActionPorts = {
+        nextGen: () => ++openGen,
+        currentGen: () => openGen,
+        get,
+        set,
+        runner,
+        listMessages: (sessionId) => sessionClient.listMessages({ sessionId }),
+        setSessionLeaf: (sessionId, leafId) =>
+            sessionClient.setSessionLeaf({
                 sessionId,
-                treeMessages,
-                activeMessageId: res.messageId,
-                fallbackParentId: leafId,
-            });
-        }
+                ...(leafId === undefined ? {} : { leafId }),
+            }),
+        setMessageLabel: (sessionId, messageId, label) =>
+            sessionClient.setMessageLabel({ sessionId, messageId, label }),
+        sendQueuedRpc: (sessionId, target, content, delivery) =>
+            agentClient.sendInput({ ...target, sessionId, content, delivery }),
     };
 
     return {
         sessionId: null,
-        loadedSessionId: null,
+        loadState: LOADING_STATE,
         drafts: {},
         ...EMPTY_SESSION_SLICE,
         setDraft: (key, text) =>
@@ -157,80 +136,82 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         clearDraft: (key) =>
             set((s) => ({ drafts: setDraftEntry(s.drafts, key, "") })),
         beginCreatedSession: (sessionId) => {
+            openGen += 1;
             runner.cancel();
             set((s) => ({
                 sessionId,
-                loadedSessionId: sessionId,
+                loadState: READY_STATE,
                 drafts: setDraftEntry(s.drafts, "", ""),
                 ...EMPTY_SESSION_SLICE,
             }));
         },
-        open: async (sessionId) => {
-            markSessionSeen(sessionId);
-            if (get().sessionId === sessionId) {
-                set({ loadedSessionId: sessionId });
-            } else {
-                runner.cancel();
-                set({
-                    sessionId,
-                    loadedSessionId: sessionId,
-                    ...EMPTY_SESSION_SLICE,
-                });
-            }
-            const active = await hydrateSession(sessionId);
-            if (active !== null && !runner.isWatching(sessionId)) {
-                await runner.watch({ sessionId, ...active });
-            }
-        },
+        startNewSession: (input) => startNewActiveSession(ports, input),
+        open: (sessionId) => openActiveSession(ports, sessionId),
         send: async (target, content, explicitParentId) => {
-            const { sessionId, streaming, rewind, leafId, treeMessages } =
-                get();
+            const {
+                sessionId,
+                streaming,
+                rewind,
+                leafId,
+                treeMessages,
+                settledTurns,
+                drafts,
+            } = get();
             if (sessionId === null) {
                 return;
             }
             if (streaming) {
                 if (explicitParentId === undefined) {
-                    await sendQueued(InputDelivery.FOLLOW_UP, target, content);
+                    await sendQueuedInput(
+                        ports,
+                        InputDelivery.FOLLOW_UP,
+                        target,
+                        content,
+                    );
                 }
                 return;
             }
-            const { requestParentId, targetParentId } = resolveSendParent(
+            const { branch, targetParentId } = resolveSendParent(
                 explicitParentId,
                 rewind,
                 leafId,
             );
-            set((s) => ({ drafts: setDraftEntry(s.drafts, sessionId, "") }));
+            const baseSettledTurns =
+                targetParentId === leafId
+                    ? settledTurns
+                    : groupTurns(
+                          resolveActivePath(treeMessages, targetParentId),
+                      );
+            const savedDraft =
+                explicitParentId === undefined
+                    ? (drafts[sessionId] ?? content)
+                    : "";
+            if (explicitParentId === undefined) {
+                set((s) => ({
+                    drafts: setDraftEntry(s.drafts, sessionId, ""),
+                }));
+            }
             await runner.send({
                 sessionId,
                 treeMessages,
+                baseSettledTurns,
+                previousSettledTurns: settledTurns,
+                previousLeafId: leafId,
+                previousRewind: rewind,
                 targetParentId,
-                requestParentId,
+                branch,
                 target,
                 content,
+                onRollback: () =>
+                    restoreDraftIfEmpty(set, sessionId, savedDraft),
             });
         },
         steer: (target, content) =>
-            sendQueued(InputDelivery.STEER, target, content),
+            sendQueuedInput(ports, InputDelivery.STEER, target, content),
         followUp: (target, content) =>
-            sendQueued(InputDelivery.FOLLOW_UP, target, content),
+            sendQueuedInput(ports, InputDelivery.FOLLOW_UP, target, content),
         abort: () => runner.abort(),
-        switchLeaf: async (leafId) => {
-            const { sessionId, streaming } = get();
-            if (sessionId === null || streaming) {
-                return;
-            }
-            await sessionClient.setSessionLeaf({
-                sessionId,
-                ...(leafId === undefined ? {} : { leafId }),
-            });
-            if (get().sessionId === sessionId) {
-                set((s) => ({
-                    leafId,
-                    items: resolveActivePath(s.treeMessages, leafId),
-                    rewind: null,
-                }));
-            }
-        },
+        switchLeaf: (leafId) => switchActiveLeaf(ports, leafId),
         startRewind: (userMessageId) => {
             const patch = buildRewindPatch(get(), userMessageId);
             if (patch !== null) {
@@ -243,30 +224,10 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 set(patch);
             }
         },
-        labelMessage: async (messageId, label) => {
-            const { sessionId } = get();
-            if (sessionId === null) {
-                return;
-            }
-            const res = await sessionClient.setMessageLabel({
-                sessionId,
-                messageId,
-                label,
-            });
-            if (get().sessionId !== sessionId) {
-                return;
-            }
-            const raw = res.message === undefined ? label : res.message.label;
-            set((s) =>
-                buildMessageLabelPatch(
-                    s.treeMessages,
-                    s.leafId,
-                    messageId,
-                    raw,
-                ),
-            );
-        },
+        labelMessage: (messageId, label) =>
+            labelActiveMessage(ports, messageId, label),
         reset: () => {
+            openGen += 1;
             runner.cancel();
             set(useActiveSessionStore.getInitialState(), true);
         },

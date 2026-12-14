@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+
+import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
 import {
     Button,
     DropdownMenu,
@@ -12,9 +15,6 @@ import {
     PlusIcon,
     SlidersHorizontalIcon,
 } from "@/ui";
-import { useTranslation } from "react-i18next";
-
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
 
 interface ComposerPlusMenuProps {
     webSearchMode: WebSearchMode;

@@ -1,9 +1,9 @@
-import { AnchoredPicker, PickerTrigger, toast } from "@/ui";
-import type { AnchoredPickerItem } from "@/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
+import { AnchoredPicker, PickerTrigger, toast } from "@/ui";
+import type { AnchoredPickerItem } from "@/ui";
 
 import { lastPathSegment } from "../tool-output";
 
@@ -90,7 +90,7 @@ export function SessionDirectoryPicker({
             onOpenChange={setOpen}
             side="top"
             searchPlaceholder={t("session.filterDirectories")}
-            emptyText={t("session.treeEmpty")}
+            emptyText={t("session.noMatchingDirectories")}
             groups={[{ id: "directories", items }]}
             footerAction={footerAction}
             trigger={

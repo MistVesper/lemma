@@ -1,5 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import { TooltipProvider } from "@/ui";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
@@ -7,39 +6,132 @@ import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
 import { requestParams } from "@/features/provider";
-import type { ModelFeatures, ParamState } from "@/features/provider";
+import type { ParamState } from "@/features/provider";
 import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
 import {
-    AnthropicCacheTtl,
-    AnthropicFeaturesSchema,
-} from "@/gen/lemma/v1/anthropic_pb";
-import { GeminiFeaturesSchema } from "@/gen/lemma/v1/gemini_pb";
-import {
-    OpenaiChatFeaturesSchema,
-    OpenaiPromptCacheMode,
-    OpenaiPromptCacheTtl,
-    OpenaiSearchContextSize,
-    OpenaiToolChoice,
-} from "@/gen/lemma/v1/openai_chat_pb";
+    ApiFormat,
+    ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
+import type { Model, ParamCatalogItem } from "@/gen/lemma/v1/provider_pb";
+import { TooltipProvider } from "@/ui";
 
 import { paneParams } from "../param-surfaces";
 import { RequestParamsPane } from "./RequestParamsPane";
 
-const chat: ModelFeatures = {
-    case: "openaiChat",
-    value: create(OpenaiChatFeaturesSchema, {
-        store: {},
-        toolChoice: {},
-        temperature: { min: 0, max: 2 },
-        maxCompletionTokens: { max: 16384 },
-        maxTokens: { max: 0 },
-        stop: { maxSequences: 2 },
-        promptCacheOptions: {},
-        webSearchOptions: { contextSizes: [OpenaiSearchContextSize.HIGH] },
+const CATALOG: ParamCatalogItem[] = [
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "store",
+        surface: ParamSurface.PARAMS,
+        template: create(ParamSpecSchema, {
+            key: "store",
+            domain: { case: "flag", value: {} },
+        }),
     }),
-};
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "tool_choice",
+        surface: ParamSurface.PARAMS,
+        template: create(ParamSpecSchema, {
+            key: "tool_choice",
+            domain: {
+                case: "choice",
+                value: { values: ["auto", "required", "none"] },
+            },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "temperature",
+        surface: ParamSurface.PARAMS,
+        step: 0.1,
+        template: create(ParamSpecSchema, {
+            key: "temperature",
+            domain: { case: "floatRange", value: { min: 0, max: 2 } },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "max_completion_tokens",
+        surface: ParamSurface.PARAMS,
+        step: 1,
+        template: create(ParamSpecSchema, {
+            key: "max_completion_tokens",
+            domain: { case: "intRange", value: { min: 1n, max: 16384n } },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "seed",
+        surface: ParamSurface.PARAMS,
+        step: 1,
+        template: create(ParamSpecSchema, {
+            key: "seed",
+            domain: { case: "intRange", value: {} },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "stop",
+        surface: ParamSurface.PARAMS,
+        template: create(ParamSpecSchema, {
+            key: "stop",
+            domain: { case: "stringList", value: { maxItems: 2 } },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "web_search_options.search_context_size",
+        surface: ParamSurface.WEB,
+        template: create(ParamSpecSchema, {
+            key: "web_search_context_size",
+            domain: { case: "choice", value: { values: ["high"] } },
+        }),
+    }),
+];
 
-function renderPane(features: ModelFeatures) {
+const chatModel: Model = create(ModelSchema, {
+    id: "m1",
+    name: "m1",
+    params: [
+        create(ParamSpecSchema, {
+            key: "store",
+            domain: { case: "flag", value: {} },
+        }),
+        create(ParamSpecSchema, {
+            key: "tool_choice",
+            domain: {
+                case: "choice",
+                value: { values: ["auto", "required", "none"] },
+            },
+        }),
+        create(ParamSpecSchema, {
+            key: "temperature",
+            domain: { case: "floatRange", value: { min: 0, max: 2 } },
+        }),
+        create(ParamSpecSchema, {
+            key: "max_completion_tokens",
+            domain: { case: "intRange", value: { min: 1n, max: 16384n } },
+        }),
+        create(ParamSpecSchema, {
+            key: "seed",
+            domain: { case: "intRange", value: {} },
+        }),
+        create(ParamSpecSchema, {
+            key: "stop",
+            domain: { case: "stringList", value: { maxItems: 2 } },
+        }),
+        create(ParamSpecSchema, {
+            key: "web_search_context_size",
+            domain: { case: "choice", value: { values: ["high"] } },
+        }),
+    ],
+});
+
+function renderPane(model: Model = chatModel) {
     const onChange = vi.fn<(name: string, state: ParamState) => void>();
 
     function Harness() {
@@ -48,7 +140,7 @@ function renderPane(features: ModelFeatures) {
             <TooltipProvider>
                 <RequestParamsPane
                     params={paneParams(
-                        requestParams(features, stored),
+                        requestParams(model, ApiFormat.OPENAI, CATALOG, stored),
                         WebSearchMode.BUILTIN,
                     )}
                     onChange={(name, state) => {
@@ -76,8 +168,8 @@ const pick = async (user: UserEvent, select: string, option: string) => {
     await user.click(await screen.findByRole("option", { name: option }));
 };
 
-it("switches a parameter on to reveal its value and off to stop sending it", async () => {
-    const { user, onChange } = renderPane(chat);
+it("switches bool, choice, and float parameters on and off and shows wire names on hover", async () => {
+    const { user, onChange } = renderPane();
     expect(
         screen
             .getByRole("switch", { name: "Store responses" })
@@ -97,13 +189,13 @@ it("switches a parameter on to reveal its value and off to stop sending it", asy
 
     await toggle(user, "Tool choice");
     await pick(user, "Tool choice", "required");
-    expect(onChange).toHaveBeenLastCalledWith("toolChoice", {
-        kind: "number",
+    expect(onChange).toHaveBeenLastCalledWith("tool_choice", {
+        kind: "choice",
         on: true,
-        value: OpenaiToolChoice.REQUIRED,
+        value: "required",
     });
     expect(
-        screen.getByRole("switch", { name: "Web search options" }),
+        screen.getByRole("switch", { name: "Search context size" }),
     ).toBeDefined();
 
     await toggle(user, "Temperature");
@@ -111,51 +203,48 @@ it("switches a parameter on to reveal its value and off to stop sending it", asy
         key: "ArrowRight",
     });
     expect(onChange).toHaveBeenLastCalledWith("temperature", {
-        kind: "number",
+        kind: "float",
         on: true,
-        value: 1.1,
+        value: 0.1,
     });
     await user.tripleClick(textbox("Temperature"));
     await user.keyboard("0.5");
     await toggle(user, "Temperature");
     expect(onChange).toHaveBeenLastCalledWith("temperature", {
-        kind: "number",
+        kind: "float",
         on: false,
         value: 0.5,
     });
     expect(screen.queryByRole("slider", { name: "Temperature" })).toBeNull();
+
+    await user.hover(screen.getByRole("button", { name: "About Temperature" }));
+    expect(await screen.findByText("temperature")).toBeDefined();
 });
 
-it("slides token limits within a declared cap and keeps the number when cleared", async () => {
-    const { user, onChange } = renderPane(chat);
+it("renders bounded integer sliders and unbounded integer inputs", async () => {
+    const { user, onChange } = renderPane();
 
     await toggle(user, "Max completion tokens");
-    expect(onChange).toHaveBeenLastCalledWith("maxCompletionTokens", {
-        kind: "number",
-        on: true,
-        value: 16384,
-    });
     expect(
         screen.getByRole("slider", { name: "Max completion tokens" }),
     ).toBeDefined();
 
-    await toggle(user, "Max tokens");
-    expect(screen.queryByRole("slider", { name: "Max tokens" })).toBeNull();
-    await user.tripleClick(textbox("Max tokens"));
-    await user.keyboard("2048");
-    expect(onChange).toHaveBeenLastCalledWith("maxTokens", {
-        kind: "number",
+    await toggle(user, "Seed");
+    expect(screen.queryByRole("slider", { name: "Seed" })).toBeNull();
+    await user.tripleClick(textbox("Seed"));
+    await user.keyboard("42");
+    expect(onChange).toHaveBeenLastCalledWith("seed", {
+        kind: "int",
         on: true,
-        value: 2048,
+        value: 42,
     });
     const calls = onChange.mock.calls.length;
-    await user.clear(textbox("Max tokens"));
-
+    await user.clear(textbox("Seed"));
     expect(onChange).toHaveBeenCalledTimes(calls);
 });
 
-it("adds distinct stop strings up to the cap and removes them", async () => {
-    const { user, onChange } = renderPane(chat);
+it("adds distinct stop strings up to the cap, guards IME Enter, and removes them", async () => {
+    const { user, onChange } = renderPane();
     await toggle(user, "Stop strings");
     const input = textbox("Stop strings");
 
@@ -182,59 +271,5 @@ it("adds distinct stop strings up to the cap and removes them", async () => {
         kind: "list",
         on: true,
         value: ["STOP"],
-    });
-});
-
-it("sets a prompt cache mode and TTL and names the wire field on hover", async () => {
-    const { user, onChange } = renderPane(chat);
-
-    await toggle(user, "Prompt cache options");
-    await pick(user, "Cache mode", "explicit");
-    await pick(user, "Cache TTL", "30m");
-    expect(onChange).toHaveBeenLastCalledWith("promptCacheOptions", {
-        kind: "cache",
-        on: true,
-        mode: OpenaiPromptCacheMode.EXPLICIT,
-        ttl: OpenaiPromptCacheTtl.OPENAI_PROMPT_CACHE_TTL_30M,
-    });
-
-    await user.hover(screen.getByRole("button", { name: "About Temperature" }));
-    expect(await screen.findByText("temperature")).toBeDefined();
-});
-
-it("bounds built-in search uses, caches without modes, and takes a bare seed", async () => {
-    const { user, onChange } = renderPane({
-        case: "anthropic",
-        value: create(AnthropicFeaturesSchema, {
-            cacheControl: {},
-            webSearch: { maxUsesLimit: 5 },
-        }),
-    });
-
-    await toggle(user, "Cache lifetime");
-    expect(screen.queryByRole("combobox", { name: "Cache mode" })).toBeNull();
-    await pick(user, "Cache TTL", "1h");
-    expect(onChange).toHaveBeenLastCalledWith("cacheControl", {
-        kind: "cache",
-        on: true,
-        mode: undefined,
-        ttl: AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H,
-    });
-    await toggle(user, "Built-in web search");
-    expect(
-        screen.getByRole("slider", { name: "Built-in web search" }),
-    ).toBeDefined();
-
-    const gemini = renderPane({
-        case: "gemini",
-        value: create(GeminiFeaturesSchema, { seed: {} }),
-    });
-    await toggle(gemini.user, "Seed");
-    expect(screen.queryByRole("slider", { name: "Seed" })).toBeNull();
-    await gemini.user.type(textbox("Seed"), "42");
-    expect(gemini.onChange).toHaveBeenLastCalledWith("seed", {
-        kind: "number",
-        on: true,
-        value: 42,
     });
 });

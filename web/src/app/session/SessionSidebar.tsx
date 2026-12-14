@@ -1,5 +1,11 @@
+import { ViewTransition } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router";
+
+import { forgetSession } from "@/features/agent";
+import { SessionList } from "@/features/session";
+import type { SessionDirectoryState } from "@/features/session";
 import {
-    AnimateIcon,
     SettingsIcon,
     SidebarContent,
     SidebarFooter,
@@ -9,13 +15,6 @@ import {
     SidebarMenuItem,
     useSidebar,
 } from "@/ui";
-import { ViewTransition } from "react";
-import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
-
-import { forgetSession } from "@/features/agent";
-import { SessionList } from "@/features/session";
-import type { SessionDirectoryState } from "@/features/session";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
 import { AppBrand } from "../shell/AppBrand";
@@ -81,24 +80,17 @@ export function SessionSidebar({
                 <div className="border-t border-border pt-2">
                     <SidebarMenu>
                         <SidebarMenuItem>
-                            <AnimateIcon
-                                animateOnHover
-                                asChild
+                            <SidebarMenuButton
+                                aria-label={t("sidebar.appSettings")}
+                                render={<Link to={paths.settings} />}
+                                onClick={() => {
+                                    rememberSessionPath(sessionPath(activeId));
+                                    setOpenMobile(false);
+                                }}
                             >
-                                <SidebarMenuButton
-                                    aria-label={t("sidebar.appSettings")}
-                                    render={<Link to={paths.settings} />}
-                                    onClick={() => {
-                                        rememberSessionPath(
-                                            sessionPath(activeId),
-                                        );
-                                        setOpenMobile(false);
-                                    }}
-                                >
-                                    <SettingsIcon />
-                                    <span>{t("common.settings")}</span>
-                                </SidebarMenuButton>
-                            </AnimateIcon>
+                                <SettingsIcon />
+                                <span>{t("common.settings")}</span>
+                            </SidebarMenuButton>
                         </SidebarMenuItem>
                     </SidebarMenu>
                 </div>

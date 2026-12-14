@@ -1,5 +1,6 @@
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 import { useTranslation } from "react-i18next";
+
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 
 export type ComposerDockState =
     | { kind: "rewind"; onRestore: () => void }

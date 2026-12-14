@@ -1,5 +1,6 @@
-import { formatDuration } from "@/ui";
 import type { TFunction } from "i18next";
+
+import { formatDuration } from "@/ui";
 
 import {
     lastPathSegment,

@@ -1,5 +1,6 @@
-import { useSidebar } from "@/ui";
 import { useNavigate } from "react-router";
+
+import { useSidebar } from "@/ui";
 
 import { paths } from "../route-paths";
 

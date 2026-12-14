@@ -1,26 +1,13 @@
 import { buildTurnSteps } from "./step-details";
 import type { TurnStep } from "./step-details";
-import type { TurnEventSlice } from "./turn-event-reducer";
+import type { LiveStep, UiQueuedInput } from "./turn-event-reducer";
 import type { UiMessage } from "./ui-message";
 
-/** Store slice fields updated during a live turn. */
-export interface TurnStoreSlice extends TurnEventSlice {
-    treeMessages: UiMessage[];
-    leafId: string | undefined;
-    streaming: boolean;
-    turnStartedAtMs: number | null;
-}
-
-/** Initial state and metadata prepared for a live or resumed turn. */
-export interface PreparedTurn {
-    providerId: string;
-    model: string;
-    aiTempId: string;
-    userPlaceholderId: string;
-    preTree: UiMessage[];
-    baseCount: number;
-    patch: TurnStoreSlice;
-}
+/** Branch selector sent on `SendInputRequest.branch`. */
+export type SendBranch =
+    | { case: "fromRoot"; value: true }
+    | { case: "parentMessageId"; value: string }
+    | undefined;
 
 /** One user question grouped with its assistant steps along the active path. */
 export interface ConversationTurn {
@@ -30,15 +17,41 @@ export interface ConversationTurn {
     steps: TurnStep[];
 }
 
+/** Store slice fields updated during a live or settled session view. */
+export interface TurnStoreSlice {
+    treeMessages: UiMessage[];
+    leafId: string | undefined;
+    settledTurns: ConversationTurn[];
+    liveTurn: ConversationTurn | null;
+    streaming: boolean;
+    turnStartedAtMs: number | null;
+    currentStep: LiveStep;
+    reconnecting: boolean;
+    queuedInputs: UiQueuedInput[];
+}
+
+/** Initial state and metadata prepared for a live or resumed turn. */
+export interface PreparedTurn {
+    providerId: string;
+    model: string;
+    aiTempId: string;
+    userPlaceholderId: string;
+    preTree: UiMessage[];
+    baseSettledTurns: ConversationTurn[];
+    liveItems: UiMessage[];
+    patch: TurnStoreSlice;
+}
+
 /** Default cleared fields when opening or resetting an active session. */
 export const EMPTY_SESSION_SLICE: TurnStoreSlice & { rewind: null } = {
     treeMessages: [],
     leafId: undefined,
-    items: [],
+    settledTurns: [],
+    liveTurn: null,
     streaming: false,
     turnStartedAtMs: null,
     currentStep: null,
-    reconnectingOffset: null,
+    reconnecting: false,
     queuedInputs: [],
     rewind: null,
 };
@@ -49,36 +62,43 @@ export function nonEmptyId(value: string | undefined): string | undefined {
 }
 
 /**
- * Resolves the parent sent with a new turn and the local parent its optimistic
- * branch attaches to; an explicit parent wins over a pending rewind, which wins
- * over the leaf.
+ * Resolves the `SendInputRequest.branch` selector and local parent ID for a new
+ * turn; an explicit parent wins over a pending rewind, which wins over the
+ * active leaf.
  */
 export function resolveSendParent(
     explicitParentId: string | undefined,
     rewind: { parentId: string | undefined } | null,
     leafId: string | undefined,
-): { requestParentId: string | undefined; targetParentId: string | undefined } {
+): { branch: SendBranch; targetParentId: string | undefined } {
     if (explicitParentId !== undefined) {
-        return {
-            requestParentId: explicitParentId,
-            targetParentId: nonEmptyId(explicitParentId),
-        };
+        return toParentTarget(nonEmptyId(explicitParentId));
     }
     if (rewind !== null) {
-        return {
-            requestParentId: rewind.parentId ?? "",
-            targetParentId: rewind.parentId,
-        };
+        return toParentTarget(rewind.parentId);
     }
-    return { requestParentId: undefined, targetParentId: leafId };
+    return { branch: undefined, targetParentId: leafId };
+}
+
+function toParentTarget(parent: string | undefined): {
+    branch: SendBranch;
+    targetParentId: string | undefined;
+} {
+    return {
+        branch:
+            parent === undefined
+                ? { case: "fromRoot", value: true }
+                : { case: "parentMessageId", value: parent },
+        targetParentId: parent,
+    };
 }
 
 /**
- * Resolves the active branch path from root to effectiveLeafId in oldest-first
- * order.
+ * Resolves the active branch path from root to `effectiveLeafId` in
+ * oldest-first order.
  */
 export function resolveActivePath(
-    allMessages: UiMessage[],
+    allMessages: readonly UiMessage[],
     effectiveLeafId: string | undefined,
 ): UiMessage[] {
     if (effectiveLeafId === undefined) {
@@ -101,7 +121,9 @@ export function resolveActivePath(
 }
 
 /** Groups an active path into conversation turns. */
-export function groupTurns(activePath: UiMessage[]): ConversationTurn[] {
+export function groupTurns(
+    activePath: readonly UiMessage[],
+): ConversationTurn[] {
     const turns: ConversationTurn[] = [];
     let currentUser: UiMessage | null = null;
     let currentItems: UiMessage[] = [];
@@ -132,10 +154,21 @@ export function groupTurns(activePath: UiMessage[]): ConversationTurn[] {
     return turns;
 }
 
+/**
+ * Extracts the active live `ConversationTurn` from `items`, or `null` when
+ * empty.
+ */
+export function toLiveTurn(
+    items: readonly UiMessage[],
+): ConversationTurn | null {
+    return groupTurns(items)[0] ?? null;
+}
+
 /** Prepares initial optimistic state for a new outgoing user turn. */
 export function prepareNewTurn(
     treeMessages: UiMessage[],
     targetParentId: string | undefined,
+    baseSettledTurns: ConversationTurn[],
     providerId: string,
     model: string,
     content: string,
@@ -149,7 +182,7 @@ export function prepareNewTurn(
     );
     return buildPreparedTurn(
         treeMessages,
-        resolveActivePath(treeMessages, targetParentId),
+        baseSettledTurns,
         userEntry,
         providerId,
         model,
@@ -170,9 +203,10 @@ export function prepareResumedTurn(
     const preTree = removeSubtree(treeMessages, activeMessageId);
     const parentId =
         activeUser === undefined ? fallbackParentId : activeUser.parentId;
+    const baseSettledTurns = groupTurns(resolveActivePath(preTree, parentId));
     return buildPreparedTurn(
         preTree,
-        resolveActivePath(preTree, parentId),
+        baseSettledTurns,
         activeUser ?? makeUser(activeMessageId, parentId, ""),
         firstReply?.providerId ?? "",
         firstReply?.model ?? "",
@@ -182,7 +216,7 @@ export function prepareResumedTurn(
 
 function buildPreparedTurn(
     preTree: UiMessage[],
-    basePath: UiMessage[],
+    baseSettledTurns: ConversationTurn[],
     userEntry: UiMessage,
     providerId: string,
     model: string,
@@ -202,21 +236,29 @@ function buildPreparedTurn(
         toolCalls: [],
         createdAtMs: userEntry.createdAtMs,
     };
+    const liveItems = [userEntry, aiEntry];
     return {
         providerId,
         model,
         aiTempId,
         userPlaceholderId: userEntry.id,
         preTree,
-        baseCount: basePath.length,
+        baseSettledTurns,
+        liveItems,
         patch: {
-            treeMessages: [...preTree, userEntry, aiEntry],
+            treeMessages: [...preTree, ...liveItems],
             leafId: aiTempId,
-            items: [...basePath, userEntry, aiEntry],
+            settledTurns: baseSettledTurns,
+            liveTurn: {
+                id: userEntry.id,
+                userMessage: userEntry,
+                finalReply: aiEntry,
+                steps: [],
+            },
             streaming: true,
             turnStartedAtMs,
             currentStep: null,
-            reconnectingOffset: null,
+            reconnecting: false,
             queuedInputs: [],
         },
     };
@@ -245,17 +287,12 @@ function makeUser(
 
 function removeSubtree(items: UiMessage[], rootId: string): UiMessage[] {
     const removed = new Set<string>([rootId]);
-    let changed = true;
-    while (changed) {
-        changed = false;
-        for (const item of items) {
-            if (
-                !removed.has(item.id) &&
-                item.parentId !== undefined &&
-                removed.has(item.parentId)
-            ) {
-                removed.add(item.id);
-                changed = true;
+    let prevSize = 0;
+    while (removed.size > prevSize) {
+        prevSize = removed.size;
+        for (const it of items) {
+            if (it.parentId !== undefined && removed.has(it.parentId)) {
+                removed.add(it.id);
             }
         }
     }

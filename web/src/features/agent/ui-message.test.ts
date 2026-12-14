@@ -2,9 +2,18 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { expect, it } from "vitest";
 
-import { MessageSchema, MessageStatus } from "@/gen/lemma/v1/session_pb";
+import {
+    MessageRole,
+    MessageSchema,
+    MessageStatus,
+} from "@/gen/lemma/v1/session_pb";
 
-import { hydrateToolResults, isBlankReply, toUiMessage } from "./ui-message";
+import {
+    hydrateToolResults,
+    isBlankReply,
+    settleStreamingMessage,
+    toUiMessage,
+} from "./ui-message";
 
 const startedMs = Date.parse("2026-10-29T10:00:00.000Z");
 const finishedMs = Date.parse("2026-10-29T10:00:02.500Z");
@@ -15,7 +24,7 @@ it("maps ordered blocks, thinking bounds, and hydrated tool-result metadata", ()
     const assistant = toUiMessage(
         create(MessageSchema, {
             id: "assistant-1",
-            role: "assistant",
+            role: MessageRole.ASSISTANT,
             blocks: [
                 {
                     kind: {
@@ -56,7 +65,7 @@ it("maps ordered blocks, thinking bounds, and hydrated tool-result metadata", ()
     const toolResultMsg = toUiMessage(
         create(MessageSchema, {
             id: "tool-1",
-            role: "tool",
+            role: MessageRole.TOOL,
             blocks: [{ kind: { case: "text", value: { text: "a.txt" } } }],
             toolResult: {
                 toolCallId: "call-1",
@@ -91,7 +100,7 @@ it("keeps timestamps absent when omitted and ignores empty toolCallId", () => {
     const assistant = toUiMessage(
         create(MessageSchema, {
             id: "assistant-1",
-            role: "assistant",
+            role: MessageRole.ASSISTANT,
             blocks: [
                 {
                     kind: {
@@ -109,7 +118,7 @@ it("keeps timestamps absent when omitted and ignores empty toolCallId", () => {
     const untimedResult = toUiMessage(
         create(MessageSchema, {
             id: "tool-1",
-            role: "tool",
+            role: MessageRole.TOOL,
             blocks: [{ kind: { case: "text", value: { text: "contents" } } }],
             toolResult: { toolCallId: "call-1" },
         }),
@@ -117,14 +126,14 @@ it("keeps timestamps absent when omitted and ignores empty toolCallId", () => {
     const emptyToolId = toUiMessage(
         create(MessageSchema, {
             id: "tool-2",
-            role: "tool",
+            role: MessageRole.TOOL,
             toolResult: { toolCallId: "" },
         }),
     );
     const orphanTool = toUiMessage(
         create(MessageSchema, {
             id: "tool-3",
-            role: "tool",
+            role: MessageRole.TOOL,
             blocks: [{ kind: { case: "text", value: { text: "ignored" } } }],
         }),
     );
@@ -160,12 +169,12 @@ it.each([
     },
 );
 
-it("maps parentId, label, createdAtMs, and isBlankReply", () => {
+it("maps parentId, label, createdAtMs, isBlankReply, and settleStreamingMessage", () => {
     const user = toUiMessage(
         create(MessageSchema, {
             id: "user-1",
             parentId: "root-0",
-            role: "user",
+            role: MessageRole.USER,
             blocks: [{ kind: { case: "text", value: { text: "hello" } } }],
             createdAt: startedAt,
             label: "checkpoint",
@@ -175,7 +184,7 @@ it("maps parentId, label, createdAtMs, and isBlankReply", () => {
         create(MessageSchema, {
             id: "user-2",
             parentId: "",
-            role: "user",
+            role: MessageRole.USER,
             label: "",
         }),
     );
@@ -193,7 +202,7 @@ it("maps parentId, label, createdAtMs, and isBlankReply", () => {
     expect(cleared.createdAtMs).toBeUndefined();
 
     const blank = toUiMessage(
-        create(MessageSchema, { id: "a-1", role: "assistant" }),
+        create(MessageSchema, { id: "a-1", role: MessageRole.ASSISTANT }),
     );
     expect(isBlankReply(blank)).toBe(true);
     expect(isBlankReply({ ...blank, content: "hi" })).toBe(false);
@@ -203,13 +212,51 @@ it("maps parentId, label, createdAtMs, and isBlankReply", () => {
             blocks: [{ kind: "thinking", thinking: "" }],
         }),
     ).toBe(false);
+
+    const settled = settleStreamingMessage(
+        {
+            ...blank,
+            status: "streaming",
+            toolCalls: [
+                {
+                    id: "c1",
+                    name: "bash",
+                    arguments: "{}",
+                    output: "",
+                    details: "",
+                    isError: false,
+                    state: "running",
+                },
+                {
+                    id: "c2",
+                    name: "read_file",
+                    arguments: "{}",
+                    output: "",
+                    details: "",
+                    isError: false,
+                    state: "done",
+                    finishedAt: 50,
+                },
+            ],
+        },
+        "aborted",
+        99,
+    );
+    expect(settled.toolCalls[0]).toMatchObject({
+        state: "done",
+        finishedAt: 99,
+    });
+    expect(settled.toolCalls[1]).toMatchObject({
+        state: "done",
+        finishedAt: 50,
+    });
 });
 
 it("maps a stored built-in web search with its cited sources", () => {
     const reply = toUiMessage(
         create(MessageSchema, {
             id: "a-search",
-            role: "assistant",
+            role: MessageRole.ASSISTANT,
             blocks: [
                 {
                     kind: {

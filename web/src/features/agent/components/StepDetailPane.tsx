@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+
 import {
     cn,
     CodeBlock,
@@ -8,7 +10,6 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/ui";
-import { useTranslation } from "react-i18next";
 
 import type { DetailPayload } from "../step-details";
 

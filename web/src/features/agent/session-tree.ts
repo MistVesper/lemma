@@ -36,11 +36,35 @@ interface BuildContext {
 }
 
 /**
+ * Fast `O(N)` leaf branch count over `allMessages` without allocating tree rows
+ * while the tree drawer is closed.
+ */
+export function countSessionPaths(allMessages: readonly UiMessage[]): number {
+    if (allMessages.length === 0) {
+        return 0;
+    }
+    const ids = new Set(allMessages.map((m) => m.id));
+    const parents = new Set<string>();
+    for (const item of allMessages) {
+        if (item.parentId !== undefined && ids.has(item.parentId)) {
+            parents.add(item.parentId);
+        }
+    }
+    let leaves = 0;
+    for (const id of ids) {
+        if (!parents.has(id)) {
+            leaves += 1;
+        }
+    }
+    return leaves;
+}
+
+/**
  * Builds the collapsed, active-first, rail-annotated rows of the session branch
  * tree.
  */
 export function buildSessionTree(
-    allMessages: UiMessage[],
+    allMessages: readonly UiMessage[],
     activeLeafId: string | undefined,
 ): { rows: SessionTreeRow[]; pathCount: number } {
     if (allMessages.length === 0) {
@@ -103,7 +127,7 @@ export function buildSessionTree(
 }
 
 function buildCollapsedRoots(
-    allMessages: UiMessage[],
+    allMessages: readonly UiMessage[],
     activeAncestors: ReadonlySet<string>,
 ): TreeNode[] {
     const byId = new Map(allMessages.map((item) => [item.id, item]));

@@ -1,9 +1,13 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+
 import { isShortcutIgnored } from "@/ui";
-import { useEffect, useState } from "react";
 
 import type { ConversationTurn } from "./active-path";
 import type { ActiveRightPane } from "./components/SessionRightPane";
+import { buildSessionTree } from "./session-tree";
 import type { SessionTreeRow } from "./session-tree";
+import type { TurnStep } from "./step-details";
+import type { UiMessage } from "./ui-message";
 
 type RightPaneState =
     | { mode: "closed" }
@@ -14,6 +18,7 @@ type RightPaneState =
 export interface SessionRightPaneController {
     activePane: ActiveRightPane | undefined;
     inspectedStepId: string | undefined;
+    treeRows: SessionTreeRow[];
     isTreeOpen: boolean;
     isParamsOpen: boolean;
     openStep: (stepId: string) => void;
@@ -23,14 +28,19 @@ export interface SessionRightPaneController {
     close: () => void;
 }
 
+const EMPTY_TREE = { rows: [] as SessionTreeRow[], pathCount: 0 };
+
 /**
- * Manages the active session's right-pane drawer state, `Cmd/Ctrl+K` tree
- * toggle shortcut, and session-scoped projection into `ActiveRightPane`.
+ * Manages the active session's right-pane drawer state and `Cmd/Ctrl+K` tree
+ * toggle shortcut, computing `buildSessionTree` lazily only while the tree
+ * drawer is open.
  */
 export function useSessionRightPane(
     sessionId: string,
-    turns: ConversationTurn[],
-    tree: { rows: SessionTreeRow[]; pathCount: number },
+    settledTurns: readonly ConversationTurn[],
+    liveTurn: ConversationTurn | null,
+    treeMessages: readonly UiMessage[],
+    leafId: string | undefined,
 ): SessionRightPaneController {
     const [pane, setPane] = useState<RightPaneState>({ mode: "closed" });
 
@@ -51,45 +61,78 @@ export function useSessionRightPane(
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [sessionId]);
 
-    const effectivePane =
-        pane.mode !== "closed" && pane.sessionId === sessionId
-            ? pane
-            : ({ mode: "closed" } as const);
-    const inspectedStep =
-        effectivePane.mode === "step"
-            ? turns
-                  .flatMap((turn) => turn.steps)
-                  .find((step) => step.id === effectivePane.stepId)
-            : undefined;
+    const matchesSession =
+        pane.mode !== "closed" && pane.sessionId === sessionId;
+    const isTreeOpen = matchesSession && pane.mode === "tree";
+    const isParamsOpen = matchesSession && pane.mode === "params";
+    const stepId =
+        matchesSession && pane.mode === "step" ? pane.stepId : undefined;
+
+    const tree = useMemo(
+        () =>
+            isTreeOpen ? buildSessionTree(treeMessages, leafId) : EMPTY_TREE,
+        [isTreeOpen, treeMessages, leafId],
+    );
+
+    const inspectedStep = useMemo((): TurnStep | null => {
+        if (stepId === undefined) {
+            return null;
+        }
+        const inLive = liveTurn?.steps.find((step) => step.id === stepId);
+        if (inLive !== undefined) {
+            return inLive;
+        }
+        for (const turn of settledTurns) {
+            const found = turn.steps.find((step) => step.id === stepId);
+            if (found !== undefined) {
+                return found;
+            }
+        }
+        return null;
+    }, [stepId, liveTurn, settledTurns]);
 
     let activePane: ActiveRightPane | undefined;
-    if (effectivePane.mode === "step" && inspectedStep !== undefined) {
+    if (matchesSession && pane.mode === "step" && inspectedStep !== null) {
         activePane = { mode: "step", step: inspectedStep };
-    } else if (effectivePane.mode === "code") {
-        activePane = {
-            mode: "code",
-            code: effectivePane.code,
-            language: effectivePane.language,
-        };
-    } else if (effectivePane.mode === "tree") {
+    } else if (matchesSession && pane.mode === "code") {
+        activePane = { mode: "code", code: pane.code, language: pane.language };
+    } else if (isTreeOpen) {
         activePane = { mode: "tree", ...tree };
-    } else if (effectivePane.mode === "params") {
+    } else if (isParamsOpen) {
         activePane = { mode: "params" };
     }
+
+    const openStep = useCallback(
+        (nextStepId: string) =>
+            setPane({ mode: "step", sessionId, stepId: nextStepId }),
+        [sessionId],
+    );
+    const openCode = useCallback(
+        (code: string, language: string) =>
+            setPane({ mode: "code", sessionId, code, language }),
+        [sessionId],
+    );
+    const toggleTree = useCallback(
+        () => setPane((current) => togglePane(current, "tree", sessionId)),
+        [sessionId],
+    );
+    const toggleParams = useCallback(
+        () => setPane((current) => togglePane(current, "params", sessionId)),
+        [sessionId],
+    );
+    const close = useCallback(() => setPane({ mode: "closed" }), []);
 
     return {
         activePane,
         inspectedStepId: inspectedStep?.id,
-        isTreeOpen: effectivePane.mode === "tree",
-        isParamsOpen: effectivePane.mode === "params",
-        openStep: (stepId) => setPane({ mode: "step", sessionId, stepId }),
-        openCode: (code, language) =>
-            setPane({ mode: "code", sessionId, code, language }),
-        toggleTree: () =>
-            setPane((current) => togglePane(current, "tree", sessionId)),
-        toggleParams: () =>
-            setPane((current) => togglePane(current, "params", sessionId)),
-        close: () => setPane({ mode: "closed" }),
+        treeRows: tree.rows,
+        isTreeOpen,
+        isParamsOpen,
+        openStep,
+        openCode,
+        toggleTree,
+        toggleParams,
+        close,
     };
 }
 

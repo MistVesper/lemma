@@ -7,6 +7,8 @@ import {
     prepareNewTurn,
     prepareResumedTurn,
     resolveActivePath,
+    resolveSendParent,
+    toLiveTurn,
 } from "./active-path";
 import type { UiMessage } from "./ui-message";
 
@@ -27,13 +29,39 @@ const msg = (
     ...patch,
 });
 
-describe("resolveActivePath and nonEmptyId", () => {
-    it("normalizes empty ids and returns empty path for undefined or unknown leafId", () => {
+describe("resolveActivePath, nonEmptyId, and resolveSendParent", () => {
+    it("normalizes empty ids and resolves SendInputRequest branch targets", () => {
         expect(EMPTY_SESSION_SLICE.streaming).toBe(false);
+        expect(EMPTY_SESSION_SLICE.settledTurns).toEqual([]);
+        expect(EMPTY_SESSION_SLICE.liveTurn).toBeNull();
+        expect(EMPTY_SESSION_SLICE.reconnecting).toBe(false);
         expect(EMPTY_SESSION_SLICE.queuedInputs).toEqual([]);
         expect(nonEmptyId(undefined)).toBeUndefined();
         expect(nonEmptyId("")).toBeUndefined();
         expect(nonEmptyId("id-1")).toBe("id-1");
+
+        expect(resolveSendParent(undefined, null, "a1")).toEqual({
+            branch: undefined,
+            targetParentId: "a1",
+        });
+        expect(resolveSendParent("", null, "a1")).toEqual({
+            branch: { case: "fromRoot", value: true },
+            targetParentId: undefined,
+        });
+        expect(resolveSendParent("u1", null, "a1")).toEqual({
+            branch: { case: "parentMessageId", value: "u1" },
+            targetParentId: "u1",
+        });
+        expect(
+            resolveSendParent(undefined, { parentId: undefined }, "a1"),
+        ).toEqual({
+            branch: { case: "fromRoot", value: true },
+            targetParentId: undefined,
+        });
+        expect(resolveSendParent(undefined, { parentId: "a0" }, "a1")).toEqual({
+            branch: { case: "parentMessageId", value: "a0" },
+            targetParentId: "a0",
+        });
 
         const items = [msg("u1", "user", { content: "hi" })];
         expect(resolveActivePath(items, undefined)).toEqual([]);
@@ -115,7 +143,7 @@ describe("groupTurns", () => {
 });
 
 describe("prepareNewTurn and prepareResumedTurn", () => {
-    it("builds optimistic entries, strips active turn subtree, and supports fallbackParentId", () => {
+    it("separates baseSettledTurns from liveTurn and strips active turn subtree", () => {
         const u0 = msg("u0", "user", { content: "prev" });
         const u1 = msg("u1", "user", {
             parentId: "u0",
@@ -130,17 +158,29 @@ describe("prepareNewTurn and prepareResumedTurn", () => {
 
         const resumed = prepareResumedTurn([u0, u1, a1, t1], "u1");
         expect(resumed.preTree.map((m) => m.id)).toEqual(["u0"]);
-        expect(resumed.baseCount).toBe(1);
+        expect(resumed.baseSettledTurns).toHaveLength(1);
+        expect(resumed.patch.settledTurns).toBe(resumed.baseSettledTurns);
+        expect(resumed.patch.liveTurn?.id).toBe("u1");
         expect(resumed.patch.streaming).toBe(true);
         expect(resumed.patch.turnStartedAtMs).toBe(1_700_000_000_000);
 
         const missingUser = prepareResumedTurn([u0], "u-missing", "u0");
         expect(missingUser.userPlaceholderId).toBe("u-missing");
-        expect(missingUser.baseCount).toBe(1);
+        expect(missingUser.baseSettledTurns).toHaveLength(1);
         expect(missingUser.providerId).toBe("");
 
-        const created = prepareNewTurn([u0], "u0", "p1", "m1", "next");
-        expect(created.baseCount).toBe(1);
-        expect(created.patch.items).toHaveLength(3);
+        const baseTurns = groupTurns([u0]);
+        const created = prepareNewTurn(
+            [u0],
+            "u0",
+            baseTurns,
+            "p1",
+            "m1",
+            "next",
+        );
+        expect(created.patch.settledTurns).toBe(baseTurns);
+        expect(created.patch.liveTurn?.userMessage.content).toBe("next");
+        expect(toLiveTurn([])).toBeNull();
+        expect(toLiveTurn([u0])?.id).toBe("u0");
     });
 });

@@ -1,12 +1,13 @@
-import {
-    AnimateIcon,
-    Button,
-    CornerDownLeftIcon,
-    formatDuration,
-} from "@/ui";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+
+import {
+    Button,
+    CornerDownLeftIcon,
+    formatDuration,
+    isImeComposing,
+} from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { useStopwatch } from "../useStopwatch";
@@ -80,7 +81,7 @@ export function SessionComposer({
             event.key === "Enter" &&
             !event.shiftKey &&
             !isComposing &&
-            !event.nativeEvent.isComposing
+            !isImeComposing(event.nativeEvent)
         ) {
             event.preventDefault();
             if (sendAllowed) {
@@ -181,24 +182,17 @@ export function SessionComposer({
                         </Button>
                     )}
                     {modelControl}
-                    <AnimateIcon
-                        animateOnHover
-                        asChild
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        aria-label={
+                            streaming ? t("agent.followUp") : t("session.send")
+                        }
+                        disabled={!sendAllowed}
+                        onClick={() => onSubmit?.(trimmed)}
                     >
-                        <Button
-                            type="button"
-                            size="icon-sm"
-                            aria-label={
-                                streaming
-                                    ? t("agent.followUp")
-                                    : t("session.send")
-                            }
-                            disabled={!sendAllowed}
-                            onClick={() => onSubmit?.(trimmed)}
-                        >
-                            <CornerDownLeftIcon />
-                        </Button>
-                    </AnimateIcon>
+                        <CornerDownLeftIcon />
+                    </Button>
                 </div>
             </div>
         </div>

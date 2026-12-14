@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { errorText } from "@/i18n/error-text";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -17,10 +21,6 @@ import {
     Input,
     toast,
 } from "@/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
-
-import { errorText } from "@/i18n/error-text";
 
 import type { SessionSummary } from "../grouping";
 import { useSessionStore } from "../store";

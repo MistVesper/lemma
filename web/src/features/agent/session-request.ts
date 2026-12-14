@@ -1,10 +1,7 @@
 import { modelCapabilities } from "@/features/provider";
-import type {
-    ModelFeatures,
-    ParamState,
-    RequestParam,
-} from "@/features/provider";
+import type { ParamState, RequestParam } from "@/features/provider";
 import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
+import type { Model } from "@/gen/lemma/v1/provider_pb";
 import {
     readStoredValue,
     removeStoredValue,
@@ -54,32 +51,30 @@ export function requestModelKey(providerId: string, model: string): string {
 }
 
 /**
- * The web search mode of a turn on a model with `features`: the session's
- * choice while the model supports it, else local tools for models that call
- * tools and off for the rest.
+ * The web search mode of a turn on `model`: the session's choice while the
+ * model supports it, else local tools for models that call tools and off for
+ * the rest.
  */
 export function webSearchModeFor(
     chosen: WebSearchMode | undefined,
-    features: ModelFeatures | undefined,
+    model: Pick<Model, "capabilities" | "params"> | undefined,
 ): WebSearchMode {
     if (
         chosen !== undefined &&
-        (chosen !== WebSearchMode.BUILTIN || hasBuiltinWebSearch(features))
+        (chosen !== WebSearchMode.BUILTIN || hasBuiltinWebSearch(model))
     ) {
         return chosen;
     }
-    return features === undefined || features.value.tools
+    return model === undefined || model.capabilities?.tools === true
         ? WebSearchMode.TOOL
         : WebSearchMode.OFF;
 }
 
-/** Whether a model with `features` mounts a built-in web search. */
+/** Whether `model` declares built-in web search capability. */
 export function hasBuiltinWebSearch(
-    features: ModelFeatures | undefined,
+    model: Pick<Model, "capabilities" | "params"> | undefined,
 ): boolean {
-    return (
-        features !== undefined && modelCapabilities(features).includes("web")
-    );
+    return model !== undefined && modelCapabilities(model).includes("web");
 }
 
 /**
@@ -90,7 +85,7 @@ export function hasBuiltinWebSearch(
 export function pinModelRequest(
     request: SessionRequest,
     modelKey: string,
-    params: RequestParam[],
+    params: readonly RequestParam[],
     webSearchMode: WebSearchMode,
 ): SessionRequest {
     return {
@@ -157,8 +152,18 @@ function parseParamState(value: unknown): ParamState | undefined {
             return typeof stored === "boolean"
                 ? { kind: "bool", on, value: stored }
                 : undefined;
-        case "number":
-            return { kind: "number", on, value: optionalNumber(stored) };
+        case "choice":
+            return typeof stored === "string"
+                ? { kind: "choice", on, value: stored }
+                : undefined;
+        case "int":
+            return typeof stored === "number" && Number.isFinite(stored)
+                ? { kind: "int", on, value: Math.round(stored) }
+                : undefined;
+        case "float":
+            return typeof stored === "number" && Number.isFinite(stored)
+                ? { kind: "float", on, value: stored }
+                : undefined;
         case "list":
             return Array.isArray(stored)
                 ? {
@@ -169,13 +174,6 @@ function parseParamState(value: unknown): ParamState | undefined {
                       ),
                   }
                 : undefined;
-        case "cache":
-            return {
-                kind: "cache",
-                on,
-                mode: optionalNumber(field(value, "mode")),
-                ttl: optionalNumber(field(value, "ttl")),
-            };
         default:
             return undefined;
     }
@@ -191,8 +189,4 @@ function entries(value: unknown): [string, unknown][] {
     return typeof value === "object" && value !== null && !Array.isArray(value)
         ? Object.entries(value)
         : [];
-}
-
-function optionalNumber(value: unknown): number | undefined {
-    return typeof value === "number" ? value : undefined;
 }

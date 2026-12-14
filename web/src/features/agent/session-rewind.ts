@@ -1,14 +1,24 @@
 import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
 
-import { nonEmptyId, resolveActivePath } from "./active-path";
+import { groupTurns, nonEmptyId, resolveActivePath } from "./active-path";
+import type { ConversationTurn } from "./active-path";
 import { hydrateToolResults, toUiMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
 
 /** Pending rewind state while editing/branching from an earlier user question. */
 export interface RewindState {
     backupLeafId: string | undefined;
+    backupSettledTurns: ConversationTurn[];
     parentId: string | undefined;
     previousDraft: string;
+}
+
+/** Parsed snapshot from `ListMessagesResponse`. */
+export interface ParsedMessageSnapshot {
+    treeMessages: UiMessage[];
+    leafId: string | undefined;
+    settledTurns: ConversationTurn[];
+    activeMessageId: string | undefined;
 }
 
 /** Inserts a non-empty draft for `key` or deletes `key` when `text` is empty. */
@@ -33,14 +43,22 @@ export function buildRewindPatch(
         sessionId: string | null;
         streaming: boolean;
         treeMessages: UiMessage[];
+        settledTurns: ConversationTurn[];
         rewind: RewindState | null;
         leafId: string | undefined;
         drafts: Record<string, string>;
     },
     userMessageId: string,
 ) {
-    const { sessionId, streaming, treeMessages, rewind, leafId, drafts } =
-        state;
+    const {
+        sessionId,
+        streaming,
+        treeMessages,
+        settledTurns,
+        rewind,
+        leafId,
+        drafts,
+    } = state;
     if (sessionId === null || streaming) {
         return null;
     }
@@ -50,9 +68,17 @@ export function buildRewindPatch(
     if (user === undefined) {
         return null;
     }
+    const backupSettledTurns =
+        rewind === null ? settledTurns : rewind.backupSettledTurns;
+    const cutIdx = backupSettledTurns.findIndex((t) => t.id === userMessageId);
+    const rewoundTurns =
+        cutIdx >= 0
+            ? backupSettledTurns.slice(0, cutIdx)
+            : groupTurns(resolveActivePath(treeMessages, user.parentId));
     return {
         rewind: {
             backupLeafId: rewind === null ? leafId : rewind.backupLeafId,
+            backupSettledTurns,
             parentId: user.parentId,
             previousDraft:
                 rewind === null
@@ -60,7 +86,7 @@ export function buildRewindPatch(
                     : rewind.previousDraft,
         },
         leafId: user.parentId,
-        items: resolveActivePath(treeMessages, user.parentId),
+        settledTurns: rewoundTurns,
         drafts: setDraftEntry(drafts, sessionId, user.content),
     };
 }
@@ -72,46 +98,59 @@ export function buildRewindPatch(
 export function buildCancelRewindPatch(state: {
     sessionId: string | null;
     rewind: RewindState | null;
-    treeMessages: UiMessage[];
     drafts: Record<string, string>;
 }) {
-    const { sessionId, rewind, treeMessages, drafts } = state;
+    const { sessionId, rewind, drafts } = state;
     if (sessionId === null || rewind === null) {
         return null;
     }
     return {
         leafId: rewind.backupLeafId,
-        items: resolveActivePath(treeMessages, rewind.backupLeafId),
+        settledTurns: rewind.backupSettledTurns,
         rewind: null,
         drafts: setDraftEntry(drafts, sessionId, rewind.previousDraft),
     };
 }
 
-/** Applies a message label update across `treeMessages` and recomputes `items`. */
+/**
+ * Applies a message label update across `treeMessages`, preserving `===`
+ * references on unaffected `ConversationTurn` entries in `settledTurns`.
+ */
 export function buildMessageLabelPatch(
     treeMessages: UiMessage[],
-    leafId: string | undefined,
+    settledTurns: ConversationTurn[],
     messageId: string,
     rawLabel: string | undefined,
 ) {
     const label = nonEmptyId(rawLabel);
-    const updated = treeMessages.map((m) =>
+    const updatedTree = treeMessages.map((m) =>
         m.id === messageId ? { ...m, label } : m,
     );
-    return { treeMessages: updated, items: resolveActivePath(updated, leafId) };
+    const updatedTurns = settledTurns.map((turn) => {
+        if (turn.userMessage.id === messageId) {
+            return { ...turn, userMessage: { ...turn.userMessage, label } };
+        }
+        if (turn.finalReply?.id === messageId) {
+            return { ...turn, finalReply: { ...turn.finalReply, label } };
+        }
+        return turn;
+    });
+    return { treeMessages: updatedTree, settledTurns: updatedTurns };
 }
 
 /**
- * Maps a `ListMessagesResponse` into hydrated UI messages, active path items,
- * and normalized pointers.
+ * Maps a `ListMessagesResponse` into hydrated UI messages, settled turns, and
+ * normalized pointers.
  */
-export function parseMessageList(res: ListMessagesResponse) {
+export function parseMessageList(
+    res: ListMessagesResponse,
+): ParsedMessageSnapshot {
     const treeMessages = hydrateToolResults(res.messages.map(toUiMessage));
     const leafId = nonEmptyId(res.leafId);
     return {
         treeMessages,
         leafId,
-        items: resolveActivePath(treeMessages, leafId),
+        settledTurns: groupTurns(resolveActivePath(treeMessages, leafId)),
         activeMessageId: nonEmptyId(res.activeMessageId),
     };
 }

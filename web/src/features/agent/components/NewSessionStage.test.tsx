@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { Toaster, TooltipProvider } from "@/ui";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -9,11 +8,18 @@ import type { ModelProviderGroup } from "@/features/provider";
 import {
     InputDisposition,
     SessionEventSchema,
+    WatchSessionResponseSchema,
     WebSearchMode,
 } from "@/gen/lemma/v1/agent_pb";
-import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
+import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
+import {
+    ApiFormat,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+} from "@/gen/lemma/v1/provider_pb";
 import { ListMessagesResponseSchema } from "@/gen/lemma/v1/session_pb";
 import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
+import { Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import type { ModelSelection } from "../useModelSelection";
@@ -38,7 +44,8 @@ const rpc = vi.hoisted(() => ({
             (req: {
                 sessionId: string;
                 afterSeq: bigint;
-            }) => AsyncIterable<{ event?: unknown }>
+                epoch: bigint;
+            }) => AsyncIterable<WatchSessionResponse>
         >(),
 }));
 
@@ -54,15 +61,14 @@ const defaultProviders: ModelProviderGroup[] = [
         id: "p1",
         name: "Acme",
         enabled: true,
+        apiFormat: ApiFormat.OPENAI,
         models: [
-            {
+            create(ModelSchema, {
                 id: "m1",
                 name: "m1",
-                features: {
-                    case: "openaiChat",
-                    value: create(OpenaiChatFeaturesSchema, { tools: true }),
-                },
-            },
+                enabled: true,
+                capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+            }),
         ],
     },
 ];
@@ -75,12 +81,15 @@ const defaultDirectoryControl: SessionDirectoryControl = {
 
 const doneStream = async function* () {
     await Promise.resolve();
-    yield {
-        event: create(SessionEventSchema, {
-            seq: 1n,
-            kind: { case: "turnDone", value: {} },
-        }),
-    };
+    yield create(WatchSessionResponseSchema, {
+        epoch: 1n,
+        events: [
+            create(SessionEventSchema, {
+                seq: 1n,
+                kind: { case: "turnDone", value: {} },
+            }),
+        ],
+    });
 };
 
 const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
@@ -91,6 +100,7 @@ const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
                 directoryControl={defaultDirectoryControl}
                 modelOptions={defaultOptions}
                 providers={defaultProviders}
+                paramCatalog={[]}
                 onOpenProviders={vi.fn<() => void>()}
                 onCreateSession={() => Promise.resolve("new")}
                 {...props}
@@ -112,11 +122,12 @@ beforeEach(() => {
     rpc.watchSession.mockImplementation(doneStream);
 });
 
-it("creates a new session without pre-send listMessages, preserves draft on failure, and disables without models", async () => {
+it("atomically creates a session, adopts request choices, notifies onSessionCreated, and preserves draft on failure", async () => {
     const user = userEvent.setup();
     const onCreateSession = vi.fn<(directory?: string) => Promise<string>>(() =>
         Promise.resolve("new"),
     );
+    const onSessionCreated = vi.fn<(id: string) => void>();
 
     const { rerender } = renderStage({
         directoryControl: {
@@ -125,6 +136,7 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
             canPickDirectory: false,
         },
         onCreateSession,
+        onSessionCreated,
     });
 
     const composer = screen.getByRole("textbox", { name: "Type a message…" });
@@ -134,7 +146,8 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
         expect(rpc.sendInput).toHaveBeenCalled();
     });
     expect(onCreateSession).toHaveBeenCalledWith("/work/custom");
-    expect(rpc.listMessages).toHaveBeenCalledTimes(1);
+    expect(onSessionCreated).toHaveBeenCalledWith("new");
+    expect(rpc.listMessages).not.toHaveBeenCalled();
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
         content: "start here",
@@ -152,6 +165,7 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
                 directoryControl={defaultDirectoryControl}
                 modelOptions={defaultOptions}
                 providers={defaultProviders}
+                paramCatalog={[]}
                 onOpenProviders={vi.fn<() => void>()}
                 onCreateSession={() =>
                     Promise.reject(new ConnectError("down", Code.Unavailable))
@@ -176,6 +190,7 @@ it("creates a new session without pre-send listMessages, preserves draft on fail
                 directoryControl={defaultDirectoryControl}
                 modelOptions={[]}
                 providers={[]}
+                paramCatalog={[]}
                 onOpenProviders={vi.fn<() => void>()}
                 onCreateSession={onCreateSession}
             />

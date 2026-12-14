@@ -2,7 +2,6 @@ import { create } from "@bufbuild/protobuf";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { toast, Toaster, TooltipProvider } from "@/ui";
 import {
     act,
     fireEvent,
@@ -11,19 +10,32 @@ import {
     waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ModelProviderGroup } from "@/features/provider";
+import { stopSessionStatusWatch } from "@/features/session";
 import {
     InputDelivery,
     InputDisposition,
-    RequestOptionsSchema,
+    ParamValueSchema,
+    RequestParamsSchema,
     SessionEventSchema,
+    WatchSessionResponseSchema,
     WebSearchMode,
 } from "@/gen/lemma/v1/agent_pb";
-import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
+import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
+import {
+    ApiFormat,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
+import type { ParamCatalogItem } from "@/gen/lemma/v1/provider_pb";
 import {
     ListMessagesResponseSchema,
+    MessageRole,
     MessageStatus,
     SetMessageLabelResponseSchema,
 } from "@/gen/lemma/v1/session_pb";
@@ -31,7 +43,10 @@ import type {
     ListMessagesResponse,
     MessageSchema,
 } from "@/gen/lemma/v1/session_pb";
+import * as ui from "@/ui";
+import { toast, Toaster, TooltipProvider } from "@/ui";
 
+import { groupTurns } from "../active-path";
 import { useActiveSessionStore } from "../store";
 import type { TurnTarget } from "../turn-target";
 import type { ModelSelection } from "../useModelSelection";
@@ -45,7 +60,7 @@ type MessageExtra = Omit<
     "$typeName"
 >;
 
-type Stream = AsyncIterable<{ event?: unknown }>;
+type Stream = AsyncIterable<WatchSessionResponse>;
 
 const firstButton = (name: string): HTMLElement => {
     const [button] = screen.getAllByRole("button", { name });
@@ -72,17 +87,18 @@ const rpc = vi.hoisted(() => ({
         >(),
     sendInput:
         vi.fn<
-            (req: {
-                sessionId: string;
-                content: string;
-                providerId: string;
-                model: string;
-                delivery: InputDelivery;
-                parentId?: string;
-            }) => Promise<{ messageId: string; disposition: InputDisposition }>
+            (
+                req: object,
+            ) => Promise<{ messageId: string; disposition: InputDisposition }>
         >(),
     watchSession:
-        vi.fn<(req: { sessionId: string; afterSeq: bigint }) => Stream>(),
+        vi.fn<
+            (req: {
+                sessionId: string;
+                afterSeq: bigint;
+                epoch: bigint;
+            }) => Stream
+        >(),
     abortSession: vi.fn<(req: { sessionId: string }) => Promise<unknown>>(),
 }));
 
@@ -106,27 +122,46 @@ const defaultProviders: ModelProviderGroup[] = [
         id: "p1",
         name: "Acme",
         enabled: true,
+        apiFormat: ApiFormat.OPENAI,
         models: [
-            {
+            create(ModelSchema, {
                 id: "m1",
                 name: "m1",
-                features: {
-                    case: "openaiChat",
-                    value: create(OpenaiChatFeaturesSchema, { tools: true }),
-                },
-            },
+                enabled: true,
+                capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+            }),
         ],
     },
 ];
 
+const defaultCatalog: ParamCatalogItem[] = [
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "temperature",
+        surface: ParamSurface.PARAMS,
+        step: 0.1,
+        template: create(ParamSpecSchema, {
+            key: "temperature",
+            domain: { case: "floatRange", value: { min: 0, max: 2 } },
+        }),
+    }),
+];
+
+const protoRole = (role: "user" | "assistant" | "tool"): MessageRole =>
+    role === "user"
+        ? MessageRole.USER
+        : role === "tool"
+          ? MessageRole.TOOL
+          : MessageRole.ASSISTANT;
+
 const protoMessage = (
     id: string,
-    role: string,
+    role: "user" | "assistant" | "tool",
     content: string,
     extra: MessageExtra = {},
 ): MessageInit => ({
     id,
-    role,
+    role: protoRole(role),
     blocks:
         content === ""
             ? []
@@ -141,14 +176,96 @@ const protoMessage = (
 const history = (messages: MessageInit[], leafId = ""): ListMessagesResponse =>
     create(ListMessagesResponseSchema, { messages, leafId });
 
+const deltaFrame = (seq: bigint, content: string): WatchSessionResponse =>
+    create(WatchSessionResponseSchema, {
+        epoch: 1n,
+        events: [
+            create(SessionEventSchema, {
+                seq,
+                kind: {
+                    case: "blockDelta",
+                    value: {
+                        blockIndex: 0,
+                        part: { case: "text", value: { content } },
+                    },
+                },
+            }),
+        ],
+    });
+
+const createGatedDeltaStream = (
+    liveMs: number,
+    gate0: Promise<undefined>,
+    gate1: Promise<undefined>,
+    gate2: Promise<undefined>,
+    finishGate: Promise<undefined>,
+) =>
+    async function* () {
+        yield create(WatchSessionResponseSchema, {
+            epoch: 1n,
+            events: [
+                create(SessionEventSchema, {
+                    seq: 1n,
+                    occurredAt: timestampFromDate(new Date(liveMs)),
+                    kind: {
+                        case: "turnStarted",
+                        value: {
+                            messageId: "u-live",
+                            parentId: "a2",
+                            content: "Live question",
+                            providerId: "p1",
+                            model: "m1",
+                        },
+                    },
+                }),
+                create(SessionEventSchema, {
+                    seq: 2n,
+                    kind: {
+                        case: "stepStarted",
+                        value: {
+                            messageId: "a-live",
+                            parentId: "u-live",
+                            providerId: "p1",
+                            model: "m1",
+                        },
+                    },
+                }),
+            ],
+        });
+        await gate0;
+        yield deltaFrame(3n, "chunk-0 ");
+        await gate1;
+        yield deltaFrame(4n, "chunk-1 ");
+        await gate2;
+        yield deltaFrame(5n, "chunk-2 ");
+        await finishGate;
+        yield create(WatchSessionResponseSchema, {
+            epoch: 1n,
+            events: [
+                create(SessionEventSchema, {
+                    seq: 10n,
+                    kind: { case: "turnDone", value: {} },
+                }),
+            ],
+        });
+    };
+
+const countHistoricalCalls = (
+    calls: readonly (readonly [number])[],
+    targets: ReadonlySet<number>,
+): number => calls.filter(([ms]) => targets.has(ms)).length;
+
 const doneStream = async function* () {
     await Promise.resolve();
-    yield {
-        event: create(SessionEventSchema, {
-            seq: 1n,
-            kind: { case: "turnDone", value: {} },
-        }),
-    };
+    yield create(WatchSessionResponseSchema, {
+        epoch: 1n,
+        events: [
+            create(SessionEventSchema, {
+                seq: 1n,
+                kind: { case: "turnDone", value: {} },
+            }),
+        ],
+    });
 };
 
 const renderActive = (props: Partial<ActiveSessionViewProps> = {}) =>
@@ -160,6 +277,7 @@ const renderActive = (props: Partial<ActiveSessionViewProps> = {}) =>
                 directory="/work/alpha"
                 modelOptions={defaultOptions}
                 providers={defaultProviders}
+                paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
                 {...props}
             />
@@ -169,6 +287,7 @@ const renderActive = (props: Partial<ActiveSessionViewProps> = {}) =>
 const composer = () => screen.getByRole("textbox", { name: "Type a message…" });
 
 beforeEach(() => {
+    stopSessionStatusWatch();
     useActiveSessionStore.getState().reset();
     localStorage.clear();
     vi.resetAllMocks();
@@ -188,6 +307,105 @@ beforeEach(() => {
             }),
         ),
     );
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+it("renders loading skeleton and retryable error state when listMessages fails", async () => {
+    const user = userEvent.setup();
+    rpc.listMessages
+        .mockRejectedValueOnce(new ConnectError("down", Code.Unavailable))
+        .mockResolvedValueOnce(
+            history([protoMessage("u1", "user", "Recovered turn")], "u1"),
+        );
+
+    renderActive();
+
+    expect(screen.getByRole("status", { name: "Loading…" })).toBeDefined();
+    expect(
+        await screen.findByText("Connection failed, try again"),
+    ).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Recovered turn")).toBeDefined();
+});
+
+it("does not re-render settled historical TurnView instances during liveTurn streaming deltas", async () => {
+    const HIST_1_MS = 1_700_000_001_000;
+    const HIST_2_MS = 1_700_000_002_000;
+    const LIVE_MS = 1_700_000_099_000;
+
+    rpc.listMessages.mockResolvedValue(
+        history(
+            [
+                protoMessage("u1", "user", "Historical Q1", {
+                    createdAt: timestampFromDate(new Date(HIST_1_MS)),
+                }),
+                protoMessage("a1", "assistant", "Historical A1", {
+                    parentId: "u1",
+                }),
+                protoMessage("u2", "user", "Historical Q2", {
+                    parentId: "a1",
+                    createdAt: timestampFromDate(new Date(HIST_2_MS)),
+                }),
+                protoMessage("a2", "assistant", "Historical A2", {
+                    parentId: "u2",
+                }),
+            ],
+            "a2",
+        ),
+    );
+
+    const gate0 = Promise.withResolvers<undefined>();
+    const gate1 = Promise.withResolvers<undefined>();
+    const gate2 = Promise.withResolvers<undefined>();
+    const finishGate = Promise.withResolvers<undefined>();
+    rpc.watchSession.mockImplementation(
+        createGatedDeltaStream(
+            LIVE_MS,
+            gate0.promise,
+            gate1.promise,
+            gate2.promise,
+            finishGate.promise,
+        ),
+    );
+
+    renderActive();
+    expect(await screen.findByText("Historical A2")).toBeDefined();
+
+    const clockSpy = vi.spyOn(ui, "formatClockTime");
+    const sending = useActiveSessionStore
+        .getState()
+        .send(
+            {
+                providerId: "p1",
+                model: "m1",
+                webSearchMode: WebSearchMode.TOOL,
+                params: create(RequestParamsSchema),
+            },
+            "Live question",
+        );
+
+    await screen.findByText("Live question");
+    clockSpy.mockClear();
+
+    gate0.resolve(undefined);
+    await screen.findByText(/chunk-0/u);
+    gate1.resolve(undefined);
+    await screen.findByText(/chunk-1/u);
+    gate2.resolve(undefined);
+    await screen.findByText(/chunk-2/u);
+
+    expect(
+        countHistoricalCalls(
+            clockSpy.mock.calls,
+            new Set([HIST_1_MS, HIST_2_MS]),
+        ),
+    ).toBe(0);
+
+    finishGate.resolve(undefined);
+    await sending;
 });
 
 it("inspects ordered timeline steps and markdown code blocks in the right pane", async () => {
@@ -433,7 +651,7 @@ it("retries failed turns with or without selected model and handles retry errors
                 providerId: "p-err",
                 model: "m-err",
                 delivery: InputDelivery.START,
-                parentId: "a0",
+                branch: { case: "parentMessageId", value: "a0" },
             }),
             expect.anything(),
         );
@@ -449,6 +667,7 @@ it("retries failed turns with or without selected model and handles retry errors
                 sessionId="c1"
                 modelOptions={defaultOptions}
                 providers={defaultProviders}
+                paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
             />
         </TooltipProvider>,
@@ -460,27 +679,24 @@ it("retries failed turns with or without selected model and handles retry errors
     ).toBeDefined();
     await user.keyboard("{Escape}");
 
+    rpc.sendInput.mockRejectedValueOnce(new Error("retry boom"));
+    await user.click(screen.getByRole("button", { name: "Retry with m1" }));
+    expect(
+        await screen.findByText("Something went wrong, please try again"),
+    ).toBeDefined();
+
     await user.click(screen.getByRole("button", { name: "Retry with m1" }));
     await waitFor(() => {
         expect(rpc.sendInput).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 providerId: "p1",
                 model: "m1",
-                parentId: "a0",
+                branch: { case: "parentMessageId", value: "a0" },
             }),
             expect.anything(),
         );
     });
 
-    useActiveSessionStore.setState({
-        send: () => Promise.reject(new Error("retry boom")),
-    });
-    await user.click(screen.getByRole("button", { name: "Retry with m1" }));
-    expect(
-        await screen.findByText("Something went wrong, please try again"),
-    ).toBeDefined();
-
-    await useActiveSessionStore.getState().open("c1");
     rpc.listMessages.mockResolvedValueOnce(
         history(
             [
@@ -509,14 +725,17 @@ it("retries failed turns with or without selected model and handles retry errors
     );
 });
 
-it("renders streaming step, queued count, steer, follow-up, abort, and reconnect indicators", async () => {
+it("renders streaming step, queued count, steer, follow-up, abort error toast, and reconnect indicators", async () => {
     const user = userEvent.setup();
     renderActive();
     await waitFor(() => {
         expect(rpc.listMessages).toHaveBeenCalled();
     });
 
-    const abort = vi.fn<() => Promise<void>>(() => Promise.resolve());
+    const abort = vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new ConnectError("down", Code.Unavailable))
+        .mockResolvedValueOnce();
     const steer = vi.fn<(target: TurnTarget, c: string) => Promise<void>>(() =>
         Promise.resolve(),
     );
@@ -526,7 +745,7 @@ it("renders streaming step, queued count, steer, follow-up, abort, and reconnect
         streaming: true,
         turnStartedAtMs: null,
         currentStep: { kind: "tool", name: "bash" },
-        reconnectingOffset: null,
+        reconnecting: false,
         queuedInputs: [
             {
                 messageId: "q1",
@@ -549,19 +768,18 @@ it("renders streaming step, queued count, steer, follow-up, abort, and reconnect
 
     await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(abort).toHaveBeenCalledOnce();
+    expect(
+        await screen.findByText("Connection failed, try again"),
+    ).toBeDefined();
 
     useActiveSessionStore.setState({
         streaming: true,
         turnStartedAtMs: Date.now(),
         currentStep: { kind: "thinking" },
-        reconnectingOffset: 12,
+        reconnecting: true,
         queuedInputs: [],
     });
-    expect(
-        await screen.findAllByText(
-            "Connection interrupted, resuming from event 12…",
-        ),
-    ).toHaveLength(2);
+    expect(await screen.findAllByText("Reconnecting…")).toHaveLength(2);
 });
 
 it("isolates unsent drafts per sessionId, trims on send, and closes stale panes across switches", async () => {
@@ -582,6 +800,7 @@ it("isolates unsent drafts per sessionId, trims on send, and closes stale panes 
                 sessionId="c2"
                 modelOptions={defaultOptions}
                 providers={defaultProviders}
+                paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
             />
         </TooltipProvider>,
@@ -600,6 +819,7 @@ it("isolates unsent drafts per sessionId, trims on send, and closes stale panes 
                 sessionId="c1"
                 modelOptions={defaultOptions}
                 providers={defaultProviders}
+                paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
             />
         </TooltipProvider>,
@@ -628,7 +848,7 @@ it("isolates unsent drafts per sessionId, trims on send, and closes stale panes 
     ).toBeDefined();
 });
 
-it("ignores Ctrl+K inside composer and regenerates settled turns on sibling parentId", async () => {
+it("ignores Ctrl+K inside composer and regenerates settled turns on sibling branch", async () => {
     const user = userEvent.setup();
     rpc.listMessages.mockResolvedValue(
         history(
@@ -657,7 +877,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
                 content: "Explain it",
                 providerId: "p1",
                 model: "m1",
-                parentId: "",
+                branch: { case: "fromRoot", value: true },
             }),
             expect.anything(),
         );
@@ -673,13 +893,14 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
                 sessionId="c1"
                 modelOptions={[]}
                 providers={[]}
+                paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
             />
         </TooltipProvider>,
     );
     act(() => {
         useActiveSessionStore.setState({
-            items: [
+            settledTurns: groupTurns([
                 {
                     id: "u-no-m",
                     role: "user",
@@ -727,7 +948,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
                     model: "m-saved",
                     toolCalls: [],
                 },
-            ],
+            ]),
         });
     });
     const regenButtons = screen.getAllByRole("button", { name: "Regenerate" });
@@ -738,14 +959,14 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling pare
             expect.objectContaining({
                 providerId: "p-saved",
                 model: "m-saved",
-                parentId: "a-no-m",
+                branch: { case: "parentMessageId", value: "a-no-m" },
             }),
             expect.anything(),
         );
     });
 });
 
-it("opens the advanced parameter pane from the plus menu and sends what it switches on", async () => {
+it("opens the advanced parameter pane from the plus menu and sends switched-on RequestParams", async () => {
     const user = userEvent.setup();
     renderActive({
         providers: [
@@ -753,18 +974,25 @@ it("opens the advanced parameter pane from the plus menu and sends what it switc
                 id: "p1",
                 name: "Acme",
                 enabled: true,
+                apiFormat: ApiFormat.OPENAI,
                 models: [
-                    {
+                    create(ModelSchema, {
                         id: "m1",
                         name: "m1",
-                        features: {
-                            case: "openaiChat",
-                            value: create(OpenaiChatFeaturesSchema, {
-                                tools: true,
-                                temperature: { min: 0, max: 2 },
+                        enabled: true,
+                        capabilities: create(ModelCapabilitiesSchema, {
+                            tools: true,
+                        }),
+                        params: [
+                            create(ParamSpecSchema, {
+                                key: "temperature",
+                                domain: {
+                                    case: "floatRange",
+                                    value: { min: 0, max: 2 },
+                                },
                             }),
-                        },
-                    },
+                        ],
+                    }),
                 ],
             },
         ],
@@ -772,16 +1000,13 @@ it("opens the advanced parameter pane from the plus menu and sends what it switc
     await waitFor(() => {
         expect(rpc.listMessages).toHaveBeenCalled();
     });
-    const toggleParams = async () => {
-        await user.click(screen.getByRole("button", { name: "More options" }));
-        await user.click(
-            await screen.findByRole("menuitemcheckbox", {
-                name: "Advanced parameters",
-            }),
-        );
-    };
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    await user.click(
+        await screen.findByRole("menuitemcheckbox", {
+            name: "Advanced parameters",
+        }),
+    );
 
-    await toggleParams();
     await user.click(
         await screen.findByRole("switch", { name: "Temperature" }),
     );
@@ -791,14 +1016,15 @@ it("opens the advanced parameter pane from the plus menu and sends what it switc
             expect.objectContaining({
                 content: "warm",
                 webSearchMode: WebSearchMode.TOOL,
-                options: create(RequestOptionsSchema, {
-                    format: { case: "openaiChat", value: { temperature: 1 } },
+                params: create(RequestParamsSchema, {
+                    values: {
+                        temperature: create(ParamValueSchema, {
+                            kind: { case: "floatVal", value: 0 },
+                        }),
+                    },
                 }),
             }),
             expect.anything(),
         );
     });
-    await toggleParams();
-
-    expect(screen.queryByRole("switch", { name: "Temperature" })).toBeNull();
 });

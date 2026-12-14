@@ -1,16 +1,17 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { WatchSessionStatusesResponse } from "@/gen/lemma/v1/agent_pb";
 import { SessionSchema } from "@/gen/lemma/v1/session_pb";
 import type { Session } from "@/gen/lemma/v1/session_pb";
+import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
 
-import { useSessionStore } from "../store";
+import { stopSessionStatusWatch, useSessionStore } from "../store";
 import { SessionList } from "./SessionList";
 import type { SessionListProps } from "./SessionList";
 
@@ -23,12 +24,45 @@ const rpc = vi.hoisted(() => ({
     renameSession:
         vi.fn<(req: { id: string; title: string }) => Promise<Reply>>(),
     deleteSession: vi.fn<(req: { id: string }) => Promise<object>>(),
+    watchSessionStatuses:
+        vi.fn<
+            (
+                req: object,
+                opts?: { signal?: AbortSignal },
+            ) => AsyncIterable<WatchSessionStatusesResponse>
+        >(),
 }));
 
-vi.mock("@/rpc/clients", () => ({ sessionClient: rpc }));
+vi.mock("@/rpc/clients", () => ({
+    sessionClient: {
+        listSessions: rpc.listSessions,
+        renameSession: rpc.renameSession,
+        deleteSession: rpc.deleteSession,
+    },
+    agentClient: { watchSessionStatuses: rpc.watchSessionStatuses },
+}));
 
 const NOW = new Date(2026, 9, 31, 12, 0, 0).getTime();
 const DAY = 24 * 60 * 60 * 1000;
+
+function idleStream(
+    signal?: AbortSignal,
+): AsyncIterable<WatchSessionStatusesResponse> {
+    return {
+        [Symbol.asyncIterator]() {
+            return {
+                next: () =>
+                    new Promise((resolve) => {
+                        signal?.addEventListener(
+                            "abort",
+                            () => resolve({ value: undefined, done: true }),
+                            { once: true },
+                        );
+                    }),
+            };
+        },
+    };
+}
 
 const session = (
     id: string,
@@ -81,9 +115,13 @@ const startRename = async (user: UserEvent, title: string) => {
 };
 
 beforeEach(() => {
+    stopSessionStatusWatch();
     vi.resetAllMocks();
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     useSessionStore.setState(useSessionStore.getInitialState());
+    rpc.watchSessionStatuses.mockImplementation((_req, opts) =>
+        idleStream(opts?.signal),
+    );
     rpc.listSessions.mockResolvedValue({
         sessions: [
             session("c1", "Trip plans", 0, "/work/alpha"),
@@ -99,6 +137,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    stopSessionStatusWatch();
     vi.useRealTimers();
 });
 
@@ -119,6 +158,23 @@ it("shows placeholders, then sessions grouped by directory with active markers",
     expect(
         screen.getByText("Budget").closest("button")?.dataset["active"],
     ).toBeUndefined();
+});
+
+it("renders error state when initial load fails and recovers on Retry", async () => {
+    const user = userEvent.setup();
+    rpc.listSessions
+        .mockRejectedValueOnce(new ConnectError("down", Code.Unavailable))
+        .mockResolvedValueOnce({
+            sessions: [session("c1", "Trip plans", 0, "/work/alpha")],
+        });
+
+    renderList();
+
+    expect(
+        await screen.findByText("Connection failed, try again"),
+    ).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Trip plans")).toBeDefined();
 });
 
 it("highlights the active new-session directory header and starts new sessions in directories", async () => {

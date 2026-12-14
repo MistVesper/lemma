@@ -42,7 +42,7 @@ npm ci
 
 | 变量 | 读取方 | 含义 |
 | --- | --- | --- |
-| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.db`、`sessions/`、`blobs/`、`secrets.json` 与 `workspaces/` 所在的数据目录（默认 `./data`） |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.lock`、`lemma.db`、`sessions/`、`secrets.json` 与 `workspaces/` 所在的数据目录（默认 `./data`） |
 | `LEMMA_PORT` | `lemma-daemon` | `lemma-daemon` 在 `127.0.0.1` 上监听的 TCP 端口（默认 `1025`） |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | 未打包桌面端加载 `lemma-napi` 所用的 Cargo profile（默认 `debug`） |
 | `LEMMA_DEBUG_PORT` | `desktop/` | Chromium 远程调试端口 |

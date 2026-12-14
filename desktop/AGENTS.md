@@ -3,4 +3,4 @@
 Supplements [AGENTS.md](../AGENTS.md) and [web/AGENTS.md](../web/AGENTS.md).
 
 - **Renderer reuse:** the Electron renderer builds directly from `web/`; make all UI edits in `web/`.
-- **Direct engine channel:** `src/engine.ts` runs `lemma-napi` in an Electron utility process, and `main.ts` wires a `MessagePort` directly between that utility process and the renderer (`window.lemmaDesktop` in `src/preload.ts` is consumed only by `web/src/platform/`).
+- **Loopback engine host:** `src/engine.ts` runs `lemma-napi` in an Electron utility process (`src/engine-host.ts`) serving a loopback HTTP server (`127.0.0.1:<port>`) protected by a per-launch 256-bit Bearer token, and `src/preload.ts` exposes the endpoint and desktop bridge on `window.lemmaDesktop` (consumed only by `web/src/platform/`).

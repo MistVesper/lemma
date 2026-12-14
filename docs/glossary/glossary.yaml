@@ -58,8 +58,8 @@ sections:
           - crates/lemma-engine/src/agent/service.rs
           - crates/lemma-engine/src/agent/agent_loop.rs
         def:
-          en: "The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-agent`)."
-          zh: 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-agent`）。
+          en: "The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-engine`)."
+          zh: 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-engine`）。
       - en: step
         zh: 步骤
         term_table: true
@@ -103,8 +103,8 @@ sections:
         anchors:
           - crates/lemma-store/src/provider/preset.rs
         def:
-          en: A single-format model provider seeded from `lemma-provider`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults.
-          zh: 由 `lemma-provider` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其数据库行支持自定义编辑，也可重置回预置默认值。
+          en: A single-format model provider seeded from `lemma-store`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults.
+          zh: 由 `lemma-store` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其数据库行支持自定义编辑，也可重置回预置默认值。
       - en: custom provider
         zh: 自定义服务商
         anchors:
@@ -126,23 +126,24 @@ sections:
         anchors:
           - crates/lemma-core/src/endpoint.rs
         def:
-          en: The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`.
-          zh: 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。
+          en: The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_core::ApiFormat`.
+          zh: 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_core::ApiFormat` 定义。
       - en: model feature
         zh: 模型特性
         forbid_zh: ["模型能力", "模型功能"]
         anchors:
           - crates/lemma-store/src/provider/provider_model.rs
+          - crates/lemma-core/src/model_param.rs
         def:
-          en: A format-specific wire-field capability (with optional allowed values, range bounds, and session default) declared on a model and intersected with per-turn request options.
-          zh: 在模型上按 API 格式声明并与每轮请求参数求交的线上字段级特性（可含允许取值子集、数值范围与会话初始默认值）。
+          en: A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options.
+          zh: 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。
       - en: adapter
         zh: 适配器
         anchors:
           - crates/lemma-exec/src/adapter/model_adapter.rs
         def:
-          en: A `lemma_model::Adapter` implementation in `lemma-adapter` translating between canonical requests/events and one vendor wire format.
-          zh: "`lemma-adapter` 中的 `lemma_model::Adapter` 实现，负责规范请求/事件与特定厂商线上格式之间的转换。"
+          en: A `lemma_core::Adapter` implementation in `lemma-exec` translating between canonical requests/events and one vendor wire format.
+          zh: "`lemma-exec` 中的 `lemma_core::Adapter` 实现，负责规范请求/事件与特定厂商线上格式之间的转换。"
 
   - id: tools
     title:
@@ -171,8 +172,8 @@ sections:
           - crates/lemma-exec/src/adapter/web.rs
           - crates/lemma-exec/src/tool/web.rs
         def:
-          en: One web provider's HTTP client in `lemma-adapter`; web tools try enabled backends in configured order and fall back on any error.
-          zh: "`lemma-adapter` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。"
+          en: One web provider's HTTP client in `lemma-exec`; web tools try enabled backends in configured order and fall back on any error.
+          zh: "`lemma-exec` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。"
 
   - id: runtimes_and_errors
     title:
@@ -184,8 +185,8 @@ sections:
         anchors:
           - crates/lemma-engine/src/engine.rs
         def:
-          en: "`Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `sessions/`, `secrets.json`, `workspaces/`)."
-          zh: "`lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。"
+          en: "`Engine` in `lemma-engine`: the Connect services assembled over one exclusively locked data directory (`lemma.lock`, `lemma.db`, `sessions/`, `secrets.json`, `workspaces/`)."
+          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。"
       - en: loopback server
         zh: 回环服务
         anchors:

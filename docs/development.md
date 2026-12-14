@@ -42,7 +42,7 @@ npm ci
 
 | Variable | Reader | Meaning |
 | --- | --- | --- |
-| `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.db`, `sessions/`, `blobs/`, `secrets.json`, and `workspaces/` (default `./data`) |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.lock`, `lemma.db`, `sessions/`, `secrets.json`, and `workspaces/` (default `./data`) |
 | `LEMMA_PORT` | `lemma-daemon` | TCP port `lemma-daemon` binds on `127.0.0.1` (default `1025`) |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | Cargo profile of `lemma-napi` for unpackaged runs (default `debug`) |
 | `LEMMA_DEBUG_PORT` | `desktop/` | Chromium remote-debugging port |

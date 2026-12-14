@@ -18,7 +18,7 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **轮** | turn | 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-agent`）。 | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
+| **轮** | turn | 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-engine`）。 | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
 | **步骤** | step | 一次模型请求及其触发的工具调用。 | `crates/lemma-engine/src/agent/agent_loop.rs` |
 | **steer** | steer | 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
 | **follow-up** | follow-up | 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
@@ -28,12 +28,12 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **预置服务商** | predefined provider | 由 `lemma-provider` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其数据库行支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-store/src/provider/preset.rs` |
+| **预置服务商** | predefined provider | 由 `lemma-store` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其数据库行支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-store/src/provider/preset.rs` |
 | **自定义服务商** | custom provider | 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。 | `crates/lemma-store/src/provider/provider_row.rs` |
 | **网页搜索与抓取服务商** | web provider | 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的加密 API 密钥以及在搜索与抓取回退链中的顺序。 | `crates/lemma-store/src/provider/web_provider_kind.rs` |
-| **API 格式** | API format | 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_model::ApiFormat` 定义。 | `crates/lemma-core/src/endpoint.rs` |
-| **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数求交的线上字段级特性（可含允许取值子集、数值范围与会话初始默认值）。 | `crates/lemma-store/src/provider/provider_model.rs` |
-| **适配器** | adapter | `lemma-adapter` 中的 `lemma_model::Adapter` 实现，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/lemma-exec/src/adapter/model_adapter.rs` |
+| **API 格式** | API format | 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_core::ApiFormat` 定义。 | `crates/lemma-core/src/endpoint.rs` |
+| **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。 | `crates/lemma-store/src/provider/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
+| **适配器** | adapter | `lemma-exec` 中的 `lemma_core::Adapter` 实现，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/lemma-exec/src/adapter/model_adapter.rs` |
 
 ## 工具
 
@@ -41,13 +41,13 @@
 | --- | --- | --- | --- |
 | **会话目录** | session directory | 会话中文件与终端工具运行的根目录：创建会话时绑定的绝对路径，或其独立工作区。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs` |
 | **工作区** | workspace | 未绑定目录的会话在本地数据目录下生成的 `workspaces/<session id>` 目录。 | `crates/lemma-engine/src/agent/service.rs` |
-| **网页搜索与抓取后端** | web backend | `lemma-adapter` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。 | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
+| **网页搜索与抓取后端** | web backend | `lemma-exec` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。 | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
 
 ## 运行时与错误
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/lemma-engine/src/engine.rs` |
+| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/lemma-engine/src/engine.rs` |
 | **回环服务** | loopback server | `lemma-engine` 中的 `LoopbackServer`：监听于 `127.0.0.1:<port>`、带回环 `Host` 校验与每次启动生成的 256 位 Bearer 凭据鉴权的 `Engine` 服务（桌面端与 Android 使用）。 | `crates/lemma-engine/src/loopback_server.rs` |
 | **错误原因** | error reason | `errors.proto` 中封闭枚举 `ErrorReason` 的取值，作为 `ErrorInfo` 详情附加用于本地化业务错误；基础设施失败不带此项（内部错误）。 | `proto/lemma/v1/errors.proto` |
 

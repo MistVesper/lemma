@@ -4,16 +4,18 @@ import com.connectrpc.ProtocolClientConfig
 import com.connectrpc.extensions.GoogleJavaLiteProtobufStrategy
 import com.connectrpc.impl.ProtocolClient
 import com.connectrpc.okhttp.ConnectOkHttpClient
+import com.connectrpc.simpleTimeouts
 import io.github.mistvesper.gen.lemma.v1.AgentServiceClient
 import io.github.mistvesper.gen.lemma.v1.ProviderServiceClient
 import io.github.mistvesper.gen.lemma.v1.SessionServiceClient
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
 /**
- * Connect clients of the Lemma services at [host]; [transport] answers every request in place of a
- * server.
+ * Connect clients of the Lemma services at [host], applying [transport] to every request. Unary
+ * calls time out after 10 seconds; server streams stay open until the engine ends them.
  */
 @Suppress("InjectDispatcher")
 class LemmaRpcClient(host: String, transport: Interceptor) {
@@ -29,6 +31,7 @@ class LemmaRpcClient(host: String, transport: Interceptor) {
                     host = host,
                     serializationStrategy = GoogleJavaLiteProtobufStrategy(),
                     ioCoroutineContext = Dispatchers.IO,
+                    timeoutOracle = simpleTimeouts(unaryTimeout = 10.seconds, streamTimeout = null),
                 ),
         )
 

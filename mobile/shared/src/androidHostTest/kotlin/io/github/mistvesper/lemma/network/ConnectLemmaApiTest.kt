@@ -37,7 +37,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -641,6 +644,29 @@ class ConnectLemmaApiTest {
                 .flatMap { it.eventsList }
 
         assertEquals(SessionEvent.KindCase.TURN_ABORTED, events.last().kindCase)
+    }
+
+    @Test
+    fun aSilentTurnKeepsItsStreamOpenPastTenSeconds() = runTest {
+        val api = api()
+        val provider = api.createProvider(vendorRequest("hang"))
+        val session = api.createSession()
+        api.sendInput(
+            sendInputRequest {
+                sessionId = session.id
+                content = "hi"
+                providerId = provider.id
+                model = "hang"
+                delivery = InputDelivery.INPUT_DELIVERY_START
+            }
+        )
+
+        val ended =
+            withContext(Dispatchers.IO) {
+                withTimeoutOrNull(12.seconds) { api.watchSession(session.id).collect {} }
+            }
+
+        assertNull(ended)
     }
 
     private suspend fun api(): ConnectLemmaApi {

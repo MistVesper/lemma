@@ -358,6 +358,116 @@ async fn a_command_that_ignores_sigterm_is_killed() -> Result<(), Box<dyn Error>
     Ok(())
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn stopping_a_command_also_kills_grandchildren_that_ignore_sigterm()
+-> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let env = workspace.env().await?;
+
+    let result = env
+        .exec_command(
+            "sh -c 'trap \"\" TERM; echo $$ > grandchild.pid; exec sleep 60' & wait",
+            Duration::from_secs(1),
+            &|_| {},
+        )
+        .await?;
+
+    assert_eq!(
+        result.stop,
+        Some(CommandStop::TimedOut(Duration::from_secs(1))),
+        "{result:?}"
+    );
+    wait_until_gone(&fs::read_to_string(workspace.0.join("grandchild.pid"))?).await
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_command_that_closes_its_output_still_stops_at_its_timeout() -> Result<(), Box<dyn Error>>
+{
+    let workspace = Workspace::new()?;
+    let env = workspace.env().await?;
+
+    let result = env
+        .exec_command(
+            "exec >/dev/null 2>&1; sleep 30",
+            Duration::from_secs(1),
+            &|_| {},
+        )
+        .await?;
+
+    assert_eq!(
+        result.stop,
+        Some(CommandStop::TimedOut(Duration::from_secs(1))),
+        "{result:?}"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cancelling_a_command_that_closed_its_output_stops_it() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let cancel = CancelToken::new();
+    let env = LocalExecEnv::open(&workspace.0, cancel.clone()).await?;
+    tokio::spawn(async move {
+        time::sleep(Duration::from_millis(500)).await;
+        cancel.cancel();
+    });
+
+    let result = env
+        .exec_command(
+            "exec >/dev/null 2>&1; sleep 30",
+            Duration::from_secs(60),
+            &|_| {},
+        )
+        .await?;
+
+    assert_eq!(result.stop, Some(CommandStop::Aborted), "{result:?}");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_finished_command_leaves_no_background_process_running() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let env = workspace.env().await?;
+
+    let result = env
+        .exec_command(
+            "sleep 60 >/dev/null 2>&1 & echo $! > background.pid",
+            Duration::from_secs(30),
+            &|_| {},
+        )
+        .await?;
+
+    assert_eq!(result.stop, None, "{result:?}");
+    wait_until_gone(&fs::read_to_string(workspace.0.join("background.pid"))?).await
+}
+
+#[cfg(unix)]
+async fn wait_until_gone(pid: &str) -> Result<(), Box<dyn Error>> {
+    use std::process::Command;
+
+    let pid = pid.trim();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let output = Command::new("ps")
+            .args(["-o", "stat=", "-p", pid])
+            .output()?;
+        let stat = String::from_utf8_lossy(&output.stdout);
+        let stat = stat.trim();
+        if stat.is_empty() || stat.starts_with('Z') {
+            return Ok(());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "process {pid} still running: {stat}"
+        );
+        time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 #[tokio::test]
 async fn a_timeout_outside_its_range_fails_validation() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;

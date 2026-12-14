@@ -135,43 +135,46 @@ impl ExecEnv for LocalExecEnv {
                     stderr_cap.read_into(stderr, on_output),
                 );
             });
+            let mut pipes_open = true;
+            let mut deadline = pin!(time::sleep(timeout));
 
-            enum Outcome {
-                PipesAndExit(Option<i32>),
-                ChildExited(Option<i32>),
+            enum Ended {
+                Exited(Option<i32>),
                 Stopped(CommandStop),
             }
 
-            let outcome = tokio::select! {
-                () = &mut pipes => {
-                    let code = child.wait().await.ok().and_then(|s| s.code());
-                    Outcome::PipesAndExit(code)
+            let ended = loop {
+                tokio::select! {
+                    () = &mut pipes, if pipes_open => pipes_open = false,
+                    status = child.wait() => break Ended::Exited(status.ok().and_then(|s| s.code())),
+                    () = &mut deadline => break Ended::Stopped(CommandStop::TimedOut(timeout)),
+                    () = self.cancel.cancelled() => break Ended::Stopped(CommandStop::Aborted),
                 }
-                status = child.wait() => {
-                    Outcome::ChildExited(status.ok().and_then(|s| s.code()))
-                }
-                () = time::sleep(timeout) => Outcome::Stopped(CommandStop::TimedOut(timeout)),
-                () = self.cancel.cancelled() => Outcome::Stopped(CommandStop::Aborted),
             };
 
-            match outcome {
-                Outcome::PipesAndExit(code) => (code, None),
-                Outcome::ChildExited(code) => {
-                    let _ = time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await;
-                    tree.kill_immediate().await;
-                    (code, None)
-                }
-                Outcome::Stopped(stop) => {
-                    let code = process_tree::terminate_tree(
-                        &mut tree,
-                        &mut child,
-                        self.cancel.is_immediate(),
-                    )
-                    .await;
-                    let _ = time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await;
+            let (exit_code, stop) = match ended {
+                Ended::Exited(code) => (code, None),
+                Ended::Stopped(stop) => {
+                    let immediate = self.cancel.is_immediate();
+                    let mut terminate = pin!(process_tree::terminate_tree(
+                        &mut tree, &mut child, immediate
+                    ));
+                    let code = loop {
+                        tokio::select! {
+                            () = &mut pipes, if pipes_open => pipes_open = false,
+                            code = &mut terminate => break code,
+                        }
+                    };
                     (code, Some(stop))
                 }
+            };
+            if pipes_open {
+                let _ = time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await;
             }
+            if stop.is_none() {
+                tree.kill_immediate().await;
+            }
+            (exit_code, stop)
         };
 
         Ok(ExecCommandResult {

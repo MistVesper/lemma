@@ -9,9 +9,12 @@
 //!   escaping the root and dangling symlinks are both rejected.
 //! - [`BashTool`] runs commands in the root (`cmd /C` on Windows, `sh -c`
 //!   elsewhere) with a 1–3600 s timeout (default 300 s) and retains the first
-//!   and last 16 KB of each output stream. On timeout or cancellation it
-//!   terminates the entire process tree: `SIGTERM` followed 2 s later by
-//!   `SIGKILL` to the process group on Unix, and `taskkill /T /F` on Windows.
+//!   and last 16 KB of each output stream. After the command exits, output
+//!   from processes it left running is read for up to 200 ms, then its whole
+//!   process tree is terminated. On timeout or cancellation the tree gets
+//!   `SIGTERM` and up to 2 s to exit before `SIGKILL` to the process group on
+//!   Unix (engine shutdown skips the grace); Windows terminates the Job Object
+//!   the command runs in, falling back to `taskkill /T /F`.
 //! - [`WebSearchTool`] and [`WebFetchTool`] try configured backends in rank
 //!   order and fall back on any error; [`WebSearchTool`] advertises its first
 //!   backend's [`ToolSpec`] and forwards only normalized `query` and

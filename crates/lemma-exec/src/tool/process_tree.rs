@@ -1,3 +1,4 @@
+use std::process::ExitStatus;
 use std::time::Duration;
 
 use tokio::process::Child;
@@ -5,6 +6,8 @@ use tokio::time;
 
 #[cfg(not(windows))]
 const STOP_GRACE: Duration = Duration::from_secs(2);
+#[cfg(not(windows))]
+const GROUP_EXIT_POLL: Duration = Duration::from_millis(50);
 
 #[cfg(windows)]
 mod imp {
@@ -126,16 +129,18 @@ mod imp {
             signal_group(self.pid, libc::SIGTERM);
         }
 
+        pub(crate) fn group_exists(&self) -> bool {
+            signal_group(self.pid, 0)
+        }
+
         pub(crate) async fn kill_immediate(&mut self) {
             signal_group(self.pid, libc::SIGKILL);
         }
     }
 
-    fn signal_group(pid: u32, signal: libc::c_int) {
+    fn signal_group(pid: u32, signal: libc::c_int) -> bool {
         // SAFETY: `kill` takes no pointers; the negated id targets the process group created by `process_group(0)`.
-        unsafe {
-            libc::kill(-pid.cast_signed(), signal);
-        }
+        unsafe { libc::kill(-pid.cast_signed(), signal) == 0 }
     }
 }
 
@@ -147,18 +152,37 @@ pub(crate) async fn terminate_tree(
     immediate: bool,
 ) -> Option<i32> {
     #[cfg(not(windows))]
-    if !immediate {
-        tree.signal_term();
-        if let Ok(Ok(status)) = time::timeout(STOP_GRACE, child.wait()).await {
-            return status.code();
-        }
-    }
+    let exited = if immediate {
+        None
+    } else {
+        stop_gracefully(tree, child).await
+    };
     #[cfg(windows)]
-    let _ = immediate;
+    let exited: Option<ExitStatus> = {
+        let _ = immediate;
+        None
+    };
 
     tree.kill_immediate().await;
+    if let Some(status) = exited {
+        return status.code();
+    }
     let _ = time::timeout(Duration::from_secs(2), child.wait()).await;
     None
+}
+
+#[cfg(not(windows))]
+async fn stop_gracefully(tree: &ProcessTree, child: &mut Child) -> Option<ExitStatus> {
+    tree.signal_term();
+    let mut exited = None;
+    let _ = time::timeout(STOP_GRACE, async {
+        exited = child.wait().await.ok();
+        while tree.group_exists() {
+            time::sleep(GROUP_EXIT_POLL).await;
+        }
+    })
+    .await;
+    exited
 }
 
 #[cfg(test)]

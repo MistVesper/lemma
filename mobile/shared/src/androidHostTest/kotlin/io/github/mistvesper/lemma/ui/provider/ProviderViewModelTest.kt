@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.lemma.client.FakeLemmaClient
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.sampleProvider
@@ -9,8 +10,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import kotlin.test.assertNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -24,7 +24,7 @@ class ProviderViewModelTest {
 
     private val openai = sampleProvider("openai", name = "OpenAI")
     private val claude = sampleProvider("claude", enabled = false, name = "Claude")
-    private val client = FakeLemmaClient().apply { onListProviders = { listOf(openai, claude) } }
+    private val api = FakeLemmaApi().apply { onListProviders = { listOf(openai, claude) } }
 
     @BeforeTest
     fun setUp() {
@@ -38,38 +38,51 @@ class ProviderViewModelTest {
 
     @Test
     fun theQueryMatchesNamesIgnoringCase() = runTest {
-        val viewModel = ProviderViewModel(client)
-        assertTrue(viewModel.loading)
+        val viewModel = ProviderViewModel(api)
+        assertEquals(ProviderListState.Loading, viewModel.state)
+        assertEquals(emptyList(), viewModel.providers)
         advanceUntilIdle()
 
         viewModel.query = " ope "
 
-        assertFalse(viewModel.loading)
+        assertEquals(ProviderListState.Ready(listOf(openai, claude)), viewModel.state)
         assertEquals(listOf(openai), viewModel.matches)
     }
 
     @Test
     fun storedProvidersReplaceTheirOldVersionOrAreAppended() = runTest {
-        val viewModel = ProviderViewModel(client)
+        val viewModel = ProviderViewModel(api)
+        viewModel.store(openai)
+        viewModel.remove("openai")
         advanceUntilIdle()
         val gemini = sampleProvider("gemini")
+        val disabled = openai.copy { enabled = false }
 
-        viewModel.store(openai.copy(enabled = false))
+        viewModel.store(disabled)
         viewModel.store(gemini)
         viewModel.remove("claude")
 
-        assertEquals(listOf(openai.copy(enabled = false), gemini), viewModel.providers)
+        assertEquals(listOf(disabled, gemini), viewModel.providers)
         assertEquals(gemini, viewModel.provider("gemini"))
+        assertNull(viewModel.provider("missing"))
     }
 
     @Test
-    fun aFailedLoadShowsItsReason() = runTest {
-        client.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+    fun aFailedLoadShowsItsReasonAndRetriesOnRequest() = runTest {
+        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
 
-        val viewModel = ProviderViewModel(client)
+        val viewModel = ProviderViewModel(api)
         advanceUntilIdle()
 
-        assertFalse(viewModel.loading)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(ProviderListState.Error(errorText(ServiceFailure.Network)), viewModel.state)
+
+        api.onListProviders = { listOf(openai) }
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(ProviderListState.Ready(listOf(openai)), viewModel.state)
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(2, api.calls.count { it.name == "listProviders" })
     }
 }

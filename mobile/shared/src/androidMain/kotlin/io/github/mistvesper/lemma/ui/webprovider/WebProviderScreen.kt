@@ -16,10 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientWebFunction
-import io.github.mistvesper.lemma.client.ClientWebProvider
-import io.github.mistvesper.lemma.client.ClientWebProviderKind
+import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
+import io.github.mistvesper.gen.lemma.v1.WebProvider
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaPasswordField
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
@@ -28,6 +28,7 @@ import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
 import io.github.mistvesper.lemma.ui.components.ProviderErrorText
 import io.github.mistvesper.lemma.ui.components.SaveBar
 import lemma.mobile.shared.generated.resources.Res
+import lemma.mobile.shared.generated.resources.common_retry
 import lemma.mobile.shared.generated.resources.provider_api_key
 import lemma.mobile.shared.generated.resources.provider_api_key_desc
 import lemma.mobile.shared.generated.resources.provider_api_key_placeholder
@@ -52,66 +53,95 @@ internal fun WebProviderScreen(
 ) {
     Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
         LemmaTopBar(title = stringResource(Res.string.settings_web), onBack = onBack)
-        ProviderErrorText(viewModel.error)
-        if (viewModel.loading) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = LemmaTheme.colors.brand)
-            }
-        } else {
-            Column(
-                modifier =
-                    Modifier.weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                LemmaSettingsGroup(
-                    label = stringResource(Res.string.provider_web_backends),
-                    description = stringResource(Res.string.provider_web_backends_desc),
+        ProviderErrorText(viewModel.actionError)
+        when (val state = viewModel.state) {
+            is WebProviderState.Error ->
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    val backends =
-                        viewModel.providers.sortedBy { it.kind == ClientWebProviderKind.Native }
-                    backends.forEachIndexed { index, provider ->
-                        if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
-                        WebProviderBackend(
-                            provider = provider,
-                            apiKey = viewModel.apiKey(provider.id),
-                            hasUnsavedKey = viewModel.hasUnsavedKey(provider.id),
-                            saving = viewModel.isSaving(provider.id),
-                            onEnabledChange = { viewModel.setEnabled(provider.id, it) },
-                            onApiKeyChange = { viewModel.setApiKey(provider.id, it) },
-                            onSaveApiKey = { viewModel.saveApiKey(provider.id) },
-                            onDiscardApiKey = { viewModel.discardApiKey(provider.id) },
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = state.error.text(),
+                            style = LemmaTheme.typography.body,
+                            color = LemmaTheme.colors.destructive,
+                        )
+                        LemmaButton(
+                            text = stringResource(Res.string.common_retry),
+                            onClick = viewModel::retry,
                         )
                     }
                 }
-                WebProviderOrder(
-                    title = stringResource(Res.string.provider_web_search_order),
-                    description = stringResource(Res.string.provider_web_search_order_desc),
-                    providers = viewModel.searchProviders,
-                    onMove = { id, direction ->
-                        viewModel.move(ClientWebFunction.Search, id, direction)
-                    },
-                )
-                WebProviderOrder(
-                    title = stringResource(Res.string.provider_web_fetch_order),
-                    description = stringResource(Res.string.provider_web_fetch_order_desc),
-                    providers = viewModel.fetchProviders,
-                    onMove = { id, direction ->
-                        viewModel.move(ClientWebFunction.Fetch, id, direction)
-                    },
-                )
-            }
+            is WebProviderState.Ready ->
+                Column(
+                    modifier =
+                        Modifier.weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    LemmaSettingsGroup(
+                        label = stringResource(Res.string.provider_web_backends),
+                        description = stringResource(Res.string.provider_web_backends_desc),
+                    ) {
+                        val backends =
+                            state.providers.sortedBy { it.kind == WebProvider.Kind.KIND_NATIVE }
+                        backends.forEachIndexed { index, provider ->
+                            if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
+                            WebProviderBackend(
+                                provider = provider,
+                                apiKey = viewModel.apiKey(provider.id),
+                                hasUnsavedKey = viewModel.hasUnsavedKey(provider.id),
+                                saving = viewModel.isSaving(provider.id),
+                                onEnabledChange = { viewModel.setEnabled(provider.id, it) },
+                                onApiKeyChange = { viewModel.setApiKey(provider.id, it) },
+                                onSaveApiKey = { viewModel.saveApiKey(provider.id) },
+                                onDiscardApiKey = { viewModel.discardApiKey(provider.id) },
+                            )
+                        }
+                    }
+                    WebProviderOrder(
+                        title = stringResource(Res.string.provider_web_search_order),
+                        description = stringResource(Res.string.provider_web_search_order_desc),
+                        providers = viewModel.searchProviders,
+                        onMove = { id, direction ->
+                            viewModel.move(
+                                SetWebProviderOrderRequest.Function.FUNCTION_SEARCH,
+                                id,
+                                direction,
+                            )
+                        },
+                    )
+                    WebProviderOrder(
+                        title = stringResource(Res.string.provider_web_fetch_order),
+                        description = stringResource(Res.string.provider_web_fetch_order_desc),
+                        providers = viewModel.fetchProviders,
+                        onMove = { id, direction ->
+                            viewModel.move(
+                                SetWebProviderOrderRequest.Function.FUNCTION_FETCH,
+                                id,
+                                direction,
+                            )
+                        },
+                    )
+                }
+            else ->
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = LemmaTheme.colors.brand)
+                }
         }
     }
 }
 
 @Composable
 private fun WebProviderBackend(
-    provider: ClientWebProvider,
+    provider: WebProvider,
     apiKey: String,
     hasUnsavedKey: Boolean,
     saving: Boolean,
@@ -120,6 +150,7 @@ private fun WebProviderBackend(
     onSaveApiKey: () -> Unit,
     onDiscardApiKey: () -> Unit,
 ) {
+    val isNative = provider.kind == WebProvider.Kind.KIND_NATIVE
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = provider.name,
@@ -131,17 +162,13 @@ private fun WebProviderBackend(
             enabled = provider.enabled,
             onChange = onEnabledChange,
             interactionEnabled =
-                !saving &&
-                    (provider.enabled ||
-                        provider.kind == ClientWebProviderKind.Native ||
-                        provider.apiKey.isNotBlank()),
+                !saving && (provider.enabled || isNative || provider.apiKey.isNotBlank()),
             hint =
-                if (provider.kind == ClientWebProviderKind.Native || provider.apiKey.isNotBlank())
-                    null
+                if (isNative || provider.apiKey.isNotBlank()) null
                 else stringResource(Res.string.provider_enable_needs_key),
             label = stringResource(Res.string.provider_enable_web_provider, provider.name),
         )
-        if (provider.kind == ClientWebProviderKind.Native) {
+        if (isNative) {
             Text(
                 text = stringResource(Res.string.provider_web_native_desc),
                 style = LemmaTheme.typography.body,

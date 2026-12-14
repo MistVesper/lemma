@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.lemma.client.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
 
 private val BASE_URL_PATTERN = Regex("""^https?://\S+$""")
 
@@ -18,11 +18,14 @@ internal data class ConnectionPlaceholders(val baseUrl: String, val apiPath: Str
 
 internal fun connectionPlaceholders(apiFormat: ApiFormat): ConnectionPlaceholders =
     when (apiFormat) {
-        ApiFormat.OpenAi ->
-            ConnectionPlaceholders("https://api.example.com/v1", "/chat/completions")
-        ApiFormat.OpenAiResponses ->
+        ApiFormat.API_FORMAT_OPENAI_RESPONSES ->
             ConnectionPlaceholders("https://api.example.com/v1", "/responses")
-        ApiFormat.Anthropic -> ConnectionPlaceholders("https://api.example.com", "/v1/messages")
-        ApiFormat.Gemini ->
+        ApiFormat.API_FORMAT_ANTHROPIC ->
+            ConnectionPlaceholders("https://api.example.com", "/v1/messages")
+        ApiFormat.API_FORMAT_GEMINI ->
             ConnectionPlaceholders("https://api.example.com", "/v1beta/models/{model}:…")
+        ApiFormat.API_FORMAT_OPENAI,
+        ApiFormat.API_FORMAT_UNSPECIFIED,
+        ApiFormat.UNRECOGNIZED ->
+            ConnectionPlaceholders("https://api.example.com/v1", "/chat/completions")
     }

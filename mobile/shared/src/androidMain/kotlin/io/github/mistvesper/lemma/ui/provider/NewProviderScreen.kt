@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ApiFormat
+import io.github.mistvesper.lemma.client.SUPPORTED_API_FORMATS
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
@@ -57,7 +57,7 @@ internal fun NewProviderScreen(
             ) {
                 ApiFormatPicker(
                     apiFormat = viewModel.apiFormat,
-                    options = ApiFormat.entries,
+                    options = SUPPORTED_API_FORMATS,
                     onSelect = { viewModel.apiFormat = it },
                 )
             }

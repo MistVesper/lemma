@@ -5,49 +5,58 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ClientWebFunction
-import io.github.mistvesper.lemma.client.ClientWebProvider
-import io.github.mistvesper.lemma.client.ClientWebProviderKind
-import io.github.mistvesper.lemma.client.ClientWebProviderPatch
-import io.github.mistvesper.lemma.client.LemmaClient
+import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
+import io.github.mistvesper.gen.lemma.v1.WebProvider
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
-import io.github.mistvesper.lemma.ui.components.runOptimistic
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Loads web backends and edits their keys, enabled flags, and fallback order. */
-internal class WebProviderViewModel(private val client: LemmaClient) : ViewModel() {
+/** Explicit load state of the web search & fetch backends screen. */
+internal sealed interface WebProviderState {
+    data object Loading : WebProviderState
 
-    var providers by mutableStateOf<List<ClientWebProvider>>(emptyList())
+    data class Error(val error: UiText) : WebProviderState
+
+    data class Ready(val providers: List<WebProvider>) : WebProviderState
+}
+
+/** Loads web backends and serializes key, enable, and priority order updates. */
+internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
+    private val mutationMutex = Mutex()
+
+    var state by mutableStateOf<WebProviderState>(WebProviderState.Loading)
         private set
 
-    var loading by mutableStateOf(true)
-        private set
-
-    var error by mutableStateOf<UiText?>(null)
+    var actionError by mutableStateOf<UiText?>(null)
         private set
 
     private var apiKeys by mutableStateOf<Map<String, String>>(emptyMap())
     private var saving by mutableStateOf<Set<String>>(emptySet())
 
-    val searchProviders: List<ClientWebProvider>
-        get() =
-            providers.filter { it.kind != ClientWebProviderKind.Native }.sortedBy { it.searchRank }
+    val providers: List<WebProvider>
+        get() = (state as? WebProviderState.Ready)?.providers.orEmpty()
 
-    val fetchProviders: List<ClientWebProvider>
+    val searchProviders: List<WebProvider>
+        get() =
+            providers.filter { it.kind != WebProvider.Kind.KIND_NATIVE }.sortedBy { it.searchRank }
+
+    val fetchProviders: List<WebProvider>
         get() = providers.sortedBy { it.fetchRank }
 
     init {
-        viewModelScope.launch {
-            try {
-                providers = client.listWebProviders()
-            } catch (e: ServiceException) {
-                error = errorText(e.failure)
-            } finally {
-                loading = false
-            }
-        }
+        load()
+    }
+
+    /** Retries loading web backends after a load failure. */
+    fun retry() {
+        if (state !is WebProviderState.Error) return
+        load()
     }
 
     fun apiKey(id: String) = apiKeys[id] ?: providers.find { it.id == id }?.apiKey.orEmpty()
@@ -71,13 +80,20 @@ internal class WebProviderViewModel(private val client: LemmaClient) : ViewModel
         if (!hasUnsavedKey(id) || id in saving) return
         val apiKey = apiKeys.getValue(id).trim()
         saving = saving + id
-        error = null
+        actionError = null
         viewModelScope.launch {
             try {
-                store(client.updateWebProvider(id, ClientWebProviderPatch(apiKey = apiKey)))
+                val saved =
+                    api.updateWebProvider(
+                        updateWebProviderRequest {
+                            this.id = id
+                            this.apiKey = apiKey
+                        }
+                    )
+                store(saved)
                 apiKeys = apiKeys - id
             } catch (e: ServiceException) {
-                error = errorText(e.failure)
+                actionError = errorText(e.failure)
             } finally {
                 saving = saving - id
             }
@@ -85,43 +101,73 @@ internal class WebProviderViewModel(private val client: LemmaClient) : ViewModel
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
-        val provider = providers.find { it.id == id } ?: return
-        if (enabled && provider.kind != ClientWebProviderKind.Native && provider.apiKey.isBlank()) {
-            return
-        }
-        viewModelScope.runOptimistic(
-            apply = { store(provider.copy(enabled = enabled)) },
-            commit = {
-                store(client.updateWebProvider(id, ClientWebProviderPatch(enabled = enabled)))
-            },
-            revert = { store(provider) },
-            onError = { error = it },
-        )
-    }
-
-    fun move(function: ClientWebFunction, id: String, direction: Int) {
-        val ordered =
-            when (function) {
-                ClientWebFunction.Search -> searchProviders
-                ClientWebFunction.Fetch -> fetchProviders
-            }
-        val from = ordered.indexOfFirst { it.id == id }
-        if (from < 0) return
-        val to = from + direction
-        if (to !in ordered.indices) return
-        val ids = ordered.map { it.id }.toMutableList()
-        ids.add(to, ids.removeAt(from))
-        error = null
+        actionError = null
         viewModelScope.launch {
-            try {
-                providers = client.setWebProviderOrder(function, ids)
-            } catch (e: ServiceException) {
-                error = errorText(e.failure)
+            mutationMutex.withLock {
+                val current = providers.find { it.id == id } ?: return@withLock
+                if (
+                    enabled &&
+                        current.kind != WebProvider.Kind.KIND_NATIVE &&
+                        current.apiKey.isBlank()
+                ) {
+                    return@withLock
+                }
+                store(current.copy { this.enabled = enabled })
+                try {
+                    val saved =
+                        api.updateWebProvider(
+                            updateWebProviderRequest {
+                                this.id = id
+                                this.enabled = enabled
+                            }
+                        )
+                    store(saved)
+                } catch (e: ServiceException) {
+                    store(current)
+                    actionError = errorText(e.failure)
+                }
             }
         }
     }
 
-    private fun store(changed: ClientWebProvider) {
-        providers = providers.map { if (it.id == changed.id) changed else it }
+    fun move(function: SetWebProviderOrderRequest.Function, id: String, direction: Int) {
+        actionError = null
+        viewModelScope.launch {
+            mutationMutex.withLock {
+                val ordered =
+                    if (function == SetWebProviderOrderRequest.Function.FUNCTION_SEARCH) {
+                        searchProviders
+                    } else {
+                        fetchProviders
+                    }
+                val from = ordered.indexOfFirst { it.id == id }
+                val to = from + direction
+                if (from < 0 || to !in ordered.indices) return@withLock
+                val ids = ordered.map { it.id }.toMutableList()
+                ids.add(to, ids.removeAt(from))
+                try {
+                    state = WebProviderState.Ready(api.setWebProviderOrder(function, ids))
+                } catch (e: ServiceException) {
+                    actionError = errorText(e.failure)
+                }
+            }
+        }
+    }
+
+    private fun load() {
+        state = WebProviderState.Loading
+        viewModelScope.launch {
+            state =
+                try {
+                    WebProviderState.Ready(api.listWebProviders())
+                } catch (e: ServiceException) {
+                    WebProviderState.Error(errorText(e.failure))
+                }
+        }
+    }
+
+    private fun store(changed: WebProvider) {
+        val current = (state as WebProviderState.Ready).providers
+        state = WebProviderState.Ready(current.map { if (it.id == changed.id) changed else it })
     }
 }

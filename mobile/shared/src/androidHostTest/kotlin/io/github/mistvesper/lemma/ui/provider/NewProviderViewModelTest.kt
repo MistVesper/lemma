@@ -1,10 +1,10 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.lemma.client.ApiFormat
-import io.github.mistvesper.lemma.client.ClientCustomProviderInput
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.FakeLemmaClient
-import io.github.mistvesper.lemma.client.FakeLemmaClient.Call
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.createProviderRequest
+import io.github.mistvesper.lemma.client.FakeLemmaApi
+import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.sampleProvider
@@ -29,8 +29,8 @@ import lemma.mobile.shared.generated.resources.provider_identifier_invalid
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewProviderViewModelTest {
 
-    private val client = FakeLemmaClient()
-    private val created = mutableListOf<ClientProvider>()
+    private val api = FakeLemmaApi()
+    private val created = mutableListOf<Provider>()
 
     @BeforeTest
     fun setUp() {
@@ -42,7 +42,7 @@ class NewProviderViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = NewProviderViewModel(client) { created += it }
+    private fun viewModel() = NewProviderViewModel(api) { created += it }
 
     @Test
     fun theProviderIdMustBePrintableAscii() = runTest {
@@ -56,7 +56,7 @@ class NewProviderViewModelTest {
         }
         advanceUntilIdle()
 
-        assertEquals(emptyList(), client.calls)
+        assertEquals(emptyList(), api.calls)
     }
 
     @Test
@@ -71,15 +71,15 @@ class NewProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals(true, viewModel.baseUrlInvalid)
-        assertEquals(emptyList(), client.calls)
+        assertEquals(emptyList(), api.calls)
     }
 
     @Test
     fun savingSendsTheTrimmedFormAndNamesTheProviderAfterItsId() = runTest {
         val stored = sampleProvider("proxy")
-        client.onCreateCustomProvider = { stored }
+        api.onCreateProvider = { stored }
         val viewModel = viewModel()
-        viewModel.apiFormat = ApiFormat.Anthropic
+        viewModel.apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
         viewModel.identifier = " my proxy "
         viewModel.name = "  "
         viewModel.apiKey = " sk-1 "
@@ -89,16 +89,15 @@ class NewProviderViewModelTest {
         viewModel.save()
         advanceUntilIdle()
 
-        val input =
-            ClientCustomProviderInput(
-                apiFormat = ApiFormat.Anthropic,
-                identifier = "my proxy",
-                name = "my proxy",
-                baseUrl = "https://api.example.com",
-                apiKey = "sk-1",
-                apiPath = "/v1/messages",
-            )
-        assertEquals(listOf(Call("createCustomProvider", input)), client.calls)
+        val expected = createProviderRequest {
+            apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
+            identifier = "my proxy"
+            name = "my proxy"
+            baseUrl = "https://api.example.com"
+            apiKey = "sk-1"
+            apiPath = "/v1/messages"
+        }
+        assertEquals(listOf(Call("createProvider", expected)), api.calls)
         assertEquals(listOf(stored), created)
         assertEquals(stored, viewModel.created)
     }
@@ -114,23 +113,20 @@ class NewProviderViewModelTest {
         viewModel.save()
         advanceUntilIdle()
 
-        val input =
-            ClientCustomProviderInput(
-                apiFormat = ApiFormat.OpenAi,
-                identifier = "proxy",
-                name = "Proxy",
-                baseUrl = "https://api.example.com",
-                apiKey = "",
-                apiPath = "",
-            )
-        assertEquals(listOf(Call("createCustomProvider", input)), client.calls)
+        val expected = createProviderRequest {
+            apiFormat = ApiFormat.API_FORMAT_OPENAI
+            identifier = "proxy"
+            name = "Proxy"
+            baseUrl = "https://api.example.com"
+            apiKey = ""
+            apiPath = ""
+        }
+        assertEquals(listOf(Call("createProvider", expected)), api.calls)
     }
 
     @Test
     fun aRejectedProviderStaysOnTheForm() = runTest {
-        client.onCreateCustomProvider = {
-            throw ServiceException(ServiceFailure.ProviderIdentifierTaken)
-        }
+        api.onCreateProvider = { throw ServiceException(ServiceFailure.ProviderIdentifierTaken) }
         val viewModel = viewModel()
         viewModel.identifier = "openai"
         viewModel.baseUrl = "https://api.example.com/v1"

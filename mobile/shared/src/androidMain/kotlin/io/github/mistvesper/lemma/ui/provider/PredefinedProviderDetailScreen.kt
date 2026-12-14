@@ -38,7 +38,7 @@ internal fun PredefinedProviderDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val predefined = viewModel.predefined
+    val provider = viewModel.provider
     var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
 
     NavigationBackHandler(
@@ -49,7 +49,7 @@ internal fun PredefinedProviderDetailScreen(
 
     Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
         LemmaTopBar(
-            title = predefined.name,
+            title = provider.name,
             onBack = { if (viewModel.dirty) confirmingDiscard = true else onBack() },
         )
         ProviderErrorText(viewModel.error)
@@ -79,14 +79,14 @@ internal fun PredefinedProviderDetailScreen(
                     else stringResource(Res.string.provider_enable_needs_key),
             )
             ConnectionCheck(
-                models = predefined.models.map { it.id },
+                models = provider.modelsList.map { it.id },
                 model = viewModel.checkModel,
                 result = viewModel.checkResult,
                 enabled = !viewModel.dirty && viewModel.provider.apiKey.isNotBlank(),
                 onPickModel = { viewModel.pickedCheckModel = it },
                 onCheck = viewModel::check,
             )
-            PredefinedModelList(models = predefined.models)
+            PredefinedModelList(models = provider.modelsList)
         }
         if (viewModel.dirty) {
             SaveBar(

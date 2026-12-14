@@ -17,7 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.provider_api_format_anthropic
@@ -76,9 +76,11 @@ internal fun ApiFormatPicker(
 private fun ApiFormat.label(): String =
     stringResource(
         when (this) {
-            ApiFormat.OpenAi -> Res.string.provider_api_format_openai
-            ApiFormat.OpenAiResponses -> Res.string.provider_api_format_openai_responses
-            ApiFormat.Anthropic -> Res.string.provider_api_format_anthropic
-            ApiFormat.Gemini -> Res.string.provider_api_format_gemini
+            ApiFormat.API_FORMAT_OPENAI_RESPONSES -> Res.string.provider_api_format_openai_responses
+            ApiFormat.API_FORMAT_ANTHROPIC -> Res.string.provider_api_format_anthropic
+            ApiFormat.API_FORMAT_GEMINI -> Res.string.provider_api_format_gemini
+            ApiFormat.API_FORMAT_OPENAI,
+            ApiFormat.API_FORMAT_UNSPECIFIED,
+            ApiFormat.UNRECOGNIZED -> Res.string.provider_api_format_openai
         }
     )

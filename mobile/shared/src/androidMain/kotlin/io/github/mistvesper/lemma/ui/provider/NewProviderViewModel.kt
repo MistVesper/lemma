@@ -5,10 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ApiFormat
-import io.github.mistvesper.lemma.client.ClientCustomProviderInput
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.LemmaClient
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.createProviderRequest
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
@@ -24,11 +24,11 @@ private val IDENTIFIER_PATTERN = Regex("^[\\u0020-\\u007E]+$")
  * URL; a blank name saves the ID as the name. [onCreate] and [created] receive the stored provider.
  */
 internal class NewProviderViewModel(
-    private val client: LemmaClient,
-    private val onCreate: (ClientProvider) -> Unit,
+    private val api: LemmaApi,
+    private val onCreate: (Provider) -> Unit,
 ) : ViewModel() {
 
-    var apiFormat by mutableStateOf(ApiFormat.OpenAi)
+    var apiFormat by mutableStateOf(ApiFormat.API_FORMAT_OPENAI)
     var identifier by mutableStateOf("")
     var name by mutableStateOf("")
     var apiKey by mutableStateOf("")
@@ -42,7 +42,7 @@ internal class NewProviderViewModel(
         private set
 
     /** The stored provider once saving succeeds, which opens its page. */
-    var created by mutableStateOf<ClientProvider?>(null)
+    var created by mutableStateOf<Provider?>(null)
         private set
 
     /** Whether a base URL is filled in that is not an HTTP or HTTPS URL. */
@@ -64,15 +64,15 @@ internal class NewProviderViewModel(
         viewModelScope.launch {
             try {
                 val provider =
-                    client.createCustomProvider(
-                        ClientCustomProviderInput(
-                            apiFormat = apiFormat,
-                            identifier = id,
-                            name = name.trim().ifEmpty { id },
-                            baseUrl = baseUrl.trim(),
-                            apiKey = apiKey.trim(),
-                            apiPath = apiPath.trim(),
-                        )
+                    api.createProvider(
+                        createProviderRequest {
+                            apiFormat = this@NewProviderViewModel.apiFormat
+                            identifier = id
+                            name = this@NewProviderViewModel.name.trim().ifEmpty { id }
+                            baseUrl = this@NewProviderViewModel.baseUrl.trim()
+                            apiKey = this@NewProviderViewModel.apiKey.trim()
+                            apiPath = this@NewProviderViewModel.apiPath.trim()
+                        }
                     )
                 onCreate(provider)
                 created = provider

@@ -3,8 +3,8 @@ package io.github.mistvesper.lemma.ui.provider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.LemmaClient
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
@@ -16,9 +16,9 @@ import kotlinx.coroutines.launch
  * change.
  */
 internal class ProviderCheck(
-    private val client: LemmaClient,
+    private val api: LemmaApi,
     private val scope: CoroutineScope,
-    private val provider: () -> ClientProvider,
+    private val provider: () -> Provider,
     private val pickedModel: () -> String?,
     private val canCheck: () -> Boolean,
     private val checkKey: () -> String,
@@ -27,7 +27,7 @@ internal class ProviderCheck(
 
     val model: String?
         get() {
-            val available = provider().source.models
+            val available = provider().modelsList
             return pickedModel()?.takeIf { picked -> available.any { it.id == picked } }
                 ?: available.firstOrNull()?.id
         }
@@ -44,7 +44,7 @@ internal class ProviderCheck(
         scope.launch {
             val outcome =
                 try {
-                    val failure = client.checkProvider(provider().id, targetModel)
+                    val failure = api.checkProvider(provider().id, targetModel)
                     if (failure.isEmpty()) CheckResult.Passed
                     else CheckResult.Failed(UiText.Raw(failure))
                 } catch (e: ServiceException) {

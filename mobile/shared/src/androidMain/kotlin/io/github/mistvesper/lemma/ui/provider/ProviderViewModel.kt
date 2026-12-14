@@ -5,59 +5,84 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.LemmaClient
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
 import kotlinx.coroutines.launch
 
+/** Explicit load state of the AI provider list. */
+internal sealed interface ProviderListState {
+    data object Loading : ProviderListState
+
+    data class Error(val error: UiText) : ProviderListState
+
+    data class Ready(val providers: List<Provider>) : ProviderListState
+}
+
 /**
- * Loads the account's providers for the AI provider pages, which report every provider they store
- * or delete through [store] and [remove].
+ * Loads providers for the AI provider pages, which report every provider they store or delete
+ * through [store] and [remove].
  */
-internal class ProviderViewModel(private val client: LemmaClient) : ViewModel() {
+internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
 
-    var providers by mutableStateOf<List<ClientProvider>>(emptyList())
-        private set
-
-    var loading by mutableStateOf(true)
-        private set
-
-    var error by mutableStateOf<UiText?>(null)
+    var state by mutableStateOf<ProviderListState>(ProviderListState.Loading)
         private set
 
     var query by mutableStateOf("")
 
+    val providers: List<Provider>
+        get() =
+            when (val current = state) {
+                is ProviderListState.Ready -> current.providers
+                else -> emptyList()
+            }
+
     /** The providers whose name contains [query], ignoring case. */
-    val matches: List<ClientProvider>
-        get() = providers.filter { it.source.name.contains(query.trim(), ignoreCase = true) }
+    val matches: List<Provider>
+        get() = providers.filter { it.name.contains(query.trim(), ignoreCase = true) }
 
     init {
-        viewModelScope.launch {
-            try {
-                providers = client.listProviders()
-            } catch (e: ServiceException) {
-                error = errorText(e.failure)
-            } finally {
-                loading = false
-            }
-        }
+        load()
     }
 
-    fun provider(id: String): ClientProvider? = providers.find { it.id == id }
+    /** Retries loading providers after a load failure. */
+    fun retry() {
+        if (state !is ProviderListState.Error) return
+        load()
+    }
+
+    fun provider(id: String): Provider? = providers.find { it.id == id }
 
     /** Replaces the provider with the ID of [provider], or appends [provider] when it is new. */
-    fun store(provider: ClientProvider) {
-        providers =
-            if (providers.any { it.id == provider.id }) {
-                providers.map { if (it.id == provider.id) provider else it }
+    fun store(provider: Provider) {
+        val current = state
+        if (current !is ProviderListState.Ready) return
+        val next =
+            if (current.providers.any { it.id == provider.id }) {
+                current.providers.map { if (it.id == provider.id) provider else it }
             } else {
-                providers + provider
+                current.providers + provider
             }
+        state = ProviderListState.Ready(next)
     }
 
     fun remove(id: String) {
-        providers = providers.filterNot { it.id == id }
+        val current = state
+        if (current !is ProviderListState.Ready) return
+        state = ProviderListState.Ready(current.providers.filterNot { it.id == id })
+    }
+
+    private fun load() {
+        state = ProviderListState.Loading
+        viewModelScope.launch {
+            state =
+                try {
+                    ProviderListState.Ready(api.listProviders().providersList)
+                } catch (e: ServiceException) {
+                    ProviderListState.Error(errorText(e.failure))
+                }
+        }
     }
 }

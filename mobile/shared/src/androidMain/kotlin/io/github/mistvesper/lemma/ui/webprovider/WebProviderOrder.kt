@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientWebProvider
+import io.github.mistvesper.gen.lemma.v1.WebProvider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
@@ -25,7 +25,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun WebProviderOrder(
     title: String,
     description: String,
-    providers: List<ClientWebProvider>,
+    providers: List<WebProvider>,
     onMove: (id: String, direction: Int) -> Unit,
 ) {
     LemmaSettingsGroup(label = title, description = description) {

@@ -52,7 +52,7 @@ internal fun ProviderDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val custom = viewModel.custom
+    val provider = viewModel.provider
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
@@ -65,7 +65,7 @@ internal fun ProviderDetailScreen(
 
     Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
         LemmaTopBar(
-            title = custom.name,
+            title = provider.name,
             onBack = { if (viewModel.dirty) confirmingDiscard = true else onBack() },
         ) {
             Box {
@@ -112,14 +112,14 @@ internal fun ProviderDetailScreen(
                 description = stringResource(Res.string.provider_api_format_desc),
             ) {
                 ApiFormatPicker(
-                    apiFormat = custom.apiFormat,
-                    options = listOf(custom.apiFormat),
+                    apiFormat = provider.apiFormat,
+                    options = listOf(provider.apiFormat),
                     onSelect = {},
                     enabled = false,
                 )
             }
             ProviderConnectionFields(
-                apiFormat = custom.apiFormat,
+                apiFormat = provider.apiFormat,
                 apiKey = viewModel.apiKey,
                 onApiKeyChange = { viewModel.apiKey = it },
                 baseUrl = viewModel.baseUrl,
@@ -128,7 +128,7 @@ internal fun ProviderDetailScreen(
                 onApiPathChange = { viewModel.apiPath = it },
             )
             ConnectionCheck(
-                models = custom.models.map { it.id },
+                models = provider.modelsList.map { it.id },
                 model = viewModel.checkModel,
                 result = viewModel.checkResult,
                 enabled = !viewModel.dirty && viewModel.baseUrlValid,
@@ -136,7 +136,7 @@ internal fun ProviderDetailScreen(
                 onCheck = viewModel::check,
             )
             ModelList(
-                models = custom.models,
+                models = provider.modelsList,
                 fetching = viewModel.fetching,
                 fetchEnabled = !viewModel.dirty,
                 onFetch = viewModel::fetchModels,
@@ -158,7 +158,7 @@ internal fun ProviderDetailScreen(
 
     viewModel.nameDraft?.let { name ->
         ProviderSettingsDialog(
-            identifier = custom.identifier,
+            identifier = provider.identifier,
             name = name,
             onNameChange = { viewModel.nameDraft = it },
             error = viewModel.nameError?.text(),
@@ -193,7 +193,7 @@ internal fun ProviderDetailScreen(
     viewModel.fetched?.let { remote ->
         FetchModelsDialog(
             remote = remote,
-            existing = custom.models.map { it.id },
+            existing = provider.modelsList.map { it.id },
             onAdd = viewModel::addFetched,
             onDismiss = viewModel::dismissFetched,
         )

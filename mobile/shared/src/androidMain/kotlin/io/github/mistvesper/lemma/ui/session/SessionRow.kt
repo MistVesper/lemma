@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientSession
+import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenu
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenuItem
@@ -44,7 +44,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun SessionRow(
-    session: ClientSession,
+    session: Session,
     time: String,
     marker: SessionMarker?,
     selected: Boolean,

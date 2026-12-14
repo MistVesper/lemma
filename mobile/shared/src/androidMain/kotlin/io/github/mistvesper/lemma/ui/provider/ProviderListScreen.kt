@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.ui.provider
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,15 +27,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientPredefinedProvider
-import io.github.mistvesper.lemma.client.ClientProvider
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.lemma.client.isPredefined
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaSwitch
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import lemma.mobile.shared.generated.resources.Res
+import lemma.mobile.shared.generated.resources.common_retry
 import lemma.mobile.shared.generated.resources.icon_chevron_right
 import lemma.mobile.shared.generated.resources.icon_plus
 import lemma.mobile.shared.generated.resources.icon_search
@@ -76,54 +79,59 @@ internal fun ProviderListScreen(
                 leadingIcon = Res.drawable.icon_search,
             )
             Spacer(modifier = Modifier.height(20.dp))
-            viewModel.error?.let { error ->
-                Text(
-                    text = error.text(),
-                    style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.destructive,
-                )
-            }
-            when {
-                viewModel.loading ->
+            when (val state = viewModel.state) {
+                is ProviderListState.Error ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = state.error.text(),
+                            style = LemmaTheme.typography.body,
+                            color = LemmaTheme.colors.destructive,
+                        )
+                        LemmaButton(
+                            text = stringResource(Res.string.common_retry),
+                            onClick = viewModel::retry,
+                        )
+                    }
+                is ProviderListState.Ready ->
+                    if (state.providers.isEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.provider_empty_list),
+                            style = LemmaTheme.typography.body,
+                            color = LemmaTheme.colors.mutedForeground,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        )
+                    } else {
+                        val (predefined, custom) = viewModel.matches.partition { it.isPredefined }
+                        ProviderGroup(
+                            label = stringResource(Res.string.provider_predefined_group),
+                            providers = predefined,
+                            onOpen = onOpen,
+                        )
+                        if (predefined.isNotEmpty() && custom.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
+                        ProviderGroup(
+                            label = stringResource(Res.string.provider_custom_group),
+                            providers = custom,
+                            onOpen = onOpen,
+                        )
+                    }
+                else ->
                     CircularProgressIndicator(
                         color = LemmaTheme.colors.brand,
                         modifier = Modifier.size(24.dp).align(Alignment.CenterHorizontally),
                     )
-                viewModel.providers.isEmpty() && viewModel.error == null ->
-                    Text(
-                        text = stringResource(Res.string.provider_empty_list),
-                        style = LemmaTheme.typography.body,
-                        color = LemmaTheme.colors.mutedForeground,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
-                else -> {
-                    val (predefined, custom) =
-                        viewModel.matches.partition { it.source is ClientPredefinedProvider }
-                    ProviderGroup(
-                        label = stringResource(Res.string.provider_predefined_group),
-                        providers = predefined,
-                        onOpen = onOpen,
-                    )
-                    if (predefined.isNotEmpty() && custom.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(24.dp))
-                    }
-                    ProviderGroup(
-                        label = stringResource(Res.string.provider_custom_group),
-                        providers = custom,
-                        onOpen = onOpen,
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun ProviderGroup(
-    label: String,
-    providers: List<ClientProvider>,
-    onOpen: (String) -> Unit,
-) {
+private fun ProviderGroup(label: String, providers: List<Provider>, onOpen: (String) -> Unit) {
     if (providers.isEmpty()) return
     LemmaSettingsGroup(label = label) {
         providers.forEachIndexed { index, provider ->
@@ -139,7 +147,7 @@ private fun ProviderGroup(
 }
 
 @Composable
-private fun ProviderRow(provider: ClientProvider, onClick: () -> Unit) {
+private fun ProviderRow(provider: Provider, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -153,14 +161,14 @@ private fun ProviderRow(provider: ClientProvider, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = (provider.source.name.firstOrNull() ?: '?').uppercase(),
+                text = (provider.name.firstOrNull() ?: '?').uppercase(),
                 style = LemmaTheme.typography.body,
                 color = LemmaTheme.colors.foreground,
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = provider.source.name,
+            text = provider.name,
             style = LemmaTheme.typography.body,
             color = LemmaTheme.colors.foreground,
             maxLines = 1,

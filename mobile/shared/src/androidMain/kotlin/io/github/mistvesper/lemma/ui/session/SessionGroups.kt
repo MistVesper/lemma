@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.session
 
-import io.github.mistvesper.lemma.client.ClientSession
+import io.github.mistvesper.gen.lemma.v1.Session
+import io.github.mistvesper.lemma.client.epochMillis
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -36,22 +37,23 @@ internal enum class SessionPeriod {
     Earlier,
 }
 
-internal data class SessionGroup(val period: SessionPeriod, val sessions: List<ClientSession>)
+internal data class SessionGroup(val period: SessionPeriod, val sessions: List<Session>)
 
 /**
  * [sessions] grouped by the day in [timeZone] of their last update relative to [today], most
  * recently updated first; empty groups are left out.
  */
 internal fun groupSessions(
-    sessions: List<ClientSession>,
+    sessions: List<Session>,
     today: LocalDate,
     timeZone: TimeZone,
 ): List<SessionGroup> {
     val byPeriod =
         sessions
-            .sortedByDescending { it.updatedAt }
+            .sortedByDescending { if (it.hasUpdatedAt()) it.updatedAt.epochMillis() else 0L }
             .groupBy { session ->
-                val day = Instant.fromEpochMilliseconds(session.updatedAt).toLocalDateTime(timeZone)
+                val updatedAt = if (session.hasUpdatedAt()) session.updatedAt.epochMillis() else 0L
+                val day = Instant.fromEpochMilliseconds(updatedAt).toLocalDateTime(timeZone)
                 val days = day.date.daysUntil(today)
                 when {
                     days <= 0 -> SessionPeriod.Today

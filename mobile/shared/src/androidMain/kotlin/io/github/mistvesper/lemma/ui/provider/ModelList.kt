@@ -17,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientModel
+import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
@@ -42,7 +42,7 @@ import org.jetbrains.compose.resources.stringResource
 /** The editable models of a custom provider and their tool-calling feature. */
 @Composable
 internal fun ModelList(
-    models: List<ClientModel>,
+    models: List<Model>,
     fetching: Boolean,
     fetchEnabled: Boolean,
     onFetch: () -> Unit,

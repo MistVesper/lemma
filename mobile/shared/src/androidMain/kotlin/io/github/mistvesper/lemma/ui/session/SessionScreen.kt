@@ -50,9 +50,10 @@ internal fun SessionScreen(
         modifier = modifier,
         drawerContent = {
             SessionDrawer(
-                sessions = sessions.sessions,
+                state = sessions.state,
                 currentSessionId = openSessionId,
                 markerOf = sessions::markerOf,
+                onRetry = sessions::refreshSessions,
                 onNewSession = {
                     scope.launch { drawerState.close() }
                     onNewSession()

@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaPasswordField
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
@@ -68,7 +68,8 @@ internal fun ProviderConnectionFields(
             label = stringResource(Res.string.provider_api_path),
             description =
                 stringResource(
-                    if (apiFormat == ApiFormat.Gemini) Res.string.provider_api_path_desc_gemini
+                    if (apiFormat == ApiFormat.API_FORMAT_GEMINI)
+                        Res.string.provider_api_path_desc_gemini
                     else Res.string.provider_api_path_desc
                 ),
         ) {

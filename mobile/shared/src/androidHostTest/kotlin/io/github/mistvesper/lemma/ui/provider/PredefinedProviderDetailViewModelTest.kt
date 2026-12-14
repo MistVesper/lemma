@@ -1,9 +1,10 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.FakeLemmaClient
-import io.github.mistvesper.lemma.client.FakeLemmaClient.Call
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
+import io.github.mistvesper.lemma.client.FakeLemmaApi
+import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
@@ -29,8 +30,8 @@ import kotlinx.coroutines.test.setMain
 class PredefinedProviderDetailViewModelTest {
 
     private val stored = samplePredefinedProvider("deepseek", "deepseek-flash", "deepseek-v4-pro")
-    private val client = FakeLemmaClient()
-    private val changes = mutableListOf<ClientProvider>()
+    private val api = FakeLemmaApi()
+    private val changes = mutableListOf<Provider>()
 
     @BeforeTest
     fun setUp() {
@@ -42,8 +43,8 @@ class PredefinedProviderDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(provider: ClientProvider = stored) =
-        PredefinedProviderDetailViewModel(client, provider) { changes += it }
+    private fun viewModel(provider: Provider = stored) =
+        PredefinedProviderDetailViewModel(api, provider) { changes += it }
 
     @Test
     fun enablingWaitsForASavedKeyRatherThanADraft() = runTest {
@@ -55,9 +56,9 @@ class PredefinedProviderDetailViewModelTest {
 
         assertFalse(viewModel.canEnable)
         assertFalse(viewModel.provider.enabled)
-        assertEquals(emptyList(), client.calls)
+        assertEquals(emptyList(), api.calls)
 
-        client.onUpdatePredefinedProvider = { _, _ -> stored.copy(apiKey = "sk-draft") }
+        api.onUpdateProvider = { stored.copy { apiKey = "sk-draft" } }
         viewModel.save()
         advanceUntilIdle()
 
@@ -68,18 +69,20 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals(
             listOf(
                 Call(
-                    "updatePredefinedProvider",
-                    "deepseek",
-                    ClientPredefinedProviderPatch(apiKey = "sk-draft"),
+                    "updateProvider",
+                    updateProviderRequest {
+                        id = "deepseek"
+                        apiKey = "sk-draft"
+                    },
                 )
             ),
-            client.calls,
+            api.calls,
         )
     }
 
     @Test
     fun discardingRestoresTheStoredKeyAndClearingSavesEmptyKey() = runTest {
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved"))
+        val viewModel = viewModel(stored.copy { apiKey = "sk-saved" })
         assertEquals("sk-saved", viewModel.apiKey)
         assertFalse(viewModel.dirty)
 
@@ -93,7 +96,12 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals("sk-saved", viewModel.apiKey)
         assertFalse(viewModel.dirty)
 
-        client.onUpdatePredefinedProvider = { _, _ -> stored.copy(apiKey = "", enabled = false) }
+        api.onUpdateProvider = {
+            stored.copy {
+                apiKey = ""
+                enabled = false
+            }
+        }
         viewModel.apiKey = ""
         assertTrue(viewModel.dirty)
         viewModel.save()
@@ -104,20 +112,26 @@ class PredefinedProviderDetailViewModelTest {
         assertFalse(viewModel.dirty)
         assertEquals(
             Call(
-                "updatePredefinedProvider",
-                "deepseek",
-                ClientPredefinedProviderPatch(apiKey = ""),
+                "updateProvider",
+                updateProviderRequest {
+                    id = "deepseek"
+                    apiKey = ""
+                },
             ),
-            client.calls.last(),
+            api.calls.last(),
         )
     }
 
     @Test
     fun rejectedImmediateChangesRevert() = runTest {
-        client.onUpdatePredefinedProvider = { _, _ ->
-            throw ServiceException(ServiceFailure.Network)
-        }
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved", enabled = true))
+        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Network) }
+        val viewModel =
+            viewModel(
+                stored.copy {
+                    apiKey = "sk-saved"
+                    enabled = true
+                }
+            )
 
         viewModel.setEnabled(false)
         advanceUntilIdle()
@@ -127,26 +141,27 @@ class PredefinedProviderDetailViewModelTest {
 
     @Test
     fun theConnectivityCheckUsesTheStoredProviderAndPickedModel() = runTest {
-        client.onCheckProvider = { _, _ -> "upstream 401" }
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved", enabled = true))
+        api.onCheckProvider = { _, _ -> "upstream 401" }
+        val viewModel =
+            viewModel(
+                stored.copy {
+                    apiKey = "sk-saved"
+                    enabled = true
+                }
+            )
 
         viewModel.pickedCheckModel = "deepseek-v4-pro"
         viewModel.check()
         advanceUntilIdle()
 
-        assertEquals(
-            listOf(Call("checkProvider", "deepseek", "deepseek-v4-pro")),
-            client.calls,
-        )
+        assertEquals(listOf(Call("checkProvider", "deepseek", "deepseek-v4-pro")), api.calls)
         assertEquals(CheckResult.Failed(UiText.Raw("upstream 401")), viewModel.checkResult)
     }
 
     @Test
     fun failedSaveAndCheckShowTheirReasons() = runTest {
-        client.onUpdatePredefinedProvider = { _, _ ->
-            throw ServiceException(ServiceFailure.Timeout)
-        }
-        client.onCheckProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Timeout) }
+        api.onCheckProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
         val viewModel = viewModel()
 
         viewModel.apiKey = "sk-draft"
@@ -158,7 +173,7 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.check()
         advanceUntilIdle()
         assertNull(viewModel.checkResult)
-        assertEquals(1, client.calls.size)
+        assertEquals(1, api.calls.size)
 
         viewModel.discardEdits()
         viewModel.check()
@@ -176,13 +191,13 @@ class PredefinedProviderDetailViewModelTest {
 
         assertNull(viewModel.checkModel)
         assertNull(viewModel.checkResult)
-        assertEquals(emptyList(), client.calls)
+        assertEquals(emptyList(), api.calls)
     }
 
     @Test
     fun savingNeedsAnEditAndRunsOneAtATime() = runTest {
-        val reply = CompletableDeferred<ClientProvider>()
-        client.onUpdatePredefinedProvider = { _, _ -> reply.await() }
+        val reply = CompletableDeferred<Provider>()
+        api.onUpdateProvider = { reply.await() }
         val viewModel = viewModel()
 
         viewModel.save()
@@ -190,10 +205,10 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.save()
         viewModel.save()
         advanceUntilIdle()
-        reply.complete(stored.copy(apiKey = "sk-draft"))
+        reply.complete(stored.copy { apiKey = "sk-draft" })
         advanceUntilIdle()
 
-        assertEquals(listOf("updatePredefinedProvider"), client.calls.map { it.name })
+        assertEquals(listOf("updateProvider"), api.calls.map { it.name })
         assertFalse(viewModel.saving)
         assertFalse(viewModel.dirty)
     }
@@ -201,11 +216,11 @@ class PredefinedProviderDetailViewModelTest {
     @Test
     fun aCheckResultBelongsToTheKeyAndModelItRanWith() = runTest {
         val replies = mutableMapOf<String, CompletableDeferred<String>>()
-        client.onCheckProvider = { _, model -> replies.getValue(model).await() }
-        client.onUpdatePredefinedProvider = { _, _ -> stored.copy(apiKey = "sk-rotated") }
+        api.onCheckProvider = { _, model -> replies.getValue(model).await() }
+        api.onUpdateProvider = { stored.copy { apiKey = "sk-rotated" } }
         replies["deepseek-flash"] = CompletableDeferred()
         replies["deepseek-v4-pro"] = CompletableDeferred()
-        val viewModel = viewModel(stored.copy(apiKey = "sk-saved"))
+        val viewModel = viewModel(stored.copy { apiKey = "sk-saved" })
 
         viewModel.check()
         advanceUntilIdle()

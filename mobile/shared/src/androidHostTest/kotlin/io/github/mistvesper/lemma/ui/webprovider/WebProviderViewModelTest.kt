@@ -1,13 +1,15 @@
 package io.github.mistvesper.lemma.ui.webprovider
 
-import io.github.mistvesper.lemma.client.ClientWebFunction
-import io.github.mistvesper.lemma.client.ClientWebProvider
-import io.github.mistvesper.lemma.client.ClientWebProviderKind
-import io.github.mistvesper.lemma.client.ClientWebProviderPatch
-import io.github.mistvesper.lemma.client.FakeLemmaClient
-import io.github.mistvesper.lemma.client.FakeLemmaClient.Call
+import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
+import io.github.mistvesper.gen.lemma.v1.UpdateWebProviderRequest
+import io.github.mistvesper.gen.lemma.v1.WebProvider
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
+import io.github.mistvesper.lemma.client.FakeLemmaApi
+import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.sampleWebProvider
 import io.github.mistvesper.lemma.i18n.errorText
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -28,18 +30,18 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalCoroutinesApi::class)
 class WebProviderViewModelTest {
 
-    private val client = FakeLemmaClient()
+    private val api = FakeLemmaApi()
     private val stored = mutableListOf(native(), exa(), deepSeek())
 
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher())
-        client.onListWebProviders = { stored.toList() }
-        client.onUpdateWebProvider = { id, patch ->
-            val index = stored.indexOfFirst { it.id == id }
-            stored[index].patched(patch).also { stored[index] = it }
+        api.onListWebProviders = { stored.toList() }
+        api.onUpdateWebProvider = { req ->
+            val index = stored.indexOfFirst { it.id == req.id }
+            stored[index].patched(req).also { stored[index] = it }
         }
-        client.onSetWebProviderOrder = { _, _ -> stored.toList() }
+        api.onSetWebProviderOrder = { _, _ -> stored.toList() }
     }
 
     @AfterTest
@@ -47,30 +49,39 @@ class WebProviderViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = WebProviderViewModel(client)
+    private fun viewModel() = WebProviderViewModel(api)
 
     @Test
     fun loadsAndSortsEachFunctionByItsOwnRank() = runTest {
         val viewModel = viewModel()
+        assertEquals(WebProviderState.Loading, viewModel.state)
         advanceUntilIdle()
 
-        assertFalse(viewModel.loading)
-        assertNull(viewModel.error)
+        assertEquals(WebProviderState.Ready(stored.toList()), viewModel.state)
+        assertNull(viewModel.actionError)
         assertEquals(stored, viewModel.providers)
         assertEquals(listOf("deepseek", "exa"), viewModel.searchProviders.map { it.id })
         assertEquals(listOf("deepseek", "exa", "native"), viewModel.fetchProviders.map { it.id })
-        assertEquals(listOf(Call("listWebProviders")), client.calls)
+        assertEquals(listOf(Call("listWebProviders")), api.calls)
     }
 
     @Test
-    fun aFailedLoadShowsItsReason() = runTest {
-        client.onListWebProviders = { throw ServiceException(ServiceFailure.Network) }
+    fun aFailedLoadShowsItsReasonAndRetriesOnRequest() = runTest {
+        api.onListWebProviders = { throw ServiceException(ServiceFailure.Network) }
         val viewModel = viewModel()
         advanceUntilIdle()
 
-        assertFalse(viewModel.loading)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(WebProviderState.Error(errorText(ServiceFailure.Network)), viewModel.state)
         assertTrue(viewModel.providers.isEmpty())
+
+        api.onListWebProviders = { stored.toList() }
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(WebProviderState.Ready(stored.toList()), viewModel.state)
+
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(2, api.calls.count { it.name == "listWebProviders" })
     }
 
     @Test
@@ -93,8 +104,14 @@ class WebProviderViewModelTest {
         assertFalse(viewModel.hasUnsavedKey("exa"))
         assertFalse(viewModel.isSaving("exa"))
         assertEquals(
-            Call("updateWebProvider", "exa", ClientWebProviderPatch(apiKey = "sk-new")),
-            client.calls.last(),
+            Call(
+                "updateWebProvider",
+                updateWebProviderRequest {
+                    id = "exa"
+                    apiKey = "sk-new"
+                },
+            ),
+            api.calls.last(),
         )
         assertEquals("sk-new", viewModel.providers.single { it.id == "exa" }.apiKey)
 
@@ -106,8 +123,14 @@ class WebProviderViewModelTest {
         assertEquals("", viewModel.apiKey("exa"))
         assertEquals("", viewModel.providers.single { it.id == "exa" }.apiKey)
         assertEquals(
-            Call("updateWebProvider", "exa", ClientWebProviderPatch(apiKey = "")),
-            client.calls.last(),
+            Call(
+                "updateWebProvider",
+                updateWebProviderRequest {
+                    id = "exa"
+                    apiKey = ""
+                },
+            ),
+            api.calls.last(),
         )
     }
 
@@ -120,28 +143,28 @@ class WebProviderViewModelTest {
         viewModel.setApiKey("deepseek", "   ")
         viewModel.saveApiKey("deepseek")
         advanceUntilIdle()
-        assertEquals(0, client.calls.count { it.name == "updateWebProvider" })
+        assertEquals(0, api.calls.count { it.name == "updateWebProvider" })
         assertFalse(viewModel.hasUnsavedKey("deepseek"))
         assertFalse(viewModel.hasUnsavedKey("missing"))
 
-        val answer = CompletableDeferred<ClientWebProvider>()
-        client.onUpdateWebProvider = { _, _ -> answer.await() }
+        val answer = CompletableDeferred<WebProvider>()
+        api.onUpdateWebProvider = { answer.await() }
         viewModel.setApiKey("exa", "sk-new")
         viewModel.saveApiKey("exa")
         advanceUntilIdle()
         assertTrue(viewModel.isSaving("exa"))
         viewModel.saveApiKey("exa")
         advanceUntilIdle()
-        assertEquals(1, client.calls.count { it.name == "updateWebProvider" })
+        assertEquals(1, api.calls.count { it.name == "updateWebProvider" })
 
-        answer.complete(exa().copy(apiKey = "sk-new"))
+        answer.complete(exa().copy { apiKey = "sk-new" })
         advanceUntilIdle()
         assertFalse(viewModel.isSaving("exa"))
     }
 
     @Test
     fun aFailedKeySaveKeepsTheDraftAndCanBeDiscarded() = runTest {
-        client.onUpdateWebProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateWebProvider = { throw ServiceException(ServiceFailure.Network) }
         val viewModel = viewModel()
         advanceUntilIdle()
         viewModel.setApiKey("deepseek", "sk-new")
@@ -149,7 +172,7 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals("sk-new", viewModel.apiKey("deepseek"))
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(errorText(ServiceFailure.Network), viewModel.actionError)
         assertFalse(viewModel.isSaving("deepseek"))
         viewModel.discardApiKey("deepseek")
         assertFalse(viewModel.hasUnsavedKey("deepseek"))
@@ -164,7 +187,7 @@ class WebProviderViewModelTest {
         viewModel.setEnabled("deepseek", true)
         viewModel.setEnabled("missing", true)
         advanceUntilIdle()
-        assertEquals(0, client.calls.count { it.name == "updateWebProvider" })
+        assertEquals(0, api.calls.count { it.name == "updateWebProvider" })
         assertFalse(viewModel.providers.single { it.id == "deepseek" }.enabled)
 
         viewModel.setEnabled("exa", true)
@@ -175,58 +198,87 @@ class WebProviderViewModelTest {
         assertTrue(viewModel.providers.single { it.id == "native" }.enabled)
         assertEquals(
             listOf(
-                Call("updateWebProvider", "exa", ClientWebProviderPatch(enabled = true)),
-                Call("updateWebProvider", "native", ClientWebProviderPatch(enabled = false)),
-                Call("updateWebProvider", "native", ClientWebProviderPatch(enabled = true)),
+                Call(
+                    "updateWebProvider",
+                    updateWebProviderRequest {
+                        id = "exa"
+                        enabled = true
+                    },
+                ),
+                Call(
+                    "updateWebProvider",
+                    updateWebProviderRequest {
+                        id = "native"
+                        enabled = false
+                    },
+                ),
+                Call(
+                    "updateWebProvider",
+                    updateWebProviderRequest {
+                        id = "native"
+                        enabled = true
+                    },
+                ),
             ),
-            client.calls.filter { it.name == "updateWebProvider" },
+            api.calls.filter { it.name == "updateWebProvider" },
         )
     }
 
     @Test
     fun aRejectedEnableRollsBackAndShowsItsReason() = runTest {
-        client.onUpdateWebProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        val gate = CompletableDeferred<Unit>()
+        api.onUpdateWebProvider = {
+            gate.await()
+            throw ServiceException(ServiceFailure.Network)
+        }
         val viewModel = viewModel()
         advanceUntilIdle()
 
         viewModel.setEnabled("exa", true)
+        advanceUntilIdle()
         assertTrue(viewModel.providers.single { it.id == "exa" }.enabled)
+        gate.complete(Unit)
         advanceUntilIdle()
 
         assertFalse(viewModel.providers.single { it.id == "exa" }.enabled)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(errorText(ServiceFailure.Network), viewModel.actionError)
     }
 
     @Test
     fun movesSendTheCompleteOrderAndStoreTheReturnedProviders() = runTest {
-        client.onSetWebProviderOrder = { function, ids ->
+        api.onSetWebProviderOrder = { function, ids ->
             stored.map {
                 when (function) {
-                    ClientWebFunction.Search -> it.copy(searchRank = ids.indexOf(it.id))
-                    ClientWebFunction.Fetch -> it.copy(fetchRank = ids.indexOf(it.id))
+                    SetWebProviderOrderRequest.Function.FUNCTION_SEARCH ->
+                        it.copy { searchRank = ids.indexOf(id) }
+                    else -> it.copy { fetchRank = ids.indexOf(id) }
                 }
             }
         }
         val viewModel = viewModel()
         advanceUntilIdle()
 
-        viewModel.move(ClientWebFunction.Search, "exa", -1)
-        advanceUntilIdle()
-        assertEquals(
-            Call("setWebProviderOrder", ClientWebFunction.Search, listOf("exa", "deepseek")),
-            client.calls.last(),
-        )
-        assertEquals(listOf("exa", "deepseek"), viewModel.searchProviders.map { it.id })
-
-        viewModel.move(ClientWebFunction.Fetch, "native", -1)
+        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "exa", -1)
         advanceUntilIdle()
         assertEquals(
             Call(
                 "setWebProviderOrder",
-                ClientWebFunction.Fetch,
+                SetWebProviderOrderRequest.Function.FUNCTION_SEARCH,
+                listOf("exa", "deepseek"),
+            ),
+            api.calls.last(),
+        )
+        assertEquals(listOf("exa", "deepseek"), viewModel.searchProviders.map { it.id })
+
+        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_FETCH, "native", -1)
+        advanceUntilIdle()
+        assertEquals(
+            Call(
+                "setWebProviderOrder",
+                SetWebProviderOrderRequest.Function.FUNCTION_FETCH,
                 listOf("deepseek", "native", "exa"),
             ),
-            client.calls.last(),
+            api.calls.last(),
         )
         assertEquals(listOf("deepseek", "native", "exa"), viewModel.fetchProviders.map { it.id })
     }
@@ -236,40 +288,48 @@ class WebProviderViewModelTest {
         val viewModel = viewModel()
         advanceUntilIdle()
 
-        viewModel.move(ClientWebFunction.Search, "missing", 1)
-        viewModel.move(ClientWebFunction.Search, "deepseek", -1)
-        viewModel.move(ClientWebFunction.Fetch, "native", 1)
+        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "missing", 1)
+        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "deepseek", -1)
+        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_FETCH, "native", 1)
         advanceUntilIdle()
 
-        assertEquals(0, client.calls.count { it.name == "setWebProviderOrder" })
+        assertEquals(0, api.calls.count { it.name == "setWebProviderOrder" })
     }
 
     @Test
     fun aFailedMoveShowsItsReasonWithoutChangingTheOrder() = runTest {
-        client.onSetWebProviderOrder = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onSetWebProviderOrder = { _, _ -> throw ServiceException(ServiceFailure.Network) }
         val viewModel = viewModel()
         advanceUntilIdle()
         val before = viewModel.providers
 
-        viewModel.move(ClientWebFunction.Search, "exa", -1)
+        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "exa", -1)
         advanceUntilIdle()
 
         assertEquals(before, viewModel.providers)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(errorText(ServiceFailure.Network), viewModel.actionError)
     }
 }
 
 private fun native() =
-    ClientWebProvider("native", ClientWebProviderKind.Native, "Native", true, "", 0, 2)
+    sampleWebProvider("native", WebProvider.Kind.KIND_NATIVE, "Native", enabled = true) {
+        fetchRank = 2
+    }
 
 private fun exa() =
-    ClientWebProvider("exa", ClientWebProviderKind.Exa, "Exa", false, "sk-exa", 1, 1)
+    sampleWebProvider("exa", WebProvider.Kind.KIND_EXA, "Exa", enabled = false) {
+        apiKey = "sk-exa"
+        searchRank = 1
+        fetchRank = 1
+    }
 
 private fun deepSeek() =
-    ClientWebProvider("deepseek", ClientWebProviderKind.DeepSeek, "DeepSeek", false, "", 0, 0)
+    sampleWebProvider("deepseek", WebProvider.Kind.KIND_DEEPSEEK, "DeepSeek", enabled = false)
 
-private fun ClientWebProvider.patched(patch: ClientWebProviderPatch) =
-    copy(
-        enabled = if (patch.apiKey == "") false else patch.enabled ?: enabled,
-        apiKey = patch.apiKey ?: apiKey,
-    )
+private fun WebProvider.patched(req: UpdateWebProviderRequest) = copy {
+    if (req.hasApiKey()) {
+        apiKey = req.apiKey
+        if (req.apiKey.isEmpty()) enabled = false
+    }
+    if (req.hasEnabled()) enabled = req.enabled
+}

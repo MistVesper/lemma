@@ -5,34 +5,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ClientCustomProvider
-import io.github.mistvesper.lemma.client.ClientCustomProviderPatch
-import io.github.mistvesper.lemma.client.ClientModel
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.LemmaClient
+import io.github.mistvesper.gen.lemma.v1.Model
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
+import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.newCustomModel
+import io.github.mistvesper.lemma.client.withTools
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
-import io.github.mistvesper.lemma.ui.components.runOptimistic
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Edits one custom provider, saving connection fields together and other changes immediately. */
+/** Edits one custom provider directly over Protobuf [Provider] and [Model] messages. */
 internal class ProviderDetailViewModel(
-    private val client: LemmaClient,
-    initial: ClientProvider,
-    private val onChange: (ClientProvider) -> Unit,
+    private val api: LemmaApi,
+    initial: Provider,
+    private val onChange: (Provider) -> Unit,
     private val onDelete: (String) -> Unit,
 ) : ViewModel() {
+    private val mutationMutex = Mutex()
 
     var provider by mutableStateOf(initial)
         private set
 
-    val custom: ClientCustomProvider
-        get() = provider.source as ClientCustomProvider
-
-    var apiKey by mutableStateOf(provider.apiKey)
-    var baseUrl by mutableStateOf(custom.baseUrl)
-    var apiPath by mutableStateOf(custom.apiPath)
+    var apiKey: String by mutableStateOf(provider.apiKey)
+    var baseUrl: String by mutableStateOf(provider.baseUrl)
+    var apiPath: String by mutableStateOf(provider.apiPath)
 
     var saving by mutableStateOf(false)
         private set
@@ -57,17 +59,20 @@ internal class ProviderDetailViewModel(
         private set
 
     val dirty: Boolean
-        get() = connectionPatch() != ClientCustomProviderPatch()
+        get() =
+            apiKey.trim() != provider.apiKey ||
+                baseUrl.trim() != provider.baseUrl ||
+                apiPath.trim() != provider.apiPath
 
     val baseUrlValid: Boolean
         get() = isBaseUrlValid(baseUrl)
 
     val nameChanged: Boolean
-        get() = draftName()?.let { it != custom.name } ?: false
+        get() = draftName()?.let { it != provider.name } ?: false
 
     private val check =
-        ProviderCheck(client, viewModelScope, { provider }, { pickedCheckModel }, { !dirty }) {
-            listOf(!dirty, provider.apiKey, custom.baseUrl, custom.apiPath).joinToString("\n")
+        ProviderCheck(api, viewModelScope, { provider }, { pickedCheckModel }, { !dirty }) {
+            listOf(!dirty, provider.apiKey, provider.baseUrl, provider.apiPath).joinToString("\n")
         }
 
     val checkModel: String?
@@ -80,9 +85,18 @@ internal class ProviderDetailViewModel(
         if (!dirty || !baseUrlValid || saving) return
         saving = true
         error = null
+        val trimmedKey = apiKey.trim()
+        val trimmedUrl = baseUrl.trim()
+        val trimmedPath = apiPath.trim()
         viewModelScope.launch {
             try {
-                show(client.updateCustomProvider(provider.id, connectionPatch()))
+                val request = updateProviderRequest {
+                    id = provider.id
+                    if (trimmedKey != provider.apiKey) apiKey = trimmedKey
+                    if (trimmedUrl != provider.baseUrl) baseUrl = trimmedUrl
+                    if (trimmedPath != provider.apiPath) apiPath = trimmedPath
+                }
+                show(api.updateProvider(request))
                 check.clear()
                 discardEdits()
             } catch (e: ServiceException) {
@@ -95,28 +109,36 @@ internal class ProviderDetailViewModel(
 
     fun discardEdits() {
         apiKey = provider.apiKey
-        baseUrl = custom.baseUrl
-        apiPath = custom.apiPath
+        baseUrl = provider.baseUrl
+        apiPath = provider.apiPath
         error = null
     }
 
     fun setEnabled(enabled: Boolean) {
-        val previous = provider.enabled
-        viewModelScope.runOptimistic(
-            apply = { show(provider.copy(enabled = enabled)) },
-            commit = {
-                client.updateCustomProvider(
-                    provider.id,
-                    ClientCustomProviderPatch(enabled = enabled),
-                )
-            },
-            revert = { show(provider.copy(enabled = previous)) },
-            onError = { error = it },
-        )
+        error = null
+        viewModelScope.launch {
+            mutationMutex.withLock {
+                val previous = provider
+                show(previous.copy { this.enabled = enabled })
+                try {
+                    val saved =
+                        api.updateProvider(
+                            updateProviderRequest {
+                                id = previous.id
+                                this.enabled = enabled
+                            }
+                        )
+                    show(saved)
+                } catch (e: ServiceException) {
+                    show(previous)
+                    error = errorText(e.failure)
+                }
+            }
+        }
     }
 
     fun openSettings() {
-        nameDraft = custom.name
+        nameDraft = provider.name
         nameError = null
     }
 
@@ -130,9 +152,14 @@ internal class ProviderDetailViewModel(
         nameError = null
         viewModelScope.launch {
             try {
-                show(
-                    client.updateCustomProvider(provider.id, ClientCustomProviderPatch(name = name))
-                )
+                val saved =
+                    api.updateProvider(
+                        updateProviderRequest {
+                            id = provider.id
+                            this.name = name
+                        }
+                    )
+                show(saved)
                 nameDraft = null
             } catch (e: ServiceException) {
                 nameError = errorText(e.failure)
@@ -146,7 +173,7 @@ internal class ProviderDetailViewModel(
         error = null
         viewModelScope.launch {
             try {
-                client.deleteCustomProvider(provider.id)
+                api.deleteProvider(provider.id)
                 onDelete(provider.id)
             } catch (e: ServiceException) {
                 error = errorText(e.failure)
@@ -156,21 +183,21 @@ internal class ProviderDetailViewModel(
 
     fun addModel(model: String) {
         val id = model.trim()
-        if (id.isNotEmpty() && custom.models.none { it.id == id }) {
-            setModels(listOf(ClientModel(id, toolCalling = true)) + custom.models)
+        if (id.isNotEmpty() && provider.modelsList.none { it.id == id }) {
+            setModels { current ->
+                listOf(newCustomModel(id, tools = true, apiFormat = provider.apiFormat)) + current
+            }
         }
     }
 
     fun removeModel(model: String) {
-        setModels(custom.models.filterNot { it.id == model })
+        setModels { current -> current.filterNot { it.id == model } }
     }
 
     fun setToolCalling(model: String, toolCalling: Boolean) {
-        setModels(
-            custom.models.map {
-                if (it.id == model) it.copy(toolCalling = toolCalling) else it
-            }
-        )
+        setModels { current ->
+            current.map { if (it.id == model) it.withTools(toolCalling) else it }
+        }
     }
 
     fun fetchModels() {
@@ -179,7 +206,7 @@ internal class ProviderDetailViewModel(
         error = null
         viewModelScope.launch {
             try {
-                fetched = client.fetchModels(provider.id)
+                fetched = api.fetchModels(provider.id)
             } catch (e: ServiceException) {
                 error = errorText(e.failure)
             } finally {
@@ -190,8 +217,10 @@ internal class ProviderDetailViewModel(
 
     fun addFetched(picked: List<String>) {
         fetched = null
-        val added = picked.filterNot { id -> custom.models.any { it.id == id } }
-        setModels(custom.models + added.map { ClientModel(it, toolCalling = true) })
+        setModels { current ->
+            val added = picked.filterNot { id -> current.any { it.id == id } }
+            current + added.map { newCustomModel(it, tools = true, apiFormat = provider.apiFormat) }
+        }
     }
 
     fun dismissFetched() {
@@ -200,29 +229,39 @@ internal class ProviderDetailViewModel(
 
     fun check() = check.run()
 
-    private fun setModels(models: List<ClientModel>) {
-        val previous = custom.models
-        viewModelScope.runOptimistic(
-            apply = { show(provider.copy(source = custom.copy(models = models))) },
-            commit = {
-                client.updateCustomProvider(provider.id, ClientCustomProviderPatch(models = models))
-            },
-            revert = { show(provider.copy(source = custom.copy(models = previous))) },
-            onError = { error = it },
-        )
+    private fun setModels(transform: (List<Model>) -> List<Model>) {
+        error = null
+        viewModelScope.launch {
+            mutationMutex.withLock {
+                val previous = provider
+                val updatedModels = transform(previous.modelsList)
+                show(
+                    previous.copy {
+                        models.clear()
+                        models.addAll(updatedModels)
+                    }
+                )
+                try {
+                    val saved =
+                        api.updateProvider(
+                            updateProviderRequest {
+                                id = previous.id
+                                models = providerModelsPatch { models.addAll(updatedModels) }
+                            }
+                        )
+                    show(saved)
+                } catch (e: ServiceException) {
+                    show(previous)
+                    error = errorText(e.failure)
+                }
+            }
+        }
     }
 
-    private fun show(changed: ClientProvider) {
+    private fun show(changed: Provider) {
         provider = changed
         onChange(changed)
     }
 
-    private fun connectionPatch(): ClientCustomProviderPatch =
-        ClientCustomProviderPatch(
-            apiKey = apiKey.trim().takeIf { it != provider.apiKey },
-            baseUrl = baseUrl.trim().takeIf { it != custom.baseUrl },
-            apiPath = apiPath.trim().takeIf { it != custom.apiPath },
-        )
-
-    private fun draftName(): String? = nameDraft?.let { it.trim().ifEmpty { custom.identifier } }
+    private fun draftName(): String? = nameDraft?.let { it.trim().ifEmpty { provider.identifier } }
 }

@@ -5,30 +5,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ClientPredefinedProvider
-import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.LemmaClient
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
-import io.github.mistvesper.lemma.ui.components.runOptimistic
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Edits the key, enabled flag, and default API format of one predefined provider. */
+/** Edits the API key and enabled flag of one predefined provider. */
 internal class PredefinedProviderDetailViewModel(
-    private val client: LemmaClient,
-    initial: ClientProvider,
-    private val onChange: (ClientProvider) -> Unit,
+    private val api: LemmaApi,
+    initial: Provider,
+    private val onChange: (Provider) -> Unit,
 ) : ViewModel() {
+    private val mutationMutex = Mutex()
 
     var provider by mutableStateOf(initial)
         private set
 
-    val predefined: ClientPredefinedProvider
-        get() = provider.source as ClientPredefinedProvider
-
-    var apiKey by mutableStateOf(provider.apiKey)
+    var apiKey: String by mutableStateOf(provider.apiKey)
 
     var saving by mutableStateOf(false)
         private set
@@ -45,8 +44,8 @@ internal class PredefinedProviderDetailViewModel(
         get() = provider.apiKey.isNotBlank()
 
     private val check =
-        ProviderCheck(client, viewModelScope, { provider }, { pickedCheckModel }, { !dirty }) {
-            listOf(!dirty, provider.apiKey, predefined.apiFormat).joinToString("\n")
+        ProviderCheck(api, viewModelScope, { provider }, { pickedCheckModel }, { !dirty }) {
+            listOf(!dirty, provider.apiKey, provider.apiFormat).joinToString("\n")
         }
 
     val checkModel: String?
@@ -59,14 +58,17 @@ internal class PredefinedProviderDetailViewModel(
         if (!dirty || saving) return
         saving = true
         error = null
+        val trimmed = apiKey.trim()
         viewModelScope.launch {
             try {
-                show(
-                    client.updatePredefinedProvider(
-                        provider.id,
-                        ClientPredefinedProviderPatch(apiKey = apiKey.trim()),
+                val saved =
+                    api.updateProvider(
+                        updateProviderRequest {
+                            id = provider.id
+                            apiKey = trimmed
+                        }
                     )
-                )
+                show(saved)
                 check.clear()
                 discardEdits()
             } catch (e: ServiceException) {
@@ -84,23 +86,31 @@ internal class PredefinedProviderDetailViewModel(
 
     fun setEnabled(enabled: Boolean) {
         if (enabled && !canEnable) return
-        val previous = provider.enabled
-        viewModelScope.runOptimistic(
-            apply = { show(provider.copy(enabled = enabled)) },
-            commit = {
-                client.updatePredefinedProvider(
-                    provider.id,
-                    ClientPredefinedProviderPatch(enabled = enabled),
-                )
-            },
-            revert = { show(provider.copy(enabled = previous)) },
-            onError = { error = it },
-        )
+        error = null
+        viewModelScope.launch {
+            mutationMutex.withLock {
+                val previous = provider
+                show(previous.copy { this.enabled = enabled })
+                try {
+                    val saved =
+                        api.updateProvider(
+                            updateProviderRequest {
+                                id = previous.id
+                                this.enabled = enabled
+                            }
+                        )
+                    show(saved)
+                } catch (e: ServiceException) {
+                    show(previous)
+                    error = errorText(e.failure)
+                }
+            }
+        }
     }
 
     fun check() = check.run()
 
-    private fun show(changed: ClientProvider) {
+    private fun show(changed: Provider) {
         provider = changed
         onChange(changed)
     }

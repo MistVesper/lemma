@@ -3,14 +3,15 @@
 mod common;
 
 use std::error::Error;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use futures::stream;
 use serde_json::json;
 
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
+use lemma_engine::agent::SessionEventKind;
 use lemma_store::db;
 use lemma_store::session::MessageStatus;
 
@@ -30,12 +31,7 @@ impl Adapter for ToolThenText {
                     delta: "choose a tool".into(),
                 }),
                 Ok(StreamEvent::ToolCallEnd {
-                    call: ToolCall {
-                        id: "call-1".into(),
-                        name: "missing_tool".into(),
-                        arguments: json!({}),
-                        replay: None,
-                    },
+                    call: ToolCall::from_value("call-1", "missing_tool", json!({}), None),
                 }),
                 Ok(StreamEvent::Done {
                     stop_reason: StopReason::ToolUse,
@@ -148,6 +144,103 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
         session.and_then(|c| c.leaf_id),
         Some(messages[3].id),
         "leaf"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn malformed_tool_arguments_return_an_in_step_error_result_and_replay_valid_empty_object()
+-> Result<(), Box<dyn Error>> {
+    #[derive(Debug)]
+    struct MalformedToolAdapter {
+        seen_second_step: Arc<Mutex<Option<Vec<Message>>>>,
+    }
+
+    impl Adapter for MalformedToolAdapter {
+        async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+            let mut guard = self
+                .seen_second_step
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if guard.is_none() {
+                *guard = Some(Vec::new());
+                Ok(Box::pin(stream::iter([
+                    Ok(StreamEvent::ToolCallStart {
+                        id: "bad-1".into(),
+                        name: "bash".into(),
+                    }),
+                    Ok(StreamEvent::ToolCallEnd {
+                        call: ToolCall::from_raw_arguments("bad-1", "bash", "{broken json", None),
+                    }),
+                    Ok(StreamEvent::Done {
+                        stop_reason: StopReason::ToolUse,
+                        usage: None,
+                    }),
+                ])))
+            } else {
+                *guard = Some(req.messages);
+                Ok(Box::pin(stream::iter([
+                    Ok(StreamEvent::TextDelta {
+                        delta: "self-healed".into(),
+                    }),
+                    Ok(StreamEvent::Done {
+                        stop_reason: StopReason::Stop,
+                        usage: None,
+                    }),
+                ])))
+            }
+        }
+    }
+
+    let db = db::in_memory().await?;
+    let seen = Arc::new(Mutex::new(None));
+    let env = setup(
+        &db,
+        MalformedToolAdapter {
+            seen_second_step: Arc::clone(&seen),
+        },
+        true,
+    )
+    .await?;
+
+    let events = env.run(env.request()).await?;
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e.kind, SessionEventKind::TurnDone)),
+        "completed after self-healing"
+    );
+    let step2_history = seen
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or("step 2 never ran")?;
+    let replayed_call = step2_history
+        .iter()
+        .find_map(|m| match m {
+            Message::Assistant { content, .. } => content.iter().find_map(|b| match b {
+                ContentBlock::ToolCall(c) => Some(c),
+                _ => None,
+            }),
+            _ => None,
+        })
+        .ok_or("missing replayed ToolCall")?;
+    assert!(
+        replayed_call.arguments.is_empty() && replayed_call.invalid_arguments.is_none(),
+        "replayed call carries valid empty JSON object map: {replayed_call:?}"
+    );
+    let tool_err = step2_history
+        .iter()
+        .find_map(|m| match m {
+            Message::ToolResult {
+                content, is_error, ..
+            } => Some((*is_error, content[0].plain_text().unwrap_or_default())),
+            _ => None,
+        })
+        .ok_or("missing ToolResult")?;
+    assert!(
+        tool_err.0 && tool_err.1.contains("invalid tool arguments"),
+        "model received syntax error diagnostic: {tool_err:?}"
     );
     Ok(())
 }

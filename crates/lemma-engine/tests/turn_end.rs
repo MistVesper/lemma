@@ -29,12 +29,12 @@ impl Adapter for AsksForTool {
                 delta: "a tool would help".into(),
             }),
             Ok(StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call-1".into(),
-                    name: "read_file".into(),
-                    arguments: json!({ "path": "notes.txt" }),
-                    replay: None,
-                },
+                call: ToolCall::from_value(
+                    "call-1",
+                    "read_file",
+                    json!({ "path": "notes.txt" }),
+                    None,
+                ),
             }),
             Ok(StreamEvent::Done {
                 stop_reason: StopReason::ToolUse,

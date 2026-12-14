@@ -88,18 +88,8 @@ fn source(url: &str) -> WebSearchSource {
 async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_indices()
 -> Result<(), Box<dyn Error>> {
     let db = db::in_memory().await?;
-    let call1 = ToolCall {
-        id: "call-1".into(),
-        name: "read_file".into(),
-        arguments: json!({ "path": "a.txt" }),
-        replay: None,
-    };
-    let call2 = ToolCall {
-        id: "call-2".into(),
-        name: "read_file".into(),
-        arguments: json!({ "path": "b.txt" }),
-        replay: None,
-    };
+    let call1 = ToolCall::from_value("call-1", "read_file", json!({ "path": "a.txt" }), None);
+    let call2 = ToolCall::from_value("call-2", "read_file", json!({ "path": "b.txt" }), None);
     let sig1 = ThinkingReplay::Anthropic {
         signature: "sig-1".into(),
     };
@@ -309,12 +299,7 @@ async fn opaque_thinking_before_a_tool_call_keeps_the_call_at_index_zero()
                 replay: Some(encrypted_replay()),
             },
             StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call-1".into(),
-                    name: "missing_tool".into(),
-                    arguments: json!({}),
-                    replay: None,
-                },
+                call: ToolCall::from_value("call-1", "missing_tool", json!({}), None),
             },
             StreamEvent::Done {
                 stop_reason: StopReason::ToolUse,

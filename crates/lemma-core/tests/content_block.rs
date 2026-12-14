@@ -72,14 +72,14 @@ fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_js
         finished_at: None,
     });
     assert!(!opaque.is_visible(), "empty encrypted thinking is hidden");
-    let signed_call = ContentBlock::ToolCall(ToolCall {
-        id: "call_0".to_owned(),
-        name: "read_file".to_owned(),
-        arguments: json!({ "path": "a.txt" }),
-        replay: Some(ToolCallReplay::Gemini {
+    let signed_call = ContentBlock::ToolCall(ToolCall::from_value(
+        "call_0",
+        "read_file",
+        json!({ "path": "a.txt" }),
+        Some(ToolCallReplay::Gemini {
             thought_signature: "sig_g".to_owned(),
         }),
-    });
+    ));
     assert!(signed_call.is_visible(), "tool call is visible");
     let web_search = ContentBlock::WebSearch(WebSearchContent {
         id: "ws_1".to_owned(),

@@ -3,7 +3,8 @@ use std::fmt::Debug;
 use lemma_core::Connector;
 use lemma_exec::adapter::{DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend};
 use lemma_exec::tool::{
-    LocalExecEnv, ToolRegistry, WebFetchBackend, WebFetchTool, WebSearchBackend, WebSearchTool,
+    CancelToken, LocalExecEnv, ToolRegistry, WebFetchBackend, WebFetchTool, WebSearchBackend,
+    WebSearchTool,
 };
 use lemma_store::provider::{
     ProviderError, ProviderService, WebBackend, WebProviderKind, WebSearchBackend as StoredSearch,
@@ -33,6 +34,7 @@ pub(crate) fn mount_web_tools<T: HttpTransport + Debug>(
     registry: &mut ToolRegistry<LocalExecEnv>,
     prepared: PreparedWebBackends,
     transport: Option<&T>,
+    cancel: &CancelToken,
 ) {
     let Some(transport) = transport else {
         return;
@@ -75,9 +77,9 @@ pub(crate) fn mount_web_tools<T: HttpTransport + Debug>(
         })
         .collect::<Vec<_>>();
     if !search.is_empty() {
-        registry.register(WebSearchTool::new(search));
+        registry.register(WebSearchTool::with_cancel(search, cancel.clone()));
     }
     if !fetch.is_empty() {
-        registry.register(WebFetchTool::new(fetch));
+        registry.register(WebFetchTool::with_cancel(fetch, cancel.clone()));
     }
 }

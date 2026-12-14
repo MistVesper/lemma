@@ -1,6 +1,6 @@
 use std::fmt::Debug;
 
-use crate::tool::{BoxWebFuture, ToolError, WebFetchBackend, WebSearchBackend};
+use crate::tool::{BoxWebFuture, CancelToken, ToolError, WebFetchBackend, WebSearchBackend};
 use lemma_core::ToolSpec;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -61,13 +61,14 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
         }
     }
 
-    fn search<'exec>(&'exec self, args: Value) -> BoxWebFuture<'exec> {
+    fn search<'exec>(&'exec self, args: Value, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             let response = post_json(
                 &self.transport,
                 format!("{}/v1/tools/search", self.base_url),
                 self.headers(),
-                args,
+                &args,
+                cancel,
             )
             .await?;
             let response: DeepSeekSearchResponse =
@@ -108,13 +109,15 @@ impl<T: HttpTransport + Debug> WebFetchBackend for DeepSeekWebBackend<T> {
         "deepseek"
     }
 
-    fn fetch<'exec>(&'exec self, url: String) -> BoxWebFuture<'exec> {
+    fn fetch<'exec>(&'exec self, url: String, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
+            let body = json!({"url": &url});
             let response = post_json(
                 &self.transport,
                 format!("{}/v1/tools/fetch", self.base_url),
                 self.headers(),
-                json!({"url": url}),
+                &body,
+                cancel,
             )
             .await?;
             let response: DeepSeekFetchResponse =

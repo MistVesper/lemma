@@ -47,6 +47,7 @@ pub(crate) fn for_model(
                                     id: call.id.clone(),
                                     name: call.name.clone(),
                                     arguments: call.arguments.clone(),
+                                    invalid_arguments: None,
                                     replay: same_origin.then(|| call.replay.clone()).flatten(),
                                 }));
                             }

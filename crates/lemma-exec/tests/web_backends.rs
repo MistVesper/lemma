@@ -5,12 +5,13 @@ use std::error::Error;
 use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use bytes::Bytes;
 use futures::stream;
 use lemma_core::ModelError;
 use lemma_exec::adapter::{
     ByteStream, DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend,
 };
-use lemma_exec::tool::{Tool, WebFetchBackend, WebSearchBackend, WebSearchTool};
+use lemma_exec::tool::{CancelToken, Tool, WebFetchBackend, WebSearchBackend, WebSearchTool};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -64,19 +65,19 @@ impl HttpTransport for ScriptedTransport {
         &self,
         url: String,
         headers: Vec<(String, String)>,
-        body: Value,
+        body: Bytes,
     ) -> Result<ByteStream, ModelError> {
         lock(&self.sent).push(Sent {
             url,
             headers,
-            body: Some(body),
+            body: serde_json::from_slice(&body).ok(),
         });
         let chunks = lock(&self.posts)
             .pop_front()
             .unwrap_or_else(|| Err(ModelError::new("no scripted POST response".to_owned())))?;
         let chunks = chunks
             .into_iter()
-            .map(|chunk| chunk.map(String::into_bytes).map_err(ModelError::new));
+            .map(|chunk| chunk.map(Bytes::from).map_err(ModelError::new));
         Ok(Box::pin(stream::iter(chunks)))
     }
 
@@ -88,19 +89,26 @@ impl HttpTransport for ScriptedTransport {
         Err(ModelError::new("unexpected JSON GET".to_owned()))
     }
 
-    async fn get_text(
+    async fn get_bytes(
         &self,
         url: String,
         headers: Vec<(String, String)>,
-    ) -> Result<String, ModelError> {
+        max_bytes: usize,
+    ) -> Result<Bytes, ModelError> {
         lock(&self.sent).push(Sent {
             url,
             headers,
             body: None,
         });
-        lock(&self.texts)
+        let text = lock(&self.texts)
             .pop_front()
-            .unwrap_or_else(|| Err(ModelError::new("no scripted text response".to_owned())))
+            .unwrap_or_else(|| Err(ModelError::new("no scripted text response".to_owned())))?;
+        if text.len() > max_bytes {
+            return Err(ModelError::new(format!(
+                "response exceeds {max_bytes}-byte limit"
+            )));
+        }
+        Ok(Bytes::from(text))
     }
 }
 
@@ -116,7 +124,7 @@ impl HttpTransport for HangingTransport {
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-        _body: Value,
+        _body: Bytes,
     ) -> Result<ByteStream, ModelError> {
         pending().await
     }
@@ -129,11 +137,12 @@ impl HttpTransport for HangingTransport {
         pending().await
     }
 
-    async fn get_text(
+    async fn get_bytes(
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-    ) -> Result<String, ModelError> {
+        _max_bytes: usize,
+    ) -> Result<Bytes, ModelError> {
         pending().await
     }
 }
@@ -181,7 +190,8 @@ async fn exa_search_applies_defaults_and_normalizes_highlights() -> Result<(), B
         "no count to translate"
     );
 
-    let result = backend.search(json!({"query": "lemma"})).await?;
+    let cancel = CancelToken::new();
+    let result = backend.search(json!({"query": "lemma"}), &cancel).await?;
 
     assert_eq!(
         result,
@@ -235,7 +245,8 @@ async fn deepseek_search_forwards_its_full_parameters() -> Result<(), Box<dyn Er
         "localization": "en-US"
     });
 
-    let result = backend.search(args.clone()).await?;
+    let cancel = CancelToken::new();
+    let result = backend.search(args.clone(), &cancel).await?;
 
     assert_eq!(result["results"][0]["text"], "summary");
     assert_eq!(result["results"][0]["date"], Value::Null);
@@ -324,8 +335,9 @@ async fn exa_and_deepseek_fetch_normalize_markdown() -> Result<(), Box<dyn Error
         "results": [{"title": "Exa page", "url": "https://example.com/exa", "text": "exa text"}],
         "statuses": [{"status": "success", "error": null}]
     }));
+    let cancel = CancelToken::new();
     let exa_result = exa(exa_transport.clone())
-        .fetch("https://example.com/exa".to_owned())
+        .fetch("https://example.com/exa".to_owned(), &cancel)
         .await?;
     assert_eq!(
         exa_result,
@@ -339,7 +351,7 @@ async fn exa_and_deepseek_fetch_normalize_markdown() -> Result<(), Box<dyn Error
     let deepseek_transport =
         ScriptedTransport::posting(&json!({"title": "Deep page", "content": "markdown"}));
     let deepseek_result = deepseek(deepseek_transport.clone())
-        .fetch("https://example.com/deep".to_owned())
+        .fetch("https://example.com/deep".to_owned(), &cancel)
         .await?;
     assert_eq!(
         deepseek_result,
@@ -358,8 +370,9 @@ async fn exa_fetch_rejects_error_statuses_and_missing_content() {
         "results": [],
         "statuses": [{"status": "error", "error": {"message": "not found"}}]
     }));
+    let cancel = CancelToken::new();
     let error = exa(status_transport)
-        .fetch("https://example.com/missing".to_owned())
+        .fetch("https://example.com/missing".to_owned(), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("error status fails"));
@@ -369,7 +382,7 @@ async fn exa_fetch_rejects_error_statuses_and_missing_content() {
         &json!({"results": [], "statuses": [{"status": "error", "error": null}]}),
     );
     let error = exa(bare_status_transport)
-        .fetch("https://example.com/error".to_owned())
+        .fetch("https://example.com/error".to_owned(), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("bare error status fails"));
@@ -379,7 +392,7 @@ async fn exa_fetch_rejects_error_statuses_and_missing_content() {
         "results": [{"title": null, "url": null, "text": ""}]
     }));
     let error = exa(empty_transport)
-        .fetch("https://example.com/empty".to_owned())
+        .fetch("https://example.com/empty".to_owned(), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("empty text fails"));
@@ -387,7 +400,7 @@ async fn exa_fetch_rejects_error_statuses_and_missing_content() {
 
     let missing_transport = ScriptedTransport::posting(&json!({"results": []}));
     let error = exa(missing_transport)
-        .fetch("https://example.com/none".to_owned())
+        .fetch("https://example.com/none".to_owned(), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("missing result fails"));
@@ -396,10 +409,11 @@ async fn exa_fetch_rejects_error_statuses_and_missing_content() {
 
 #[tokio::test]
 async fn malformed_web_responses_are_execution_errors() {
+    let cancel = CancelToken::new();
     let invalid_json = ScriptedTransport::default();
     lock(&invalid_json.posts).push_back(Ok(vec![Ok("not json".to_owned())]));
     let error = exa(invalid_json)
-        .search(json!({"query": "lemma"}))
+        .search(json!({"query": "lemma"}), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("invalid JSON fails"));
@@ -407,7 +421,7 @@ async fn malformed_web_responses_are_execution_errors() {
 
     let invalid_schema = ScriptedTransport::posting(&json!({"unexpected": true}));
     let error = deepseek(invalid_schema)
-        .fetch("https://example.com".to_owned())
+        .fetch("https://example.com".to_owned(), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("invalid schema fails"));
@@ -418,7 +432,7 @@ async fn malformed_web_responses_are_execution_errors() {
 
     let invalid_exa_search = ScriptedTransport::posting(&json!({"results": [{"url": 1}]}));
     let error = exa(invalid_exa_search)
-        .search(json!({"query": "lemma"}))
+        .search(json!({"query": "lemma"}), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("invalid Exa search schema fails"));
@@ -429,7 +443,7 @@ async fn malformed_web_responses_are_execution_errors() {
 
     let invalid_exa_fetch = ScriptedTransport::posting(&json!({"results": "wrong"}));
     let error = exa(invalid_exa_fetch)
-        .fetch("https://example.com".to_owned())
+        .fetch("https://example.com".to_owned(), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("invalid Exa fetch schema fails"));
@@ -440,7 +454,7 @@ async fn malformed_web_responses_are_execution_errors() {
 
     let invalid_deepseek_search = ScriptedTransport::posting(&json!({"results": [{"title": 1}]}));
     let error = deepseek(invalid_deepseek_search)
-        .search(json!({"query": "lemma"}))
+        .search(json!({"query": "lemma"}), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("invalid DeepSeek search schema fails"));
@@ -452,7 +466,7 @@ async fn malformed_web_responses_are_execution_errors() {
     let interrupted = ScriptedTransport::default();
     lock(&interrupted.posts).push_back(Ok(vec![Err("connection lost".to_owned())]));
     let error = exa(interrupted)
-        .search(json!({"query": "lemma"}))
+        .search(json!({"query": "lemma"}), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("stream failure fails"));
@@ -467,7 +481,8 @@ async fn a_hanging_web_post_times_out_after_sixty_seconds() {
         HangingTransport,
     );
 
-    let result = backend.search(json!({"query": "lemma"})).await;
+    let cancel = CancelToken::new();
+    let result = backend.search(json!({"query": "lemma"}), &cancel).await;
 
     let error = result
         .err()
@@ -488,7 +503,10 @@ async fn native_fetch_extracts_text_without_navigation_or_script() -> Result<(),
     ));
     let backend = NativeWebBackend::new(transport.clone());
 
-    let result = backend.fetch("https://example.com/page".to_owned()).await?;
+    let cancel = CancelToken::new();
+    let result = backend
+        .fetch("https://example.com/page".to_owned(), &cancel)
+        .await?;
 
     assert_eq!(
         result,
@@ -503,13 +521,13 @@ async fn native_fetch_extracts_text_without_navigation_or_script() -> Result<(),
     assert_eq!(transport.sent()[0].body, None);
 
     let empty = NativeWebBackend::new(ScriptedTransport::getting(Ok("<p>plain</p>")))
-        .fetch("https://example.com/plain".to_owned())
+        .fetch("https://example.com/plain".to_owned(), &cancel)
         .await?;
     assert_eq!(empty["title"], "");
     assert_eq!(empty["content"], "plain");
 
     let error = NativeWebBackend::new(ScriptedTransport::getting(Err("GET failed")))
-        .fetch("https://example.com/error".to_owned())
+        .fetch("https://example.com/error".to_owned(), &cancel)
         .await
         .err()
         .unwrap_or_else(|| panic!("GET failure fails"));
@@ -518,21 +536,62 @@ async fn native_fetch_extracts_text_without_navigation_or_script() -> Result<(),
 }
 
 #[tokio::test]
-async fn native_fetch_handles_malformed_html_and_all_entity_forms() -> Result<(), Box<dyn Error>> {
+async fn native_fetch_handles_html5_attributes_suppressed_elements_size_limit_and_cancellation()
+-> Result<(), Box<dyn Error>> {
+    let cancel = CancelToken::new();
     let cases = [
-        ("<p>shown</p><!--", "", "shown <!--"),
+        (
+            r#"<div data-cmp="a > b">Visible</div><noscript>fallback</noscript><svg><text>vec</text></svg><template><p>tpl</p></template>"#,
+            "",
+            "Visible",
+        ),
+        ("<p>shown</p><!-- unclosed comment", "", "shown"),
         ("<p>shown</p><", "", "shown <"),
-        ("<title", "", "<title"),
-        ("<title>x<p>body</p>", "", ""),
+        ("<title", "", ""),
         ("<p>A & B</p>", "", "A & B"),
         ("<p>&apos; &gt; &quot; &#x41; &#X42;</p>", "", "' > \" A B"),
     ];
     for (html, title, content) in cases {
         let result = NativeWebBackend::new(ScriptedTransport::getting(Ok(html)))
-            .fetch("https://example.com/malformed".to_owned())
+            .fetch("https://example.com/malformed".to_owned(), &cancel)
             .await?;
         assert_eq!(result["title"], title, "title for {html}");
         assert_eq!(result["content"], content, "content for {html}");
     }
+
+    let oversized = "x".repeat(4 * 1024 * 1024 + 1);
+    let too_large = NativeWebBackend::new(ScriptedTransport::getting(Ok(&oversized)))
+        .fetch("https://example.com/huge".to_owned(), &cancel)
+        .await;
+    assert!(
+        too_large
+            .err()
+            .is_some_and(|e| e.to_string().contains("exceeds")),
+        "4 MB limit enforced"
+    );
+
+    let aborted_token = CancelToken::new();
+    aborted_token.cancel();
+    let aborted_fetch = NativeWebBackend::new(HangingTransport)
+        .fetch("https://example.com/hang".to_owned(), &aborted_token)
+        .await;
+    assert!(
+        aborted_fetch
+            .err()
+            .is_some_and(|e| e.to_string().contains("aborted"))
+    );
+
+    let aborted_post = ExaWebBackend::new(
+        "https://exa.example".to_owned(),
+        "key".to_owned(),
+        HangingTransport,
+    )
+    .search(json!({"query": "lemma"}), &aborted_token)
+    .await;
+    assert!(
+        aborted_post
+            .err()
+            .is_some_and(|e| e.to_string().contains("aborted"))
+    );
     Ok(())
 }

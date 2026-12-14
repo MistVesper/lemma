@@ -1,6 +1,6 @@
 use std::fmt::Debug;
 
-use crate::tool::{BoxWebFuture, ToolError, WebFetchBackend, WebSearchBackend};
+use crate::tool::{BoxWebFuture, CancelToken, ToolError, WebFetchBackend, WebSearchBackend};
 use lemma_core::ToolSpec;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -71,7 +71,7 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
         }
     }
 
-    fn search<'exec>(&'exec self, args: Value) -> BoxWebFuture<'exec> {
+    fn search<'exec>(&'exec self, args: Value, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             let mut body = args.as_object().cloned().unwrap_or_default();
             body.entry("type").or_insert_with(|| json!("auto"));
@@ -81,7 +81,8 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
                 &self.transport,
                 format!("{}/search", self.base_url),
                 self.headers(),
-                Value::Object(body),
+                &body,
+                cancel,
             )
             .await?;
             let response: ExaSearchResponse =
@@ -122,13 +123,15 @@ impl<T: HttpTransport + Debug> WebFetchBackend for ExaWebBackend<T> {
         "exa"
     }
 
-    fn fetch<'exec>(&'exec self, url: String) -> BoxWebFuture<'exec> {
+    fn fetch<'exec>(&'exec self, url: String, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
+            let body = json!({"ids": [&url], "text": {}});
             let response = post_json(
                 &self.transport,
                 format!("{}/contents", self.base_url),
                 self.headers(),
-                json!({"ids": [url], "text": {}}),
+                &body,
+                cancel,
             )
             .await?;
             let response: ExaFetchResponse = serde_json::from_value(response).map_err(|error| {

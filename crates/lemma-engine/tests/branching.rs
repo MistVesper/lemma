@@ -63,12 +63,12 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
 }
 
 fn call_with_replay(id: &str, replay: Option<ToolCallReplay>) -> ContentBlock {
-    ContentBlock::ToolCall(ToolCall {
-        id: id.to_owned(),
-        name: "read_file".to_owned(),
-        arguments: json!({ "path": "notes.txt" }),
+    ContentBlock::ToolCall(ToolCall::from_value(
+        id,
+        "read_file",
+        json!({ "path": "notes.txt" }),
         replay,
-    })
+    ))
 }
 
 fn call(id: &str) -> ContentBlock {

@@ -59,20 +59,15 @@ impl Adapter for SlowBashWithSiblingAdapter {
         };
         Ok(Box::pin(stream::iter([
             Ok(StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call-1".into(),
-                    name: "bash".into(),
-                    arguments: json!({ "command": command }),
-                    replay: None,
-                },
+                call: ToolCall::from_value("call-1", "bash", json!({ "command": command }), None),
             }),
             Ok(StreamEvent::ToolCallEnd {
-                call: ToolCall {
-                    id: "call-2".into(),
-                    name: "write_file".into(),
-                    arguments: json!({ "path": "never.txt", "content": "nope" }),
-                    replay: None,
-                },
+                call: ToolCall::from_value(
+                    "call-2",
+                    "write_file",
+                    json!({ "path": "never.txt", "content": "nope" }),
+                    None,
+                ),
             }),
             Ok(StreamEvent::Done {
                 stop_reason: StopReason::ToolUse,

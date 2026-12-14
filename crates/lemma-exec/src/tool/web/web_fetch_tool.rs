@@ -1,6 +1,7 @@
 use lemma_core::ToolSpec;
 use serde_json::{Value, json};
 
+use crate::tool::cancel_token::CancelToken;
 use crate::tool::definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 use crate::tool::tool_error::ToolError;
 use crate::tool::web::WebFetchBackend;
@@ -9,6 +10,7 @@ use crate::tool::web::WebFetchBackend;
 #[derive(Debug)]
 pub struct WebFetchTool {
     backends: Vec<Box<dyn WebFetchBackend>>,
+    cancel: CancelToken,
 }
 
 impl WebFetchTool {
@@ -20,19 +22,37 @@ impl WebFetchTool {
     /// fetch order has an enabled provider.
     #[must_use]
     pub fn new(backends: Vec<Box<dyn WebFetchBackend>>) -> Self {
+        Self::with_cancel(backends, CancelToken::new())
+    }
+
+    /// Creates a fetch tool bound to `cancel` so turn cancellation aborts in-flight requests.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `backends` is empty.
+    #[must_use]
+    pub fn with_cancel(backends: Vec<Box<dyn WebFetchBackend>>, cancel: CancelToken) -> Self {
         assert!(!backends.is_empty(), "web_fetch requires a backend");
-        Self { backends }
+        Self { backends, cancel }
     }
 
     async fn fetch_backends(&self, url: &str) -> Result<Value, ToolError> {
+        if self.cancel.is_cancelled() {
+            return Err(ToolError::Execution("aborted".to_owned()));
+        }
         let first = &self.backends[0];
-        let mut last_error = match first.fetch(url.to_owned()).await {
+        let mut last_error = match first.fetch(url.to_owned(), &self.cancel).await {
             Ok(result) => return Ok(result),
+            Err(error) if self.cancel.is_cancelled() => return Err(error),
             Err(error) => error,
         };
         for backend in &self.backends[1..] {
-            match backend.fetch(url.to_owned()).await {
+            if self.cancel.is_cancelled() {
+                return Err(ToolError::Execution("aborted".to_owned()));
+            }
+            match backend.fetch(url.to_owned(), &self.cancel).await {
                 Ok(result) => return Ok(result),
+                Err(error) if self.cancel.is_cancelled() => return Err(error),
                 Err(error) => last_error = error,
             }
         }

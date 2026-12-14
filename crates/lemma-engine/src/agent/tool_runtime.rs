@@ -49,11 +49,14 @@ impl<E: ExecEnv> ToolRuntime<E> {
     }
 
     pub(crate) async fn run(&self, call: &ToolCall, on_update: ToolProgress<'_>) -> ToolOutcome {
+        if let Some(reason) = &call.invalid_arguments {
+            return ToolOutcome::error(format!("invalid tool arguments: {reason}"));
+        }
         let Some(tool) = self.registry.get(&call.name) else {
             return ToolOutcome::error(format!("tool not found: {}", call.name));
         };
         match tool
-            .execute(call.arguments.clone(), &self.env, on_update)
+            .execute(Value::Object(call.arguments.clone()), &self.env, on_update)
             .await
         {
             Ok(ToolOutput { content, details }) => ToolOutcome {

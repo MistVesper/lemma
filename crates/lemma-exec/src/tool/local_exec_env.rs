@@ -1,26 +1,25 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::pin::{Pin, pin};
-use std::process::{ExitStatus, Stdio};
+use std::pin::pin;
+use std::process::Stdio;
 use std::time::Duration;
 
-use tokio::{fs, process, time};
+use tokio::{fs, time};
 
 use crate::tool::cancel_token::CancelToken;
 use crate::tool::exec_env::{CommandStop, ExecCommandResult, ExecEnv};
 use crate::tool::output_capture::OutputCapture;
+use crate::tool::process_tree::{self, ProcessTree};
 use crate::tool::tool_error::ToolError;
 
-#[cfg(not(windows))]
-const STOP_GRACE: Duration = Duration::from_secs(2);
-
-type Finished = (OutputCapture, OutputCapture, io::Result<ExitStatus>);
+const MAX_READ_FILE_BYTES: u64 = 2 * 1024 * 1024;
+const PIPE_DRAIN_GRACE: Duration = Duration::from_millis(200);
 
 /// Host execution environment confined to a root directory.
 ///
 /// Paths resolve through symlinks and must land under the canonical root;
 /// a dangling link is refused. Commands start in the root and are
-/// otherwise unconfined; a stopped command's whole process tree ends.
+/// otherwise unconfined; a stopped or exited command's whole process tree ends.
 #[derive(Debug)]
 pub struct LocalExecEnv {
     root: PathBuf,
@@ -29,11 +28,7 @@ pub struct LocalExecEnv {
 
 impl LocalExecEnv {
     /// The shell commands run in.
-    #[cfg(windows)]
-    pub const SHELL: &str = "cmd";
-    /// The shell commands run in.
-    #[cfg(not(windows))]
-    pub const SHELL: &str = "sh";
+    pub const SHELL: &str = process_tree::SHELL;
 
     /// Opens an environment confined to the canonical form of `root`, whose
     /// running command stops when `cancel` fires.
@@ -87,6 +82,16 @@ impl LocalExecEnv {
 impl ExecEnv for LocalExecEnv {
     async fn read_file(&self, path: &Path) -> Result<String, ToolError> {
         let resolved = self.resolve(path).await?;
+        let meta = fs::metadata(&resolved)
+            .await
+            .map_err(|e| ToolError::Execution(format!("read {}: {e}", path.display())))?;
+        if meta.len() > MAX_READ_FILE_BYTES {
+            return Err(ToolError::Validation(format!(
+                "{} is {} bytes, exceeding the 2 MB read_file limit; inspect ranges with bash instead",
+                path.display(),
+                meta.len()
+            )));
+        }
         fs::read_to_string(&resolved)
             .await
             .map_err(|e| ToolError::Execution(format!("read {}: {e}", path.display())))
@@ -109,7 +114,7 @@ impl ExecEnv for LocalExecEnv {
         timeout: Duration,
         on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ExecCommandResult, ToolError> {
-        let mut child = shell(command)
+        let mut child = process_tree::shell_command(command)
             .current_dir(&self.root)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -117,25 +122,67 @@ impl ExecEnv for LocalExecEnv {
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| ToolError::Execution(format!("spawn command: {e}")))?;
-        let pid = child.id().ok_or(ToolError::Execution(String::from(
-            "spawn command: no process id",
-        )))?;
+        let pid = child
+            .id()
+            .ok_or_else(|| ToolError::Execution(String::from("spawn command: no process id")))?;
+        let mut tree = ProcessTree::bind(&child, pid);
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
-        let mut run = pin!(async {
-            tokio::join!(
-                OutputCapture::read(stdout, on_output),
-                OutputCapture::read(stderr, on_output),
-                child.wait(),
-            )
-        });
-        let stop = tokio::select! {
-            finished = &mut run => return Ok(command_result(finished, None)),
-            () = time::sleep(timeout) => CommandStop::TimedOut(timeout),
-            () = self.cancel.cancelled() => CommandStop::Aborted,
+        let mut stdout_cap = OutputCapture::default();
+        let mut stderr_cap = OutputCapture::default();
+        let (exit_code, stop) = {
+            let mut pipes = pin!(async {
+                tokio::join!(
+                    stdout_cap.read_into(stdout, on_output),
+                    stderr_cap.read_into(stderr, on_output),
+                );
+            });
+
+            enum Outcome {
+                PipesAndExit(Option<i32>),
+                ChildExited(Option<i32>),
+                Stopped(CommandStop),
+            }
+
+            let outcome = tokio::select! {
+                () = &mut pipes => {
+                    let code = child.wait().await.ok().and_then(|s| s.code());
+                    Outcome::PipesAndExit(code)
+                }
+                status = child.wait() => {
+                    Outcome::ChildExited(status.ok().and_then(|s| s.code()))
+                }
+                () = time::sleep(timeout) => Outcome::Stopped(CommandStop::TimedOut(timeout)),
+                () = self.cancel.cancelled() => Outcome::Stopped(CommandStop::Aborted),
+            };
+
+            match outcome {
+                Outcome::PipesAndExit(code) => (code, None),
+                Outcome::ChildExited(code) => {
+                    if time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await.is_err() {
+                        tree.kill_immediate().await;
+                    }
+                    (code, None)
+                }
+                Outcome::Stopped(stop) => {
+                    let code = process_tree::terminate_tree(
+                        &mut tree,
+                        &mut child,
+                        self.cancel.is_immediate(),
+                    )
+                    .await;
+                    let _ = time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await;
+                    (code, Some(stop))
+                }
+            }
         };
-        let finished = stop_tree(pid, run).await;
-        Ok(command_result(finished, Some(stop)))
+
+        Ok(ExecCommandResult {
+            exit_code,
+            stdout: stdout_cap.into_text(),
+            stderr: stderr_cap.into_text(),
+            stop,
+        })
     }
 }
 
@@ -144,56 +191,4 @@ impl ExecEnv for LocalExecEnv {
 async fn canonical(path: &Path) -> io::Result<PathBuf> {
     let canonical = fs::canonicalize(path).await?;
     Ok(dunce::simplified(&canonical).to_path_buf())
-}
-
-fn command_result(
-    (stdout, stderr, status): Finished,
-    stop: Option<CommandStop>,
-) -> ExecCommandResult {
-    ExecCommandResult {
-        exit_code: status.ok().and_then(|status| status.code()),
-        stdout: stdout.into_text(),
-        stderr: stderr.into_text(),
-        stop,
-    }
-}
-
-#[cfg(windows)]
-fn shell(command: &str) -> process::Command {
-    let mut cmd = process::Command::new(LocalExecEnv::SHELL);
-    cmd.arg("/C").arg(command);
-    cmd
-}
-
-#[cfg(not(windows))]
-fn shell(command: &str) -> process::Command {
-    let mut cmd = process::Command::new(LocalExecEnv::SHELL);
-    cmd.arg("-c").arg(command).process_group(0);
-    cmd
-}
-
-#[cfg(windows)]
-async fn stop_tree(pid: u32, run: Pin<&mut impl Future<Output = Finished>>) -> Finished {
-    let _ = process::Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid.to_string()])
-        .output()
-        .await;
-    run.await
-}
-
-#[cfg(not(windows))]
-async fn stop_tree(pid: u32, mut run: Pin<&mut impl Future<Output = Finished>>) -> Finished {
-    signal_group(pid, libc::SIGTERM);
-    if let Ok(finished) = time::timeout(STOP_GRACE, run.as_mut()).await {
-        return finished;
-    }
-    signal_group(pid, libc::SIGKILL);
-    run.await
-}
-
-#[cfg(not(windows))]
-fn signal_group(pid: u32, signal: libc::c_int) {
-    // SAFETY: `kill` takes no pointers; the negated id names the process
-    // group the command leads, created by `process_group(0)`.
-    unsafe { libc::kill(-pid.cast_signed(), signal) };
 }

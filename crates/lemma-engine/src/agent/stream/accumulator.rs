@@ -1,5 +1,4 @@
 use chrono::{DateTime, Utc};
-use serde_json::Value;
 
 use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
@@ -40,12 +39,7 @@ impl OpenBlock {
                 id,
                 name,
                 arguments,
-            } => ContentBlock::ToolCall(ToolCall {
-                id,
-                name,
-                arguments: serde_json::from_str(&arguments).unwrap_or(Value::String(arguments)),
-                replay: None,
-            }),
+            } => ContentBlock::ToolCall(ToolCall::from_raw_arguments(id, name, &arguments, None)),
         }
     }
 }

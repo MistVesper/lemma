@@ -48,12 +48,12 @@ impl Adapter for RecordingAdapter {
         let events = if first {
             vec![
                 Ok(StreamEvent::ToolCallEnd {
-                    call: ToolCall {
-                        id: "call-1".into(),
-                        name: self.call["name"].as_str().unwrap_or_default().into(),
-                        arguments: self.call["arguments"].clone(),
-                        replay: None,
-                    },
+                    call: ToolCall::from_value(
+                        "call-1",
+                        self.call["name"].as_str().unwrap_or_default(),
+                        self.call["arguments"].clone(),
+                        None,
+                    ),
                 }),
                 Ok(StreamEvent::Done {
                     stop_reason: StopReason::ToolUse,
@@ -770,20 +770,15 @@ impl Adapter for SteerAndFollowUpAdapter {
                 };
                 Ok(Box::pin(stream::iter([
                     Ok(StreamEvent::ToolCallEnd {
-                        call: ToolCall {
-                            id: "t1".into(),
-                            name: "bash".into(),
-                            arguments: json!({ "command": cmd }),
-                            replay: None,
-                        },
+                        call: ToolCall::from_value("t1", "bash", json!({ "command": cmd }), None),
                     }),
                     Ok(StreamEvent::ToolCallEnd {
-                        call: ToolCall {
-                            id: "t2".into(),
-                            name: "write_file".into(),
-                            arguments: json!({ "path": "skipped.txt", "content": "nope" }),
-                            replay: None,
-                        },
+                        call: ToolCall::from_value(
+                            "t2",
+                            "write_file",
+                            json!({ "path": "skipped.txt", "content": "nope" }),
+                            None,
+                        ),
                     }),
                     Ok(StreamEvent::Done {
                         stop_reason: StopReason::ToolUse,

@@ -4,8 +4,8 @@ use std::error::Error;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use lemma_exec::tool::{
-    BoxWebFuture, Tool, ToolError, ToolSpec, WebFetchBackend, WebFetchTool, WebSearchBackend,
-    WebSearchTool,
+    BoxWebFuture, CancelToken, Tool, ToolError, ToolSpec, WebFetchBackend, WebFetchTool,
+    WebSearchBackend, WebSearchTool,
 };
 use serde_json::{Value, json};
 
@@ -67,7 +67,7 @@ impl WebSearchBackend for SearchStub {
         }
     }
 
-    fn search<'exec>(&'exec self, args: Value) -> BoxWebFuture<'exec> {
+    fn search<'exec>(&'exec self, args: Value, _cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             self.calls
                 .lock()
@@ -113,7 +113,7 @@ impl WebFetchBackend for FetchStub {
         self.name
     }
 
-    fn fetch<'exec>(&'exec self, url: String) -> BoxWebFuture<'exec> {
+    fn fetch<'exec>(&'exec self, url: String, _cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             self.calls
                 .lock()
@@ -383,4 +383,53 @@ async fn fetch_returns_the_last_error_and_validates_the_url() {
 #[should_panic(expected = "web_fetch requires a backend")]
 fn fetch_cannot_be_constructed_without_a_backend() {
     let _ = WebFetchTool::new(vec![]);
+}
+
+#[tokio::test]
+async fn cancelled_web_tools_abort_without_trying_fallback_backends() {
+    let search_calls = Arc::new(Mutex::new(Vec::new()));
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let search_tool = WebSearchTool::with_cancel(
+        vec![
+            Box::new(SearchStub::new("exa", false, Arc::clone(&search_calls))),
+            Box::new(SearchStub::new(
+                "deepseek",
+                false,
+                Arc::clone(&search_calls),
+            )),
+        ],
+        cancel.clone(),
+    );
+    let search_err = search_tool
+        .execute(json!({"query": "rust"}), &(), &|_| {})
+        .await;
+    assert!(search_err.is_err());
+    assert!(
+        search_calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    );
+
+    let fetch_calls = Arc::new(Mutex::new(Vec::new()));
+    let fetch_tool = WebFetchTool::with_cancel(
+        vec![Box::new(FetchStub {
+            name: "native",
+            title: "t",
+            fail: false,
+            calls: Arc::clone(&fetch_calls),
+        })],
+        cancel,
+    );
+    let fetch_err = fetch_tool
+        .execute(json!({"url": "https://example.com"}), &(), &|_| {})
+        .await;
+    assert!(fetch_err.is_err());
+    assert!(
+        fetch_calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    );
 }

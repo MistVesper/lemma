@@ -60,12 +60,7 @@ impl Adapter for Scripted {
         let events = if self.failure.uses_tools() && first {
             vec![
                 Ok(StreamEvent::ToolCallEnd {
-                    call: ToolCall {
-                        id: "call-1".into(),
-                        name: "missing_tool".into(),
-                        arguments: json!({}),
-                        replay: None,
-                    },
+                    call: ToolCall::from_value("call-1", "missing_tool", json!({}), None),
                 }),
                 Ok(StreamEvent::Done {
                     stop_reason: StopReason::ToolUse,

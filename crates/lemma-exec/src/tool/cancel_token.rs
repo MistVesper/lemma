@@ -1,15 +1,19 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use tokio::sync::Notify;
 
-/// Shared cancellation flag of one turn; clones observe the same flag.
+const RUNNING: u8 = 0;
+const CANCELLED: u8 = 1;
+const IMMEDIATE: u8 = 2;
+
+/// Shared cancellation flag of one turn or engine lifetime; clones observe the same flag.
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken(Arc<Inner>);
 
 #[derive(Debug, Default)]
 struct Inner {
-    cancelled: AtomicBool,
+    state: AtomicU8,
     notify: Notify,
 }
 
@@ -23,14 +27,29 @@ impl CancelToken {
     /// Cancels the turn; later and pending [`cancelled`](Self::cancelled)
     /// calls complete.
     pub fn cancel(&self) {
-        self.0.cancelled.store(true, Ordering::Release);
+        let _ =
+            self.0
+                .state
+                .compare_exchange(RUNNING, CANCELLED, Ordering::AcqRel, Ordering::Acquire);
         self.0.notify.notify_waiters();
     }
 
-    /// Whether [`cancel`](Self::cancel) has been called.
+    /// Cancels immediately for engine shutdown so process trees skip graceful signal waits.
+    pub fn cancel_immediate(&self) {
+        self.0.state.store(IMMEDIATE, Ordering::Release);
+        self.0.notify.notify_waiters();
+    }
+
+    /// Whether [`cancel`](Self::cancel) or [`cancel_immediate`](Self::cancel_immediate) has been called.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.0.cancelled.load(Ordering::Acquire)
+        self.0.state.load(Ordering::Acquire) != RUNNING
+    }
+
+    /// Whether cancellation was requested as an immediate shutdown.
+    #[must_use]
+    pub fn is_immediate(&self) -> bool {
+        self.0.state.load(Ordering::Acquire) == IMMEDIATE
     }
 
     /// Completes once the token is cancelled.

@@ -1,6 +1,7 @@
 use lemma_core::ToolSpec;
 use serde_json::Value;
 
+use crate::tool::cancel_token::CancelToken;
 use crate::tool::definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 use crate::tool::tool_error::ToolError;
 use crate::tool::web::WebSearchBackend;
@@ -9,6 +10,7 @@ use crate::tool::web::WebSearchBackend;
 #[derive(Debug)]
 pub struct WebSearchTool {
     backends: Vec<Box<dyn WebSearchBackend>>,
+    cancel: CancelToken,
 }
 
 impl WebSearchTool {
@@ -20,24 +22,45 @@ impl WebSearchTool {
     /// search order has an enabled provider.
     #[must_use]
     pub fn new(backends: Vec<Box<dyn WebSearchBackend>>) -> Self {
+        Self::with_cancel(backends, CancelToken::new())
+    }
+
+    /// Creates a search tool bound to `cancel` so turn cancellation aborts in-flight requests.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `backends` is empty.
+    #[must_use]
+    pub fn with_cancel(backends: Vec<Box<dyn WebSearchBackend>>, cancel: CancelToken) -> Self {
         assert!(!backends.is_empty(), "web_search requires a backend");
-        Self { backends }
+        Self { backends, cancel }
     }
 
     async fn search_backends(&self, args: Value) -> Result<Value, ToolError> {
         validate_query(&args)?;
+        if self.cancel.is_cancelled() {
+            return Err(ToolError::Execution("aborted".to_owned()));
+        }
         let first = &self.backends[0];
         let mut failures = Vec::new();
-        let mut last_error = match first.search(args.clone()).await {
+        let mut last_error = match first.search(args.clone(), &self.cancel).await {
             Ok(result) => return Ok(result),
+            Err(error) if self.cancel.is_cancelled() => return Err(error),
             Err(error) => {
                 failures.push(format!("{}: {error}", first.name()));
                 error
             }
         };
         for backend in &self.backends[1..] {
-            match backend.search(backend.fallback_args(&args)).await {
+            if self.cancel.is_cancelled() {
+                return Err(ToolError::Execution("aborted".to_owned()));
+            }
+            match backend
+                .search(backend.fallback_args(&args), &self.cancel)
+                .await
+            {
                 Ok(result) => return Ok(result),
+                Err(error) if self.cancel.is_cancelled() => return Err(error),
                 Err(error) => {
                     failures.push(format!("{}: {error}", backend.name()));
                     last_error = error;

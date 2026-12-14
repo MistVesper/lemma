@@ -69,12 +69,12 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
 }
 
 fn call(id: &str) -> ContentBlock {
-    ContentBlock::ToolCall(ToolCall {
-        id: id.to_owned(),
-        name: "read_file".to_owned(),
-        arguments: json!({ "path": "notes.txt" }),
-        replay: None,
-    })
+    ContentBlock::ToolCall(ToolCall::from_value(
+        id,
+        "read_file",
+        json!({ "path": "notes.txt" }),
+        None,
+    ))
 }
 
 #[tokio::test]

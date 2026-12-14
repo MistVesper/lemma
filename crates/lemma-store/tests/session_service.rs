@@ -17,7 +17,6 @@ use lemma_store::session::{
     UnclosedTurnAction, append_entry_to_file, build_context_path, is_valid_turn_boundary,
     open_append_log, read_parsed_log, unclosed_turn_actions,
 };
-use serde_json::json;
 use uuid::Uuid;
 
 struct DummyAdapter;
@@ -128,14 +127,7 @@ fn tool_call_assistant_entry(
     message.body = CoreMessage::Assistant {
         content: calls
             .iter()
-            .map(|(id, name)| {
-                ContentBlock::ToolCall(ToolCall {
-                    id: (*id).to_owned(),
-                    name: (*name).to_owned(),
-                    arguments: json!({}),
-                    replay: None,
-                })
-            })
+            .map(|(id, name)| ContentBlock::ToolCall(ToolCall::new(*id, *name, Default::default())))
             .collect(),
         stop_reason: StopReason::ToolUse,
         usage: None,

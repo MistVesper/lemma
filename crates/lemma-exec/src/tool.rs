@@ -23,6 +23,7 @@ mod definition;
 mod exec_env;
 mod local_exec_env;
 mod output_capture;
+mod process_tree;
 mod tool_error;
 mod tool_registry;
 mod web;

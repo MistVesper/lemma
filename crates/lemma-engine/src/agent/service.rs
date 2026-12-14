@@ -217,7 +217,7 @@ async fn session_tools<T: HttpTransport + Debug>(
     registry.register(ReadFileTool);
     registry.register(WriteFileTool);
     registry.register(BashTool);
-    web_tools::mount_web_tools(&mut registry, web_backends, web_http);
+    web_tools::mount_web_tools(&mut registry, web_backends, web_http, cancel);
     Ok(ToolRuntime::new(registry, env))
 }
 

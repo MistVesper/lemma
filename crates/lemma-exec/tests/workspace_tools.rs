@@ -598,3 +598,54 @@ async fn signal_termination_without_output_or_exit_code_formats_stop_reason()
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn read_file_rejects_files_larger_than_two_megabytes() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let env = workspace.env().await?;
+    let huge_path = workspace.0.join("huge.bin");
+    fs::write(&huge_path, vec![b'x'; 2 * 1024 * 1024 + 1])?;
+
+    let err = run(
+        &registry(),
+        &env,
+        "read_file",
+        json!({ "path": "huge.bin" }),
+    )
+    .await;
+    assert!(
+        matches!(&err, Err(ToolError::Validation(msg)) if msg.contains("2 MB")),
+        "expected 2 MB validation error, got {err:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn command_spawning_background_grandchild_inheriting_stdout_finishes_within_drain_grace()
+-> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let env = workspace.env().await?;
+    let cmd = if cfg!(windows) {
+        "start /B ping -n 60 127.0.0.1 && echo parent_done"
+    } else {
+        "sleep 60 >/dev/stdout 2>&1 & echo parent_done"
+    };
+    let started = Instant::now();
+
+    let res = env
+        .exec_command(cmd, Duration::from_secs(30), &|_| {})
+        .await?;
+
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "returned promptly after 200ms pipe drain instead of hanging 30s: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(res.stop, None, "main shell exited cleanly");
+    assert!(
+        res.stdout.contains("parent_done"),
+        "captured parent output: {:?}",
+        res.stdout
+    );
+    Ok(())
+}

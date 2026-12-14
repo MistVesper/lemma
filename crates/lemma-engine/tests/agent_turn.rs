@@ -1340,7 +1340,10 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_slot_retention()
         replayed_updates.len()
     );
     assert!(replayed_updates.contains("Chunk-1-"));
-    assert!(replayed_updates.contains("Chunk-24-"));
+    assert!(
+        replayed_updates.contains(" bytes omitted]\n"),
+        "omitted middle marked in the replay"
+    );
     assert!(
         !replayed_updates.contains("Chunk-12-"),
         "middle chunk tombstoned"

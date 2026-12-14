@@ -34,11 +34,21 @@ impl<A> SessionSlot<A> {
         self.watchers.load(Ordering::Acquire)
     }
 
-    pub(crate) fn add_watcher(&self) {
+    pub(crate) fn add_watcher(&self, after_seq: u64) -> u64 {
         self.watchers.fetch_add(1, Ordering::AcqRel);
+        let mut watcher = 0;
+        self.state.send_if_modified(|state| {
+            watcher = state.register_watcher(after_seq);
+            false
+        });
+        watcher
     }
 
-    pub(crate) fn remove_watcher(&self) -> usize {
+    pub(crate) fn remove_watcher(&self, watcher: u64) -> usize {
+        self.state.send_if_modified(|state| {
+            state.unregister_watcher(watcher);
+            false
+        });
         let prev = self.watchers.fetch_sub(1, Ordering::AcqRel);
         let remaining = prev.saturating_sub(1);
         if remaining == 0 {

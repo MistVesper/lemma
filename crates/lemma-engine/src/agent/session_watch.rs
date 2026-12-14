@@ -12,14 +12,16 @@ use crate::agent::slot_state::SlotState;
 
 struct WatcherGuard<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> {
     slot: Arc<SessionSlot<A>>,
+    id: u64,
     on_idle_unwatched: F,
 }
 
 impl<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> WatcherGuard<A, F> {
-    fn new(slot: Arc<SessionSlot<A>>, on_idle_unwatched: F) -> Self {
-        slot.add_watcher();
+    fn new(slot: Arc<SessionSlot<A>>, after_seq: u64, on_idle_unwatched: F) -> Self {
+        let id = slot.add_watcher(after_seq);
         Self {
             slot,
+            id,
             on_idle_unwatched,
         }
     }
@@ -27,7 +29,7 @@ impl<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> WatcherGuard<A, 
 
 impl<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> Drop for WatcherGuard<A, F> {
     fn drop(&mut self) {
-        if self.slot.remove_watcher() == 0 && !self.slot.is_running() {
+        if self.slot.remove_watcher(self.id) == 0 && !self.slot.is_running() {
             (self.on_idle_unwatched)();
         }
     }
@@ -40,7 +42,7 @@ struct WatchCursor<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> {
     initial: bool,
     coalesce_window: Duration,
     shutdown: CancelToken,
-    _guard: WatcherGuard<A, F>,
+    guard: WatcherGuard<A, F>,
 }
 
 pub(crate) fn watch_frames<A, F>(
@@ -63,7 +65,7 @@ where
         initial: true,
         coalesce_window,
         shutdown,
-        _guard: WatcherGuard::new(slot, on_idle_unwatched),
+        guard: WatcherGuard::new(slot, after_seq, on_idle_unwatched),
     };
     stream::unfold(state, next_frame)
 }
@@ -75,37 +77,22 @@ where
 {
     let mut batch: Vec<SessionEvent> = Vec::new();
     let mut has_structural = false;
-    let mut epoch;
-    let mut last_outcome: Option<TurnOutcome>;
+    let mut step;
 
     loop {
         if cursor.shutdown.is_cancelled() {
             return None;
         }
-        let step = inspect_state(&mut cursor, &mut batch, &mut has_structural);
-        epoch = step.epoch;
-        last_outcome = step.last_outcome;
+        step = inspect_state(&mut cursor, &mut batch, &mut has_structural);
         if step.deleted {
             return None;
         }
         if step.reset {
-            let frame = WatchFrame {
-                events: Vec::new(),
-                epoch,
-                reset: true,
-                last_outcome,
-            };
-            return Some((frame, cursor));
+            return Some((step.reset_frame(), cursor));
         }
         if !batch.is_empty() {
             if !step.running || has_structural || cursor.coalesce_window.is_zero() {
-                let frame = WatchFrame {
-                    events: batch,
-                    epoch,
-                    reset: false,
-                    last_outcome,
-                };
-                return Some((frame, cursor));
+                return Some((step.frame(batch), cursor));
             }
             break;
         }
@@ -128,29 +115,44 @@ where
             () = time::sleep_until(deadline) => break,
             _ = cursor.rx.changed() => {}
         }
-        let step = inspect_state(&mut cursor, &mut batch, &mut has_structural);
-        epoch = step.epoch;
-        last_outcome = step.last_outcome;
-        if step.deleted || step.reset || !step.running || has_structural {
+        step = inspect_state(&mut cursor, &mut batch, &mut has_structural);
+        if step.reset {
+            return Some((step.reset_frame(), cursor));
+        }
+        if step.deleted || !step.running || has_structural {
             break;
         }
     }
-
-    let frame = WatchFrame {
-        events: batch,
-        epoch,
-        reset: false,
-        last_outcome,
-    };
-    Some((frame, cursor))
+    Some((step.frame(batch), cursor))
 }
 
+#[derive(Default)]
 struct InspectStep {
     epoch: u64,
     last_outcome: Option<TurnOutcome>,
     running: bool,
     deleted: bool,
     reset: bool,
+}
+
+impl InspectStep {
+    fn frame(self, events: Vec<SessionEvent>) -> WatchFrame {
+        WatchFrame {
+            events,
+            epoch: self.epoch,
+            reset: false,
+            last_outcome: self.last_outcome,
+        }
+    }
+
+    fn reset_frame(self) -> WatchFrame {
+        WatchFrame {
+            events: Vec::new(),
+            epoch: self.epoch,
+            reset: true,
+            last_outcome: self.last_outcome,
+        }
+    }
 }
 
 fn inspect_state<A, F>(
@@ -162,41 +164,63 @@ where
     A: Send + Sync + 'static,
     F: Fn() + Send + Sync + 'static,
 {
-    let state = cursor.rx.borrow_and_update();
-    let (epoch, last_outcome, running) = (state.epoch, state.last_outcome.clone(), state.running);
+    cursor.rx.mark_unchanged();
+    let expected_epoch = (cursor.initial && cursor.req_epoch != 0).then_some(cursor.req_epoch);
+    cursor.initial = false;
+    let watcher = cursor.guard.id;
+    let cursor_seq = &mut cursor.cursor_seq;
+    let mut step = InspectStep::default();
+    cursor.guard.slot.state.send_if_modified(|state| {
+        step = read_events(
+            state,
+            watcher,
+            cursor_seq,
+            expected_epoch,
+            batch,
+            has_structural,
+        );
+        false
+    });
+    step
+}
+
+fn read_events<A>(
+    state: &mut SlotState<A>,
+    watcher: u64,
+    cursor_seq: &mut u64,
+    expected_epoch: Option<u64>,
+    batch: &mut Vec<SessionEvent>,
+    has_structural: &mut bool,
+) -> InspectStep {
+    let step = InspectStep {
+        epoch: state.epoch,
+        last_outcome: state.last_outcome.clone(),
+        running: state.running,
+        deleted: false,
+        reset: false,
+    };
     if state.deleted {
         return InspectStep {
-            epoch,
-            last_outcome,
             running: false,
             deleted: true,
-            reset: false,
-        };
-    }
-    let is_initial = cursor.initial;
-    cursor.initial = false;
-
-    let epoch_mismatch = is_initial && cursor.req_epoch != 0 && cursor.req_epoch != epoch;
-    let seq_expired = (cursor.cursor_seq > 0 && cursor.cursor_seq + 1 < state.base_seq)
-        || cursor.cursor_seq >= state.next_seq;
-    if epoch_mismatch || seq_expired {
-        cursor.cursor_seq = state.next_seq.saturating_sub(1);
-        return InspectStep {
-            epoch,
-            last_outcome,
-            running,
-            deleted: false,
-            reset: true,
+            ..step
         };
     }
 
-    let start_idx = if cursor.cursor_seq == 0 {
+    let epoch_mismatch = expected_epoch.is_some_and(|epoch| epoch != state.epoch);
+    let seq_expired =
+        (*cursor_seq > 0 && *cursor_seq + 1 < state.base_seq) || *cursor_seq >= state.next_seq;
+    let reset = epoch_mismatch || seq_expired || state.is_lagging(watcher);
+    let start_idx = if *cursor_seq == 0 {
         0
     } else {
-        usize::try_from((cursor.cursor_seq + 1).saturating_sub(state.base_seq))
+        usize::try_from((*cursor_seq + 1).saturating_sub(state.base_seq))
             .unwrap_or(state.events.len())
     };
-    if start_idx < state.events.len() {
+    if !reset {
+        if start_idx >= state.events.len() {
+            return step;
+        }
         for ev in &state.events[start_idx..] {
             if matches!(&ev.kind, SessionEventKind::ToolCallUpdated { output_delta, .. } if output_delta.is_empty())
             {
@@ -207,16 +231,10 @@ where
             }
             push_coalesced(batch, ev);
         }
-        cursor.cursor_seq = state.next_seq.saturating_sub(1);
     }
-
-    InspectStep {
-        epoch,
-        last_outcome,
-        running,
-        deleted: false,
-        reset: false,
-    }
+    *cursor_seq = state.next_seq.saturating_sub(1);
+    state.record_consumed(watcher, *cursor_seq);
+    InspectStep { reset, ..step }
 }
 
 fn is_delta(ev: &SessionEvent) -> bool {
@@ -284,17 +302,188 @@ mod tests {
     use std::time::Duration;
 
     use chrono::Utc;
-    use futures::StreamExt;
+    use futures::{Stream, StreamExt};
     use lemma_exec::tool::CancelToken;
     use tokio::time;
     use uuid::Uuid;
 
-    use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+    use crate::agent::session_event::{SessionEventKind, TurnOutcome, WatchFrame};
     use crate::agent::session_slot::SessionSlot;
+    use crate::agent::tool_retention::LAG_LIMIT_BYTES;
 
     use super::watch_frames;
 
+    const CHUNK_BYTES: usize = 16 * 1024;
+
     fn noop_idle() {}
+
+    fn watch(
+        slot: &Arc<SessionSlot<()>>,
+        after_seq: u64,
+        coalesce_window: Duration,
+    ) -> impl Stream<Item = WatchFrame> + use<> {
+        watch_frames(
+            Arc::clone(slot),
+            after_seq,
+            0,
+            coalesce_window,
+            CancelToken::new(),
+            noop_idle,
+        )
+    }
+
+    fn tool_chunk(content: &str) -> SessionEventKind {
+        SessionEventKind::ToolCallUpdated {
+            call_id: "c1".to_owned(),
+            output_delta: content.to_owned(),
+        }
+    }
+
+    fn lettered_chunks() -> Vec<String> {
+        (b'a'..=b'h')
+            .map(|letter| char::from(letter).to_string().repeat(CHUNK_BYTES))
+            .collect()
+    }
+
+    fn flood_past_lag_limit(slot: &SessionSlot<()>) {
+        let chunk = "x".repeat(64 * 1024);
+        for _ in 0..LAG_LIMIT_BYTES / chunk.len() + 4 {
+            slot.emit_at(Utc::now(), tool_chunk(&chunk));
+        }
+    }
+
+    fn tool_output(frames: &[WatchFrame]) -> String {
+        frames
+            .iter()
+            .flat_map(|frame| &frame.events)
+            .filter_map(|ev| match &ev.kind {
+                SessionEventKind::ToolCallUpdated { output_delta, .. } => {
+                    Some(output_delta.as_str())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn retained_tool_bytes(slot: &SessionSlot<()>) -> usize {
+        slot.state
+            .borrow()
+            .events
+            .iter()
+            .map(|ev| match &ev.kind {
+                SessionEventKind::ToolCallUpdated { output_delta, .. } => output_delta.len(),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    #[tokio::test]
+    async fn a_watcher_that_reads_late_still_receives_every_tool_chunk() {
+        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let late = watch(&slot, 0, Duration::ZERO);
+        let chunks = lettered_chunks();
+        for chunk in &chunks {
+            slot.emit_at(Utc::now(), tool_chunk(chunk));
+        }
+        let _ =
+            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
+
+        let output = tool_output(&late.collect::<Vec<_>>().await);
+        assert!(
+            output == chunks.concat(),
+            "late watcher received {} of {} bytes",
+            output.len(),
+            chunks.len() * CHUNK_BYTES
+        );
+
+        let replay = tool_output(&watch(&slot, 0, Duration::ZERO).collect::<Vec<_>>().await);
+        let expected = format!(
+            "{}{}\n[65536 bytes omitted]\n{}{}",
+            chunks[0], chunks[1], chunks[6], chunks[7]
+        );
+        assert!(
+            replay == expected,
+            "replay keeps the head and tail around one marker, got {} bytes",
+            replay.len()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_watcher_past_the_lag_limit_resets_and_retention_stays_bounded() {
+        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let mut stalled = Box::pin(watch(&slot, 0, Duration::ZERO));
+        flood_past_lag_limit(&slot);
+
+        let retained = retained_tool_bytes(&slot);
+        assert!(retained < 3 * 64 * 1024, "retained {retained} bytes");
+        let frame = stalled.next().await;
+        assert!(
+            frame.is_some_and(|frame| frame.reset && frame.events.is_empty()),
+            "stalled watcher receives a reset frame"
+        );
+
+        slot.emit_at(Utc::now(), tool_chunk("after reset"));
+        let frame = stalled.next().await;
+        assert_eq!(
+            frame.map(|frame| tool_output(&[frame])),
+            Some("after reset".to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_watcher_that_lags_while_coalescing_receives_a_reset_frame() {
+        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let mut coalescing = Box::pin(watch(&slot, 0, Duration::from_secs(5)));
+        slot.emit_at(
+            Utc::now(),
+            SessionEventKind::TextDelta {
+                block_index: 0,
+                content: "a".to_owned(),
+            },
+        );
+        assert!(
+            futures::poll!(coalescing.next()).is_pending(),
+            "watcher waits inside its coalescing window"
+        );
+        flood_past_lag_limit(&slot);
+
+        let frame = coalescing.next().await;
+        assert!(
+            frame.is_some_and(|frame| frame.reset && frame.events.is_empty()),
+            "lag inside the coalescing window yields a reset frame"
+        );
+    }
+
+    #[tokio::test]
+    async fn resuming_inside_omitted_tool_output_resets_the_watcher() {
+        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let first_seq = slot.state.borrow().next_seq;
+        let chunks = lettered_chunks();
+        for chunk in &chunks {
+            slot.emit_at(Utc::now(), tool_chunk(chunk));
+        }
+        let _ =
+            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
+
+        let inside: Vec<_> = watch(&slot, first_seq + 3, Duration::ZERO).collect().await;
+        assert!(
+            inside.first().is_some_and(|frame| frame.reset),
+            "resuming inside the omitted range resets"
+        );
+
+        let before: Vec<_> = watch(&slot, first_seq + 1, Duration::ZERO).collect().await;
+        let output = tool_output(&before);
+        let expected = format!("\n[65536 bytes omitted]\n{}{}", chunks[6], chunks[7]);
+        assert!(
+            before.iter().all(|frame| !frame.reset) && output == expected,
+            "resuming before the omitted range shows the marker, got {} bytes",
+            output.len()
+        );
+    }
 
     #[tokio::test]
     async fn watch_frames_covers_coalescing_empty_updates_reset_delete_and_shutdown() {

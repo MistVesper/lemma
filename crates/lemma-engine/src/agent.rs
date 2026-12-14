@@ -19,6 +19,7 @@ mod session_watch;
 mod slot_state;
 mod status_hub;
 mod stream;
+mod tool_retention;
 mod tool_runtime;
 mod tool_step;
 mod web_tools;

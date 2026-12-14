@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{ApiFormat, Message, ModelRequest, ResolvedTurnPlan, ToolSpec};
@@ -8,9 +8,8 @@ use uuid::Uuid;
 
 use crate::agent::send_input::{QueueDelivery, QueuedInput};
 use crate::agent::session_event::{SessionEvent, SessionEventKind, TurnOutcome};
+use crate::agent::tool_retention::ToolRetention;
 use crate::agent::tool_runtime::WebToolFilter;
-
-const TOOL_RETAIN_HALF_BYTES: usize = 32 * 1024;
 
 #[derive(Debug)]
 pub(crate) struct QueuedTurn<A> {
@@ -58,13 +57,6 @@ pub(crate) enum NextTurn<A> {
     Finished { retention_gen: u64 },
 }
 
-#[derive(Debug, Default)]
-struct ToolOutputWindow {
-    head_bytes: usize,
-    tail_entries: VecDeque<(usize, usize)>,
-    tail_bytes: usize,
-}
-
 #[derive(Debug)]
 pub(crate) struct SlotState<A> {
     pub(crate) epoch: u64,
@@ -78,7 +70,7 @@ pub(crate) struct SlotState<A> {
     pub(crate) grace_expired: bool,
     pub(crate) cancel: CancelToken,
     pub(crate) events: Vec<SessionEvent>,
-    tool_windows: HashMap<String, ToolOutputWindow>,
+    retention: ToolRetention,
     pub(crate) steer: VecDeque<QueuedTurn<A>>,
     pub(crate) follow_up: VecDeque<QueuedTurn<A>>,
     pub(crate) queue_advertised: bool,
@@ -99,7 +91,7 @@ impl<A> Default for SlotState<A> {
             grace_expired: false,
             cancel: CancelToken::new(),
             events: Vec::new(),
-            tool_windows: HashMap::new(),
+            retention: ToolRetention::default(),
             steer: VecDeque::new(),
             follow_up: VecDeque::new(),
             queue_advertised: false,
@@ -111,7 +103,7 @@ impl<A> SlotState<A> {
     pub(crate) fn clear_events(&mut self) {
         self.base_seq = self.next_seq;
         self.events.clear();
-        self.tool_windows.clear();
+        self.retention.clear();
     }
 
     pub(crate) fn push_event(&mut self, occurred_at: DateTime<Utc>, kind: SessionEventKind) {
@@ -124,7 +116,13 @@ impl<A> SlotState<A> {
             output_delta,
         } = &kind
         {
-            self.track_tool_chunk(call_id, output_delta.len(), idx);
+            self.retention.track(
+                &mut self.events,
+                self.base_seq,
+                call_id,
+                output_delta.len(),
+                idx,
+            );
         }
         let seq = self.next_seq;
         self.next_seq += 1;
@@ -135,26 +133,22 @@ impl<A> SlotState<A> {
         });
     }
 
-    fn track_tool_chunk(&mut self, call_id: &str, chunk_len: usize, idx: usize) {
-        let window = self.tool_windows.entry(call_id.to_owned()).or_default();
-        if window.head_bytes < TOOL_RETAIN_HALF_BYTES {
-            window.head_bytes += chunk_len;
-            return;
-        }
-        window.tail_entries.push_back((idx, chunk_len));
-        window.tail_bytes += chunk_len;
-        while window.tail_entries.len() > 1
-            && window.tail_bytes.saturating_sub(window.tail_entries[0].1) >= TOOL_RETAIN_HALF_BYTES
-            && let Some((evict_idx, evict_len)) = window.tail_entries.pop_front()
-        {
-            window.tail_bytes = window.tail_bytes.saturating_sub(evict_len);
-            let _ = self.events.get_mut(evict_idx).map(|ev| {
-                ev.kind = SessionEventKind::ToolCallUpdated {
-                    call_id: String::new(),
-                    output_delta: String::new(),
-                };
-            });
-        }
+    pub(crate) fn register_watcher(&mut self, after_seq: u64) -> u64 {
+        self.retention.register(self.base_seq, after_seq)
+    }
+
+    pub(crate) fn record_consumed(&mut self, watcher: u64, seq: u64) {
+        self.retention
+            .record(&mut self.events, self.base_seq, watcher, seq);
+    }
+
+    pub(crate) fn unregister_watcher(&mut self, watcher: u64) {
+        self.retention
+            .unregister(&mut self.events, self.base_seq, watcher);
+    }
+
+    pub(crate) fn is_lagging(&self, watcher: u64) -> bool {
+        self.retention.is_lagging(watcher)
     }
 
     pub(crate) fn queue_snapshot(&self) -> Vec<QueuedInput> {

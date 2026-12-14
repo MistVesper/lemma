@@ -41,7 +41,8 @@ pub struct WatchFrame {
     pub events: Vec<SessionEvent>,
     /// Current non-zero slot epoch.
     pub epoch: u64,
-    /// True when the caller's `(epoch, after_seq)` cursor is stale and full tree reload is required.
+    /// True when the caller's `(epoch, after_seq)` cursor is stale, resumes inside omitted tool
+    /// output, or trails the slot by more than 4 MiB of tool output; the caller reloads the full tree.
     pub reset: bool,
     /// Latest terminal outcome recorded on the slot, if any.
     pub last_outcome: Option<TurnOutcome>,

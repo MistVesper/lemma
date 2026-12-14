@@ -110,6 +110,9 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
 
     /// Streams reader-coalesced [`WatchFrame`] batches for `session_id`.
     ///
+    /// Each tool call keeps the first and last 32 KiB of its streamed output; the middle collapses
+    /// into one `[N bytes omitted]` update after every live watcher has read it.
+    ///
     /// # Errors
     ///
     /// [`AgentError::SessionNotFound`] when `session_id` does not exist, or [`AgentError::Store`] on database failure.

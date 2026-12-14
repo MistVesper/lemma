@@ -7,11 +7,11 @@ import lemma.mobile.shared.generated.resources.agent_running_tool
 import lemma.mobile.shared.generated.resources.agent_thinking_in_progress
 
 /**
- * What the running turn does now: resuming its broken stream from event [reconnectOffset], else
- * running the first running tool of [reply], else thinking.
+ * What the running turn does now: resuming a broken stream when [reconnecting], else running the
+ * first running tool of [reply], else thinking.
  */
-internal fun runningStep(reply: UiMessage?, reconnectOffset: Long?): UiText {
-    if (reconnectOffset != null) {
+internal fun runningStep(reply: UiMessage?, reconnecting: Boolean): UiText {
+    if (reconnecting) {
         return UiText.Resource(Res.string.agent_reconnecting)
     }
     val tool = reply?.toolCalls.orEmpty().firstOrNull { it.running }

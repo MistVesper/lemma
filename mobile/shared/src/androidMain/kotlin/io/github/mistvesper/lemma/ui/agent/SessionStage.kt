@@ -13,7 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientSession
+import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_reconnecting
@@ -39,39 +39,30 @@ import lemma.mobile.shared.generated.resources.sidebar_new_session
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The open session under its top bar, whose pill opens the session tree: the messages, a hint while
- * a broken stream resumes, and the composer, whose footer opens the model picker. The composer's
- * top shows the running turn's status and a rewind with its restore action, or else the failed turn
- * with its recovery actions; failures outside a turn show as a snackbar. Tapping a reply's step
- * opens its details, and opening a code block in a reply shows the code in a sheet. In the tree,
- * tapping a reply shows its path and tapping a question rewinds to ask it again; one sheet shows at
- * a time. [sessionTitle] names the open session, and [createSession] opens a new one for its first
- * turn.
+ * The open session stage under its top bar, rendering immutable [AgentViewModel.entries], stream
+ * status, composer, and one mutually exclusive [SessionSheet] at a time.
  */
 @Composable
 internal fun SessionStage(
     viewModel: AgentViewModel,
     sessionTitle: String?,
-    createSession: suspend () -> ClientSession,
+    createSession: suspend () -> Session,
     onOpenDrawer: () -> Unit,
     onManageProviders: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val composerFocus = remember { FocusRequester() }
     val snackbar = remember { SnackbarHostState() }
-    var showModelPicker by rememberSaveable { mutableStateOf(false) }
-    var openStepId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showTree by rememberSaveable { mutableStateOf(false) }
-    var openCode by rememberSaveable { mutableStateOf<String?>(null) }
-    var openCodeLanguage by rememberSaveable { mutableStateOf<String?>(null) }
-    val openModelPicker = {
-        openStepId = null
-        showModelPicker = true
-    }
-    val openTree = { showTree = true }
+    var sheet by
+        rememberSaveable(stateSaver = SessionSheetSaver) {
+            mutableStateOf<SessionSheet>(SessionSheet.None)
+        }
+    val closeSheet = { sheet = SessionSheet.None }
+    val openModelPicker = { sheet = SessionSheet.ModelPicker }
+    val openTree = { sheet = SessionSheet.Tree }
     val error = viewModel.error?.text()
 
-    SideEffect(Unit) { viewModel.loadProviders() }
+    LaunchedEffect(Unit) { viewModel.loadProviders() }
     LaunchedEffect(error) {
         if (error != null) {
             snackbar.showSnackbar(error)
@@ -95,17 +86,13 @@ internal fun SessionStage(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             key(viewModel.openSession?.id) {
                 MessageList(
-                    messages = viewModel.messages,
+                    entries = viewModel.entries,
                     providers = viewModel.providers,
                     canRegenerate = !viewModel.turnRunning,
                     onRegenerate = viewModel::regenerate,
-                    onOpenStep = { step ->
-                        showModelPicker = false
-                        openStepId = step.id
-                    },
-                    onOpenCode = { code, language ->
-                        openCodeLanguage = language
-                        openCode = code
+                    onOpenStep = { step -> sheet = SessionSheet.Step(step.id) },
+                    onOpenCode = { messageId, blockIndex ->
+                        sheet = SessionSheet.Code(messageId, blockIndex)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -119,7 +106,7 @@ internal fun SessionStage(
                 )
             }
         }
-        if (viewModel.reconnectOffset != null) {
+        if (viewModel.reconnecting) {
             Text(
                 text = stringResource(Res.string.agent_reconnecting),
                 style = LemmaTheme.typography.small,
@@ -151,54 +138,64 @@ internal fun SessionStage(
                 onRetry = viewModel::retry,
             )
             viewModel.turnStartedAt?.let { startedAt ->
-                val offset = viewModel.reconnectOffset
+                val reconnecting = viewModel.reconnecting
                 RunningStatusRow(
-                    step = runningStep(viewModel.messages.lastOrNull(), offset).text(),
+                    step = runningStep(viewModel.messages.lastOrNull(), reconnecting).text(),
                     startedAt = startedAt,
                     queuedCount = viewModel.queuedCount,
-                    warn = offset != null,
+                    warn = reconnecting,
                     onStop = viewModel::stop,
                 )
             }
         }
     }
 
-    if (showModelPicker) {
-        val closePicker = { showModelPicker = false }
-        ModelPickerSheet(
-            providers = viewModel.providers,
-            selection = viewModel.selection,
-            onSelect = { selection ->
-                viewModel.selectModel(selection)
-                closePicker()
-            },
-            onManageProviders = {
-                closePicker()
-                onManageProviders()
-            },
-            onDismiss = closePicker,
-        )
-    }
-    val messages = viewModel.messages
-    val openStep = openStepId?.let { id -> remember(messages, id) { messages.findStep(id) } }
-    openStep?.let { StepDetailSheet(step = it, onDismiss = { openStepId = null }) }
-    openCode?.let {
-        CodeSheet(code = it, language = openCodeLanguage, onDismiss = { openCode = null })
-    }
-    viewModel.sessionTree
-        ?.takeIf { showTree }
-        ?.let { tree ->
-            SessionTreeSheet(
-                tree = tree,
-                navigable = !viewModel.turnRunning,
-                onSelect = { row ->
-                    showTree = false
-                    viewModel.openTreeRow(row, composerFocus)
+    when (val activeSheet = sheet) {
+        SessionSheet.ModelPicker ->
+            ModelPickerSheet(
+                providers = viewModel.providers,
+                selection = viewModel.selection,
+                onSelect = { selection ->
+                    viewModel.selectModel(selection)
+                    closeSheet()
                 },
-                onSaveLabel = viewModel::labelMessage,
-                onDismiss = { showTree = false },
+                onManageProviders = {
+                    closeSheet()
+                    onManageProviders()
+                },
+                onDismiss = closeSheet,
             )
+        is SessionSheet.Step -> {
+            val entries = viewModel.entries
+            val step =
+                remember(entries, activeSheet.stepId) { entries.findStep(activeSheet.stepId) }
+            step?.let { StepDetailSheet(step = it, onDismiss = closeSheet) }
         }
+        is SessionSheet.Code -> {
+            val messages = viewModel.messages
+            val resolved =
+                remember(messages, activeSheet.messageId, activeSheet.blockIndex) {
+                    findCodeBlock(messages, activeSheet.messageId, activeSheet.blockIndex)
+                }
+            resolved?.let { CodeSheet(it.code, it.language, onDismiss = closeSheet) }
+        }
+        SessionSheet.Tree -> {
+            val tree by remember { derivedStateOf { viewModel.buildSessionTree() } }
+            tree?.let {
+                SessionTreeSheet(
+                    tree = it,
+                    navigable = !viewModel.turnRunning,
+                    onSelect = { row ->
+                        closeSheet()
+                        viewModel.openTreeRow(row, composerFocus)
+                    },
+                    onSaveLabel = viewModel::labelMessage,
+                    onDismiss = closeSheet,
+                )
+            }
+        }
+        else -> Unit
+    }
 }
 
 @Composable

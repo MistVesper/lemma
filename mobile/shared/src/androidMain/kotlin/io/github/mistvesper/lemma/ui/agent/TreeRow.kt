@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import androidx.compose.runtime.Immutable
 import io.github.mistvesper.lemma.i18n.UiText
 
 /**
@@ -7,6 +8,7 @@ import io.github.mistvesper.lemma.i18n.UiText
  * tool messages and later steps, known by its last message [id]. [depth] counts the forks above the
  * row; [onPath] marks the shown path and [isLeaf] a row that ends a path.
  */
+@Immutable
 internal data class TreeRow(
     val id: String,
     val question: Boolean,

@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.MessageStatus
+import androidx.compose.runtime.Immutable
 
 private val ARGUMENT_KEYS =
     mapOf(
@@ -17,6 +17,7 @@ private val ARGUMENT_KEYS =
  * [selfHealed] when a later call succeeded or a later step settled the reply. Instants are epoch
  * milliseconds.
  */
+@Immutable
 internal data class TurnStep(
     val id: String,
     val toolName: String?,
@@ -38,7 +39,7 @@ internal data class TurnStep(
 internal fun buildTurnSteps(messages: List<UiMessage>): List<TurnStep> {
     val calls = messages.flatMap { it.toolCalls }
     val lastSuccess = calls.indexOfLast { !it.running && !it.isError }
-    val settled = messages.lastOrNull()?.status == MessageStatus.Done
+    val settled = messages.lastOrNull()?.status == UiMessageStatus.Done
     return buildList {
         var callIndex = 0
         messages.forEachIndexed { index, message ->
@@ -77,7 +78,7 @@ private fun thinkingStep(message: UiMessage, block: UiBlock.Thinking, index: Int
         argument = block.thinking.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
         startedAt = block.startedAt,
         finishedAt = block.finishedAt,
-        running = message.status == MessageStatus.Streaming && block.finishedAt == null,
+        running = message.status == UiMessageStatus.Streaming && block.finishedAt == null,
         detail = StepDetail.Prose(block.thinking),
     )
 

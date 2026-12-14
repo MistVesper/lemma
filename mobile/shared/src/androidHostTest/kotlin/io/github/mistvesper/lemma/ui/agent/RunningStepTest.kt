@@ -31,7 +31,7 @@ class RunningStepTest {
                 thinking,
                 thinking,
             ),
-            listOf(reply, reply.copy(blocks = emptyList()), null).map { runningStep(it, null) },
+            listOf(reply, reply.copy(blocks = emptyList()), null).map { runningStep(it, false) },
         )
     }
 
@@ -39,7 +39,7 @@ class RunningStepTest {
     fun aBrokenStreamShowsReconnectingStatus() {
         assertEquals(
             UiText.Resource(Res.string.agent_reconnecting),
-            runningStep(reply, 3L),
+            runningStep(reply, true),
         )
     }
 }

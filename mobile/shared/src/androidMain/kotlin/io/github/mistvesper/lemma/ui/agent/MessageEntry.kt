@@ -1,10 +1,14 @@
 package io.github.mistvesper.lemma.ui.agent
 
-/** One entry of the message list: a question, or the reply that answers it. */
+import androidx.compose.runtime.Immutable
+
+/** One immutable entry of the message list: a question, or the reply that answers it. */
+@Immutable
 internal sealed interface MessageEntry {
     val key: String
 
     /** A user [message]. */
+    @Immutable
     data class Question(val message: UiMessage) : MessageEntry {
         override val key
             get() = message.id
@@ -14,6 +18,7 @@ internal sealed interface MessageEntry {
      * The assistant [messages] that answer the question [questionId], oldest first, with the
      * [steps] they took; the last message holds the reply's text and how it ended.
      */
+    @Immutable
     data class Reply(val questionId: String?, val messages: List<UiMessage>) : MessageEntry {
         val steps = buildTurnSteps(messages)
 
@@ -42,8 +47,8 @@ internal fun List<UiMessage>.toEntries(): List<MessageEntry> = buildList {
     closeReply()
 }
 
-/** The step [id] among the replies of these messages, or null when none has it. */
-internal fun List<UiMessage>.findStep(id: String): TurnStep? =
-    toEntries().filterIsInstance<MessageEntry.Reply>().firstNotNullOfOrNull { reply ->
+/** The step [id] among [entries], or null when none has it. */
+internal fun List<MessageEntry>.findStep(id: String): TurnStep? =
+    filterIsInstance<MessageEntry.Reply>().firstNotNullOfOrNull { reply ->
         reply.steps.find { it.id == id }
     }

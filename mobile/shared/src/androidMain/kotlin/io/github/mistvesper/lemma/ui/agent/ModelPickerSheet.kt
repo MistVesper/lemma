@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientProvider
+import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
@@ -41,7 +41,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun ModelPickerSheet(
-    providers: List<ClientProvider>,
+    providers: List<Provider>,
     selection: ModelSelection?,
     onSelect: (ModelSelection) -> Unit,
     onManageProviders: () -> Unit,
@@ -60,14 +60,14 @@ internal fun ModelPickerSheet(
                 .forEach { provider ->
                     item(key = "header_${provider.id}") {
                         Text(
-                            text = provider.source.name,
+                            text = provider.name,
                             style =
                                 LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
                             color = LemmaTheme.colors.subtleForeground,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
-                    items(provider.source.models, key = { "${provider.id}/${it.id}" }) { model ->
+                    items(provider.modelsList, key = { "${provider.id}/${it.id}" }) { model ->
                         val option = ModelSelection(provider.id, model.id)
                         ModelRow(
                             name = model.id,

@@ -1,9 +1,10 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import androidx.compose.runtime.Immutable
 import io.github.mistvesper.lemma.i18n.UiText
 
 /** The [rows] of a session's message tree and its [pathCount], one path per leaf row. */
-internal data class SessionTree(val rows: List<TreeRow>, val pathCount: Int)
+@Immutable internal data class SessionTree(val rows: List<TreeRow>, val pathCount: Int)
 
 /**
  * The tree of [messages] with the path to [leafId] marked, in rows from the roots down. A reply row

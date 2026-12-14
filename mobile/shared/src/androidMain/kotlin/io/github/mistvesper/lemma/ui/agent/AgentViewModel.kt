@@ -6,16 +6,17 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ClientInputDelivery
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.ClientSession
-import io.github.mistvesper.lemma.client.LemmaClient
-import io.github.mistvesper.lemma.client.MessageStatus
+import io.github.mistvesper.gen.lemma.v1.InputDelivery
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.Session
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,42 +26,45 @@ import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.errors_model_required
 
 private const val KEY_OPEN_SESSION = "open_session"
+private const val KEY_DRAFT_PREFIX = "draft:"
 
 /**
- * Runs the open session and the model its turns use. A new session is created by its first turn.
- * The open session survives the process through [savedState] and reopens with the turn it was
- * running.
+ * Runs the open session and its selected model, persisting session identity and per-session
+ * composer drafts across process death via [savedState].
  */
+@Suppress("InjectDispatcher")
 internal class AgentViewModel(
-    private val client: LemmaClient,
+    private val api: LemmaApi,
     private val settings: SettingsRepository,
     private val savedState: SavedStateHandle,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val resumeBackoffMillis: Long = DEFAULT_RESUME_BACKOFF_MILLIS,
+    private val commitIntervalMillis: Long = STREAM_COMMIT_INTERVAL_MS,
 ) : ViewModel() {
     private var startingTurn by mutableStateOf(false)
+    private var providersLoaded = false
+    private var pendingSessionPath: List<UiMessage>? = null
     private val _turns = MutableSharedFlow<SessionTurn>(extraBufferCapacity = Channel.UNLIMITED)
 
-    /**
-     * The turns of the sessions open here as they start and end; a turn whose session closes while
-     * it runs reports no end.
-     */
     val turns: SharedFlow<SessionTurn> = _turns.asSharedFlow()
 
-    /** The open session; null while a new session waits for its first turn. */
     var openSession by mutableStateOf<OpenSession?>(null)
         private set
 
-    var input by mutableStateOf("")
+    var input by mutableStateOf(savedState.get<String>(draftKey(null)).orEmpty())
         private set
 
-    var providers by mutableStateOf<List<ClientProvider>>(emptyList())
+    var providers by mutableStateOf<List<Provider>>(emptyList())
         private set
 
     var selection by mutableStateOf<ModelSelection?>(null)
         private set
 
-    /** A failure outside a turn, shown until [dismissError]. */
     var error by mutableStateOf<UiText?>(null)
         private set
+
+    val entries: List<MessageEntry>
+        get() = openSession?.entries.orEmpty()
 
     val messages: List<UiMessage>
         get() = openSession?.messages.orEmpty()
@@ -68,29 +72,18 @@ internal class AgentViewModel(
     val turnRunning: Boolean
         get() = startingTurn || openSession?.turnRunning == true
 
-    /** When the running turn started, in epoch milliseconds; null while no turn runs. */
     val turnStartedAt: Long?
-        get() = openSession?.turnStartedAt
+        get() = (openSession?.executionState as? TurnExecutionState.Running)?.startedAt
 
-    /** The sequence number the watch stream reconnects after; null while the stream flows. */
-    val reconnectOffset: Long?
-        get() = openSession?.reconnectOffset
+    val reconnecting: Boolean
+        get() = (openSession?.executionState as? TurnExecutionState.Running)?.reconnecting == true
 
-    /** Number of pending steer and follow-up inputs queued on the open session's active run. */
     val queuedCount: Int
-        get() = openSession?.queuedCount ?: 0
+        get() = (openSession?.executionState as? TurnExecutionState.Running)?.queuedCount ?: 0
 
-    /**
-     * The failed reply that ends the shown path while no turn runs; [retry] asks its turn again.
-     */
     val turnFailure: UiMessage?
-        get() = messages.lastOrNull()?.takeIf { !turnRunning && it.status == MessageStatus.Error }
+        get() = messages.lastOrNull()?.takeIf { !turnRunning && it.status == UiMessageStatus.Error }
 
-    /** The rows of the open session's message tree; null while no session is open. */
-    val sessionTree: SessionTree?
-        get() = openSession?.sessionTree
-
-    /** Whether the shown path ends before a question that the next turn asks again. */
     val rewinding: Boolean
         get() = openSession?.rewinding == true
 
@@ -98,14 +91,21 @@ internal class AgentViewModel(
         savedState.get<String>(KEY_OPEN_SESSION)?.let(::open)
     }
 
-    /** Reloads the providers; the selection stays while an enabled provider still offers it. */
+    /** Lazily computes the message tree of the open session; null when no session is open. */
+    fun buildSessionTree(): SessionTree? = openSession?.buildTree()
+
+    /** Reloads providers while preserving an open session's last-used model selection. */
     fun loadProviders() {
         viewModelScope.launch {
             try {
-                val loaded = client.listProviders()
+                val loaded = api.listProviders().providersList
                 providers = loaded
+                providersLoaded = true
+                val pending = pendingSessionPath
+                pendingSessionPath = null
                 selection =
-                    selection?.takeIf { it.isOffered(loaded) }
+                    pending?.let { lastUsedSelection(it, loaded) }
+                        ?: selection?.takeIf { it.isOffered(loaded) }
                         ?: defaultSelection(loaded, settings.getModelSelection())
             } catch (e: ServiceException) {
                 error = errorText(e.failure)
@@ -113,19 +113,17 @@ internal class AgentViewModel(
         }
     }
 
-    /** Closes the open session for a new one, which its first turn creates. */
     fun newSession() {
         close()
         selection = defaultSelection(providers, settings.getModelSelection())
     }
 
-    /** Opens [session] and selects the model its newest reply used, else the default model. */
-    fun selectSession(session: ClientSession) {
+    fun selectSession(session: Session) {
         if (session.id != openSession?.id) open(session.id)
     }
 
-    /** Closes the open session when it is [sessionId]. */
     fun closeSession(sessionId: String) {
+        savedState.remove<String>(draftKey(sessionId))
         if (openSession?.id == sessionId) close()
     }
 
@@ -135,20 +133,15 @@ internal class AgentViewModel(
 
     fun changeInput(value: String) {
         input = value
+        savedState[draftKey(openSession?.id)] = value
     }
 
-    /** Selects [selection] for the next turns and stores it as the default model. */
     fun selectModel(selection: ModelSelection) {
         this.selection = selection
         settings.setModelSelection(selection)
     }
 
-    /**
-     * Sends [input] with the selected model: opens a session from [createSession] first when none
-     * is open, starts a new turn when idle (branching beside any rewound question), or queues a
-     * follow-up while the open session runs.
-     */
-    fun send(createSession: suspend () -> ClientSession) {
+    fun send(createSession: suspend () -> Session) {
         val text = input.trim()
         if (text.isEmpty() || startingTurn) return
         val model =
@@ -158,9 +151,9 @@ internal class AgentViewModel(
                     return
                 }
         openSession?.let { session ->
-            input = ""
+            clearInput(session.id)
             if (session.turnRunning) {
-                session.enqueue(text, model, ClientInputDelivery.FollowUp)
+                session.enqueue(text, model, InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
             } else {
                 session.send(text, model)
             }
@@ -170,7 +163,7 @@ internal class AgentViewModel(
         viewModelScope.launch {
             try {
                 val session = createSession()
-                input = ""
+                clearInput(null)
                 show(session.id).send(text, model)
             } catch (e: ServiceException) {
                 error = errorText(e.failure)
@@ -180,10 +173,6 @@ internal class AgentViewModel(
         }
     }
 
-    /**
-     * Interrupts the running turn on the open session with [input] after any active tool call
-     * finishes; does nothing without an open running session or non-blank text.
-     */
     fun steer() {
         val session = openSession?.takeIf { it.turnRunning } ?: return
         val text = input.trim()
@@ -194,19 +183,14 @@ internal class AgentViewModel(
                     error = UiText.Resource(Res.string.errors_model_required)
                     return
                 }
-        input = ""
-        session.enqueue(text, model, ClientInputDelivery.Steer)
+        clearInput(session.id)
+        session.enqueue(text, model, InputDelivery.INPUT_DELIVERY_STEER)
     }
 
     fun stop() {
         openSession?.stop()
     }
 
-    /**
-     * Asks again the user message that the reply [messageId] answers, with the selected model, as a
-     * sibling of that message, so the new reply opens a branch the session then shows; does nothing
-     * while a turn runs.
-     */
     fun regenerate(messageId: String) {
         val session = openSession ?: return
         if (turnRunning) return
@@ -218,36 +202,25 @@ internal class AgentViewModel(
         session.send(question.content, model, parentId = question.parentId.orEmpty())
     }
 
-    /** Asks the turn of [turnFailure] again, as [regenerate] does for its reply. */
     fun retry() {
         turnFailure?.let { regenerate(it.id) }
     }
 
-    /** Shows the path ending at the reply [messageId]; does nothing while a turn runs. */
     fun switchLeaf(messageId: String) {
         if (!turnRunning) openSession?.switchLeaf(messageId)
     }
 
-    /**
-     * Shows the path before the question [questionId] and puts its text in the composer, so the
-     * next turn asks it again on a new branch; does nothing while a turn runs.
-     */
     fun rewind(questionId: String) {
         if (turnRunning) return
-        openSession?.rewind(questionId, input)?.let { input = it }
+        openSession?.rewind(questionId, input)?.let(::changeInput)
     }
 
-    /**
-     * Ends the rewind and restores the path and the composer text it replaced, as leaving the
-     * session does.
-     */
     fun cancelRewind() {
-        openSession?.cancelRewind()?.let { input = it }
+        openSession?.cancelRewind()?.let(::changeInput)
     }
 
-    /** Sets [label], trimmed, as the bookmark on [messageId]; a blank label clears it. */
     fun labelMessage(messageId: String, label: String) {
-        openSession?.label(messageId, label.trim().ifEmpty { null })
+        openSession?.label(messageId, label.trim())
     }
 
     fun dismissError() {
@@ -255,10 +228,15 @@ internal class AgentViewModel(
     }
 
     private fun open(sessionId: String) {
+        pendingSessionPath = null
         show(sessionId).load { newestFirst ->
-            selection =
-                lastUsedSelection(newestFirst, providers)
-                    ?: defaultSelection(providers, settings.getModelSelection())
+            if (providersLoaded) {
+                selection =
+                    lastUsedSelection(newestFirst, providers)
+                        ?: defaultSelection(providers, settings.getModelSelection())
+            } else {
+                pendingSessionPath = newestFirst
+            }
         }
     }
 
@@ -266,12 +244,16 @@ internal class AgentViewModel(
         cancelRewind()
         openSession?.close()
         savedState[KEY_OPEN_SESSION] = sessionId
+        input = savedState.get<String>(draftKey(sessionId)).orEmpty()
         return OpenSession(
-                sessionId,
-                client,
-                viewModelScope,
+                id = sessionId,
+                api = api,
+                parent = viewModelScope,
+                defaultDispatcher = defaultDispatcher,
                 onTurn = { _turns.tryEmit(SessionTurn(sessionId, it)) },
                 onError = { error = it },
+                resumeBackoffMillis = resumeBackoffMillis,
+                commitIntervalMillis = commitIntervalMillis,
             )
             .also { openSession = it }
     }
@@ -280,6 +262,15 @@ internal class AgentViewModel(
         cancelRewind()
         openSession?.close()
         openSession = null
+        pendingSessionPath = null
         savedState.remove<String>(KEY_OPEN_SESSION)
+        input = savedState.get<String>(draftKey(null)).orEmpty()
     }
+
+    private fun clearInput(sessionId: String?) {
+        input = ""
+        savedState.remove<String>(draftKey(sessionId))
+    }
+
+    private fun draftKey(sessionId: String?): String = "$KEY_DRAFT_PREFIX${sessionId.orEmpty()}"
 }

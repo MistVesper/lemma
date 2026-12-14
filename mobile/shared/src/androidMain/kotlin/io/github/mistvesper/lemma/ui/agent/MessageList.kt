@@ -36,7 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientProvider
+import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
@@ -46,21 +46,21 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The shown [messages], oldest first, kept at the newest while the reader stays there: user
- * messages as bubbles, each reply as one step timeline over its text. Tapping a step calls
- * [onOpenStep], and opening a code block calls [onOpenCode] with its code and language.
+ * The shown [entries], oldest first, kept at the newest while the reader stays there. Settled
+ * historical entries are `@Immutable` and preserve object identity across streaming frames so
+ * Compose skips recomposing them.
  */
 @Composable
 internal fun MessageList(
-    messages: List<UiMessage>,
-    providers: List<ClientProvider>,
+    entries: List<MessageEntry>,
+    providers: List<Provider>,
     canRegenerate: Boolean,
     onRegenerate: (String) -> Unit,
     onOpenStep: (TurnStep) -> Unit,
-    onOpenCode: (code: String, language: String?) -> Unit,
+    onOpenCode: (messageId: String, blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (messages.isEmpty()) {
+    if (entries.isEmpty()) {
         EmptyState(modifier = modifier.fillMaxSize())
         return
     }
@@ -72,9 +72,9 @@ internal fun MessageList(
         }
     }
     var following by remember { mutableStateOf(true) }
-    val entries = remember(messages) { messages.toEntries() }
-    val lastAssistantId = messages.lastOrNull { it.role == MessageRole.Assistant }?.id
-    val lastUserId = messages.lastOrNull { it.role == MessageRole.User }?.id
+    val lastAssistantId =
+        entries.filterIsInstance<MessageEntry.Reply>().lastOrNull()?.messages?.last()?.id
+    val lastUserId = entries.filterIsInstance<MessageEntry.Question>().lastOrNull()?.message?.id
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
@@ -84,7 +84,7 @@ internal fun MessageList(
         following = true
         listState.scrollToItem(0)
     }
-    LaunchedEffect(messages.size, messages.last().id) {
+    LaunchedEffect(entries.size, lastAssistantId) {
         if (following) listState.scrollToItem(0)
     }
 
@@ -157,9 +157,9 @@ private fun ScrollToNewestButton(
 }
 
 /** Who wrote [message]: the provider's name and the model, or the model alone. */
-internal fun messageSource(message: UiMessage, providers: List<ClientProvider>): String? {
+internal fun messageSource(message: UiMessage, providers: List<Provider>): String? {
     val model = message.model?.takeIf { it.isNotEmpty() } ?: return null
-    val name = providers.find { it.id == message.providerId }?.let { it.source.name }
+    val name = providers.find { it.id == message.providerId }?.name
     return if (name.isNullOrEmpty()) model else "$name · $model"
 }
 

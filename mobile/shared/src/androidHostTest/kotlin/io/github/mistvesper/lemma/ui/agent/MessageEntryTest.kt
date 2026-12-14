@@ -31,9 +31,9 @@ class MessageEntryTest {
 
     @Test
     fun aStepIsFoundAmongAllReplies() {
-        val messages = listOf(question, first, second)
+        val entries = listOf(question, first, second).toEntries()
 
-        assertEquals("date", messages.findStep("c1")?.argument)
-        assertNull(messages.findStep("missing"))
+        assertEquals("date", entries.findStep("c1")?.argument)
+        assertNull(entries.findStep("missing"))
     }
 }

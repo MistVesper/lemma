@@ -1,10 +1,21 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.ClientContentBlock
-import io.github.mistvesper.lemma.client.ClientMessage
-import io.github.mistvesper.lemma.client.ClientToolResult
-import io.github.mistvesper.lemma.client.MessageStatus
+import androidx.compose.runtime.Immutable
+import io.github.mistvesper.gen.lemma.v1.ContentBlock
+import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.MessageRole as ProtoMessageRole
+import io.github.mistvesper.gen.lemma.v1.MessageStatus as ProtoMessageStatus
+import io.github.mistvesper.gen.lemma.v1.ToolResult
+import io.github.mistvesper.lemma.client.epochMillis
 import io.github.mistvesper.lemma.i18n.UiText
+
+/** Lifecycle state of a message shown in the session view. */
+internal enum class UiMessageStatus {
+    Streaming,
+    Done,
+    Aborted,
+    Error,
+}
 
 /** Who wrote a message; the session view hides tool messages and shows them in the tool calls. */
 internal enum class MessageRole {
@@ -13,11 +24,24 @@ internal enum class MessageRole {
     Tool,
 }
 
+/** Tool execution metadata attached to a tool result message. */
+@Immutable
+internal data class UiToolResult(
+    val toolCallId: String,
+    val toolName: String,
+    val isError: Boolean,
+    val details: String = "",
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+)
+
 /** One ordered content block of a [UiMessage]: text, model thinking, or a [UiToolCall]. */
+@Immutable
 internal sealed interface UiBlock {
 
-    data class Text(val text: String) : UiBlock
+    @Immutable data class Text(val text: String) : UiBlock
 
+    @Immutable
     data class Thinking(
         val thinking: String,
         val startedAt: Long? = null,
@@ -29,6 +53,7 @@ internal sealed interface UiBlock {
  * A tool call block with its live or settled [output] and structured UI [details] JSON; [isError]
  * marks a failed call.
  */
+@Immutable
 internal data class UiToolCall(
     val id: String,
     val name: String,
@@ -42,19 +67,19 @@ internal data class UiToolCall(
 ) : UiBlock
 
 /**
- * A message as the session view shows it, a node of the session's message tree under [parentId].
- * [blocks] preserves exact block order; [content] concatenates non-empty text blocks, and
- * [toolCalls] lists tool call blocks in order. [error] describes a failed message, and a tool
- * message carries execution metadata in [toolResult]. Instants are epoch milliseconds.
+ * An immutable message node of the session's message tree under [parentId]. [blocks] preserves
+ * exact block order; [content] concatenates non-empty text blocks, and [toolCalls] lists tool call
+ * blocks in order.
  */
+@Immutable
 internal data class UiMessage(
     val id: String,
     val role: MessageRole,
     val blocks: List<UiBlock> = emptyList(),
-    val status: MessageStatus = MessageStatus.Done,
+    val status: UiMessageStatus = UiMessageStatus.Done,
     val providerId: String? = null,
     val model: String? = null,
-    val toolResult: ClientToolResult? = null,
+    val toolResult: UiToolResult? = null,
     val error: UiText? = null,
     val parentId: String? = null,
     val label: String? = null,
@@ -72,24 +97,20 @@ internal data class UiMessage(
         get() = blocks.filterIsInstance<UiToolCall>()
 }
 
-internal fun ClientMessage.toUiMessage(): UiMessage =
+/** Converts a Protobuf [Message] directly into an immutable [UiMessage]. */
+internal fun Message.toUiMessage(): UiMessage =
     UiMessage(
         id = id,
-        role =
-            when (role) {
-                "user" -> MessageRole.User
-                "tool" -> MessageRole.Tool
-                else -> MessageRole.Assistant
-            },
-        blocks = blocks.map { it.toUiBlock() },
-        status = status,
-        providerId = providerId,
-        model = model,
-        toolResult = toolResult,
+        role = role.toMessageRole(),
+        blocks = blocksList.mapNotNull { it.toUiBlockOrNull() },
+        status = status.toUiStatus(),
+        providerId = providerId.ifBlank { null },
+        model = model.ifBlank { null },
+        toolResult = if (hasToolResult()) toolResult.toUiToolResult() else null,
         error = error.takeIf { it.isNotEmpty() }?.let(UiText::Raw),
-        parentId = parentId,
-        label = label,
-        createdAt = createdAt,
+        parentId = if (hasParentId()) parentId.ifEmpty { null } else null,
+        label = if (hasLabel()) label.ifBlank { null } else null,
+        createdAt = if (hasCreatedAt()) createdAt.epochMillis() else null,
     )
 
 /** These messages with each tool message's output, details, and instants folded onto its call. */
@@ -127,9 +148,48 @@ internal fun List<UiMessage>.withToolResults(): List<UiMessage> {
     }
 }
 
-private fun ClientContentBlock.toUiBlock(): UiBlock =
+private fun ProtoMessageRole.toMessageRole(): MessageRole =
     when (this) {
-        is ClientContentBlock.Text -> UiBlock.Text(text)
-        is ClientContentBlock.Thinking -> UiBlock.Thinking(thinking, startedAt, finishedAt)
-        is ClientContentBlock.ToolCall -> UiToolCall(id, name, arguments, running = false)
+        ProtoMessageRole.MESSAGE_ROLE_USER -> MessageRole.User
+        ProtoMessageRole.MESSAGE_ROLE_TOOL -> MessageRole.Tool
+        else -> MessageRole.Assistant
     }
+
+private fun ProtoMessageStatus.toUiStatus(): UiMessageStatus =
+    when (this) {
+        ProtoMessageStatus.MESSAGE_STATUS_ABORTED -> UiMessageStatus.Aborted
+        ProtoMessageStatus.MESSAGE_STATUS_ERROR -> UiMessageStatus.Error
+        else -> UiMessageStatus.Done
+    }
+
+private fun ContentBlock.toUiBlockOrNull(): UiBlock? {
+    val kind: ContentBlock.KindCase = kindCase
+    return when (kind) {
+        ContentBlock.KindCase.TEXT -> UiBlock.Text(text.text)
+        ContentBlock.KindCase.THINKING ->
+            UiBlock.Thinking(
+                thinking = thinking.thinking,
+                startedAt = if (thinking.hasStartedAt()) thinking.startedAt.epochMillis() else null,
+                finishedAt =
+                    if (thinking.hasFinishedAt()) thinking.finishedAt.epochMillis() else null,
+            )
+        ContentBlock.KindCase.TOOL_CALL ->
+            UiToolCall(
+                id = toolCall.id,
+                name = toolCall.name,
+                arguments = toolCall.arguments,
+                running = false,
+            )
+        else -> null
+    }
+}
+
+private fun ToolResult.toUiToolResult(): UiToolResult =
+    UiToolResult(
+        toolCallId = toolCallId,
+        toolName = toolName,
+        isError = isError,
+        details = details,
+        startedAt = if (hasStartedAt()) startedAt.epochMillis() else null,
+        finishedAt = if (hasFinishedAt()) finishedAt.epochMillis() else null,
+    )

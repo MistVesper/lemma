@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.MessageStatus
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
 import io.github.mistvesper.lemma.ui.components.LemmaMarkdown
@@ -30,10 +29,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The [reply] to one question: one timeline of the steps its messages took, then the last message's
- * text and how it ended. A failed reply shows no notice here; the composer's error dock reports it.
- * Tapping a step calls [onOpenStep], and opening a code block in the text calls [onOpenCode]. A
- * finished reply offers to copy its text, names its [source] model, and, when [onRegenerate] is
- * given, asks the model again.
+ * text and how it ended. Tapping a step calls [onOpenStep], and opening a code block calls
+ * [onOpenCode] with `(messageId, blockIndex)`.
  */
 @Composable
 internal fun AssistantReply(
@@ -41,27 +38,33 @@ internal fun AssistantReply(
     source: String?,
     onRegenerate: (() -> Unit)?,
     onOpenStep: (TurnStep) -> Unit,
-    onOpenCode: (code: String, language: String?) -> Unit,
+    onOpenCode: (messageId: String, blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val message = reply.messages.last()
-    val streaming = message.status == MessageStatus.Streaming
+    val streaming = message.status == UiMessageStatus.Streaming
     val pending = streaming && message.blocks.isEmpty()
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (reply.steps.isNotEmpty()) StepTimeline(reply.steps, reply.key, onOpenStep)
         if (pending) ThinkingLoader()
         if (message.content.isNotEmpty()) {
-            SelectionContainer { LemmaMarkdown(content = message.content, onOpenCode = onOpenCode) }
+            SelectionContainer {
+                LemmaMarkdown(
+                    content = message.content,
+                    onOpenCode = { blockIndex, _, _ -> onOpenCode(message.id, blockIndex) },
+                )
+            }
         }
-        if (message.status == MessageStatus.Aborted) {
+        if (message.status == UiMessageStatus.Aborted) {
             Text(
                 text = stringResource(Res.string.agent_aborted_notice),
                 style = LemmaTheme.typography.small,
                 color = LemmaTheme.colors.subtleForeground,
             )
         }
-        if (message.status == MessageStatus.Done)
+        if (message.status == UiMessageStatus.Done) {
             MessageActions(message.content, source, onRegenerate)
+        }
     }
 }
 

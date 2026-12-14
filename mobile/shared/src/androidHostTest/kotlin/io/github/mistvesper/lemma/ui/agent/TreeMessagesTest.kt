@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.MessageStatus
 import io.github.mistvesper.lemma.ui.agent.MessageRole.Assistant
 import io.github.mistvesper.lemma.ui.agent.MessageRole.User
 import kotlin.test.Test
@@ -13,7 +12,7 @@ class TreeMessagesTest {
         id: String,
         role: MessageRole,
         parentId: String? = null,
-        status: MessageStatus = MessageStatus.Done,
+        status: UiMessageStatus = UiMessageStatus.Done,
     ) =
         UiMessage(
             id,
@@ -51,28 +50,48 @@ class TreeMessagesTest {
     }
 
     @Test
-    fun droppingDescendantsKeepsTheMessageAndOtherBranches() {
+    fun droppingDescendantsAndUpsertingByIdKeepMessageIdsUnique() {
         assertEquals(listOf(q1, a1, q2, q3, a3), tree.withoutDescendantsOf("q2"))
         assertEquals(listOf(q1, a1), tree.withoutDescendantsOf("a1"))
+
+        val updated = listOf(q1, a1).upsertById(a1.copy(label = "pin"))
+        assertEquals(listOf("q1", "a1"), updated.map { it.id })
+        assertEquals("pin", updated[1].label)
+
+        val appended = listOf(q1).upsertById(a1)
+        assertEquals(listOf(q1, a1), appended)
+
+        assertEquals(listOf(q1, a1), listOf(q1, a1).mergeById(emptyList()))
+        val merged = listOf(q1, a1).mergeById(listOf(a1.copy(label = "m"), q2))
+        assertEquals(listOf("q1", "a1", "q2"), merged.map { it.id })
+        assertEquals("m", merged[1].label)
     }
 
     @Test
-    fun prepareRunningTurnReplacesDescendantsOnPathOrKeepsTreeWhenOffPath() {
+    fun prepareRunningTurnSeparatesSettledPrefixFromLiveTurnMessages() {
         val onPath = tree.prepareRunningTurn(leafId = "a2", activeMessageId = "q2", "local-0")
-        assertEquals("local-0", onPath.leafId)
+        assertEquals(listOf("q1", "a1", "q3", "a3"), onPath.settledTree.map { it.id })
+        assertEquals("a1", onPath.settledLeafId)
+        assertEquals(listOf("q2", "local-0"), onPath.liveMessages.map { it.id })
         assertEquals("local-0", onPath.replyId)
         assertEquals(2_000L, onPath.startedAt)
-        assertEquals("openai" to "gpt-4o", onPath.tree.last().let { it.providerId to it.model })
+        assertEquals(
+            "openai" to "gpt-4o",
+            onPath.liveMessages.last().let { it.providerId to it.model },
+        )
 
         val withoutAssistant =
             listOf(q1).prepareRunningTurn(leafId = "q1", activeMessageId = "q1", "local-1")
         assertNull(withoutAssistant.startedAt)
-        assertEquals("" to "", withoutAssistant.tree.last().let { it.providerId to it.model })
+        assertEquals(
+            "" to "",
+            withoutAssistant.liveMessages.last().let { it.providerId to it.model },
+        )
 
-        val offPath = tree.prepareRunningTurn(leafId = null, activeMessageId = "q9", "local-2")
-        assertEquals(tree, offPath.tree)
-        assertNull(offPath.leafId)
-        assertEquals("", offPath.replyId)
-        assertNull(offPath.startedAt)
+        val missingUser = tree.prepareRunningTurn(leafId = "a1", activeMessageId = "q9", "local-2")
+        assertEquals(tree, missingUser.settledTree)
+        assertEquals("a1", missingUser.settledLeafId)
+        assertEquals(listOf("q9", "local-2"), missingUser.liveMessages.map { it.id })
+        assertNull(missingUser.startedAt)
     }
 }

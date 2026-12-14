@@ -25,42 +25,63 @@ internal fun List<UiMessage>.withoutDescendantsOf(id: String): List<UiMessage> {
     }
 }
 
+/** Idempotently replaces an existing message with the same ID as [incoming], or appends it. */
+internal fun List<UiMessage>.upsertById(incoming: UiMessage): List<UiMessage> =
+    if (any { it.id == incoming.id }) {
+        map { if (it.id == incoming.id) incoming else it }
+    } else {
+        this + incoming
+    }
+
+/** Idempotently merges [incoming] onto this tree, keeping each message ID unique. */
+internal fun List<UiMessage>.mergeById(incoming: List<UiMessage>): List<UiMessage> {
+    if (incoming.isEmpty()) return this
+    val incomingIds = incoming.mapTo(HashSet()) { it.id }
+    return filterNot { it.id in incomingIds } + incoming
+}
+
 /** Snapshot prepared to watch an already-running turn [activeMessageId] on this message tree. */
 internal data class RunningTurnSnapshot(
-    val tree: List<UiMessage>,
-    val leafId: String?,
+    val settledTree: List<UiMessage>,
+    val settledLeafId: String?,
+    val liveMessages: List<UiMessage>,
     val replyId: String,
     val startedAt: Long?,
 )
 
 /**
- * Replaces descendants of [activeMessageId] with a streaming placeholder reply when it lies on the
- * path to [leafId], keeping the model of its latest assistant step.
+ * Separates the settled prefix before [activeMessageId] from the live streaming turn messages,
+ * keeping the model of its latest assistant step.
  */
 internal fun List<UiMessage>.prepareRunningTurn(
     leafId: String?,
     activeMessageId: String,
     placeholderId: String,
 ): RunningTurnSnapshot {
+    val activeUser = firstOrNull { it.id == activeMessageId }
     val path = activePath(leafId)
     val userIndex = path.indexOfFirst { it.id == activeMessageId }
-    if (userIndex < 0) {
-        return RunningTurnSnapshot(this, leafId, leafId.orEmpty(), startedAt = null)
-    }
-    val running = path.drop(userIndex + 1).lastOrNull { it.role == MessageRole.Assistant }
+    val running =
+        if (userIndex >= 0) path.drop(userIndex + 1).lastOrNull { it.role == MessageRole.Assistant }
+        else null
+    val settledTree = withoutDescendantsOf(activeMessageId).filterNot { it.id == activeMessageId }
+    val parentId = if (activeUser != null) activeUser.parentId else leafId
+    val userMessage =
+        activeUser ?: UiMessage(activeMessageId, MessageRole.User, parentId = parentId)
     val reply =
         UiMessage(
             id = placeholderId,
             role = MessageRole.Assistant,
-            status = io.github.mistvesper.lemma.client.MessageStatus.Streaming,
+            status = UiMessageStatus.Streaming,
             providerId = running?.providerId.orEmpty(),
             model = running?.model.orEmpty(),
             parentId = activeMessageId,
         )
     return RunningTurnSnapshot(
-        tree = withoutDescendantsOf(activeMessageId) + reply,
-        leafId = reply.id,
+        settledTree = settledTree,
+        settledLeafId = parentId,
+        liveMessages = listOf(userMessage, reply),
         replyId = reply.id,
-        startedAt = path[userIndex].createdAt,
+        startedAt = activeUser?.createdAt,
     )
 }

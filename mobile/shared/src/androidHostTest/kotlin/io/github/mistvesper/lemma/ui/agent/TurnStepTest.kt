@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.MessageStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -8,7 +7,7 @@ class TurnStepTest {
 
     private fun assistant(
         id: String,
-        status: MessageStatus = MessageStatus.Done,
+        status: UiMessageStatus = UiMessageStatus.Done,
         blocks: List<UiBlock> = emptyList(),
     ) = UiMessage(id, MessageRole.Assistant, blocks = blocks, status = status)
 
@@ -57,7 +56,7 @@ class TurnStepTest {
                 listOf(
                     assistant(
                         "a1",
-                        status = MessageStatus.Streaming,
+                        status = UiMessageStatus.Streaming,
                         blocks =
                             listOf(
                                 UiBlock.Thinking("\n  First line\nSecond line", startedAt = 1_000)
@@ -66,12 +65,12 @@ class TurnStepTest {
                     assistant("a2", blocks = listOf(UiBlock.Thinking("   \n  ", 1_000, 2_000))),
                     assistant(
                         "a3",
-                        status = MessageStatus.Streaming,
+                        status = UiMessageStatus.Streaming,
                         blocks = listOf(UiBlock.Thinking("", startedAt = 3_000)),
                     ),
                     assistant(
                         "a4",
-                        status = MessageStatus.Streaming,
+                        status = UiMessageStatus.Streaming,
                         blocks = listOf(UiBlock.Thinking(""), UiBlock.Text("ignored")),
                     ),
                 )
@@ -122,7 +121,7 @@ class TurnStepTest {
                     ),
                     assistant(
                         "a2",
-                        status = MessageStatus.Streaming,
+                        status = UiMessageStatus.Streaming,
                         blocks =
                             listOf(
                                 UiBlock.Thinking("More", startedAt = 500),
@@ -161,7 +160,7 @@ class TurnStepTest {
             listOf(true to false),
             healed(
                 assistant("a1", blocks = listOf(call("c1", isError = true))),
-                assistant("a2", status = MessageStatus.Error),
+                assistant("a2", status = UiMessageStatus.Error),
             ),
         )
         assertEquals(
@@ -169,7 +168,7 @@ class TurnStepTest {
             healed(
                 assistant(
                     "a1",
-                    status = MessageStatus.Streaming,
+                    status = UiMessageStatus.Streaming,
                     blocks = listOf(call("c1", isError = true), call("c2", running = true)),
                 )
             ),

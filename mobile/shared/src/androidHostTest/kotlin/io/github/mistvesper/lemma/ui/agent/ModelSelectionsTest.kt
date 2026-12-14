@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.data.ModelSelection
@@ -13,6 +12,13 @@ class ModelSelectionsTest {
     private val openai = sampleProvider("openai", "gpt-4o", "gpt-4o-mini")
     private val disabled = sampleProvider("disabled", "m1", enabled = false)
     private val empty = sampleProvider("empty")
+
+    private fun uiMsg(
+        id: String,
+        role: MessageRole,
+        providerId: String? = null,
+        model: String? = null,
+    ) = UiMessage(id, role, providerId = providerId, model = model)
 
     @Test
     fun theDefaultKeepsTheStoredModelWhileItIsOffered() {
@@ -60,10 +66,10 @@ class ModelSelectionsTest {
     fun theLastUsedModelIsTheModelOfTheNewestReplyThatNamesOne() {
         val newestFirst =
             listOf(
-                sampleMessage("4", "user"),
-                sampleMessage("3", "assistant"),
-                sampleMessage("2", "assistant", providerId = "openai", model = "gpt-4o-mini"),
-                sampleMessage("1", "assistant", providerId = "openai", model = "gpt-4o"),
+                uiMsg("4", MessageRole.User),
+                uiMsg("3", MessageRole.Assistant),
+                uiMsg("2", MessageRole.Assistant, providerId = "openai", model = "gpt-4o-mini"),
+                uiMsg("1", MessageRole.Assistant, providerId = "openai", model = "gpt-4o"),
             )
 
         assertEquals(
@@ -74,13 +80,13 @@ class ModelSelectionsTest {
 
     @Test
     fun noModelIsLastUsedUnlessTheNewestReplyNamesAnOfferedModel() {
-        val older = sampleMessage("1", "assistant", providerId = "openai", model = "gpt-4o")
+        val older = uiMsg("1", MessageRole.Assistant, providerId = "openai", model = "gpt-4o")
 
-        assertNull(lastUsedSelection(listOf(sampleMessage("2", "user")), listOf(openai)))
+        assertNull(lastUsedSelection(listOf(uiMsg("2", MessageRole.User)), listOf(openai)))
         assertNull(
             lastUsedSelection(
                 listOf(
-                    sampleMessage("2", "assistant", providerId = "disabled", model = "m1"),
+                    uiMsg("2", MessageRole.Assistant, providerId = "disabled", model = "m1"),
                     older,
                 ),
                 listOf(openai, disabled),
@@ -88,7 +94,7 @@ class ModelSelectionsTest {
         )
         assertNull(
             lastUsedSelection(
-                listOf(sampleMessage("2", "assistant", model = "gpt-4o"), older),
+                listOf(uiMsg("2", MessageRole.Assistant, model = "gpt-4o"), older),
                 listOf(openai),
             )
         )

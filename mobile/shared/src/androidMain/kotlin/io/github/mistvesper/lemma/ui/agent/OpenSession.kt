@@ -2,22 +2,18 @@ package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.mistvesper.lemma.client.AgentStreamEvent
-import io.github.mistvesper.lemma.client.ClientInputDelivery
-import io.github.mistvesper.lemma.client.ClientInputDisposition
-import io.github.mistvesper.lemma.client.ClientMessage
-import io.github.mistvesper.lemma.client.ClientMessageTree
-import io.github.mistvesper.lemma.client.LemmaClient
-import io.github.mistvesper.lemma.client.MessageStatus
+import io.github.mistvesper.gen.lemma.v1.InputDelivery
+import io.github.mistvesper.gen.lemma.v1.InputDisposition
+import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
+import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
+import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.activePath
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
-import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -25,182 +21,188 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * The open session [id]: its message tree, the path it shows, and its active run, executed in a
- * child of [parent] until [close]. Loading fetches the message tree, shows its active path, and
- * watches any running session run, whose streamed messages join the tree until the stored tree
- * replaces them once the session drains back to idle. A broken watch stream reconnects from its
- * last sequence number up to three times and otherwise fails its reply. [onTurn] receives
- * [TurnState.Running] when a run is watched and its end state unless [close] stopped it first.
- * Failures outside a turn go to [onError].
+ * The open session [id]: physically splits immutable settled history ([settledEntries]) from the
+ * active streaming turn ([liveEntries]) so streaming delta commits never recompose historical
+ * turns.
  */
+@Suppress("LongParameterList")
 internal class OpenSession(
     val id: String,
-    private val client: LemmaClient,
+    private val api: LemmaApi,
     parent: CoroutineScope,
+    private val defaultDispatcher: CoroutineDispatcher,
     private val onTurn: (TurnState) -> Unit,
     private val onError: (UiText) -> Unit,
+    private val resumeBackoffMillis: Long = DEFAULT_RESUME_BACKOFF_MILLIS,
+    private val commitIntervalMillis: Long = STREAM_COMMIT_INTERVAL_MS,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
     private var loadJob: Job? = null
     private var watchJob: Job = Job().apply { complete() }
     private var localIds = 0
-    private var tree by mutableStateOf(emptyList<UiMessage>())
-    private var leafId by mutableStateOf<String?>(null)
+    private var settledTree by mutableStateOf(emptyList<UiMessage>())
+    private var settledLeafId by mutableStateOf<String?>(null)
+    private var liveMessages by mutableStateOf(emptyList<UiMessage>())
+    private var liveLeafId by mutableStateOf<String?>(null)
     private var rewind by mutableStateOf<Rewind?>(null)
 
-    /** The shown path without the tool messages the view hides, oldest first. */
-    val messages by derivedStateOf {
-        tree.activePath(leafId).filter { it.role != MessageRole.Tool }
+    var executionState by mutableStateOf<TurnExecutionState>(TurnExecutionState.Idle)
+        private set
+
+    val settledEntries: List<MessageEntry> by derivedStateOf {
+        settledTree.activePath(settledLeafId).filter { it.role != MessageRole.Tool }.toEntries()
     }
 
-    /** The rows of the whole message tree, the shown path first. */
-    val sessionTree by derivedStateOf { buildSessionTree(tree, leafId) }
+    val liveEntries: List<MessageEntry> by derivedStateOf {
+        liveMessages.filter { it.role != MessageRole.Tool }.toEntries()
+    }
 
-    /** Whether the shown path ends before a question that the next turn asks again. */
+    val entries: List<MessageEntry>
+        get() = if (liveEntries.isEmpty()) settledEntries else settledEntries + liveEntries
+
+    val messages: List<UiMessage>
+        get() =
+            settledTree.activePath(settledLeafId).filter { it.role != MessageRole.Tool } +
+                liveMessages.filter { it.role != MessageRole.Tool }
+
     val rewinding: Boolean
         get() = rewind != null
 
-    /** When the running turn started, in epoch milliseconds; null while no turn runs. */
-    var turnStartedAt by mutableStateOf<Long?>(null)
-        private set
-
     val turnRunning: Boolean
-        get() = turnStartedAt != null
+        get() = executionState is TurnExecutionState.Running
 
-    /** The sequence number the watch stream reconnects after; null while the stream flows. */
-    var reconnectOffset by mutableStateOf<Long?>(null)
-        private set
+    fun buildTree(): SessionTree =
+        buildSessionTree(settledTree.mergeById(liveMessages), liveLeafId ?: settledLeafId)
 
-    /** Number of pending steer and follow-up inputs queued on the active run. */
-    var queuedCount by mutableIntStateOf(0)
-        private set
-
-    /** Loads the message tree; [onLoaded] receives the active path, newest first. */
-    fun load(onLoaded: (List<ClientMessage>) -> Unit) {
+    fun load(onLoaded: (List<UiMessage>) -> Unit) {
         loadJob = scope.launch {
             try {
-                val loaded = client.listMessages(id)
+                val loaded = api.listMessages(id)
                 showTree(loaded)
-                onLoaded(activePath(loaded).asReversed())
-                val activeId = loaded.activeMessageId
-                if (!turnRunning && activeId != null) followRunningTurn(activeId)
+                onLoaded(settledTree.activePath(settledLeafId).asReversed())
+                if (loaded.hasActiveMessageId()) {
+                    followRunningTurn(loaded.activeMessageId)
+                }
             } catch (e: ServiceException) {
                 onError(errorText(e.failure))
             }
         }
     }
 
-    /**
-     * Sends [text] as a new turn on an idle session with [selection] once the messages have loaded,
-     * ending any rewind. [parentId] branches under that message, starts a new root branch when
-     * empty, or continues from the shown path when null.
-     */
     fun send(text: String, selection: ModelSelection, parentId: String? = null) {
         val requestParentId = parentId ?: rewind?.let { it.parentId.orEmpty() }
         rewind = null
-        turnStartedAt = now()
-        watchJob = scope.launch {
-            loadJob?.join()
-            val (providerId, model) = selection
-            val questionParentId =
-                if (requestParentId == null) leafId else requestParentId.ifEmpty { null }
-            val question = localUser("local-${localIds++}", text, questionParentId)
-            val reply = localReply(selection, question.id)
-            tree = tree + question + reply
-            leafId = reply.id
-            val reducer = TurnEventReducer(question.id, reply.id)
-            val stream =
-                try {
-                    val delivery = ClientInputDelivery.Start
-                    client.sendInput(id, text, providerId, model, delivery, requestParentId)
-                    client.watchSession(id)
-                } catch (e: ServiceException) {
-                    onTurn(TurnState.Running)
-                    tree = reducer.fail(tree, errorText(e.failure))
-                    turnStartedAt = null
-                    onTurn(TurnState.Failed)
-                    return@launch
-                }
-            follow(reducer, stream)
+        val pendingLoad = loadJob?.takeIf { it.isActive }
+        if (pendingLoad == null) {
+            startNewTurn(text, selection, requestParentId)
+            return
+        }
+        scope.launch {
+            pendingLoad.join()
+            if (turnRunning) enqueueInput(text, selection, InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
+            else startNewTurn(text, selection, requestParentId)
         }
     }
 
-    /**
-     * Submits [text] with [selection] and [delivery] (`Steer` or `FollowUp`) while a turn runs;
-     * opens a new watch stream when the session had just drained back to idle.
-     */
-    fun enqueue(text: String, selection: ModelSelection, delivery: ClientInputDelivery) {
-        scope.launch {
-            val (providerId, model) = selection
-            val sent =
-                try {
-                    client.sendInput(id, text, providerId, model, delivery)
-                } catch (e: ServiceException) {
-                    onError(errorText(e.failure))
-                    return@launch
-                }
-            if (sent.disposition == ClientInputDisposition.Started) {
-                watchJob.join()
-                startWatching(sent.messageId, text, selection)
-            }
+    private fun startNewTurn(text: String, selection: ModelSelection, requestParentId: String?) {
+        val questionParentId =
+            if (requestParentId == null) settledLeafId else requestParentId.ifEmpty { null }
+        val question = localUserMessage("local-${localIds++}", text, questionParentId)
+        val reply = localReplyMessage("local-${localIds++}", selection, question.id)
+        if (requestParentId != null) settledLeafId = questionParentId
+        liveMessages = listOf(question, reply)
+        liveLeafId = reply.id
+        executionState = TurnExecutionState.Running(startedAt = nowMillis())
+        val reducer = TurnEventReducer(question.id, reply.id)
+        val req =
+            buildSendInputRequest(
+                id,
+                text,
+                selection,
+                InputDelivery.INPUT_DELIVERY_START,
+                requestParentId,
+            )
+        watchJob = scope.launch {
+            sendAndFollow(streamHost(), req, reducer, liveMessages, reply.id)
         }
+    }
+
+    fun enqueue(text: String, selection: ModelSelection, delivery: InputDelivery) {
+        scope.launch { enqueueInput(text, selection, delivery) }
     }
 
     fun stop() {
         if (!turnRunning) return
-        call { client.abortSession(id) }
+        call { api.abortSession(id) }
     }
 
-    /** Shows the path ending at [messageId] once the service has moved its leaf there. */
     fun switchLeaf(messageId: String) {
         call {
-            client.setSessionLeaf(id, messageId)
-            leafId = messageId
+            api.setSessionLeaf(id, messageId)
+            settledLeafId = messageId
             rewind = null
         }
     }
 
-    /**
-     * Shows the path up to the parent of the question [questionId] and returns the question's text,
-     * null for an unknown message. [draft] is the composer text that [cancelRewind] restores; a
-     * rewind during a rewind keeps the first one's path and draft.
-     */
     fun rewind(questionId: String, draft: String): String? {
-        val question = tree.firstOrNull { it.id == questionId } ?: return null
+        val question = settledTree.firstOrNull { it.id == questionId } ?: return null
         rewind =
-            (rewind ?: Rewind(leafId, question.parentId, draft)).copy(parentId = question.parentId)
-        leafId = question.parentId
+            (rewind ?: Rewind(settledLeafId, question.parentId, draft)).copy(
+                parentId = question.parentId
+            )
+        settledLeafId = question.parentId
         return question.content
     }
 
-    /** Ends the rewind, shows the path it left, and returns its draft; null without a rewind. */
     fun cancelRewind(): String? {
         val current = rewind ?: return null
         rewind = null
-        leafId = current.backupLeafId
+        settledLeafId = current.backupLeafId
         return current.previousDraft
     }
 
-    /** Stores [label] as the bookmark on [messageId]; null clears it. */
-    fun label(messageId: String, label: String?) {
+    fun label(messageId: String, label: String) {
         call {
-            val saved = client.setMessageLabel(id, messageId, label)
-            tree = tree.map { if (it.id == messageId) it.copy(label = saved.label) else it }
+            val saved = api.setMessageLabel(id, messageId, label)
+            val savedLabel = saved.label.ifBlank { null }
+            settledTree = settledTree.map {
+                if (it.id == messageId) it.copy(label = savedLabel) else it
+            }
+            liveMessages = liveMessages.map {
+                if (it.id == messageId) it.copy(label = savedLabel) else it
+            }
         }
     }
 
-    /** Stops loading and watching; a running turn continues on the service. */
     fun close() = scope.cancel()
 
-    private fun startWatching(messageId: String, text: String, selection: ModelSelection) {
-        val question = localUser(messageId, text, leafId)
-        val reply = localReply(selection, messageId)
-        tree = tree + question + reply
-        leafId = reply.id
-        turnStartedAt = now()
-        watchJob = scope.launch {
-            follow(TurnEventReducer(null, reply.id), client.watchSession(id))
+    private suspend fun enqueueInput(
+        text: String,
+        selection: ModelSelection,
+        delivery: InputDelivery,
+    ) {
+        val sent =
+            try {
+                api.sendInput(buildSendInputRequest(id, text, selection, delivery))
+            } catch (e: ServiceException) {
+                onError(errorText(e.failure))
+                return
+            }
+        if (sent.disposition == InputDisposition.INPUT_DISPOSITION_STARTED) {
+            watchJob.join()
+            startWatching(sent.messageId, text, selection)
         }
+    }
+
+    private fun startWatching(messageId: String, text: String, selection: ModelSelection) {
+        val cleaned = settledTree.withoutDescendantsOf(messageId).filterNot { it.id == messageId }
+        val parentId = settledLeafId
+        settledTree = cleaned
+        val reply = localReplyMessage("local-${localIds++}", selection, messageId)
+        liveMessages = listOf(localUserMessage(messageId, text, parentId), reply)
+        liveLeafId = reply.id
+        executionState = TurnExecutionState.Running(startedAt = nowMillis())
+        watchJob = scope.launch { follow(TurnEventReducer(null, reply.id), api.watchSession(id)) }
     }
 
     private fun call(block: suspend () -> Unit) {
@@ -213,74 +215,81 @@ internal class OpenSession(
         }
     }
 
-    private fun showTree(loaded: ClientMessageTree) {
-        tree = loaded.messages.map { it.toUiMessage() }.withToolResults()
-        leafId = loaded.leafId
+    private fun showTree(loaded: ListMessagesResponse) {
+        settledTree = loaded.messagesList.map { it.toUiMessage() }.withToolResults()
+        settledLeafId = if (loaded.hasLeafId()) loaded.leafId else null
+        liveMessages = emptyList()
+        liveLeafId = null
     }
+
+    private fun applyRunningSnapshot(activeMessageId: String): RunningTurnSnapshot =
+        settledTree.prepareRunningTurn(settledLeafId, activeMessageId, "local-${localIds++}").also {
+            settledTree = it.settledTree
+            settledLeafId = it.settledLeafId
+            liveMessages = it.liveMessages
+            liveLeafId = it.replyId
+        }
 
     private fun followRunningTurn(activeMessageId: String) {
-        val snapshot = tree.prepareRunningTurn(leafId, activeMessageId, "local-${localIds++}")
-        tree = snapshot.tree
-        leafId = snapshot.leafId
-        turnStartedAt = snapshot.startedAt ?: now()
+        val snap = applyRunningSnapshot(activeMessageId)
+        executionState = TurnExecutionState.Running(startedAt = snap.startedAt ?: nowMillis())
         watchJob = scope.launch {
-            follow(TurnEventReducer(null, snapshot.replyId), client.watchSession(id))
+            follow(TurnEventReducer(null, snap.replyId), api.watchSession(id))
         }
     }
 
-    private suspend fun follow(reducer: TurnEventReducer, stream: Flow<AgentStreamEvent>) {
-        onTurn(TurnState.Running)
-        try {
-            val outcome =
-                watchSessionStream(
-                    client = client,
-                    sessionId = id,
-                    initialStream = stream,
-                    onReconnect = { reconnectOffset = it },
-                    onEvent = { event ->
-                        if (event is AgentStreamEvent.QueueUpdated) {
-                            queuedCount = event.items.size
-                        }
-                        tree = reducer.apply(tree, event)
-                        leafId = reducer.replyId
-                    },
-                )
-            when (outcome) {
-                is WatchOutcome.Completed -> {
-                    onTurn(outcome.state)
-                    reloadTree()
-                }
-                is WatchOutcome.Failed -> {
-                    tree = reducer.fail(tree, errorText(outcome.failure))
-                    onTurn(TurnState.Failed)
-                }
-            }
-        } finally {
-            turnStartedAt = null
-            reconnectOffset = null
-            queuedCount = 0
-        }
-    }
+    private suspend fun follow(reducer: TurnEventReducer, stream: Flow<WatchSessionResponse>) =
+        runTurnStream(streamHost(), reducer, liveMessages, stream)
 
-    private suspend fun reloadTree() =
-        try {
-            showTree(client.listMessages(id))
-        } catch (e: ServiceException) {
-            onError(errorText(e.failure))
-        }
-
-    private fun localUser(id: String, text: String, parentId: String?) =
-        UiMessage(id, MessageRole.User, listOf(UiBlock.Text(text)), parentId = parentId)
-
-    private fun localReply(selection: ModelSelection, parentId: String) =
-        UiMessage(
-            id = "local-${localIds++}",
-            role = MessageRole.Assistant,
-            status = MessageStatus.Streaming,
-            providerId = selection.providerId,
-            model = selection.model,
-            parentId = parentId,
+    private fun streamHost() =
+        StreamRunHost(
+            api,
+            id,
+            scope,
+            defaultDispatcher,
+            resumeBackoffMillis,
+            commitIntervalMillis,
+            onTurn,
+            onReconnecting = { r -> updateRunning { it.copy(reconnecting = r) } },
+            onApplySnapshot = ::applyLiveSnapshot,
+            onApplyReset = ::applyResetSnapshot,
+            onShowSettledTree = ::showTree,
+            onFinalizeLive = ::finalizeLive,
+            onIdle = { executionState = TurnExecutionState.Idle },
         )
+
+    private fun applyResetSnapshot(
+        loaded: ListMessagesResponse
+    ): Pair<TurnEventReducer, List<UiMessage>>? {
+        showTree(loaded)
+        if (!loaded.hasActiveMessageId()) return null
+        val snap = applyRunningSnapshot(loaded.activeMessageId)
+        return TurnEventReducer(null, snap.replyId) to snap.liveMessages
+    }
+
+    private fun applyLiveSnapshot(snapshot: LiveSnapshot) {
+        if (snapshot.completedMessages.isNotEmpty()) {
+            settledTree = settledTree.mergeById(snapshot.completedMessages).withToolResults()
+            settledLeafId = snapshot.completedMessages.last().id
+        }
+        liveMessages = snapshot.liveMessages
+        liveLeafId = snapshot.leafId
+        snapshot.queuedCount?.let { count -> updateRunning { it.copy(queuedCount = count) } }
+    }
+
+    private fun finalizeLive(finalized: List<UiMessage>, finalLeafId: String) {
+        val settled = finalizeLiveMessages(finalized)
+        settledTree = settledTree.mergeById(settled).withToolResults()
+        settledLeafId = finalLeafId
+        liveMessages = emptyList()
+        liveLeafId = null
+    }
+
+    private fun updateRunning(
+        transform: (TurnExecutionState.Running) -> TurnExecutionState.Running
+    ) {
+        executionState = transform(executionState as TurnExecutionState.Running)
+    }
 
     private data class Rewind(
         val backupLeafId: String?,
@@ -288,5 +297,3 @@ internal class OpenSession(
         val previousDraft: String,
     )
 }
-
-private fun now() = Clock.System.now().toEpochMilliseconds()

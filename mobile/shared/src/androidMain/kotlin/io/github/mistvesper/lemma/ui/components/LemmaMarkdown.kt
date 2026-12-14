@@ -2,6 +2,8 @@ package io.github.mistvesper.lemma.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,10 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,7 +34,6 @@ import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBlockQuote
 import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
-import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -43,11 +47,9 @@ import lemma.mobile.shared.generated.resources.common_open
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Renders the markdown [content] in [color] with [style] as its body text. A growing [content]
- * keeps showing the last parsed text until the new text is parsed. Code blocks are highlighted
- * under a header with their language, an open action calling [onOpenCode] with the code and its
- * language when given, and a copy button. Quotes hang off a thin line, and tables sit in a thin
- * border under a filled header row.
+ * Renders [content] split into top-level [MarkdownChunk]s keyed by block index so streaming updates
+ * only re-parse the trailing active block. Opening a code block invokes [onOpenCode] with the chunk
+ * index, code text, and language.
  */
 @Composable
 fun LemmaMarkdown(
@@ -55,8 +57,46 @@ fun LemmaMarkdown(
     modifier: Modifier = Modifier,
     color: Color = LemmaTheme.colors.foreground,
     style: TextStyle = LemmaTheme.typography.reading,
-    onOpenCode: ((code: String, language: String?) -> Unit)? = null,
+    onOpenCode: ((blockIndex: Int, code: String, language: String?) -> Unit)? = null,
 ) {
+    val chunks = remember(content) { splitMarkdownChunks(content) }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (chunk in chunks) {
+            key(chunk.index) {
+                MarkdownChunkView(
+                    chunk = chunk,
+                    color = color,
+                    style = style,
+                    onOpenCode = onOpenCode,
+                )
+            }
+        }
+    }
+}
+
+/** Renders one immutable [MarkdownChunk] — reusable inside virtualized `LazyColumn` views. */
+@Composable
+fun MarkdownChunkView(
+    chunk: MarkdownChunk,
+    color: Color,
+    style: TextStyle,
+    onOpenCode: ((blockIndex: Int, code: String, language: String?) -> Unit)? = null,
+) {
+    if (chunk is MarkdownChunk.CodeFence) {
+        FencedCode(
+            code = chunk.code,
+            language = chunk.language,
+            highlight = chunk.closed,
+            onOpenCode =
+                onOpenCode?.let { open -> { open(chunk.index, chunk.code, chunk.language) } },
+        )
+    } else {
+        ProseChunkView(content = (chunk as MarkdownChunk.Prose).raw, color = color, style = style)
+    }
+}
+
+@Composable
+private fun ProseChunkView(content: String, color: Color, style: TextStyle) {
     val inlineCode = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace)
     val quoteColors = markdownColors(LemmaTheme.colors.mutedForeground)
     Markdown(
@@ -91,12 +131,12 @@ fun LemmaMarkdown(
             markdownComponents(
                 codeBlock = {
                     MarkdownCodeBlock(content = it.content, node = it.node) { code, language, _ ->
-                        FencedCode(code, language, onOpenCode)
-                    }
-                },
-                codeFence = {
-                    MarkdownCodeFence(content = it.content, node = it.node) { code, language, _ ->
-                        FencedCode(code, language, onOpenCode)
+                        FencedCode(
+                            code = code,
+                            language = language,
+                            highlight = true,
+                            onOpenCode = null,
+                        )
                     }
                 },
                 blockQuote = {
@@ -106,7 +146,7 @@ fun LemmaMarkdown(
                 },
                 table = { MarkdownTableBlock(it) },
             ),
-        modifier = modifier,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -123,11 +163,14 @@ private fun markdownColors(text: Color): MarkdownColors =
 private fun FencedCode(
     code: String,
     language: String?,
-    onOpenCode: ((code: String, language: String?) -> Unit)?,
+    highlight: Boolean,
+    onOpenCode: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier =
-            Modifier.fillMaxWidth()
+            modifier
+                .fillMaxWidth()
                 .padding(vertical = 4.dp)
                 .clip(LemmaTheme.shapes.md)
                 .background(LemmaTheme.colors.muted)
@@ -153,13 +196,26 @@ private fun FencedCode(
                     modifier =
                         Modifier.minimumInteractiveComponentSize()
                             .clip(LemmaTheme.shapes.sm)
-                            .clickable(role = Role.Button) { open(code, language) }
+                            .clickable(role = Role.Button, onClick = open)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
             LemmaCopyButton(text = code, label = stringResource(Res.string.common_copy_code))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
-        LemmaCode(code = code, language = language, modifier = Modifier.fillMaxWidth())
+        if (highlight) {
+            LemmaCode(code = code, language = language, modifier = Modifier.fillMaxWidth())
+        } else {
+            Text(
+                text = code,
+                color = codeTextColor(LemmaTheme.colors.isDark),
+                style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
+                softWrap = false,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
     }
 }

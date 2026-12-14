@@ -1,206 +1,220 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.AgentStreamEvent
-import io.github.mistvesper.lemma.client.MessageStatus
+import io.github.mistvesper.gen.lemma.v1.BlockDelta
+import io.github.mistvesper.gen.lemma.v1.SessionEvent
+import io.github.mistvesper.gen.lemma.v1.ToolCallStarted
+import io.github.mistvesper.gen.lemma.v1.ToolCallUpdated
+import io.github.mistvesper.gen.lemma.v1.TurnOutcome
+import io.github.mistvesper.lemma.client.epochMillis
 import io.github.mistvesper.lemma.i18n.UiText
 
 /**
- * Applies a session stream's events to the live tree messages. An initial optimistic question
- * [initialQuestionId] takes the committed id of the first [AgentStreamEvent.TurnStarted]; replayed
- * turns replace descendants of their existing question, and steered or follow-up turns append their
- * question and reply placeholder onto the active path. Block deltas and tool calls order blocks by
- * their `blockIndex` within the current assistant step [replyId].
+ * Result of reducing [SessionEvent]s against the active live turn: [liveMessages] stays scoped to
+ * the active turn while [completedMessages] holds any prior turn promoted on a queued follow-up.
  */
-internal class TurnEventReducer(
-    private var initialQuestionId: String?,
-    replyId: String,
-) {
+internal data class ReduceResult(
+    val liveMessages: List<UiMessage>,
+    val completedMessages: List<UiMessage> = emptyList(),
+    val structural: Boolean = false,
+    val queuedCount: Int? = null,
+)
+
+/**
+ * Applies Protobuf [SessionEvent]s directly onto the active turn's messages, preserving unique IDs,
+ * ordering blocks by `blockIndex`, and hydrating committed messages from `MessageSettled`.
+ */
+internal class TurnEventReducer(private var initialQuestionId: String?, replyId: String) {
     var replyId: String = replyId
         private set
 
     private val blockSlots = mutableMapOf<Int, UiBlock>()
 
-    fun apply(messages: List<UiMessage>, event: AgentStreamEvent): List<UiMessage> {
-        val at = event.occurredAt
-        return when (event) {
-            is AgentStreamEvent.TurnStarted -> startTurn(messages, event, at)
-            is AgentStreamEvent.StepStarted -> startStep(messages, event, at)
-            is AgentStreamEvent.TextDelta -> addText(messages, event, at)
-            is AgentStreamEvent.ThinkingDelta -> addThinking(messages, event, at)
-            is AgentStreamEvent.ToolCallStarted -> startToolCall(messages, event, at)
-            is AgentStreamEvent.ToolCallUpdated -> updateToolCall(messages, event)
-            is AgentStreamEvent.ToolCallFinished -> finishToolCall(messages, event, at)
-            is AgentStreamEvent.TurnDone -> settleReply(messages, MessageStatus.Done, at)
-            is AgentStreamEvent.TurnAborted -> settleReply(messages, MessageStatus.Aborted, at)
-            is AgentStreamEvent.TurnError ->
-                settleReply(messages, MessageStatus.Error, at, UiText.Raw(event.message))
-            is AgentStreamEvent.QueueUpdated,
-            is AgentStreamEvent.Unknown -> messages
+    fun applyBatch(messages: List<UiMessage>, events: List<SessionEvent>): ReduceResult {
+        var live = messages
+        var completed = emptyList<UiMessage>()
+        var structural = false
+        var queuedCount: Int? = null
+        for (event in events) {
+            val step = apply(live, event)
+            live = step.liveMessages
+            if (step.completedMessages.isNotEmpty()) {
+                completed = completed.mergeById(step.completedMessages)
+            }
+            if (step.structural) structural = true
+            if (step.queuedCount != null) queuedCount = step.queuedCount
+        }
+        return ReduceResult(live, completed, structural, queuedCount)
+    }
+
+    fun apply(messages: List<UiMessage>, event: SessionEvent): ReduceResult {
+        val at = if (event.hasOccurredAt()) event.occurredAt.epochMillis() else null
+        val kind: SessionEvent.KindCase = event.kindCase
+        return when (kind) {
+            SessionEvent.KindCase.TURN_STARTED -> {
+                blockSlots.clear()
+                val pending = initialQuestionId
+                initialQuestionId = null
+                val (result, nextReplyId) =
+                    reduceTurnStarted(messages, replyId, pending, event.turnStarted, at)
+                replyId = nextReplyId
+                result
+            }
+            SessionEvent.KindCase.STEP_STARTED -> {
+                blockSlots.clear()
+                val next = reduceStepStarted(messages, replyId, event.stepStarted, at)
+                replyId = event.stepStarted.messageId
+                ReduceResult(next, structural = true)
+            }
+            SessionEvent.KindCase.BLOCK_DELTA ->
+                ReduceResult(applyDelta(messages, event.blockDelta, at), structural = false)
+            SessionEvent.KindCase.TOOL_CALL_STARTED ->
+                ReduceResult(startToolCall(messages, event.toolCallStarted, at), structural = true)
+            SessionEvent.KindCase.TOOL_CALL_UPDATED ->
+                ReduceResult(updateToolCall(messages, event.toolCallUpdated), structural = false)
+            SessionEvent.KindCase.MESSAGE_SETTLED ->
+                ReduceResult(
+                    settleMessage(messages, event.messageSettled.message.toUiMessage(), at),
+                    structural = true,
+                )
+            SessionEvent.KindCase.QUEUE_UPDATED ->
+                ReduceResult(
+                    messages,
+                    structural = true,
+                    queuedCount = event.queueUpdated.itemsCount,
+                )
+            SessionEvent.KindCase.TURN_DONE ->
+                ReduceResult(settleReply(messages, UiMessageStatus.Done, at), structural = true)
+            SessionEvent.KindCase.TURN_ABORTED ->
+                ReduceResult(settleReply(messages, UiMessageStatus.Aborted, at), structural = true)
+            SessionEvent.KindCase.TURN_ERROR ->
+                ReduceResult(
+                    settleReply(
+                        messages,
+                        UiMessageStatus.Error,
+                        at,
+                        event.turnError.message.ifEmpty { null }?.let(UiText::Raw),
+                    ),
+                    structural = true,
+                )
+            else -> ReduceResult(messages)
+        }
+    }
+
+    /** Settles the current reply from a trailing [TurnOutcome] when no terminal event arrived. */
+    fun applyOutcome(messages: List<UiMessage>, outcome: TurnOutcome): List<UiMessage> {
+        val kind: TurnOutcome.KindCase = outcome.kindCase
+        return when (kind) {
+            TurnOutcome.KindCase.ABORTED -> settleReply(messages, UiMessageStatus.Aborted, null)
+            TurnOutcome.KindCase.ERROR ->
+                settleReply(
+                    messages,
+                    UiMessageStatus.Error,
+                    null,
+                    outcome.error.message.ifEmpty { null }?.let(UiText::Raw),
+                )
+            else -> settleReply(messages, UiMessageStatus.Done, null)
         }
     }
 
     /** Marks the current reply failed with [error] when starting or reconnecting fails. */
     fun fail(messages: List<UiMessage>, error: UiText): List<UiMessage> =
-        settleReply(messages, MessageStatus.Error, at = null, error = error)
+        settleReply(messages, UiMessageStatus.Error, at = null, error = error)
 
-    private fun startTurn(
+    private fun settleMessage(
         messages: List<UiMessage>,
-        event: AgentStreamEvent.TurnStarted,
+        settled: UiMessage,
         at: Long?,
     ): List<UiMessage> {
-        blockSlots.clear()
-        val pendingQuestionId = initialQuestionId
-        initialQuestionId = null
-        return when {
-            messages.any { it.id == event.messageId } -> {
-                val reply = placeholderReply(event.messageId, event.providerId, event.model)
-                replyId = reply.id
-                messages.withoutDescendantsOf(event.messageId) + reply
-            }
-            pendingQuestionId != null ->
-                messages.map { message ->
-                    when (pendingQuestionId) {
-                        message.id -> message.copy(id = event.messageId)
-                        message.parentId ->
-                            message.copy(
-                                parentId = event.messageId,
-                                providerId = event.providerId,
-                                model = event.model,
-                            )
-                        else -> message
-                    }
-                }
-            else -> appendQueuedTurn(messages, event, at)
+        val applied = applySettledMessage(messages, replyId, initialQuestionId, settled, at)
+        replyId = applied.nextReplyId
+        if (applied.clearedPlaceholder) initialQuestionId = null
+        applied.blocks?.let { blocks ->
+            blockSlots.clear()
+            blocks.forEachIndexed { index, block -> blockSlots[index] = block }
         }
-    }
-
-    private fun appendQueuedTurn(
-        messages: List<UiMessage>,
-        event: AgentStreamEvent.TurnStarted,
-        at: Long?,
-    ): List<UiMessage> {
-        val settled = settleStreamingReply(messages, at)
-        val parentId =
-            event.parentId?.let { parent ->
-                parent.takeIf { id -> settled.any { it.id == id } } ?: replyId
-            }
-        val question =
-            UiMessage(
-                id = event.messageId,
-                role = MessageRole.User,
-                blocks = listOf(UiBlock.Text(event.content)),
-                parentId = parentId,
-                createdAt = at,
-            )
-        val reply = placeholderReply(event.messageId, event.providerId, event.model)
-        replyId = reply.id
-        return settled + question + reply
-    }
-
-    private fun startStep(
-        messages: List<UiMessage>,
-        event: AgentStreamEvent.StepStarted,
-        at: Long?,
-    ): List<UiMessage> {
-        blockSlots.clear()
-        val emptyPlaceholder = messages.any { it.id == replyId && it.blocks.isEmpty() }
-        val next =
-            if (emptyPlaceholder) {
-                messages.withReply {
-                    it.copy(
-                        id = event.messageId,
-                        providerId = event.providerId,
-                        model = event.model,
+        if (settled.role == MessageRole.Tool) {
+            settled.toolResult?.let { result ->
+                val output =
+                    settled.blocks.filterIsInstance<UiBlock.Text>().joinToString("\n") { it.text }
+                updateCallSlot(result.toolCallId) { call ->
+                    call.copy(
+                        output = output,
+                        details = result.details,
+                        isError = result.isError,
+                        running = false,
+                        startedAt = result.startedAt ?: call.startedAt,
+                        finishedAt = result.finishedAt ?: at,
                     )
                 }
-            } else {
-                val settled = settleStreamingReply(messages, at)
-                val parentId =
-                    event.parentId.takeIf { id -> settled.any { it.id == id } } ?: replyId
-                settled +
-                    UiMessage(
-                        id = event.messageId,
-                        role = MessageRole.Assistant,
-                        status = MessageStatus.Streaming,
-                        providerId = event.providerId,
-                        model = event.model,
-                        parentId = parentId,
+            }
+        }
+        return applied.messages
+    }
+
+    private fun applyDelta(
+        messages: List<UiMessage>,
+        delta: BlockDelta,
+        at: Long?,
+    ): List<UiMessage> {
+        val part: BlockDelta.PartCase = delta.partCase
+        return when (part) {
+            BlockDelta.PartCase.TEXT -> {
+                closeOpenThinking(at)
+                val existing = blockSlots[delta.blockIndex] as? UiBlock.Text
+                blockSlots[delta.blockIndex] =
+                    UiBlock.Text(
+                        if (existing == null) delta.text.content
+                        else existing.text + delta.text.content
                     )
+                syncBlocks(messages)
             }
-        replyId = event.messageId
-        return next
-    }
-
-    private fun addText(
-        messages: List<UiMessage>,
-        event: AgentStreamEvent.TextDelta,
-        at: Long?,
-    ): List<UiMessage> {
-        closeOpenThinking(at)
-        val existing = blockSlots[event.blockIndex] as? UiBlock.Text
-        blockSlots[event.blockIndex] =
-            UiBlock.Text(if (existing == null) event.content else existing.text + event.content)
-        return syncBlocks(messages)
-    }
-
-    private fun addThinking(
-        messages: List<UiMessage>,
-        event: AgentStreamEvent.ThinkingDelta,
-        at: Long?,
-    ): List<UiMessage> {
-        closeOpenThinking(at, exceptIndex = event.blockIndex)
-        val existing = blockSlots[event.blockIndex] as? UiBlock.Thinking
-        blockSlots[event.blockIndex] =
-            if (existing == null) {
-                UiBlock.Thinking(event.content, startedAt = at)
-            } else {
-                existing.copy(
-                    thinking = existing.thinking + event.content,
-                    startedAt = existing.startedAt ?: at,
-                )
+            BlockDelta.PartCase.THINKING -> {
+                closeOpenThinking(at, exceptIndex = delta.blockIndex)
+                val existing = blockSlots[delta.blockIndex] as? UiBlock.Thinking
+                blockSlots[delta.blockIndex] =
+                    if (existing == null) {
+                        UiBlock.Thinking(delta.thinking.content, startedAt = at)
+                    } else {
+                        existing.copy(
+                            thinking = existing.thinking + delta.thinking.content,
+                            startedAt = existing.startedAt ?: at,
+                        )
+                    }
+                syncBlocks(messages)
             }
-        return syncBlocks(messages)
+            else -> messages
+        }
     }
 
     private fun startToolCall(
         messages: List<UiMessage>,
-        event: AgentStreamEvent.ToolCallStarted,
+        event: ToolCallStarted,
         at: Long?,
     ): List<UiMessage> {
         closeOpenThinking(at)
-        blockSlots[event.blockIndex] =
-            UiToolCall(
-                id = event.callId,
-                name = event.name,
-                arguments = event.arguments,
-                running = true,
-                startedAt = at,
-            )
-        return syncBlocks(messages)
-    }
-
-    private fun updateToolCall(
-        messages: List<UiMessage>,
-        event: AgentStreamEvent.ToolCallUpdated,
-    ): List<UiMessage> {
-        updateCallSlot(event.callId) { it.copy(output = it.output + event.outputDelta) }
-        return syncBlocks(messages)
-    }
-
-    private fun finishToolCall(
-        messages: List<UiMessage>,
-        event: AgentStreamEvent.ToolCallFinished,
-        at: Long?,
-    ): List<UiMessage> {
-        updateCallSlot(event.callId) {
-            it.copy(
-                output = event.content,
-                details = event.details,
-                isError = event.isError,
-                running = false,
-                finishedAt = at,
-            )
+        val existing =
+            blockSlots.entries.firstOrNull { (_, block) ->
+                block is UiToolCall && block.id == event.callId
+            }
+        if (existing != null) {
+            val previous = existing.value as UiToolCall
+            blockSlots[existing.key] =
+                previous.copy(running = true, startedAt = previous.startedAt ?: at)
+        } else {
+            blockSlots[event.blockIndex] =
+                UiToolCall(
+                    id = event.callId,
+                    name = event.name,
+                    arguments = event.arguments,
+                    running = true,
+                    startedAt = at,
+                )
         }
+        return syncBlocks(messages)
+    }
+
+    private fun updateToolCall(messages: List<UiMessage>, event: ToolCallUpdated): List<UiMessage> {
+        updateCallSlot(event.callId) { it.copy(output = it.output + event.outputDelta) }
         return syncBlocks(messages)
     }
 
@@ -214,9 +228,7 @@ internal class TurnEventReducer(
 
     private inline fun updateCallSlot(callId: String, update: (UiToolCall) -> UiToolCall) {
         for ((index, block) in blockSlots.entries) {
-            if (block is UiToolCall && block.id == callId) {
-                blockSlots[index] = update(block)
-            }
+            if (block is UiToolCall && block.id == callId) blockSlots[index] = update(block)
         }
     }
 
@@ -225,18 +237,9 @@ internal class TurnEventReducer(
         return messages.withReply { it.copy(blocks = ordered) }
     }
 
-    private fun settleStreamingReply(messages: List<UiMessage>, at: Long?): List<UiMessage> =
-        messages.withReply { reply ->
-            if (reply.status == MessageStatus.Streaming) {
-                reply.settled(MessageStatus.Done, at)
-            } else {
-                reply
-            }
-        }
-
     private fun settleReply(
         messages: List<UiMessage>,
-        status: MessageStatus,
+        status: UiMessageStatus,
         at: Long?,
         error: UiText? = null,
     ): List<UiMessage> = messages.withReply { it.settled(status, at, error) }
@@ -245,34 +248,3 @@ internal class TurnEventReducer(
         update: (UiMessage) -> UiMessage
     ): List<UiMessage> = map { if (it.id == replyId) update(it) else it }
 }
-
-private fun placeholderReply(questionId: String, providerId: String, model: String) =
-    UiMessage(
-        id = "$questionId:reply",
-        role = MessageRole.Assistant,
-        status = MessageStatus.Streaming,
-        providerId = providerId,
-        model = model,
-        parentId = questionId,
-    )
-
-private fun UiBlock.Thinking.isOpen(): Boolean = startedAt != null && finishedAt == null
-
-private fun UiMessage.settled(
-    nextStatus: MessageStatus,
-    at: Long?,
-    nextError: UiText? = error,
-): UiMessage =
-    copy(
-        status = nextStatus,
-        error = nextError,
-        blocks =
-            blocks.map { block ->
-                when (block) {
-                    is UiBlock.Thinking ->
-                        if (block.isOpen()) block.copy(finishedAt = at) else block
-                    is UiToolCall -> if (block.running) block.copy(running = false) else block
-                    is UiBlock.Text -> block
-                }
-            },
-    )

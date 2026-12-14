@@ -2,10 +2,12 @@ use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
 use lemma_store::db::{self, DbOpenError, DbPool};
+use tokio::time;
 
 use crate::agent::Agent;
 use crate::engine_open_error::EngineOpenError;
@@ -61,10 +63,21 @@ impl Engine {
         self.agent.shutdown();
     }
 
-    /// Signals shutdown, closes the database pool, and releases `lemma.lock`.
+    /// Returns a `'static` callback that invokes [`Self::shutdown`].
+    pub fn shutdown_fn(&self) -> impl Fn() + Send + Sync + 'static {
+        let agent = Arc::clone(&self.agent);
+        move || agent.shutdown()
+    }
+
+    /// Signals shutdown, waits for active runs to settle, closes the database pool, and releases `lemma.lock`.
     pub async fn close(self) {
         self.agent.shutdown();
+        let _ = time::timeout(Duration::from_secs(3), self.agent.wait_all_idle()).await;
         self.db.close().await;
+    }
+
+    pub(crate) fn shutdown_handle(&self) -> Arc<HostAgent> {
+        Arc::clone(&self.agent)
     }
 }
 

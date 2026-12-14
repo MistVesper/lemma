@@ -21,7 +21,6 @@ import io.github.mistvesper.lemma.client.MessageStatus
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.activePath
-import io.github.mistvesper.lemma.engine.ENGINE_BASE_URL
 import io.github.mistvesper.lemma.engine.Engine
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
@@ -538,7 +537,7 @@ class ConnectLemmaClientTest {
 
     private suspend fun client(): ConnectLemmaClient {
         val engine = Engine.open(dataDir.newFolder().path).also { engines += it }
-        return ConnectLemmaClient(LemmaRpcClient(ENGINE_BASE_URL, engine.transport))
+        return ConnectLemmaClient(LemmaRpcClient(engine.baseUrl, engine.bearerInterceptor))
     }
 
     private fun vendorInput(vararg models: String) =

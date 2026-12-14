@@ -179,6 +179,10 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         self.runs.shutdown();
     }
 
+    pub(crate) async fn wait_all_idle(&self) {
+        self.runs.wait_all_idle().await;
+    }
+
     pub(super) async fn ensure_session_exists(&self, session_id: Uuid) -> Result<(), AgentError> {
         if let Some(handle) = self.runs.existing_handle(session_id) {
             let state = handle.tree_lock.lock().await;

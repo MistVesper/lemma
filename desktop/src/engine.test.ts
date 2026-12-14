@@ -1,6 +1,5 @@
 import { EventEmitter } from "node:events";
 import path from "node:path";
-import type { WebContents } from "electron";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createEngineProcess } from "./engine";
@@ -9,7 +8,7 @@ import { addonFile } from "./engine-addon";
 
 type FakeUtility = EventEmitter & {
     postMessage: ReturnType<
-        typeof vi.fn<(message: unknown, ports?: unknown[]) => void>
+        typeof vi.fn<(message: unknown, transfer?: unknown[]) => void>
     >;
     kill: ReturnType<typeof vi.fn<() => boolean>>;
 };
@@ -23,23 +22,18 @@ type ForkMock = (
 const mocks = vi.hoisted(() => ({
     fork: vi.fn<ForkMock>(),
     app: { isPackaged: false, getPath: (name: string) => `/${name}` },
-    MessageChannelMain: class {
-        port1 = { name: "engine end" };
-        port2 = { name: "window end" };
-    },
 }));
 
 vi.mock("electron", () => ({
     app: mocks.app,
     utilityProcess: { fork: mocks.fork },
-    MessageChannelMain: mocks.MessageChannelMain,
 }));
 
 const fakeUtility = (): FakeUtility => {
     // oxlint-disable-next-line unicorn/prefer-event-target -- fakes Electron UtilityProcess, an EventEmitter API
     const emitter = new EventEmitter();
     return Object.assign(emitter, {
-        postMessage: vi.fn<(message: unknown, ports?: unknown[]) => void>(),
+        postMessage: vi.fn<(message: unknown, transfer?: unknown[]) => void>(),
         kill: vi.fn<() => boolean>(() => {
             emitter.emit("exit", 1);
             return true;
@@ -47,12 +41,7 @@ const fakeUtility = (): FakeUtility => {
     });
 };
 
-const fakeWindow = () => ({
-    send: vi.fn<WebContents["send"]>(),
-    postMessage: vi.fn<WebContents["postMessage"]>(),
-});
-
-const READY = { type: "ready" };
+const READY = { type: "ready", port: 51234, token: "secret-token-hex" };
 
 let proc: FakeUtility;
 let engine: EngineProcess;
@@ -72,10 +61,16 @@ afterEach(() => {
 
 it("forks the engine host with the addon of the selected profile and userData", async () => {
     process.env.LEMMA_ENGINE_PROFILE = "release";
+    expect(engine.endpoint()).toBeNull();
     const started = engine.start();
     proc.emit("message", READY);
-    await started;
+    const endpoint = await started;
 
+    expect(endpoint).toEqual({
+        baseUrl: "http://127.0.0.1:51234",
+        token: "secret-token-hex",
+    });
+    expect(engine.endpoint()).toEqual(endpoint);
     expect(mocks.fork).toHaveBeenCalledWith(
         expect.stringMatching(/engine-host\.cjs$/u),
         [expect.stringContaining(`${path.sep}release${path.sep}`), "/userData"],
@@ -107,6 +102,7 @@ it("rejects and kills the engine when it fails to open", async () => {
 
     await expect(started).rejects.toThrow("open lemma.db: locked");
     expect(proc.kill).toHaveBeenCalled();
+    expect(engine.endpoint()).toBeNull();
 });
 
 it("logs and ignores malformed messages while waiting for readiness", async () => {
@@ -141,23 +137,7 @@ it("refuses a second start while the engine runs", async () => {
     await expect(engine.start()).rejects.toThrow("engine already running");
 });
 
-it("hands one end of a new channel to the engine and the other to the window", async () => {
-    const started = engine.start();
-    proc.emit("message", READY);
-    await started;
-    const target = fakeWindow();
-
-    engine.connect(target);
-
-    expect(proc.postMessage).toHaveBeenCalledWith({ type: "connect" }, [
-        { name: "engine end" },
-    ]);
-    expect(target.postMessage).toHaveBeenCalledWith("engine-port", null, [
-        { name: "window end" },
-    ]);
-});
-
-it("tells a window that connects after a crash that the engine stopped", async () => {
+it("notifies the exit listener and clears the endpoint when a ready engine crashes", async () => {
     const supersededExit = vi.fn<(detail: string) => void>();
     engine.onExit(supersededExit);
     const exits: string[] = [];
@@ -168,20 +148,10 @@ it("tells a window that connects after a crash that the engine stopped", async (
     proc.emit("message", READY);
     await started;
     proc.emit("exit", 9);
-    const target = fakeWindow();
-
-    engine.connect(target);
 
     expect(exits).toEqual(["the engine exited with code 9"]);
     expect(supersededExit).not.toHaveBeenCalled();
-    expect(target.send).toHaveBeenCalledWith(
-        "engine-exit",
-        "the engine exited with code 9",
-    );
-    expect(proc.postMessage).not.toHaveBeenCalledWith(
-        { type: "connect" },
-        expect.anything(),
-    );
+    expect(engine.endpoint()).toBeNull();
 });
 
 it("asks the engine to stop and does not report the exit as a crash", async () => {
@@ -194,6 +164,7 @@ it("asks the engine to stop and does not report the exit as a crash", async () =
     await started;
 
     const stopped = engine.stop();
+    expect(engine.endpoint()).toBeNull();
     expect(proc.postMessage).toHaveBeenCalledWith({ type: "stop" }, []);
     proc.emit("exit", 0);
     await stopped;
@@ -202,14 +173,14 @@ it("asks the engine to stop and does not report the exit as a crash", async () =
     expect(exits).toEqual([]);
 });
 
-it("kills the engine when it outlives the 3s stop grace period", async () => {
+it("kills the engine when it outlives the 5s stop grace period", async () => {
     const started = engine.start();
     proc.emit("message", READY);
     await started;
     vi.useFakeTimers();
 
     const stopped = engine.stop();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(5000);
     await stopped;
 
     expect(proc.kill).toHaveBeenCalled();
@@ -220,18 +191,4 @@ it("returns at once when asked to stop an engine that is not running", async () 
 
     expect(mocks.fork).not.toHaveBeenCalled();
     expect(proc.postMessage).not.toHaveBeenCalled();
-});
-
-it("tells a window that connects before the engine is ready that it is not running", () => {
-    const started = engine.start();
-    const target = fakeWindow();
-
-    engine.connect(target);
-
-    expect(target.send).toHaveBeenCalledWith(
-        "engine-exit",
-        "the engine is not running",
-    );
-    proc.emit("exit", 0);
-    return expect(started).rejects.toThrow("exited before ready");
 });

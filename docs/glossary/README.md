@@ -48,8 +48,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
 | **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `sessions/`, `secrets.json`, `workspaces/`). | `crates/lemma-engine/src/engine.rs` |
-| **in-process engine** | 进程内引擎 | `InProcessEngine` in `lemma-engine`: an engine invoked directly through `InProcessTransport` without a network listener (used by desktop and Android). | `crates/lemma-engine/src/in_process_engine.rs` |
-| **engine port** | 引擎端口 | The `MessagePort` connecting the Electron renderer directly to the desktop engine utility process. | `desktop/src/serve-engine-port.ts`, `desktop/src/engine-host.ts` |
+| **loopback server** | 回环服务 | `LoopbackServer` in `lemma-engine`: an `Engine` served on `127.0.0.1:<port>` behind loopback `Host` verification and a per-launch 256-bit Bearer token (used by desktop and Android). | `crates/lemma-engine/src/loopback_server.rs` |
 | **error reason** | 错误原因 | A closed `ErrorReason` value in `errors.proto` attached as an `ErrorInfo` detail for localized business errors; infrastructure failures omit it (internal errors). | `proto/lemma/v1/errors.proto` |
 
 ## Terminology

@@ -1,113 +1,41 @@
 package io.github.mistvesper.lemma.engine
 
 import io.github.mistvesper.lemma.uniffi.EngineException
-import io.github.mistvesper.lemma.uniffi.Header
 import io.github.mistvesper.lemma.uniffi.LemmaEngine
-import java.io.IOException
-import kotlinx.coroutines.runBlocking
-import okhttp3.Call
-import okhttp3.Headers
 import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.asResponseBody
-import okio.Buffer
-import okio.Source
-import okio.Timeout
-import okio.buffer
 
-/** Base URL of the engine; its requests never reach the network. */
-const val ENGINE_BASE_URL = "http://engine.lemma.invalid"
-
-/** The in-process engine over one data directory, answering OkHttp requests through [transport]. */
+/**
+ * The loopback HTTP engine over one data directory, authenticating OkHttp requests through
+ * [bearerInterceptor] against [baseUrl].
+ */
 class Engine private constructor(private val engine: LemmaEngine) {
+    private val endpoint = engine.endpoint()
 
-    /** Answers every request of an OkHttp client from the engine instead of the network. */
-    val transport: Interceptor = EngineInterceptor(engine)
+    /** Loopback HTTP base URL (`http://127.0.0.1:<port>`) of this engine. */
+    val baseUrl: String = "http://127.0.0.1:${endpoint.port}"
 
-    /** Closes the engine's database once no request is in flight; requests after it fail. */
+    /** Attaches the per-launch 256-bit Bearer credential to outgoing OkHttp requests. */
+    val bearerInterceptor: Interceptor = Interceptor { chain ->
+        chain.proceed(
+            chain
+                .request()
+                .newBuilder()
+                .header("Authorization", "Bearer ${endpoint.token}")
+                .build()
+        )
+    }
+
+    /** Non-blocking shutdown trigger aborting active turns and closing open streams. */
+    fun abort() = engine.abort()
+
+    /** Stops the loopback listener, closes the database, and releases `lemma.lock`. */
     suspend fun close() = engine.shutdown()
 
     companion object {
         /**
-         * Opens the engine over [dataDir], creating and migrating its database; throws
+         * Opens the engine over [dataDir], migrating its database and binding `127.0.0.1:0`; throws
          * [EngineException] when the engine cannot start.
          */
         suspend fun open(dataDir: String): Engine = Engine(LemmaEngine.open(dataDir))
     }
 }
-
-private class EngineInterceptor(private val engine: LemmaEngine) : Interceptor {
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        val body = request.body
-        val bytes = Buffer().also { body?.writeTo(it) }.readByteArray()
-        val headers = request.headers.map { (name, value) -> Header(name, value) }.toMutableList()
-        val contentType = body?.contentType()
-        if (contentType != null && request.header("Content-Type") == null) {
-            headers += Header("Content-Type", contentType.toString())
-        }
-        val path = request.url.encodedPath + request.url.encodedQuery?.let { "?$it" }.orEmpty()
-        val head = engineCall { engine.request(request.method, path, headers, bytes) }
-        val responseHeaders =
-            Headers.Builder().apply { head.headers.forEach { add(it.name, it.value) } }.build()
-        return Response.Builder()
-            .request(request)
-            .protocol(Protocol.HTTP_1_1)
-            .code(head.status.toInt())
-            .message("")
-            .headers(responseHeaders)
-            .body(
-                EngineSource(engine, head.body, chain.call())
-                    .buffer()
-                    .asResponseBody(responseHeaders["Content-Type"]?.toMediaTypeOrNull())
-            )
-            .build()
-    }
-}
-
-private class EngineSource(
-    private val engine: LemmaEngine,
-    private val body: UInt,
-    private val call: Call,
-) : Source {
-    private val pending = Buffer()
-    private var ended = false
-
-    override fun read(sink: Buffer, byteCount: Long): Long {
-        while (pending.size == 0L) {
-            if (ended) {
-                return -1
-            }
-            if (call.isCanceled()) {
-                throw IOException("Canceled")
-            }
-            val chunk = engineCall { engine.read(body) }
-            if (chunk == null) {
-                ended = true
-            } else {
-                pending.write(chunk)
-            }
-        }
-        return pending.read(sink, byteCount)
-    }
-
-    override fun timeout(): Timeout = Timeout.NONE
-
-    override fun close() {
-        if (!ended) {
-            ended = true
-            engine.cancel(body)
-        }
-        pending.clear()
-    }
-}
-
-private fun <T> engineCall(block: suspend () -> T): T =
-    try {
-        runBlocking { block() }
-    } catch (e: EngineException) {
-        throw IOException(e.message, e)
-    }

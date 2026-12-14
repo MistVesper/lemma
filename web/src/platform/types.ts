@@ -1,4 +1,4 @@
-import type { TitleBarState } from "../../../desktop/src/desktop-bridge";
+import type { TitleBarState } from "../../../desktop/src/titlebar";
 
 export interface WindowCapabilities {
     setTitleBar(state: TitleBarState): void;
@@ -11,7 +11,7 @@ export interface DirectoryPicker {
 
 export interface PlatformAdapter {
     readonly baseUrl: string;
-    readonly fetch: typeof globalThis.fetch;
+    readonly token: string | null;
     readonly window: WindowCapabilities;
     /** Native directory picker; `null` in the browser. */
     readonly directoryPicker: DirectoryPicker | null;

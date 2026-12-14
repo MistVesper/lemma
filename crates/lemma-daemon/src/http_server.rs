@@ -1,9 +1,10 @@
 use std::io;
 
 use axum::{Router, middleware};
+use lemma_engine::require_loopback_host;
 use tokio::net::TcpListener;
 
-use crate::{loopback_host, web};
+use crate::web;
 
 /// Wraps `api` with the web build as fallback, answering only requests whose
 /// host is `localhost`, a `.localhost` subdomain, or a loopback IP address;
@@ -11,7 +12,7 @@ use crate::{loopback_host, web};
 /// interface, gets 403 Forbidden.
 pub fn app(api: Router) -> Router {
     api.fallback(web::handler)
-        .layer(middleware::from_fn(loopback_host::require_loopback_host))
+        .layer(middleware::from_fn(require_loopback_host))
 }
 
 /// Serves [`app`] of `api` on `listener` until `shutdown` completes.

@@ -180,9 +180,17 @@ impl<A: Send + Sync + 'static> SessionRuns<A> {
     }
 
     pub(crate) fn shutdown(&self) {
-        self.shutdown.cancel();
+        self.shutdown.cancel_immediate();
         for entry in &self.handles {
-            entry.value().slot.abort();
+            entry.value().slot.shutdown_immediate();
+        }
+    }
+
+    pub(crate) async fn wait_all_idle(&self) {
+        let handles: Vec<Arc<SessionHandle<A>>> =
+            self.handles.iter().map(|e| Arc::clone(e.value())).collect();
+        for handle in handles {
+            handle.slot.wait_idle().await;
         }
     }
 }

@@ -20,7 +20,7 @@ import {
 } from "@/gen/lemma/v1/session_pb";
 import type { Session } from "@/gen/lemma/v1/session_pb";
 
-import type { DesktopBridge } from "../../../desktop/src/desktop-bridge";
+import type { DesktopBridge } from "../../../desktop/src/titlebar";
 
 const rpc = vi.hoisted(() => ({
     listSessions: vi.fn<(req: object) => Promise<{ sessions: Session[] }>>(),
@@ -64,10 +64,11 @@ const session = (id: string, title: string, directory = "") =>
     });
 
 const desktopBridge = () => ({
+    baseUrl: "http://127.0.0.1:50000",
+    token: "test-token",
     titlebarHeight: 40,
     setTitleBar: vi.fn<DesktopBridge["setTitleBar"]>(),
     toggleMaximize: vi.fn<DesktopBridge["toggleMaximize"]>(),
-    connectEngine: vi.fn<DesktopBridge["connectEngine"]>(),
     pickDirectory: vi.fn<DesktopBridge["pickDirectory"]>(),
 });
 

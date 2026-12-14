@@ -28,4 +28,7 @@ pub enum EngineOpenError {
     /// Synchronizing `session_index` from `sessions/*.jsonl` failed.
     #[error("sync session index: {0}")]
     SessionIndex(SessionError),
+    /// Binding the loopback TCP listener failed.
+    #[error("bind loopback listener: {0}")]
+    Bind(String),
 }

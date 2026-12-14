@@ -48,8 +48,7 @@
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
 | **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/lemma-engine/src/engine.rs` |
-| **进程内引擎** | in-process engine | `lemma-engine` 中的 `InProcessEngine`：经 `InProcessTransport` 直接进程内调用、不监听网络端口的引擎（桌面端与 Android 使用）。 | `crates/lemma-engine/src/in_process_engine.rs` |
-| **引擎端口** | engine port | 将 Electron 渲染层直连到桌面引擎 utility process 的 `MessagePort`。 | `desktop/src/serve-engine-port.ts`, `desktop/src/engine-host.ts` |
+| **回环服务** | loopback server | `lemma-engine` 中的 `LoopbackServer`：监听于 `127.0.0.1:<port>`、带回环 `Host` 校验与每次启动生成的 256 位 Bearer 凭据鉴权的 `Engine` 服务（桌面端与 Android 使用）。 | `crates/lemma-engine/src/loopback_server.rs` |
 | **错误原因** | error reason | `errors.proto` 中封闭枚举 `ErrorReason` 的取值，作为 `ErrorInfo` 详情附加用于本地化业务错误；基础设施失败不带此项（内部错误）。 | `proto/lemma/v1/errors.proto` |
 
 ## 术语译法

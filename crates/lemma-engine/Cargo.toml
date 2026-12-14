@@ -19,6 +19,7 @@ lemma-store.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tower.workspace = true
@@ -26,6 +27,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 dunce.workspace = true
+reqwest.workspace = true
 sqlx.workspace = true
 
 [lints]

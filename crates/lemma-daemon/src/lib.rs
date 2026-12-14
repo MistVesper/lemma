@@ -3,7 +3,6 @@
 //! host.
 
 mod http_server;
-mod loopback_host;
 mod web;
 mod web_dist;
 

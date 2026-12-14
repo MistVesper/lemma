@@ -5,7 +5,9 @@ use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-pub(crate) async fn require_loopback_host(request: Request, next: Next) -> Response {
+/// Axum middleware allowing only requests addressed to `localhost`, a `.localhost`
+/// subdomain, or a loopback IP address; any other host receives `403 Forbidden`.
+pub async fn require_loopback_host(request: Request, next: Next) -> Response {
     if request_host(&request).is_some_and(is_loopback) {
         return next.run(request).await;
     }

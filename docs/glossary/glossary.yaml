@@ -186,21 +186,13 @@ sections:
         def:
           en: "`Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `sessions/`, `secrets.json`, `workspaces/`)."
           zh: "`lemma-engine` 中的 `Engine`：基于单个数据目录（`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。"
-      - en: in-process engine
-        zh: 进程内引擎
+      - en: loopback server
+        zh: 回环服务
         anchors:
-          - crates/lemma-engine/src/in_process_engine.rs
+          - crates/lemma-engine/src/loopback_server.rs
         def:
-          en: "`InProcessEngine` in `lemma-engine`: an engine invoked directly through `InProcessTransport` without a network listener (used by desktop and Android)."
-          zh: "`lemma-engine` 中的 `InProcessEngine`：经 `InProcessTransport` 直接进程内调用、不监听网络端口的引擎（桌面端与 Android 使用）。"
-      - en: engine port
-        zh: 引擎端口
-        anchors:
-          - desktop/src/serve-engine-port.ts
-          - desktop/src/engine-host.ts
-        def:
-          en: The `MessagePort` connecting the Electron renderer directly to the desktop engine utility process.
-          zh: 将 Electron 渲染层直连到桌面引擎 utility process 的 `MessagePort`。
+          en: "`LoopbackServer` in `lemma-engine`: an `Engine` served on `127.0.0.1:<port>` behind loopback `Host` verification and a per-launch 256-bit Bearer token (used by desktop and Android)."
+          zh: "`lemma-engine` 中的 `LoopbackServer`：监听于 `127.0.0.1:<port>`、带回环 `Host` 校验与每次启动生成的 256 位 Bearer 凭据鉴权的 `Engine` 服务（桌面端与 Android 使用）。"
       - en: error reason
         zh: 错误原因
         anchors:

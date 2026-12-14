@@ -6,10 +6,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use axum::Router;
-use lemma_engine::{Engine, InProcessTransport};
+use axum::body::{Body, BodyDataStream, to_bytes};
+use axum::http::Request;
+use futures::StreamExt;
+use lemma_engine::Engine;
 use lemma_proto::lemma::v1::ErrorReason;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use tower::ServiceExt;
 use uuid::Uuid;
 
 pub(crate) async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
@@ -39,11 +43,11 @@ pub(crate) struct Reply {
     pub(crate) body: Value,
 }
 
-/// An engine over a temporary data directory, called through
-/// `InProcessTransport` with Connect JSON requests.
+/// An engine over a temporary data directory, called through its Axum
+/// Connect router with Connect JSON requests.
 pub(crate) struct TestEngine {
     engine: Option<Engine>,
-    transport: InProcessTransport,
+    router: Router,
     dir: DataDir,
 }
 
@@ -51,10 +55,10 @@ impl TestEngine {
     pub(crate) async fn open() -> Result<Self, Box<dyn Error>> {
         let dir = DataDir::new();
         let engine = Engine::open(&dir.0).await?;
-        let transport = InProcessTransport::new(engine.router());
+        let router = engine.router();
         Ok(Self {
             engine: Some(engine),
-            transport,
+            router,
             dir,
         })
     }
@@ -72,7 +76,7 @@ impl TestEngine {
         secrets["secret_key"] = json!(key);
         fs::write(&path, serde_json::to_string(&secrets)?)?;
         let engine = Engine::open(&self.dir.0).await?;
-        self.transport = InProcessTransport::new(engine.router());
+        self.router = engine.router();
         self.engine = Some(engine);
         Ok(())
     }
@@ -86,17 +90,15 @@ impl TestEngine {
         let mut envelope = vec![0];
         envelope.extend_from_slice(&u32::try_from(json.len())?.to_be_bytes());
         envelope.extend_from_slice(&json);
-        let headers = [(
-            "content-type".to_owned(),
-            "application/connect+json".to_owned(),
-        )];
-        let head = self
-            .transport
-            .request("POST", path, &headers, envelope)
-            .await?;
+        let request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("content-type", "application/connect+json")
+            .body(Body::from(envelope))?;
+        let response = self.router.clone().oneshot(request).await?;
         Ok(Frames {
-            status: head.status,
-            body: head.body,
+            status: response.status().as_u16(),
+            stream: response.into_body().into_data_stream(),
             buffer: Vec::new(),
         })
     }
@@ -121,8 +123,8 @@ impl TestEngine {
                     }));
                 }
             }
-            match self.transport.read(frames.body).await? {
-                Some(chunk) => frames.buffer.extend_from_slice(&chunk),
+            match frames.stream.next().await {
+                Some(chunk) => frames.buffer.extend_from_slice(&chunk?),
                 None => return Ok(None),
             }
         }
@@ -143,24 +145,20 @@ impl TestEngine {
     }
 
     pub(crate) async fn call(&self, path: &str, body: &Value) -> Result<Reply, Box<dyn Error>> {
-        let headers = [("content-type".to_owned(), "application/json".to_owned())];
-        let head = self
-            .transport
-            .request("POST", path, &headers, serde_json::to_vec(body)?)
-            .await?;
-        let mut bytes = Vec::new();
-        while let Some(chunk) = self.transport.read(head.body).await? {
-            bytes.extend_from_slice(&chunk);
-        }
+        let request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(body)?))?;
+        let response = self.router.clone().oneshot(request).await?;
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await?;
         let body = if bytes.is_empty() {
             Value::Null
         } else {
             serde_json::from_slice(&bytes)?
         };
-        Ok(Reply {
-            status: head.status,
-            body,
-        })
+        Ok(Reply { status, body })
     }
 }
 
@@ -187,7 +185,7 @@ pub(crate) fn assert_internal(reply: &Reply, message_prefix: &str) {
 
 pub(crate) struct Frames {
     pub(crate) status: u16,
-    body: u32,
+    stream: BodyDataStream,
     buffer: Vec<u8>,
 }
 

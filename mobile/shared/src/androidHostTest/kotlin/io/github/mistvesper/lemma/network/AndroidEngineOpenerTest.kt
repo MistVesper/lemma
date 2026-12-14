@@ -14,7 +14,7 @@ class AndroidEngineOpenerTest {
     @get:Rule val dataDir = TemporaryFolder()
 
     @Test
-    fun theEngineOpensOnceForEveryClient() = runTest {
+    fun theEngineOpensOnceForEveryClientAndClosesCleanly() = runTest {
         val engineOpener = AndroidEngineOpener(dataDir.newFolder().path)
 
         val first = engineOpener.open()
@@ -22,6 +22,7 @@ class AndroidEngineOpenerTest {
 
         assertEquals(emptyList(), first.listSessions())
         assertEquals(emptyList(), second.listSessions())
+        engineOpener.close()
     }
 
     @Test

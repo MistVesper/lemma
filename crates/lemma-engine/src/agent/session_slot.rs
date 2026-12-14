@@ -196,11 +196,23 @@ impl<A> SessionSlot<A> {
     }
 
     pub(crate) fn abort(&self) {
+        self.abort_with(false);
+    }
+
+    pub(crate) fn shutdown_immediate(&self) {
+        self.abort_with(true);
+    }
+
+    fn abort_with(&self, immediate: bool) {
         self.state.send_if_modified(|state| {
             if !state.running {
                 return false;
             }
-            state.cancel.cancel();
+            if immediate {
+                state.cancel.cancel_immediate();
+            } else {
+                state.cancel.cancel();
+            }
             if state.steer.is_empty() && state.follow_up.is_empty() {
                 return false;
             }

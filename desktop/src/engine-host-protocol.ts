@@ -1,14 +1,18 @@
 /** Messages the main process posts to the engine process. */
-export type HostCommand = { type: "connect" } | { type: "stop" };
+export interface HostCommand {
+    type: "stop";
+}
 
 /** Messages the engine process posts to the main process. */
-export type HostEvent = { type: "ready" } | { type: "failed"; reason: string };
+export type HostEvent =
+    | { type: "ready"; port: number; token: string }
+    | { type: "failed"; reason: string };
 
 export const isHostCommand = (value: unknown): value is HostCommand =>
     typeof value === "object" &&
     value !== null &&
     "type" in value &&
-    (value.type === "connect" || value.type === "stop");
+    value.type === "stop";
 
 export const isHostEvent = (value: unknown): value is HostEvent => {
     if (typeof value !== "object" || value === null || !("type" in value)) {
@@ -17,5 +21,17 @@ export const isHostEvent = (value: unknown): value is HostEvent => {
     if (value.type === "failed") {
         return "reason" in value && typeof value.reason === "string";
     }
-    return value.type === "ready";
+    if (value.type === "ready") {
+        return (
+            "port" in value &&
+            typeof value.port === "number" &&
+            Number.isInteger(value.port) &&
+            value.port > 0 &&
+            value.port <= 65_535 &&
+            "token" in value &&
+            typeof value.token === "string" &&
+            value.token.length > 0
+        );
+    }
+    return false;
 };

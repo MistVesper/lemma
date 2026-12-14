@@ -243,3 +243,58 @@ async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dy
     assert!(error.message.starts_with("transport: "), "{error}");
     Ok(())
 }
+
+#[tokio::test]
+async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<(), Box<dyn Error>>
+{
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut req_buf = [0_u8; 512];
+            let _ = sock.read(&mut req_buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort")
+                .await;
+        }
+    });
+    let mut stream = ReqwestTransport::new()
+        .post_stream(
+            format!("http://{addr}/cut"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
+        .await?;
+    let mut saw_err = None;
+    while let Some(item) = stream.next().await {
+        if let Err(err) = item {
+            saw_err = Some(err);
+            break;
+        }
+    }
+    assert!(
+        saw_err.is_some_and(|e| e.message.starts_with("transport: ")),
+        "truncated stream reported as transport error"
+    );
+
+    let chunked_router = Router::new().route(
+        "/chunked",
+        get(|| async {
+            Body::from_stream(stream::iter([
+                Ok::<_, Infallible>(Bytes::from_static(b"1234")),
+                Ok(Bytes::from_static(b"5678")),
+            ]))
+        }),
+    );
+    let base = serve(chunked_router).await?;
+    let oversized = ReqwestTransport::new()
+        .get_bytes(format!("{base}/chunked"), Vec::new(), 5)
+        .await;
+    assert!(
+        oversized
+            .err()
+            .is_some_and(|e| e.message.contains("exceeds 5-byte limit")),
+        "chunked body past max_bytes rejected"
+    );
+    Ok(())
+}

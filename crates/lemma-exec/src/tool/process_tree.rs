@@ -58,6 +58,11 @@ mod imp {
             Self { job, pid }
         }
 
+        #[cfg(test)]
+        pub(super) fn without_job(pid: u32) -> Self {
+            Self { job: None, pid }
+        }
+
         pub(crate) async fn kill_immediate(&mut self) {
             if let Some(job) = self.job.take() {
                 // SAFETY: `job.0` is a live Job Object handle owned by `job`.
@@ -76,11 +81,8 @@ mod imp {
 
     fn create_kill_on_close_job() -> Option<JobHandle> {
         // SAFETY: Passing null security attributes and null name creates an anonymous Job Object.
-        let handle = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) };
-        if handle.is_null() {
-            return None;
-        }
-        let job = JobHandle(handle);
+        let handle = ptr::NonNull::new(unsafe { CreateJobObjectW(ptr::null(), ptr::null()) })?;
+        let job = JobHandle(handle.as_ptr());
         // SAFETY: `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` is a plain C struct valid when zero-initialized.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { mem::zeroed() };
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -157,4 +159,24 @@ pub(crate) async fn terminate_tree(
     tree.kill_immediate().await;
     let _ = time::timeout(Duration::from_secs(2), child.wait()).await;
     None
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(windows)]
+    use std::error::Error;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn kill_immediate_handles_bound_job_and_taskkill_fallback() -> Result<(), Box<dyn Error>>
+    {
+        let mut proc = super::shell_command("ping -n 30 127.0.0.1 >nul").spawn()?;
+        let pid = proc.id().unwrap_or(0);
+        let mut bound = super::ProcessTree::bind(&proc, pid);
+        bound.kill_immediate().await;
+        let _ = proc.wait().await;
+        let mut fallback = super::ProcessTree::without_job(u32::MAX);
+        fallback.kill_immediate().await;
+        Ok(())
+    }
 }

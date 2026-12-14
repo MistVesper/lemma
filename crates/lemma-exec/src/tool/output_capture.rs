@@ -45,9 +45,7 @@ impl OutputCapture {
                 Err(_) => {
                     let incomplete = trailing_incomplete_utf8(&buf[..total]);
                     let emit_end = total - incomplete;
-                    if emit_end > 0 {
-                        on_output(&String::from_utf8_lossy(&buf[..emit_end]));
-                    }
+                    on_output(&String::from_utf8_lossy(&buf[..emit_end]));
                     buf.copy_within(emit_end..total, 0);
                     pending_len = incomplete;
                 }
@@ -209,5 +207,47 @@ mod tests {
             .clone();
         assert_eq!(streamed, original, "live chunks stitched without U+FFFD");
         assert_eq!(capture.into_text(), original, "final text matches");
+    }
+
+    #[tokio::test]
+    async fn read_into_handles_none_invalid_utf8_trailing_bytes_and_large_chunks() {
+        let emitted = Mutex::new(String::new());
+        let record = |piece: &str| {
+            emitted
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push_str(piece);
+        };
+        let mut none_cap = OutputCapture::default();
+        none_cap.read_into::<ChunkedReader>(None, &record).await;
+        assert!(none_cap.into_text().is_empty());
+
+        let mut chunks = VecDeque::new();
+        chunks.push_back(vec![b'o', b'k', 0xe4, 0xb8]);
+        chunks.push_back(vec![0xad, 0xff, 0xe4]);
+        chunks.push_back(vec![0xb8, 0xad, 0xe2]);
+        chunks.push_back(vec![b'a'; READ_BUF_BYTES + 16]);
+        chunks.push_back(vec![0xe4]);
+        let reader = ChunkedReader { chunks };
+        let mut capture = OutputCapture::default();
+        capture.read_into(Some(reader), &record).await;
+
+        let streamed = emitted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        assert!(streamed.starts_with("ok中\u{FFFD}"), "{streamed}");
+        assert!(
+            streamed.ends_with('\u{FFFD}'),
+            "eof incomplete utf8 flushed"
+        );
+        assert_eq!(trailing_incomplete_utf8(&[0x80, 0x80, 0x80]), 0);
+        assert_eq!(leading_orphaned_utf8(b"abc"), 0);
+        assert_eq!(leading_orphaned_utf8(&[0x80, 0x80, 0x80, 0x80]), 0);
+
+        let mut ascii_cap = OutputCapture::default();
+        ascii_cap.push(&[b'a'; KEPT_BYTES * 2 + 16]);
+        let text = ascii_cap.into_text();
+        assert!(text.contains("[16 bytes omitted]"), "{text}");
     }
 }

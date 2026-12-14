@@ -810,3 +810,97 @@ async fn openai_responses_ignores_a_repeated_web_search_added_event() -> Result<
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn openai_responses_handles_empty_sse_frames_missing_items_snapshot_items_and_tool_cap()
+-> Result<(), Box<dyn Error>> {
+    let raw_sse = "\n\ndata:   \n\ndata: {\"type\":\"response.output_item.added\"}\n\ndata: {\"type\":\"response.output_item.done\"}\n\ndata: {\"type\":\"response.output_text.annotation.added\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n";
+    let events = collect(
+        &ScriptedTransport::streaming(raw_sse),
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+    assert_eq!(events, [done(StopReason::Stop, None)]);
+
+    let json_body = json!({
+        "status": "completed",
+        "output": [
+            {
+                "type": "reasoning",
+                "id": "rs_snap",
+                "summary": [{ "type": "summary_text", "text": "thinking..." }],
+                "encrypted_content": "enc_snap"
+            },
+            {
+                "type": "web_search_call",
+                "id": "ws_snap",
+                "action": { "query": "lemma" }
+            },
+            {
+                "type": "function_call",
+                "id": "fc_snap",
+                "call_id": "call_snap",
+                "name": "read_file",
+                "arguments": "{\"path\":\"a.txt\"}"
+            },
+            {
+                "type": "message",
+                "content": [{
+                    "type": "output_text",
+                    "text": "Found it.",
+                    "annotations": [{
+                        "type": "url_citation",
+                        "url": "https://example.com",
+                        "title": "Example"
+                    }]
+                }]
+            }
+        ]
+    });
+    let snap_events = collect(
+        &ScriptedTransport::streaming(&json_body.to_string()),
+        endpoint(ApiFormat::OpenAiResponses),
+        json_request(),
+    )
+    .await?;
+    assert!(
+        snap_events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::ThinkingStart)),
+        "snapshot reasoning emitted"
+    );
+    assert!(
+        snap_events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::ToolCallEnd { .. })),
+        "snapshot tool call emitted"
+    );
+    assert!(
+        snap_events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::WebSearchEnd { .. })),
+        "snapshot web search with annotations emitted"
+    );
+
+    let overflow_lines: String = (0..129)
+        .map(|i| {
+            format!(
+                "data: {{\"type\":\"response.output_item.added\",\"output_index\":{i},\"item\":{{\"type\":\"function_call\",\"id\":\"fc_{i}\",\"call_id\":\"c_{i}\",\"name\":\"bash\",\"arguments\":\"{{}}\"}}}}\n\n"
+            )
+        })
+        .collect();
+    let overflow = collect(
+        &ScriptedTransport::streaming(&overflow_lines),
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await;
+    assert!(
+        overflow
+            .err()
+            .is_some_and(|e| e.message.contains("exceed 128")),
+        "tool call cap enforced"
+    );
+    Ok(())
+}

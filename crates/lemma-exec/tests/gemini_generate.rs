@@ -388,3 +388,44 @@ async fn synthetic_gemini_tool_ids_include_step_index_and_never_collide_across_s
     assert_ne!(id0, id1);
     Ok(())
 }
+
+#[tokio::test]
+async fn gemini_encodes_builtin_google_search_and_url_context_tools() -> Result<(), Box<dyn Error>>
+{
+    let transport = ScriptedTransport::streaming(
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+    );
+    let mut req = ask();
+    req.wire.builtin_web_search = Some(lemma_core::BuiltinWebSearchWire::Gemini {
+        google_search: true,
+        url_context: true,
+    });
+
+    collect(&transport, endpoint(ApiFormat::Gemini), req).await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    assert_eq!(
+        body["tools"],
+        json!([
+            { "googleSearch": {} },
+            { "urlContext": {} },
+        ]),
+        "builtin gemini search tools encoded"
+    );
+
+    let mut none_req = ask();
+    none_req.wire.builtin_web_search = Some(lemma_core::BuiltinWebSearchWire::Gemini {
+        google_search: false,
+        url_context: false,
+    });
+    let transport2 = ScriptedTransport::streaming(
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+    );
+    collect(&transport2, endpoint(ApiFormat::Gemini), none_req).await?;
+    let body2 = transport2.sent()[0].body.clone().ok_or("missing body")?;
+    assert!(
+        body2.get("tools").is_none(),
+        "disabled builtin tools omitted"
+    );
+    Ok(())
+}

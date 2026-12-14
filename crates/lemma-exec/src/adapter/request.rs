@@ -13,7 +13,7 @@ pub(crate) fn text_of(content: &[ContentBlock]) -> String {
 }
 
 pub(crate) fn stringify_args(args: &Map<String, Value>) -> String {
-    serde_json::to_string(args).unwrap_or_else(|_| "{}".to_owned())
+    serde_json::to_string(args).unwrap_or_default()
 }
 
 #[derive(Serialize)]

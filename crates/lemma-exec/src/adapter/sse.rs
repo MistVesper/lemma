@@ -172,11 +172,15 @@ fn is_complete_payload(data: &str) -> bool {
 }
 
 pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxEventStream {
+    events_from_boxed_sse(bytes, Box::new(parser))
+}
+
+fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEventStream {
     let frames = sse_data_frames(bytes);
     let s = stream::try_unfold(
         (
             frames,
-            Box::new(parser) as Box<dyn SseParser>,
+            parser,
             BlockAssembler::default(),
             Vec::<StreamEvent>::new().into_iter(),
         ),

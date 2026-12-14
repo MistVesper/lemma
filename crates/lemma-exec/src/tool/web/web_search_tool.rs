@@ -38,39 +38,30 @@ impl WebSearchTool {
 
     async fn search_backends(&self, args: Value) -> Result<Value, ToolError> {
         validate_query(&args)?;
-        if self.cancel.is_cancelled() {
-            return Err(ToolError::Execution("aborted".to_owned()));
-        }
-        let first = &self.backends[0];
         let mut failures = Vec::new();
-        let mut last_error = match first.search(args.clone(), &self.cancel).await {
-            Ok(result) => return Ok(result),
-            Err(error) if self.cancel.is_cancelled() => return Err(error),
-            Err(error) => {
-                failures.push(format!("{}: {error}", first.name()));
-                error
-            }
-        };
-        for backend in &self.backends[1..] {
+        let mut last_error = None;
+        for (idx, backend) in self.backends.iter().enumerate() {
             if self.cancel.is_cancelled() {
                 return Err(ToolError::Execution("aborted".to_owned()));
             }
-            match backend
-                .search(backend.fallback_args(&args), &self.cancel)
-                .await
-            {
+            let call_args = if idx == 0 {
+                args.clone()
+            } else {
+                backend.fallback_args(&args)
+            };
+            match backend.search(call_args, &self.cancel).await {
                 Ok(result) => return Ok(result),
                 Err(error) if self.cancel.is_cancelled() => return Err(error),
                 Err(error) => {
                     failures.push(format!("{}: {error}", backend.name()));
-                    last_error = error;
+                    last_error = Some(error);
                 }
             }
         }
         let message = format!("all search backends failed: {}", failures.join("; "));
         match last_error {
-            ToolError::Validation(_) => Err(ToolError::Validation(message)),
-            ToolError::Execution(_) => Err(ToolError::Execution(message)),
+            Some(ToolError::Validation(_)) => Err(ToolError::Validation(message)),
+            _ => Err(ToolError::Execution(message)),
         }
     }
 }

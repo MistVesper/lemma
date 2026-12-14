@@ -40,3 +40,38 @@ pub(crate) async fn post_json<T: HttpTransport, S: Serialize>(
         })?,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde::ser::Error as SerError;
+    use serde::{Serialize, Serializer};
+
+    use crate::adapter::http_transport::ReqwestTransport;
+    use crate::tool::{CancelToken, ToolError};
+
+    use super::post_json;
+
+    struct FailingBody;
+
+    impl Serialize for FailingBody {
+        fn serialize<S: Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(SerError::custom("cannot serialize"))
+        }
+    }
+
+    #[tokio::test]
+    async fn post_json_reports_serialization_error_as_execution_error() {
+        let res = post_json(
+            &ReqwestTransport::new(),
+            "https://example.com".to_owned(),
+            Vec::new(),
+            &FailingBody,
+            &CancelToken::new(),
+        )
+        .await;
+        assert!(matches!(
+            res,
+            Err(ToolError::Execution(msg)) if msg.contains("cannot serialize")
+        ));
+    }
+}

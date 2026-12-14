@@ -116,13 +116,11 @@
                     {
                         "group": [
                             "@base-ui/*",
-                            "@animate-ui/*",
                             "@lobehub/*",
                             "@streamdown/*",
                             "class-variance-authority",
                             "cn",
-                            "motion",
-                            "motion/*",
+                            "lucide-react",
                             "sonner",
                             "streamdown",
                             "use-stick-to-bottom"
@@ -167,11 +165,7 @@
             }
         },
         {
-            "files": [
-                "src/ui/primitives/**",
-                "src/ui/composites/**",
-                "src/ui/icons/**"
-            ],
+            "files": ["src/ui/primitives/**", "src/ui/composites/**"],
             "rules": {
                 "shadcn/no-restyle": "off",
                 "shadcn/no-arbitrary-values": "off",
@@ -300,18 +294,16 @@
                             {
                                 "group": [
                                     "@base-ui/*",
-                                    "@animate-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "motion",
-                                    "motion/*",
+                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"
                                 ],
-                                "message": "import UI building blocks from @lemma/ui"
+                                "message": "import UI building blocks through @/ui"
                             },
                             {
                                 "group": ["@/rpc/*", "!@/rpc/errors"],
@@ -340,18 +332,16 @@
                             {
                                 "group": [
                                     "@base-ui/*",
-                                    "@animate-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "motion",
-                                    "motion/*",
+                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"
                                 ],
-                                "message": "import UI building blocks from @lemma/ui"
+                                "message": "import UI building blocks through @/ui"
                             }
                         ]
                     }

@@ -1,6 +1,11 @@
-import { CopyIcon } from "@/ui/icons/copy";
+import { CopyIcon } from "lucide-react";
+
 import { Button } from "@/ui/primitives/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/primitives/tooltip";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@/ui/primitives/tooltip";
 
 import { useCopyText } from "./useCopyText";
 

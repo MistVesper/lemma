@@ -1,6 +1,10 @@
 import { expect, it, vi } from "vitest";
 
-import { formatModShortcut, isShortcutIgnored } from "./shortcut";
+import {
+    formatModShortcut,
+    isImeComposing,
+    isShortcutIgnored,
+} from "./shortcut";
 
 it("ignores prevented, IME-composing, and editable-element keyboard events", () => {
     const plain = new KeyboardEvent("keydown", { key: "k", ctrlKey: true });
@@ -20,6 +24,10 @@ it("ignores prevented, IME-composing, and editable-element keyboard events", () 
         isComposing: true,
     });
     expect(isShortcutIgnored(composing)).toBe(true);
+    expect(isImeComposing(composing)).toBe(true);
+    const webkitIme = new KeyboardEvent("keydown", { key: "Enter" });
+    Object.defineProperty(webkitIme, "keyCode", { value: 229 });
+    expect(isImeComposing(webkitIme)).toBe(true);
 
     const wrapper = document.createElement("div");
     const textarea = document.createElement("textarea");

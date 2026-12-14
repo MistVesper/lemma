@@ -1,11 +1,12 @@
+import {
+    CircleAlertIcon,
+    CircleCheckIcon,
+    InfoIcon,
+    LoaderCircleIcon,
+    TriangleAlertIcon,
+} from "lucide-react";
 import { Toaster as Sonner } from "sonner";
 import type { ToasterProps } from "sonner";
-
-import { CircleAlertIcon } from "@/ui/icons/circle-alert";
-import { CircleCheckIcon } from "@/ui/icons/circle-check";
-import { InfoIcon } from "@/ui/icons/info";
-import { LoaderCircleIcon } from "@/ui/icons/loader-circle";
-import { TriangleAlertIcon } from "@/ui/icons/triangle-alert";
 
 /** Toast host at the top center; the app passes the resolved `theme`. */
 function Toaster(props: ToasterProps) {
@@ -17,12 +18,7 @@ function Toaster(props: ToasterProps) {
                 info: <InfoIcon className="size-4" />,
                 warning: <TriangleAlertIcon className="size-4" />,
                 error: <CircleAlertIcon className="size-4 text-destructive" />,
-                loading: (
-                    <LoaderCircleIcon
-                        animate
-                        className="size-4"
-                    />
-                ),
+                loading: <LoaderCircleIcon className="size-4 animate-spin" />,
             }}
             style={{
                 "--normal-bg": "var(--surface)",

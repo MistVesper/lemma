@@ -1,4 +1,10 @@
-import { fireEvent, render, renderHook, screen } from "@testing-library/react";
+import {
+    act,
+    fireEvent,
+    render,
+    renderHook,
+    screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createContext, useContext, useMemo, useRef } from "react";
 import type { ComponentProps, ReactNode, RefObject } from "react";
@@ -68,15 +74,33 @@ vi.mock("use-stick-to-bottom", () => ({
     useStickToBottomContext: useMockStickContext,
 }));
 
-vi.mock("motion/react", async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return { ...actual, useReducedMotion: () => mockStick.reducedMotion };
-});
+const motionListeners = new Set<() => void>();
+
+function installMatchMediaMock() {
+    const baseMatchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
+        const mql = baseMatchMedia(query);
+        Object.defineProperty(mql, "matches", {
+            configurable: true,
+            get: () => mockStick.reducedMotion,
+        });
+        vi.spyOn(mql, "addEventListener").mockImplementation((_type, cb) => {
+            if (typeof cb === "function") {
+                motionListeners.add(() => cb(new Event("change")));
+            }
+        });
+        vi.spyOn(mql, "removeEventListener").mockImplementation(() => {
+            motionListeners.clear();
+        });
+        return mql;
+    });
+}
 
 afterEach(() => {
     mockStick.isAtBottom = true;
     mockStick.reducedMotion = false;
     mockStick.scrollToBottom.mockClear();
+    motionListeners.clear();
     vi.restoreAllMocks();
 });
 
@@ -129,12 +153,22 @@ function Log({ followTrigger }: { followTrigger: string }) {
     );
 }
 
-it("follows the trigger, scrolls to the end, shades stuck headers, and scrolls overlay targets into view", async () => {
+it("follows the trigger, coalesces scroll reads in rAF, shades stuck headers, and reacts to reduced motion", async () => {
+    installMatchMediaMock();
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+        rafQueue.push(cb);
+        return rafQueue.length;
+    });
+    const cancelSpy = vi
+        .spyOn(window, "cancelAnimationFrame")
+        .mockImplementation(() => {});
+
     const user = userEvent.setup();
     const scrollIntoView = vi.fn<(arg?: ScrollIntoViewOptions) => void>();
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
     mockStick.isAtBottom = false;
-    const { container, rerender } = render(<Log followTrigger="t1" />);
+    const { container, rerender, unmount } = render(<Log followTrigger="t1" />);
     expect(screen.getByRole("log")).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Scroll to latest" }));
@@ -148,7 +182,15 @@ it("follows the trigger, scrolls to the end, shades stuck headers, and scrolls o
         value: 120,
         configurable: true,
     });
+    rafQueue.length = 0;
     fireEvent.scroll(scroller);
+    fireEvent.scroll(scroller);
+    expect(rafQueue).toHaveLength(1);
+    act(() => {
+        for (const cb of rafQueue.splice(0)) {
+            cb(16);
+        }
+    });
     const shade = requireElement(
         container,
         '[data-slot="follow-scroll-shade"]',
@@ -164,13 +206,22 @@ it("follows the trigger, scrolls to the end, shades stuck headers, and scrolls o
         screen.getByText("Question 2"),
     );
 
-    mockStick.reducedMotion = true;
+    act(() => {
+        mockStick.reducedMotion = true;
+        for (const listener of motionListeners) {
+            listener();
+        }
+    });
     mockStick.isAtBottom = true;
     rerender(<Log followTrigger="t2" />);
     expect(mockStick.scrollToBottom).toHaveBeenLastCalledWith("instant");
     expect(
         screen.queryByRole("button", { name: "Scroll to latest" }),
     ).toBeNull();
+
+    fireEvent.scroll(scroller);
+    unmount();
+    expect(cancelSpy).toHaveBeenCalled();
 });
 
 it("rejects useFollowScroll outside a FollowScroll", () => {

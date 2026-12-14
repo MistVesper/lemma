@@ -1,11 +1,20 @@
 const APPLE_PLATFORM_RE = /Mac|iPhone|iPad|iPod/iu;
 
 /**
+ * True while an input method editor is composing or emitting WebKit's trailing
+ * `keyCode === 229` confirmation keydown.
+ */
+export function isImeComposing(event: KeyboardEvent): boolean {
+    // oxlint-disable-next-line typescript/no-deprecated -- WebKit emits keyCode 229 on the IME confirmation keydown after compositionend
+    return event.isComposing || event.keyCode === 229;
+}
+
+/**
  * Returns true when a global keyboard shortcut should be ignored (already
  * handled, IME composing, or focused inside an editable control).
  */
 export function isShortcutIgnored(event: KeyboardEvent): boolean {
-    if (event.defaultPrevented || event.isComposing) {
+    if (event.defaultPrevented || isImeComposing(event)) {
         return true;
     }
     const target = event.target;

@@ -1,7 +1,7 @@
+import { XIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
 
-import { XIcon } from "@/ui/icons/x";
 import { cn } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 

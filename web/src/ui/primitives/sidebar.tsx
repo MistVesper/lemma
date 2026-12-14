@@ -1,10 +1,9 @@
-import { AnimateIcon } from "@animate-ui/react/icons";
+import { PanelLeftIcon } from "lucide-react";
 import * as React from "react";
 
 import { useIsMobile } from "@/ui/hooks/useIsMobile";
 import { SidebarContext, useSidebar } from "@/ui/hooks/useSidebar";
 import type { SidebarState } from "@/ui/hooks/useSidebar";
-import { PanelLeftIcon } from "@/ui/icons/panel-left";
 import { cn } from "@/ui/lib/cn";
 import { isShortcutIgnored } from "@/ui/lib/shortcut";
 import { Button } from "@/ui/primitives/button";
@@ -116,7 +115,6 @@ function Sidebar({
                     data-mobile="true"
                     className="inset-y-0 h-auto w-(--sidebar-width) bg-sidebar p-0 pt-(--titlebar-safe-top,0px) text-foreground"
                     style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE }}
-                    side="left"
                 >
                     <SheetHeader className="sr-only">
                         <SheetTitle>{label}</SheetTitle>
@@ -169,25 +167,20 @@ function SidebarTrigger({
     const { toggleSidebar } = useSidebar();
 
     return (
-        <AnimateIcon
-            animateOnHover
-            asChild
+        <Button
+            data-sidebar="trigger"
+            data-slot="sidebar-trigger"
+            variant="ghost"
+            size="icon-sm"
+            className={cn(className)}
+            onClick={(event) => {
+                onClick?.(event);
+                toggleSidebar();
+            }}
+            {...props}
         >
-            <Button
-                data-sidebar="trigger"
-                data-slot="sidebar-trigger"
-                variant="ghost"
-                size="icon-sm"
-                className={cn(className)}
-                onClick={(event) => {
-                    onClick?.(event);
-                    toggleSidebar();
-                }}
-                {...props}
-            >
-                <PanelLeftIcon />
-            </Button>
-        </AnimateIcon>
+            <PanelLeftIcon />
+        </Button>
     );
 }
 

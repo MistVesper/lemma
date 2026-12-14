@@ -18,7 +18,7 @@ it("opens a titled sheet on its side that Escape closes", async () => {
 
     expect(
         (await screen.findByRole("dialog", { name: "Filters" })).dataset.side,
-    ).toBe("right");
+    ).toBe("left");
 
     await user.keyboard("{Escape}");
 

@@ -1,8 +1,7 @@
-import { AnimateIcon } from "@animate-ui/react/icons";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { XIcon } from "lucide-react";
 import * as React from "react";
 
-import { XIcon } from "@/ui/icons/x";
 import { cn } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 
@@ -74,24 +73,19 @@ function DialogContent({
             >
                 {children}
                 {closeLabel !== undefined && (
-                    <AnimateIcon
-                        animateOnHover
-                        asChild
+                    <DialogPrimitive.Close
+                        data-slot="dialog-close"
+                        render={
+                            <Button
+                                variant="ghost"
+                                className="absolute top-2 right-2"
+                                size="icon-sm"
+                                aria-label={closeLabel}
+                            />
+                        }
                     >
-                        <DialogPrimitive.Close
-                            data-slot="dialog-close"
-                            render={
-                                <Button
-                                    variant="ghost"
-                                    className="absolute top-2 right-2"
-                                    size="icon-sm"
-                                    aria-label={closeLabel}
-                                />
-                            }
-                        >
-                            <XIcon />
-                        </DialogPrimitive.Close>
-                    </AnimateIcon>
+                        <XIcon />
+                    </DialogPrimitive.Close>
                 )}
             </DialogPrimitive.Popup>
         </DialogPortal>

@@ -26,8 +26,7 @@ const DEFERRED_MARKER = new RegExp(
 );
 const CATCH_ALL_SEGMENT = /^(?:utils?|helpers?|misc|common)$/iu;
 const RUST_INTEGRATION_COMMON = /^crates\/lemma-[^/]+\/tests\/common\/mod\.rs$/u;
-const ENCAPSULATED_COMPONENT =
-    /^web\/src\/(?!ui\/(?:primitives|icons)\/).+\.tsx$/u;
+const ENCAPSULATED_COMPONENT = /^web\/src\/(?!ui\/primitives\/).+\.tsx$/u;
 const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
 
 export const SOURCE_PATH_RULES = [

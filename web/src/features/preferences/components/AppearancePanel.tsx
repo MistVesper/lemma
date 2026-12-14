@@ -1,3 +1,7 @@
+import { useTheme } from "next-themes";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     Select,
     SelectContent,
@@ -8,9 +12,6 @@ import {
     SettingsPage,
     SettingsSection,
 } from "@/ui";
-import { useTheme } from "next-themes";
-import { useEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
 
 import { DEFAULT_THEME, isThemePreference } from "../theme";
 import type { ThemePreference } from "../theme";

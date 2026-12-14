@@ -1,4 +1,5 @@
-import { CheckIcon } from "@/ui/icons/check";
+import { CheckIcon } from "lucide-react";
+
 import { cn } from "@/ui/lib/cn";
 
 export interface AnchoredPickerItem {

@@ -1,6 +1,6 @@
+import { SearchIcon } from "lucide-react";
 import type { ComponentProps, Ref } from "react";
 
-import { SearchIcon } from "@/ui/icons/search";
 import { cn } from "@/ui/lib/cn";
 
 type SearchFieldProps = Pick<

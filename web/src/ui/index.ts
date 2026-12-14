@@ -5,23 +5,14 @@ export {
 } from "./composites/AnchoredPicker";
 export { CodeBlock } from "./composites/CodeBlock";
 export { CopyButton } from "./composites/CopyButton";
-export {
-    DrawerHeader,
-    DrawerLayout,
-} from "./composites/DrawerLayout";
+export { DrawerHeader, DrawerLayout } from "./composites/DrawerLayout";
 export { FollowScroll } from "./composites/FollowScroll";
 export { Markdown } from "./composites/Markdown";
-export {
-    ModelBrandIcon,
-    type ModelBrand,
-} from "./composites/ModelBrandIcon";
+export { ModelBrandIcon, type ModelBrand } from "./composites/ModelBrandIcon";
 export { PasswordInput } from "./composites/PasswordInput";
 export { PickerTrigger } from "./composites/PickerTrigger";
 export { SearchInput } from "./composites/SearchInput";
-export {
-    SettingsField,
-    SettingsRow,
-} from "./composites/SettingsField";
+export { SettingsField, SettingsRow } from "./composites/SettingsField";
 export { SettingsPage } from "./composites/SettingsPage";
 export {
     SettingsSection,
@@ -29,27 +20,30 @@ export {
 } from "./composites/SettingsSection";
 export { Wordmark } from "./composites/Wordmark";
 export { useFollowScroll } from "./composites/useFollowScroll";
-export { CheckIcon } from "./icons/check";
-export { ChevronDownIcon } from "./icons/chevron-down";
-export { ChevronRightIcon } from "./icons/chevron-right";
-export { ChevronUpIcon } from "./icons/chevron-up";
-export { CircleQuestionMarkIcon } from "./icons/circle-question-mark";
-export { ClapperboardIcon } from "./icons/clapperboard";
-export { CornerDownLeftIcon } from "./icons/corner-down-left";
-export { EllipsisIcon } from "./icons/ellipsis";
-export { EyeIcon } from "./icons/eye";
-export { FileTextIcon } from "./icons/file-text";
-export { GlobeIcon } from "./icons/globe";
-export { HammerIcon } from "./icons/hammer";
-export { LightbulbIcon } from "./icons/lightbulb";
-export { MicIcon } from "./icons/mic";
-export { PencilIcon } from "./icons/pencil";
-export { PlusIcon } from "./icons/plus";
-export { RefreshCwIcon } from "./icons/refresh-cw";
-export { SettingsIcon } from "./icons/settings";
-export { SlidersHorizontalIcon } from "./icons/sliders-horizontal";
-export { Trash2Icon } from "./icons/trash-2";
-export { XIcon } from "./icons/x";
+export {
+    CheckIcon,
+    ChevronDownIcon,
+    ChevronRightIcon,
+    ChevronUpIcon,
+    CircleQuestionMarkIcon,
+    ClapperboardIcon,
+    CornerDownLeftIcon,
+    EllipsisIcon,
+    EyeIcon,
+    FileTextIcon,
+    GlobeIcon,
+    HammerIcon,
+    LightbulbIcon,
+    MicIcon,
+    PencilIcon,
+    PlusIcon,
+    RefreshCwIcon,
+    RotateCcwIcon,
+    SettingsIcon,
+    SlidersHorizontalIcon,
+    Trash2Icon,
+    XIcon,
+} from "lucide-react";
 export {
     AlertDialog,
     AlertDialogAction,
@@ -142,8 +136,11 @@ export {
 export { useSidebar } from "./hooks/useSidebar";
 export { cn } from "./lib/cn";
 export { formatClockTime, formatDuration } from "./lib/format-duration";
-export { formatModShortcut, isShortcutIgnored } from "./lib/shortcut";
-export { AnimateIcon } from "@animate-ui/react/icons";
+export {
+    formatModShortcut,
+    isImeComposing,
+    isShortcutIgnored,
+} from "./lib/shortcut";
 export { toast } from "sonner";
 declare module "react" {
     interface CSSProperties {

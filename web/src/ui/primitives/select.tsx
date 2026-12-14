@@ -1,10 +1,12 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import {
+    CheckIcon,
+    ChevronDownIcon,
+    ChevronsUpDownIcon,
+    ChevronUpIcon,
+} from "lucide-react";
 import * as React from "react";
 
-import { CheckIcon } from "@/ui/icons/check";
-import { ChevronDownIcon } from "@/ui/icons/chevron-down";
-import { ChevronUpIcon } from "@/ui/icons/chevron-up";
-import { ChevronUpDownIcon } from "@/ui/icons/chevron-up-down";
 import { cn } from "@/ui/lib/cn";
 
 const Select = SelectPrimitive.Root;
@@ -36,11 +38,9 @@ function SelectTrigger({
             {...props}
         >
             {children}
-            <SelectPrimitive.Icon
-                render={
-                    <ChevronUpDownIcon className="pointer-events-none size-4 text-muted-foreground" />
-                }
-            />
+            <SelectPrimitive.Icon render={<span className="inline-flex" />}>
+                <ChevronsUpDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+            </SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
     );
 }

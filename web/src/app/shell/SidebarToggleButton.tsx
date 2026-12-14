@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+
 import {
     SidebarTrigger,
     Tooltip,
@@ -5,7 +7,6 @@ import {
     TooltipTrigger,
     useSidebar,
 } from "@/ui";
-import { useTranslation } from "react-i18next";
 
 /** Collapses or expands the sidebar, labeled with the action it takes next. */
 export function SidebarToggleButton() {

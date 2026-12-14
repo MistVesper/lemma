@@ -1,6 +1,5 @@
+import { ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-
-import { ChevronDownIcon } from "@/ui/icons/chevron-down";
 
 type NativeTriggerProps = Pick<
     ComponentProps<"button">,

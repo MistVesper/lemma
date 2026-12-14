@@ -37,17 +37,16 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
 function SheetContent({
     className,
     children,
-    side = "right",
     ...props
-}: SheetPrimitive.Popup.Props & { side?: "right" | "left" }) {
+}: SheetPrimitive.Popup.Props) {
     return (
         <SheetPortal>
             <SheetOverlay />
             <SheetPrimitive.Popup
                 data-slot="sheet-content"
-                data-side={side}
+                data-side="left"
                 className={cn(
-                    "fixed z-50 flex flex-col gap-4 border bg-surface bg-clip-padding text-body text-foreground shadow-modal transition duration-slow ease-enter data-ending-style:opacity-0 data-ending-style:duration-base data-ending-style:ease-exit data-starting-style:opacity-0 data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:rounded-r-lg data-[side=left]:data-ending-style:-translate-x-10 data-[side=left]:data-starting-style:-translate-x-10 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:rounded-l-lg data-[side=right]:data-ending-style:translate-x-10 data-[side=right]:data-starting-style:translate-x-10 motion-reduce:transition-opacity sm:data-[side=left]:max-w-sm sm:data-[side=right]:max-w-sm",
+                    "fixed inset-y-0 left-0 z-50 flex h-full w-3/4 flex-col gap-4 rounded-r-lg border bg-surface bg-clip-padding text-body text-foreground shadow-modal transition duration-slow ease-enter data-ending-style:-translate-x-10 data-ending-style:opacity-0 data-ending-style:duration-base data-ending-style:ease-exit data-starting-style:-translate-x-10 data-starting-style:opacity-0 motion-reduce:transition-opacity sm:max-w-sm",
                     className,
                 )}
                 {...props}

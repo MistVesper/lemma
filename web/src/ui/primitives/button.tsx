@@ -1,8 +1,8 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
+import { LoaderCircleIcon } from "lucide-react";
 
-import { LoaderCircleIcon } from "@/ui/icons/loader-circle";
 import { cn } from "@/ui/lib/cn";
 
 const buttonVariants = cva(
@@ -75,7 +75,12 @@ function Button({
             aria-busy={loading || undefined}
             {...props}
         >
-            {loading && <LoaderCircleIcon animate />}
+            {loading && (
+                <LoaderCircleIcon
+                    aria-hidden="true"
+                    className="animate-spin"
+                />
+            )}
             {children}
         </ButtonPrimitive>
     );

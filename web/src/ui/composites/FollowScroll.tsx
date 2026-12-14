@@ -1,14 +1,43 @@
-import { useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownIcon } from "lucide-react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import type { ReactNode, UIEvent } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
-import { ArrowDownIcon } from "@/ui/icons/arrow-down";
 import { cn } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/primitives/tooltip";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@/ui/primitives/tooltip";
 
 import { FollowScrollContext } from "./useFollowScroll";
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onStoreChange: () => void): () => void {
+    const mql = window.matchMedia(REDUCED_MOTION_QUERY);
+    mql.addEventListener("change", onStoreChange);
+    return () => mql.removeEventListener("change", onStoreChange);
+}
+
+function getReducedMotionSnapshot(): boolean {
+    return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+function usePrefersReducedMotion(): boolean {
+    return useSyncExternalStore(
+        subscribeReducedMotion,
+        getReducedMotionSnapshot,
+    );
+}
 
 interface FollowScrollProps {
     followTrigger: unknown;
@@ -25,9 +54,19 @@ function FollowScrollContent({
 }: FollowScrollProps) {
     const { scrollRef, contentRef, isAtBottom, scrollToBottom } =
         useStickToBottomContext();
-    const behavior = useReducedMotion() === true ? "instant" : "smooth";
+    const behavior = usePrefersReducedMotion() ? "instant" : "smooth";
     const [stuck, setStuck] = useState(false);
     const followedRef = useRef(followTrigger);
+    const rafRef = useRef<number | null>(null);
+
+    useEffect(
+        () => () => {
+            if (rafRef.current !== null) {
+                cancelAnimationFrame(rafRef.current);
+            }
+        },
+        [],
+    );
 
     const scrollToEnd = useCallback(
         () => scrollToBottom(behavior),
@@ -54,17 +93,24 @@ function FollowScrollContent({
 
     const handleScroll = (event: UIEvent<HTMLDivElement>) => {
         const container = event.currentTarget;
-        const containerTop = container.getBoundingClientRect().top;
-        const stickies = container.querySelectorAll<HTMLElement>(
-            "[data-follow-sticky]",
-        );
-        setStuck(
-            container.scrollTop > 0 &&
-                Array.from(stickies).some(
-                    (sticky) =>
-                        sticky.getBoundingClientRect().top <= containerTop + 12,
-                ),
-        );
+        if (rafRef.current !== null) {
+            return;
+        }
+        rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            const containerTop = container.getBoundingClientRect().top;
+            const stickies = container.querySelectorAll<HTMLElement>(
+                "[data-follow-sticky]",
+            );
+            setStuck(
+                container.scrollTop > 0 &&
+                    Array.from(stickies).some(
+                        (sticky) =>
+                            sticky.getBoundingClientRect().top <=
+                            containerTop + 12,
+                    ),
+            );
+        });
     };
 
     return (
@@ -120,12 +166,12 @@ function FollowScrollContent({
  * `children` reach `useFollowScroll`.
  */
 export function FollowScroll(props: FollowScrollProps) {
-    const reduceMotion = useReducedMotion();
+    const reduceMotion = usePrefersReducedMotion();
 
     return (
         <StickToBottom
             initial="instant"
-            resize={reduceMotion === true ? "instant" : "smooth"}
+            resize={reduceMotion ? "instant" : "smooth"}
             role="log"
             aria-live="polite"
             className="relative flex min-h-0 flex-1 flex-col"

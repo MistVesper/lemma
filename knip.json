@@ -19,11 +19,7 @@
             ]
         },
         "web": {
-            "ignoreDependencies": [
-                "@bufbuild/protoc-gen-es",
-                "@fontsource-variable/noto-sans",
-                "@fontsource/maple-mono"
-            ]
+            "ignoreDependencies": ["@bufbuild/protoc-gen-es"]
         },
         "desktop": {}
     }

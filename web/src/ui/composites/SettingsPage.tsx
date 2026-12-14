@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 
 import { ScrollArea } from "@/ui/primitives/scroll-area";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/primitives/tooltip";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@/ui/primitives/tooltip";
 
 /**
  * A scrolling settings page: one centered 760px column, or an 840px two-pane

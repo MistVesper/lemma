@@ -1,16 +1,18 @@
-import { AnimateIcon } from "@animate-ui/react/icons";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
-import { EyeIcon } from "@/ui/icons/eye";
-import { EyeOffIcon } from "@/ui/icons/eye-off";
 import {
     InputGroup,
     InputGroupAddon,
     InputGroupButton,
     InputGroupInput,
 } from "@/ui/primitives/input-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/primitives/tooltip";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@/ui/primitives/tooltip";
 
 type PasswordInputFieldProps = Pick<
     ComponentProps<typeof InputGroupInput>,
@@ -50,22 +52,17 @@ export function PasswordInput({
             />
             <InputGroupAddon align="inline-end">
                 <Tooltip>
-                    <AnimateIcon
-                        animateOnHover
-                        asChild
+                    <TooltipTrigger
+                        render={
+                            <InputGroupButton
+                                size="icon-xs"
+                                aria-label={label}
+                                onClick={() => setVisible((v) => !v)}
+                            />
+                        }
                     >
-                        <TooltipTrigger
-                            render={
-                                <InputGroupButton
-                                    size="icon-xs"
-                                    aria-label={label}
-                                    onClick={() => setVisible((v) => !v)}
-                                />
-                            }
-                        >
-                            {visible ? <EyeOffIcon /> : <EyeIcon />}
-                        </TooltipTrigger>
-                    </AnimateIcon>
+                        {visible ? <EyeOffIcon /> : <EyeIcon />}
+                    </TooltipTrigger>
                     <TooltipContent>{label}</TooltipContent>
                 </Tooltip>
             </InputGroupAddon>

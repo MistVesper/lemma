@@ -17,16 +17,9 @@ class Engine private constructor(private val engine: LemmaEngine) {
     /** Attaches the per-launch 256-bit Bearer credential to outgoing OkHttp requests. */
     val bearerInterceptor: Interceptor = Interceptor { chain ->
         chain.proceed(
-            chain
-                .request()
-                .newBuilder()
-                .header("Authorization", "Bearer ${endpoint.token}")
-                .build()
+            chain.request().newBuilder().header("Authorization", "Bearer ${endpoint.token}").build()
         )
     }
-
-    /** Non-blocking shutdown trigger aborting active turns and closing open streams. */
-    fun abort() = engine.abort()
 
     /** Stops the loopback listener, closes the database, and releases `lemma.lock`. */
     suspend fun close() = engine.shutdown()

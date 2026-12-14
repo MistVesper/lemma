@@ -12,6 +12,7 @@ enum class ServiceFailure {
     ProviderIdentifierTaken,
     ProviderKeyRequired,
     ProviderBaseUrlInvalid,
+    ModelParamsInvalid,
     IdInvalid,
     TitleRequired,
     SessionNotFound,

@@ -1,7 +1,10 @@
 package io.github.mistvesper.lemma
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import io.github.mistvesper.lemma.client.FakeEngineOpener
-import io.github.mistvesper.lemma.client.FakeLemmaClient
+import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.i18n.UiText
@@ -9,6 +12,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,8 +29,8 @@ import lemma.mobile.shared.generated.resources.errors_engine_failed
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
 
-    private val client = FakeLemmaClient()
-    private val engineOpener = FakeEngineOpener(client)
+    private val api = FakeLemmaApi()
+    private val engineOpener = FakeEngineOpener(api)
     private val dispatcher = StandardTestDispatcher()
 
     @BeforeTest
@@ -39,24 +44,36 @@ class AppViewModelTest {
     }
 
     @Test
-    fun opensTheEngineOnStartAndIgnoresRetryUnlessFailed() = runTest {
+    fun opensTheEngineOnStartIgnoresRetryUnlessFailedAndShutsDownOnClear() = runTest {
         val opening = CompletableDeferred<Unit>()
         engineOpener.onOpen = {
             opening.await()
-            client
+            api
         }
-        val viewModel = AppViewModel(engineOpener)
+        val store = ViewModelStore()
+        val factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    AppViewModel(engineOpener) as T
+            }
+        val viewModel = ViewModelProvider.create(store, factory)[AppViewModel::class]
         runCurrent()
 
         assertEquals(AppState.Opening, viewModel.state)
+        assertNull(viewModel.readyApi())
         viewModel.retry()
         assertEquals(1, engineOpener.openCalls)
 
         opening.complete(Unit)
         advanceUntilIdle()
-        assertEquals(AppState.Ready(client), viewModel.state)
+        assertEquals(AppState.Ready(api), viewModel.state)
+        assertSame(api, viewModel.readyApi())
         viewModel.retry()
         assertEquals(1, engineOpener.openCalls)
+
+        store.clear()
+        assertEquals(1, engineOpener.shutdownCalls)
     }
 
     @Test
@@ -64,7 +81,7 @@ class AppViewModelTest {
         var fail = true
         engineOpener.onOpen = {
             if (fail) throw ServiceException(ServiceFailure.Unspecified)
-            client
+            api
         }
         val viewModel = AppViewModel(engineOpener)
         advanceUntilIdle()
@@ -78,7 +95,7 @@ class AppViewModelTest {
         assertEquals(AppState.Opening, viewModel.state)
         advanceUntilIdle()
 
-        assertEquals(AppState.Ready(client), viewModel.state)
+        assertEquals(AppState.Ready(api), viewModel.state)
         assertEquals(2, engineOpener.openCalls)
     }
 }

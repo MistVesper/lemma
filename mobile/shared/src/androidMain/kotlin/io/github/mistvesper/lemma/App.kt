@@ -100,8 +100,8 @@ private fun NavGraphBuilder.appRoutes(
     }
     composable<SessionRoute> {
         val ready = appViewModel.state as? AppState.Ready ?: return@composable
-        val agent = viewModel { AgentViewModel(ready.client, settings, createSavedStateHandle()) }
-        val sessions = viewModel { SessionListViewModel(ready.client, agent) }
+        val agent = viewModel { AgentViewModel(ready.api, settings, createSavedStateHandle()) }
+        val sessions = viewModel { SessionListViewModel(ready.api, agent) }
         SessionScreen(
             sessions = sessions,
             openSessionId = agent.openSession?.id,
@@ -128,14 +128,14 @@ private fun NavGraphBuilder.appRoutes(
     composable<WebProviderRoute> {
         val ready = appViewModel.state as? AppState.Ready ?: return@composable
         WebProviderScreen(
-            viewModel = viewModel { WebProviderViewModel(ready.client) },
+            viewModel = viewModel { WebProviderViewModel(ready.api) },
             onBack = { navController.navigateUp() },
         )
     }
     composable<AppearanceRoute> {
         AppearanceScreen(settings = settings, onBack = { navController.navigateUp() })
     }
-    providerGraph(navController) { (appViewModel.state as AppState.Ready).client }
+    providerGraph(navController, appViewModel::readyApi)
 }
 
 private fun AppState.route(): Any =

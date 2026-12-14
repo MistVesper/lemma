@@ -14,13 +14,15 @@ private const val KEY_LANGUAGE = "lemma_language"
 class SettingsRepository(private val settings: Settings) {
     private val _theme =
         MutableStateFlow(
-            ThemePreference.valueOf(settings.getString(KEY_THEME, ThemePreference.System.name))
+            settings.getStringOrNull(KEY_THEME)?.let { name ->
+                ThemePreference.entries.firstOrNull { it.name == name }
+            } ?: ThemePreference.System
         )
     private val _language =
         MutableStateFlow(
-            LanguagePreference.valueOf(
-                settings.getString(KEY_LANGUAGE, LanguagePreference.System.name)
-            )
+            settings.getStringOrNull(KEY_LANGUAGE)?.let { name ->
+                LanguagePreference.entries.firstOrNull { it.name == name }
+            } ?: LanguagePreference.System
         )
 
     val theme: StateFlow<ThemePreference> = _theme.asStateFlow()

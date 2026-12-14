@@ -227,6 +227,10 @@ detekt {
     config.setFrom(rootProject.file("mobile/detekt.yml"))
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 tasks
     .withType<dev.detekt.gradle.Detekt>()
     .named { it == "detektMainAndroid" }

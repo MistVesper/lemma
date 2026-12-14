@@ -27,6 +27,12 @@ class SettingsRepositoryTest {
         restored.setLanguage(LanguagePreference.English)
         assertEquals(ThemePreference.Light, restored.theme.value)
         assertEquals(LanguagePreference.English, restored.language.value)
+
+        settings.putString("lemma_theme", "UnknownTheme")
+        settings.putString("lemma_language", "UnknownLanguage")
+        val corrupted = SettingsRepository(settings)
+        assertEquals(ThemePreference.System, corrupted.theme.value)
+        assertEquals(LanguagePreference.System, corrupted.language.value)
     }
 
     @Test

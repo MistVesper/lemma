@@ -89,19 +89,7 @@ impl ToolCall {
         raw: &str,
         replay: Option<ToolCallReplay>,
     ) -> Self {
-        let trimmed = raw.trim();
-        let (arguments, invalid_arguments) = if trimmed.is_empty() {
-            (Map::new(), None)
-        } else {
-            match serde_json::from_str::<Value>(trimmed) {
-                Ok(Value::Object(map)) => (map, None),
-                Ok(_) => (
-                    Map::new(),
-                    Some(format!("expected a JSON object, got {trimmed}")),
-                ),
-                Err(err) => (Map::new(), Some(format!("{err} in {trimmed}"))),
-            }
-        };
+        let (arguments, invalid_arguments) = parse_raw_arguments(raw);
         Self {
             id: id.into(),
             name: name.into(),
@@ -120,14 +108,7 @@ impl ToolCall {
         value: Value,
         replay: Option<ToolCallReplay>,
     ) -> Self {
-        let (arguments, invalid_arguments) = match value {
-            Value::Object(map) => (map, None),
-            Value::Null => (Map::new(), None),
-            other => (
-                Map::new(),
-                Some(format!("expected a JSON object, got {other}")),
-            ),
-        };
+        let (arguments, invalid_arguments) = parse_value_arguments(value);
         Self {
             id: id.into(),
             name: name.into(),
@@ -135,6 +116,32 @@ impl ToolCall {
             invalid_arguments,
             replay,
         }
+    }
+}
+
+fn parse_raw_arguments(raw: &str) -> (Map<String, Value>, Option<String>) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (Map::new(), None);
+    }
+    match serde_json::from_str::<Value>(trimmed) {
+        Ok(Value::Object(map)) => (map, None),
+        Ok(_) => (
+            Map::new(),
+            Some(format!("expected a JSON object, got {trimmed}")),
+        ),
+        Err(err) => (Map::new(), Some(format!("{err} in {trimmed}"))),
+    }
+}
+
+fn parse_value_arguments(value: Value) -> (Map<String, Value>, Option<String>) {
+    match value {
+        Value::Object(map) => (map, None),
+        Value::Null => (Map::new(), None),
+        other => (
+            Map::new(),
+            Some(format!("expected a JSON object, got {other}")),
+        ),
     }
 }
 

@@ -114,3 +114,16 @@ pub(super) const ENTRIES: &[CapabilityCatalogEntry] = &[
     cap(GE, "google_search", SW, "tools[].googleSearch", &[]),
     cap(GE, "url_context", SW, "tools[].urlContext", &[]),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capability_constructor_populates_fields() {
+        let item = cap(OC, "tools", SC, "tools[]", &["openai"]);
+        assert_eq!(item.key, "tools");
+        assert_eq!(item.wire, "tools[]");
+        assert_eq!(item.vendors, &["openai"]);
+    }
+}

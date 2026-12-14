@@ -253,3 +253,43 @@ const PARAM_ARRAY: [ParamCatalogEntry; TOTAL_PARAMS] = concat_catalogs();
 
 /// Canonical request parameter catalog across all four API formats.
 pub const PARAM_CATALOG: &[ParamCatalogEntry] = &PARAM_ARRAY;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_constructors_and_concat_match_static_table() {
+        let plain = ui(ParamSurface::Params, "temp");
+        let grouped = ui_grp(ParamSurface::Params, "cache.ttl", "cache");
+        let stepped = ui_step(ParamSurface::Params, "temp", 0.1);
+        let built = entry(
+            ApiFormat::OpenAiCompatible,
+            ParamKey::Temperature,
+            float(0.0, 2.0, Some(1.0)),
+            stepped,
+            &["openai"],
+        );
+        assert_eq!(built.wire, "temp");
+        assert_eq!(built.step, Some(0.1));
+        assert_eq!(plain.group, "");
+        assert_eq!(grouped.group, "cache");
+        assert!(matches!(flag(Some(true)), TemplateDomain::Bool(Some(true))));
+        assert!(matches!(
+            int(Some(1), Some(4), Some(2), Some(1)),
+            TemplateDomain::IntRange {
+                hard_min: Some(1),
+                ..
+            }
+        ));
+        assert!(matches!(
+            choice(&["a"], Some("a")),
+            TemplateDomain::Enum {
+                default_value: Some("a"),
+                ..
+            }
+        ));
+        assert!(matches!(list(4), TemplateDomain::StringList(4)));
+        assert_eq!(concat_catalogs().len(), PARAM_CATALOG.len());
+    }
+}

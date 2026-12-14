@@ -100,5 +100,23 @@ fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_js
         let decoded: ContentBlock = serde_json::from_str(&serde_json::to_string(&block)?)?;
         assert_eq!(decoded, block, "replay block round-trips");
     }
+
+    let raw_array = ToolCall::from_raw_arguments("c1", "bash", "[1, 2]", None);
+    assert!(raw_array.arguments.is_empty());
+    assert!(
+        raw_array
+            .invalid_arguments
+            .as_deref()
+            .is_some_and(|m| m.contains("expected a JSON object"))
+    );
+
+    let val_number = ToolCall::from_value("c2", "bash", json!(42), None);
+    assert!(val_number.arguments.is_empty());
+    assert!(
+        val_number
+            .invalid_arguments
+            .as_deref()
+            .is_some_and(|m| m.contains("expected a JSON object"))
+    );
     Ok(())
 }

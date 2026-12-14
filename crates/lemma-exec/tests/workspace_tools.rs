@@ -626,7 +626,7 @@ async fn command_spawning_background_grandchild_inheriting_stdout_finishes_withi
     let workspace = Workspace::new()?;
     let env = workspace.env().await?;
     let cmd = if cfg!(windows) {
-        "start /B ping -n 60 127.0.0.1 && echo parent_done"
+        "start /B ping -n 60 127.0.0.1 & echo parent_done"
     } else {
         "sleep 60 >/dev/stdout 2>&1 & echo parent_done"
     };
@@ -646,6 +646,19 @@ async fn command_spawning_background_grandchild_inheriting_stdout_finishes_withi
         res.stdout.contains("parent_done"),
         "captured parent output: {:?}",
         res.stdout
+    );
+
+    fs::write(workspace.0.join("invalid.bin"), [0xff_u8, 0xfe])?;
+    let invalid = run(
+        &registry(),
+        &env,
+        "read_file",
+        json!({ "path": "invalid.bin" }),
+    )
+    .await;
+    assert!(
+        matches!(invalid, Err(ToolError::Execution(msg)) if msg.starts_with("read invalid.bin:")),
+        "non-utf8 file read fails as execution error"
     );
     Ok(())
 }

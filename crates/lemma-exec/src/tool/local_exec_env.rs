@@ -122,9 +122,7 @@ impl ExecEnv for LocalExecEnv {
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| ToolError::Execution(format!("spawn command: {e}")))?;
-        let pid = child
-            .id()
-            .ok_or_else(|| ToolError::Execution(String::from("spawn command: no process id")))?;
+        let pid = child.id().unwrap_or(0);
         let mut tree = ProcessTree::bind(&child, pid);
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -159,9 +157,8 @@ impl ExecEnv for LocalExecEnv {
             match outcome {
                 Outcome::PipesAndExit(code) => (code, None),
                 Outcome::ChildExited(code) => {
-                    if time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await.is_err() {
-                        tree.kill_immediate().await;
-                    }
+                    let _ = time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await;
+                    tree.kill_immediate().await;
                     (code, None)
                 }
                 Outcome::Stopped(stop) => {

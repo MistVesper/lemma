@@ -21,16 +21,13 @@ const tracked = git([
     "-z",
 ])
     .split("\0")
-    .filter(
-        (file) =>
-            file !== "" && fs.existsSync(path.join(ROOT_DIR, file)),
-    )
+    .filter((file) => file !== "" && fs.existsSync(path.join(ROOT_DIR, file)))
     .toSorted();
 
 function loadEntries(predicate: (file: string) => boolean) {
-    return tracked.filter(predicate).flatMap((path) => {
-        const text = readText(path);
-        return text === null ? [] : [{ path, text }];
+    return tracked.filter(predicate).flatMap((filePath) => {
+        const text = readText(filePath);
+        return text === null ? [] : [{ path: filePath, text }];
     });
 }
 

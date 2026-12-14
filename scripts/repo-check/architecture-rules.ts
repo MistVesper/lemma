@@ -25,7 +25,8 @@ const MOBILE_FEATURE =
     /^mobile\/shared\/src\/androidMain\/kotlin\/.+\/ui\/([^/]+)\//u;
 const MOBILE_UI_IMPORT =
     /^import\s+io\.github\.mistvesper\.lemma\.ui\.([a-z0-9_]+)\b/gmu;
-const COMMON_KOTLIN_SOURCE = /^mobile\/shared\/src\/common(?:Main|Test)\/kotlin\//u;
+const COMMON_KOTLIN_SOURCE =
+    /^mobile\/shared\/src\/common(?:Main|Test)\/kotlin\//u;
 
 export interface PathRule {
     readonly name: string;

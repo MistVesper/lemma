@@ -43,10 +43,9 @@ void test("checkSourceFile excludes trailing Rust #[cfg(test)] mod tests from th
 
     const overProd = "pub fn f() {}\n".repeat(301);
     assert.ok(
-        runCheck(
-            "crates/lemma-core/src/sample.rs",
-            overProd + unitTests,
-        ).some((p) => p.includes("301 lines, over the 300-line limit")),
+        runCheck("crates/lemma-core/src/sample.rs", overProd + unitTests).some(
+            (p) => p.includes("301 lines, over the 300-line limit"),
+        ),
     );
 });
 

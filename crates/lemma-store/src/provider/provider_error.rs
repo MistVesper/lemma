@@ -2,7 +2,6 @@ use lemma_core::ParamValidationError;
 use thiserror::Error;
 
 use crate::crypto::CryptoError;
-use crate::db::DbOpenError;
 
 /// Errors surfaced by the provider domain.
 #[derive(Debug, Error)]
@@ -43,13 +42,6 @@ pub enum ProviderError {
     /// A connectivity check reached no answer from the model.
     #[error("check: {0}")]
     Check(String),
-}
-
-impl From<DbOpenError> for ProviderError {
-    #[doc(hidden)]
-    fn from(err: DbOpenError) -> Self {
-        Self::Store(err.to_string())
-    }
 }
 
 impl From<sqlx::Error> for ProviderError {

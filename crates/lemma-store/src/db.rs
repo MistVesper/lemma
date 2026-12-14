@@ -29,19 +29,16 @@ impl DbPool {
 pub enum DbOpenError {
     /// Opening or creating the database file failed.
     #[error("{0}")]
-    Database(sqlx::Error),
+    Database(#[from] sqlx::Error),
     /// Applying a schema migration failed.
     #[error("{0}")]
     Migration(Box<MigrateError>),
 }
 
-impl From<sqlx::Error> for DbOpenError {
+impl From<MigrateError> for DbOpenError {
     #[doc(hidden)]
-    fn from(err: sqlx::Error) -> Self {
-        match err {
-            sqlx::Error::Migrate(m) => Self::Migration(m),
-            other => Self::Database(other),
-        }
+    fn from(err: MigrateError) -> Self {
+        Self::Migration(Box::new(err))
     }
 }
 
@@ -59,10 +56,7 @@ pub async fn open(path: &Path) -> Result<DbPool, DbOpenError> {
         .synchronous(SqliteSynchronous::Normal)
         .foreign_keys(true);
     let pool = SqlitePoolOptions::new().connect_with(options).await?;
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .map_err(|m| DbOpenError::Migration(Box::new(m)))?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
     Ok(DbPool(pool))
 }
 
@@ -80,10 +74,7 @@ pub async fn in_memory() -> Result<DbPool, DbOpenError> {
         .max_connections(1)
         .connect_with(options)
         .await?;
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .map_err(|m| DbOpenError::Migration(Box::new(m)))?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
     Ok(DbPool(pool))
 }
 
@@ -213,12 +204,9 @@ mod tests {
             .await?;
         raw.close().await;
 
-        let Err(err) = open(&path).await else {
-            return Err("corrupted migration checksum must fail".into());
-        };
         assert!(
-            matches!(err, DbOpenError::Migration(_)),
-            "expected sqlx::Error::Migrate, got {err:?}"
+            matches!(open(&path).await, Err(DbOpenError::Migration(_))),
+            "corrupted migration checksum must fail with DbOpenError::Migration"
         );
         Ok(())
     }

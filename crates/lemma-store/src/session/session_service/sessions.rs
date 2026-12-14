@@ -8,7 +8,6 @@ use dunce;
 use sqlx::{SqliteExecutor, SqlitePool};
 use tokio::fs;
 use tokio::sync::Mutex;
-use tokio::task;
 use uuid::Uuid;
 
 use crate::db::DbPool;
@@ -137,7 +136,7 @@ impl SessionService {
         };
         let (file_size, mtime_ns) =
             session_log_io::append_entry(&self.session_path(id), &entry).await?;
-        let updated = sqlx::query(
+        sqlx::query(
             "UPDATE session_index SET title = ?, updated_at = ?, file_size = ?, mtime_ns = ? WHERE id = ?",
         )
         .bind(title)
@@ -147,9 +146,6 @@ impl SessionService {
         .bind(id)
         .execute(&self.db)
         .await?;
-        if updated.rows_affected() == 0 {
-            return Err(SessionError::NotFound);
-        }
         current.title = title.to_owned();
         current.updated_at = now;
         Ok(current)
@@ -175,15 +171,12 @@ impl SessionService {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(SessionError::from(e)),
         }
-        let result = sqlx::query("DELETE FROM session_index WHERE id = ?")
+        sqlx::query("DELETE FROM session_index WHERE id = ?")
             .bind(id)
             .execute(&self.db)
             .await?;
         drop(guard);
         self.locks.remove(&id);
-        if result.rows_affected() == 0 {
-            return Err(SessionError::NotFound);
-        }
         Ok(())
     }
 
@@ -288,10 +281,6 @@ async fn canonical_directory(path: &Path) -> Result<String, SessionError> {
     if !meta.is_dir() {
         return Err(not_found());
     }
-    let path_buf = path.to_path_buf();
-    let canonical = task::spawn_blocking(move || dunce::canonicalize(&path_buf))
-        .await
-        .map_err(|e| SessionError::Store(e.to_string()))?
-        .map_err(|_| not_found())?;
-    Ok(canonical.to_string_lossy().into_owned())
+    let canonical = fs::canonicalize(path).await?;
+    Ok(dunce::simplified(&canonical).to_string_lossy().into_owned())
 }

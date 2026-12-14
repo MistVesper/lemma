@@ -863,6 +863,7 @@ async fn sync_index_skips_unchanged_recovers_leaf_entries_and_quarantines_corrup
     .execute(db.pool())
     .await?;
     fresh.sync_index().await?;
+    fresh.sync_index().await?;
     assert!(fresh.list_sessions().await?.is_empty());
 
     let data = TempDir::new()?;
@@ -1025,5 +1026,74 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
     sessions.sync_index().await?;
     assert!(!partial_header.exists());
     assert!(!empty.exists());
+
+    let orphan_tool = Message {
+        id: Uuid::new_v4(),
+        session_id: session.id,
+        parent_id: None,
+        body: CoreMessage::ToolResult {
+            tool_call_id: "c-orphan".to_owned(),
+            tool_name: "read_file".to_owned(),
+            content: Vec::new(),
+            is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
+        },
+        status: MessageStatus::Done,
+        error: None,
+        provider_id: None,
+        model: None,
+        api_format: None,
+        label: None,
+        created_at: at(2),
+    };
+    assert!(unclosed_turn_actions(&[orphan_tool], Some(Uuid::nil())).is_empty());
+    let pending_assistant = Message {
+        id: Uuid::new_v4(),
+        session_id: session.id,
+        parent_id: None,
+        body: CoreMessage::Assistant {
+            content: vec![lemma_core::ContentBlock::ToolCall(
+                lemma_core::ToolCall::new("c-pending", "read_file", serde_json::Map::new()),
+            )],
+            stop_reason: lemma_core::StopReason::ToolUse,
+            usage: None,
+        },
+        status: MessageStatus::Done,
+        error: None,
+        provider_id: None,
+        model: None,
+        api_format: None,
+        label: None,
+        created_at: at(3),
+    };
+    assert!(matches!(
+        is_valid_turn_boundary(pending_assistant.id, &[pending_assistant]),
+        Err(SessionError::InvalidBranchPoint)
+    ));
+    let orphan_id = Uuid::new_v4();
+    let orphan_only = Message {
+        id: orphan_id,
+        session_id: session.id,
+        parent_id: None,
+        body: CoreMessage::ToolResult {
+            tool_call_id: "c-orphan-2".to_owned(),
+            tool_name: "read_file".to_owned(),
+            content: Vec::new(),
+            is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
+        },
+        status: MessageStatus::Done,
+        error: None,
+        provider_id: None,
+        model: None,
+        api_format: None,
+        label: None,
+        created_at: at(4),
+    };
+    assert!(unclosed_turn_actions(&[orphan_only], Some(orphan_id)).is_empty());
     Ok(())
 }

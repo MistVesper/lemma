@@ -75,7 +75,10 @@ impl Message {
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use lemma_core::{Message as CoreMessage, StopReason};
+    use lemma_core::{
+        ContentBlock, Message as CoreMessage, StopReason, TextContent, ThinkingContent, ToolCall,
+        WebSearchContent, WebSearchSource,
+    };
     use uuid::Uuid;
 
     use super::{Message, MessageStatus};
@@ -102,7 +105,27 @@ mod tests {
             content: Vec::new(),
         });
         let assistant = sample(CoreMessage::Assistant {
-            content: Vec::new(),
+            content: vec![
+                ContentBlock::Text(TextContent {
+                    text: "hello".to_owned(),
+                }),
+                ContentBlock::Thinking(ThinkingContent {
+                    thinking: "plan".to_owned(),
+                    replay: None,
+                    started_at: None,
+                    finished_at: None,
+                }),
+                ContentBlock::ToolCall(ToolCall::new("c1", "bash", serde_json::Map::new())),
+                ContentBlock::WebSearch(WebSearchContent {
+                    id: "ws1".to_owned(),
+                    query: "rust".to_owned(),
+                    sources: vec![WebSearchSource {
+                        title: "Rust".to_owned(),
+                        url: "https://rust-lang.org".to_owned(),
+                        snippet: String::new(),
+                    }],
+                }),
+            ],
             stop_reason: StopReason::Stop,
             usage: None,
         });
@@ -120,6 +143,10 @@ mod tests {
         assert_eq!(assistant.role(), "assistant", "assistant role");
         assert_eq!(tool.role(), "tool", "tool role");
         assert!(user.approx_bytes() >= size_of::<Message>(), "approx bytes");
+        assert!(
+            assistant.approx_bytes() > user.approx_bytes(),
+            "content blocks contribute to approx bytes"
+        );
 
         for status in [
             MessageStatus::Done,

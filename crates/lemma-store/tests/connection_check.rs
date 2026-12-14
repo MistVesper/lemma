@@ -9,7 +9,7 @@ use lemma_core::{
 };
 use lemma_core::{StopReason, StreamEvent};
 use lemma_store::db;
-use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderService};
+use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
 
 struct ScriptedAdapter;
 
@@ -49,7 +49,9 @@ impl Connector for ScriptedConnector {
 }
 
 async fn check(model: &str) -> Result<(), ProviderError> {
-    let db = db::in_memory().await?;
+    let Ok(db) = db::in_memory().await else {
+        unreachable!("in-memory sqlite migration");
+    };
     let service = ProviderService::new(db, "test-secret-key", ScriptedConnector);
     let created = service
         .create(CreateProviderInput {
@@ -60,7 +62,11 @@ async fn check(model: &str) -> Result<(), ProviderError> {
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: Vec::new(),
+            models: vec![ProviderModel::simple(
+                "answers",
+                ApiFormat::OpenAiCompatible,
+                true,
+            )],
         })
         .await?;
     service.check(created.id, model).await

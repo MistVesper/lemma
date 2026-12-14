@@ -45,7 +45,7 @@ impl SessionService {
             updated_at: now,
         };
         let (file_size, mtime_ns) = session_log_io::append_entry(&path, &entry).await?;
-        let updated = sqlx::query(
+        sqlx::query(
             "UPDATE session_index
              SET leaf_id = ?, updated_at = ?, file_size = ?, mtime_ns = ?
              WHERE id = ?",
@@ -57,9 +57,6 @@ impl SessionService {
         .bind(id)
         .execute(&self.db)
         .await?;
-        if updated.rows_affected() == 0 {
-            return Err(SessionError::NotFound);
-        }
         current.leaf_id = leaf_id;
         current.updated_at = now;
         Ok(current)

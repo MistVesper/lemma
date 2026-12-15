@@ -69,6 +69,7 @@ sha2 = "0.11.0"
 subtle = "2.6.1"
 thiserror = "2.0.20"
 tokio = { version = "1.53.1", features = ["full"] }
+tokio-util = "0.7.19"
 tower = { version = "0.5.3", features = ["util"] }
 uniffi = { version = "0.33.0", features = ["tokio"] }
 uuid = { version = "1.25.0", features = ["v4", "serde"] }

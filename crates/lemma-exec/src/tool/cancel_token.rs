@@ -1,20 +1,16 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
-const RUNNING: u8 = 0;
-const CANCELLED: u8 = 1;
-const IMMEDIATE: u8 = 2;
-
-/// Shared cancellation flag of one turn or engine lifetime; clones observe the same flag.
+/// Shared cancellation of one turn or engine lifetime; clones observe the same state.
+///
+/// A [`CancellationToken`] plus the immediate mode that engine shutdown sets so
+/// process trees skip graceful signal waits.
 #[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<Inner>);
-
-#[derive(Debug, Default)]
-struct Inner {
-    state: AtomicU8,
-    notify: Notify,
+pub struct CancelToken {
+    token: CancellationToken,
+    immediate: Arc<AtomicBool>,
 }
 
 impl CancelToken {
@@ -27,36 +23,29 @@ impl CancelToken {
     /// Cancels the turn; later and pending [`cancelled`](Self::cancelled)
     /// calls complete.
     pub fn cancel(&self) {
-        let _ =
-            self.0
-                .state
-                .compare_exchange(RUNNING, CANCELLED, Ordering::AcqRel, Ordering::Acquire);
-        self.0.notify.notify_waiters();
+        self.token.cancel();
     }
 
     /// Cancels immediately for engine shutdown so process trees skip graceful signal waits.
     pub fn cancel_immediate(&self) {
-        self.0.state.store(IMMEDIATE, Ordering::Release);
-        self.0.notify.notify_waiters();
+        self.immediate.store(true, Ordering::Release);
+        self.token.cancel();
     }
 
     /// Whether [`cancel`](Self::cancel) or [`cancel_immediate`](Self::cancel_immediate) has been called.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.0.state.load(Ordering::Acquire) != RUNNING
+        self.token.is_cancelled()
     }
 
     /// Whether cancellation was requested as an immediate shutdown.
     #[must_use]
     pub fn is_immediate(&self) -> bool {
-        self.0.state.load(Ordering::Acquire) == IMMEDIATE
+        self.immediate.load(Ordering::Acquire)
     }
 
     /// Completes once the token is cancelled.
     pub async fn cancelled(&self) {
-        let notified = self.0.notify.notified();
-        if !self.is_cancelled() {
-            notified.await;
-        }
+        self.token.cancelled().await;
     }
 }

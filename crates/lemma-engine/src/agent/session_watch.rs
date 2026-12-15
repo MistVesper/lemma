@@ -208,14 +208,14 @@ fn read_events<A>(
     }
 
     let epoch_mismatch = expected_epoch.is_some_and(|epoch| epoch != state.epoch);
+    let next_cursor = cursor_seq.saturating_add(1);
     let seq_expired =
-        (*cursor_seq > 0 && *cursor_seq + 1 < state.base_seq) || *cursor_seq >= state.next_seq;
+        (*cursor_seq > 0 && next_cursor < state.base_seq) || *cursor_seq >= state.next_seq;
     let reset = epoch_mismatch || seq_expired || state.is_lagging(watcher);
     let start_idx = if *cursor_seq == 0 {
         0
     } else {
-        usize::try_from((*cursor_seq + 1).saturating_sub(state.base_seq))
-            .unwrap_or(state.events.len())
+        usize::try_from(next_cursor.saturating_sub(state.base_seq)).unwrap_or(state.events.len())
     };
     if !reset {
         if start_idx >= state.events.len() {
@@ -482,6 +482,23 @@ mod tests {
             before.iter().all(|frame| !frame.reset) && output == expected,
             "resuming before the omitted range shows the marker, got {} bytes",
             output.len()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cursor_at_the_largest_sequence_resets_instead_of_overflowing() {
+        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        slot.emit_at(Utc::now(), tool_chunk("output"));
+        let _ =
+            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
+
+        let frames: Vec<_> = watch(&slot, u64::MAX, Duration::ZERO).collect().await;
+        assert!(
+            frames
+                .first()
+                .is_some_and(|frame| frame.reset && frame.events.is_empty()),
+            "a cursor past the retained events resets: {frames:?}"
         );
     }
 

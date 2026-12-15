@@ -14,8 +14,8 @@ sections:
           - crates/lemma-store/src/session/item.rs
           - crates/lemma-store/src/session/session_entry.rs
         def:
-          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, indexed in `session_index` and owned by `lemma-store`. Deleting a session removes its log and index row."
-          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，索引于 `session_index` 并由 `lemma-store` 管理。删除会话会一并删除其日志与索引行。"
+          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, written only through `lemma-engine`, and indexed in `session_index`. Deleting a session removes its log and index row."
+          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入，并索引于 `session_index`。删除会话会一并删除其日志与索引行。"
       - en: leaf
         zh: 叶子
         anchors:
@@ -27,14 +27,14 @@ sections:
         zh: 分支
         forbid_zh: ["分叉"]
         anchors:
-          - crates/lemma-store/src/session/tree.rs
+          - crates/lemma-engine/src/agent/branch_target.rs
         def:
           en: A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes.
           zh: 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。
       - en: context path
         zh: 上下文路径
         anchors:
-          - crates/lemma-store/src/session/tree.rs
+          - crates/lemma-engine/src/agent/loaded_tree.rs
         def:
           en: The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns.
           zh: 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断的轮中未获回应的工具调用。

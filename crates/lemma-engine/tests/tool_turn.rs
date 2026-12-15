@@ -15,7 +15,7 @@ use lemma_engine::agent::SessionEventKind;
 use lemma_store::db;
 use lemma_store::session::MessageStatus;
 
-use crate::common::setup;
+use crate::common::{logged_messages, setup};
 
 #[derive(Debug)]
 struct ToolThenText {
@@ -71,7 +71,7 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
 
     let _ = env.run(env.request()).await?;
 
-    let messages = env.sessions.all_messages(env.session_id).await?;
+    let messages = logged_messages(&env.sessions, env.session_id).await?;
     let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
     assert_eq!(
         roles,

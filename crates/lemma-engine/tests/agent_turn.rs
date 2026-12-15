@@ -1,6 +1,8 @@
 //! Session runs, watching, steering, follow-up queueing, `LoadedTree` eviction,
 //! 32 KB head/tail tool output tombstones, 60 s grace expiry, and reader coalescing.
 
+mod common;
+
 use std::env;
 use std::error::Error;
 use std::fmt::Debug;
@@ -31,6 +33,8 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tokio::{task, time};
 use uuid::Uuid;
+
+use crate::common::{append_logged, logged_messages};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -289,7 +293,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
             .iter()
             .any(|event| matches!(event.kind, SessionEventKind::ToolCallStarted { .. }))
     );
-    let messages = setup.sessions.all_messages(session_id).await?;
+    let messages = logged_messages(&setup.sessions, session_id).await?;
     let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
     assert_eq!(roles, ["user", "assistant"]);
     Ok(())
@@ -401,7 +405,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
         .clone()
         .unwrap_or_default();
     assert!(prompt.contains(&directory) && prompt.contains(env::consts::OS));
-    let messages = setup.sessions.all_messages(session.id).await?;
+    let messages = logged_messages(&setup.sessions, session.id).await?;
     let tool_pair = messages.iter().find_map(|m| match &m.body {
         Message::ToolResult {
             content, details, ..
@@ -578,9 +582,9 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_cleans_up_o
 }
 
 #[tokio::test]
-async fn mid_turn_persistence_failure_clears_queued_items_and_emits_turn_error()
+async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("mid-turn-fail")?;
+    let workspaces = TempDir::new("mid-turn-index")?;
     let db = db::in_memory().await?;
     let sessions = SessionService::new(db.clone(), &workspaces.0);
     let providers = Arc::new(ProviderService::new(
@@ -602,14 +606,14 @@ async fn mid_turn_persistence_failure_clears_queued_items_and_emits_turn_error()
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions, providers, workspaces.0.clone(), None);
+    let agent: Agent<_> = Agent::new(sessions.clone(), providers, workspaces.0.clone(), None);
 
     agent
         .send_input(SendInputRequest {
             session_id,
             provider_id,
             model: "model-a".to_owned(),
-            content: "trigger store failure".to_owned(),
+            content: "lose the index".to_owned(),
             delivery: InputDelivery::FollowUp,
             branch: BranchTarget::ActiveLeaf,
             web_search_mode: WebSearchMode::Unspecified,
@@ -641,10 +645,33 @@ async fn mid_turn_persistence_failure_clears_queued_items_and_emits_turn_error()
         events.push(event);
     }
 
-    assert!(matches!(
-        events.last().map(|ev| &ev.kind),
-        Some(SessionEventKind::TurnError { .. })
-    ));
+    assert!(
+        matches!(
+            events.last().map(|ev| &ev.kind),
+            Some(SessionEventKind::TurnAborted)
+        ),
+        "an index failure does not turn the abort into an error: {events:?}"
+    );
+    assert!(
+        events.iter().any(|ev| matches!(
+            &ev.kind,
+            SessionEventKind::QueueUpdated { items } if items.is_empty()
+        )),
+        "the queued follow-up is cleared: {events:?}"
+    );
+    let statuses: Vec<_> = logged_messages(&sessions, session_id)
+        .await?
+        .iter()
+        .map(|message| (message.role(), message.status))
+        .collect();
+    assert_eq!(
+        statuses,
+        [
+            ("user", MessageStatus::Done),
+            ("assistant", MessageStatus::Aborted)
+        ],
+        "the log keeps the aborted turn"
+    );
     Ok(())
 }
 
@@ -1030,7 +1057,7 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
             ..
         })
     ));
-    let first_messages = setup.sessions.all_messages(session_id).await?;
+    let first_messages = logged_messages(&setup.sessions, session_id).await?;
     let first_user_id = first_messages[0].id;
     let first_assistant_id = first_messages[1].id;
 
@@ -1202,9 +1229,7 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
         label: None,
         created_at: Utc::now(),
     };
-    let bare_user_id = bare_user.id;
-    sessions.append_message(bare_user).await?;
-    sessions.update_leaf(unclosed.id, bare_user_id).await?;
+    append_logged(&sessions, &[&bare_user]).await?;
 
     let agent: Agent<BurstConnector, ReqwestTransport> = Agent::with_limits(
         sessions.clone(),

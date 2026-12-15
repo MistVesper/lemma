@@ -5,6 +5,7 @@ use lemma_core::{ApiFormat, Message as CoreMessage};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::session::item::Session;
 use crate::session::message::{Message, MessageStatus};
 use crate::session::session_error::SessionError;
 
@@ -94,6 +95,37 @@ pub struct ParsedSessionLog {
     pub updated_at: DateTime<Utc>,
     /// All settled messages in append order with labels projected.
     pub messages: Vec<Message>,
+}
+
+impl ParsedSessionLog {
+    /// Session metadata replayed from the log.
+    #[must_use]
+    pub fn session(&self) -> Session {
+        Session {
+            id: self.id,
+            title: self.title.clone(),
+            leaf_id: self.leaf_id,
+            directory: self.directory.clone(),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+impl From<&Message> for SessionEntry {
+    fn from(message: &Message) -> Self {
+        Self::Message {
+            id: message.id,
+            parent_id: message.parent_id,
+            body: Box::new(message.body.clone()),
+            status: message.status,
+            error: message.error.clone(),
+            provider_id: message.provider_id,
+            model: message.model.clone(),
+            api_format: message.api_format.map(|format| format.as_str().to_owned()),
+            created_at: message.created_at,
+        }
+    }
 }
 
 pub(crate) fn complete_len(raw: &[u8]) -> usize {

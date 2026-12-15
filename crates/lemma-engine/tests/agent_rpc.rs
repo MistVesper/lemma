@@ -1011,7 +1011,8 @@ async fn a_turn_fails_before_it_starts_once_the_bound_directory_is_gone()
 }
 
 #[tokio::test]
-async fn a_database_failure_during_a_turn_ends_it_with_turn_error() -> Result<(), Box<dyn Error>> {
+async fn a_database_failure_during_a_turn_leaves_it_and_its_follow_up_running()
+-> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
     let started = setup
         .engine
@@ -1064,7 +1065,7 @@ async fn a_database_failure_during_a_turn_ends_it_with_turn_error() -> Result<()
             && rest_labels.contains(&"queueUpdated:0".to_owned())
     );
     let last = rest.last().map_or_default(label);
-    assert!(last.starts_with("turnError:store error: "), "{rest:?}");
+    assert_eq!(last, "turnDone", "{rest:?}");
     assert_eq!(end, json!({}));
     setup.engine.close().await;
     Ok(())

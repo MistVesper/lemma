@@ -5,12 +5,13 @@ use std::time::Duration;
 use futures::{Stream, StreamExt, stream};
 use lemma_core::Connector;
 use lemma_exec::adapter::HttpTransport;
-use lemma_store::session::{Message as StoredMessage, Session, SessionError, SessionTree};
+use lemma_store::session::{Message as StoredMessage, Session, SessionError};
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
 use crate::agent::service::Agent;
 use crate::agent::session_event::{SessionEvent, SessionStatusSnapshot, WatchFrame};
+use crate::agent::session_tree::SessionTree;
 
 impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// Lists all sessions in most-recently-updated order.

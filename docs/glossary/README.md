@@ -8,10 +8,10 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, indexed in `session_index` and owned by `lemma-store`. Deleting a session removes its log and index row. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, written only through `lemma-engine`, and indexed in `session_index`. Deleting a session removes its log and index row. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
 | **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/lemma-store/src/session/item.rs` |
-| **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/lemma-store/src/session/tree.rs` |
-| **context path** | 上下文路径 | The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns. | `crates/lemma-store/src/session/tree.rs` |
+| **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/lemma-engine/src/agent/branch_target.rs` |
+| **context path** | 上下文路径 | The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns. | `crates/lemma-engine/src/agent/loaded_tree.rs` |
 | **message status** | 消息状态 | `done`, `aborted`, or `error`. | `crates/lemma-store/src/session/message.rs` |
 
 ## Agent loop

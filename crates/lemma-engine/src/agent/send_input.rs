@@ -1,6 +1,7 @@
 use lemma_core::{TurnParams, WebSearchMode};
-use lemma_store::session::BranchTarget;
 use uuid::Uuid;
+
+use crate::agent::branch_target::BranchTarget;
 
 /// How a user input is delivered relative to any active session run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

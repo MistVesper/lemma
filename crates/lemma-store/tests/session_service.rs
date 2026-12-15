@@ -5,17 +5,16 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Message as CoreMessage,
-    ModelError, ModelRequest, StopReason, TextContent, ToolCall,
+    ModelError, ModelRequest, StopReason, TextContent,
 };
 use lemma_store::db;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
-    BranchTarget, Message, MessageStatus, SessionEntry, SessionError, SessionService, SessionTree,
-    UnclosedTurnAction, append_entry_to_file, build_context_path, is_valid_turn_boundary,
-    open_append_log, read_parsed_log, unclosed_turn_actions,
+    Message, MessageStatus, Session, SessionEntry, SessionError, SessionService,
+    append_entry_to_file, open_append_log, read_parsed_log,
 };
 use uuid::Uuid;
 
@@ -81,22 +80,6 @@ fn entry(
     }
 }
 
-async fn append_chain(
-    sessions: &SessionService,
-    session_id: Uuid,
-    count: i64,
-) -> Result<Vec<Uuid>, Box<dyn Error>> {
-    let mut ids = Vec::new();
-    let mut parent_id = None;
-    for n in 0..count {
-        let message = entry(session_id, parent_id, &format!("m{n}"), at(n));
-        parent_id = Some(message.id);
-        ids.push(message.id);
-        sessions.append_message(message).await?;
-    }
-    Ok(ids)
-}
-
 fn assistant_entry(
     session_id: Uuid,
     parent_id: Option<Uuid>,
@@ -113,27 +96,6 @@ fn assistant_entry(
         usage: None,
     };
     message.api_format = api_format;
-    message
-}
-
-fn tool_call_assistant_entry(
-    session_id: Uuid,
-    parent_id: Option<Uuid>,
-    calls: &[(&str, &str)],
-    status: MessageStatus,
-    created_at: DateTime<Utc>,
-) -> Message {
-    let mut message = entry(session_id, parent_id, "", created_at);
-    message.body = CoreMessage::Assistant {
-        content: calls
-            .iter()
-            .map(|(id, name)| ContentBlock::ToolCall(ToolCall::new(*id, *name, Default::default())))
-            .collect(),
-        stop_reason: StopReason::ToolUse,
-        usage: None,
-    };
-    message.status = status;
-    message.api_format = Some(ApiFormat::Anthropic);
     message
 }
 
@@ -155,6 +117,59 @@ fn tool_result_entry(
         finished_at: None,
     };
     message
+}
+
+async fn append(
+    sessions: &SessionService,
+    session_id: Uuid,
+    record: &SessionEntry,
+) -> Result<(), Box<dyn Error>> {
+    let mut log = open_append_log(&sessions.log_path(session_id)).await?;
+    append_entry_to_file(&mut log, record).await?;
+    Ok(())
+}
+
+async fn append_messages(
+    sessions: &SessionService,
+    messages: &[&Message],
+) -> Result<(), Box<dyn Error>> {
+    for &message in messages {
+        append(sessions, message.session_id, &SessionEntry::from(message)).await?;
+    }
+    Ok(())
+}
+
+async fn append_chain(
+    sessions: &SessionService,
+    session_id: Uuid,
+    count: i64,
+) -> Result<Vec<Uuid>, Box<dyn Error>> {
+    let mut ids = Vec::new();
+    let mut parent_id = None;
+    for n in 0..count {
+        let message = entry(session_id, parent_id, &format!("m{n}"), at(n));
+        parent_id = Some(message.id);
+        ids.push(message.id);
+        append_messages(sessions, &[&message]).await?;
+    }
+    Ok(ids)
+}
+
+async fn logged_messages(
+    sessions: &SessionService,
+    session_id: Uuid,
+) -> Result<Vec<Message>, SessionError> {
+    Ok(read_parsed_log(&sessions.log_path(session_id))
+        .await?
+        .messages)
+}
+
+fn set_read_only(path: &Path) -> Result<fs::Permissions, Box<dyn Error>> {
+    let original = fs::metadata(path)?.permissions();
+    let mut read_only = original.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(path, read_only)?;
+    Ok(original)
 }
 
 #[tokio::test]
@@ -230,11 +245,11 @@ async fn deleting_a_session_deletes_its_log_first_and_handles_missing_or_directo
     let blocked_delete = sessions.delete(blocked.id).await;
 
     assert!(
-        sessions.all_messages(doomed.id).await?.is_empty(),
-        "deleted session's messages"
+        !sessions.log_path(doomed.id).exists(),
+        "deleted session's log"
     );
     assert_eq!(
-        sessions.all_messages(kept.id).await?.len(),
+        logged_messages(&sessions, kept.id).await?.len(),
         2,
         "other session's messages"
     );
@@ -255,23 +270,21 @@ async fn deleting_a_session_deletes_its_log_first_and_handles_missing_or_directo
 }
 
 #[tokio::test]
-async fn list_messages_returns_session_tree_in_append_order_with_active_leaf_and_labels()
+async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let db = db::in_memory().await?;
     let sessions = SessionService::new(db, &data.0);
     let session = sessions.create(None).await?;
-    let other = sessions.create(None).await?;
+    let log_path = sessions.log_path(session.id);
 
-    let empty = sessions.list_messages(session.id).await?;
+    let empty = read_parsed_log(&log_path).await?;
     assert_eq!(
-        empty,
-        SessionTree {
-            leaf_id: None,
-            messages: Vec::new(),
-        },
-        "empty session tree"
+        empty.session(),
+        session,
+        "a new log replays the created session"
     );
+    assert!(empty.messages.is_empty(), "a new log has no messages");
 
     let m0 = entry(session.id, None, "m0", at(0));
     let m1 = assistant_entry(session.id, Some(m0.id), "a1", None, at(10));
@@ -279,62 +292,69 @@ async fn list_messages_returns_session_tree_in_append_order_with_active_leaf_and
     m2.status = MessageStatus::Error;
     m2.error = Some("upstream closed".to_owned());
     let m3 = tool_result_entry(session.id, Some(m1.id), "c1", "bash", at(25));
-    let foreign = entry(other.id, None, "foreign", at(5));
-    for msg in [m0.clone(), m1.clone(), m2.clone(), m3.clone(), foreign] {
-        sessions.append_message(msg).await?;
+    append_messages(&sessions, &[&m0, &m1, &m2, &m3]).await?;
+    for record in [
+        SessionEntry::Label {
+            target_id: m0.id,
+            label: Some("root".to_owned()),
+            created_at: at(30),
+        },
+        SessionEntry::Leaf {
+            leaf_id: Some(m2.id),
+            updated_at: at(40),
+        },
+        SessionEntry::SessionInfo {
+            title: "Plans".to_owned(),
+            updated_at: at(50),
+        },
+    ] {
+        append(&sessions, session.id, &record).await?;
     }
-    sessions
-        .set_message_label(session.id, m0.id, "root")
-        .await?;
-    sessions.set_leaf(session.id, Some(m2.id)).await?;
 
-    let tree = sessions.list_messages(session.id).await?;
-    let ids: Vec<Uuid> = tree.messages.iter().map(|m| m.id).collect();
-    assert_eq!(tree.leaf_id, Some(m2.id), "active leaf");
+    let parsed = read_parsed_log(&log_path).await?;
+    let ids: Vec<Uuid> = parsed.messages.iter().map(|m| m.id).collect();
     assert_eq!(ids, [m0.id, m1.id, m2.id, m3.id], "append order");
+    assert_eq!(parsed.leaf_id, Some(m2.id), "active leaf");
+    assert_eq!(parsed.title, "Plans");
+    assert_eq!(parsed.updated_at, at(50), "latest entry timestamp");
     assert_eq!(
-        tree.messages[0].label.as_deref(),
+        parsed.messages[0].label.as_deref(),
         Some("root"),
-        "persisted label"
+        "projected label"
     );
-    assert_eq!(tree.messages[0].role(), "user");
-    assert_eq!(tree.messages[2].role(), "assistant");
-    assert_eq!(tree.messages[3].role(), "tool");
-    assert_eq!(tree.messages[2].status, MessageStatus::Error);
-    assert_eq!(tree.messages[2].error.as_deref(), Some("upstream closed"));
-    assert_eq!(tree.messages[2], tree.messages[2].clone());
-
-    let missing = sessions.list_messages(Uuid::new_v4()).await;
-    assert!(
-        matches!(missing, Err(SessionError::NotFound)),
-        "missing session: {missing:?}"
-    );
+    assert_eq!(parsed.messages[0].role(), "user");
+    assert_eq!(parsed.messages[2].role(), "assistant");
+    assert_eq!(parsed.messages[3].role(), "tool");
+    assert_eq!(parsed.messages[2].status, MessageStatus::Error);
+    assert_eq!(parsed.messages[2].error.as_deref(), Some("upstream closed"));
     Ok(())
 }
 
 #[tokio::test]
-async fn leaf_and_rename_advance_updated_at_and_recent_sessions_come_first()
+async fn recording_an_append_updates_the_index_and_recent_sessions_come_first()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let db = db::in_memory().await?;
     let sessions = SessionService::new(db, &data.0);
     let older = sessions.create(None).await?;
     let newer = sessions.create(None).await?;
-    let leaf_id = Uuid::new_v4();
 
-    sessions.update_leaf(older.id, leaf_id).await?;
-    let with_leaf = sessions.find(older.id).await?.ok_or("session vanished")?;
-    let renamed = sessions.rename(older.id, "  Renamed  ").await?;
-    let listed = sessions.list_sessions().await?;
-    let missing_rename = sessions.rename(Uuid::new_v4(), "Missing").await;
+    let recorded = Session {
+        title: "Renamed".to_owned(),
+        leaf_id: Some(Uuid::new_v4()),
+        updated_at: newer.updated_at + TimeDelta::seconds(1),
+        ..older.clone()
+    };
+    sessions.record_log_append(&recorded, 10, 20).await?;
 
-    assert_eq!(with_leaf.leaf_id, Some(leaf_id), "leaf");
-    assert_eq!(renamed.title, "Renamed", "trimmed title");
-    let order: Vec<Uuid> = listed.iter().map(|c| c.id).collect();
+    assert_eq!(sessions.find(older.id).await?, Some(recorded));
+    let order: Vec<Uuid> = sessions
+        .list_sessions()
+        .await?
+        .iter()
+        .map(|c| c.id)
+        .collect();
     assert_eq!(order, [older.id, newer.id], "most recently updated first");
-    let blank = sessions.rename(older.id, "   ").await;
-    assert!(matches!(blank, Err(SessionError::TitleRequired)));
-    assert!(matches!(missing_rename, Err(SessionError::NotFound)));
     Ok(())
 }
 
@@ -372,41 +392,19 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     answer.provider_id = Some(provider.id);
     answer.model = Some("model-a".to_owned());
     let answer_id = answer.id;
-    sessions.append_message(answer).await?;
+    append_messages(&sessions, &[&answer]).await?;
 
     providers.delete(provider.id).await?;
 
-    let tree = sessions.list_messages(session.id).await?;
-    let [kept] = tree.messages.as_slice() else {
-        return Err(format!("expected one message: {tree:?}").into());
+    let messages = logged_messages(&sessions, session.id).await?;
+    let [kept] = messages.as_slice() else {
+        return Err(format!("expected one message: {messages:?}").into());
     };
     assert_eq!(kept.id, answer_id);
     assert_eq!(kept.provider_id, Some(provider.id));
     assert_eq!(kept.model.as_deref(), Some("model-a"));
     assert_eq!(kept.api_format, Some(ApiFormat::OpenAiCompatible));
-    Ok(())
-}
-
-#[tokio::test]
-async fn the_context_path_runs_from_the_root_to_the_leaf() -> Result<(), Box<dyn Error>> {
-    let data = TempDir::new()?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db, &data.0);
-    let session_id = sessions.create(None).await?.id;
-    let ids = append_chain(&sessions, session_id, 3).await?;
-    let stored = sessions.all_messages(session_id).await?;
-    let Some(&leaf) = ids.last() else {
-        return Err("no messages appended".into());
-    };
-
-    let path = build_context_path(&stored, leaf)?;
-    let without_root = build_context_path(&stored[1..], leaf);
-
-    let texts: Vec<String> = path.iter().map(CoreMessage::visible_text).collect();
-    assert_eq!(texts, ["m0", "m1", "m2"]);
-    assert!(
-        matches!(&without_root, Err(SessionError::Missing(m)) if m == &format!("node {} missing in tree", ids[0]))
-    );
+    assert!(sessions.find(session.id).await?.is_some(), "session kept");
     Ok(())
 }
 
@@ -415,47 +413,29 @@ async fn session_methods_report_database_and_log_failures() -> Result<(), Box<dy
     let data = TempDir::new()?;
     let db = db::in_memory().await?;
     let sessions = SessionService::new(db.clone(), &data.0);
-    let id = sessions.create(None).await?.id;
-    let msg = entry(id, None, "hello", at(0));
-    sessions.append_message(msg.clone()).await?;
+    let session = sessions.create(None).await?;
 
-    let missing_session_append = sessions
-        .append_message(entry(Uuid::new_v4(), None, "orphan", at(1)))
-        .await;
-    assert!(matches!(
-        missing_session_append,
-        Err(SessionError::Store(_))
-    ));
+    let missing_log = open_append_log(&sessions.log_path(Uuid::new_v4())).await;
+    assert!(
+        matches!(missing_log, Err(SessionError::Store(_))),
+        "appending needs an existing log: {missing_log:?}"
+    );
 
     sqlx::query("DROP TABLE session_index")
         .execute(db.pool())
         .await?;
     let listed = sessions.list_sessions().await;
-    let found = sessions.find(id).await;
-    let renamed = sessions.rename(id, "Plans").await;
+    let found = sessions.find(session.id).await;
     let created = sessions.create(None).await;
-    let deleted = sessions.delete(id).await;
-    let leaf_updated = sessions.update_leaf(id, msg.id).await;
-    let leaf_set = sessions.set_leaf(id, None).await;
-    let label_set = sessions.set_message_label(id, msg.id, "branch").await;
-    let listed_tree = sessions.list_messages(id).await;
-    let resolved = sessions
-        .resolve_branch_parent(id, BranchTarget::ActiveLeaf)
-        .await;
+    let deleted = sessions.delete(session.id).await;
     let synced = sessions.sync_index().await;
-    let recorded = sessions.record_log_append(id, None, at(2), 10, 20).await;
+    let recorded = sessions.record_log_append(&session, 10, 20).await;
 
     for (operation, failed) in [
         ("list sessions", listed.err()),
         ("find", found.err()),
-        ("rename", renamed.err()),
         ("create", created.err()),
         ("delete", deleted.err()),
-        ("update leaf", leaf_updated.err()),
-        ("set leaf", leaf_set.err()),
-        ("set label", label_set.err()),
-        ("list messages", listed_tree.err()),
-        ("resolve branch parent", resolved.err()),
         ("sync index", synced.err()),
         ("record log append", recorded.err()),
     ] {
@@ -463,333 +443,6 @@ async fn session_methods_report_database_and_log_failures() -> Result<(), Box<dy
             matches!(failed, Some(SessionError::Store(_))),
             "{operation} without session_index: {failed:?}"
         );
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn resolve_branch_parent_covers_active_leaf_root_and_message_targets()
--> Result<(), Box<dyn Error>> {
-    let data = TempDir::new()?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db, &data.0);
-    let empty = sessions.create(None).await?;
-    let session = sessions.create(None).await?;
-
-    let (empty_session, empty_parent, empty_fmt) = sessions
-        .resolve_branch_parent(empty.id, BranchTarget::ActiveLeaf)
-        .await?;
-    assert_eq!(empty_session.id, empty.id);
-    assert_eq!(empty_parent, None);
-    assert_eq!(empty_fmt, None);
-
-    let root_user = entry(session.id, None, "question", at(0));
-    let assistant_base = assistant_entry(
-        session.id,
-        Some(root_user.id),
-        "base",
-        Some(ApiFormat::OpenAiCompatible),
-        at(1),
-    );
-    let branch_a_user = entry(session.id, Some(assistant_base.id), "branch a", at(2));
-    let branch_a_assistant = assistant_entry(
-        session.id,
-        Some(branch_a_user.id),
-        "a answer",
-        Some(ApiFormat::Anthropic),
-        at(3),
-    );
-    let branch_b_user = entry(session.id, Some(assistant_base.id), "branch b", at(4));
-    let branch_b_assistant = tool_call_assistant_entry(
-        session.id,
-        Some(branch_b_user.id),
-        &[("call-1", "read_file")],
-        MessageStatus::Done,
-        at(5),
-    );
-    branch_b_assistant_with_gemini(
-        &sessions,
-        &root_user,
-        &assistant_base,
-        &branch_a_user,
-        &branch_a_assistant,
-        &branch_b_user,
-        branch_b_assistant.clone(),
-    )
-    .await?;
-    let branch_b_tool = tool_result_entry(
-        session.id,
-        Some(branch_b_assistant.id),
-        "call-1",
-        "read_file",
-        at(6),
-    );
-    let legacy_user = entry(session.id, Some(branch_a_assistant.id), "follow-up", at(7));
-    let legacy_assistant = assistant_entry(session.id, Some(legacy_user.id), "legacy", None, at(8));
-    for msg in [
-        branch_b_tool.clone(),
-        legacy_user.clone(),
-        legacy_assistant.clone(),
-    ] {
-        sessions.append_message(msg).await?;
-    }
-
-    sessions.update_leaf(session.id, branch_a_user.id).await?;
-    assert!(
-        matches!(
-            sessions
-                .resolve_branch_parent(session.id, BranchTarget::ActiveLeaf)
-                .await,
-            Err(SessionError::InvalidBranchPoint)
-        ),
-        "active leaf pointing at a user message is rejected as an open turn"
-    );
-
-    let (_, root_parent, root_fmt) = sessions
-        .resolve_branch_parent(session.id, BranchTarget::Root)
-        .await?;
-    assert_eq!(root_parent, None);
-    assert_eq!(root_fmt, None);
-
-    let (_, msg_a_parent, msg_a_fmt) = sessions
-        .resolve_branch_parent(session.id, BranchTarget::Message(branch_a_assistant.id))
-        .await?;
-    assert_eq!(msg_a_parent, Some(branch_a_assistant.id));
-    assert_eq!(msg_a_fmt, Some(ApiFormat::Anthropic));
-
-    let (_, msg_b_parent, msg_b_fmt) = sessions
-        .resolve_branch_parent(session.id, BranchTarget::Message(branch_b_tool.id))
-        .await?;
-    assert_eq!(msg_b_parent, Some(branch_b_tool.id));
-    assert_eq!(msg_b_fmt, Some(ApiFormat::Gemini));
-
-    let (_, base_parent, base_fmt) = sessions
-        .resolve_branch_parent(session.id, BranchTarget::Message(assistant_base.id))
-        .await?;
-    assert_eq!(base_parent, Some(assistant_base.id));
-    assert_eq!(base_fmt, Some(ApiFormat::OpenAiCompatible));
-
-    sessions
-        .update_leaf(session.id, legacy_assistant.id)
-        .await?;
-    let (_, _, legacy_fmt) = sessions
-        .resolve_branch_parent(session.id, BranchTarget::ActiveLeaf)
-        .await?;
-    assert_eq!(legacy_fmt, None);
-
-    assert!(matches!(
-        sessions
-            .resolve_branch_parent(session.id, BranchTarget::Message(root_user.id))
-            .await,
-        Err(SessionError::InvalidBranchPoint)
-    ));
-    assert!(matches!(
-        sessions
-            .resolve_branch_parent(session.id, BranchTarget::Message(Uuid::new_v4()))
-            .await,
-        Err(SessionError::MessageNotFound)
-    ));
-
-    let broken_user = entry(session.id, Some(Uuid::new_v4()), "orphan", at(10));
-    let broken_tool = tool_result_entry(
-        session.id,
-        Some(broken_user.id),
-        "call-2",
-        "read_file",
-        at(11),
-    );
-    sessions.append_message(broken_user).await?;
-    sessions.append_message(broken_tool.clone()).await?;
-    assert!(matches!(
-        sessions
-            .resolve_branch_parent(session.id, BranchTarget::Message(broken_tool.id))
-            .await,
-        Err(SessionError::Missing(_))
-    ));
-
-    sessions.update_leaf(empty.id, Uuid::new_v4()).await?;
-    assert!(matches!(
-        sessions
-            .resolve_branch_parent(empty.id, BranchTarget::ActiveLeaf)
-            .await,
-        Err(SessionError::Missing(_))
-    ));
-    assert!(matches!(
-        sessions
-            .resolve_branch_parent(Uuid::new_v4(), BranchTarget::Root)
-            .await,
-        Err(SessionError::NotFound)
-    ));
-    Ok(())
-}
-
-async fn branch_b_assistant_with_gemini(
-    sessions: &SessionService,
-    root_user: &Message,
-    assistant_base: &Message,
-    branch_a_user: &Message,
-    branch_a_assistant: &Message,
-    branch_b_user: &Message,
-    mut branch_b_assistant: Message,
-) -> Result<(), SessionError> {
-    branch_b_assistant.api_format = Some(ApiFormat::Gemini);
-    for msg in [
-        root_user.clone(),
-        assistant_base.clone(),
-        branch_a_user.clone(),
-        branch_a_assistant.clone(),
-        branch_b_user.clone(),
-        branch_b_assistant,
-    ] {
-        sessions.append_message(msg).await?;
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn set_leaf_and_unclosed_turn_actions_validate_boundaries() -> Result<(), Box<dyn Error>> {
-    let data = TempDir::new()?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db, &data.0);
-    let session = sessions.create(None).await?;
-    let other = sessions.create(None).await?;
-
-    let user = entry(session.id, None, "run tools", at(0));
-    let assistant_tool_call = tool_call_assistant_entry(
-        session.id,
-        Some(user.id),
-        &[("call-1", "read_file"), ("call-2", "write_file")],
-        MessageStatus::Done,
-        at(1),
-    );
-    let tool_res_1 = tool_result_entry(
-        session.id,
-        Some(assistant_tool_call.id),
-        "call-1",
-        "read_file",
-        at(2),
-    );
-    let tool_res_2 = tool_result_entry(
-        session.id,
-        Some(tool_res_1.id),
-        "call-2",
-        "write_file",
-        at(3),
-    );
-    let aborted_tool_assistant = tool_call_assistant_entry(
-        session.id,
-        Some(tool_res_2.id),
-        &[("call-aborted", "bash")],
-        MessageStatus::Aborted,
-        at(4),
-    );
-    let open_user = entry(session.id, Some(aborted_tool_assistant.id), "next", at(5));
-    let other_assistant = assistant_entry(other.id, None, "other", None, at(6));
-
-    for msg in [
-        user.clone(),
-        assistant_tool_call.clone(),
-        tool_res_1.clone(),
-        tool_res_2.clone(),
-        aborted_tool_assistant.clone(),
-        open_user.clone(),
-        other_assistant.clone(),
-    ] {
-        sessions.append_message(msg).await?;
-    }
-
-    let entries = sessions.all_messages(session.id).await?;
-    assert!(is_valid_turn_boundary(aborted_tool_assistant.id, &entries).is_ok());
-    assert!(unclosed_turn_actions(&entries, None).is_empty());
-    assert!(unclosed_turn_actions(&entries, Some(Uuid::new_v4())).is_empty());
-    assert!(unclosed_turn_actions(&entries, Some(user.id)).is_empty());
-    assert_eq!(
-        unclosed_turn_actions(&entries, Some(open_user.id)),
-        vec![UnclosedTurnAction::AbortedAssistant {
-            parent_id: open_user.id
-        }]
-    );
-    assert_eq!(
-        unclosed_turn_actions(&entries, Some(tool_res_1.id)),
-        vec![UnclosedTurnAction::CancelledToolResult {
-            tool_call_id: "call-2".to_owned(),
-            tool_name: "write_file".to_owned(),
-        }]
-    );
-    assert!(unclosed_turn_actions(&entries, Some(aborted_tool_assistant.id)).is_empty());
-
-    let updated = sessions
-        .set_leaf(session.id, Some(aborted_tool_assistant.id))
-        .await?;
-    assert_eq!(updated.leaf_id, Some(aborted_tool_assistant.id));
-
-    let updated = sessions.set_leaf(session.id, Some(tool_res_2.id)).await?;
-    assert_eq!(updated.leaf_id, Some(tool_res_2.id));
-
-    let rewound = sessions.set_leaf(session.id, None).await?;
-    assert_eq!(rewound.leaf_id, None);
-
-    assert!(matches!(
-        sessions.set_leaf(Uuid::new_v4(), None).await,
-        Err(SessionError::NotFound)
-    ));
-    for invalid_id in [Uuid::new_v4(), other_assistant.id] {
-        assert!(matches!(
-            sessions.set_leaf(session.id, Some(invalid_id)).await,
-            Err(SessionError::MessageNotFound)
-        ));
-    }
-    for bad_boundary in [user.id, assistant_tool_call.id, tool_res_1.id, open_user.id] {
-        assert!(matches!(
-            sessions.set_leaf(session.id, Some(bad_boundary)).await,
-            Err(SessionError::InvalidBranchPoint)
-        ));
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn set_message_label_sets_trims_clears_and_rejects_foreign_messages()
--> Result<(), Box<dyn Error>> {
-    let data = TempDir::new()?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db, &data.0);
-    let session = sessions.create(None).await?;
-    let other = sessions.create(None).await?;
-    let msg = entry(session.id, None, "hello", at(0));
-    let other_msg = entry(other.id, None, "other", at(1));
-    sessions.append_message(msg.clone()).await?;
-    sessions.append_message(other_msg.clone()).await?;
-
-    let labeled = sessions
-        .set_message_label(session.id, msg.id, "  main branch  ")
-        .await?;
-    assert_eq!(labeled.label.as_deref(), Some("main branch"));
-
-    let cleared_ws = sessions
-        .set_message_label(session.id, msg.id, "   \t ")
-        .await?;
-    assert_eq!(cleared_ws.label, None);
-
-    sessions
-        .set_message_label(session.id, msg.id, "retry")
-        .await?;
-    let cleared_empty = sessions.set_message_label(session.id, msg.id, "").await?;
-    assert_eq!(cleared_empty.label, None);
-
-    let stored = sessions.list_messages(session.id).await?;
-    assert_eq!(stored.messages[0].label, None);
-
-    for (sid, mid) in [
-        (session.id, Uuid::new_v4()),
-        (session.id, other_msg.id),
-        (other.id, msg.id),
-        (Uuid::new_v4(), msg.id),
-    ] {
-        assert!(matches!(
-            sessions.set_message_label(sid, mid, "nope").await,
-            Err(SessionError::MessageNotFound)
-        ));
     }
     Ok(())
 }
@@ -804,7 +457,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
     let header_line = fs::read_to_string(&log_path)?;
 
     let msg = assistant_entry(session.id, None, "hello", Some(ApiFormat::Anthropic), at(0));
-    sessions.append_message(msg).await?;
+    append_messages(&sessions, &[&msg]).await?;
     let with_msg = fs::read_to_string(&log_path)?;
 
     let unknown_target_label = format!(
@@ -827,22 +480,25 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
         ("unknown api format", bogus_format.as_str()),
     ] {
         fs::write(&log_path, content)?;
-        let err = sessions.list_messages(session.id).await.err();
+        let err = read_parsed_log(&log_path).await.err();
         assert!(
             matches!(err, Some(SessionError::Store(_))),
             "{case}: expected Store error, got {err:?}"
         );
     }
 
-    fs::write(&log_path, "")?;
-    assert!(matches!(
-        open_append_log(&log_path).await,
-        Err(SessionError::Store(_))
-    ));
+    for (case, content) in [("empty log", ""), ("torn header", "{\"type\":\"header\"")] {
+        fs::write(&log_path, content)?;
+        let opened = open_append_log(&log_path).await;
+        assert!(
+            matches!(opened, Err(SessionError::Store(_))),
+            "{case}: appending needs a complete header line: {opened:?}"
+        );
+    }
 
     fs::remove_file(&log_path)?;
     fs::create_dir_all(&log_path)?;
-    let dir_err = sessions.all_messages(session.id).await.err();
+    let dir_err = read_parsed_log(&log_path).await.err();
     assert!(matches!(dir_err, Some(SessionError::Store(_))));
     Ok(())
 }

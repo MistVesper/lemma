@@ -19,7 +19,7 @@ use lemma_store::session::{Message as StoredMessage, MessageStatus};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::common::setup;
+use crate::common::{append_logged, logged_messages, setup};
 
 static NEXT_MILLIS: AtomicI64 = AtomicI64::new(1_710_000_000_000);
 
@@ -95,7 +95,7 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
         })
         .await?;
 
-    let first_messages = env.sessions.all_messages(env.session_id).await?;
+    let first_messages = logged_messages(&env.sessions, env.session_id).await?;
     let root_user_id = first_messages[0].id;
     let first_assistant_id = first_messages[1].id;
 
@@ -282,16 +282,18 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     );
     empty_placeholder.status = MessageStatus::Aborted;
 
-    for entry in [
-        &user,
-        &same_origin_assistant,
-        &tool_result,
-        &foreign_model_assistant,
-        &unsigned_shell,
-        &empty_placeholder,
-    ] {
-        env.sessions.append_message(entry.clone()).await?;
-    }
+    append_logged(
+        &env.sessions,
+        &[
+            &user,
+            &same_origin_assistant,
+            &tool_result,
+            &foreign_model_assistant,
+            &unsigned_shell,
+            &empty_placeholder,
+        ],
+    )
+    .await?;
 
     let _ = env
         .run(SendInputRequest {

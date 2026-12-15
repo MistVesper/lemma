@@ -51,143 +51,149 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
         initial: QueuedTurn<A>,
         initial_parent_id: Option<Uuid>,
         cancel: &CancelToken,
-    ) -> Result<(), LoopError> {
-        let slot = &self.handle.slot;
+    ) {
         let mut turn = initial;
         let mut parent_id = initial_parent_id;
-
         loop {
-            let mut leaf_id = self.begin_turn(&turn, parent_id).await?;
-            let mut step: u32 = 0;
-            let next_turn = loop {
-                if cancel.is_cancelled() {
-                    self.abort_open_turn(&turn).await?;
-                    return Ok(());
+            match self.run_turn(&turn, parent_id, cancel).await {
+                Ok(Some((next_turn, next_parent_id))) => {
+                    turn = next_turn;
+                    parent_id = Some(next_parent_id);
                 }
-                let entries = {
-                    let mut state = self.handle.tree_lock.lock().await;
-                    let tree = self
-                        .handle
-                        .ensure_loaded(&mut state, &self.sessions)
-                        .await?;
-                    tree.context_entries(leaf_id)?
-                };
-                let messages = history::for_model(
-                    &entries,
-                    turn.provider_id,
-                    &turn.model,
-                    turn.plan.tool_calling,
-                    turn.plan.thinking_enabled,
-                );
-                let assistant_id = Uuid::new_v4();
-                let assistant_at = Utc::now();
-                slot.emit_at(
-                    assistant_at,
-                    SessionEventKind::StepStarted {
-                        message_id: assistant_id,
-                        parent_id: leaf_id,
-                        provider_id: turn.provider_id,
-                        model: turn.model.clone(),
-                    },
-                );
-                let req = turn.model_request(
-                    self.session_id,
-                    step,
-                    &self.system_prompt,
-                    messages,
-                    self.tools.specs(turn.plan.tool_calling, turn.web_tools()),
-                );
-                let mut outcome = stream::run_stream(
-                    &turn.adapter,
-                    req,
-                    turn.plan.tool_calling,
-                    &|at, kind| slot.emit_at(at, kind),
-                    cancel,
-                )
-                .await;
-                let calls_tools = outcome.calls_tools(turn.plan.tool_calling);
-                if calls_tools {
-                    outcome.finish_thinking(Utc::now());
+                Ok(None) => return,
+                Err(err) => {
+                    self.fail_turn(&turn, &err).await;
+                    return;
                 }
-                let assistant_entry = persist::assistant(
-                    assistant_id,
-                    self.session_id,
-                    leaf_id,
-                    turn.provider_id,
-                    &turn.model,
-                    turn.api_format,
-                    assistant_at,
-                    &outcome,
-                );
-                let settled_assistant = self
+            }
+        }
+    }
+
+    async fn run_turn(
+        &self,
+        turn: &QueuedTurn<A>,
+        parent_id: Option<Uuid>,
+        cancel: &CancelToken,
+    ) -> Result<Option<(QueuedTurn<A>, Uuid)>, LoopError> {
+        let slot = &self.handle.slot;
+        let mut leaf_id = self.begin_turn(turn, parent_id).await?;
+        let mut step: u32 = 0;
+        loop {
+            if cancel.is_cancelled() {
+                self.abort_open_turn(turn).await?;
+                return Ok(None);
+            }
+            let entries = {
+                let mut state = self.handle.tree_lock.lock().await;
+                let (tree, _) = self
                     .handle
-                    .append_settled(&self.sessions, assistant_entry)
+                    .ensure_loaded(&mut state, &self.sessions)
                     .await?;
-                slot.emit_at(
-                    settled_assistant.created_at,
-                    SessionEventKind::MessageSettled {
-                        message: Arc::clone(&settled_assistant),
-                    },
-                );
-                leaf_id = assistant_id;
-
-                match outcome.end {
-                    StepEnd::Completed => {}
-                    StepEnd::Failed(message) => {
-                        let out = TurnOutcome::Error {
-                            message: message.clone(),
-                        };
-                        let retention_gen = slot.finish_with_terminal(
-                            SessionEventKind::TurnError { message },
-                            out.clone(),
-                            outcome.ended_at,
-                        );
-                        self.publish_status(None, Some(out), outcome.ended_at);
-                        self.runs
-                            .schedule_post_run_cleanup(self.session_id, retention_gen);
-                        return Ok(());
-                    }
-                    StepEnd::Aborted => {
-                        let retention_gen = slot.finish_with_terminal(
-                            SessionEventKind::TurnAborted,
-                            TurnOutcome::Aborted,
-                            outcome.ended_at,
-                        );
-                        self.publish_status(None, Some(TurnOutcome::Aborted), outcome.ended_at);
-                        self.runs
-                            .schedule_post_run_cleanup(self.session_id, retention_gen);
-                        return Ok(());
-                    }
-                }
-
-                if calls_tools {
-                    match self.run_tools(leaf_id, &outcome.blocks, cancel).await? {
-                        ToolsStep::Completed(next_leaf) => {
-                            leaf_id = next_leaf;
-                            step = step.saturating_add(1);
-                            continue;
-                        }
-                        ToolsStep::Steered { next_leaf, steered } => {
-                            parent_id = Some(next_leaf);
-                            break steered;
-                        }
-                    }
-                }
-
-                match slot.finish_step() {
-                    NextTurn::Continue(queued) => {
-                        parent_id = Some(leaf_id);
-                        break queued;
-                    }
-                    NextTurn::Finished { retention_gen } => {
-                        self.publish_status(None, Some(TurnOutcome::Done), Utc::now());
-                        self.runs
-                            .schedule_post_run_cleanup(self.session_id, retention_gen);
-                        return Ok(());
-                    }
-                }
+                tree.context_entries(leaf_id)?
             };
-            turn = next_turn;
+            let messages = history::for_model(
+                &entries,
+                turn.provider_id,
+                &turn.model,
+                turn.plan.tool_calling,
+                turn.plan.thinking_enabled,
+            );
+            let assistant_id = Uuid::new_v4();
+            let assistant_at = Utc::now();
+            slot.emit_at(
+                assistant_at,
+                SessionEventKind::StepStarted {
+                    message_id: assistant_id,
+                    parent_id: leaf_id,
+                    provider_id: turn.provider_id,
+                    model: turn.model.clone(),
+                },
+            );
+            let req = turn.model_request(
+                self.session_id,
+                step,
+                &self.system_prompt,
+                messages,
+                self.tools.specs(turn.plan.tool_calling, turn.web_tools()),
+            );
+            let mut outcome = stream::run_stream(
+                &turn.adapter,
+                req,
+                turn.plan.tool_calling,
+                &|at, kind| slot.emit_at(at, kind),
+                cancel,
+            )
+            .await;
+            let calls_tools = outcome.calls_tools(turn.plan.tool_calling);
+            if calls_tools {
+                outcome.finish_thinking(Utc::now());
+            }
+            let assistant_entry = persist::assistant(
+                assistant_id,
+                self.session_id,
+                leaf_id,
+                turn.provider_id,
+                &turn.model,
+                turn.api_format,
+                assistant_at,
+                &outcome,
+            );
+            let settled_assistant = self
+                .handle
+                .append_settled(&self.sessions, assistant_entry)
+                .await?;
+            slot.emit_at(
+                settled_assistant.created_at,
+                SessionEventKind::MessageSettled {
+                    message: Arc::clone(&settled_assistant),
+                },
+            );
+            leaf_id = assistant_id;
+
+            match outcome.end {
+                StepEnd::Completed => {}
+                StepEnd::Failed(message) => {
+                    self.finish_turn(
+                        SessionEventKind::TurnError {
+                            message: message.clone(),
+                        },
+                        TurnOutcome::Error { message },
+                        outcome.ended_at,
+                    );
+                    return Ok(None);
+                }
+                StepEnd::Aborted => {
+                    self.finish_turn(
+                        SessionEventKind::TurnAborted,
+                        TurnOutcome::Aborted,
+                        outcome.ended_at,
+                    );
+                    return Ok(None);
+                }
+            }
+
+            if calls_tools {
+                match self.run_tools(leaf_id, &outcome.blocks, cancel).await? {
+                    ToolsStep::Completed(next_leaf) => {
+                        leaf_id = next_leaf;
+                        step = step.saturating_add(1);
+                        continue;
+                    }
+                    ToolsStep::Steered { next_leaf, steered } => {
+                        return Ok(Some((steered, next_leaf)));
+                    }
+                }
+            }
+
+            match slot.finish_step() {
+                NextTurn::Continue(queued) => return Ok(Some((queued, leaf_id))),
+                NextTurn::Finished { retention_gen } => {
+                    self.publish_status(None, Some(TurnOutcome::Done), Utc::now());
+                    self.runs
+                        .schedule_post_run_cleanup(self.session_id, retention_gen);
+                    return Ok(None);
+                }
+            }
         }
     }
 
@@ -199,16 +205,39 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
                 true,
             )
             .await?;
-        let now = Utc::now();
-        let retention_gen = self.handle.slot.finish_with_terminal(
+        self.finish_turn(
             SessionEventKind::TurnAborted,
             TurnOutcome::Aborted,
-            now,
+            Utc::now(),
         );
-        self.publish_status(None, Some(TurnOutcome::Aborted), now);
+        Ok(())
+    }
+
+    async fn fail_turn(&self, turn: &QueuedTurn<A>, err: &LoopError) {
+        self.handle
+            .close_failed_turn(
+                &self.sessions,
+                (turn.provider_id, &turn.model, turn.api_format),
+            )
+            .await;
+        let message = err.to_string();
+        self.finish_turn(
+            SessionEventKind::TurnError {
+                message: message.clone(),
+            },
+            TurnOutcome::Error { message },
+            Utc::now(),
+        );
+    }
+
+    fn finish_turn(&self, terminal: SessionEventKind, outcome: TurnOutcome, at: DateTime<Utc>) {
+        let retention_gen = self
+            .handle
+            .slot
+            .finish_with_terminal(terminal, outcome.clone(), at);
+        self.publish_status(None, Some(outcome), at);
         self.runs
             .schedule_post_run_cleanup(self.session_id, retention_gen);
-        Ok(())
     }
 
     async fn begin_turn(

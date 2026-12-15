@@ -3,11 +3,22 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{ContentBlock, Message as CoreMessage, StopReason};
-use lemma_store::session::{
-    BranchTarget, Message as StoredMessage, MessageStatus, Session, SessionError,
-    UnclosedTurnAction,
-};
+use lemma_store::session::{Message as StoredMessage, MessageStatus, Session, SessionError};
 use uuid::Uuid;
+
+use crate::agent::branch_target::BranchTarget;
+
+/// Synthetic record needed to close a turn left open at the active leaf.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum UnclosedTurnAction {
+    /// Append an empty `status = Aborted` assistant message under a bare user leaf.
+    AbortedAssistant { parent_id: Uuid },
+    /// Append an error `ToolResult` for an unanswered `ToolCall` on the active assistant step.
+    CancelledToolResult {
+        tool_call_id: String,
+        tool_name: String,
+    },
+}
 
 #[derive(Debug)]
 pub(crate) struct LoadedTree {
@@ -145,14 +156,13 @@ impl LoadedTree {
 
     pub(crate) fn apply_label(
         &mut self,
-        message_id: Uuid,
+        index: usize,
         label: Option<String>,
         updated_at: DateTime<Utc>,
-    ) -> Option<Arc<StoredMessage>> {
-        let &idx = self.index_by_id.get(&message_id)?;
-        Arc::make_mut(&mut self.messages[idx]).label = label;
+    ) -> Arc<StoredMessage> {
+        Arc::make_mut(&mut self.messages[index]).label = label;
         self.meta.updated_at = updated_at;
-        Some(Arc::clone(&self.messages[idx]))
+        Arc::clone(&self.messages[index])
     }
 
     pub(crate) fn apply_leaf(&mut self, leaf_id: Option<Uuid>, updated_at: DateTime<Utc>) {
@@ -223,11 +233,11 @@ fn estimate_message_bytes(msg: &StoredMessage) -> usize {
 mod tests {
     use chrono::Utc;
     use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent, ToolCall};
-    use lemma_store::session::{BranchTarget, Message as StoredMessage, MessageStatus, Session};
+    use lemma_store::session::{Message as StoredMessage, MessageStatus, Session};
     use serde_json::Map;
     use uuid::Uuid;
 
-    use super::{LoadedTree, SessionError};
+    use super::{BranchTarget, LoadedTree, SessionError, UnclosedTurnAction};
 
     fn make_session(leaf_id: Option<Uuid>) -> Session {
         let now = Utc::now();
@@ -255,6 +265,81 @@ mod tests {
             label: None,
             created_at: Utc::now(),
         }
+    }
+
+    fn calls(names: &[(&str, &str)]) -> CoreMessage {
+        CoreMessage::Assistant {
+            content: names
+                .iter()
+                .map(|(id, name)| ContentBlock::ToolCall(ToolCall::new(*id, *name, Map::new())))
+                .collect(),
+            stop_reason: StopReason::ToolUse,
+            usage: None,
+        }
+    }
+
+    fn tool_result(call_id: &str, name: &str) -> CoreMessage {
+        CoreMessage::ToolResult {
+            tool_call_id: call_id.to_owned(),
+            tool_name: name.to_owned(),
+            content: Vec::new(),
+            is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
+        }
+    }
+
+    #[test]
+    fn partially_answered_steps_stay_open_and_aborted_steps_close_the_turn() {
+        let mut tree = LoadedTree::from_session(make_session(None), Vec::new());
+        let sid = tree.meta.id;
+        let user = tree.push_message(make_msg(
+            sid,
+            None,
+            CoreMessage::User {
+                content: vec![ContentBlock::Text(TextContent {
+                    text: "run tools".to_owned(),
+                })],
+            },
+        ));
+        let step = tree.push_message(make_msg(
+            sid,
+            Some(user.id),
+            calls(&[("c1", "read_file"), ("c2", "write_file")]),
+        ));
+        let first = tree.push_message(make_msg(sid, Some(step.id), tool_result("c1", "read_file")));
+        assert_eq!(
+            tree.unclosed_actions(),
+            vec![UnclosedTurnAction::CancelledToolResult {
+                tool_call_id: "c2".to_owned(),
+                tool_name: "write_file".to_owned(),
+            }],
+            "only the unanswered call is cancelled"
+        );
+        for open in [step.id, first.id] {
+            assert!(matches!(
+                tree.validate_turn_boundary(open),
+                Err(SessionError::InvalidBranchPoint)
+            ));
+        }
+
+        let second = tree.push_message(make_msg(
+            sid,
+            Some(first.id),
+            tool_result("c2", "write_file"),
+        ));
+        assert!(tree.unclosed_actions().is_empty());
+        assert!(tree.validate_turn_boundary(second.id).is_ok());
+
+        let mut aborted = make_msg(sid, Some(second.id), calls(&[("c3", "bash")]));
+        aborted.status = MessageStatus::Aborted;
+        let aborted = tree.push_message(aborted);
+        assert!(
+            tree.unclosed_actions().is_empty(),
+            "an aborted step leaves no call to answer"
+        );
+        assert!(tree.validate_turn_boundary(aborted.id).is_ok());
     }
 
     #[test]

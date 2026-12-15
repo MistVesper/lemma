@@ -17,7 +17,7 @@ use lemma_core::{
 use lemma_engine::agent::{SessionEvent, SessionEventKind};
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
-use crate::common::setup;
+use crate::common::{logged_messages, setup};
 
 #[derive(Debug)]
 struct Scripted(Vec<Result<StreamEvent, String>>);
@@ -54,9 +54,7 @@ async fn answer(
 ) -> Result<(Vec<SessionEvent>, StoredMessage), Box<dyn Error>> {
     let env = setup(db, Scripted(events), false).await?;
     let turn_events = env.run(env.request()).await?;
-    let answer = env
-        .sessions
-        .all_messages(env.session_id)
+    let answer = logged_messages(&env.sessions, env.session_id)
         .await?
         .pop()
         .ok_or("the session has no messages")?;

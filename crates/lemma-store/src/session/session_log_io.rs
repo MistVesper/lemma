@@ -5,7 +5,6 @@ use std::time::UNIX_EPOCH;
 
 use tokio::fs;
 
-use crate::session::message::Message;
 use crate::session::session_entry::{ParsedSessionLog, SessionEntry, parse_session_log};
 use crate::session::session_error::SessionError;
 
@@ -78,14 +77,6 @@ pub async fn append_entry_to_file(
     file.write_all(&line).await?;
     file.flush().await?;
     Ok(file_stamp(&file.metadata().await?))
-}
-
-pub(crate) async fn append_entry(
-    path: &Path,
-    entry: &SessionEntry,
-) -> Result<(i64, i64), SessionError> {
-    let mut file = open_append_log(path).await?;
-    append_entry_to_file(&mut file, entry).await
 }
 
 /// Reads and parses a `.jsonl` log from disk without modifying it.

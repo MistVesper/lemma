@@ -214,7 +214,32 @@ use lemma_engine::agent::{
 };
 use lemma_store::db::DbPool;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
-use lemma_store::session::SessionService;
+use lemma_store::session::{
+    Message as StoredMessage, SessionEntry, SessionService, append_entry_to_file, open_append_log,
+    read_parsed_log,
+};
+
+/// Messages of `session_id` replayed from its log, in append order.
+pub(crate) async fn logged_messages(
+    sessions: &SessionService,
+    session_id: Uuid,
+) -> Result<Vec<StoredMessage>, Box<dyn Error>> {
+    Ok(read_parsed_log(&sessions.log_path(session_id))
+        .await?
+        .messages)
+}
+
+/// Appends `messages` to their session logs as an earlier engine run would have.
+pub(crate) async fn append_logged(
+    sessions: &SessionService,
+    messages: &[&StoredMessage],
+) -> Result<(), Box<dyn Error>> {
+    for &message in messages {
+        let mut log = open_append_log(&sessions.log_path(message.session_id)).await?;
+        append_entry_to_file(&mut log, &SessionEntry::from(message)).await?;
+    }
+    Ok(())
+}
 
 #[derive(Debug)]
 pub(crate) struct SharedAdapter<A>(Arc<A>);

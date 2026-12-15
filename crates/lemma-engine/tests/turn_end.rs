@@ -1,4 +1,5 @@
-//! Turns that end without running a tool, or on a model, store, or tree failure.
+//! Turns that end without running a tool, on a model or tree failure, or
+//! despite a store index failure.
 
 mod common;
 
@@ -17,7 +18,7 @@ use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
 use lemma_engine::agent::{InputDelivery, SendInputRequest, SessionEventKind};
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
-use crate::common::setup;
+use crate::common::{append_logged, logged_messages, setup};
 
 #[derive(Debug)]
 struct AsksForTool;
@@ -86,7 +87,7 @@ async fn a_tool_use_stop_without_tools_ends_the_turn_on_that_step() -> Result<()
             .any(|event| matches!(event.kind, SessionEventKind::ToolCallStarted { .. })),
         "no tool runs: {events:?}"
     );
-    let messages = env.sessions.all_messages(env.session_id).await?;
+    let messages = logged_messages(&env.sessions, env.session_id).await?;
     let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
     assert_eq!(
         roles,
@@ -134,13 +135,13 @@ async fn a_refused_model_call_ends_the_turn_with_the_model_message() -> Result<(
         ),
         "{events:?}"
     );
-    let messages = env.sessions.all_messages(env.session_id).await?;
+    let messages = logged_messages(&env.sessions, env.session_id).await?;
     assert_eq!(messages[1].status, MessageStatus::Error, "{messages:?}");
     Ok(())
 }
 
 #[tokio::test]
-async fn a_closed_database_ends_the_turn_with_a_store_error() -> Result<(), Box<dyn Error>> {
+async fn a_closed_database_still_finishes_the_turn_in_the_log() -> Result<(), Box<dyn Error>> {
     let db = db::in_memory().await?;
     let env = setup(&db, ClosesPool(db.clone()), false).await?;
 
@@ -149,9 +150,16 @@ async fn a_closed_database_ends_the_turn_with_a_store_error() -> Result<(), Box<
     assert!(
         matches!(
             events.last().map(|ev| &ev.kind),
-            Some(SessionEventKind::TurnError { message }) if message.starts_with("store error:")
+            Some(SessionEventKind::TurnDone)
         ),
         "{events:?}"
+    );
+    let messages = logged_messages(&env.sessions, env.session_id).await?;
+    let roles: Vec<_> = messages.iter().map(StoredMessage::role).collect();
+    assert_eq!(
+        roles,
+        ["user", "assistant"],
+        "the log keeps the turn the index missed"
     );
     Ok(())
 }
@@ -178,11 +186,7 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
         label: None,
         created_at: Utc::now(),
     };
-    let assistant_id = dangling_assistant.id;
-    env.sessions.append_message(dangling_assistant).await?;
-    env.sessions
-        .update_leaf(env.session_id, assistant_id)
-        .await?;
+    append_logged(&env.sessions, &[&dangling_assistant]).await?;
 
     let events = env.run(env.request()).await?;
 
@@ -194,12 +198,19 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
         ),
         "{events:?}"
     );
-    let messages = env.sessions.all_messages(env.session_id).await?;
+    let messages = logged_messages(&env.sessions, env.session_id).await?;
+    let [dangling, user, closing] = messages.as_slice() else {
+        return Err(format!("expected dangling, user, and closing reply: {messages:?}").into());
+    };
+    assert_eq!(dangling.id, dangling_assistant.id);
+    assert_eq!(user.role(), "user");
     assert_eq!(
-        messages.len(),
-        2,
-        "dangling assistant and new user: {messages:?}"
+        closing.parent_id,
+        Some(user.id),
+        "the failed turn is closed"
     );
+    assert_eq!(closing.status, MessageStatus::Aborted);
+    assert_eq!(closing.model.as_deref(), Some("m"));
     Ok(())
 }
 

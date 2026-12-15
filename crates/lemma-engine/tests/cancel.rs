@@ -19,7 +19,7 @@ use lemma_store::session::MessageStatus;
 use serde_json::json;
 use tokio::sync::Notify;
 
-use crate::common::setup;
+use crate::common::{logged_messages, setup};
 
 #[derive(Debug)]
 struct StalledAdapter;
@@ -128,7 +128,7 @@ async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
         Some(SessionEventKind::TurnAborted)
     ));
 
-    let messages = env.sessions.all_messages(env.session_id).await?;
+    let messages = logged_messages(&env.sessions, env.session_id).await?;
     assert_eq!(messages.len(), 2);
     let assistant = &messages[1];
     assert_eq!(assistant.status, MessageStatus::Aborted);
@@ -174,7 +174,7 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
         events.last().map(|ev| &ev.kind),
         Some(SessionEventKind::TurnAborted)
     ));
-    let messages = env.sessions.all_messages(env.session_id).await?;
+    let messages = logged_messages(&env.sessions, env.session_id).await?;
     let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
     assert_eq!(
         roles,

@@ -19,7 +19,7 @@ use lemma_core::{
 use lemma_store::db;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
-use crate::common::setup;
+use crate::common::{append_logged, logged_messages, setup};
 
 static NEXT_MILLIS: AtomicI64 = AtomicI64::new(1_700_000_000_000);
 
@@ -156,12 +156,11 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
             finished_at: None,
         },
     );
-    for message in [&root, &mixed, &result, &calls_only, &last_result] {
-        env.sessions.append_message(message.clone()).await?;
-    }
-    env.sessions
-        .update_leaf(env.session_id, last_result.id)
-        .await?;
+    append_logged(
+        &env.sessions,
+        &[&root, &mixed, &result, &calls_only, &last_result],
+    )
+    .await?;
 
     let _ = env.run(env.request()).await?;
 
@@ -188,7 +187,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         recorded.messages[1]
     );
     assert_eq!(recorded.messages[2].visible_text(), "hello", "new user");
-    let stored = env.sessions.all_messages(env.session_id).await?;
+    let stored = logged_messages(&env.sessions, env.session_id).await?;
     assert_eq!(stored.len(), 7, "stored history remains unchanged");
     assert_eq!(
         stored[1].body.tool_calls().count(),

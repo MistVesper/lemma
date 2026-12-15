@@ -1,13 +1,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use dashmap::DashMap;
 use dunce;
 use sqlx::{SqliteExecutor, SqlitePool};
 use tokio::fs;
-use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::db::DbPool;
@@ -27,11 +24,14 @@ pub(super) type SessionRow = (
 
 /// Session domain service over the `session_index` SQLite table and `.jsonl`
 /// session logs under `<data_dir>/sessions/`.
+///
+/// Appends to an existing log go through the engine's session handle, the
+/// single writer per session, which then records them with
+/// [`record_log_append`](Self::record_log_append).
 #[derive(Debug, Clone)]
 pub struct SessionService {
     pub(super) db: SqlitePool,
     pub(super) sessions_dir: PathBuf,
-    locks: Arc<DashMap<Uuid, Arc<Mutex<()>>>>,
 }
 
 impl SessionService {
@@ -41,14 +41,13 @@ impl SessionService {
         Self {
             db: db.0,
             sessions_dir: data_dir.join("sessions"),
-            locks: Arc::default(),
         }
     }
 
     /// Path to `<data_dir>/sessions/<id>.jsonl`.
     #[must_use]
     pub fn log_path(&self, id: Uuid) -> PathBuf {
-        self.session_path(id)
+        self.sessions_dir.join(format!("{id}.jsonl"))
     }
 
     /// Lists every session, most recently updated first.
@@ -92,7 +91,7 @@ impl SessionService {
             directory,
             created_at: now,
         };
-        let path = self.session_path(id);
+        let path = self.log_path(id);
         let (file_size, mtime_ns) =
             session_log_io::write_new_log(&self.sessions_dir, &path, &header).await?;
         if let Err(err) = upsert_session_row(&self.db, &session, file_size, mtime_ns).await {
@@ -108,47 +107,13 @@ impl SessionService {
     ///
     /// [`SessionError::Store`] when the database fails.
     pub async fn find(&self, id: Uuid) -> Result<Option<Session>, SessionError> {
-        self.find_unlocked(id).await
-    }
-
-    /// Renames a session, appending `session_info` to `<id>.jsonl` outside SQLite
-    /// transactions before updating `session_index`.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::TitleRequired`] for a blank title, [`SessionError::NotFound`]
-    /// when missing, and [`SessionError::Store`] when I/O fails.
-    pub async fn rename(&self, id: Uuid, title: &str) -> Result<Session, SessionError> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err(SessionError::TitleRequired);
-        }
-        let lock = self.session_lock(id);
-        let _guard = lock.lock().await;
-        let mut current = self
-            .find_unlocked(id)
-            .await?
-            .ok_or(SessionError::NotFound)?;
-        let now = Utc::now();
-        let entry = SessionEntry::SessionInfo {
-            title: title.to_owned(),
-            updated_at: now,
-        };
-        let (file_size, mtime_ns) =
-            session_log_io::append_entry(&self.session_path(id), &entry).await?;
-        sqlx::query(
-            "UPDATE session_index SET title = ?, updated_at = ?, file_size = ?, mtime_ns = ? WHERE id = ?",
+        let row = sqlx::query_as::<_, SessionRow>(
+            "SELECT id, title, leaf_id, directory, created_at, updated_at FROM session_index WHERE id = ?",
         )
-        .bind(title)
-        .bind(now)
-        .bind(file_size)
-        .bind(mtime_ns)
         .bind(id)
-        .execute(&self.db)
+        .fetch_optional(&self.db)
         .await?;
-        current.title = title.to_owned();
-        current.updated_at = now;
-        Ok(current)
+        Ok(row.map(session_from_row))
     }
 
     /// Permanently deletes a session's `.jsonl` log file first, then removes its
@@ -159,14 +124,10 @@ impl SessionService {
     /// [`SessionError::NotFound`] when no such session exists and
     /// [`SessionError::Store`] when the filesystem or database fails.
     pub async fn delete(&self, id: Uuid) -> Result<(), SessionError> {
-        let lock = self.session_lock(id);
-        let guard = lock.lock().await;
-        if self.find_unlocked(id).await?.is_none() {
-            drop(guard);
-            self.locks.remove(&id);
+        if self.find(id).await?.is_none() {
             return Err(SessionError::NotFound);
         }
-        match fs::remove_file(self.session_path(id)).await {
+        match fs::remove_file(self.log_path(id)).await {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(SessionError::from(e)),
@@ -175,60 +136,35 @@ impl SessionService {
             .bind(id)
             .execute(&self.db)
             .await?;
-        drop(guard);
-        self.locks.remove(&id);
         Ok(())
     }
 
-    /// Updates `session_index` metadata after an external handle appends to `<id>.jsonl`.
+    /// Writes `session`'s title, active leaf, and `updated_at` with the log's
+    /// `(file_size, mtime_ns)` stamp to `session_index` after an append to its `.jsonl` log.
     ///
     /// # Errors
     ///
     /// [`SessionError::Store`] when the database fails.
     pub async fn record_log_append(
         &self,
-        id: Uuid,
-        leaf_id: Option<Uuid>,
-        updated_at: DateTime<Utc>,
+        session: &Session,
         file_size: i64,
         mtime_ns: i64,
     ) -> Result<(), SessionError> {
         sqlx::query(
             "UPDATE session_index
-             SET leaf_id = ?, updated_at = ?, file_size = ?, mtime_ns = ?
+             SET title = ?, leaf_id = ?, updated_at = ?, file_size = ?, mtime_ns = ?
              WHERE id = ?",
         )
-        .bind(leaf_id)
-        .bind(updated_at)
+        .bind(&session.title)
+        .bind(session.leaf_id)
+        .bind(session.updated_at)
         .bind(file_size)
         .bind(mtime_ns)
-        .bind(id)
+        .bind(session.id)
         .execute(&self.db)
         .await?;
         Ok(())
-    }
-
-    pub(super) async fn find_unlocked(&self, id: Uuid) -> Result<Option<Session>, SessionError> {
-        let row = sqlx::query_as::<_, SessionRow>(
-            "SELECT id, title, leaf_id, directory, created_at, updated_at FROM session_index WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_optional(&self.db)
-        .await?;
-        Ok(row.map(session_from_row))
-    }
-
-    pub(super) fn session_path(&self, id: Uuid) -> PathBuf {
-        self.sessions_dir.join(format!("{id}.jsonl"))
-    }
-
-    pub(super) fn session_lock(&self, id: Uuid) -> Arc<Mutex<()>> {
-        Arc::clone(
-            self.locks
-                .entry(id)
-                .or_insert_with(|| Arc::new(Mutex::new(())))
-                .value(),
-        )
     }
 }
 

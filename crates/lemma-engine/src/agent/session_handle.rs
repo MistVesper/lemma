@@ -4,17 +4,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::Utc;
 use lemma_core::ApiFormat;
 use lemma_store::session::{
-    Message as StoredMessage, Session, SessionEntry, SessionError, SessionService, SessionTree,
-    UnclosedTurnAction, append_entry_to_file, open_append_log, read_parsed_log,
+    Message as StoredMessage, Session, SessionEntry, SessionError, SessionService, read_parsed_log,
 };
 use tokio::fs::File;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::agent::loaded_tree::LoadedTree;
+use crate::agent::branch_target::BranchTarget;
+use crate::agent::loaded_tree::{LoadedTree, UnclosedTurnAction};
 use crate::agent::persist;
 use crate::agent::session_event::SessionEventKind;
+use crate::agent::session_log;
 use crate::agent::session_slot::SessionSlot;
+use crate::agent::session_tree::SessionTree;
 
 #[derive(Debug, Default)]
 pub(crate) struct HandleTreeState {
@@ -23,6 +25,8 @@ pub(crate) struct HandleTreeState {
     pub(crate) log: Option<File>,
 }
 
+/// Single writer of one session: every append to `<id>.jsonl` holds `tree_lock`
+/// and goes through [`session_log::append`].
 #[derive(Debug)]
 pub(crate) struct SessionHandle<A> {
     pub(crate) session_id: Uuid,
@@ -77,16 +81,6 @@ impl<A> SessionHandle<A> {
         &self,
         state: &'guard mut HandleTreeState,
         sessions: &SessionService,
-    ) -> Result<&'guard mut LoadedTree, SessionError> {
-        self.ensure_loaded_parts(state, sessions)
-            .await
-            .map(|(tree, _)| tree)
-    }
-
-    async fn ensure_loaded_parts<'guard>(
-        &self,
-        state: &'guard mut HandleTreeState,
-        sessions: &SessionService,
     ) -> Result<(&'guard mut LoadedTree, &'guard mut Option<File>), SessionError> {
         if state.deleted {
             return Err(SessionError::NotFound);
@@ -94,12 +88,11 @@ impl<A> SessionHandle<A> {
         let tree = match state.tree.take() {
             Some(tree) => tree,
             None => {
-                let meta = sessions
-                    .find(self.session_id)
-                    .await?
-                    .ok_or(SessionError::NotFound)?;
+                if sessions.find(self.session_id).await?.is_none() {
+                    return Err(SessionError::NotFound);
+                }
                 let parsed = read_parsed_log(&sessions.log_path(self.session_id)).await?;
-                let mut loaded = LoadedTree::from_session(meta, parsed.messages);
+                let mut loaded = LoadedTree::from_session(parsed.session(), parsed.messages);
                 if !self.slot.is_running() {
                     self.close_open_turn_parts(&mut loaded, &mut state.log, sessions, None, false)
                         .await?;
@@ -110,45 +103,31 @@ impl<A> SessionHandle<A> {
         Ok((state.tree.insert(tree), &mut state.log))
     }
 
+    /// Closes a turn an earlier run left open, then resolves the parent of a new turn at `target`.
+    pub(crate) async fn prepare_turn(
+        &self,
+        state: &mut HandleTreeState,
+        sessions: &SessionService,
+        target: BranchTarget,
+    ) -> Result<Option<Uuid>, SessionError> {
+        let (tree, log) = self.ensure_loaded(state, sessions).await?;
+        self.close_open_turn_parts(tree, log, sessions, None, false)
+            .await?;
+        tree.resolve_branch_parent(target)
+    }
+
     pub(crate) async fn append_settled(
         &self,
         sessions: &SessionService,
         entry: StoredMessage,
     ) -> Result<Arc<StoredMessage>, SessionError> {
         let mut state = self.tree_lock.lock().await;
-        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
-        self.append_settled_parts(tree, log, sessions, entry).await
-    }
-
-    async fn append_settled_parts(
-        &self,
-        tree: &mut LoadedTree,
-        log: &mut Option<File>,
-        sessions: &SessionService,
-        entry: StoredMessage,
-    ) -> Result<Arc<StoredMessage>, SessionError> {
-        let record = SessionEntry::Message {
-            id: entry.id,
-            parent_id: entry.parent_id,
-            body: Box::new(entry.body.clone()),
-            status: entry.status,
-            error: entry.error.clone(),
-            provider_id: entry.provider_id,
-            model: entry.model.clone(),
-            api_format: entry.api_format.map(|f| f.as_str().to_owned()),
-            created_at: entry.created_at,
-        };
-        let (file_size, mtime_ns) = self.write_record(log, sessions, &record).await?;
-        sessions
-            .record_log_append(
-                self.session_id,
-                Some(entry.id),
-                entry.created_at,
-                file_size,
-                mtime_ns,
-            )
-            .await?;
-        Ok(tree.push_message(entry))
+        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
+        let record = SessionEntry::from(&entry);
+        session_log::append(log, sessions, tree, &record, |tree| {
+            tree.push_message(entry)
+        })
+        .await
     }
 
     pub(crate) async fn close_open_turn(
@@ -161,9 +140,21 @@ impl<A> SessionHandle<A> {
         if state.deleted {
             return Ok(());
         }
-        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
+        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
         self.close_open_turn_parts(tree, log, sessions, turn_meta, emit_events)
             .await
+    }
+
+    /// Closes the turn a failed run left open; when that fails too, the next
+    /// [`prepare_turn`](Self::prepare_turn) or tree load closes it.
+    pub(crate) async fn close_failed_turn(
+        &self,
+        sessions: &SessionService,
+        turn_meta: (Uuid, &str, ApiFormat),
+    ) {
+        if let Err(err) = self.close_open_turn(sessions, Some(turn_meta), true).await {
+            tracing::warn!(session_id = %self.session_id, error = %err, "failed turn left open");
+        }
     }
 
     async fn close_open_turn_parts(
@@ -195,9 +186,11 @@ impl<A> SessionHandle<A> {
                     now,
                 ),
             };
-            let settled = self
-                .append_settled_parts(tree, log, sessions, entry)
-                .await?;
+            let record = SessionEntry::from(&entry);
+            let settled = session_log::append(log, sessions, tree, &record, |tree| {
+                tree.push_message(entry)
+            })
+            .await?;
             current_leaf = settled.id;
             if emit_events {
                 self.slot.emit_at(
@@ -214,7 +207,7 @@ impl<A> SessionHandle<A> {
         sessions: &SessionService,
     ) -> Result<SessionTree, SessionError> {
         let mut state = self.tree_lock.lock().await;
-        let tree = self.ensure_loaded(&mut state, sessions).await?;
+        let (tree, _) = self.ensure_loaded(&mut state, sessions).await?;
         Ok(SessionTree {
             leaf_id: tree.meta.leaf_id,
             messages: tree.messages.iter().map(|m| (**m).clone()).collect(),
@@ -230,14 +223,20 @@ impl<A> SessionHandle<A> {
         if self.slot.is_running() {
             return Ok(None);
         }
-        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
+        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
         if let Some(target_id) = leaf_id {
             tree.validate_turn_boundary(target_id)?;
         }
-        *log = None;
-        let updated = sessions.set_leaf(self.session_id, leaf_id).await?;
-        tree.apply_leaf(updated.leaf_id, updated.updated_at);
-        Ok(Some(updated))
+        let now = Utc::now();
+        let record = SessionEntry::Leaf {
+            leaf_id,
+            updated_at: now,
+        };
+        session_log::append(log, sessions, tree, &record, |tree| {
+            tree.apply_leaf(leaf_id, now);
+        })
+        .await?;
+        Ok(Some(tree.meta.clone()))
     }
 
     pub(crate) async fn set_message_label(
@@ -247,16 +246,23 @@ impl<A> SessionHandle<A> {
         label: &str,
     ) -> Result<StoredMessage, SessionError> {
         let mut state = self.tree_lock.lock().await;
-        let (tree, log) = self.ensure_loaded_parts(&mut state, sessions).await?;
-        if !tree.index_by_id.contains_key(&message_id) {
+        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
+        let Some(&index) = tree.index_by_id.get(&message_id) else {
             return Err(SessionError::MessageNotFound);
-        }
-        *log = None;
-        let updated = sessions
-            .set_message_label(self.session_id, message_id, label)
-            .await?;
-        let _ = tree.apply_label(message_id, updated.label.clone(), Utc::now());
-        Ok(updated)
+        };
+        let trimmed = label.trim();
+        let label = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        let now = Utc::now();
+        let record = SessionEntry::Label {
+            target_id: message_id,
+            label: label.clone(),
+            created_at: now,
+        };
+        let labeled = session_log::append(log, sessions, tree, &record, |tree| {
+            tree.apply_label(index, label, now)
+        })
+        .await?;
+        Ok(StoredMessage::clone(&labeled))
     }
 
     pub(crate) async fn rename(
@@ -264,29 +270,22 @@ impl<A> SessionHandle<A> {
         sessions: &SessionService,
         title: &str,
     ) -> Result<Session, SessionError> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(SessionError::TitleRequired);
+        }
         let mut state = self.tree_lock.lock().await;
-        if state.deleted {
-            return Err(SessionError::NotFound);
-        }
-        state.log = None;
-        let updated = sessions.rename(self.session_id, title).await?;
-        if let Some(t) = &mut state.tree {
-            t.apply_rename(updated.title.clone(), updated.updated_at);
-        }
-        Ok(updated)
-    }
-
-    async fn write_record(
-        &self,
-        log: &mut Option<File>,
-        sessions: &SessionService,
-        record: &SessionEntry,
-    ) -> Result<(i64, i64), SessionError> {
-        let file = match log {
-            Some(file) => file,
-            None => log.insert(open_append_log(&sessions.log_path(self.session_id)).await?),
+        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
+        let now = Utc::now();
+        let record = SessionEntry::SessionInfo {
+            title: title.to_owned(),
+            updated_at: now,
         };
-        append_entry_to_file(file, record).await
+        session_log::append(log, sessions, tree, &record, |tree| {
+            tree.apply_rename(title.to_owned(), now);
+        })
+        .await?;
+        Ok(tree.meta.clone())
     }
 }
 
@@ -296,33 +295,24 @@ mod tests {
     use std::{env, fs};
 
     use chrono::Utc;
-    use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent, ToolCall};
+    use lemma_core::{ApiFormat, ContentBlock, Message as CoreMessage, StopReason, ToolCall};
     use lemma_exec::tool::CancelToken;
     use lemma_store::db;
     use lemma_store::session::{
-        Message as StoredMessage, MessageStatus, SessionError, SessionService,
+        Message as StoredMessage, MessageStatus, SessionError, SessionService, read_parsed_log,
     };
     use serde_json::Map;
+    use tokio::fs::File;
     use uuid::Uuid;
 
+    use crate::agent::branch_target::BranchTarget;
+    use crate::agent::persist;
     use crate::agent::session_event::{SessionEventKind, TurnOutcome};
 
     use super::SessionHandle;
 
-    fn stored_msg(session_id: Uuid, parent_id: Option<Uuid>, body: CoreMessage) -> StoredMessage {
-        StoredMessage {
-            id: Uuid::new_v4(),
-            session_id,
-            parent_id,
-            body,
-            status: MessageStatus::Done,
-            error: None,
-            provider_id: None,
-            model: None,
-            api_format: None,
-            label: None,
-            created_at: Utc::now(),
-        }
+    fn user_msg(session_id: Uuid) -> StoredMessage {
+        persist::user(Uuid::new_v4(), session_id, None, "hi".to_owned())
     }
 
     #[tokio::test]
@@ -348,29 +338,18 @@ mod tests {
         assert!(handle.try_evict_idle() > 0, "idle handle evicts tree");
 
         let _ = handle.list_messages(&sessions).await?;
-        let _ = handle.list_messages(&sessions).await?;
         handle.close_open_turn(&sessions, None, false).await?;
 
         let user = handle
-            .append_settled(
-                &sessions,
-                stored_msg(
-                    session.id,
-                    None,
-                    CoreMessage::User {
-                        content: vec![ContentBlock::Text(TextContent {
-                            text: "hi".to_owned(),
-                        })],
-                    },
-                ),
-            )
+            .append_settled(&sessions, user_msg(session.id))
             .await?;
         handle.close_open_turn(&sessions, None, true).await?;
 
         let tool_assistant = handle
             .append_settled(
                 &sessions,
-                stored_msg(
+                persist::settled(
+                    Uuid::new_v4(),
                     session.id,
                     Some(user.id),
                     CoreMessage::Assistant {
@@ -409,12 +388,32 @@ mod tests {
             Err(SessionError::MessageNotFound)
         ));
         let labeled = handle
-            .set_message_label(&sessions, user.id, "checkpoint")
+            .set_message_label(&sessions, user.id, "  checkpoint  ")
             .await?;
         assert_eq!(labeled.label.as_deref(), Some("checkpoint"));
 
-        let renamed = handle.rename(&sessions, "Loaded Title").await?;
+        let renamed = handle.rename(&sessions, " Loaded Title ").await?;
         assert_eq!(renamed.title, "Loaded Title");
+        assert!(matches!(
+            handle.rename(&sessions, "  ").await,
+            Err(SessionError::TitleRequired)
+        ));
+
+        let logged = read_parsed_log(&sessions.log_path(session.id)).await?;
+        let indexed = sessions
+            .find(session.id)
+            .await?
+            .ok_or("index row missing")?;
+        assert_eq!(
+            logged.session(),
+            renamed,
+            "the log replays the tree's metadata"
+        );
+        assert_eq!(indexed, renamed, "the index follows each append");
+        assert_eq!(
+            logged.messages,
+            handle.list_messages(&sessions).await?.messages
+        );
 
         {
             let mut state = handle.tree_lock.lock().await;
@@ -431,6 +430,56 @@ mod tests {
             handle.rename(&sessions, "After Delete").await,
             Err(SessionError::NotFound)
         ));
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_turn_that_fails_to_close_is_closed_before_the_next_turn()
+    -> Result<(), Box<dyn Error>> {
+        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
+        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let session = sessions.create(None).await?;
+        let log_path = sessions.log_path(session.id);
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let user = handle
+            .append_settled(&sessions, user_msg(session.id))
+            .await?;
+
+        handle.tree_lock.lock().await.log = Some(File::open(&log_path).await?);
+        handle
+            .close_failed_turn(&sessions, (Uuid::new_v4(), "m", ApiFormat::Anthropic))
+            .await;
+        let _ = handle.slot.finish_with_terminal(
+            SessionEventKind::TurnDone,
+            TurnOutcome::Done,
+            Utc::now(),
+        );
+        assert_eq!(
+            handle.list_messages(&sessions).await?.leaf_id,
+            Some(user.id),
+            "a failed close leaves the turn open in memory and in the log"
+        );
+        assert_eq!(read_parsed_log(&log_path).await?.messages.len(), 1);
+
+        let parent = {
+            let mut state = handle.tree_lock.lock().await;
+            assert!(state.log.is_none(), "a failed append drops the log handle");
+            handle
+                .prepare_turn(&mut state, &sessions, BranchTarget::ActiveLeaf)
+                .await?
+        };
+        let logged = read_parsed_log(&log_path).await?.messages;
+        assert_eq!(logged.len(), 2, "user and aborted reply: {logged:?}");
+        let aborted = &logged[1];
+        assert_eq!(aborted.status, MessageStatus::Aborted);
+        assert_eq!(aborted.parent_id, Some(user.id));
+        assert_eq!(
+            parent,
+            Some(aborted.id),
+            "the next turn continues after the closed turn"
+        );
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

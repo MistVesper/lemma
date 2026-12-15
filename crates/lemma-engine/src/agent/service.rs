@@ -5,23 +5,22 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use lemma_core::Connector;
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
 use lemma_exec::tool::{
     BashTool, CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry, WriteFileTool,
 };
 use lemma_store::provider::ProviderService;
-use lemma_store::session::{BranchTarget, Session, SessionService};
+use lemma_store::session::{Session, SessionService};
 use tokio::fs;
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
 use crate::agent::agent_loop::AgentLoop;
+use crate::agent::branch_target::BranchTarget;
 use crate::agent::send_input::{
     InputDelivery, InputDisposition, QueueDelivery, SendInputRequest, SendInputResult,
 };
-use crate::agent::session_event::{SessionEventKind, SessionStatusSnapshot, TurnOutcome};
 use crate::agent::session_runs::SessionRuns;
 use crate::agent::slot_state::QueuedTurn;
 use crate::agent::tool_runtime::ToolRuntime;
@@ -136,58 +135,23 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             },
             None => candidate,
         };
-
-        let (session_meta, parent_id) = {
-            let tree = handle
-                .ensure_loaded(&mut tree_state, &self.sessions)
-                .await?;
-            let parent_id = tree.resolve_branch_parent(req.branch)?;
-            (tree.meta.clone(), parent_id)
-        };
-        let cancel = CancelToken::new();
-        let tools = session_tools(
-            &self.workspaces_dir,
-            &session_meta,
-            &cancel,
-            web_backends,
-            self.web_http.as_ref(),
-        )
-        .await?;
-        let prompt = system_prompt(tools.env.root());
+        let parent_id = handle
+            .prepare_turn(&mut tree_state, &self.sessions, req.branch)
+            .await?;
         let user_message_id = initial.user_message_id;
         handle.slot.start_run(user_message_id, cancel.clone());
         drop(tree_state);
 
         self.runs.evict_over_budget();
-        let (runs, loop_handle) = (Arc::clone(&self.runs), Arc::clone(&handle));
         let agent_loop = AgentLoop::new(
             self.sessions.clone(),
-            Arc::clone(&runs),
-            Arc::clone(&loop_handle),
+            Arc::clone(&self.runs),
+            handle,
             tools,
             req.session_id,
             prompt,
         );
-        tokio::spawn(async move {
-            if let Err(err) = agent_loop.run_session(initial, parent_id, &cancel).await {
-                let (now, message) = (Utc::now(), err.to_string());
-                let outcome = TurnOutcome::Error {
-                    message: message.clone(),
-                };
-                let retention_gen = loop_handle.slot.finish_with_terminal(
-                    SessionEventKind::TurnError { message },
-                    outcome.clone(),
-                    now,
-                );
-                runs.statuses.publish(SessionStatusSnapshot {
-                    session_id: req.session_id,
-                    active_message_id: None,
-                    last_outcome: Some(outcome),
-                    updated_at: now,
-                });
-                runs.schedule_post_run_cleanup(req.session_id, retention_gen);
-            }
-        });
+        tokio::spawn(async move { agent_loop.run_session(initial, parent_id, &cancel).await });
         Ok(SendInputResult {
             message_id: user_message_id,
             disposition: InputDisposition::Started,

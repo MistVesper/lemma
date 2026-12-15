@@ -62,8 +62,9 @@ pub trait HttpTransport: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<Bytes, ModelError>> + Send;
 }
 
-/// Default transport backed by reqwest with a 15-second connect timeout and
-/// a 15-minute per-chunk stream idle timeout.
+/// Default transport backed by reqwest with a 15-second connect timeout and,
+/// for POST streams, a 15-minute idle timeout on the wait for the response
+/// headers and for each body chunk.
 #[derive(Debug, Clone)]
 pub struct ReqwestTransport {
     client: Client,
@@ -83,7 +84,7 @@ impl ReqwestTransport {
         Self::default()
     }
 
-    /// Creates the transport with a custom per-chunk stream idle timeout.
+    /// Creates the transport with a custom stream idle timeout.
     #[must_use]
     pub fn with_stream_idle_timeout(stream_idle_timeout: Duration) -> Self {
         let client = Client::builder()
@@ -128,18 +129,16 @@ impl HttpTransport for ReqwestTransport {
                 .body(body),
             headers,
         );
-        let resp = send(req).await?;
         let idle = self.stream_idle_timeout;
-        let inner = resp.bytes_stream();
-        let timed = stream::try_unfold(inner, move |mut s| async move {
+        let resp = time::timeout(idle, send(req))
+            .await
+            .map_err(|_| idle_timeout(idle))??;
+        let timed = stream::try_unfold(resp.bytes_stream(), move |mut s| async move {
             match time::timeout(idle, s.next()).await {
                 Ok(Some(Ok(chunk))) => Ok(Some((chunk, s))),
                 Ok(Some(Err(err))) => Err(error::transport(err)),
                 Ok(None) => Ok(None),
-                Err(_) => Err(error::transport(format!(
-                    "stream idle timeout after {} seconds",
-                    idle.as_secs()
-                ))),
+                Err(_) => Err(idle_timeout(idle)),
             }
         });
         Ok(Box::pin(timed))
@@ -182,6 +181,13 @@ impl HttpTransport for ReqwestTransport {
         }
         Ok(Bytes::from(out))
     }
+}
+
+fn idle_timeout(idle: Duration) -> ModelError {
+    error::transport(format!(
+        "stream idle timeout after {} seconds",
+        idle.as_secs()
+    ))
 }
 
 pub(crate) fn serialize_body<S: Serialize>(payload: &S) -> Result<Bytes, ModelError> {

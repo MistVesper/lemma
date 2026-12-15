@@ -94,6 +94,29 @@ async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<
 }
 
 #[tokio::test]
+async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout()
+-> Result<(), Box<dyn Error>> {
+    let base = serve(Router::new().route("/silent", post(pending::<()>))).await?;
+
+    let result = ReqwestTransport::with_stream_idle_timeout(Duration::from_millis(80))
+        .post_stream(
+            format!("{base}/silent"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
+        .await;
+
+    let Err(error) = result else {
+        return Err("a silent upstream streamed".into());
+    };
+    assert!(
+        error.message.contains("stream idle timeout"),
+        "expected idle timeout, got {error}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn an_error_status_fails_with_the_status_and_body() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
 

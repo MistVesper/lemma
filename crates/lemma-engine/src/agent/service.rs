@@ -82,6 +82,9 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// Submits a user message to `req.session_id`, either starting a new
     /// background run when idle or queueing (`Steer` / `FollowUp`) onto the active run.
     ///
+    /// Provider binding and the session's tools are prepared before the session
+    /// lock; under it only the run state and the branch target are checked.
+    ///
     /// # Errors
     ///
     /// [`AgentError`] when validation, provider binding, session lookup, branch
@@ -109,6 +112,21 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             .await?;
         let web_backends =
             web_tools::load_web_backends(&self.providers, self.web_http.is_some()).await?;
+        let session = self
+            .sessions
+            .find(req.session_id)
+            .await?
+            .ok_or(AgentError::SessionNotFound)?;
+        let cancel = CancelToken::new();
+        let tools = session_tools(
+            &self.workspaces_dir,
+            &session,
+            &cancel,
+            web_backends,
+            self.web_http.as_ref(),
+        )
+        .await?;
+        let prompt = system_prompt(tools.env.root());
 
         let handle = self.runs.handle(req.session_id);
         let mut tree_state = handle.tree_lock.lock().await;

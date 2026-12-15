@@ -1169,10 +1169,9 @@ async fn invalid_requests_carry_their_reasons_and_turns_fail_on_bad_workspaces()
         .await?;
     assert_eq!(unknown_abort.status, 200);
 
-    fs::write(
-        setup.engine.data_dir().join("workspaces"),
-        "not a directory",
-    )?;
+    let workspaces = setup.engine.data_dir().join("workspaces");
+    fs::remove_dir_all(&workspaces)?;
+    fs::write(&workspaces, "not a directory")?;
     let without_workspace = setup.send_input("answer", "hi").await?;
     assert_eq!(without_workspace.status, 500);
     setup.engine.reopen_with_secret_key("rotated").await?;

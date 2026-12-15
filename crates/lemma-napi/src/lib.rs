@@ -1,6 +1,7 @@
 //! Node-API addon that runs the engine over a loopback HTTP server inside
 //! the Electron utility process.
 
+use std::io;
 use std::path::Path;
 
 use lemma_engine::LoopbackServer;
@@ -24,13 +25,15 @@ pub struct Engine {
     server: LoopbackServer,
 }
 
-/// Starts the engine and its loopback HTTP server over `data_dir`.
+/// Starts the engine and its loopback HTTP server over `data_dir`, logging
+/// engine diagnostics to standard error.
 ///
 /// # Errors
 ///
 /// The startup step that failed, from [`LoopbackServer::start`].
 #[napi]
 pub async fn start(data_dir: String) -> Result<Engine> {
+    let _ = tracing_subscriber::fmt().with_writer(io::stderr).try_init();
     LoopbackServer::start(Path::new(&data_dir))
         .await
         .map(|server| Engine { server })

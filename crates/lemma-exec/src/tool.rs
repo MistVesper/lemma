@@ -13,8 +13,9 @@
 //!   from processes it left running is read for up to 200 ms, then its whole
 //!   process tree is terminated. On timeout or cancellation the tree gets
 //!   `SIGTERM` and up to 2 s to exit before `SIGKILL` to the process group on
-//!   Unix (engine shutdown skips the grace); Windows terminates the Job Object
-//!   the command runs in, falling back to `taskkill /T /F`.
+//!   Unix (engine shutdown skips the grace). On Windows the command starts
+//!   suspended, joins a kill-on-close Job Object before it runs, and
+//!   terminating the tree terminates that Job.
 //! - [`WebSearchTool`] and [`WebFetchTool`] try configured backends in rank
 //!   order and fall back on any error; [`WebSearchTool`] advertises its first
 //!   backend's [`ToolSpec`] and forwards only normalized `query` and

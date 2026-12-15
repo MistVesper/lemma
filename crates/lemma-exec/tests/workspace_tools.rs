@@ -445,6 +445,29 @@ async fn a_finished_command_leaves_no_background_process_running() -> Result<(),
     wait_until_gone(&fs::read_to_string(workspace.0.join("background.pid"))?).await
 }
 
+#[cfg(windows)]
+#[tokio::test]
+async fn a_finished_command_leaves_no_background_process_running() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    fs::write(
+        workspace.0.join("late.cmd"),
+        "@ping -n 2 127.0.0.1 >nul\r\n@echo alive> alive.txt\r\n",
+    )?;
+    let env = workspace.env().await?;
+
+    let result = env
+        .exec_command("start /B cmd /C late.cmd", Duration::from_secs(30), &|_| {})
+        .await?;
+
+    assert_eq!(result.stop, None, "{result:?}");
+    time::sleep(Duration::from_secs(3)).await;
+    assert!(
+        !workspace.0.join("alive.txt").exists(),
+        "the background process outlived its command"
+    );
+    Ok(())
+}
+
 #[cfg(unix)]
 async fn wait_until_gone(pid: &str) -> Result<(), Box<dyn Error>> {
     use std::process::Command;

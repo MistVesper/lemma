@@ -11,37 +11,29 @@ const GROUP_EXIT_POLL: Duration = Duration::from_millis(50);
 
 #[cfg(windows)]
 mod imp {
-    use std::{mem, ptr};
+    use std::io;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::ptr::{self, NonNull};
 
     use tokio::process::{Child, Command};
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    };
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
         SetInformationJobObject, TerminateJobObject,
     };
+    use windows_sys::Win32::System::Threading::{
+        CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
+    };
+    use windows_sys::core::BOOL;
 
     pub(crate) const SHELL: &str = "cmd";
 
-    struct JobHandle(HANDLE);
-
-    // SAFETY: Win32 kernel Job Object handles are thread-safe kernel references.
-    unsafe impl Send for JobHandle {}
-    // SAFETY: Win32 kernel Job Object handles are thread-safe kernel references.
-    unsafe impl Sync for JobHandle {}
-
-    impl Drop for JobHandle {
-        fn drop(&mut self) {
-            // SAFETY: `self.0` is a valid non-null Job Object handle owned exclusively by `JobHandle`.
-            unsafe {
-                CloseHandle(self.0);
-            }
-        }
-    }
-
     pub(crate) struct ProcessTree {
-        job: Option<JobHandle>,
-        pid: u32,
+        job: OwnedHandle,
     }
 
     pub(crate) fn shell_command(command: &str) -> Command {
@@ -51,61 +43,116 @@ mod imp {
     }
 
     impl ProcessTree {
-        pub(crate) fn bind(child: &Child, pid: u32) -> Self {
-            let job = create_kill_on_close_job().and_then(|job| {
-                let raw = child.raw_handle()?;
-                // SAFETY: `job.0` is a live Job Object handle and `raw` is the live process handle of `child`.
-                let assigned = unsafe { AssignProcessToJobObject(job.0, raw) };
-                (assigned != 0).then_some(job)
-            });
-            Self { job, pid }
+        pub(crate) fn spawn(command: &mut Command) -> io::Result<(Child, Self)> {
+            let child = command
+                .kill_on_drop(true)
+                .creation_flags(CREATE_SUSPENDED)
+                .spawn()?;
+            let tree = Self::contain(&child)?;
+            Ok((child, tree))
         }
 
-        #[cfg(test)]
-        pub(super) fn without_job(pid: u32) -> Self {
-            Self { job: None, pid }
+        fn contain(child: &Child) -> io::Result<Self> {
+            let process = child.raw_handle().ok_or(io::ErrorKind::NotFound)?;
+            let pid = child.id().ok_or(io::ErrorKind::NotFound)?;
+            let tree = Self {
+                job: create_kill_on_close_job()?,
+            };
+            // SAFETY: `tree.job` is a live Job Object handle and `process` is the live process handle of `child`.
+            win32_result(unsafe { AssignProcessToJobObject(tree.job.as_raw_handle(), process) })?;
+            resume_threads(pid)?;
+            Ok(tree)
         }
 
-        pub(crate) async fn kill_immediate(&mut self) {
-            if let Some(job) = self.job.take() {
-                // SAFETY: `job.0` is a live Job Object handle owned by `job`.
-                unsafe {
-                    TerminateJobObject(job.0, 1);
-                }
-                drop(job);
-            } else {
-                let _ = Command::new("taskkill")
-                    .args(["/T", "/F", "/PID", &self.pid.to_string()])
-                    .output()
-                    .await;
+        pub(crate) fn kill_immediate(&self) {
+            // SAFETY: `self.job` is a live Job Object handle owned by this tree.
+            unsafe {
+                TerminateJobObject(self.job.as_raw_handle(), 1);
             }
         }
     }
 
-    fn create_kill_on_close_job() -> Option<JobHandle> {
-        // SAFETY: Passing null security attributes and null name creates an anonymous Job Object.
-        let handle = ptr::NonNull::new(unsafe { CreateJobObjectW(ptr::null(), ptr::null()) })?;
-        let job = JobHandle(handle.as_ptr());
-        // SAFETY: `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` is a plain C struct valid when zero-initialized.
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { mem::zeroed() };
+    fn create_kill_on_close_job() -> io::Result<OwnedHandle> {
+        // SAFETY: Null security attributes and a null name create an anonymous Job Object.
+        let raw = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) };
+        let raw = NonNull::new(raw).ok_or_else(io::Error::last_os_error)?;
+        // SAFETY: `raw` is a new Job Object handle that nothing else owns.
+        let job = unsafe { OwnedHandle::from_raw_handle(raw.as_ptr()) };
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let size = u32::try_from(mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
-            .unwrap_or_default();
+        let size =
+            u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).unwrap_or_default();
         // SAFETY: `info` points to a valid `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` of `size` bytes.
-        let ok = unsafe {
+        win32_result(unsafe {
             SetInformationJobObject(
-                job.0,
+                job.as_raw_handle(),
                 JobObjectExtendedLimitInformation,
                 ptr::from_ref(&info).cast(),
                 size,
             )
+        })?;
+        Ok(job)
+    }
+
+    fn resume_threads(pid: u32) -> io::Result<()> {
+        // SAFETY: A system-wide thread snapshot takes no pointers.
+        let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+        if raw == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `raw` is a new snapshot handle that nothing else owns.
+        let snapshot = unsafe { OwnedHandle::from_raw_handle(raw) };
+        let mut entry = THREADENTRY32 {
+            dwSize: u32::try_from(size_of::<THREADENTRY32>()).unwrap_or_default(),
+            ..THREADENTRY32::default()
         };
-        (ok != 0).then_some(job)
+        let mut resumed = false;
+        // SAFETY: `entry` is a `THREADENTRY32` whose `dwSize` holds its size.
+        let mut listed = unsafe { Thread32First(snapshot.as_raw_handle(), &raw mut entry) };
+        while listed != 0 {
+            if entry.th32OwnerProcessID == pid {
+                resume_thread(entry.th32ThreadID)?;
+                resumed = true;
+            }
+            // SAFETY: `entry` is a `THREADENTRY32` whose `dwSize` holds its size.
+            listed = unsafe { Thread32Next(snapshot.as_raw_handle(), &raw mut entry) };
+        }
+        if resumed {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no thread of process {pid} to resume"),
+            ))
+        }
+    }
+
+    fn resume_thread(thread_id: u32) -> io::Result<()> {
+        // SAFETY: `OpenThread` takes no pointers and returns null on failure.
+        let raw = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, thread_id) };
+        let raw = NonNull::new(raw).ok_or_else(io::Error::last_os_error)?;
+        // SAFETY: `raw` is a new thread handle that nothing else owns.
+        let thread = unsafe { OwnedHandle::from_raw_handle(raw.as_ptr()) };
+        // SAFETY: `thread` is a live thread handle opened with `THREAD_SUSPEND_RESUME`.
+        if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    fn win32_result(ok: BOOL) -> io::Result<()> {
+        if ok == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 }
 
 #[cfg(not(windows))]
 mod imp {
+    use std::io;
+
     use tokio::process::{Child, Command};
 
     pub(crate) const SHELL: &str = "sh";
@@ -116,13 +163,15 @@ mod imp {
 
     pub(crate) fn shell_command(command: &str) -> Command {
         let mut cmd = Command::new(SHELL);
-        cmd.arg("-c").arg(command).process_group(0);
+        cmd.arg("-c").arg(command);
         cmd
     }
 
     impl ProcessTree {
-        pub(crate) fn bind(_child: &Child, pid: u32) -> Self {
-            Self { pid }
+        pub(crate) fn spawn(command: &mut Command) -> io::Result<(Child, Self)> {
+            let child = command.kill_on_drop(true).process_group(0).spawn()?;
+            let pid = child.id().ok_or(io::ErrorKind::NotFound)?;
+            Ok((child, Self { pid }))
         }
 
         pub(crate) fn signal_term(&self) {
@@ -133,7 +182,7 @@ mod imp {
             signal_group(self.pid, 0)
         }
 
-        pub(crate) async fn kill_immediate(&mut self) {
+        pub(crate) fn kill_immediate(&self) {
             signal_group(self.pid, libc::SIGKILL);
         }
     }
@@ -147,7 +196,7 @@ mod imp {
 pub(crate) use imp::{ProcessTree, SHELL, shell_command};
 
 pub(crate) async fn terminate_tree(
-    tree: &mut ProcessTree,
+    tree: &ProcessTree,
     child: &mut Child,
     immediate: bool,
 ) -> Option<i32> {
@@ -163,7 +212,7 @@ pub(crate) async fn terminate_tree(
         None
     };
 
-    tree.kill_immediate().await;
+    tree.kill_immediate();
     if let Some(status) = exited {
         return status.code();
     }
@@ -183,24 +232,4 @@ async fn stop_gracefully(tree: &ProcessTree, child: &mut Child) -> Option<ExitSt
     })
     .await;
     exited
-}
-
-#[cfg(test)]
-mod tests {
-    #[cfg(windows)]
-    use std::error::Error;
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn kill_immediate_handles_bound_job_and_taskkill_fallback() -> Result<(), Box<dyn Error>>
-    {
-        let mut proc = super::shell_command("ping -n 30 127.0.0.1 >nul").spawn()?;
-        let pid = proc.id().unwrap_or(0);
-        let mut bound = super::ProcessTree::bind(&proc, pid);
-        bound.kill_immediate().await;
-        let _ = proc.wait().await;
-        let mut fallback = super::ProcessTree::without_job(u32::MAX);
-        fallback.kill_immediate().await;
-        Ok(())
-    }
 }

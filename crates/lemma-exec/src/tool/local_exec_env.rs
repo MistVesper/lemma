@@ -114,16 +114,14 @@ impl ExecEnv for LocalExecEnv {
         timeout: Duration,
         on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ExecCommandResult, ToolError> {
-        let mut child = process_tree::shell_command(command)
-            .current_dir(&self.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| ToolError::Execution(format!("spawn command: {e}")))?;
-        let pid = child.id().unwrap_or(0);
-        let mut tree = ProcessTree::bind(&child, pid);
+        let (mut child, tree) = ProcessTree::spawn(
+            process_tree::shell_command(command)
+                .current_dir(&self.root)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+        )
+        .map_err(|e| ToolError::Execution(format!("spawn command: {e}")))?;
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         let mut stdout_cap = OutputCapture::default();
@@ -156,9 +154,8 @@ impl ExecEnv for LocalExecEnv {
                 Ended::Exited(code) => (code, None),
                 Ended::Stopped(stop) => {
                     let immediate = self.cancel.is_immediate();
-                    let mut terminate = pin!(process_tree::terminate_tree(
-                        &mut tree, &mut child, immediate
-                    ));
+                    let mut terminate =
+                        pin!(process_tree::terminate_tree(&tree, &mut child, immediate));
                     let code = loop {
                         tokio::select! {
                             () = &mut pipes, if pipes_open => pipes_open = false,
@@ -172,7 +169,7 @@ impl ExecEnv for LocalExecEnv {
                 let _ = time::timeout(PIPE_DRAIN_GRACE, &mut pipes).await;
             }
             if stop.is_none() {
-                tree.kill_immediate().await;
+                tree.kill_immediate();
             }
             (exit_code, stop)
         };

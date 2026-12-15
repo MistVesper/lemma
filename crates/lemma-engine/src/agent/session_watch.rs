@@ -414,6 +414,13 @@ mod tests {
         let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
         slot.start_run(Uuid::new_v4(), CancelToken::new());
         let mut stalled = Box::pin(watch(&slot, 0, Duration::ZERO));
+        slot.emit_at(
+            Utc::now(),
+            SessionEventKind::TextDelta {
+                block_index: 0,
+                content: "before the tool".to_owned(),
+            },
+        );
         flood_past_lag_limit(&slot);
 
         let retained = retained_tool_bytes(&slot);

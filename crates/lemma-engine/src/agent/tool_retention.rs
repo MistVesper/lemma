@@ -65,10 +65,13 @@ impl ToolRetention {
         id: u64,
         consumed: u64,
     ) {
-        if let Some(watcher) = self.watchers.get_mut(&id) {
-            watcher.consumed = consumed;
-            watcher.lagging = false;
-        }
+        self.watchers.insert(
+            id,
+            WatcherCursor {
+                consumed,
+                lagging: false,
+            },
+        );
         self.evict(events, base_seq);
     }
 
@@ -101,39 +104,33 @@ impl ToolRetention {
             self.pending_bytes += entry.1;
         }
         self.evict(events, base_seq);
-        while self.pending_bytes > LAG_LIMIT_BYTES && self.mark_slowest_lagging() {
+        while self.pending_bytes > LAG_LIMIT_BYTES {
+            let slowest = self.slowest_consumed();
+            for watcher in self.watchers.values_mut() {
+                watcher.lagging |= Some(watcher.consumed) == slowest;
+            }
             self.evict(events, base_seq);
         }
     }
 
-    fn mark_slowest_lagging(&mut self) -> bool {
-        let slowest = self
-            .watchers
-            .values_mut()
-            .filter(|watcher| !watcher.lagging)
-            .min_by_key(|watcher| watcher.consumed);
-        let Some(watcher) = slowest else {
-            return false;
-        };
-        watcher.lagging = true;
-        true
-    }
-
-    fn evict(&mut self, events: &mut [SessionEvent], base_seq: u64) {
-        let consumed_by_all = self
-            .watchers
+    fn slowest_consumed(&self) -> Option<u64> {
+        self.watchers
             .values()
             .filter(|watcher| !watcher.lagging)
             .map(|watcher| watcher.consumed)
-            .min();
-        for window in self.windows.values_mut() {
+            .min()
+    }
+
+    fn evict(&mut self, events: &mut [SessionEvent], base_seq: u64) {
+        let consumed_by_all = self.slowest_consumed();
+        for (call_id, window) in &mut self.windows {
             while let Some(&(idx, bytes)) = window.pending.front() {
                 if consumed_by_all.is_some_and(|consumed| seq_at(base_seq, idx) > consumed) {
                     break;
                 }
                 window.pending.pop_front();
                 self.pending_bytes -= bytes;
-                window.omit(events, idx, bytes);
+                window.omit(events, call_id, idx, bytes);
             }
         }
     }
@@ -146,17 +143,15 @@ impl OutputWindow {
         })
     }
 
-    fn omit(&mut self, events: &mut [SessionEvent], idx: usize, bytes: usize) {
+    fn omit(&mut self, events: &mut [SessionEvent], call_id: &str, idx: usize, bytes: usize) {
         self.omitted_bytes += bytes;
         let marker = match &mut self.omitted {
             Some((marker, last)) => {
                 *last = idx;
-                if let Some(event) = events.get_mut(idx) {
-                    event.kind = SessionEventKind::ToolCallUpdated {
-                        call_id: String::new(),
-                        output_delta: String::new(),
-                    };
-                }
+                events[idx].kind = SessionEventKind::ToolCallUpdated {
+                    call_id: String::new(),
+                    output_delta: String::new(),
+                };
                 *marker
             }
             None => {
@@ -164,11 +159,10 @@ impl OutputWindow {
                 idx
             }
         };
-        if let Some(SessionEventKind::ToolCallUpdated { output_delta, .. }) =
-            events.get_mut(marker).map(|event| &mut event.kind)
-        {
-            *output_delta = format!("\n[{} bytes omitted]\n", self.omitted_bytes);
-        }
+        events[marker].kind = SessionEventKind::ToolCallUpdated {
+            call_id: call_id.to_owned(),
+            output_delta: format!("\n[{} bytes omitted]\n", self.omitted_bytes),
+        };
     }
 }
 

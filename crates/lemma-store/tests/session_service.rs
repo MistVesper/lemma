@@ -504,7 +504,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
 }
 
 #[tokio::test]
-async fn sync_index_skips_unchanged_recovers_leaf_entries_and_quarantines_corrupt_logs()
+async fn sync_index_skips_unchanged_logs_and_rebuilds_changed_ones_from_their_entries()
 -> Result<(), Box<dyn Error>> {
     let empty_data = TempDir::new()?;
     let db = db::in_memory().await?;
@@ -525,89 +525,49 @@ async fn sync_index_skips_unchanged_recovers_leaf_entries_and_quarantines_corrup
     let data = TempDir::new()?;
     let sessions = SessionService::new(db.clone(), &data.0);
     let branched = sessions.create(None).await?;
-    sessions.rename(branched.id, "Branched").await?;
     let u0 = entry(branched.id, None, "q", at(1));
     let a1 = assistant_entry(branched.id, Some(u0.id), "branch 1", None, at(2));
     let a2 = assistant_entry(branched.id, Some(u0.id), "branch 2", None, at(3));
-    for m in [u0.clone(), a1.clone(), a2.clone()] {
-        sessions.append_message(m).await?;
+    append_messages(&sessions, &[&u0, &a1, &a2]).await?;
+    for record in [
+        SessionEntry::SessionInfo {
+            title: "Branched".to_owned(),
+            updated_at: at(4),
+        },
+        SessionEntry::Label {
+            target_id: a1.id,
+            label: Some("kept".to_owned()),
+            created_at: at(5),
+        },
+        SessionEntry::Leaf {
+            leaf_id: Some(a1.id),
+            updated_at: at(6),
+        },
+    ] {
+        append(&sessions, branched.id, &record).await?;
     }
-    sessions
-        .set_message_label(branched.id, a1.id, "kept")
-        .await?;
-    sessions.set_leaf(branched.id, Some(a1.id)).await?;
 
     let rewound = sessions.create(None).await?;
-    let ru = entry(rewound.id, None, "rq", at(4));
-    let ra = assistant_entry(rewound.id, Some(ru.id), "ra", None, at(5));
-    sessions.append_message(ru).await?;
-    sessions.append_message(ra).await?;
-    sessions.set_leaf(rewound.id, None).await?;
+    let ru = entry(rewound.id, None, "rq", at(7));
+    let ra = assistant_entry(rewound.id, Some(ru.id), "ra", None, at(8));
+    append_messages(&sessions, &[&ru, &ra]).await?;
+    let rewind = SessionEntry::Leaf {
+        leaf_id: None,
+        updated_at: at(9),
+    };
+    append(&sessions, rewound.id, &rewind).await?;
 
-    sqlx::query("UPDATE session_index SET title = 'CachedInIndex' WHERE id = ?")
-        .bind(branched.id)
-        .execute(db.pool())
-        .await?;
-    sessions.sync_index().await?;
-    assert_eq!(
-        sessions.find(branched.id).await?.ok_or("missing")?.title,
-        "CachedInIndex",
-        "unchanged (file_size, mtime_ns) skips opening and re-parsing jsonl"
-    );
-
-    sqlx::query("DELETE FROM session_index")
-        .execute(db.pool())
-        .await?;
-
-    let invalid_leaf = sessions.create(None).await?;
-    let iu = entry(invalid_leaf.id, None, "iq", at(6));
-    let ia = assistant_entry(invalid_leaf.id, Some(iu.id), "ia", None, at(7));
-    sessions.append_message(iu.clone()).await?;
-    sessions.append_message(ia.clone()).await?;
-    let mut handle = open_append_log(&sessions.log_path(invalid_leaf.id)).await?;
-    append_entry_to_file(
-        &mut handle,
-        &SessionEntry::Leaf {
-            leaf_id: Some(iu.id),
-            updated_at: at(8),
-        },
-    )
-    .await?;
-    drop(handle);
-
-    let corrupt = sessions.create(None).await?;
-    let corrupt_path = sessions.log_path(corrupt.id);
-    let mut corrupt_bytes = fs::read(&corrupt_path)?;
-    corrupt_bytes.extend_from_slice(b"not-json\n");
-    fs::write(&corrupt_path, corrupt_bytes)?;
-
-    let stale = sessions.create(None).await?;
-    fs::remove_file(sessions.log_path(stale.id))?;
-    fs::write(data.0.join("sessions").join("ignore.tmp"), "scratch")?;
-    fs::write(data.0.join("sessions").join("not-a-uuid.jsonl"), "{}\n")?;
-    fs::create_dir_all(
-        data.0
-            .join("sessions")
-            .join(format!("{}.jsonl", Uuid::new_v4())),
-    )?;
+    let user_leaf = sessions.create(None).await?;
+    let lu = entry(user_leaf.id, None, "lq", at(10));
+    let la = assistant_entry(user_leaf.id, Some(lu.id), "la", None, at(11));
+    append_messages(&sessions, &[&lu, &la]).await?;
+    let back_to_user = SessionEntry::Leaf {
+        leaf_id: Some(lu.id),
+        updated_at: at(12),
+    };
+    append(&sessions, user_leaf.id, &back_to_user).await?;
 
     sessions.sync_index().await?;
-
-    assert_eq!(sessions.find(stale.id).await?, None);
-    assert_eq!(
-        sessions.find(corrupt.id).await?,
-        None,
-        "corrupt log quarantined instead of aborting sync_index"
-    );
-    assert!(!corrupt_path.exists());
-    let has_quarantine = fs::read_dir(data.0.join("sessions"))?
-        .filter_map(Result::ok)
-        .any(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .starts_with(&format!("{}.jsonl.corrupt-", corrupt.id))
-        });
-    assert!(has_quarantine, "corrupt log renamed to .corrupt-<ts>");
 
     let rebuilt_branched = sessions
         .find(branched.id)
@@ -617,18 +577,34 @@ async fn sync_index_skips_unchanged_recovers_leaf_entries_and_quarantines_corrup
     assert_eq!(
         rebuilt_branched.leaf_id,
         Some(a1.id),
-        "SessionEntry::Leaf reconstructed after wiping session_index"
+        "SessionEntry::Leaf replayed"
     );
+    assert_eq!(rebuilt_branched.updated_at, at(6));
     let rebuilt_rewound = sessions.find(rewound.id).await?.ok_or("rewound missing")?;
     assert_eq!(
         rebuilt_rewound.leaf_id, None,
-        "SessionEntry::Leaf(None) preserved after wiping session_index"
+        "SessionEntry::Leaf(None) replayed"
     );
-    let rebuilt_invalid = sessions
-        .find(invalid_leaf.id)
+    let rebuilt_user_leaf = sessions
+        .find(user_leaf.id)
         .await?
-        .ok_or("invalid_leaf missing")?;
-    assert_eq!(rebuilt_invalid.leaf_id, Some(ia.id));
+        .ok_or("user leaf missing")?;
+    assert_eq!(
+        rebuilt_user_leaf.leaf_id,
+        Some(lu.id),
+        "the recorded leaf is kept as written"
+    );
+
+    sqlx::query("UPDATE session_index SET title = 'CachedInIndex' WHERE id = ?")
+        .bind(branched.id)
+        .execute(db.pool())
+        .await?;
+    sessions.sync_index().await?;
+    assert_eq!(
+        sessions.find(branched.id).await?.ok_or("missing")?.title,
+        "CachedInIndex",
+        "unchanged (file_size, mtime_ns) skips reading the log"
+    );
 
     let file_data = TempDir::new()?;
     fs::write(file_data.0.join("sessions"), "not a directory")?;
@@ -641,6 +617,84 @@ async fn sync_index_skips_unchanged_recovers_leaf_entries_and_quarantines_corrup
 }
 
 #[tokio::test]
+async fn sync_index_quarantines_corrupt_logs_and_skips_logs_it_cannot_repair()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let db = db::in_memory().await?;
+    let sessions = SessionService::new(db, &data.0);
+    let sessions_dir = data.0.join("sessions");
+
+    let corrupt = sessions.create(None).await?;
+    let corrupt_path = sessions.log_path(corrupt.id);
+    let mut corrupt_bytes = fs::read(&corrupt_path)?;
+    corrupt_bytes.extend_from_slice(b"not-json\n");
+    fs::write(&corrupt_path, corrupt_bytes)?;
+
+    let source = sessions.create(None).await?;
+    let renamed_id = Uuid::new_v4();
+    fs::copy(sessions.log_path(source.id), sessions.log_path(renamed_id))?;
+
+    let stale = sessions.create(None).await?;
+    fs::remove_file(sessions.log_path(stale.id))?;
+    fs::write(sessions_dir.join("ignore.tmp"), "scratch")?;
+    fs::write(sessions_dir.join("not-a-uuid.jsonl"), "{}\n")?;
+    fs::create_dir_all(sessions_dir.join(format!("{}.jsonl", Uuid::new_v4())))?;
+
+    let read_only = sessions.create(None).await?;
+    let answered = entry(read_only.id, None, "read me", at(1));
+    append_messages(&sessions, &[&answered]).await?;
+    let read_only_path = sessions.log_path(read_only.id);
+    let read_only_permissions = set_read_only(&read_only_path)?;
+
+    let torn = sessions.create(None).await?;
+    let torn_path = sessions.log_path(torn.id);
+    append_chain(&sessions, torn.id, 1).await?;
+    let mut torn_bytes = fs::read(&torn_path)?;
+    torn_bytes.extend_from_slice(b"{\"type\":\"leaf\"");
+    fs::write(&torn_path, &torn_bytes)?;
+    let torn_permissions = set_read_only(&torn_path)?;
+
+    sessions.sync_index().await?;
+    fs::set_permissions(&read_only_path, read_only_permissions)?;
+    fs::set_permissions(&torn_path, torn_permissions)?;
+
+    let quarantined: Vec<String> = fs::read_dir(&sessions_dir)?
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains(".jsonl.corrupt-"))
+        .collect();
+    for (case, id) in [
+        ("malformed line", corrupt.id),
+        ("foreign header", renamed_id),
+    ] {
+        assert_eq!(sessions.find(id).await?, None, "{case}: no index row");
+        assert!(!sessions.log_path(id).exists(), "{case}: log moved aside");
+        assert!(
+            quarantined
+                .iter()
+                .any(|name| name.starts_with(&format!("{id}.jsonl.corrupt-"))),
+            "{case}: quarantined as <id>.jsonl.corrupt-<ts>: {quarantined:?}"
+        );
+    }
+    assert_eq!(sessions.find(stale.id).await?, None, "stale row removed");
+    assert_eq!(
+        sessions.find(read_only.id).await?.and_then(|s| s.leaf_id),
+        Some(answered.id),
+        "an intact read-only log is indexed without write access"
+    );
+    assert!(
+        sessions.find(torn.id).await?.is_some(),
+        "a log that cannot be truncated keeps its index row"
+    );
+    assert_eq!(
+        fs::read(&torn_path)?,
+        torn_bytes,
+        "the unrepaired log is left as is"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_deleted()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
@@ -648,7 +702,7 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
     let sessions = SessionService::new(db, &data.0);
     let session = sessions.create(None).await?;
     let first = entry(session.id, None, "first", at(0));
-    sessions.append_message(first.clone()).await?;
+    append_messages(&sessions, &[&first]).await?;
     let log_path = sessions.log_path(session.id);
     let valid_bytes = fs::read(&log_path)?;
     let valid_len = valid_bytes.len();
@@ -658,10 +712,10 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
     torn.extend_from_slice(b"\xe4\xbd");
     fs::write(&log_path, torn)?;
 
-    let before = sessions.all_messages(session.id).await?;
+    let before = logged_messages(&sessions, session.id).await?;
     let second = entry(session.id, Some(first.id), "second", at(1));
-    sessions.append_message(second.clone()).await?;
-    let after = sessions.all_messages(session.id).await?;
+    append_messages(&sessions, &[&second]).await?;
+    let after = logged_messages(&sessions, session.id).await?;
 
     assert_eq!(
         before.iter().map(|m| m.id).collect::<Vec<_>>(),
@@ -678,78 +732,21 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
     fs::write(&partial_header, vec![b'{'; 10_000])?;
     let empty = sessions_dir.join(format!("{}.jsonl", Uuid::new_v4()));
     fs::write(&empty, b"")?;
+    let torn_session = sessions.create(None).await?;
+    let torn_path = sessions.log_path(torn_session.id);
+    let mut torn_bytes = fs::read(&torn_path)?;
+    let header_len = torn_bytes.len();
+    torn_bytes.extend_from_slice(b"{\"type\":\"leaf\"");
+    fs::write(&torn_path, torn_bytes)?;
 
     sessions.sync_index().await?;
     assert!(!partial_header.exists());
     assert!(!empty.exists());
-
-    let orphan_tool = Message {
-        id: Uuid::new_v4(),
-        session_id: session.id,
-        parent_id: None,
-        body: CoreMessage::ToolResult {
-            tool_call_id: "c-orphan".to_owned(),
-            tool_name: "read_file".to_owned(),
-            content: Vec::new(),
-            is_error: false,
-            details: None,
-            started_at: None,
-            finished_at: None,
-        },
-        status: MessageStatus::Done,
-        error: None,
-        provider_id: None,
-        model: None,
-        api_format: None,
-        label: None,
-        created_at: at(2),
-    };
-    assert!(unclosed_turn_actions(&[orphan_tool], Some(Uuid::nil())).is_empty());
-    let pending_assistant = Message {
-        id: Uuid::new_v4(),
-        session_id: session.id,
-        parent_id: None,
-        body: CoreMessage::Assistant {
-            content: vec![lemma_core::ContentBlock::ToolCall(
-                lemma_core::ToolCall::new("c-pending", "read_file", serde_json::Map::new()),
-            )],
-            stop_reason: lemma_core::StopReason::ToolUse,
-            usage: None,
-        },
-        status: MessageStatus::Done,
-        error: None,
-        provider_id: None,
-        model: None,
-        api_format: None,
-        label: None,
-        created_at: at(3),
-    };
-    assert!(matches!(
-        is_valid_turn_boundary(pending_assistant.id, &[pending_assistant]),
-        Err(SessionError::InvalidBranchPoint)
-    ));
-    let orphan_id = Uuid::new_v4();
-    let orphan_only = Message {
-        id: orphan_id,
-        session_id: session.id,
-        parent_id: None,
-        body: CoreMessage::ToolResult {
-            tool_call_id: "c-orphan-2".to_owned(),
-            tool_name: "read_file".to_owned(),
-            content: Vec::new(),
-            is_error: false,
-            details: None,
-            started_at: None,
-            finished_at: None,
-        },
-        status: MessageStatus::Done,
-        error: None,
-        provider_id: None,
-        model: None,
-        api_format: None,
-        label: None,
-        created_at: at(4),
-    };
-    assert!(unclosed_turn_actions(&[orphan_only], Some(orphan_id)).is_empty());
+    assert_eq!(
+        fs::metadata(&torn_path)?.len(),
+        header_len as u64,
+        "sync_index truncates a torn tail"
+    );
+    assert!(sessions.find(torn_session.id).await?.is_some());
     Ok(())
 }

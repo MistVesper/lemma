@@ -1,42 +1,49 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use tokio::fs;
 use uuid::Uuid;
 
 use crate::session::item::Session;
-use crate::session::session_entry::{self, ParsedSessionLog};
+use crate::session::session_entry;
 use crate::session::session_error::SessionError;
-use crate::session::session_log_io::{file_stamp, truncate_incomplete_tail};
-use crate::session::tree;
+use crate::session::session_log_io::file_stamp;
 
 use super::sessions::{SessionService, upsert_session_row};
 
-type IndexStampRow = (Uuid, Option<Uuid>, i64, i64);
+type IndexStampRow = (Uuid, i64, i64);
+
+enum LogSync {
+    Unchanged,
+    Changed(Session, i64, i64),
+    Gone,
+}
 
 impl SessionService {
     /// Incrementally synchronizes `session_index` against `<data_dir>/sessions/*.jsonl`.
     ///
     /// Unchanged `.jsonl` files matching `(file_size, mtime_ns)` are skipped without
-    /// calling `open()`. Torn trailing bytes are physically truncated, incomplete
-    /// zero-line logs are deleted, and corrupt logs with malformed middle lines are
-    /// quarantined to `<id>.jsonl.corrupt-<unix_ts>` so startup continues cleanly.
+    /// reading them. Torn trailing bytes are physically truncated, incomplete
+    /// zero-line logs are deleted, and corrupt logs with malformed lines or a
+    /// header id other than the file name are quarantined to
+    /// `<id>.jsonl.corrupt-<unix_ts>` with an error log. A log that cannot be
+    /// read, truncated, or quarantined is skipped with a warning and keeps its
+    /// index row.
     ///
     /// # Errors
     ///
-    /// [`SessionError::Store`] when reading the `sessions/` directory metadata or
-    /// committing the SQLite index batch fails.
+    /// [`SessionError::Store`] when reading the index or the `sessions/` directory
+    /// listing, or committing the SQLite index batch, fails.
     pub async fn sync_index(&self) -> Result<(), SessionError> {
-        let existing: HashMap<Uuid, (Option<Uuid>, i64, i64)> = sqlx::query_as::<_, IndexStampRow>(
-            "SELECT id, leaf_id, file_size, mtime_ns FROM session_index",
-        )
-        .fetch_all(&self.db)
-        .await?
-        .into_iter()
-        .map(|(id, leaf, size, mtime)| (id, (leaf, size, mtime)))
-        .collect();
+        let existing: HashMap<Uuid, (i64, i64)> =
+            sqlx::query_as::<_, IndexStampRow>("SELECT id, file_size, mtime_ns FROM session_index")
+                .fetch_all(&self.db)
+                .await?
+                .into_iter()
+                .map(|(id, size, mtime)| (id, (size, mtime)))
+                .collect();
 
         let mut read_dir = match fs::read_dir(&self.sessions_dir).await {
             Ok(dir) => dir,
@@ -56,57 +63,23 @@ impl SessionService {
 
         while let Some(entry) = read_dir.next_entry().await? {
             let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
-                continue;
-            }
-            let Some(file_id) = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .and_then(|s| Uuid::parse_str(s).ok())
-            else {
+            let Some(file_id) = log_file_id(&path) else {
                 continue;
             };
-            let meta = entry.metadata().await?;
-            if !meta.is_file() {
-                continue;
-            }
-            let (size, mtime) = file_stamp(&meta);
-            if let Some(&(_, prev_size, prev_mtime)) = existing.get(&file_id)
-                && size > 0
-                && prev_size == size
-                && prev_mtime == mtime
-            {
-                seen.insert(file_id);
-                continue;
-            }
-
-            let Some((parsed, final_size, final_mtime)) = sync_one_log(&path, file_id).await?
-            else {
-                continue;
-            };
-            seen.insert(parsed.id);
-            let resolved_leaf = match parsed.leaf_id {
-                None => None,
-                Some(id)
-                    if tree::is_valid_turn_boundary(id, &parsed.messages).is_ok()
-                        || !tree::unclosed_turn_actions(&parsed.messages, Some(id)).is_empty() =>
-                {
-                    Some(id)
+            match sync_log(&path, file_id, existing.get(&file_id).copied()).await {
+                Ok(LogSync::Unchanged) => {
+                    seen.insert(file_id);
                 }
-                Some(_) => parsed.messages.last().map(|m| m.id),
-            };
-            upserts.push((
-                Session {
-                    id: parsed.id,
-                    title: parsed.title,
-                    leaf_id: resolved_leaf,
-                    directory: parsed.directory,
-                    created_at: parsed.created_at,
-                    updated_at: parsed.updated_at,
-                },
-                final_size,
-                final_mtime,
-            ));
+                Ok(LogSync::Changed(session, file_size, mtime_ns)) => {
+                    seen.insert(file_id);
+                    upserts.push((session, file_size, mtime_ns));
+                }
+                Ok(LogSync::Gone) => {}
+                Err(err) => {
+                    tracing::warn!(path = %path.display(), error = %err, "skipped session log");
+                    seen.insert(file_id);
+                }
+            }
         }
 
         let stale_ids: Vec<Uuid> = existing
@@ -134,41 +107,59 @@ impl SessionService {
     }
 }
 
-async fn sync_one_log(
-    path: &Path,
-    expected_id: Uuid,
-) -> Result<Option<(ParsedSessionLog, i64, i64)>, SessionError> {
-    let mut file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(path)
-        .await?;
-    let valid_len = truncate_incomplete_tail(&mut file).await?;
-    if valid_len == 0 {
-        drop(file);
-        fs::remove_file(path).await?;
-        return Ok(None);
+fn log_file_id(path: &Path) -> Option<Uuid> {
+    if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
+        return None;
     }
-    let meta = file.metadata().await?;
-    let (final_size, final_mtime) = file_stamp(&meta);
-    drop(file);
-
-    let raw = fs::read(path).await?;
-    match session_entry::parse_session_log(&raw) {
-        Ok(parsed) if parsed.id == expected_id => Ok(Some((parsed, final_size, final_mtime))),
-        _ => {
-            quarantine_corrupt_log(path).await?;
-            Ok(None)
-        }
-    }
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(|stem| Uuid::parse_str(stem).ok())
 }
 
-async fn quarantine_corrupt_log(path: &Path) -> io::Result<()> {
-    let ts = Utc::now().timestamp();
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("session.jsonl");
-    let quarantined = path.with_file_name(format!("{file_name}.corrupt-{ts}"));
-    fs::rename(path, quarantined).await
+async fn sync_log(
+    path: &Path,
+    expected_id: Uuid,
+    indexed: Option<(i64, i64)>,
+) -> Result<LogSync, SessionError> {
+    let meta = fs::metadata(path).await?;
+    if !meta.is_file() {
+        return Ok(LogSync::Gone);
+    }
+    let stamp = file_stamp(&meta);
+    if stamp.0 > 0 && indexed == Some(stamp) {
+        return Ok(LogSync::Unchanged);
+    }
+    let raw = fs::read(path).await?;
+    let complete = session_entry::complete_len(&raw);
+    if complete == 0 {
+        fs::remove_file(path).await?;
+        return Ok(LogSync::Gone);
+    }
+    let (file_size, mtime_ns) = if complete < raw.len() {
+        truncate_log(path, complete).await?
+    } else {
+        stamp
+    };
+    let reason = match session_entry::parse_session_log(&raw[..complete]) {
+        Ok(parsed) if parsed.id == expected_id => {
+            return Ok(LogSync::Changed(parsed.session(), file_size, mtime_ns));
+        }
+        Ok(parsed) => format!("header id {} differs from the file name", parsed.id),
+        Err(err) => err.to_string(),
+    };
+    let quarantined = quarantine_corrupt_log(path, expected_id).await?;
+    tracing::error!(quarantined = %quarantined.display(), %reason, "session log quarantined");
+    Ok(LogSync::Gone)
+}
+
+async fn truncate_log(path: &Path, len: usize) -> io::Result<(i64, i64)> {
+    let file = fs::OpenOptions::new().write(true).open(path).await?;
+    file.set_len(len as u64).await?;
+    Ok(file_stamp(&file.metadata().await?))
+}
+
+async fn quarantine_corrupt_log(path: &Path, id: Uuid) -> io::Result<PathBuf> {
+    let quarantined = path.with_file_name(format!("{id}.jsonl.corrupt-{}", Utc::now().timestamp()));
+    fs::rename(path, &quarantined).await?;
+    Ok(quarantined)
 }

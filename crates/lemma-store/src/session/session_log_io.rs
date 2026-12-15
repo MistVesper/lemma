@@ -89,15 +89,7 @@ pub async fn read_parsed_log(path: &Path) -> Result<ParsedSessionLog, SessionErr
     parse_session_log(&raw)
 }
 
-pub(crate) async fn read_messages(path: &Path) -> Result<Vec<Message>, SessionError> {
-    match fs::read(path).await {
-        Ok(raw) => Ok(parse_session_log(&raw)?.messages),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(SessionError::from(e)),
-    }
-}
-
-pub(crate) async fn truncate_incomplete_tail(file: &mut fs::File) -> io::Result<u64> {
+async fn truncate_incomplete_tail(file: &mut fs::File) -> io::Result<u64> {
     use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
     let len = file.metadata().await?.len();

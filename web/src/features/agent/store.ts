@@ -10,6 +10,7 @@ import { errorText } from "@/i18n/error-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
 import { LOADING_STATE, READY_STATE } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
+import { toast } from "@/ui";
 
 import {
     EMPTY_SESSION_SLICE,
@@ -19,6 +20,7 @@ import {
 } from "./active-path";
 import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
+import { createDraftSync } from "./draft-sync";
 import {
     labelActiveMessage,
     openActiveSession,
@@ -45,6 +47,8 @@ export interface ActiveSessionState extends TurnStoreSlice {
     drafts: Record<string, string>;
     setDraft: (sessionKey: string, text: string) => void;
     clearDraft: (sessionKey: string) => void;
+    loadDraft: (sessionKey: string) => Promise<void>;
+    flushDrafts: () => void;
     beginCreatedSession: (sessionId: string) => void;
     startNewSession: (input: {
         directory: string | undefined;
@@ -70,8 +74,27 @@ export interface ActiveSessionState extends TurnStoreSlice {
 export const useActiveSessionStore = create<ActiveSessionState>()((
     set,
     get,
+    api,
 ) => {
     let openGen = 0;
+
+    const draftSync = createDraftSync({
+        read: async (sessionKey) =>
+            (await sessionClient.getDraft(draftSession(sessionKey))).text,
+        save: (sessionKey, text) =>
+            sessionClient.setDraft({ ...draftSession(sessionKey), text }),
+        onSaveFailed: (error) => {
+            toast.error(
+                i18n.t("session.draftSaveFailed", {
+                    reason: errorText(error, i18n.t),
+                }),
+            );
+        },
+    });
+    api.subscribe((state, previous) => {
+        draftSync.follow(previous.drafts, state.drafts);
+    });
+    globalThis.addEventListener("pagehide", draftSync.flush);
 
     const runner = createActiveTurnRunner({
         patchStore: (patch) => set(patch),
@@ -135,6 +158,22 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             set((s) => ({ drafts: setDraftEntry(s.drafts, key, text) })),
         clearDraft: (key) =>
             set((s) => ({ drafts: setDraftEntry(s.drafts, key, "") })),
+        loadDraft: async (sessionKey) => {
+            try {
+                const text = await draftSync.load(sessionKey);
+                if (text === null || text === "") {
+                    return;
+                }
+                set((s) =>
+                    (s.drafts[sessionKey] ?? "") === ""
+                        ? { drafts: setDraftEntry(s.drafts, sessionKey, text) }
+                        : {},
+                );
+            } catch (error) {
+                toast.error(errorText(error, i18n.t));
+            }
+        },
+        flushDrafts: draftSync.flush,
         beginCreatedSession: (sessionId) => {
             openGen += 1;
             runner.cancel();
@@ -233,6 +272,10 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         },
     };
 });
+
+function draftSession(sessionKey: string): { sessionId?: string } {
+    return sessionKey === "" ? {} : { sessionId: sessionKey };
+}
 
 /**
  * Drops what the client keeps for a deleted session: its unsent draft and its

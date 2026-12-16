@@ -37,7 +37,9 @@ interface SessionComposerProps {
  * 680px composer with an optional top dock, a collapsible live status bar, an
  * auto-growing input, the `footerStart` controls, and the `modelControl` beside
  * send; it owns the per-session draft subscription so typing never re-renders
- * the turn stage. A `disabled` composer has no model to send to.
+ * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
+ * waiting drafts when `sessionKey` changes or the composer unmounts. A
+ * `disabled` composer has no model to send to.
  */
 export function SessionComposer({
     sessionKey,
@@ -65,6 +67,12 @@ export function SessionComposer({
     const placeholder = disabled
         ? t("session.noModelPlaceholder")
         : t("session.inputPlaceholder");
+
+    useEffect(() => {
+        const store = useActiveSessionStore.getState();
+        void store.loadDraft(sessionKey);
+        return store.flushDrafts;
+    }, [sessionKey]);
 
     useEffect(() => {
         if (

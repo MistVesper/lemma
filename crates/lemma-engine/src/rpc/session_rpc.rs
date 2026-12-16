@@ -6,9 +6,10 @@ use lemma_core::Connector;
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::{
     CreateSessionRequest, CreateSessionResponse, DeleteSessionRequest, DeleteSessionResponse,
-    ErrorReason, ListMessagesRequest, ListMessagesResponse, ListSessionsRequest,
-    ListSessionsResponse, RenameSessionRequest, RenameSessionResponse, SetMessageLabelRequest,
-    SetMessageLabelResponse, SetSessionLeafRequest, SetSessionLeafResponse,
+    ErrorReason, GetDraftRequest, GetDraftResponse, ListMessagesRequest, ListMessagesResponse,
+    ListSessionsRequest, ListSessionsResponse, RenameSessionRequest, RenameSessionResponse,
+    SetDraftRequest, SetDraftResponse, SetMessageLabelRequest, SetMessageLabelResponse,
+    SetSessionLeafRequest, SetSessionLeafResponse,
 };
 use lemma_store::session::SessionError;
 
@@ -171,6 +172,32 @@ impl<C: Connector> v1::SessionService for SessionRpc<C> {
         let id = parse_id(request.id)?;
         self.agent.delete_session(id).await.map_err(map_domain)?;
         Response::ok(DeleteSessionResponse::default())
+    }
+
+    async fn get_draft(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, GetDraftRequest>,
+    ) -> ServiceResult<GetDraftResponse> {
+        let session_id = request.session_id.map(parse_id).transpose()?;
+        let text = self.agent.draft(session_id).await.map_err(map_domain)?;
+        Response::ok(GetDraftResponse {
+            text,
+            ..Default::default()
+        })
+    }
+
+    async fn set_draft(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, SetDraftRequest>,
+    ) -> ServiceResult<SetDraftResponse> {
+        let session_id = request.session_id.map(parse_id).transpose()?;
+        self.agent
+            .set_draft(session_id, request.text)
+            .await
+            .map_err(map_domain)?;
+        Response::ok(SetDraftResponse::default())
     }
 }
 

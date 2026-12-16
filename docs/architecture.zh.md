@@ -26,7 +26,7 @@
 | 桌面端 | Electron utility process 中的 `lemma-napi` 回环服务（[desktop/AGENTS.md](../desktop/AGENTS.md)） | `<userData>/`（`lemma.lock`、`sessions/`、`lemma.db`、`secrets.json`、`workspaces/`） | 绑定目录或每会话独立工作区 |
 | Android | 经 OkHttp 访问的 `lemma-uniffi` 回环服务（[mobile/AGENTS.md](../mobile/AGENTS.md)） | `<filesDir>/`（`lemma.lock`、`sessions/`、`lemma.db`、`secrets.json`、`workspaces/`） | 每会话独立工作区 |
 
-三种宿主共用同一套独占加锁的数据目录布局：`lemma.lock`（单进程操作系统文件锁）、`sessions/`（只增不改的 `.jsonl` 会话日志）、`lemma.db`（WAL 模式并开启外键的 SQLite，存放服务商与增量同步的 `session_index`）、`secrets.json`（首次启动时生成，存放用于 AES-256-GCM 加密的 `secret_key`）与 `workspaces/`（备份时须同时保留 `sessions/`、`lemma.db` 与 `secrets.json`）。
+三种宿主共用同一套独占加锁的数据目录布局：`lemma.lock`（单进程操作系统文件锁）、`sessions/`（只增不改的 `.jsonl` 会话日志）、`lemma.db`（WAL 模式并开启外键的 SQLite，存放服务商、随会话删除的输入框草稿与增量同步的 `session_index`）、`secrets.json`（首次启动时生成，存放用于 AES-256-GCM 加密的 `secret_key`）与 `workspaces/`（备份时须同时保留 `sessions/`、`lemma.db` 与 `secrets.json`）。
 
 ## 传输层契约
 

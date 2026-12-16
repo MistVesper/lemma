@@ -270,6 +270,57 @@ async fn deleting_a_session_deletes_its_log_first_and_handles_missing_or_directo
 }
 
 #[tokio::test]
+async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let db = db::in_memory().await?;
+    let sessions = SessionService::new(db, &data.0);
+    let deleted = sessions.create(None).await?;
+    let cleared = sessions.create(None).await?;
+    let kept = sessions.create(None).await?;
+
+    sessions.set_draft(Some(deleted.id), "first").await?;
+    sessions
+        .set_draft(Some(deleted.id), "first, edited")
+        .await?;
+    sessions.set_draft(Some(cleared.id), "cleared").await?;
+    sessions.set_draft(Some(kept.id), "kept").await?;
+    sessions.set_draft(None, "next session").await?;
+    let edited = sessions.draft(Some(deleted.id)).await?;
+    let next_session = sessions.draft(None).await?;
+
+    sessions.set_draft(Some(cleared.id), "").await?;
+    sessions.set_draft(None, "").await?;
+    sessions.delete(deleted.id).await?;
+    let late_write = sessions.set_draft(Some(deleted.id), "late").await;
+    let late_clear = sessions.set_draft(Some(deleted.id), "").await;
+
+    assert_eq!(edited, "first, edited", "a draft write replaces the text");
+    assert_eq!(next_session, "next session");
+    assert_eq!(sessions.draft(Some(kept.id)).await?, "kept");
+    assert_eq!(
+        sessions.draft(Some(cleared.id)).await?,
+        "",
+        "empty text deletes"
+    );
+    assert_eq!(sessions.draft(None).await?, "", "empty text deletes");
+    assert_eq!(
+        sessions.draft(Some(deleted.id)).await?,
+        "",
+        "deleting a session deletes its draft"
+    );
+    assert!(
+        matches!(late_write, Err(SessionError::NotFound)),
+        "a draft needs its session: {late_write:?}"
+    );
+    assert!(
+        late_clear.is_ok(),
+        "clearing an absent draft: {late_clear:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
@@ -430,6 +481,17 @@ async fn session_methods_report_database_and_log_failures() -> Result<(), Box<dy
     let deleted = sessions.delete(session.id).await;
     let synced = sessions.sync_index().await;
     let recorded = sessions.record_log_append(&session, 10, 20).await;
+    let drafted = sessions.set_draft(Some(session.id), "text").await;
+    sqlx::query("DROP TABLE session_drafts")
+        .execute(db.pool())
+        .await?;
+    sqlx::query("DROP TABLE new_session_draft")
+        .execute(db.pool())
+        .await?;
+    let session_draft = sessions.draft(Some(session.id)).await;
+    let new_session_draft = sessions.draft(None).await;
+    let cleared = sessions.set_draft(Some(session.id), "").await;
+    let new_drafted = sessions.set_draft(None, "text").await;
 
     for (operation, failed) in [
         ("list sessions", listed.err()),
@@ -438,10 +500,15 @@ async fn session_methods_report_database_and_log_failures() -> Result<(), Box<dy
         ("delete", deleted.err()),
         ("sync index", synced.err()),
         ("record log append", recorded.err()),
+        ("set draft", drafted.err()),
+        ("session draft", session_draft.err()),
+        ("new session draft", new_session_draft.err()),
+        ("clear draft", cleared.err()),
+        ("set new session draft", new_drafted.err()),
     ] {
         assert!(
             matches!(failed, Some(SessionError::Store(_))),
-            "{operation} without session_index: {failed:?}"
+            "{operation} without its tables: {failed:?}"
         );
     }
     Ok(())

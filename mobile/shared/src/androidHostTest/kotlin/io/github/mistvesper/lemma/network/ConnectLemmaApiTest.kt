@@ -94,6 +94,24 @@ class ConnectLemmaApiTest {
     }
 
     @Test
+    fun draftsAreKeptPerSessionUntilClearedOrTheirSessionIsDeleted() = runTest {
+        val api = api()
+        val session = api.createSession()
+
+        api.setDraft(session.id, "half a thought")
+        api.setDraft(null, "next session")
+        val stored = api.getDraft(session.id) to api.getDraft(null)
+        api.setDraft(null, "")
+        api.deleteSession(session.id)
+        val late = assertFailsWith<ServiceException> { api.setDraft(session.id, "late") }
+
+        assertEquals("half a thought" to "next session", stored)
+        assertEquals("", api.getDraft(null))
+        assertEquals("", api.getDraft(session.id))
+        assertEquals(ServiceFailure.SessionNotFound, late.failure)
+    }
+
+    @Test
     fun providersRoundTripThroughCreateUpdateAndDelete() = runTest {
         val api = api()
 

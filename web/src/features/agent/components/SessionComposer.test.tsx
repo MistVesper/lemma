@@ -1,14 +1,29 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/ui";
+import { toast, Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { SessionComposer } from "./SessionComposer";
 
 type Props = ComponentProps<typeof SessionComposer>;
+
+const rpc = vi.hoisted(() => ({
+    getDraft:
+        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    setDraft:
+        vi.fn<
+            (req: { sessionId?: string; text: string }) => Promise<unknown>
+        >(),
+}));
+
+vi.mock("@/rpc/clients", () => ({
+    agentClient: {},
+    sessionClient: { getDraft: rpc.getDraft, setDraft: rpc.setDraft },
+}));
 
 const renderComposer = (props: Partial<Props>) => {
     const base: Props = {
@@ -20,6 +35,7 @@ const renderComposer = (props: Partial<Props>) => {
     };
     const element = (next: Partial<Props>) => (
         <TooltipProvider>
+            <Toaster />
             <SessionComposer
                 {...base}
                 {...next}
@@ -27,11 +43,17 @@ const renderComposer = (props: Partial<Props>) => {
         </TooltipProvider>
     );
     const view = render(element(props));
-    return { rerender: (next: Partial<Props>) => view.rerender(element(next)) };
+    return {
+        rerender: (next: Partial<Props>) => view.rerender(element(next)),
+        unmount: view.unmount,
+    };
 };
 
 beforeEach(() => {
     useActiveSessionStore.getState().reset();
+    toast.dismiss();
+    rpc.getDraft.mockReset().mockResolvedValue({ text: "" });
+    rpc.setDraft.mockReset().mockResolvedValue({});
 });
 
 it("submits trimmed draft on Enter, supports follow-up and steer while streaming, and guards IME/Shift+Enter", async () => {
@@ -132,4 +154,51 @@ it("disables the input without a model", () => {
         "disabled",
         true,
     );
+});
+
+it("shows the stored draft of each session and saves the typed draft when the session changes or the composer closes", async () => {
+    const user = userEvent.setup();
+    rpc.getDraft.mockResolvedValueOnce({ text: "half" });
+    const { rerender, unmount } = renderComposer({ sessionKey: "stored" });
+
+    const textarea = await screen.findByDisplayValue("half");
+    await user.type(textarea, " done");
+    rerender({ sessionKey: "other" });
+    await user.type(textarea, "next");
+    unmount();
+
+    const savedFor = (sessionId: string) =>
+        rpc.setDraft.mock.calls.filter(([req]) => req.sessionId === sessionId);
+    await waitFor(() => {
+        expect(savedFor("other")).toEqual([
+            [{ sessionId: "other", text: "next" }],
+        ]);
+    });
+    expect(savedFor("stored")).toEqual([
+        [{ sessionId: "stored", text: "half done" }],
+    ]);
+    expect(rpc.getDraft.mock.calls).toEqual([
+        [{ sessionId: "stored" }],
+        [{ sessionId: "other" }],
+    ]);
+});
+
+it("reports a failed draft load and a failed draft save with their reasons", async () => {
+    const user = userEvent.setup();
+    const down = new ConnectError("down", Code.Unavailable);
+    rpc.getDraft.mockRejectedValueOnce(down);
+    rpc.setDraft.mockRejectedValue(down);
+    const { rerender } = renderComposer({ sessionKey: "unreachable" });
+
+    expect(
+        await screen.findByText("Connection failed, try again"),
+    ).toBeDefined();
+    await user.type(screen.getByRole("textbox"), "lost");
+    rerender({ sessionKey: "next" });
+
+    expect(
+        await screen.findByText(
+            "Draft not saved: Connection failed, try again",
+        ),
+    ).toBeDefined();
 });

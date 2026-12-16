@@ -81,6 +81,12 @@ const rpc = vi.hoisted(() => ({
             ) => Stream
         >(),
     abortSession: vi.fn<(req: { sessionId: string }) => Promise<unknown>>(),
+    getDraft:
+        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    setDraft:
+        vi.fn<
+            (req: { sessionId?: string; text: string }) => Promise<unknown>
+        >(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -94,6 +100,8 @@ vi.mock("@/rpc/clients", () => ({
         listMessages: rpc.listMessages,
         setSessionLeaf: rpc.setSessionLeaf,
         setMessageLabel: rpc.setMessageLabel,
+        getDraft: rpc.getDraft,
+        setDraft: rpc.setDraft,
     },
 }));
 
@@ -190,6 +198,8 @@ beforeEach(() => {
         disposition: InputDisposition.STARTED,
     });
     rpc.abortSession.mockResolvedValue({});
+    rpc.getDraft.mockResolvedValue({ text: "" });
+    rpc.setDraft.mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -498,6 +508,13 @@ describe("send, steer, followUp, and startNewSession", () => {
         ).rejects.toThrow("offline");
 
         expect(state().drafts["session-1"]).toBe("precious prompt");
+        state().flushDrafts();
+        await vi.waitFor(() => {
+            expect(rpc.setDraft).toHaveBeenLastCalledWith({
+                sessionId: "session-1",
+                text: "precious prompt",
+            });
+        });
         expect(state().settledTurns).toEqual([]);
         expect(state().liveTurn).toBeNull();
         expect(state().streaming).toBe(false);
@@ -877,6 +894,24 @@ describe("branching, rewind, and labeling", () => {
 });
 
 describe("drafts and created session seeding", () => {
+    it("loads the stored draft of an empty composer and keeps a local draft over a stored copy", async () => {
+        rpc.getDraft
+            .mockResolvedValueOnce({ text: "stored" })
+            .mockResolvedValueOnce({ text: "older copy" });
+
+        await state().loadDraft("load-empty");
+        state().setDraft("load-local", "local");
+        state().flushDrafts();
+        await state().loadDraft("load-local");
+
+        expect(state().drafts["load-empty"]).toBe("stored");
+        expect(state().drafts["load-local"]).toBe("local");
+        expect(rpc.getDraft.mock.calls).toEqual([
+            [{ sessionId: "load-empty" }],
+            [{ sessionId: "load-local" }],
+        ]);
+    });
+
     it("isolates drafts per session, restores pre-rewind draft on cancel, and seeds created sessions", async () => {
         state().setDraft("", "home draft");
         state().setDraft("s1", "s1 draft");

@@ -10,6 +10,16 @@ CREATE TABLE session_index (
 );
 CREATE INDEX idx_session_index_updated_at ON session_index(updated_at);
 
+CREATE TABLE session_drafts (
+    session_id BLOB PRIMARY KEY NOT NULL REFERENCES session_index(id) ON DELETE CASCADE,
+    text TEXT NOT NULL
+);
+
+CREATE TABLE new_session_draft (
+    id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+    text TEXT NOT NULL
+);
+
 CREATE TABLE providers (
     id BLOB PRIMARY KEY NOT NULL,
     api_format TEXT NOT NULL,

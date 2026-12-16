@@ -32,6 +32,31 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         self.sessions.create(directory).await
     }
 
+    /// Reads the unsent composer text of `session_id`, or of the session not
+    /// created yet when `None`.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Store`] when the database fails.
+    pub async fn draft(&self, session_id: Option<Uuid>) -> Result<String, SessionError> {
+        self.sessions.draft(session_id).await
+    }
+
+    /// Stores `text` as the draft of `session_id`, or of the session not
+    /// created yet when `None`, deleting it when `text` is empty.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NotFound`] when storing text for an absent session, or
+    /// [`SessionError::Store`] when the database fails.
+    pub async fn set_draft(
+        &self,
+        session_id: Option<Uuid>,
+        text: &str,
+    ) -> Result<(), SessionError> {
+        self.sessions.set_draft(session_id, text).await
+    }
+
     /// Loads or serves from memory the complete message tree of `session_id`.
     ///
     /// # Errors

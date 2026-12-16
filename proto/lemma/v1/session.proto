@@ -12,6 +12,10 @@ service SessionService {
   rpc SetSessionLeaf(SetSessionLeafRequest) returns (SetSessionLeafResponse);
   rpc SetMessageLabel(SetMessageLabelRequest) returns (SetMessageLabelResponse);
   rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse);
+  // Reads the unsent composer text of a session.
+  rpc GetDraft(GetDraftRequest) returns (GetDraftResponse);
+  // Stores or deletes the unsent composer text of a session; deleting a session deletes its draft.
+  rpc SetDraft(SetDraftRequest) returns (SetDraftResponse);
 }
 
 enum MessageRole {
@@ -154,3 +158,22 @@ message DeleteSessionRequest {
 }
 
 message DeleteSessionResponse {}
+
+message GetDraftRequest {
+  // The session, or the session not created yet when absent.
+  optional string session_id = 1;
+}
+
+message GetDraftResponse {
+  // Empty when no draft is stored.
+  string text = 1;
+}
+
+message SetDraftRequest {
+  // The session, or the session not created yet when absent.
+  optional string session_id = 1;
+  // Empty text deletes the draft; non-empty text for an absent session fails with `ERROR_REASON_SESSION_NOT_FOUND`.
+  string text = 2;
+}
+
+message SetDraftResponse {}

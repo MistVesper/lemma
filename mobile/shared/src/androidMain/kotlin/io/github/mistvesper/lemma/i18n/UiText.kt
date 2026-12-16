@@ -9,11 +9,15 @@ sealed interface UiText {
 
     @Composable fun text(): String
 
-    /** A string resource formatted with [args]. */
+    /** A string resource formatted with [args], each [UiText] arg resolved first. */
     data class Resource(val resource: StringResource, val args: List<Any> = emptyList()) : UiText {
         @Suppress("SpreadOperator")
         @Composable
-        override fun text(): String = stringResource(resource, *args.toTypedArray())
+        override fun text(): String =
+            stringResource(
+                resource,
+                *args.map { if (it is UiText) it.text() else it }.toTypedArray(),
+            )
     }
 
     /** Text shown as received, such as an upstream failure message. */

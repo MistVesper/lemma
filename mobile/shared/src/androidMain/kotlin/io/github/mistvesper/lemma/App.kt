@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -101,6 +103,7 @@ private fun NavGraphBuilder.appRoutes(
     composable<SessionRoute> {
         val ready = appViewModel.state as? AppState.Ready ?: return@composable
         val agent = viewModel { AgentViewModel(ready.api, settings, createSavedStateHandle()) }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { agent.flushDrafts() }
         val sessions = viewModel { SessionListViewModel(ready.api, agent) }
         SessionScreen(
             sessions = sessions,

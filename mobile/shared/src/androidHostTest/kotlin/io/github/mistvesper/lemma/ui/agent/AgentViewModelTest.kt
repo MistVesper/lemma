@@ -78,6 +78,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.errors_model_required
+import lemma.mobile.shared.generated.resources.session_draft_save_failed
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentViewModelTest {
@@ -1006,7 +1007,7 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun aRecreatedViewModelReopensTheSessionAndRestoresPerSessionDrafts() = runTest {
+    fun aRecreatedViewModelReopensTheSessionAndRestoresTheDraftsSavedWhenItStopped() = runTest {
         api.onListSessions = { listOf(trip, work) }
         api.onListMessages = { sessionId ->
             sampleMessageTree(
@@ -1018,6 +1019,7 @@ class AgentViewModelTest {
         first.changeInput("new-session draft")
         open(first, work)
         first.changeInput("work draft")
+        first.flushDrafts()
 
         val recreated = viewModel(state)
 
@@ -1026,8 +1028,55 @@ class AgentViewModelTest {
         assertEquals("work draft", recreated.input)
 
         recreated.newSession()
+        advanceUntilIdle()
         assertEquals("new-session draft", recreated.input)
         assertNull(viewModel(state).openSession)
+        assertEquals(mapOf("work" to "work draft", null to "new-session draft"), api.drafts)
+    }
+
+    @Test
+    fun aFailingDraftLoadShowsItsReasonAndLeavesTheInputEmpty() = runTest {
+        api.drafts[null] = "unreachable"
+        api.onGetDraft = { throw ServiceException(ServiceFailure.Network) }
+
+        val viewModel = viewModel()
+
+        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals("", viewModel.input)
+    }
+
+    @Test
+    fun aFailingDraftSaveShowsItsReasonOnceUntilASaveSucceeds() = runTest {
+        var failing = true
+        api.onSetDraft = { _, _ -> if (failing) throw ServiceException(ServiceFailure.Network) }
+        val viewModel = viewModel()
+
+        viewModel.changeInput("a")
+        advanceUntilIdle()
+        val first = viewModel.error
+        viewModel.dismissError()
+        viewModel.changeInput("ab")
+        advanceUntilIdle()
+        val repeated = viewModel.error
+        failing = false
+        viewModel.changeInput("abc")
+        advanceUntilIdle()
+        failing = true
+        viewModel.changeInput("")
+        advanceUntilIdle()
+
+        val failed =
+            UiText.Resource(
+                Res.string.session_draft_save_failed,
+                listOf(errorText(ServiceFailure.Network)),
+            )
+        assertEquals(failed, first)
+        assertNull(repeated)
+        assertEquals(failed, viewModel.error)
+        assertEquals(
+            listOf<Pair<String?, String>>(null to "a", null to "ab", null to "abc", null to ""),
+            api.draftWrites,
+        )
     }
 
     @Test

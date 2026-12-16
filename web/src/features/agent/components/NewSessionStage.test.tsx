@@ -47,11 +47,21 @@ const rpc = vi.hoisted(() => ({
                 epoch: bigint;
             }) => AsyncIterable<WatchSessionResponse>
         >(),
+    getDraft:
+        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    setDraft:
+        vi.fn<
+            (req: { sessionId?: string; text: string }) => Promise<unknown>
+        >(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
     agentClient: { sendInput: rpc.sendInput, watchSession: rpc.watchSession },
-    sessionClient: { listMessages: rpc.listMessages },
+    sessionClient: {
+        listMessages: rpc.listMessages,
+        getDraft: rpc.getDraft,
+        setDraft: rpc.setDraft,
+    },
 }));
 
 const defaultOptions: ModelSelection[] = [{ providerId: "p1", model: "m1" }];
@@ -120,6 +130,8 @@ beforeEach(() => {
         disposition: InputDisposition.STARTED,
     });
     rpc.watchSession.mockImplementation(doneStream);
+    rpc.getDraft.mockResolvedValue({ text: "" });
+    rpc.setDraft.mockResolvedValue({});
 });
 
 it("atomically creates a session, adopts request choices, notifies onSessionCreated, and preserves draft on failure", async () => {
@@ -201,4 +213,23 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
             name: "Configure a provider and model to start…",
         }),
     ).toHaveProperty("disabled", true);
+});
+
+it("restores the stored draft of the session not created yet and clears it once the session starts", async () => {
+    const user = userEvent.setup();
+    rpc.getDraft.mockResolvedValue({ text: "stored idea" });
+    renderStage({ onCreateSession: () => Promise.resolve("created") });
+
+    await screen.findByDisplayValue("stored idea");
+    rpc.setDraft.mockClear();
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => {
+        expect(rpc.setDraft).toHaveBeenCalledWith({ text: "" });
+    });
+    expect(rpc.getDraft).toHaveBeenCalledWith({});
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        sessionId: "created",
+        content: "stored idea",
+    });
 });

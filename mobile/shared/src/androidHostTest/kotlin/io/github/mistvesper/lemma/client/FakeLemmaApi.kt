@@ -94,6 +94,14 @@ class FakeLemmaApi : LemmaApi {
     var onWatchSessionStatuses: () -> Flow<WatchSessionStatusesResponse> = { emptyFlow() }
     var onAbortSession: suspend (sessionId: String) -> Unit = {}
 
+    /** Stored drafts by session ID, null for the session not created yet. */
+    val drafts = mutableMapOf<String?, String>()
+
+    /** Every [setDraft] call in order, kept apart from [calls]. */
+    val draftWrites = mutableListOf<Pair<String?, String>>()
+    var onGetDraft: suspend (sessionId: String?) -> String = { drafts[it].orEmpty() }
+    var onSetDraft: suspend (sessionId: String?, text: String) -> Unit = { _, _ -> }
+
     override suspend fun listSessions(): List<Session> {
         calls += Call("listSessions")
         return onListSessions()
@@ -131,6 +139,14 @@ class FakeLemmaApi : LemmaApi {
     ): Message {
         calls += Call("setMessageLabel", sessionId, messageId, label)
         return onSetMessageLabel(sessionId, messageId, label)
+    }
+
+    override suspend fun getDraft(sessionId: String?): String = onGetDraft(sessionId)
+
+    override suspend fun setDraft(sessionId: String?, text: String) {
+        draftWrites += sessionId to text
+        onSetDraft(sessionId, text)
+        if (text.isEmpty()) drafts.remove(sessionId) else drafts[sessionId] = text
     }
 
     override suspend fun listProviders(): ListProvidersResponse {

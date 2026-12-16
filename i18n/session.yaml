@@ -27,6 +27,11 @@ session:
     platforms: [web, android]
     en: "Permanently delete this session?"
     zh: "彻底删除该会话？"
+  draftSaveFailed:
+    platforms: [web, android]
+    params: { reason: string }
+    en: "Draft not saved: {reason}"
+    zh: "草稿未保存：{reason}"
   earlier:
     platforms: [android]
     en: "Earlier"

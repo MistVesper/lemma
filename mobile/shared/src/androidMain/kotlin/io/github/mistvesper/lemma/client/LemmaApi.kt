@@ -29,7 +29,7 @@ interface LemmaApi {
 
     suspend fun renameSession(id: String, title: String): Session
 
-    /** Deletes a session and all of its messages. */
+    /** Deletes a session and all of its messages and its draft. */
     suspend fun deleteSession(id: String)
 
     /** Lists the session's message tree, oldest first, with its active leaf and running turn. */
@@ -40,6 +40,17 @@ interface LemmaApi {
 
     /** Sets the bookmark [label] on a session message; an empty string clears it. */
     suspend fun setMessageLabel(sessionId: String, messageId: String, label: String): Message
+
+    /**
+     * Reads the unsent composer text of [sessionId], or of the session not created yet when null.
+     */
+    suspend fun getDraft(sessionId: String?): String
+
+    /**
+     * Stores [text] as the draft of [sessionId], or of the session not created yet when null; empty
+     * text deletes it.
+     */
+    suspend fun setDraft(sessionId: String?, text: String)
 
     /** Lists every provider together with the canonical capability and parameter catalogs. */
     suspend fun listProviders(): ListProvidersResponse

@@ -24,13 +24,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.errors_model_required
+import lemma.mobile.shared.generated.resources.session_draft_save_failed
 
 private const val KEY_OPEN_SESSION = "open_session"
-private const val KEY_DRAFT_PREFIX = "draft:"
 
 /**
- * Runs the open session and its selected model, persisting session identity and per-session
- * composer drafts across process death via [savedState].
+ * Runs the open session and its selected model, persisting session identity across process death
+ * via [savedState] and each session's composer draft in the engine.
  */
 @Suppress("InjectDispatcher")
 internal class AgentViewModel(
@@ -44,6 +44,15 @@ internal class AgentViewModel(
     private var startingTurn by mutableStateOf(false)
     private var providersLoaded = false
     private var pendingSessionPath: List<UiMessage>? = null
+    private val drafts =
+        DraftSync(
+            api,
+            viewModelScope,
+            onLoadFailed = { error = errorText(it) },
+            onSaveFailed = {
+                error = UiText.Resource(Res.string.session_draft_save_failed, listOf(errorText(it)))
+            },
+        )
     private val _turns = MutableSharedFlow<SessionTurn>(extraBufferCapacity = Channel.UNLIMITED)
 
     val turns: SharedFlow<SessionTurn> = _turns.asSharedFlow()
@@ -51,7 +60,7 @@ internal class AgentViewModel(
     var openSession by mutableStateOf<OpenSession?>(null)
         private set
 
-    var input by mutableStateOf(savedState.get<String>(draftKey(null)).orEmpty())
+    var input by mutableStateOf("")
         private set
 
     var providers by mutableStateOf<List<Provider>>(emptyList())
@@ -88,7 +97,8 @@ internal class AgentViewModel(
         get() = openSession?.rewinding == true
 
     init {
-        savedState.get<String>(KEY_OPEN_SESSION)?.let(::open)
+        val restored = savedState.get<String>(KEY_OPEN_SESSION)
+        if (restored == null) loadDraft(null) else open(restored)
     }
 
     /** Lazily computes the message tree of the open session; null when no session is open. */
@@ -123,7 +133,7 @@ internal class AgentViewModel(
     }
 
     fun closeSession(sessionId: String) {
-        savedState.remove<String>(draftKey(sessionId))
+        drafts.change(sessionId, "")
         if (openSession?.id == sessionId) close()
     }
 
@@ -133,7 +143,12 @@ internal class AgentViewModel(
 
     fun changeInput(value: String) {
         input = value
-        savedState[draftKey(openSession?.id)] = value
+        drafts.change(openSession?.id, value)
+    }
+
+    /** Saves every draft still waiting for its quiet period, such as when the app stops. */
+    fun flushDrafts() {
+        drafts.flush()
     }
 
     fun selectModel(selection: ModelSelection) {
@@ -244,7 +259,7 @@ internal class AgentViewModel(
         cancelRewind()
         openSession?.close()
         savedState[KEY_OPEN_SESSION] = sessionId
-        input = savedState.get<String>(draftKey(sessionId)).orEmpty()
+        loadDraft(sessionId)
         return OpenSession(
                 id = sessionId,
                 api = api,
@@ -264,13 +279,20 @@ internal class AgentViewModel(
         openSession = null
         pendingSessionPath = null
         savedState.remove<String>(KEY_OPEN_SESSION)
-        input = savedState.get<String>(draftKey(null)).orEmpty()
+        loadDraft(null)
+    }
+
+    /**
+     * Clears the input and shows the stored draft of [sessionId] once it loads; [DraftSync] drops
+     * the read when the input changes or another session opens first.
+     */
+    private fun loadDraft(sessionId: String?) {
+        input = ""
+        drafts.open(sessionId) { input = it }
     }
 
     private fun clearInput(sessionId: String?) {
         input = ""
-        savedState.remove<String>(draftKey(sessionId))
+        drafts.change(sessionId, "")
     }
-
-    private fun draftKey(sessionId: String?): String = "$KEY_DRAFT_PREFIX${sessionId.orEmpty()}"
 }

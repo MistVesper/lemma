@@ -8,7 +8,8 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入，并索引于 `session_index`。删除会话会一并删除其日志与索引行。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入，并索引于 `session_index`。删除会话会一并删除其日志、索引行与草稿。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **草稿** | draft | 某个会话（或尚未创建的会话）中未发送的输入框文本，经 `SessionService.SetDraft` 存于 `lemma.db`；客户端在输入停顿、切换会话或停止时保存草稿。 | `crates/lemma-store/src/session/session_service/drafts.rs` |
 | **叶子** | leaf | `leaf_id` 指向的活动节点；下一条用户消息追加在其下，每一轮中的每次追加都会移动它。 | `crates/lemma-store/src/session/item.rs` |
 | **分支** | branch | 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。 | `crates/lemma-engine/src/agent/branch_target.rs` |
 | **上下文路径** | context path | 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断的轮中未获回应的工具调用。 | `crates/lemma-engine/src/agent/loaded_tree.rs` |

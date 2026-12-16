@@ -14,8 +14,15 @@ sections:
           - crates/lemma-store/src/session/item.rs
           - crates/lemma-store/src/session/session_entry.rs
         def:
-          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, written only through `lemma-engine`, and indexed in `session_index`. Deleting a session removes its log and index row."
-          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入，并索引于 `session_index`。删除会话会一并删除其日志与索引行。"
+          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, written only through `lemma-engine`, and indexed in `session_index`. Deleting a session removes its log, index row, and draft."
+          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入，并索引于 `session_index`。删除会话会一并删除其日志、索引行与草稿。"
+      - en: draft
+        zh: 草稿
+        anchors:
+          - crates/lemma-store/src/session/session_service/drafts.rs
+        def:
+          en: "The unsent composer text of one session, or of the session not created yet, stored in `lemma.db` through `SessionService.SetDraft`; clients save it after a typing pause and when they switch sessions or stop."
+          zh: "某个会话（或尚未创建的会话）中未发送的输入框文本，经 `SessionService.SetDraft` 存于 `lemma.db`；客户端在输入停顿、切换会话或停止时保存草稿。"
       - en: leaf
         zh: 叶子
         anchors:

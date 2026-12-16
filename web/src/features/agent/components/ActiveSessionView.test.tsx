@@ -100,6 +100,12 @@ const rpc = vi.hoisted(() => ({
             }) => Stream
         >(),
     abortSession: vi.fn<(req: { sessionId: string }) => Promise<unknown>>(),
+    getDraft:
+        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    setDraft:
+        vi.fn<
+            (req: { sessionId?: string; text: string }) => Promise<unknown>
+        >(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -112,6 +118,8 @@ vi.mock("@/rpc/clients", () => ({
         listMessages: rpc.listMessages,
         setSessionLeaf: rpc.setSessionLeaf,
         setMessageLabel: rpc.setMessageLabel,
+        getDraft: rpc.getDraft,
+        setDraft: rpc.setDraft,
     },
 }));
 
@@ -300,6 +308,8 @@ beforeEach(() => {
     rpc.watchSession.mockImplementation(doneStream);
     rpc.abortSession.mockResolvedValue({});
     rpc.setSessionLeaf.mockResolvedValue({});
+    rpc.getDraft.mockResolvedValue({ text: "" });
+    rpc.setDraft.mockResolvedValue({});
     rpc.setMessageLabel.mockImplementation(({ label }) =>
         Promise.resolve(
             create(SetMessageLabelResponseSchema, {

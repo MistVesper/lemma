@@ -16,6 +16,8 @@ const MESSAGES: &str = "/lemma.v1.SessionService/ListMessages";
 const SET_LEAF: &str = "/lemma.v1.SessionService/SetSessionLeaf";
 const SET_LABEL: &str = "/lemma.v1.SessionService/SetMessageLabel";
 const DELETE: &str = "/lemma.v1.SessionService/DeleteSession";
+const GET_DRAFT: &str = "/lemma.v1.SessionService/GetDraft";
+const SET_DRAFT: &str = "/lemma.v1.SessionService/SetDraft";
 
 fn session_id(reply: &Reply) -> Result<String, Box<dyn Error>> {
     reply.body["session"]["id"]
@@ -78,11 +80,46 @@ async fn sessions_are_created_renamed_listed_and_deleted() -> Result<(), Box<dyn
 }
 
 #[tokio::test]
+async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+    let id = session_id(&engine.call(CREATE, &json!({})).await?)?;
+
+    let stored = engine
+        .call(
+            SET_DRAFT,
+            &json!({ "sessionId": id, "text": "half a thought" }),
+        )
+        .await?;
+    engine
+        .call(SET_DRAFT, &json!({ "text": "next session" }))
+        .await?;
+    let session_draft = engine.call(GET_DRAFT, &json!({ "sessionId": id })).await?;
+    let new_session_draft = engine.call(GET_DRAFT, &json!({})).await?;
+    engine.call(SET_DRAFT, &json!({ "text": "" })).await?;
+    let cleared = engine.call(GET_DRAFT, &json!({})).await?;
+    engine.call(DELETE, &json!({ "id": id })).await?;
+    let deleted = engine.call(GET_DRAFT, &json!({ "sessionId": id })).await?;
+
+    assert_eq!(stored.status, 200, "{stored:?}");
+    assert_eq!(session_draft.body, json!({ "text": "half a thought" }));
+    assert_eq!(new_session_draft.body, json!({ "text": "next session" }));
+    assert_eq!(cleared.body, json!({}), "empty text deletes the draft");
+    assert_eq!(
+        deleted.body,
+        json!({}),
+        "deleting a session deletes its draft"
+    );
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
     let mut engine = TestEngine::open().await?;
     let id = session_id(&engine.call(CREATE, &json!({})).await?)?;
     let unknown = "00000000-0000-4000-8000-000000000000";
-    let calls: [(&str, Value, ErrorReason); 14] = [
+    let calls: [(&str, Value, ErrorReason); 17] = [
         (
             RENAME,
             json!({ "id": id, "title": " " }),
@@ -144,6 +181,21 @@ async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
             ErrorReason::SessionNotFound,
         ),
         (DELETE, json!({ "id": "x" }), ErrorReason::IdInvalid),
+        (
+            GET_DRAFT,
+            json!({ "sessionId": "x" }),
+            ErrorReason::IdInvalid,
+        ),
+        (
+            SET_DRAFT,
+            json!({ "sessionId": "x", "text": "t" }),
+            ErrorReason::IdInvalid,
+        ),
+        (
+            SET_DRAFT,
+            json!({ "sessionId": unknown, "text": "t" }),
+            ErrorReason::SessionNotFound,
+        ),
         (
             DELETE,
             json!({ "id": unknown }),

@@ -22,11 +22,13 @@ import io.github.mistvesper.gen.lemma.v1.createSessionRequest
 import io.github.mistvesper.gen.lemma.v1.deleteProviderRequest
 import io.github.mistvesper.gen.lemma.v1.deleteSessionRequest
 import io.github.mistvesper.gen.lemma.v1.fetchModelsRequest
+import io.github.mistvesper.gen.lemma.v1.getDraftRequest
 import io.github.mistvesper.gen.lemma.v1.listMessagesRequest
 import io.github.mistvesper.gen.lemma.v1.listProvidersRequest
 import io.github.mistvesper.gen.lemma.v1.listSessionsRequest
 import io.github.mistvesper.gen.lemma.v1.listWebProvidersRequest
 import io.github.mistvesper.gen.lemma.v1.renameSessionRequest
+import io.github.mistvesper.gen.lemma.v1.setDraftRequest
 import io.github.mistvesper.gen.lemma.v1.setMessageLabelRequest
 import io.github.mistvesper.gen.lemma.v1.setSessionLeafRequest
 import io.github.mistvesper.gen.lemma.v1.setWebProviderOrderRequest
@@ -98,6 +100,26 @@ class ConnectLemmaApi(private val rpc: LemmaRpcClient) : LemmaApi {
         )
     }
         .message
+
+    override suspend fun getDraft(sessionId: String?): String = call {
+        rpc.session.getDraft(
+            getDraftRequest { sessionId?.let { this.sessionId = it } },
+            emptyMap(),
+        )
+    }
+        .text
+
+    override suspend fun setDraft(sessionId: String?, text: String) {
+        call {
+            rpc.session.setDraft(
+                setDraftRequest {
+                    sessionId?.let { this.sessionId = it }
+                    this.text = text
+                },
+                emptyMap(),
+            )
+        }
+    }
 
     override suspend fun listProviders(): ListProvidersResponse = call {
         rpc.provider.listProviders(listProvidersRequest {}, emptyMap())

@@ -33,6 +33,8 @@ const rpc = vi.hoisted(() => ({
     listMessages: vi.fn<(req: object) => Promise<object>>(),
     setSessionLeaf: vi.fn<(req: object) => Promise<object>>(),
     setMessageLabel: vi.fn<(req: object) => Promise<object>>(),
+    getDraft: vi.fn<(req: object) => Promise<{ text: string }>>(),
+    setDraft: vi.fn<(req: object) => Promise<object>>(),
     listProviders:
         vi.fn<
             (
@@ -69,6 +71,8 @@ vi.mock("@/rpc/clients", () => ({
         listMessages: rpc.listMessages,
         setSessionLeaf: rpc.setSessionLeaf,
         setMessageLabel: rpc.setMessageLabel,
+        getDraft: rpc.getDraft,
+        setDraft: rpc.setDraft,
     },
     providerClient: {
         listProviders: rpc.listProviders,
@@ -196,6 +200,8 @@ beforeEach(() => {
     rpc.listMessages.mockResolvedValue(create(ListMessagesResponseSchema, {}));
     rpc.setSessionLeaf.mockResolvedValue({});
     rpc.setMessageLabel.mockResolvedValue({});
+    rpc.getDraft.mockResolvedValue({ text: "" });
+    rpc.setDraft.mockResolvedValue({});
     rpc.listProviders.mockResolvedValue({
         providers: [],
         capabilityCatalog: [],

@@ -11,16 +11,16 @@ import lemma.mobile.shared.generated.resources.agent_thinking_in_progress
 class RunningStepTest {
 
     private val thinking = UiText.Resource(Res.string.agent_thinking_in_progress)
-    private val reply =
-        UiMessage(
-            "a1",
-            MessageRole.Assistant,
-            blocks =
-                listOf(
-                    UiToolCall("c1", "read_file", "{}", running = false),
-                    UiToolCall("c2", "bash", "{}", running = true),
-                    UiToolCall("c3", "web_fetch", "{}", running = true),
-                ),
+
+    private fun step(id: String, toolName: String?, running: Boolean) =
+        TurnStep(id, toolName, "", null, null, running, StepDetail.Output(""))
+
+    private val steps =
+        listOf(
+            step("t1", null, running = true),
+            step("c1", "read_file", running = false),
+            step("c2", "bash", running = true),
+            step("c3", "web_fetch", running = true),
         )
 
     @Test
@@ -31,15 +31,12 @@ class RunningStepTest {
                 thinking,
                 thinking,
             ),
-            listOf(reply, reply.copy(blocks = emptyList()), null).map { runningStep(it, false) },
+            listOf(steps, steps.take(2), emptyList()).map { runningStep(it, false) },
         )
     }
 
     @Test
     fun aBrokenStreamShowsReconnectingStatus() {
-        assertEquals(
-            UiText.Resource(Res.string.agent_reconnecting),
-            runningStep(reply, true),
-        )
+        assertEquals(UiText.Resource(Res.string.agent_reconnecting), runningStep(steps, true))
     }
 }

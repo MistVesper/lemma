@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.launch
@@ -46,9 +47,9 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The shown [entries], oldest first, kept at the newest while the reader stays there. Settled
- * historical entries are `@Immutable` and preserve object identity across streaming frames so
- * Compose skips recomposing them.
+ * The shown [entries], oldest first, kept at the newest while the reader stays there. Each entry
+ * shows as [MessageRow]s, so a long reply composes only the markdown chunks on screen; settled
+ * entries keep their rows across streaming frames so Compose skips recomposing them.
  */
 @Composable
 internal fun MessageList(
@@ -72,9 +73,9 @@ internal fun MessageList(
         }
     }
     var following by remember { mutableStateOf(true) }
-    val lastAssistantId =
-        entries.filterIsInstance<MessageEntry.Reply>().lastOrNull()?.messages?.last()?.id
+    val lastReply = entries.filterIsInstance<MessageEntry.Reply>().lastOrNull()
     val lastUserId = entries.filterIsInstance<MessageEntry.Question>().lastOrNull()?.message?.id
+    val rows = entries.flatMap { it.rows }
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
@@ -84,7 +85,7 @@ internal fun MessageList(
         following = true
         listState.scrollToItem(0)
     }
-    LaunchedEffect(entries.size, lastAssistantId) {
+    LaunchedEffect(rows.size, rows.lastOrNull()?.key) {
         if (following) listState.scrollToItem(0)
     }
 
@@ -94,24 +95,30 @@ internal fun MessageList(
             reverseLayout = true,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
         ) {
-            items(entries.asReversed(), key = { it.key }) { entry ->
-                when (entry) {
-                    is MessageEntry.Question -> UserMessage(entry.message.content)
-                    is MessageEntry.Reply -> {
-                        val last = entry.messages.last()
-                        AssistantReply(
-                            reply = entry,
-                            source = messageSource(last, providers),
+            items(rows.asReversed(), key = { it.key }) { row ->
+                val gap = if (row.startsEntry) Modifier.padding(top = 8.dp) else Modifier
+                when (row) {
+                    is MessageRow.Question -> UserMessage(row.message.content, gap)
+                    is MessageRow.Steps -> ReplySteps(row, onOpenStep, gap)
+                    is MessageRow.Text -> ReplyText(row, onOpenCode, gap)
+                    is MessageRow.Outcome -> {
+                        val finalReply = row.reply.finalReply
+                        ReplyOutcome(
+                            row = row,
+                            source = finalReply?.let { messageSource(it, providers) },
                             onRegenerate =
-                                if (canRegenerate && last.id == lastAssistantId) {
-                                    { onRegenerate(last.id) }
+                                if (
+                                    canRegenerate &&
+                                        finalReply != null &&
+                                        row.reply.key == lastReply?.key
+                                ) {
+                                    { onRegenerate(finalReply.id) }
                                 } else {
                                     null
                                 },
-                            onOpenStep = onOpenStep,
-                            onOpenCode = onOpenCode,
+                            modifier = gap,
                         )
                     }
                 }
@@ -157,16 +164,16 @@ private fun ScrollToNewestButton(
 }
 
 /** Who wrote [message]: the provider's name and the model, or the model alone. */
-internal fun messageSource(message: UiMessage, providers: List<Provider>): String? {
-    val model = message.model?.takeIf { it.isNotEmpty() } ?: return null
+internal fun messageSource(message: Message, providers: List<Provider>): String? {
+    val model = message.model.takeIf { it.isNotEmpty() } ?: return null
     val name = providers.find { it.id == message.providerId }?.name
     return if (name.isNullOrEmpty()) model else "$name · $model"
 }
 
 @Composable
-private fun UserMessage(text: String) {
+private fun UserMessage(text: String, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier.fillMaxWidth().padding(start = 48.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 48.dp),
         contentAlignment = Alignment.CenterEnd,
     ) {
         SelectionContainer {

@@ -3,7 +3,6 @@ package io.github.mistvesper.lemma.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,8 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,39 +44,16 @@ import lemma.mobile.shared.generated.resources.common_open
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Renders [content] split into top-level [MarkdownChunk]s keyed by block index so streaming updates
- * only re-parse the trailing active block. Opening a code block invokes [onOpenCode] with the chunk
- * index, code text, and language.
+ * Renders one immutable markdown [chunk] in [color] and [style], so a virtualized list can show a
+ * long reply chunk by chunk. Opening a code fence invokes [onOpenCode] with the chunk index, code
+ * text, and language.
  */
-@Composable
-fun LemmaMarkdown(
-    content: String,
-    modifier: Modifier = Modifier,
-    color: Color = LemmaTheme.colors.foreground,
-    style: TextStyle = LemmaTheme.typography.reading,
-    onOpenCode: ((blockIndex: Int, code: String, language: String?) -> Unit)? = null,
-) {
-    val chunks = remember(content) { splitMarkdownChunks(content) }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (chunk in chunks) {
-            key(chunk.index) {
-                MarkdownChunkView(
-                    chunk = chunk,
-                    color = color,
-                    style = style,
-                    onOpenCode = onOpenCode,
-                )
-            }
-        }
-    }
-}
-
-/** Renders one immutable [MarkdownChunk] — reusable inside virtualized `LazyColumn` views. */
 @Composable
 fun MarkdownChunkView(
     chunk: MarkdownChunk,
-    color: Color,
-    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = LemmaTheme.colors.foreground,
+    style: TextStyle = LemmaTheme.typography.reading,
     onOpenCode: ((blockIndex: Int, code: String, language: String?) -> Unit)? = null,
 ) {
     if (chunk is MarkdownChunk.CodeFence) {
@@ -89,14 +63,20 @@ fun MarkdownChunkView(
             highlight = chunk.closed,
             onOpenCode =
                 onOpenCode?.let { open -> { open(chunk.index, chunk.code, chunk.language) } },
+            modifier = modifier,
         )
     } else {
-        ProseChunkView(content = (chunk as MarkdownChunk.Prose).raw, color = color, style = style)
+        ProseChunkView((chunk as MarkdownChunk.Prose).raw, color, style, modifier)
     }
 }
 
 @Composable
-private fun ProseChunkView(content: String, color: Color, style: TextStyle) {
+private fun ProseChunkView(
+    content: String,
+    color: Color,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
     val inlineCode = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace)
     val quoteColors = markdownColors(LemmaTheme.colors.mutedForeground)
     Markdown(
@@ -146,7 +126,7 @@ private fun ProseChunkView(content: String, color: Color, style: TextStyle) {
                 },
                 table = { MarkdownTableBlock(it) },
             ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 

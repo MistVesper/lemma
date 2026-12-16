@@ -8,16 +8,16 @@ import lemma.mobile.shared.generated.resources.agent_thinking_in_progress
 
 /**
  * What the running turn does now: resuming a broken stream when [reconnecting], else running the
- * first running tool of [reply], else thinking.
+ * first running tool among [steps], else thinking.
  */
-internal fun runningStep(reply: UiMessage?, reconnecting: Boolean): UiText {
+internal fun runningStep(steps: List<TurnStep>, reconnecting: Boolean): UiText {
     if (reconnecting) {
         return UiText.Resource(Res.string.agent_reconnecting)
     }
-    val tool = reply?.toolCalls.orEmpty().firstOrNull { it.running }
+    val tool = steps.firstOrNull { it.running && it.toolName != null }?.toolName
     return if (tool == null) {
         UiText.Resource(Res.string.agent_thinking_in_progress)
     } else {
-        UiText.Resource(Res.string.agent_running_tool, listOf(tool.name))
+        UiText.Resource(Res.string.agent_running_tool, listOf(tool))
     }
 }

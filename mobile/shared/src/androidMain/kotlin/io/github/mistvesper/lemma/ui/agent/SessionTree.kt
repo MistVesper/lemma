@@ -1,6 +1,8 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
+import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.lemma.i18n.UiText
 
 /** The [rows] of a session's message tree and its [pathCount], one path per leaf row. */
@@ -12,10 +14,10 @@ import io.github.mistvesper.lemma.i18n.UiText
  * children on the marked path come first, and the rows below a fork go one level deeper. A message
  * whose parent is missing is a root.
  */
-internal fun buildSessionTree(messages: List<UiMessage>, leafId: String?): SessionTree {
-    val ids = messages.mapTo(HashSet()) { it.id }
-    val childrenOf = messages.groupBy { message -> message.parentId?.takeIf { it in ids } }
-    val onPath = messages.activePath(leafId).mapTo(HashSet()) { it.id }
+internal fun buildSessionTree(messages: List<Message>, leafId: String?): SessionTree {
+    val byId = messages.associateBy { it.id }
+    val childrenOf = messages.groupBy { message -> message.parentIdOrNull?.takeIf { it in byId } }
+    val onPath = activePath(byId, emptyList(), leafId).mapTo(HashSet()) { it.id }
     val rows = mutableListOf<TreeRow>()
     rows.addNodes(TreeBuilder(childrenOf, onPath).children(null), depth = 0)
     return SessionTree(rows, rows.count { it.isLeaf })
@@ -32,7 +34,7 @@ private fun MutableList<TreeRow>.addNodes(nodes: List<TreeNode>, depth: Int) {
 }
 
 private class TreeBuilder(
-    private val childrenOf: Map<String?, List<UiMessage>>,
+    private val childrenOf: Map<String?, List<Message>>,
     private val onPath: Set<String>,
 ) {
     private val visited = HashSet<String>()
@@ -40,19 +42,19 @@ private class TreeBuilder(
     fun children(parentId: String?): List<TreeNode> =
         unvisitedChildren(parentId).map(::node).sortedByDescending { it.row.onPath }
 
-    private fun unvisitedChildren(parentId: String?): List<UiMessage> =
+    private fun unvisitedChildren(parentId: String?): List<Message> =
         childrenOf[parentId].orEmpty().filter { it.id !in visited }
 
-    private fun node(message: UiMessage): TreeNode {
+    private fun node(message: Message): TreeNode {
         visited += message.id
-        if (message.role == MessageRole.User) {
+        if (message.role == MessageRole.MESSAGE_ROLE_USER) {
             val children = children(message.id)
             val row =
                 TreeRow(
                     id = message.id,
                     question = true,
                     title = UiText.Raw(message.content),
-                    label = message.label,
+                    label = message.labelOrNull,
                     depth = 0,
                     onPath = message.id in onPath,
                     isLeaf = children.isEmpty(),
@@ -61,24 +63,22 @@ private class TreeBuilder(
         }
         val chain = mutableListOf(message)
         var next = unvisitedChildren(message.id).singleOrNull()
-        while (next != null && next.role != MessageRole.User) {
+        while (next != null && next.role != MessageRole.MESSAGE_ROLE_USER) {
             visited += next.id
             chain += next
             next = unvisitedChildren(next.id).singleOrNull()
         }
         val tail = chain.last()
         val children = children(tail.id)
-        val reply = chain.lastOrNull { it.role == MessageRole.Assistant } ?: tail
-        val text = chain.lastOrNull { it.role == MessageRole.Assistant && it.content.isNotEmpty() }
+        val replies = chain.filter { it.role == MessageRole.MESSAGE_ROLE_ASSISTANT }
+        val reply = replies.lastOrNull() ?: tail
+        val text = replies.lastOrNull { it.content.isNotEmpty() }?.content
         val row =
             TreeRow(
                 id = tail.id,
                 question = false,
-                title =
-                    text?.let { UiText.Raw(it.content) }
-                        ?: reply.error
-                        ?: UiText.Raw(reply.model.orEmpty()),
-                label = chain.lastOrNull { it.label != null }?.label,
+                title = UiText.Raw(text ?: reply.error.ifEmpty { reply.model }),
+                label = chain.asReversed().firstNotNullOfOrNull { it.labelOrNull },
                 depth = 0,
                 onPath = chain.any { it.id in onPath },
                 isLeaf = children.isEmpty(),

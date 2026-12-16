@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.client
 
-import com.google.protobuf.Timestamp
 import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.Message
@@ -45,13 +44,6 @@ import io.github.mistvesper.gen.lemma.v1.turnError
 import io.github.mistvesper.gen.lemma.v1.turnStarted
 import io.github.mistvesper.gen.lemma.v1.watchSessionResponse
 import io.github.mistvesper.gen.lemma.v1.webProvider
-
-/** Converts Unix epoch milliseconds to a Protobuf [Timestamp]. */
-fun epochTimestamp(millis: Long): Timestamp =
-    Timestamp.newBuilder()
-        .setSeconds(millis / 1_000L)
-        .setNanos(((millis % 1_000L) * 1_000_000L).toInt())
-        .build()
 
 /**
  * The OpenAI [ModelTemplate] as the engine lists it: tool calling, usage in streams, and streaming

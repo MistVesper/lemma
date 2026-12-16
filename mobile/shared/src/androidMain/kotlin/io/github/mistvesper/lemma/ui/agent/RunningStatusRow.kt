@@ -30,19 +30,23 @@ private const val TICK_MILLIS = 100L
 
 /**
  * The running turn's [step] with any positive [queuedCount], the time since [startedAt], in epoch
- * milliseconds, ticking on the frame clock, and an action that stops the turn; [warn] marks a
- * stream that reconnects after it broke.
+ * milliseconds, ticking on the frame clock when it is known, and an action that stops the turn;
+ * [warn] marks a stream that reconnects after it broke.
  */
 @Composable
 internal fun RunningStatusRow(
     step: String,
-    startedAt: Long,
+    startedAt: Long?,
     queuedCount: Int,
     warn: Boolean,
     onStop: () -> Unit,
 ) {
     val elapsed by
-        produceState(0L, startedAt) {
+        produceState<Long?>(null, startedAt) {
+            if (startedAt == null) {
+                value = null
+                return@produceState
+            }
             val before = Clock.System.now().toEpochMilliseconds() - startedAt
             val start = withFrameMillis { it }
             while (true) {
@@ -85,11 +89,13 @@ internal fun RunningStatusRow(
                     maxLines = 1,
                 )
             }
-            Text(
-                text = formatDuration(elapsed, live = true),
-                style = LemmaTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
-                color = LemmaTheme.colors.subtleForeground,
-            )
+            elapsed?.let {
+                Text(
+                    text = formatDuration(it, live = true),
+                    style = LemmaTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
+                    color = LemmaTheme.colors.subtleForeground,
+                )
+            }
             ComposerAction(
                 text = stringResource(Res.string.agent_stop_short),
                 primary = false,

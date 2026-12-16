@@ -106,7 +106,7 @@ internal fun SessionStage(
                 )
             }
         }
-        if (viewModel.reconnecting) {
+        if (viewModel.live?.reconnecting == true) {
             Text(
                 text = stringResource(Res.string.agent_reconnecting),
                 style = LemmaTheme.typography.small,
@@ -137,13 +137,12 @@ internal fun SessionStage(
                 onSwitchModel = openModelPicker,
                 onRetry = viewModel::retry,
             )
-            viewModel.turnStartedAt?.let { startedAt ->
-                val reconnecting = viewModel.reconnecting
+            viewModel.live?.let { live ->
                 RunningStatusRow(
-                    step = runningStep(viewModel.messages.lastOrNull(), reconnecting).text(),
-                    startedAt = startedAt,
-                    queuedCount = viewModel.queuedCount,
-                    warn = reconnecting,
+                    step = runningStep(viewModel.liveSteps, live.reconnecting).text(),
+                    startedAt = viewModel.turnStartedAt,
+                    queuedCount = live.queued.size,
+                    warn = live.reconnecting,
                     onStop = viewModel::stop,
                 )
             }
@@ -172,7 +171,7 @@ internal fun SessionStage(
             step?.let { StepDetailSheet(step = it, onDismiss = closeSheet) }
         }
         is SessionSheet.Code -> {
-            val messages = viewModel.messages
+            val messages = viewModel.path
             val resolved =
                 remember(messages, activeSheet.messageId, activeSheet.blockIndex) {
                     findCodeBlock(messages, activeSheet.messageId, activeSheet.blockIndex)
@@ -201,7 +200,7 @@ internal fun SessionStage(
 @Composable
 private fun ComposerNotice(
     rewinding: Boolean,
-    failure: UiMessage?,
+    failure: TurnFailure?,
     model: String?,
     onRestore: () -> Unit,
     onSwitchModel: () -> Unit,
@@ -232,7 +231,7 @@ private fun ComposerNotice(
                 text =
                     stringResource(
                         Res.string.session_retry_with_model,
-                        model ?: failure.model.orEmpty(),
+                        model ?: failure.model,
                     ),
                 primary = true,
                 onClick = onRetry,

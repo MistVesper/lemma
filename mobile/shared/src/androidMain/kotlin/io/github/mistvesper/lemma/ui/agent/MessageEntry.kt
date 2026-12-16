@@ -1,50 +1,55 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
+import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.MessageRole
+import io.github.mistvesper.gen.lemma.v1.MessageStatus
 
 /** One immutable entry of the message list: a question, or the reply that answers it. */
 @Immutable
 internal sealed interface MessageEntry {
     val key: String
 
+    /** The list rows that show this entry, top to bottom. */
+    val rows: List<MessageRow>
+
     /** A user [message]. */
     @Immutable
-    data class Question(val message: UiMessage) : MessageEntry {
-        override val key
+    data class Question(val message: Message) : MessageEntry {
+        override val key: String
             get() = message.id
+
+        override val rows
+            get() = listOf(MessageRow.Question(message))
     }
 
     /**
-     * The assistant [messages] that answer the question [questionId], oldest first, with the
-     * [steps] they took; the last message holds the reply's text and how it ended.
+     * The assistant steps and tool results ([items]) that answer the question [questionId], oldest
+     * first, with the [steps] they took; [finalReply], the last assistant step, holds the reply's
+     * text and how it ended. An [open] reply belongs to the turn that still runs.
      */
     @Immutable
-    data class Reply(val questionId: String?, val messages: List<UiMessage>) : MessageEntry {
-        val steps = buildTurnSteps(messages)
+    data class Reply(val questionId: String?, val items: List<Message>, val open: Boolean) :
+        MessageEntry {
+        val steps = buildTurnSteps(items, open)
 
-        override val key
-            get() = if (questionId == null) messages.first().id else "$questionId:reply"
-    }
-}
-
-/** These user and assistant messages as list entries: each question, then one reply for it. */
-internal fun List<UiMessage>.toEntries(): List<MessageEntry> = buildList {
-    var questionId: String? = null
-    val replyMessages = mutableListOf<UiMessage>()
-    fun closeReply() {
-        if (replyMessages.isNotEmpty()) add(MessageEntry.Reply(questionId, replyMessages.toList()))
-        replyMessages.clear()
-    }
-    for (message in this@toEntries) {
-        if (message.role == MessageRole.User) {
-            closeReply()
-            add(MessageEntry.Question(message))
-            questionId = message.id
-        } else {
-            replyMessages += message
+        val finalReply: Message? = items.lastOrNull {
+            it.role == MessageRole.MESSAGE_ROLE_ASSISTANT
         }
+
+        /** Whether the reply runs without any block of its final step to show yet. */
+        val pending: Boolean
+            get() = open && finalReply?.blocksList.isNullOrEmpty()
+
+        /** How the closed reply ended, or null while it runs or holds no step. */
+        val outcome: MessageStatus?
+            get() = if (open) null else finalReply?.status
+
+        override val key: String
+            get() = if (questionId == null) items.first().id else "$questionId:reply"
+
+        override val rows: List<MessageRow> = replyRows(this)
     }
-    closeReply()
 }
 
 /** The step [id] among [entries], or null when none has it. */

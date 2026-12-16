@@ -2,14 +2,18 @@ package io.github.mistvesper.lemma.ui.agent
 
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
+import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.MessageStatus
 import io.github.mistvesper.gen.lemma.v1.SendInputRequest
 import io.github.mistvesper.gen.lemma.v1.SessionEvent
 import io.github.mistvesper.gen.lemma.v1.TurnOutcome
-import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
+import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.sendInputRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.data.ModelSelection
+import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
@@ -17,34 +21,17 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val STREAM_COMMIT_INTERVAL_MS = 16L
 
-/** Explicit execution state of an [OpenSession]'s active turn. */
-internal sealed interface TurnExecutionState {
-    data object Idle : TurnExecutionState
-
-    data class Running(
-        val startedAt: Long,
-        val reconnecting: Boolean = false,
-        val queuedCount: Int = 0,
-    ) : TurnExecutionState
-}
-
-/** One immutable snapshot produced off the main thread for Compose UI commit. */
-internal data class LiveSnapshot(
-    val completedMessages: List<UiMessage>,
-    val liveMessages: List<UiMessage>,
-    val leafId: String?,
-    val queuedCount: Int?,
-    val immediate: Boolean,
-)
-
-/** Callbacks bridging background stream reduction onto main-thread [OpenSession] state. */
-internal data class StreamRunHost(
+/**
+ * What a [LiveTurnRunner] reads and calls; [onCommit] writes a run's state to the open session,
+ * [onFailed] reports the local failure that ended the reply at a message, and [onFinish] hands back
+ * the final state once the watch ends. Every callback runs on [scope].
+ */
+internal data class LiveTurnHost(
     val api: LemmaApi,
     val sessionId: String,
     val scope: CoroutineScope,
@@ -52,198 +39,173 @@ internal data class StreamRunHost(
     val resumeBackoffMillis: Long,
     val commitIntervalMillis: Long,
     val onTurn: (TurnState) -> Unit,
-    val onReconnecting: (Boolean) -> Unit,
-    val onApplySnapshot: (LiveSnapshot) -> Unit,
-    val onApplyReset: (ListMessagesResponse) -> Pair<TurnEventReducer, List<UiMessage>>?,
-    val onShowSettledTree: (ListMessagesResponse) -> Unit,
-    val onFinalizeLive: (List<UiMessage>, String) -> Unit,
-    val onIdle: () -> Unit,
+    val onCommit: (WatchState) -> Unit,
+    val onFailed: (messageId: String, error: UiText) -> Unit,
+    val onFinish: (WatchState) -> Unit,
 )
 
+/** The optimistic [user] message of [request], which starts a run once the engine accepts it. */
+internal class PendingSend(val user: Message, val request: SendInputRequest)
+
 /**
- * Collects [initialStream] on [StreamRunHost.defaultDispatcher], coalescing delta snapshots via
- * `Channel.CONFLATED` on a 16 ms commit window while flushing structural and terminal events
- * immediately.
+ * One watched run of a session from [initial]. Frames reduce off the main thread; events with
+ * structure commit at once, while text, thinking, and tool output deltas commit at most once per
+ * [LiveTurnHost.commitIntervalMillis].
  */
-internal suspend fun runTurnStream(
-    host: StreamRunHost,
-    initialReducer: TurnEventReducer,
-    initialLive: List<UiMessage>,
-    initialStream: Flow<WatchSessionResponse>,
-) {
-    LiveStreamSession(host, initialReducer, initialLive).run(initialStream)
-}
+internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchState) {
+    private val lock = Any()
+    private var state = initial
+    private var outcome = TurnState.Done
+    private var ended = false
+    private val commits = Channel<Commit>(Channel.CONFLATED)
 
-private class LiveStreamSession(
-    private val host: StreamRunHost,
-    private var reducer: TurnEventReducer,
-    private var workingLive: List<UiMessage>,
-) {
-    private var promotedCompleted = emptyList<UiMessage>()
-    private var latestQueuedCount: Int? = null
-    private var appliedCompleted = emptyList<UiMessage>()
-    private var snapshotSettled = false
-    private var terminalTurnState: TurnState? = null
-    private val snapshots = Channel<LiveSnapshot>(Channel.CONFLATED)
-
-    suspend fun run(initialStream: Flow<WatchSessionResponse>) {
+    /** Sends [pending] when set, then watches the run until it drains or the stream fails. */
+    suspend fun run(pending: PendingSend?) {
         host.onTurn(TurnState.Running)
-        val emitter = launchEmitter()
+        val emitter = host.scope.launch { emitCommits() }
         try {
-            val outcome = collectStream(initialStream)
-            snapshots.close()
+            if (pending == null || send(pending)) watch()
+            commits.close()
             emitter.join()
-            finish(outcome)
         } catch (e: CancellationException) {
-            terminalTurnState?.let(host.onTurn)
+            if (ended) host.onTurn(outcome)
             throw e
         } finally {
-            snapshots.close()
+            commits.close()
             emitter.cancel()
-            host.onIdle()
+            host.onFinish(current())
+        }
+        host.onTurn(outcome)
+    }
+
+    /** Applies [transform] to the run's state, such as a label saved while the run goes on. */
+    fun update(transform: (WatchState) -> WatchState) {
+        val next = synchronized(lock) { transform(state).also { state = it } }
+        commits.trySend(Commit(next, immediate = true))
+    }
+
+    private fun current(): WatchState = synchronized(lock) { state }
+
+    private suspend fun emitCommits() {
+        for (commit in commits) {
+            host.onCommit(commit.state)
+            if (!commit.immediate) delay(host.commitIntervalMillis)
         }
     }
 
-    private fun launchEmitter() =
-        host.scope.launch {
-            for (snapshot in snapshots) {
-                val newlyCompleted =
-                    if (snapshot.completedMessages !== appliedCompleted) {
-                        appliedCompleted = snapshot.completedMessages
-                        snapshot.completedMessages
-                    } else {
-                        emptyList()
-                    }
-                host.onApplySnapshot(snapshot.copy(completedMessages = newlyCompleted))
-                if (!snapshot.immediate) delay(host.commitIntervalMillis)
-            }
-        }
-
-    private suspend fun collectStream(initialStream: Flow<WatchSessionResponse>): WatchOutcome =
-        withContext(host.defaultDispatcher) {
-            watchSessionStream(
-                api = host.api,
-                sessionId = host.sessionId,
-                initialStream = initialStream,
-                resumeBackoffMillis = host.resumeBackoffMillis,
-                onReconnecting = { reconnecting ->
-                    withContext(host.scope.coroutineContext) { host.onReconnecting(reconnecting) }
-                },
-                onReset = ::handleReset,
-                onBatch = ::handleBatch,
-                onTerminalOutcome = ::handleTerminalOutcome,
-                onEmptyEnd = ::handleEmptyEnd,
-            )
-        }
-
-    private suspend fun handleReset() {
-        val loaded = host.api.listMessages(host.sessionId)
-        withContext(host.scope.coroutineContext) {
-            promotedCompleted = emptyList()
-            latestQueuedCount = null
-            appliedCompleted = emptyList()
-            val next = host.onApplyReset(loaded)
-            if (next == null) {
-                snapshotSettled = true
-            } else {
-                reducer = next.first
-                workingLive = next.second
-            }
-        }
-    }
-
-    private fun handleBatch(events: List<SessionEvent>) {
-        if (snapshotSettled) return
-        for (event in events) {
-            val kind: SessionEvent.KindCase = event.kindCase
-            kind.toTerminalTurnState()?.let { terminalTurnState = it }
-        }
-        val reduced = reducer.applyBatch(workingLive, events)
-        workingLive = reduced.liveMessages
-        if (reduced.completedMessages.isNotEmpty()) {
-            promotedCompleted = promotedCompleted.mergeById(reduced.completedMessages)
-        }
-        if (reduced.queuedCount != null) latestQueuedCount = reduced.queuedCount
-        emitSnapshot(immediate = reduced.structural)
-    }
-
-    private fun handleTerminalOutcome(terminal: TurnOutcome) {
-        if (snapshotSettled) return
-        terminalTurnState = terminal.toTurnState()
-        workingLive = reducer.applyOutcome(workingLive, terminal)
-        emitSnapshot(immediate = true)
-    }
-
-    private suspend fun handleEmptyEnd() {
-        val loaded =
+    private suspend fun send(pending: PendingSend): Boolean {
+        val sent =
             try {
-                host.api.listMessages(host.sessionId)
-            } catch (_: ServiceException) {
-                return
+                host.api.sendInput(pending.request)
+            } catch (e: ServiceException) {
+                fail(errorText(e.failure))
+                return false
             }
-        withContext(host.scope.coroutineContext) {
-            host.onShowSettledTree(loaded)
-            snapshotSettled = true
-        }
+        val user = pending.user.copy { id = sent.messageId }
+        update { WatchState(it.messages, user.id, openLive(listOf(user))) }
+        return true
     }
 
-    private fun emitSnapshot(immediate: Boolean) {
-        snapshots.trySend(
-            LiveSnapshot(
-                completedMessages = promotedCompleted,
-                liveMessages = workingLive,
-                leafId = reducer.replyId,
-                queuedCount = latestQueuedCount,
-                immediate = immediate,
+    private suspend fun watch() {
+        val handlers =
+            WatchHandlers(
+                open = { afterSeq, epoch ->
+                    host.api.watchSession(host.sessionId, afterSeq = afterSeq, epoch = epoch)
+                },
+                onReconnecting = { reconnecting ->
+                    update { it.copy(live = it.live.copy(reconnecting = reconnecting)) }
+                },
+                onBatch = ::applyBatch,
+                onRestart = ::restart,
             )
-        )
-    }
-
-    private fun finish(outcome: WatchOutcome) {
-        when (outcome) {
-            is WatchOutcome.Completed -> {
-                if (!snapshotSettled) host.onFinalizeLive(workingLive, reducer.replyId)
-                host.onTurn(outcome.state)
+        val watched =
+            withContext(host.defaultDispatcher) {
+                watchSessionStream(handlers, host.resumeBackoffMillis)
             }
-            is WatchOutcome.Failed -> {
-                host.onFinalizeLive(
-                    reducer.fail(workingLive, errorText(outcome.failure)),
-                    reducer.replyId,
-                )
-                host.onTurn(TurnState.Failed)
-            }
+        when (watched) {
+            is WatchOutcome.Completed -> end(watched.lastOutcome)
+            is WatchOutcome.Failed -> fail(errorText(watched.failure))
         }
     }
-}
 
-/** Sends [request] and streams its session events, failing [replyId] if starting fails. */
-internal suspend fun sendAndFollow(
-    host: StreamRunHost,
-    request: SendInputRequest,
-    reducer: TurnEventReducer,
-    initialLive: List<UiMessage>,
-    replyId: String,
-) {
-    val stream =
-        try {
-            host.api.sendInput(request)
-            host.api.watchSession(host.sessionId)
-        } catch (e: ServiceException) {
-            host.onTurn(TurnState.Running)
-            host.onFinalizeLive(reducer.fail(initialLive, errorText(e.failure)), replyId)
-            host.onIdle()
-            host.onTurn(TurnState.Failed)
+    private fun applyBatch(events: List<SessionEvent>) {
+        var structural = false
+        val next =
+            synchronized(lock) {
+                for (event in events) {
+                    state = applySessionEvent(state, event)
+                    val kind: SessionEvent.KindCase = event.kindCase
+                    kind.endedTurn()?.let(::endWith)
+                    structural =
+                        structural ||
+                            (kind != SessionEvent.KindCase.BLOCK_DELTA &&
+                                kind != SessionEvent.KindCase.TOOL_CALL_UPDATED)
+                }
+                state
+            }
+        commits.trySend(Commit(next, structural))
+    }
+
+    private suspend fun restart(): Boolean {
+        val loaded = host.api.listMessages(host.sessionId)
+        update { WatchState(loaded.messagesList, loaded.leafIdOrNull, openLive(emptyList())) }
+        return loaded.hasActiveMessageId()
+    }
+
+    private fun end(lastOutcome: TurnOutcome?) {
+        if (lastOutcome == null) {
+            close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, "")
             return
         }
-    runTurnStream(host, reducer, initialLive, stream)
+        val kind: TurnOutcome.KindCase = lastOutcome.kindCase
+        when (kind) {
+            TurnOutcome.KindCase.ERROR ->
+                close(
+                    TurnState.Failed,
+                    MessageStatus.MESSAGE_STATUS_ERROR,
+                    lastOutcome.error.message,
+                )
+            TurnOutcome.KindCase.ABORTED ->
+                close(TurnState.Aborted, MessageStatus.MESSAGE_STATUS_ABORTED, "")
+            TurnOutcome.KindCase.DONE,
+            TurnOutcome.KindCase.KIND_NOT_SET ->
+                close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, "")
+        }
+    }
+
+    private fun fail(error: UiText) {
+        close(TurnState.Failed, MessageStatus.MESSAGE_STATUS_ERROR, "")?.let {
+            host.onFailed(it, error)
+        }
+    }
+
+    /** Ends the open turn with [status]; the leaf it ends at, or null when no turn is open. */
+    private fun close(turnState: TurnState, status: MessageStatus, error: String): String? {
+        val closed =
+            synchronized(lock) {
+                if (!state.live.turnOpen) return null
+                closeTurn(state, status, error, epochTimestamp(nowMillis())).also { state = it }
+            }
+        endWith(turnState)
+        commits.trySend(Commit(closed, immediate = true))
+        return closed.leafId
+    }
+
+    private fun endWith(turnState: TurnState) {
+        outcome = turnState
+        ended = true
+    }
+
+    private class Commit(val state: WatchState, val immediate: Boolean)
 }
 
+/** The `SendInput` request that sends [content] to [sessionId] with [delivery]. */
 internal fun buildSendInputRequest(
     sessionId: String,
     content: String,
     selection: ModelSelection,
     delivery: InputDelivery,
-    requestParentId: String? = null,
+    requestParentId: String?,
 ): SendInputRequest = sendInputRequest {
     this.sessionId = sessionId
     this.content = content
@@ -255,25 +217,16 @@ internal fun buildSendInputRequest(
     }
 }
 
-internal fun finalizeLiveMessages(finalized: List<UiMessage>): List<UiMessage> =
-    finalized
-        .map { msg ->
-            if (msg.status == UiMessageStatus.Streaming) msg.copy(status = UiMessageStatus.Done)
-            else msg
-        }
-        .withToolResults()
-
-internal fun localUserMessage(id: String, text: String, parentId: String?) =
-    UiMessage(id, MessageRole.User, listOf(UiBlock.Text(text)), parentId = parentId)
-
-internal fun localReplyMessage(id: String, selection: ModelSelection, parentId: String) =
-    UiMessage(
-        id = id,
-        role = MessageRole.Assistant,
-        status = UiMessageStatus.Streaming,
-        providerId = selection.providerId,
-        model = selection.model,
-        parentId = parentId,
-    )
+/** The active leaf of this snapshot, or null when the session has none. */
+internal val ListMessagesResponse.leafIdOrNull: String?
+    get() = if (hasLeafId()) leafId else null
 
 internal fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
+private fun SessionEvent.KindCase.endedTurn(): TurnState? =
+    when (this) {
+        SessionEvent.KindCase.TURN_DONE -> TurnState.Done
+        SessionEvent.KindCase.TURN_ABORTED -> TurnState.Aborted
+        SessionEvent.KindCase.TURN_ERROR -> TurnState.Failed
+        else -> null
+    }

@@ -1,5 +1,10 @@
 package io.github.mistvesper.lemma.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -14,8 +19,15 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@Composable
+private fun Chunks(content: String, onOpenCode: ((Int, String, String?) -> Unit)? = null) {
+    Column {
+        splitMarkdownChunks(content).forEach { MarkdownChunkView(it, onOpenCode = onOpenCode) }
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
-class LemmaMarkdownTest {
+class MarkdownChunkViewTest {
 
     @get:Rule val compose = createComposeRule()
 
@@ -82,7 +94,7 @@ class LemmaMarkdownTest {
         val opened = mutableListOf<Triple<Int, String, String?>>()
 
         compose.setContent {
-            LemmaMarkdown(content) { index, code, lang -> opened += Triple(index, code, lang) }
+            Chunks(content) { index, code, lang -> opened += Triple(index, code, lang) }
         }
         compose.waitUntil {
             compose.onAllNodesWithText("Before the fences.").fetchSemanticsNodes().isNotEmpty() &&
@@ -118,7 +130,7 @@ class LemmaMarkdownTest {
 
     @Test
     fun unclosedTrailingFenceRendersPlainMonospaceWithoutCrashing() {
-        compose.setContent { LemmaMarkdown("Streaming:\n\n```rust\nfn main() {") }
+        compose.setContent { Chunks("Streaming:\n\n```rust\nfn main() {") }
         compose.waitUntil {
             compose.onAllNodesWithText("Streaming:").fetchSemanticsNodes().isNotEmpty()
         }
@@ -127,8 +139,25 @@ class LemmaMarkdownTest {
     }
 
     @Test
+    fun growingContentKeepsTheEarlierChunksAndShowsTheLongerTail() {
+        var content by mutableStateOf("First thought.\n\nSecond")
+        compose.setContent { Chunks(content) }
+        compose.waitUntil {
+            compose.onAllNodesWithText("Second").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        content = "First thought.\n\nSecond thought grows."
+        compose.waitUntil {
+            compose.onAllNodesWithText("Second thought grows.").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithText("First thought.").assertExists()
+        compose.onNodeWithText("Second").assertDoesNotExist()
+    }
+
+    @Test
     fun anIndentedCodeBlockRendersAsCode() {
-        compose.setContent { LemmaMarkdown("Run this:\n\n    ./gradlew check\n\nThen wait.") }
+        compose.setContent { Chunks("Run this:\n\n    ./gradlew check\n\nThen wait.") }
         compose.waitUntil {
             compose.onAllNodesWithText("Then wait.").fetchSemanticsNodes().isNotEmpty()
         }
@@ -140,7 +169,7 @@ class LemmaMarkdownTest {
     @Test
     fun aTableShowsItsHeaderAndEveryRow() {
         compose.setContent {
-            LemmaMarkdown("| Name | Count |\n| --- | --- |\n| apples | 3 |\n| pears | 12 |\n\nEnd.")
+            Chunks("| Name | Count |\n| --- | --- |\n| apples | 3 |\n| pears | 12 |\n\nEnd.")
         }
         compose.waitUntil {
             compose.onAllNodesWithText("End.").fetchSemanticsNodes().isNotEmpty() &&
@@ -159,7 +188,7 @@ class LemmaMarkdownTest {
 
     @Test
     fun aQuoteShowsItsParagraphs() {
-        compose.setContent { LemmaMarkdown("> First thought\n>\n> Second thought\n\nEnd.") }
+        compose.setContent { Chunks("> First thought\n>\n> Second thought\n\nEnd.") }
         compose.waitUntil {
             compose.onAllNodesWithText("End.").fetchSemanticsNodes().isNotEmpty() &&
                 compose.onAllNodesWithText("First thought").fetchSemanticsNodes().isNotEmpty()

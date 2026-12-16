@@ -10,7 +10,7 @@ class ToolOutputTest {
         output: String,
         details: String = "",
         arguments: String = "{}",
-    ) = UiToolCall("c1", name, arguments, running = false, output = output, details = details)
+    ) = ToolCallRun(name, arguments, output, details, isError = false, running = false)
 
     private fun output(text: String, via: String? = null) = ToolOutput(StepDetail.Output(text), via)
 
@@ -26,16 +26,15 @@ class ToolOutputTest {
     @Test
     fun failedAndRunningCallsShowTheirLiveOrErrorOutput() {
         val failed =
-            UiToolCall(
-                id = "c1",
+            ToolCallRun(
                 name = "read_file",
                 arguments = "{}",
-                running = false,
                 output = "not found",
                 details = """{"path":"src/lib.rs"}""",
                 isError = true,
+                running = false,
             )
-        val streaming = UiToolCall("c1", "bash", "{}", running = true, output = "chunk 1\nchunk 2")
+        val streaming = ToolCallRun("bash", "{}", "chunk 1\nchunk 2", "", false, running = true)
         assertEquals(output("not found"), parseToolOutput(failed, "src/lib.rs"))
         assertEquals(output("chunk 1\nchunk 2"), parseToolOutput(streaming, "cargo test"))
     }

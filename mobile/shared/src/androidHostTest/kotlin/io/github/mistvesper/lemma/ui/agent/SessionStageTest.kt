@@ -95,7 +95,20 @@ class SessionStageTest {
     @get:Rule val compose = createComposeRule()
 
     private val api =
-        FakeLemmaApi().apply { onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) } }
+        FakeLemmaApi().apply {
+            onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) }
+            onSendInput = { req ->
+                sendInputResponse {
+                    if (req.delivery == InputDelivery.INPUT_DELIVERY_START) {
+                        messageId = "q${calls.count { it.name == "sendInput" }}"
+                        disposition = InputDisposition.INPUT_DISPOSITION_STARTED
+                    } else {
+                        messageId = "queued"
+                        disposition = InputDisposition.INPUT_DISPOSITION_QUEUED_FOLLOW_UP
+                    }
+                }
+            }
+        }
     private var providerRequests = 0
     private val unreachable = "Connection failed, try again"
     private val elapsedTime =
@@ -204,14 +217,7 @@ class SessionStageTest {
         assertEquals(SessionSheet.None, decodeSessionSheet("code:1:"))
         assertEquals(SessionSheet.None, decodeSessionSheet("unknown"))
 
-        val messages =
-            listOf(
-                UiMessage(
-                    "a1",
-                    MessageRole.Assistant,
-                    listOf(UiBlock.Text("Intro\n\n```kotlin\nval x = 1\n```")),
-                )
-            )
+        val messages = listOf(stepOf("a1", null, textOf("Intro\n\n```kotlin\nval x = 1\n```")))
         assertEquals(ResolvedCodeBlock("val x = 1", "kotlin"), findCodeBlock(messages, "a1", 1))
         assertNull(findCodeBlock(messages, "a1", 0))
         assertNull(findCodeBlock(messages, "missing", 1))
@@ -234,6 +240,15 @@ class SessionStageTest {
                     sampleTurnStarted(1, "q1", content = "What day is it?"),
                     sampleStepStarted(2, "a1", "q1"),
                     sampleThinkingDelta(3, 0, "Need the date\n\nCheck the clock"),
+                    sampleMessageSettled(
+                        4,
+                        stepOf(
+                            "a1",
+                            "q1",
+                            thinkingOf("Need the date\n\nCheck the clock"),
+                            callOf("c1", "bash", """{"cmd":"date"}"""),
+                        ),
+                    ),
                     sampleToolCallStarted(4, 1, "c1", "bash", """{"cmd":"date"}"""),
                     sampleMessageSettled(5, toolMsg),
                     sampleStepStarted(6, "a2", "t1"),
@@ -307,13 +322,14 @@ class SessionStageTest {
         send("How?")
         waitForText("Done.")
 
-        compose.onAllNodesWithText("Open")[0].performScrollTo().performClick()
+        val openKotlin = hasText("Open") and hasAnySibling(hasText("kotlin"))
+        compose.onNode(openKotlin).performScrollTo().performClick()
         compose.onAllNodesWithText("kotlin").assertCountEquals(2)
         compose.onAllNodesWithText("val x = 1", substring = true).assertCountEquals(2)
         Espresso.pressBack()
         compose.onAllNodesWithText("val x = 1", substring = true).assertCountEquals(1)
 
-        compose.onAllNodesWithText("Open")[1].performScrollTo().performClick()
+        compose.onNode(hasText("Open") and !hasAnySibling(hasText("kotlin"))).performClick()
         compose.onNodeWithText("Code").assertIsDisplayed()
         compose.onAllNodesWithText("ls -la", substring = true).assertCountEquals(2)
     }
@@ -329,12 +345,18 @@ class SessionStageTest {
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),
                 sampleStepStarted(2, "a1", "q1"),
+                sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "bash", "{}"))),
                 sampleToolCallStarted(3, 0, "c1", "bash", "{}"),
             )
         )
         compose.onNodeWithText("ran {}").assertIsDisplayed()
 
-        frames.trySend(sampleWatchFrame(sampleStepStarted(4, "a2", "t1")))
+        frames.trySend(
+            sampleWatchFrame(
+                sampleMessageSettled(4, toolOutput("t1", "a1", "c1", "ok")),
+                sampleStepStarted(4, "a2", "t1"),
+            )
+        )
         compose.onNodeWithText("Thinking").assertIsDisplayed()
         frames.trySend(sampleWatchFrame(sampleTurnAborted(5)))
         compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
@@ -414,7 +436,7 @@ class SessionStageTest {
         api.onWatchSession = { _, _, _ ->
             flowOf(
                 sampleWatchFrame(
-                    sampleTurnStarted(1, "q2", parentId = "local-1", content = "Next") {
+                    sampleTurnStarted(1, "q2", parentId = "q1", content = "Next") {
                         model = "gpt-4o-mini"
                     },
                     sampleTurnDone(2),
@@ -464,6 +486,7 @@ class SessionStageTest {
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),
                 sampleStepStarted(2, "a1", "q1"),
+                sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "bash", "{}"))),
                 sampleToolCallStarted(3, 0, "c1", "bash", "{}"),
                 sampleQueueUpdated(4, queued),
             )
@@ -633,6 +656,10 @@ class SessionStageTest {
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Read the files"),
                 sampleStepStarted(2, "a1", "q1"),
+                sampleMessageSettled(
+                    3,
+                    stepOf("a1", "q1", callOf("c1", "bash", ""), callOf("c2", "read", arguments)),
+                ),
                 sampleToolCallStarted(3, 0, "c1", "bash", "").at(start),
                 sampleMessageSettled(4, failedBash, at = start + 1_200),
                 sampleToolCallStarted(5, 1, "c2", "read", arguments).at(start + 1_300),
@@ -674,6 +701,15 @@ class SessionStageTest {
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q1", content = "Which language?"),
                     sampleStepStarted(2, "a1", "q1"),
+                    sampleMessageSettled(
+                        3,
+                        stepOf(
+                            "a1",
+                            "q1",
+                            callOf("c1", "read_file", pathArgs),
+                            callOf("c2", "web_search", """{"query":"rust"}"""),
+                        ),
+                    ),
                     sampleToolCallStarted(3, 0, "c1", "read_file", pathArgs),
                     sampleMessageSettled(
                         4,
@@ -735,6 +771,7 @@ class SessionStageTest {
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q1", content = "Go"),
                     sampleStepStarted(2, "a1", "q1"),
+                    sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "", "{}"))),
                     sampleToolCallStarted(3, 0, "c1", "", "{}"),
                     sampleMessageSettled(4, toolOutput("t1", "a1", "c1", "ok")),
                     sampleTurnDone(5),
@@ -773,7 +810,7 @@ class SessionStageTest {
         val viewModel = showStage()
         compose.onNodeWithText("Session tree").assertDoesNotExist()
         compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
-        compose.waitUntil { viewModel.messages.isNotEmpty() }
+        compose.waitUntil { viewModel.path.isNotEmpty() }
         return viewModel
     }
 

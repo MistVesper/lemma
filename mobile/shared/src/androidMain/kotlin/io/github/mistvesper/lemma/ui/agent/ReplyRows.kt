@@ -16,9 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.gen.lemma.v1.MessageStatus
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
-import io.github.mistvesper.lemma.ui.components.LemmaMarkdown
+import io.github.mistvesper.lemma.ui.components.MarkdownChunkView
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_aborted_notice
 import lemma.mobile.shared.generated.resources.common_copy
@@ -28,52 +29,71 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The [reply] to one question: one timeline of the steps its messages took, then the last message's
- * text and how it ended. Tapping a step calls [onOpenStep], and opening a code block calls
- * [onOpenCode] with `(messageId, blockIndex)`.
+ * The timeline of the steps [row]'s reply took, whose steps open with [onOpenStep], and the
+ * thinking hint while its final step has nothing to show yet.
  */
 @Composable
-internal fun AssistantReply(
-    reply: MessageEntry.Reply,
-    source: String?,
-    onRegenerate: (() -> Unit)?,
+internal fun ReplySteps(
+    row: MessageRow.Steps,
     onOpenStep: (TurnStep) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reply = row.reply
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (reply.steps.isNotEmpty()) StepTimeline(reply.steps, reply.key, onOpenStep)
+        if (reply.pending) ThinkingLoader()
+    }
+}
+
+/** One markdown chunk of a reply's text; opening a code block calls [onOpenCode]. */
+@Composable
+internal fun ReplyText(
+    row: MessageRow.Text,
     onOpenCode: (messageId: String, blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val message = reply.messages.last()
-    val streaming = message.status == UiMessageStatus.Streaming
-    val pending = streaming && message.blocks.isEmpty()
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (reply.steps.isNotEmpty()) StepTimeline(reply.steps, reply.key, onOpenStep)
-        if (pending) ThinkingLoader()
-        if (message.content.isNotEmpty()) {
-            SelectionContainer {
-                LemmaMarkdown(
-                    content = message.content,
-                    onOpenCode = { blockIndex, _, _ -> onOpenCode(message.id, blockIndex) },
-                )
-            }
-        }
-        if (message.status == UiMessageStatus.Aborted) {
-            Text(
-                text = stringResource(Res.string.agent_aborted_notice),
-                style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.subtleForeground,
-            )
-        }
-        if (message.status == UiMessageStatus.Done) {
-            MessageActions(message.content, source, onRegenerate)
-        }
+    SelectionContainer(modifier = modifier) {
+        MarkdownChunkView(
+            chunk = row.chunk,
+            onOpenCode = { blockIndex, _, _ -> onOpenCode(row.messageId, blockIndex) },
+        )
+    }
+}
+
+/**
+ * How [row]'s reply ended: a stop notice, or the actions on its text with its [source] and, for the
+ * latest reply, [onRegenerate].
+ */
+@Composable
+internal fun ReplyOutcome(
+    row: MessageRow.Outcome,
+    source: String?,
+    onRegenerate: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    if (row.reply.outcome == MessageStatus.MESSAGE_STATUS_ABORTED) {
+        Text(
+            text = stringResource(Res.string.agent_aborted_notice),
+            style = LemmaTheme.typography.small,
+            color = LemmaTheme.colors.subtleForeground,
+            modifier = modifier,
+        )
+    } else {
+        MessageActions(row.reply.finalReply?.content.orEmpty(), source, onRegenerate, modifier)
     }
 }
 
 @Composable
-private fun MessageActions(content: String, source: String?, onRegenerate: (() -> Unit)?) {
+private fun MessageActions(
+    content: String,
+    source: String?,
+    onRegenerate: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val hasButton = content.isNotEmpty() || onRegenerate != null
     if (!hasButton && source == null) return
     Row(
-        modifier = if (hasButton) Modifier.offset(x = (-14).dp) else Modifier,
+        modifier = if (hasButton) modifier.offset(x = (-14).dp) else modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (hasButton) 2.dp else 0.dp),
     ) {

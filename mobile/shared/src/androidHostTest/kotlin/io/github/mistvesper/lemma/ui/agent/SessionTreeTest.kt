@@ -1,9 +1,14 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.MessageRole
+import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_ASSISTANT as Assistant
+import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_TOOL as Tool
+import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_USER as User
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.lemma.client.sampleMessage
+import io.github.mistvesper.lemma.client.withText
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.ui.agent.MessageRole.Assistant
-import io.github.mistvesper.lemma.ui.agent.MessageRole.Tool
-import io.github.mistvesper.lemma.ui.agent.MessageRole.User
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -14,14 +19,9 @@ class SessionTreeTest {
         role: MessageRole,
         parentId: String? = null,
         content: String = "",
-    ) =
-        UiMessage(
-            id,
-            role,
-            blocks = if (content.isEmpty()) emptyList() else listOf(UiBlock.Text(content)),
-            model = if (role == Assistant) "m1" else null,
-            parentId = parentId,
-        )
+    ): Message =
+        sampleMessage(id, role, model = if (role == Assistant) "m1" else null, parentId = parentId)
+            .withText(content)
 
     @Test
     fun anEmptyTreeHasNoRowsAndNoPaths() {
@@ -36,7 +36,9 @@ class SessionTreeTest {
                 message("a1", Assistant, "u1"),
                 message("t1", Tool, "a1", content = "A"),
                 message("t2", Tool, "t1", content = "B"),
-                message("a2", Assistant, "t2", content = "Done reading.").copy(label = "settled"),
+                message("a2", Assistant, "t2", content = "Done reading.").copy {
+                    label = "settled"
+                },
             )
 
         assertEquals(
@@ -60,7 +62,7 @@ class SessionTreeTest {
                 message("a1", Assistant, "u1", content = "reply 1"),
                 message("t1", Tool, "a1", content = "tool out"),
                 message("u2a", User, "t1", content = "branch off"),
-                message("a2a", Assistant, "u2a").copy(error = UiText.Raw("failed")),
+                message("a2a", Assistant, "u2a").copy { error = "failed" },
                 message("u2c", User, "t1", content = "branch off 2"),
                 message("u2b", User, "t1", content = "branch active"),
                 message("a2b", Assistant, "u2b", content = "active leaf"),
@@ -112,7 +114,7 @@ class SessionTreeTest {
         val messages =
             listOf(
                 message("d1", User, "missing", content = "dangling"),
-                message("a1", Assistant, "d1").copy(model = ""),
+                message("a1", Assistant, "d1").copy { model = "" },
                 message("t1", Tool, "a1"),
             )
 

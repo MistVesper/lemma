@@ -27,7 +27,6 @@ import io.github.mistvesper.lemma.client.newModel
 import io.github.mistvesper.lemma.client.withTools
 import io.github.mistvesper.lemma.engine.Engine
 import io.github.mistvesper.lemma.ui.agent.activePath
-import io.github.mistvesper.lemma.ui.agent.toUiMessage
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -378,8 +377,8 @@ class ConnectLemmaApiTest {
             tree.messagesList.map { it.role to it.blocksList.single().text.text },
         )
         assertTrue(tree.messagesList.all { it.hasCreatedAt() })
-        val uiMessages = tree.messagesList.map { it.toUiMessage() }
-        assertEquals(uiMessages, uiMessages.activePath(tree.leafId))
+        val byId = tree.messagesList.associateBy { it.id }
+        assertEquals(tree.messagesList, activePath(byId, emptyList(), tree.leafId))
 
         val statusBatch = statusDeferred.await()
         assertNotNull(statusBatch)
@@ -427,7 +426,7 @@ class ConnectLemmaApiTest {
                 .filter { it.role == MessageRole.MESSAGE_ROLE_USER }
                 .map { it.hasParentId() },
         )
-        val uiPath = tree.messagesList.map { it.toUiMessage() }.activePath(tree.leafId)
+        val uiPath = activePath(tree.messagesList.associateBy { it.id }, emptyList(), tree.leafId)
         assertEquals(branchUser, uiPath.first().id)
         api.setSessionLeaf(session.id, firstReply)
         assertEquals(firstReply, api.listMessages(session.id).leafId)

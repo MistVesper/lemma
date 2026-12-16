@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
+import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.lemma.client.LemmaApi
@@ -43,7 +44,7 @@ internal class AgentViewModel(
 ) : ViewModel() {
     private var startingTurn by mutableStateOf(false)
     private var providersLoaded = false
-    private var pendingSessionPath: List<UiMessage>? = null
+    private var pendingSessionPath: List<Message>? = null
     private val drafts =
         DraftSync(
             api,
@@ -72,29 +73,38 @@ internal class AgentViewModel(
     var error by mutableStateOf<UiText?>(null)
         private set
 
+    /** The entries along the active path: the closed turns, then the running one. */
     val entries: List<MessageEntry>
-        get() = openSession?.entries.orEmpty()
+        get() = conversation?.entries.orEmpty()
 
-    val messages: List<UiMessage>
-        get() = openSession?.messages.orEmpty()
+    /** The messages along the active path, oldest first. */
+    val path: List<Message>
+        get() = conversation?.path.orEmpty()
+
+    /** The run the open session watches, or null while none runs. */
+    val live: LiveState?
+        get() = openSession?.live
 
     val turnRunning: Boolean
         get() = startingTurn || openSession?.turnRunning == true
 
+    /** The steps of the running turn's reply. */
+    val liveSteps: List<TurnStep>
+        get() = conversation?.liveReply?.steps.orEmpty()
+
+    /** When the running turn's question was sent, in epoch milliseconds, or null when unknown. */
     val turnStartedAt: Long?
-        get() = (openSession?.executionState as? TurnExecutionState.Running)?.startedAt
+        get() = conversation?.startedAt
 
-    val reconnecting: Boolean
-        get() = (openSession?.executionState as? TurnExecutionState.Running)?.reconnecting == true
-
-    val queuedCount: Int
-        get() = (openSession?.executionState as? TurnExecutionState.Running)?.queuedCount ?: 0
-
-    val turnFailure: UiMessage?
-        get() = messages.lastOrNull()?.takeIf { !turnRunning && it.status == UiMessageStatus.Error }
+    /** The failed reply that ended the last closed turn, or null while a turn runs. */
+    val turnFailure: TurnFailure?
+        get() = openSession?.takeIf { !turnRunning }?.turnFailure()
 
     val rewinding: Boolean
         get() = openSession?.rewinding == true
+
+    private val conversation: Conversation?
+        get() = openSession?.conversation
 
     init {
         val restored = savedState.get<String>(KEY_OPEN_SESSION)
@@ -159,18 +169,13 @@ internal class AgentViewModel(
     fun send(createSession: suspend () -> Session) {
         val text = input.trim()
         if (text.isEmpty() || startingTurn) return
-        val model =
-            selection
-                ?: run {
-                    error = UiText.Resource(Res.string.errors_model_required)
-                    return
-                }
+        val model = modelOrAsk() ?: return
         openSession?.let { session ->
             clearInput(session.id)
             if (session.turnRunning) {
                 session.enqueue(text, model, InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
             } else {
-                session.send(text, model)
+                session.send(text, model, null)
             }
             return
         }
@@ -179,7 +184,7 @@ internal class AgentViewModel(
             try {
                 val session = createSession()
                 clearInput(null)
-                show(session.id).send(text, model)
+                show(session.id).send(text, model, null)
             } catch (e: ServiceException) {
                 error = errorText(e.failure)
             } finally {
@@ -192,12 +197,7 @@ internal class AgentViewModel(
         val session = openSession?.takeIf { it.turnRunning } ?: return
         val text = input.trim()
         if (text.isEmpty()) return
-        val model =
-            selection
-                ?: run {
-                    error = UiText.Resource(Res.string.errors_model_required)
-                    return
-                }
+        val model = modelOrAsk() ?: return
         clearInput(session.id)
         session.enqueue(text, model, InputDelivery.INPUT_DELIVERY_STEER)
     }
@@ -207,18 +207,13 @@ internal class AgentViewModel(
     }
 
     fun regenerate(messageId: String) {
-        val session = openSession ?: return
         if (turnRunning) return
         val model = selection ?: return
-        val question =
-            session.messages
-                .takeWhile { it.id != messageId }
-                .lastOrNull { it.role == MessageRole.User } ?: return
-        session.send(question.content, model, parentId = question.parentId.orEmpty())
+        openSession?.regenerate(messageId, model)
     }
 
     fun retry() {
-        turnFailure?.let { regenerate(it.id) }
+        turnFailure?.let { regenerate(it.messageId) }
     }
 
     fun switchLeaf(messageId: String) {
@@ -240,6 +235,10 @@ internal class AgentViewModel(
 
     fun dismissError() {
         error = null
+    }
+
+    private fun modelOrAsk(): ModelSelection? = selection.also {
+        if (it == null) error = UiText.Resource(Res.string.errors_model_required)
     }
 
     private fun open(sessionId: String) {

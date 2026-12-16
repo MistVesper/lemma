@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.saveable.Saver
+import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.lemma.ui.components.MarkdownChunk
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 
@@ -20,7 +21,7 @@ internal sealed interface SessionSheet {
     data class Code(val messageId: String, val blockIndex: Int) : SessionSheet
 }
 
-/** Resolved code block payload looked up dynamically from [UiMessage] history. */
+/** A code block's text and language, looked up by message ID in the active path. */
 internal data class ResolvedCodeBlock(val code: String, val language: String?)
 
 internal val SessionSheetSaver: Saver<SessionSheet, String> =
@@ -55,7 +56,7 @@ internal fun decodeSessionSheet(raw: String): SessionSheet =
 
 /** Resolves code chunk [blockIndex] inside message [messageId], or null when unavailable. */
 internal fun findCodeBlock(
-    messages: List<UiMessage>,
+    messages: List<Message>,
     messageId: String,
     blockIndex: Int,
 ): ResolvedCodeBlock? {

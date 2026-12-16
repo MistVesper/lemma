@@ -1,5 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.data.ModelSelection
 
@@ -20,13 +22,13 @@ internal fun defaultSelection(
 
 /** The model of the newest assistant message in [newestFirst], when it is still offered. */
 internal fun lastUsedSelection(
-    newestFirst: List<UiMessage>,
+    newestFirst: List<Message>,
     providers: List<Provider>,
 ): ModelSelection? {
-    val (providerId, model) =
-        newestFirst
-            .filter { it.role == MessageRole.Assistant }
-            .firstNotNullOfOrNull { reply -> reply.model?.let { reply.providerId to it } }
-            ?: return null
-    return ModelSelection(providerId ?: return null, model).takeIf { it.isOffered(providers) }
+    val reply =
+        newestFirst.firstOrNull {
+            it.role == MessageRole.MESSAGE_ROLE_ASSISTANT && it.model.isNotEmpty()
+        } ?: return null
+    if (reply.providerId.isEmpty()) return null
+    return ModelSelection(reply.providerId, reply.model).takeIf { it.isOffered(providers) }
 }

@@ -31,25 +31,38 @@ private val EXTENSION_LANGUAGES =
 internal data class ToolOutput(val detail: StepDetail, val via: String? = null)
 
 /**
- * The [call]'s output as its step shows it: file content as code, structured web search hits,
- * fetched web pages, and command streams from [UiToolCall.details] when present, or live/raw
- * [UiToolCall.output] while running, on error, or without structured details. [argument] is the
+ * A call to tool [name] with the [output] and structured [details] JSON its result reported so far;
+ * [isError] marks a failed call.
+ */
+internal data class ToolCallRun(
+    val name: String,
+    val arguments: String,
+    val output: String,
+    val details: String,
+    val isError: Boolean,
+    val running: Boolean,
+)
+
+/**
+ * The [run]'s output as its step shows it: file content as code, structured web search hits,
+ * fetched web pages, and command streams from [ToolCallRun.details] when present, or live/raw
+ * [ToolCallRun.output] while running, on error, or without structured details. [argument] is the
  * call's display argument, whose file extension names the code's language.
  */
-internal fun parseToolOutput(call: UiToolCall, argument: String): ToolOutput {
-    if (call.isError || call.running) return ToolOutput(StepDetail.Output(call.output))
-    return when (call.name) {
-        "read_file" -> ToolOutput(StepDetail.Code(call.output, languageFromPath(argument)))
+internal fun parseToolOutput(run: ToolCallRun, argument: String): ToolOutput {
+    if (run.isError || run.running) return ToolOutput(StepDetail.Output(run.output))
+    return when (run.name) {
+        "read_file" -> ToolOutput(StepDetail.Code(run.output, languageFromPath(argument)))
         "write_file" ->
             ToolOutput(
-                parseJsonObject(call.arguments)?.string("content")?.let {
+                parseJsonObject(run.arguments)?.string("content")?.let {
                     StepDetail.Code(it, languageFromPath(argument))
-                } ?: StepDetail.Output(call.output)
+                } ?: StepDetail.Output(run.output)
             )
-        "web_search" -> parseWebSearch(call.details, call.output)
-        "web_fetch" -> parseWebFetch(call.details, call.output)
-        "bash" -> ToolOutput(StepDetail.Output(formatBashOutput(call.details, call.output)))
-        else -> ToolOutput(StepDetail.Output(call.output))
+        "web_search" -> parseWebSearch(run.details, run.output)
+        "web_fetch" -> parseWebFetch(run.details, run.output)
+        "bash" -> ToolOutput(StepDetail.Output(formatBashOutput(run.details, run.output)))
+        else -> ToolOutput(StepDetail.Output(run.output))
     }
 }
 

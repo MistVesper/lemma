@@ -11,6 +11,9 @@ import io.github.mistvesper.gen.lemma.v1.model
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
+private const val MILLIS_PER_SECOND = 1_000L
+private const val NANOS_PER_MILLI = 1_000_000L
+
 /** Supported provider API formats shown in creation pickers. */
 val SUPPORTED_API_FORMATS: List<ApiFormat> =
     listOf(
@@ -22,6 +25,13 @@ val SUPPORTED_API_FORMATS: List<ApiFormat> =
 
 /** Converts a Protobuf [Timestamp] to Unix epoch milliseconds. */
 fun Timestamp.epochMillis(): Long = (seconds.seconds + nanos.nanoseconds).inWholeMilliseconds
+
+/** Converts Unix epoch milliseconds to a Protobuf [Timestamp]. */
+fun epochTimestamp(millis: Long): Timestamp =
+    Timestamp.newBuilder()
+        .setSeconds(Math.floorDiv(millis, MILLIS_PER_SECOND))
+        .setNanos((Math.floorMod(millis, MILLIS_PER_SECOND) * NANOS_PER_MILLI).toInt())
+        .build()
 
 /** Whether this provider originates from built-in presets rather than user creation. */
 val Provider.isPredefined: Boolean

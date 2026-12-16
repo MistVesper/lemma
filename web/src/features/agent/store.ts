@@ -5,6 +5,7 @@ import {
     setSessionActiveTurn,
 } from "@/features/session";
 import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
 import { i18n } from "@/i18n";
 import { errorText } from "@/i18n/error-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
@@ -12,16 +13,12 @@ import { LOADING_STATE } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 import { toast } from "@/ui";
 
-import {
-    EMPTY_SESSION_SLICE,
-    groupTurns,
-    resolveActivePath,
-    resolveSendParent,
-} from "./active-path";
-import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
 import { createDraftSync } from "./draft-sync";
+import type { LiveState } from "./live-state";
+import { resolveSendParent } from "./send-parent";
 import {
+    EMPTY_SESSION,
     labelActiveMessage,
     openActiveSession,
     restoreDraftIfEmpty,
@@ -40,11 +37,17 @@ import {
 import type { RewindState } from "./session-rewind";
 import type { TurnTarget } from "./turn-target";
 
-export interface ActiveSessionState extends TurnStoreSlice {
+export interface ActiveSessionState {
     sessionId: string | null;
     loadState: LoadState;
     rewind: RewindState | null;
     drafts: Record<string, string>;
+    /** Settled messages of every branch in arrival order. */
+    messages: readonly Message[];
+    /** End of the active path, which may be a partial message of `live`. */
+    leafId: string | undefined;
+    /** The watched run, or null between runs. */
+    live: LiveState | null;
     setDraft: (sessionKey: string, text: string) => void;
     clearDraft: (sessionKey: string) => void;
     loadDraft: (sessionKey: string) => Promise<void>;
@@ -152,7 +155,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         sessionId: null,
         loadState: LOADING_STATE,
         drafts: {},
-        ...EMPTY_SESSION_SLICE,
+        ...EMPTY_SESSION,
         setDraft: (key, text) =>
             set((s) => ({ drafts: setDraftEntry(s.drafts, key, text) })),
         clearDraft: (key) =>
@@ -176,19 +179,11 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         startNewSession: (input) => startNewActiveSession(ports, input),
         open: (sessionId) => openActiveSession(ports, sessionId),
         send: async (target, content, explicitParentId) => {
-            const {
-                sessionId,
-                streaming,
-                rewind,
-                leafId,
-                treeMessages,
-                settledTurns,
-                drafts,
-            } = get();
+            const { sessionId, live, rewind, leafId, messages, drafts } = get();
             if (sessionId === null) {
                 return;
             }
-            if (streaming) {
+            if (live !== null) {
                 if (explicitParentId === undefined) {
                     await sendQueuedInput(
                         ports,
@@ -204,12 +199,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 rewind,
                 leafId,
             );
-            const baseSettledTurns =
-                targetParentId === leafId
-                    ? settledTurns
-                    : groupTurns(
-                          resolveActivePath(treeMessages, targetParentId),
-                      );
             const savedDraft =
                 explicitParentId === undefined
                     ? (drafts[sessionId] ?? content)
@@ -221,9 +210,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
             await runner.send({
                 sessionId,
-                treeMessages,
-                baseSettledTurns,
-                previousSettledTurns: settledTurns,
+                messages,
                 previousLeafId: leafId,
                 previousRewind: rewind,
                 targetParentId,

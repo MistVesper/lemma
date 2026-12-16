@@ -1,24 +1,51 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
+import {
+    MessageRole,
+    MessageSchema,
+    MessageStatus,
+} from "@/gen/lemma/v1/session_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
+
 import { buildSessionTree, countSessionPaths } from "./session-tree";
-import type { UiMessage } from "./ui-message";
+
+const ROLES = {
+    user: MessageRole.USER,
+    assistant: MessageRole.ASSISTANT,
+    tool: MessageRole.TOOL,
+};
 
 const msg = (
     id: string,
-    role: UiMessage["role"],
-    patch: Partial<UiMessage> = {},
-): UiMessage => ({
-    id,
-    role,
-    blocks: [],
-    content: "",
-    thinking: "",
-    status: "done",
-    providerId: role === "assistant" ? "p1" : "",
-    model: role === "assistant" ? "m1" : "",
-    toolCalls: [],
-    ...patch,
-});
+    role: keyof typeof ROLES,
+    patch: {
+        parentId?: string;
+        content?: string;
+        createdAtMs?: number;
+        label?: string;
+        error?: string;
+        model?: string;
+    } = {},
+): Message =>
+    create(MessageSchema, {
+        id,
+        role: ROLES[role],
+        status: MessageStatus.DONE,
+        providerId: role === "assistant" ? "p1" : "",
+        model: patch.model ?? (role === "assistant" ? "m1" : ""),
+        blocks:
+            patch.content === undefined || patch.content === ""
+                ? []
+                : [{ kind: { case: "text", value: { text: patch.content } } }],
+        error: patch.error ?? "",
+        ...(patch.parentId === undefined ? {} : { parentId: patch.parentId }),
+        ...(patch.label === undefined ? {} : { label: patch.label }),
+        ...(patch.createdAtMs === undefined
+            ? {}
+            : { createdAt: timestampFromMs(patch.createdAtMs) }),
+    });
 
 describe("buildSessionTree", () => {
     it("returns empty tree for empty messages", () => {

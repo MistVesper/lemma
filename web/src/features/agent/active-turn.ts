@@ -1,19 +1,19 @@
+import { timestampNow } from "@bufbuild/protobuf/wkt";
+
 import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
 import type {
     InputDisposition,
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
 
-import type {
-    ConversationTurn,
-    SendBranch,
-    TurnStoreSlice,
-} from "./active-path";
-import { prepareNewTurn, prepareResumedTurn } from "./prepared-turn";
+import { openLive } from "./live-state";
+import type { LiveState, WatchState } from "./live-state";
+import { userMessage } from "./partial-message";
+import type { SendBranch } from "./send-parent";
 import type { ParsedMessageSnapshot, RewindState } from "./session-rewind";
 import { executeActiveTurn } from "./turn-execution";
 import type { TurnTarget } from "./turn-target";
-import type { UiMessage } from "./ui-message";
 
 export interface SendTurnInputRequest extends TurnTarget {
     sessionId: string;
@@ -22,10 +22,16 @@ export interface SendTurnInputRequest extends TurnTarget {
     branch?: SendBranch;
 }
 
+/** The active session fields a turn watch writes. */
+export interface WatchPatch {
+    messages?: readonly Message[];
+    leafId?: string | undefined;
+    live?: LiveState | null;
+    rewind?: RewindState | null;
+}
+
 export interface ActiveTurnPorts {
-    patchStore: (
-        patch: Partial<TurnStoreSlice & { rewind: RewindState | null }>,
-    ) => void;
+    patchStore: (patch: WatchPatch) => void;
     sendInput: (
         req: SendTurnInputRequest,
         signal: AbortSignal,
@@ -66,9 +72,10 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
 
     const runWatch = async (
         own: LiveWatch,
-        initial: ReturnType<typeof prepareNewTurn>,
+        initial: WatchState,
         sendStep?: {
-            run: (signal: AbortSignal) => Promise<void>;
+            user: Message;
+            run: (signal: AbortSignal) => Promise<string>;
             onRollback: () => void;
         },
     ): Promise<void> => {
@@ -98,24 +105,20 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
         },
         send: async (input: {
             sessionId: string;
-            treeMessages: UiMessage[];
-            baseSettledTurns: ConversationTurn[];
-            previousSettledTurns: ConversationTurn[];
+            messages: readonly Message[];
             previousLeafId: string | undefined;
             previousRewind: RewindState | null;
             targetParentId: string | undefined;
             branch: SendBranch;
             target: TurnTarget;
             content: string;
-            onRollback?: (() => void) | undefined;
+            onRollback: () => void;
         }): Promise<void> => {
-            const prepared = prepareNewTurn(
-                input.treeMessages,
+            const user = userMessage(
+                crypto.randomUUID(),
                 input.targetParentId,
-                input.baseSettledTurns,
-                input.target.providerId,
-                input.target.model,
                 input.content,
+                timestampNow(),
             );
             await runWatch(
                 {
@@ -123,10 +126,15 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
                     phase: "sending",
                     controller: new AbortController(),
                 },
-                prepared,
                 {
+                    messages: input.messages,
+                    leafId: user.id,
+                    live: openLive([user]),
+                },
+                {
+                    user,
                     run: async (signal) => {
-                        await ports.sendInput(
+                        const res = await ports.sendInput(
                             {
                                 ...input.target,
                                 sessionId: input.sessionId,
@@ -136,43 +144,35 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
                             },
                             signal,
                         );
+                        return res.messageId;
                     },
                     onRollback: () => {
                         ports.patchStore({
-                            treeMessages: input.treeMessages,
                             leafId: input.previousLeafId,
-                            settledTurns: input.previousSettledTurns,
-                            liveTurn: null,
-                            streaming: false,
-                            turnStartedAtMs: null,
-                            currentStep: null,
-                            reconnecting: false,
-                            queuedInputs: [],
+                            live: null,
                             rewind: input.previousRewind,
                         });
-                        input.onRollback?.();
+                        input.onRollback();
                     },
                 },
             );
         },
         watch: async (input: {
             sessionId: string;
-            treeMessages: UiMessage[];
-            activeMessageId: string;
-            fallbackParentId?: string | undefined;
+            messages: readonly Message[];
+            leafId: string | undefined;
         }): Promise<void> => {
-            const prepared = prepareResumedTurn(
-                input.treeMessages,
-                input.activeMessageId,
-                input.fallbackParentId,
-            );
             await runWatch(
                 {
                     sessionId: input.sessionId,
                     phase: "watching",
                     controller: new AbortController(),
                 },
-                prepared,
+                {
+                    messages: input.messages,
+                    leafId: input.leafId,
+                    live: openLive([]),
+                },
             );
         },
         abort: async (): Promise<void> => {

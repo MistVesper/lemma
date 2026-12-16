@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
 
+import type { Message } from "@/gen/lemma/v1/session_pb";
 import { errorText } from "@/i18n/error-text";
 import type { LoadState } from "@/store/loaded-hook";
 import { Button, Empty, EmptyContent, EmptyDescription, Skeleton } from "@/ui";
 
-import type { ConversationTurn } from "../active-path";
+import type { ConversationTurn } from "../conversation";
 import type { TurnStep } from "../step-details";
-import type { UiMessage } from "../ui-message";
 import { TurnView } from "./TurnView";
 
 interface ActiveSessionStageBodyProps {
@@ -18,7 +18,7 @@ interface ActiveSessionStageBodyProps {
     onRetryLoad: () => void;
     onInspectStep: (step: TurnStep) => void;
     onInspectCode: (code: string, language: string) => void;
-    onRegenerate: (turn: ConversationTurn, reply: UiMessage) => void;
+    onRegenerate: (turn: ConversationTurn, reply: Message) => void;
 }
 
 /**

@@ -24,6 +24,10 @@ import {
 } from "@/gen/lemma/v1/session_pb";
 import type { ListMessagesResponse, Session } from "@/gen/lemma/v1/session_pb";
 
+import { selectConversation } from "./conversation";
+import type { ConversationTurn } from "./conversation";
+import { openLive } from "./live-state";
+import { messageText } from "./message-text";
 import { forgetSession, useActiveSessionStore } from "./store";
 import type { TurnTarget } from "./turn-target";
 
@@ -184,6 +188,9 @@ const treeResponse = (
     });
 
 const state = () => useActiveSessionStore.getState();
+const conversation = () => selectConversation(state());
+const replyText = (turn: ConversationTurn | null | undefined) =>
+    turn?.finalReply === undefined ? undefined : messageText(turn.finalReply);
 
 beforeEach(() => {
     stopSessionStatusWatch();
@@ -238,6 +245,7 @@ describe("open", () => {
                         id: "tool-1",
                         parentId: "assistant-1",
                         role: MessageRole.TOOL,
+                        status: MessageStatus.DONE,
                         blocks: textBlocks("file contents"),
                         toolResult: {
                             toolCallId: "call-1",
@@ -258,17 +266,18 @@ describe("open", () => {
         await state().open("session-1");
 
         expect(state().loadState).toEqual({ status: "ready" });
-        expect(state().treeMessages).toHaveLength(4);
+        expect(state().messages).toHaveLength(4);
         expect(state().leafId).toBe("tool-1");
-        expect(state().settledTurns).toHaveLength(1);
-        expect(state().settledTurns[0]?.finalReply?.toolCalls).toMatchObject([
+        expect(conversation().settledTurns).toHaveLength(1);
+        expect(conversation().settledTurns[0]?.steps).toMatchObject([
             {
                 id: "call-1",
-                output: "file contents",
-                details: '{"path":"a.txt"}',
+                toolName: "read_file",
                 isError: true,
+                state: "done",
+                detail: { kind: "output", text: "file contents" },
             },
-            { id: "call-2", output: "", details: "" },
+            { id: "call-2", toolName: "bash", isError: false, state: "done" },
         ]);
     });
 
@@ -312,7 +321,9 @@ describe("open", () => {
             ),
         );
         await openingSecondA;
-        expect(state().settledTurns.map((t) => t.id)).toEqual(["u-fresh"]);
+        expect(conversation().settledTurns.map((t) => t.id)).toEqual([
+            "u-fresh",
+        ]);
 
         const failure = new Error("db locked");
         rpc.listMessages.mockRejectedValueOnce(failure);
@@ -373,19 +384,19 @@ describe("open", () => {
 
         const opening = state().open("session-1");
         await vi.waitFor(() => {
-            expect(state().streaming).toBe(true);
-            expect(state().liveTurn?.finalReply?.content).toBe("partial done");
+            expect(state().live).not.toBeNull();
+            expect(replyText(conversation().liveTurn)).toBe("partial done");
         });
-        expect(state().settledTurns).toHaveLength(1);
+        expect(conversation().settledTurns).toHaveLength(1);
 
         await state().open("session-1");
         expect(rpc.watchSession).toHaveBeenCalledTimes(1);
 
         await state().abort();
         await opening;
-        expect(state().streaming).toBe(false);
-        expect(state().liveTurn).toBeNull();
-        expect(state().settledTurns).toHaveLength(2);
+        expect(state().live).toBeNull();
+        expect(conversation().liveTurn).toBeNull();
+        expect(conversation().settledTurns).toHaveLength(2);
     });
 });
 
@@ -402,6 +413,35 @@ describe("send, steer, followUp, and startNewSession", () => {
                 turnStarted(1n, "user-msg", undefined, "what is in a?"),
                 stepStarted(2n, "assistant-1", "user-msg"),
                 thinking(3n, "let me look", 0),
+                eventFrame(3n, {
+                    case: "messageSettled",
+                    value: {
+                        message: create(MessageSchema, {
+                            id: "assistant-1",
+                            parentId: "user-msg",
+                            role: MessageRole.ASSISTANT,
+                            status: MessageStatus.DONE,
+                            blocks: [
+                                {
+                                    kind: {
+                                        case: "thinking",
+                                        value: { thinking: "let me look" },
+                                    },
+                                },
+                                {
+                                    kind: {
+                                        case: "toolCall",
+                                        value: {
+                                            id: "call-1",
+                                            name: "bash",
+                                            arguments: '{"command":"cat a"}',
+                                        },
+                                    },
+                                },
+                            ],
+                        }),
+                    },
+                }),
                 eventFrame(4n, {
                     case: "toolCallStarted",
                     value: {
@@ -448,14 +488,23 @@ describe("send, steer, followUp, and startNewSession", () => {
         });
         expect(rpc.listMessages).not.toHaveBeenCalled();
         expect(state().leafId).toBe("assistant-2");
-        expect(state().settledTurns).toHaveLength(1);
-        expect(state().settledTurns[0]?.steps).toHaveLength(2);
-        expect(state().settledTurns[0]?.finalReply?.content).toBe("It says A.");
-        expect(state().liveTurn).toBeNull();
-        expect(state().streaming).toBe(false);
+        expect(conversation().settledTurns).toHaveLength(1);
+        expect(conversation().settledTurns[0]?.steps).toHaveLength(2);
+        expect(replyText(conversation().settledTurns[0])).toBe("It says A.");
+        expect(conversation().liveTurn).toBeNull();
+        expect(state().live).toBeNull();
     });
 
     it("sends typed branch oneof for root and UUID branches", async () => {
+        rpc.sendInput
+            .mockResolvedValueOnce({
+                messageId: "u-root",
+                disposition: InputDisposition.STARTED,
+            })
+            .mockResolvedValueOnce({
+                messageId: "u-branch",
+                disposition: InputDisposition.STARTED,
+            });
         rpc.watchSession.mockReturnValue(
             stream([
                 turnStarted(1n, "u-root", ""),
@@ -474,7 +523,9 @@ describe("send, steer, followUp, and startNewSession", () => {
             delivery: InputDelivery.START,
             branch: { case: "fromRoot", value: true },
         });
-        expect(state().settledTurns.map((t) => t.id)).toEqual(["u-root"]);
+        expect(conversation().settledTurns.map((t) => t.id)).toEqual([
+            "u-root",
+        ]);
 
         rpc.watchSession.mockReturnValue(
             stream([
@@ -511,12 +562,12 @@ describe("send, steer, followUp, and startNewSession", () => {
                 text: "precious prompt",
             });
         });
-        expect(state().settledTurns).toEqual([]);
-        expect(state().liveTurn).toBeNull();
-        expect(state().streaming).toBe(false);
+        expect(conversation().settledTurns).toEqual([]);
+        expect(conversation().liveTurn).toBeNull();
+        expect(state().live).toBeNull();
         expect(rpc.watchSession).not.toHaveBeenCalled();
 
-        useActiveSessionStore.setState({ streaming: true });
+        useActiveSessionStore.setState({ live: openLive([]) });
         state().setDraft("session-1", "steer prompt");
         rpc.sendInput.mockRejectedValueOnce(new Error("steer failed"));
         await expect(
@@ -533,7 +584,7 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(rpc.sendInput).not.toHaveBeenCalled();
 
         await state().open("session-1");
-        useActiveSessionStore.setState({ streaming: true });
+        useActiveSessionStore.setState({ live: openLive([]) });
         state().setDraft("session-1", "queued draft");
 
         await state().send(target("p1", "m1"), "ignored branch", "u-other");
@@ -564,7 +615,7 @@ describe("send, steer, followUp, and startNewSession", () => {
             delivery: InputDelivery.STEER,
         });
 
-        useActiveSessionStore.setState({ streaming: false });
+        useActiveSessionStore.setState({ live: null });
         rpc.sendInput.mockResolvedValueOnce({
             messageId: "u-started",
             disposition: InputDisposition.STARTED,
@@ -620,7 +671,7 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(localStorage.getItem("lemma.request.s-new")).not.toBeNull();
 
         await started.turn;
-        expect(state().settledTurns[0]?.finalReply?.content).toBe("welcome");
+        expect(replyText(conversation().settledTurns[0])).toBe("welcome");
     });
 
     it("tracks reconnecting across broken watchSession resume with (afterSeq, epoch)", async () => {
@@ -640,7 +691,7 @@ describe("send, steer, followUp, and startNewSession", () => {
 
         const sending = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
-            expect(state().reconnecting).toBe(true);
+            expect(state().live?.reconnecting).toBe(true);
         });
         await vi.advanceTimersByTimeAsync(500);
         await sending;
@@ -650,11 +701,10 @@ describe("send, steer, followUp, and startNewSession", () => {
             afterSeq: 3n,
             epoch: 1n,
         });
-        expect(state().reconnecting).toBe(false);
-        expect(state().settledTurns.at(-1)?.finalReply).toMatchObject({
-            content: "Hello",
-            status: "done",
-        });
+        expect(state().live).toBeNull();
+        const reply = conversation().settledTurns.at(-1)?.finalReply;
+        expect(reply?.status).toBe(MessageStatus.DONE);
+        expect(replyText(conversation().settledTurns.at(-1))).toBe("Hello");
     });
 
     it("aborts via abortSession and ignores mid-stream session switch", async () => {
@@ -671,14 +721,16 @@ describe("send, steer, followUp, and startNewSession", () => {
 
         const sending = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
-            expect(state().liveTurn?.finalReply?.content).toBe("partial");
+            expect(replyText(conversation().liveTurn)).toBe("partial");
         });
         await state().abort();
         await sending;
         expect(rpc.abortSession).toHaveBeenCalledWith({
             sessionId: "session-1",
         });
-        expect(state().settledTurns.at(-1)?.finalReply?.status).toBe("aborted");
+        expect(conversation().settledTurns.at(-1)?.finalReply?.status).toBe(
+            MessageStatus.ABORTED,
+        );
 
         await state().abort();
 
@@ -698,12 +750,11 @@ describe("send, steer, followUp, and startNewSession", () => {
         await state().open("session-2");
         await switched;
 
-        expect(state()).toMatchObject({
-            sessionId: "session-2",
-            streaming: false,
-            liveTurn: null,
-        });
-        expect(state().settledTurns.map((t) => t.id)).toEqual(["other-1"]);
+        expect(state()).toMatchObject({ sessionId: "session-2", live: null });
+        expect(conversation().liveTurn).toBeNull();
+        expect(conversation().settledTurns.map((t) => t.id)).toEqual([
+            "other-1",
+        ]);
     });
 });
 
@@ -761,19 +812,19 @@ describe("branching, rewind, and labeling", () => {
             leafId: "a1",
         });
         expect(state().leafId).toBe("a1");
-        expect(state().settledTurns.map((t) => t.id)).toEqual(["u1"]);
+        expect(conversation().settledTurns.map((t) => t.id)).toEqual(["u1"]);
 
         await state().switchLeaf(undefined);
         expect(rpc.setSessionLeaf).toHaveBeenLastCalledWith({
             sessionId: "session-1",
         });
-        expect(state().settledTurns).toEqual([]);
+        expect(conversation().settledTurns).toEqual([]);
 
-        useActiveSessionStore.setState({ streaming: true });
+        useActiveSessionStore.setState({ live: openLive([]) });
         rpc.setSessionLeaf.mockClear();
         await state().switchLeaf("a1");
         expect(rpc.setSessionLeaf).not.toHaveBeenCalled();
-        useActiveSessionStore.setState({ streaming: false });
+        useActiveSessionStore.setState({ live: null });
 
         const pending = Promise.withResolvers<unknown>();
         rpc.setSessionLeaf.mockReturnValueOnce(pending.promise);
@@ -791,7 +842,7 @@ describe("branching, rewind, and labeling", () => {
         state().cancelRewind();
 
         await setupTree();
-        const turn1Ref = state().settledTurns[0];
+        const turn1Ref = conversation().settledTurns[0];
         state().cancelRewind();
         state().startRewind("missing");
         state().startRewind("a1");
@@ -804,8 +855,8 @@ describe("branching, rewind, and labeling", () => {
             previousDraft: "",
         });
         expect(state().leafId).toBe("a1");
-        expect(state().settledTurns).toEqual([turn1Ref]);
-        expect(state().settledTurns[0]).toBe(turn1Ref);
+        expect(conversation().settledTurns).toEqual([turn1Ref]);
+        expect(conversation().settledTurns[0]).toBe(turn1Ref);
 
         state().startRewind("u1");
         expect(state().rewind).toMatchObject({
@@ -813,16 +864,19 @@ describe("branching, rewind, and labeling", () => {
             parentId: undefined,
             previousDraft: "",
         });
-        expect(state().settledTurns).toEqual([]);
+        expect(conversation().settledTurns).toEqual([]);
 
         state().cancelRewind();
         expect(state().rewind).toBeNull();
         expect(state().leafId).toBe("a2");
-        expect(state().settledTurns.map((t) => t.id)).toEqual(["u1", "u2"]);
+        expect(conversation().settledTurns.map((t) => t.id)).toEqual([
+            "u1",
+            "u2",
+        ]);
 
         state().startRewind("u-alt");
         expect(state().leafId).toBe("a1");
-        expect(state().settledTurns.map((t) => t.id)).toEqual(["u1"]);
+        expect(conversation().settledTurns.map((t) => t.id)).toEqual(["u1"]);
         state().cancelRewind();
 
         state().startRewind("u1");
@@ -839,7 +893,7 @@ describe("branching, rewind, and labeling", () => {
         });
         expect(state().rewind).toBeNull();
 
-        useActiveSessionStore.setState({ streaming: true });
+        useActiveSessionStore.setState({ live: openLive([]) });
         state().startRewind("u1");
         expect(state().rewind).toBeNull();
     });
@@ -849,18 +903,20 @@ describe("branching, rewind, and labeling", () => {
         expect(rpc.setMessageLabel).not.toHaveBeenCalled();
 
         await setupTree();
-        const turn1Ref = state().settledTurns[0];
+        const turn1Ref = conversation().settledTurns[0];
         rpc.setMessageLabel.mockResolvedValueOnce(
             create(SetMessageLabelResponseSchema, {
                 message: create(MessageSchema, { id: "u2", label: "pinned" }),
             }),
         );
         await state().labelMessage("u2", "pinned");
-        expect(state().treeMessages.find((m) => m.id === "u2")?.label).toBe(
+        expect(state().messages.find((m) => m.id === "u2")?.label).toBe(
             "pinned",
         );
-        expect(state().settledTurns[0]).toBe(turn1Ref);
-        expect(state().settledTurns[1]?.userMessage.label).toBe("pinned");
+        expect(conversation().settledTurns[0]).toBe(turn1Ref);
+        expect(conversation().settledTurns[1]?.userMessage.label).toBe(
+            "pinned",
+        );
 
         rpc.setMessageLabel.mockResolvedValueOnce(
             create(SetMessageLabelResponseSchema, {
@@ -871,12 +927,14 @@ describe("branching, rewind, and labeling", () => {
             }),
         );
         await state().labelMessage("a2", "ans-pinned");
-        expect(state().settledTurns[1]?.finalReply?.label).toBe("ans-pinned");
+        expect(conversation().settledTurns[1]?.finalReply?.label).toBe(
+            "ans-pinned",
+        );
 
         rpc.setMessageLabel.mockResolvedValueOnce({});
         await state().labelMessage("u2", "");
         expect(
-            state().treeMessages.find((m) => m.id === "u2")?.label,
+            state().messages.find((m) => m.id === "u2")?.label,
         ).toBeUndefined();
 
         const pending = Promise.withResolvers<{ message?: undefined }>();
@@ -995,7 +1053,9 @@ describe("drafts", () => {
             },
         });
         await state().send(target("p1", "m1"), "trigger reset");
-        expect(state().settledTurns.map((t) => t.id)).toEqual(["u-snap"]);
+        expect(conversation().settledTurns.map((t) => t.id)).toEqual([
+            "u-snap",
+        ]);
 
         const staleList = Promise.withResolvers<ListMessagesResponse>();
         rpc.listMessages.mockReturnValueOnce(staleList.promise);
@@ -1033,8 +1093,10 @@ describe("drafts", () => {
         const failingWatch = state().send(target("p1", "m1"), "drop all");
         await vi.advanceTimersByTimeAsync(500 + 1000 + 1500);
         await failingWatch;
-        expect(state().settledTurns.at(-1)?.finalReply?.status).toBe("error");
-        expect(state().settledTurns.at(-1)?.finalReply?.error).toBe(
+        expect(conversation().settledTurns.at(-1)?.finalReply?.status).toBe(
+            MessageStatus.ERROR,
+        );
+        expect(conversation().settledTurns.at(-1)?.finalReply?.error).toBe(
             "Connection failed, try again",
         );
         vi.useRealTimers();

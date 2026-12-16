@@ -1,13 +1,18 @@
+import { create } from "@bufbuild/protobuf";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { ParamState } from "@/features/provider";
+import {
+    MessageRole,
+    MessageSchema,
+    MessageStatus,
+} from "@/gen/lemma/v1/session_pb";
 
-import type { ConversationTurn } from "../active-path";
+import type { ConversationTurn } from "../conversation";
 import type { SessionTreeRow } from "../session-tree";
 import type { TurnStep } from "../step-details";
-import type { UiMessage } from "../ui-message";
 import { useSessionRightPane } from "../useSessionRightPane";
 import { ComposerDock } from "./ComposerDock";
 import { SessionRightPane } from "./SessionRightPane";
@@ -202,7 +207,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             meta: "08:09",
             rails: ["bar"],
             hasTopSpine: true,
-            onPath: false,
+            onPath: true,
             isLeaf: true,
         },
     ];
@@ -296,23 +301,18 @@ it("shows the advanced parameter pane and its empty state", async () => {
 });
 
 it("resolves inspected steps from liveTurn and closes when the step disappears", () => {
-    const userMsg: UiMessage = {
+    const userMsg = create(MessageSchema, {
         id: "u1",
-        role: "user",
-        blocks: [],
-        content: "q",
-        thinking: "",
-        status: "done",
-        providerId: "",
-        model: "",
-        toolCalls: [],
-    };
+        role: MessageRole.USER,
+        status: MessageStatus.DONE,
+    });
     const settledStep = makeStep({ id: "s-settled" });
     const settledTurn: ConversationTurn = {
         id: "u0",
         userMessage: userMsg,
         finalReply: undefined,
         steps: [settledStep],
+        open: false,
     };
     const liveStep = makeStep({ id: "s-live" });
     const liveTurn: ConversationTurn = {
@@ -320,9 +320,11 @@ it("resolves inspected steps from liveTurn and closes when the step disappears",
         userMessage: userMsg,
         finalReply: undefined,
         steps: [liveStep],
+        open: true,
     };
+    const conversation = { settledTurns: [settledTurn], liveTurn };
     const { result } = renderHook(() =>
-        useSessionRightPane("c1", [settledTurn], liveTurn, [userMsg], "u1"),
+        useSessionRightPane("c1", conversation, [userMsg], "u1"),
     );
 
     act(() => {

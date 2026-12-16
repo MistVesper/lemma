@@ -1,20 +1,16 @@
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { selectConversation } from "./conversation";
 import { useActiveSessionStore } from "./store";
 import type { ActiveSessionState } from "./store";
 
 const selectActiveSession = (s: ActiveSessionState) => ({
     loadState: s.loadState,
-    treeMessages: s.treeMessages,
+    messages: s.messages,
     leafId: s.leafId,
-    settledTurns: s.settledTurns,
-    liveTurn: s.liveTurn,
-    streaming: s.streaming,
-    turnStartedAtMs: s.turnStartedAtMs,
-    currentStep: s.currentStep,
-    reconnecting: s.reconnecting,
-    queuedInputs: s.queuedInputs,
+    live: s.live,
+    conversation: selectConversation(s),
     rewind: s.rewind,
     open: s.open,
     send: s.send,

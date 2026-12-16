@@ -16,7 +16,7 @@ import { useActiveSessionStore } from "../store";
 function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
     const { t } = useTranslation();
     const [spins, setSpins] = useState(0);
-    const streaming = useActiveSessionStore((state) => state.streaming);
+    const streaming = useActiveSessionStore((state) => state.live !== null);
     const label = t("session.regenerate");
 
     return (

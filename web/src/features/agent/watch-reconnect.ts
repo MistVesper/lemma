@@ -5,15 +5,8 @@ import type {
 } from "@/gen/lemma/v1/agent_pb";
 import { abortableDelay } from "@/store/abortable-delay";
 
-import type { UiMessage } from "./ui-message";
-
 const MAX_RESUME = 3;
 const RETRY_BASE_MS = 500;
-
-export type SettledTurnOutcomeKind = Extract<
-    TurnOutcome["kind"],
-    { case: string }
->;
 
 export interface WatchReconnectHandlers {
     signal: AbortSignal;
@@ -22,13 +15,14 @@ export interface WatchReconnectHandlers {
         epoch: bigint,
     ) => AsyncIterable<WatchSessionResponse>;
     applyBatch: (events: readonly SessionEvent[]) => void;
-    onReset: () => Promise<void>;
-    onTerminalOutcome: (kind: SettledTurnOutcomeKind) => void;
     /**
-     * Reloads the session after a stream that ended without any frame; resolves
-     * true when a turn still runs, so the watch starts over.
+     * Reloads the session after a `reset` frame or a stream that ended without
+     * any frame; resolves true when a turn still runs, so the watch starts over
+     * from the first event of the run.
      */
-    onEmptyEnd: () => Promise<boolean>;
+    onRestart: () => Promise<boolean>;
+    /** The watch ended; `lastOutcome` is the latest outcome a frame carried. */
+    onEnd: (lastOutcome: TurnOutcome | undefined) => void;
     onAborted: () => void;
     onFailed: (cause: unknown) => void;
     onReconnecting: (reconnecting: boolean) => void;
@@ -36,9 +30,9 @@ export interface WatchReconnectHandlers {
 
 /**
  * Consumes a batched `WatchSession` stream, tracking `(afterSeq, epoch)` across
- * transport drops, handling ring-buffer `reset` frames, inspecting
- * `lastOutcome` if the stream ends without an explicit terminal event, and
- * watching again when a stream ends empty while the session still runs a turn.
+ * transport drops. A `reset` frame, or a stream that ends without any frame,
+ * reloads the session and watches the run again from its first event while a
+ * turn still runs.
  */
 export async function consumeWatchWithReconnect(
     h: WatchReconnectHandlers,
@@ -46,60 +40,64 @@ export async function consumeWatchWithReconnect(
     const cursor = {
         afterSeq: 0n,
         epoch: 0n,
-        reconnecting: false,
-        sawTerminal: false,
+        restart: false,
         sawFrame: false,
-        latestOutcome: undefined as TurnOutcome | undefined,
+        reconnecting: false,
+        lastOutcome: undefined as TurnOutcome | undefined,
     };
 
-    const clearReconnecting = () => {
-        if (cursor.reconnecting) {
-            cursor.reconnecting = false;
-            h.onReconnecting(false);
+    const setReconnecting = (reconnecting: boolean) => {
+        if (cursor.reconnecting !== reconnecting) {
+            cursor.reconnecting = reconnecting;
+            h.onReconnecting(reconnecting);
         }
     };
 
     const attempt = async (resumes: number): Promise<void> => {
         let activeResumes = resumes;
         try {
+            if (cursor.restart) {
+                const running = await h.onRestart();
+                cursor.restart = false;
+                if (!running) {
+                    h.onEnd(cursor.lastOutcome);
+                    return;
+                }
+            }
             for await (const frame of h.openStream(
                 cursor.afterSeq,
                 cursor.epoch,
             )) {
                 cursor.sawFrame = true;
                 activeResumes = 0;
-                clearReconnecting();
+                setReconnecting(false);
                 if (frame.epoch !== 0n) {
                     cursor.epoch = frame.epoch;
                 }
                 if (frame.lastOutcome !== undefined) {
-                    cursor.latestOutcome = frame.lastOutcome;
+                    cursor.lastOutcome = frame.lastOutcome;
                 }
                 if (frame.reset) {
-                    cursor.afterSeq = 0n;
-                    await h.onReset();
+                    cursor.restart = true;
+                    break;
                 }
                 const last = frame.events.at(-1);
                 if (last !== undefined) {
-                    if (last.seq > cursor.afterSeq) {
-                        cursor.afterSeq = last.seq;
-                    }
-                    if (frame.events.some(isTerminalEvent)) {
-                        cursor.sawTerminal = true;
-                    }
+                    cursor.afterSeq = last.seq;
                     h.applyBatch(frame.events);
                 }
             }
-            clearReconnecting();
-            if (!cursor.sawTerminal) {
-                if (cursor.latestOutcome?.kind.case !== undefined) {
-                    h.onTerminalOutcome(cursor.latestOutcome.kind);
-                } else if (!cursor.sawFrame && (await h.onEmptyEnd())) {
-                    await attempt(0);
-                }
+            setReconnecting(false);
+            if (cursor.restart || !cursor.sawFrame) {
+                cursor.restart = true;
+                cursor.afterSeq = 0n;
+                cursor.epoch = 0n;
+                await attempt(0);
+                return;
             }
+            h.onEnd(cursor.lastOutcome);
         } catch (cause) {
-            clearReconnecting();
+            setReconnecting(false);
             if (h.signal.aborted) {
                 h.onAborted();
                 return;
@@ -109,11 +107,10 @@ export async function consumeWatchWithReconnect(
                 h.onFailed(cause);
                 return;
             }
-            cursor.reconnecting = true;
-            h.onReconnecting(true);
+            setReconnecting(true);
             const waited = await abortableDelay(RETRY_BASE_MS * next, h.signal);
             if (!waited) {
-                clearReconnecting();
+                setReconnecting(false);
                 h.onAborted();
                 return;
             }
@@ -122,40 +119,4 @@ export async function consumeWatchWithReconnect(
     };
 
     await attempt(0);
-}
-
-/**
- * Settles `outcome` and `reducer` from a trailing
- * `WatchSessionResponse.lastOutcome`.
- */
-export function applyTerminalOutcome(
-    kind: SettledTurnOutcomeKind,
-    outcome: { status: "done" | "error" | "aborted" },
-    reducer: { updateCurrent: (patch: Partial<UiMessage>) => void },
-): void {
-    switch (kind.case) {
-        case "error":
-            outcome.status = "error";
-            reducer.updateCurrent({
-                status: "error",
-                error:
-                    kind.value.message === "" ? undefined : kind.value.message,
-            });
-            break;
-        case "aborted":
-            outcome.status = "aborted";
-            reducer.updateCurrent({ status: "aborted" });
-            break;
-        case "done":
-            outcome.status = "done";
-            reducer.updateCurrent({ status: "done" });
-            break;
-    }
-}
-
-function isTerminalEvent(event: SessionEvent): boolean {
-    const kind = event.kind.case;
-    return (
-        kind === "turnDone" || kind === "turnAborted" || kind === "turnError"
-    );
 }

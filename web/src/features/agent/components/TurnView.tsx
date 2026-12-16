@@ -1,12 +1,14 @@
 import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Message } from "@/gen/lemma/v1/session_pb";
 import { Button, cn, formatClockTime, formatDuration, Markdown } from "@/ui";
 
-import type { ConversationTurn } from "../active-path";
-import { buildStepsSummary, stepVerb } from "../step-details";
+import { replyState } from "../conversation";
+import type { ConversationTurn } from "../conversation";
+import { epochMs, messageText } from "../message-text";
 import type { TurnStep } from "../step-details";
-import type { UiMessage } from "../ui-message";
+import { buildStepsSummary, stepVerb } from "../step-labels";
 import { StepTimeline } from "./StepTimeline";
 import type { StepTimelineRow } from "./StepTimeline";
 import { TurnReplyActions } from "./TurnReplyActions";
@@ -17,7 +19,7 @@ export interface TurnViewProps {
     onInspectStep: (step: TurnStep) => void;
     onInspectCode: (code: string, language: string) => void;
     onRegenerate?:
-        | ((turn: ConversationTurn, reply: UiMessage) => void)
+        | ((turn: ConversationTurn, reply: Message) => void)
         | undefined;
 }
 
@@ -58,15 +60,16 @@ export const TurnView = memo(function TurnView({
         [onInspectCode, t],
     );
 
+    const userTime = epochMs(turn.userMessage.createdAt);
     const timeLabel =
-        turn.userMessage.createdAtMs === undefined
-            ? undefined
-            : formatClockTime(turn.userMessage.createdAtMs);
+        userTime === undefined ? undefined : formatClockTime(userTime);
 
     const reply = turn.finalReply;
-    const showReply = reply !== undefined && reply.content !== "";
-    const showAborted = reply?.status === "aborted";
-    const settledReply = reply?.status === "done" ? reply : undefined;
+    const state = replyState(turn);
+    const replyText = reply === undefined ? "" : messageText(reply);
+    const showReply = replyText !== "";
+    const showAborted = state === "aborted";
+    const settledReply = state === "done" ? reply : undefined;
     const footerMeta =
         settledReply === undefined
             ? undefined
@@ -105,7 +108,7 @@ export const TurnView = memo(function TurnView({
                 className="sticky top-2.5 z-10 mb-3.5 flex items-baseline gap-4 rounded-lg bg-selected px-3.5 py-2.5 text-reading font-normal text-foreground sm:-mx-3.5"
             >
                 <div className="min-w-0 flex-1 wrap-break-word">
-                    {turn.userMessage.content}
+                    {messageText(turn.userMessage)}
                 </div>
                 {timeLabel !== undefined && (
                     <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
@@ -128,17 +131,17 @@ export const TurnView = memo(function TurnView({
             )}
             {showReply && (
                 <Markdown
-                    streaming={reply.status === "streaming"}
-                    endMark={reply.status === "done" ? QED_MARK : undefined}
+                    streaming={state === "streaming"}
+                    endMark={state === "done" ? QED_MARK : undefined}
                     renderCodeActions={renderCodeActions}
                 >
-                    {reply.content}
+                    {replyText}
                 </Markdown>
             )}
             {settledReply !== undefined && (
                 <div className="mt-2">
                     <TurnReplyActions
-                        text={settledReply.content}
+                        text={replyText}
                         meta={footerMeta}
                         onRegenerate={
                             onRegenerate === undefined
@@ -159,10 +162,17 @@ export const TurnView = memo(function TurnView({
 
 function turnFooterMeta(
     turn: ConversationTurn,
-    reply: UiMessage,
+    reply: Message,
 ): string | undefined {
-    const startMs = turn.userMessage.createdAtMs;
-    const endMs = reply.thinkingFinishedAt ?? reply.createdAtMs;
+    const thinking = reply.blocks.findLast(
+        (block) => block.kind.case === "thinking",
+    )?.kind;
+    const startMs = epochMs(turn.userMessage.createdAt);
+    const endMs = epochMs(
+        (thinking?.case === "thinking"
+            ? thinking.value.finishedAt
+            : undefined) ?? reply.createdAt,
+    );
     const durationText =
         startMs !== undefined && endMs !== undefined && endMs > startMs
             ? formatDuration(endMs - startMs)

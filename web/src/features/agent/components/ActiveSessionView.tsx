@@ -9,18 +9,20 @@ import {
 import { useTranslation } from "react-i18next";
 
 import type { ModelProviderGroup, ParamCatalogItem } from "@/features/provider";
+import type { Message } from "@/gen/lemma/v1/session_pb";
 import { errorText } from "@/i18n/error-text";
 import { PickerTrigger, toast } from "@/ui";
 
-import type { ConversationTurn } from "../active-path";
 import {
     resolveComposerDock,
     runningComposerStatus,
 } from "../active-session-chrome";
+import { settledLeafId } from "../conversation";
+import type { ConversationTurn } from "../conversation";
+import { messageText } from "../message-text";
 import { paneParams } from "../param-surfaces";
 import { countSessionPaths } from "../session-tree";
 import type { TurnStep } from "../step-details";
-import type { UiMessage } from "../ui-message";
 import { useActiveSession } from "../useActiveSession";
 import { useModelSelection } from "../useModelSelection";
 import type { ModelSelection } from "../useModelSelection";
@@ -70,16 +72,18 @@ export function ActiveSessionView({
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [focusTrigger, setFocusTrigger] = useState(0);
 
+    const { live, conversation } = session;
+    const { settledTurns, liveTurn } = conversation;
+    const streaming = live !== null;
     const pathCount = useMemo(
-        () => countSessionPaths(session.treeMessages),
-        [session.treeMessages],
+        () => countSessionPaths(session.messages),
+        [session.messages],
     );
     const rightPane = useSessionRightPane(
         sessionId,
-        session.settledTurns,
-        session.liveTurn,
-        session.treeMessages,
-        session.leafId,
+        conversation,
+        session.messages,
+        settledLeafId(session.leafId, live?.unsettled ?? []),
     );
 
     const runAction = useCallback(
@@ -116,7 +120,7 @@ export function ActiveSessionView({
     );
 
     const handleRegenerate = useCallback(
-        (targetTurn: ConversationTurn, reply: UiMessage) => {
+        (targetTurn: ConversationTurn, reply: Message) => {
             const current = regenerateRef.current;
             const selection = current.model ?? {
                 providerId: reply.providerId,
@@ -125,7 +129,7 @@ export function ActiveSessionView({
             if (selection.providerId !== "" && selection.model !== "") {
                 current.sendBranch(
                     selection,
-                    targetTurn.userMessage.content,
+                    messageText(targetTurn.userMessage),
                     targetTurn.userMessage.parentId ?? "",
                 );
             }
@@ -134,7 +138,7 @@ export function ActiveSessionView({
     );
 
     const handleSelectTreeRow = (id: string) => {
-        if (session.streaming) {
+        if (streaming) {
             return;
         }
         if (
@@ -150,25 +154,21 @@ export function ActiveSessionView({
         runAction(session.switchLeaf(id));
     };
 
-    const lastTurn = session.liveTurn ?? session.settledTurns.at(-1);
-    const outlineTurns = useMemo(() => {
-        const base = session.settledTurns.map((turn) => ({
-            id: turn.id,
-            label: turn.userMessage.content,
-        }));
-        return session.liveTurn === null
-            ? base
-            : [
-                  ...base,
-                  {
-                      id: session.liveTurn.id,
-                      label: session.liveTurn.userMessage.content,
-                  },
-              ];
-    }, [session.settledTurns, session.liveTurn]);
+    const lastTurn = liveTurn ?? settledTurns.at(-1);
+    const outlineTurns = useMemo(
+        () =>
+            (liveTurn === null
+                ? settledTurns
+                : [...settledTurns, liveTurn]
+            ).map((turn) => ({
+                id: turn.id,
+                label: messageText(turn.userMessage),
+            })),
+        [settledTurns, liveTurn],
+    );
 
     const dockState = resolveComposerDock({
-        streaming: session.streaming,
+        streaming,
         hasRewind: session.rewind !== null,
         lastTurn,
         model,
@@ -219,7 +219,7 @@ export function ActiveSessionView({
                                       ),
                                   )
                     }
-                    streaming={session.streaming}
+                    streaming={streaming}
                     focusTrigger={focusTrigger}
                     disabled={model === null}
                     dock={
@@ -228,7 +228,8 @@ export function ActiveSessionView({
                         )
                     }
                     running={runningComposerStatus(
-                        session,
+                        live,
+                        liveTurn,
                         () => runAction(session.abort()),
                         t,
                     )}
@@ -280,10 +281,10 @@ export function ActiveSessionView({
         >
             <ActiveSessionStageBody
                 loadState={session.loadState}
-                settledTurns={session.settledTurns}
-                liveTurn={session.liveTurn}
+                settledTurns={settledTurns}
+                liveTurn={liveTurn}
                 inspectedStepId={rightPane.inspectedStepId}
-                reconnecting={session.reconnecting}
+                reconnecting={live?.reconnecting === true}
                 onRetryLoad={() => void session.open(sessionId)}
                 onInspectStep={handleInspectStep}
                 onInspectCode={rightPane.openCode}

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import type { Message } from "@/gen/lemma/v1/session_pb";
 import { isShortcutIgnored } from "@/ui";
 
-import type { ConversationTurn } from "./active-path";
 import type { ActiveRightPane } from "./components/SessionRightPane";
+import type { Conversation } from "./conversation";
 import { buildSessionTree } from "./session-tree";
 import type { SessionTreeRow } from "./session-tree";
 import type { TurnStep } from "./step-details";
-import type { UiMessage } from "./ui-message";
 
 type RightPaneState =
     | { mode: "closed" }
@@ -32,15 +32,14 @@ const EMPTY_TREE = { rows: [] as SessionTreeRow[], pathCount: 0 };
 
 /**
  * Manages the active session's right-pane drawer state and `Cmd/Ctrl+K` tree
- * toggle shortcut, computing `buildSessionTree` lazily only while the tree
- * drawer is open.
+ * toggle shortcut, computing `buildSessionTree` over the settled `messages` and
+ * `treeLeafId` lazily only while the tree drawer is open.
  */
 export function useSessionRightPane(
     sessionId: string,
-    settledTurns: readonly ConversationTurn[],
-    liveTurn: ConversationTurn | null,
-    treeMessages: readonly UiMessage[],
-    leafId: string | undefined,
+    conversation: Conversation,
+    messages: readonly Message[],
+    treeLeafId: string | undefined,
 ): SessionRightPaneController {
     const [pane, setPane] = useState<RightPaneState>({ mode: "closed" });
 
@@ -70,14 +69,15 @@ export function useSessionRightPane(
 
     const tree = useMemo(
         () =>
-            isTreeOpen ? buildSessionTree(treeMessages, leafId) : EMPTY_TREE,
-        [isTreeOpen, treeMessages, leafId],
+            isTreeOpen ? buildSessionTree(messages, treeLeafId) : EMPTY_TREE,
+        [isTreeOpen, messages, treeLeafId],
     );
 
     const inspectedStep = useMemo((): TurnStep | null => {
         if (stepId === undefined) {
             return null;
         }
+        const { settledTurns, liveTurn } = conversation;
         const inLive = liveTurn?.steps.find((step) => step.id === stepId);
         if (inLive !== undefined) {
             return inLive;
@@ -89,7 +89,7 @@ export function useSessionRightPane(
             }
         }
         return null;
-    }, [stepId, liveTurn, settledTurns]);
+    }, [stepId, conversation]);
 
     let activePane: ActiveRightPane | undefined;
     if (matchesSession && pane.mode === "step" && inspectedStep !== null) {

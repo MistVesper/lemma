@@ -1,18 +1,14 @@
-import { groupTurns, toLiveTurn } from "./active-path";
+import { timestampNow } from "@bufbuild/protobuf/wkt";
+
+import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
+
 import type { ActiveTurnPorts } from "./active-turn";
 import { createFrameBatcher } from "./frame-batcher";
-import { prepareResumedTurn } from "./prepared-turn";
-import type { PreparedTurn } from "./prepared-turn";
-import { createTurnEventReducer } from "./turn-event-reducer";
-import { applyTurnEventPatch } from "./turn-event-slice";
-import type { LiveStep } from "./turn-event-slice";
-import type { UiQueuedInput } from "./turn-step-transition";
-import { hydrateToolResults, settleStreamingMessage } from "./ui-message";
-import type { UiMessage } from "./ui-message";
-import {
-    applyTerminalOutcome,
-    consumeWatchWithReconnect,
-} from "./watch-reconnect";
+import { closeTurn, openLive } from "./live-state";
+import type { TurnOutcomeKind, WatchState } from "./live-state";
+import { applySessionEvent } from "./session-event";
+import { consumeWatchWithReconnect } from "./watch-reconnect";
 
 export interface TurnExecutionContext {
     sessionId: string;
@@ -20,262 +16,172 @@ export interface TurnExecutionContext {
     isCurrent: () => boolean;
     onWatching: () => void;
     onClearActive: () => void;
-    initial: PreparedTurn;
+    initial: WatchState;
     ports: ActiveTurnPorts;
     sendStep?:
         | {
-              run: (signal: AbortSignal) => Promise<void>;
+              user: Message;
+              run: (signal: AbortSignal) => Promise<string>;
               onRollback: () => void;
           }
         | undefined;
 }
 
 /**
- * Executes a single active or resumed turn stream, batching deltas by frame
- * while keeping `settledTurns` references untouched until turn completion.
+ * Executes a single sent or resumed turn stream over a `WatchState`: events
+ * with structure commit at once, while text, thinking, and tool output deltas
+ * commit once per frame.
  */
 export async function executeActiveTurn(
     ctx: TurnExecutionContext,
 ): Promise<void> {
-    const { sessionId, signal, isCurrent, ports, initial, sendStep } = ctx;
-    let preTree = initial.preTree;
-    let settledTurns = initial.baseSettledTurns;
-    let completedItems: UiMessage[] = [];
-    let liveItems = initial.liveItems;
-    let currentStep: LiveStep = null;
-    let queuedInputs: UiQueuedInput[] = [];
-    let leafId: string | undefined = initial.patch.leafId;
-    const flags = {
-        structuralDirty: false,
-        snapshotSettled: false,
-        rolledBack: false,
+    const { sessionId, signal, isCurrent, ports, sendStep } = ctx;
+    let state = ctx.initial;
+    let outcome: TurnOutcomeKind = "done";
+
+    const commit = () => {
+        if (isCurrent()) {
+            ports.patchStore({
+                messages: state.messages,
+                leafId: state.leafId,
+                live: state.live,
+            });
+        }
+    };
+    const batcher = createFrameBatcher(commit);
+    const commitNow = () => {
+        batcher.cancel();
+        commit();
+    };
+    const close = (kind: TurnOutcomeKind, error: string) => {
+        outcome = kind;
+        state = closeTurn(state, kind, error, timestampNow());
+        commitNow();
+    };
+    const finish = () => {
+        batcher.cancel();
+        if (isCurrent()) {
+            ctx.onClearActive();
+            ports.patchStore({
+                messages: state.messages,
+                leafId: state.leafId,
+                live: null,
+            });
+            ports.onTurnOutcome?.(sessionId, outcome);
+        }
     };
 
-    ports.patchStore({ ...initial.patch, rewind: null });
-
-    const batcher = createFrameBatcher(() => {
-        if (!isCurrent() || flags.snapshotSettled) {
-            return;
-        }
-        const liveTurn = toLiveTurn(liveItems);
-        if (!flags.structuralDirty) {
-            ports.patchStore({ liveTurn, currentStep });
-            return;
-        }
-        flags.structuralDirty = false;
-        ports.patchStore({
-            treeMessages: mergeTree(preTree, completedItems, liveItems),
-            leafId,
-            settledTurns,
-            liveTurn,
-            currentStep,
-            queuedInputs,
-        });
+    ports.patchStore({
+        messages: state.messages,
+        leafId: state.leafId,
+        live: state.live,
+        rewind: null,
     });
 
-    const buildReducer = (prep: PreparedTurn) =>
-        createTurnEventReducer({
-            set: (fn) => {
-                if (!isCurrent() || flags.snapshotSettled) {
-                    return;
-                }
-                const slice = { liveItems, currentStep, queuedInputs };
-                const patch = fn(slice);
-                ({ liveItems, currentStep, queuedInputs } = applyTurnEventPatch(
-                    slice,
-                    patch,
-                ));
-                if (patch.completedItems !== undefined) {
-                    completedItems = [
-                        ...completedItems,
-                        ...patch.completedItems,
-                    ];
-                    settledTurns = [
-                        ...settledTurns,
-                        ...groupTurns(patch.completedItems),
-                    ];
-                }
-                if (patch.structural === true) {
-                    flags.structuralDirty = true;
-                }
-            },
-            providerId: prep.providerId,
-            model: prep.model,
-            initialId: prep.aiTempId,
-            userPlaceholderId: prep.userPlaceholderId,
-            onUserStarted: (messageId) => {
-                ports.onUserMessageStarted?.(sessionId, messageId);
-            },
-            onLeafChanged: (nextLeaf) => {
-                leafId = nextLeaf;
-            },
-        });
-
-    let reducer = buildReducer(initial);
-    const outcome: { status: "done" | "error" | "aborted" } = {
-        status: "done",
-    };
-
-    const applySnapshot = async (): Promise<boolean> => {
-        batcher.cancel();
-        const snap = await ports.reloadSnapshot(sessionId, isCurrent);
-        if (snap === null || !isCurrent()) {
-            return false;
-        }
-        if (snap.activeMessageId === undefined) {
-            flags.snapshotSettled = true;
-            ports.patchStore({
-                treeMessages: snap.treeMessages,
-                leafId: snap.leafId,
-                settledTurns: snap.settledTurns,
-                liveTurn: null,
-            });
-            return false;
-        }
-        const resumed = prepareResumedTurn(
-            snap.treeMessages,
-            snap.activeMessageId,
-            snap.leafId,
-        );
-        preTree = resumed.preTree;
-        settledTurns = resumed.baseSettledTurns;
-        completedItems = [];
-        liveItems = resumed.liveItems;
-        leafId = resumed.patch.leafId;
-        currentStep = null;
-        reducer = buildReducer(resumed);
-        ports.patchStore(resumed.patch);
-        return true;
-    };
-
-    try {
-        if (sendStep !== undefined) {
-            try {
-                await sendStep.run(signal);
-            } catch (cause) {
-                if (signal.aborted) {
-                    outcome.status = "aborted";
-                    reducer.updateCurrent({ status: "aborted" });
-                    batcher.flushNow();
-                    return;
-                }
-                flags.rolledBack = true;
-                batcher.cancel();
+    if (sendStep !== undefined) {
+        let messageId: string;
+        try {
+            messageId = await sendStep.run(signal);
+        } catch (cause) {
+            if (!signal.aborted) {
                 if (isCurrent()) {
                     ctx.onClearActive();
                     sendStep.onRollback();
                 }
                 throw cause;
             }
+            close("aborted", "");
+            finish();
+            return;
         }
-        ctx.onWatching();
+        state = {
+            messages: state.messages,
+            leafId: messageId,
+            live: openLive([{ ...sendStep.user, id: messageId }]),
+        };
+        commitNow();
+    }
+    ctx.onWatching();
+    try {
         await consumeWatchWithReconnect({
             signal,
             openStream: (afterSeq, epoch) =>
                 ports.watchSession(sessionId, afterSeq, epoch, signal),
             applyBatch: (events) => {
-                let hasStructural = false;
+                let structural = false;
                 for (const event of events) {
-                    if (event.kind.case === "turnError") {
-                        outcome.status = "error";
-                    } else if (event.kind.case === "turnAborted") {
-                        outcome.status = "aborted";
-                    } else if (event.kind.case === "turnDone") {
-                        outcome.status = "done";
+                    state = applySessionEvent(state, event);
+                    const { kind } = event;
+                    outcome = terminalOutcome(kind) ?? outcome;
+                    if (kind.case === "turnStarted") {
+                        ports.onUserMessageStarted?.(
+                            sessionId,
+                            kind.value.messageId,
+                        );
                     }
-                    if (reducer.applyEvent(event)) {
-                        hasStructural = true;
-                    }
+                    structural ||=
+                        kind.case !== "blockDelta" &&
+                        kind.case !== "toolCallUpdated";
                 }
-                if (hasStructural) {
-                    batcher.flushNow();
+                if (structural) {
+                    commitNow();
                 } else {
                     batcher.scheduleDelta();
                 }
             },
-            onReset: async () => {
-                await applySnapshot();
-            },
-            onTerminalOutcome: (last) => {
-                applyTerminalOutcome(last, outcome, reducer);
-                batcher.flushNow();
-            },
-            onEmptyEnd: applySnapshot,
-            onAborted: () => {
-                outcome.status = "aborted";
-                reducer.updateCurrent({ status: "aborted" });
-                batcher.flushNow();
-            },
-            onFailed: (cause) => {
-                outcome.status = "error";
-                reducer.updateCurrent({
-                    status: "error",
-                    error: ports.failedText(cause),
-                });
-                batcher.flushNow();
-            },
-            onReconnecting: (reconnecting) => {
-                batcher.flushNow();
-                if (isCurrent()) {
-                    ports.patchStore({ reconnecting });
+            onRestart: async () => {
+                batcher.cancel();
+                const snap = await ports.reloadSnapshot(sessionId, isCurrent);
+                if (snap === null) {
+                    return false;
                 }
+                state = {
+                    messages: snap.messages,
+                    leafId: snap.leafId,
+                    live: openLive([]),
+                };
+                commit();
+                return snap.activeMessageId !== undefined;
+            },
+            onEnd: (lastOutcome) => {
+                if (!state.live.turnOpen) {
+                    return;
+                }
+                const last = lastOutcome?.kind;
+                switch (last?.case) {
+                    case "error":
+                        close("error", last.value.message);
+                        break;
+                    case "aborted":
+                        close("aborted", "");
+                        break;
+                    default:
+                        close("done", "");
+                }
+            },
+            onAborted: () => close("aborted", ""),
+            onFailed: (cause) => close("error", ports.failedText(cause)),
+            onReconnecting: (reconnecting) => {
+                state = { ...state, live: { ...state.live, reconnecting } };
+                commitNow();
             },
         });
     } finally {
-        batcher.cancel();
-        if (!flags.rolledBack && isCurrent()) {
-            ctx.onClearActive();
-            if (flags.snapshotSettled) {
-                ports.patchStore({
-                    liveTurn: null,
-                    streaming: false,
-                    turnStartedAtMs: null,
-                    currentStep: null,
-                    reconnecting: false,
-                    queuedInputs: [],
-                });
-            } else {
-                const finalizedLive = hydrateToolResults(
-                    liveItems.map((it) =>
-                        it.status === "streaming"
-                            ? settleStreamingMessage(
-                                  it,
-                                  outcome.status,
-                                  undefined,
-                              )
-                            : it,
-                    ),
-                );
-                ports.patchStore({
-                    treeMessages: mergeTree(
-                        preTree,
-                        completedItems,
-                        finalizedLive,
-                    ),
-                    leafId,
-                    settledTurns: [
-                        ...settledTurns,
-                        ...groupTurns(finalizedLive),
-                    ],
-                    liveTurn: null,
-                    streaming: false,
-                    turnStartedAtMs: null,
-                    currentStep: null,
-                    reconnecting: false,
-                    queuedInputs: [],
-                });
-            }
-            ports.onTurnOutcome?.(sessionId, outcome.status);
-        }
+        finish();
     }
 }
 
-function mergeTree(
-    preTree: UiMessage[],
-    completed: UiMessage[],
-    live: UiMessage[],
-): UiMessage[] {
-    const tail = [...completed, ...live];
-    const tailIds = new Set(tail.map((m) => m.id));
-    return [...preTree.filter((m) => !tailIds.has(m.id)), ...tail];
+function terminalOutcome(
+    kind: SessionEvent["kind"],
+): TurnOutcomeKind | undefined {
+    switch (kind.case) {
+        case "turnDone":
+            return "done";
+        case "turnAborted":
+            return "aborted";
+        case "turnError":
+            return "error";
+        default:
+            return undefined;
+    }
 }

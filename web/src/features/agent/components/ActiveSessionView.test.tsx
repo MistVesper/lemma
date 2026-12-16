@@ -18,6 +18,7 @@ import {
     InputDelivery,
     InputDisposition,
     ParamValueSchema,
+    QueuedInputSchema,
     RequestParamsSchema,
     SessionEventSchema,
     WatchSessionResponseSchema,
@@ -36,17 +37,15 @@ import type { ParamCatalogItem } from "@/gen/lemma/v1/provider_pb";
 import {
     ListMessagesResponseSchema,
     MessageRole,
+    MessageSchema,
     MessageStatus,
     SetMessageLabelResponseSchema,
 } from "@/gen/lemma/v1/session_pb";
-import type {
-    ListMessagesResponse,
-    MessageSchema,
-} from "@/gen/lemma/v1/session_pb";
+import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
 import * as ui from "@/ui";
 import { toast, Toaster, TooltipProvider } from "@/ui";
 
-import { groupTurns } from "../active-path";
+import { openLive } from "../live-state";
 import { useActiveSessionStore } from "../store";
 import type { TurnTarget } from "../turn-target";
 import type { ModelSelection } from "../useModelSelection";
@@ -625,12 +624,12 @@ it("toggles tree with Ctrl+K, switches branches, rewinds, restores, and labels n
     await user.click(screen.getByRole("button", { name: /Tree/u }));
     expect(screen.queryByText("Session tree")).toBeNull();
     await user.click(screen.getByRole("button", { name: /Tree/u }));
-    useActiveSessionStore.setState({ streaming: true });
+    useActiveSessionStore.setState({ live: openLive([]) });
     await user.click(
         await screen.findByRole("button", { name: /First question/u }),
     );
     expect(composer()).toHaveProperty("value", "");
-    useActiveSessionStore.setState({ streaming: false });
+    useActiveSessionStore.setState({ live: null });
     await user.click(screen.getByRole("button", { name: "Close" }));
 });
 
@@ -760,19 +759,33 @@ it("renders streaming step, queued count, steer, follow-up, abort error toast, a
     useActiveSessionStore.setState({
         abort,
         steer,
-        streaming: true,
-        turnStartedAtMs: null,
-        currentStep: { kind: "tool", name: "bash" },
-        reconnecting: false,
-        queuedInputs: [
-            {
-                messageId: "q1",
-                content: "queued",
-                providerId: "p1",
-                model: "m1",
-                delivery: "follow_up",
-            },
-        ],
+        messages: [
+            protoMessage("u1", "user", "Run it"),
+            protoMessage("a1", "assistant", "", {
+                parentId: "u1",
+                blocks: [
+                    {
+                        kind: {
+                            case: "toolCall",
+                            value: { id: "c1", name: "bash", arguments: "{}" },
+                        },
+                    },
+                ],
+            }),
+        ].map((init) => create(MessageSchema, init)),
+        leafId: "a1",
+        live: {
+            ...openLive([]),
+            queued: [
+                create(QueuedInputSchema, {
+                    messageId: "q1",
+                    content: "queued",
+                    providerId: "p1",
+                    model: "m1",
+                    delivery: InputDelivery.FOLLOW_UP,
+                }),
+            ],
+        },
     });
     expect(await screen.findByText("Running bash…")).toBeDefined();
     expect(screen.getByText("1 queued")).toBeDefined();
@@ -791,11 +804,7 @@ it("renders streaming step, queued count, steer, follow-up, abort error toast, a
     ).toBeDefined();
 
     useActiveSessionStore.setState({
-        streaming: true,
-        turnStartedAtMs: Date.now(),
-        currentStep: { kind: "thinking" },
-        reconnecting: true,
-        queuedInputs: [],
+        live: { ...openLive([]), reconnecting: true },
     });
     expect(await screen.findAllByText("Reconnecting…")).toHaveLength(2);
 });
@@ -901,7 +910,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling bran
         );
     });
     await waitFor(() => {
-        expect(useActiveSessionStore.getState().streaming).toBe(false);
+        expect(useActiveSessionStore.getState().live).toBeNull();
     });
 
     rerender(
@@ -918,55 +927,28 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling bran
     );
     act(() => {
         useActiveSessionStore.setState({
-            settledTurns: groupTurns([
-                {
-                    id: "u-no-m",
-                    role: "user",
-                    blocks: [],
-                    content: "No model",
-                    thinking: "",
-                    status: "done",
-                    providerId: "",
-                    model: "",
-                    toolCalls: [],
-                },
-                {
-                    id: "a-no-m",
+            messages: [
+                protoMessage("u-no-m", "user", "No model"),
+                protoMessage("a-no-m", "assistant", "Settled without model", {
                     parentId: "u-no-m",
-                    role: "assistant",
-                    blocks: [],
-                    content: "Settled without model",
-                    thinking: "",
-                    status: "done",
                     providerId: "",
                     model: "",
-                    toolCalls: [],
-                },
-                {
-                    id: "u-saved",
+                }),
+                protoMessage("u-saved", "user", "Saved model turn", {
                     parentId: "a-no-m",
-                    role: "user",
-                    blocks: [],
-                    content: "Saved model turn",
-                    thinking: "",
-                    status: "done",
-                    providerId: "",
-                    model: "",
-                    toolCalls: [],
-                },
-                {
-                    id: "a-saved",
-                    parentId: "u-saved",
-                    role: "assistant",
-                    blocks: [],
-                    content: "Settled with saved model",
-                    thinking: "",
-                    status: "done",
-                    providerId: "p-saved",
-                    model: "m-saved",
-                    toolCalls: [],
-                },
-            ]),
+                }),
+                protoMessage(
+                    "a-saved",
+                    "assistant",
+                    "Settled with saved model",
+                    {
+                        parentId: "u-saved",
+                        providerId: "p-saved",
+                        model: "m-saved",
+                    },
+                ),
+            ].map((init) => create(MessageSchema, init)),
+            leafId: "a-saved",
         });
     });
     const regenButtons = screen.getAllByRole("button", { name: "Regenerate" });

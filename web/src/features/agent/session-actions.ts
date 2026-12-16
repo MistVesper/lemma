@@ -11,20 +11,21 @@ import type {
 } from "@/gen/lemma/v1/session_pb";
 import { LOADING_STATE, READY_STATE } from "@/store/loaded-hook";
 
-import {
-    EMPTY_SESSION_SLICE,
-    groupTurns,
-    resolveActivePath,
-} from "./active-path";
 import type { createActiveTurnRunner } from "./active-turn";
 import { adoptDraftRequest } from "./session-request";
 import {
-    buildMessageLabelPatch,
     parseMessageList,
     setDraftEntry,
+    withMessageLabel,
 } from "./session-rewind";
 import type { ActiveSessionState } from "./store";
 import type { TurnTarget } from "./turn-target";
+
+/** The session fields cleared when the stage opens or starts a session. */
+export const EMPTY_SESSION: Pick<
+    ActiveSessionState,
+    "messages" | "leafId" | "live" | "rewind"
+> = { messages: [], leafId: undefined, live: null, rewind: null };
 
 type StoreSet = (
     partial:
@@ -98,7 +99,7 @@ export async function startNewActiveSession(
         sessionId,
         loadState: READY_STATE,
         drafts: setDraftEntry(s.drafts, "", ""),
-        ...EMPTY_SESSION_SLICE,
+        ...EMPTY_SESSION,
     }));
     const turn = ports.get().send(input.target, input.content);
     return { sessionId, turn };
@@ -127,37 +128,26 @@ export async function openActiveSession(
     if (current.sessionId === sessionId) {
         ports.set({ loadState: LOADING_STATE });
     } else {
-        ports.set({
-            sessionId,
-            loadState: LOADING_STATE,
-            ...EMPTY_SESSION_SLICE,
-        });
+        ports.set({ sessionId, loadState: LOADING_STATE, ...EMPTY_SESSION });
     }
     try {
         const res = await ports.listMessages(sessionId);
         if (gen !== ports.currentGen() || ports.get().sessionId !== sessionId) {
             return;
         }
-        const { treeMessages, leafId, settledTurns, activeMessageId } =
-            parseMessageList(res);
+        const { messages, leafId, activeMessageId } = parseMessageList(res);
         setSessionActiveTurn(sessionId, activeMessageId);
         if (activeMessageId !== undefined) {
             ports.set({ loadState: READY_STATE });
-            await ports.runner.watch({
-                sessionId,
-                treeMessages,
-                activeMessageId,
-                fallbackParentId: leafId,
-            });
+            await ports.runner.watch({ sessionId, messages, leafId });
             return;
         }
         ports.set({
             sessionId,
             loadState: READY_STATE,
-            treeMessages,
+            messages,
             leafId,
-            settledTurns,
-            liveTurn: null,
+            live: null,
             rewind: null,
         });
     } catch (error) {
@@ -196,13 +186,8 @@ export async function sendQueuedInput(
             ports.get().sessionId === sessionId &&
             !ports.runner.isWatching(sessionId)
         ) {
-            const { treeMessages, leafId } = ports.get();
-            await ports.runner.watch({
-                sessionId,
-                treeMessages,
-                activeMessageId: res.messageId,
-                fallbackParentId: leafId,
-            });
+            const { messages, leafId } = ports.get();
+            await ports.runner.watch({ sessionId, messages, leafId });
         }
     } catch (error) {
         restoreDraftIfEmpty(ports.set, sessionId, savedDraft);
@@ -210,27 +195,22 @@ export async function sendQueuedInput(
     }
 }
 
-/** Switches the persisted active leaf of the current non-streaming session. */
+/** Switches the persisted active leaf of the current session between runs. */
 export async function switchActiveLeaf(
     ports: SessionActionPorts,
     leafId: string | undefined,
 ): Promise<void> {
-    const { sessionId, streaming } = ports.get();
-    if (sessionId === null || streaming) {
+    const { sessionId, live } = ports.get();
+    if (sessionId === null || live !== null) {
         return;
     }
     await ports.setSessionLeaf(sessionId, leafId);
     if (ports.get().sessionId === sessionId) {
-        ports.set((s) => ({
-            leafId,
-            settledTurns: groupTurns(resolveActivePath(s.treeMessages, leafId)),
-            liveTurn: null,
-            rewind: null,
-        }));
+        ports.set({ leafId, rewind: null });
     }
 }
 
-/** Saves `label` on `messageId` and patches `treeMessages` and `settledTurns`. */
+/** Saves `label` on `messageId` and patches it in `messages`. */
 export async function labelActiveMessage(
     ports: SessionActionPorts,
     messageId: string,
@@ -245,7 +225,7 @@ export async function labelActiveMessage(
         return;
     }
     const raw = res.message === undefined ? label : res.message.label;
-    ports.set((s) =>
-        buildMessageLabelPatch(s.treeMessages, s.settledTurns, messageId, raw),
-    );
+    ports.set((s) => ({
+        messages: withMessageLabel(s.messages, messageId, raw),
+    }));
 }

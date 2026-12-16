@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -13,15 +14,27 @@ import {
 } from "@/gen/lemma/v1/agent_pb";
 import type {
     SessionEvent,
+    TurnOutcome,
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
+import {
+    MessageRole,
+    MessageSchema,
+    MessageStatus,
+} from "@/gen/lemma/v1/session_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
 
-import { EMPTY_SESSION_SLICE, groupTurns } from "./active-path";
-import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
+import type { ActiveTurnPorts, WatchPatch } from "./active-turn";
+import { selectConversation } from "./conversation";
+import type { LiveState } from "./live-state";
+import { messageText } from "./message-text";
 import type { ParsedMessageSnapshot, RewindState } from "./session-rewind";
 import type { TurnTarget } from "./turn-target";
-import type { UiMessage } from "./ui-message";
+
+type EventKind = NonNullable<
+    MessageInitShape<typeof SessionEventSchema>["kind"]
+>;
 
 const TARGET: TurnTarget = {
     providerId: "p1",
@@ -49,59 +62,93 @@ const batch = (
 ): WatchSessionResponse =>
     create(WatchSessionResponseSchema, { events, ...extra });
 
-const turnStartedEvent = (seq: bigint, messageId: string) =>
-    create(SessionEventSchema, {
-        seq,
-        kind: {
-            case: "turnStarted",
-            value: {
-                messageId,
-                content: "hello",
-                providerId: "p1",
-                model: "m1",
-            },
+const event = (seq: bigint, kind: EventKind): SessionEvent =>
+    create(SessionEventSchema, { seq, kind });
+
+const turnStarted = (seq: bigint, messageId: string, parentId?: string) =>
+    event(seq, {
+        case: "turnStarted",
+        value: {
+            messageId,
+            content: "hello",
+            providerId: "p1",
+            model: "m1",
+            ...(parentId === undefined ? {} : { parentId }),
         },
     });
 
-const textEvent = (seq: bigint, content = "hi") =>
-    create(SessionEventSchema, {
-        seq,
-        kind: {
-            case: "blockDelta",
-            value: {
-                blockIndex: 0,
-                part: { case: "text", value: { content } },
-            },
-        },
+const stepStarted = (seq: bigint, messageId: string, parentId: string) =>
+    event(seq, {
+        case: "stepStarted",
+        value: { messageId, parentId, providerId: "p1", model: "m1" },
     });
+
+const textDelta = (seq: bigint, content = "hi") =>
+    event(seq, {
+        case: "blockDelta",
+        value: { blockIndex: 0, part: { case: "text", value: { content } } },
+    });
+
+const settledEvent = (seq: bigint, message: Message) =>
+    event(seq, { case: "messageSettled", value: { message } });
+
+const ended = (seq: bigint, kind: "turnDone" | "turnAborted") =>
+    event(seq, { case: kind, value: {} });
+
+const outcome = (kind: "done" | "aborted" | "error", message = "") =>
+    create(TurnOutcomeSchema, {
+        kind:
+            kind === "error"
+                ? { case: "error", value: { message } }
+                : { case: kind, value: {} },
+    });
+
+const settled = (
+    id: string,
+    role: MessageRole,
+    text: string,
+    parentId?: string,
+): Message =>
+    create(MessageSchema, {
+        id,
+        role,
+        status: MessageStatus.DONE,
+        blocks: [{ kind: { case: "text", value: { text } } }],
+        ...(parentId === undefined ? {} : { parentId }),
+    });
+
+const u1 = settled("u1", MessageRole.USER, "q");
 
 function makeHarness() {
-    let slice: TurnStoreSlice & { rewind: RewindState | null } = {
-        ...EMPTY_SESSION_SLICE,
-    };
+    let slice: {
+        messages: readonly Message[];
+        leafId: string | undefined;
+        live: LiveState | null;
+        rewind: RewindState | null;
+    } = { messages: [], leafId: undefined, live: null, rewind: null };
+    const patches: WatchPatch[] = [];
     const reconnectingHistory: boolean[] = [];
-    const sendInput = vi.fn<
-        Parameters<typeof createActiveTurnRunner>[0]["sendInput"]
-    >(() =>
+    const sendInput = vi.fn<ActiveTurnPorts["sendInput"]>(() =>
         Promise.resolve({
             messageId: "u1",
             disposition: InputDisposition.STARTED,
         }),
     );
-    const watchSession =
-        vi.fn<Parameters<typeof createActiveTurnRunner>[0]["watchSession"]>();
-    const abortSession = vi.fn<
-        Parameters<typeof createActiveTurnRunner>[0]["abortSession"]
-    >(() => Promise.resolve({}));
-    const reloadSnapshot = vi.fn<
-        Parameters<typeof createActiveTurnRunner>[0]["reloadSnapshot"]
-    >(() => Promise.resolve<ParsedMessageSnapshot | null>(null));
+    const watchSession = vi.fn<ActiveTurnPorts["watchSession"]>();
+    const abortSession = vi.fn<ActiveTurnPorts["abortSession"]>(() =>
+        Promise.resolve({}),
+    );
+    const reloadSnapshot = vi.fn<ActiveTurnPorts["reloadSnapshot"]>(() =>
+        Promise.resolve<ParsedMessageSnapshot | null>(null),
+    );
     const runner = createActiveTurnRunner({
         patchStore: (patch) => {
-            if (patch.reconnecting !== undefined) {
-                reconnectingHistory.push(patch.reconnecting);
-            }
+            patches.push(patch);
             slice = { ...slice, ...patch };
+            const reconnecting = slice.live?.reconnecting ?? false;
+            if (reconnectingHistory.at(-1) !== reconnecting) {
+                reconnectingHistory.push(reconnecting);
+            }
         },
         sendInput,
         watchSession,
@@ -113,6 +160,8 @@ function makeHarness() {
     return {
         runner,
         getSlice: () => slice,
+        turns: () => selectConversation(slice).settledTurns,
+        patches,
         reconnectingHistory,
         sendInput,
         watchSession,
@@ -121,27 +170,76 @@ function makeHarness() {
     };
 }
 
+const sendInput = (
+    messages: readonly Message[],
+    parentId: string | undefined,
+    content: string,
+    onRollback = vi.fn<() => void>(),
+) => ({
+    sessionId: "s1",
+    messages,
+    previousLeafId: parentId,
+    previousRewind: null,
+    targetParentId: parentId,
+    branch: undefined,
+    target: TARGET,
+    content,
+    onRollback,
+});
+
+const watchU1 = { sessionId: "s1", messages: [u1], leafId: "u1" };
+
+const replyText = (reply: Message | undefined) =>
+    reply === undefined ? undefined : messageText(reply);
+
+/** The final reply after a watch whose only frame carries `lastOutcome`. */
+const replyAfterOutcome = async (lastOutcome: TurnOutcome) => {
+    const h = makeHarness();
+    h.watchSession.mockReturnValueOnce(frames([batch([], { lastOutcome })]));
+    await h.runner.watch(watchU1);
+    return h.turns()[0]?.finalReply;
+};
+
+/**
+ * The `abort()` call of a watch whose stream ended before `abortSession`
+ * answered through `settle`.
+ */
+const abortAfterStreamEnd = async (
+    settle: (gate: PromiseWithResolvers<object>) => void,
+): Promise<void> => {
+    const h = makeHarness();
+    const streamFinish = Promise.withResolvers<undefined>();
+    const abortGate = Promise.withResolvers<object>();
+    h.abortSession.mockReturnValueOnce(abortGate.promise);
+    h.watchSession.mockReturnValueOnce({
+        async *[Symbol.asyncIterator]() {
+            yield batch([textDelta(1n)]);
+            await streamFinish.promise;
+            yield batch([ended(2n, "turnDone")]);
+        },
+    });
+    const runWatch = h.runner.watch(watchU1);
+    await Promise.resolve();
+    const abortCall = h.runner.abort();
+    streamFinish.resolve(undefined);
+    await runWatch;
+    settle(abortGate);
+    return abortCall;
+};
+
 afterEach(() => {
     vi.useRealTimers();
 });
 
 describe("createActiveTurnRunner", () => {
-    it("watches batched streams with (afterSeq, epoch), preserves settledTurns references across deltas, and settles outcomes", async () => {
+    it("sends a turn, resumes a dropped stream from (afterSeq, epoch), and keeps earlier turns", async () => {
         vi.useFakeTimers();
-        const priorUser: UiMessage = {
-            id: "u0",
-            role: "user",
-            blocks: [{ kind: "text", text: "prior" }],
-            content: "prior",
-            thinking: "",
-            status: "done",
-            providerId: "",
-            model: "",
-            toolCalls: [],
-        };
-        const priorTurns = groupTurns([priorUser]);
-        const priorTurnRef = priorTurns[0];
-
+        const u0 = settled("u0", MessageRole.USER, "prior");
+        const earlier = selectConversation({
+            messages: [u0],
+            leafId: "u0",
+            live: null,
+        }).settledTurns[0];
         const h = makeHarness();
         h.watchSession
             .mockReturnValueOnce(
@@ -149,10 +247,14 @@ describe("createActiveTurnRunner", () => {
                     [
                         batch([], { epoch: 7n }),
                         batch(
-                            [turnStartedEvent(1n, "u1"), textEvent(2n, "a")],
+                            [
+                                turnStarted(1n, "u1", "u0"),
+                                stepStarted(2n, "a1", "u1"),
+                                textDelta(3n, "a"),
+                            ],
                             { epoch: 7n },
                         ),
-                        batch([textEvent(3n, "b")], { epoch: 7n }),
+                        batch([textDelta(4n, "b")], { epoch: 7n }),
                     ],
                     new Error("dropped"),
                 ),
@@ -161,326 +263,218 @@ describe("createActiveTurnRunner", () => {
                 frames([
                     batch(
                         [
-                            textEvent(4n, "c"),
-                            create(SessionEventSchema, {
-                                seq: 5n,
-                                kind: { case: "turnDone", value: {} },
-                            }),
+                            textDelta(5n, "c"),
+                            settledEvent(
+                                6n,
+                                settled(
+                                    "a1",
+                                    MessageRole.ASSISTANT,
+                                    "abc",
+                                    "u1",
+                                ),
+                            ),
+                            ended(7n, "turnDone"),
                         ],
                         { epoch: 7n },
                     ),
                 ]),
             );
 
-        const running = h.runner.send({
-            sessionId: "s1",
-            treeMessages: [priorUser],
-            baseSettledTurns: priorTurns,
-            previousSettledTurns: priorTurns,
-            previousLeafId: "u0",
-            previousRewind: null,
-            targetParentId: "u0",
-            branch: undefined,
-            target: TARGET,
-            content: "hello",
-        });
-
+        const running = h.runner.send(sendInput([u0], "u0", "hello"));
+        expect(h.getSlice().live?.unsettled.map((m) => m.parentId)).toEqual([
+            "u0",
+        ]);
         await vi.advanceTimersByTimeAsync(500);
         await running;
 
-        expect(h.watchSession).toHaveBeenNthCalledWith(
-            1,
-            "s1",
-            0n,
-            0n,
+        expect(h.sendInput).toHaveBeenCalledWith(
+            expect.objectContaining({
+                sessionId: "s1",
+                content: "hello",
+                delivery: InputDelivery.START,
+            }),
             expect.any(AbortSignal),
         );
-        expect(h.watchSession).toHaveBeenNthCalledWith(
-            2,
-            "s1",
-            3n,
-            7n,
-            expect.any(AbortSignal),
-        );
-        expect(h.reconnectingHistory).toEqual([false, true, false, false]);
+        expect(
+            h.watchSession.mock.calls.map((call) => call.slice(1, 3)),
+        ).toEqual([
+            [0n, 0n],
+            [4n, 7n],
+        ]);
+        expect(h.reconnectingHistory).toEqual([false, true, false]);
         expect(h.reloadSnapshot).not.toHaveBeenCalled();
-        expect(h.getSlice().settledTurns[0]).toBe(priorTurnRef);
-        expect(h.getSlice().settledTurns[1]?.finalReply?.content).toBe("abc");
-        expect(h.getSlice().liveTurn).toBeNull();
+        expect(h.turns()[0]).toBe(earlier);
+        expect(h.turns().map((turn) => turn.id)).toEqual(["u0", "u1"]);
+        expect(replyText(h.turns()[1]?.finalReply)).toBe("abc");
+        expect(h.getSlice().live).toBeNull();
     });
 
-    it("handles reset frames (both active and completed) and lastOutcome fallback without terminal events", async () => {
-        const u1: UiMessage = {
-            id: "u1",
-            role: "user",
-            blocks: [{ kind: "text", text: "q" }],
-            content: "q",
-            thinking: "",
-            status: "done",
-            providerId: "",
-            model: "",
-            toolCalls: [],
-        };
-
+    it("reloads and watches the run again after a reset frame, and ends on the outcome a frame carried", async () => {
         const activeReset = makeHarness();
         activeReset.reloadSnapshot.mockResolvedValueOnce({
-            treeMessages: [u1],
+            messages: [u1],
             leafId: "u1",
-            settledTurns: [],
             activeMessageId: "u1",
         });
-        activeReset.watchSession.mockReturnValueOnce(
-            frames([
-                batch([], { epoch: 2n, reset: true }),
-                batch([textEvent(10n, "resumed")]),
-                batch([], {
-                    lastOutcome: create(TurnOutcomeSchema, {
-                        kind: { case: "done", value: {} },
-                    }),
-                }),
-            ]),
-        );
-        await activeReset.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        activeReset.watchSession
+            .mockReturnValueOnce(
+                frames([batch([], { epoch: 2n, reset: true })]),
+            )
+            .mockReturnValueOnce(
+                frames([
+                    batch([
+                        stepStarted(1n, "a1", "u1"),
+                        textDelta(2n, "resumed"),
+                    ]),
+                    batch([], { lastOutcome: outcome("done") }),
+                ]),
+            );
+        await activeReset.runner.watch(watchU1);
         expect(activeReset.reloadSnapshot).toHaveBeenCalledOnce();
         expect(
-            activeReset.getSlice().settledTurns[0]?.finalReply,
-        ).toMatchObject({ content: "resumed", status: "done" });
+            activeReset.watchSession.mock.calls.map((call) => call.slice(1, 3)),
+        ).toEqual([
+            [0n, 0n],
+            [0n, 0n],
+        ]);
+        const resumed = activeReset.turns()[0]?.finalReply;
+        expect(resumed?.status).toBe(MessageStatus.DONE);
+        expect(replyText(resumed)).toBe("resumed");
 
         const settledReset = makeHarness();
-        const doneReply: UiMessage = {
-            id: "a1",
-            parentId: "u1",
-            role: "assistant",
-            blocks: [{ kind: "text", text: "from db" }],
-            content: "from db",
-            thinking: "",
-            status: "done",
-            providerId: "p1",
-            model: "m1",
-            toolCalls: [],
-        };
+        const fromDb = settled("a1", MessageRole.ASSISTANT, "from db", "u1");
         settledReset.reloadSnapshot.mockResolvedValueOnce({
-            treeMessages: [u1, doneReply],
+            messages: [u1, fromDb],
             leafId: "a1",
-            settledTurns: groupTurns([u1, doneReply]),
             activeMessageId: undefined,
         });
         settledReset.watchSession.mockReturnValueOnce(
             frames([batch([], { epoch: 3n, reset: true })]),
         );
-        await settledReset.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
-        expect(
-            settledReset.getSlice().settledTurns[0]?.finalReply?.content,
-        ).toBe("from db");
+        await settledReset.runner.watch(watchU1);
+        expect(settledReset.watchSession).toHaveBeenCalledOnce();
+        expect(settledReset.turns()[0]?.finalReply).toBe(fromDb);
 
-        const errOutcome = makeHarness();
-        errOutcome.watchSession.mockReturnValueOnce(
-            frames([
-                batch([], {
-                    lastOutcome: create(TurnOutcomeSchema, {
-                        kind: {
-                            case: "error",
-                            value: { message: "quota exceeded" },
-                        },
-                    }),
-                }),
-            ]),
-        );
-        await errOutcome.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
+        const [failed, aborted] = await Promise.all([
+            replyAfterOutcome(outcome("error", "quota exceeded")),
+            replyAfterOutcome(outcome("aborted")),
+        ]);
+        expect(failed).toMatchObject({
+            id: "u1:outcome",
+            status: MessageStatus.ERROR,
+            error: "quota exceeded",
         });
-        expect(errOutcome.getSlice().settledTurns[0]?.finalReply).toMatchObject(
-            { status: "error", error: "quota exceeded" },
-        );
-
-        const abortOutcome = makeHarness();
-        abortOutcome.watchSession.mockReturnValueOnce(
-            frames([
-                batch([], {
-                    lastOutcome: create(TurnOutcomeSchema, {
-                        kind: { case: "aborted", value: {} },
-                    }),
-                }),
-            ]),
-        );
-        await abortOutcome.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
+        expect(aborted).toMatchObject({
+            id: "u1:outcome",
+            status: MessageStatus.ABORTED,
+            error: "",
         });
-        expect(
-            abortOutcome.getSlice().settledTurns[0]?.finalReply?.status,
-        ).toBe("aborted");
-
-        const emptyErrOutcome = makeHarness();
-        emptyErrOutcome.watchSession.mockReturnValueOnce(
-            frames([
-                batch([textEvent(0n)], {
-                    lastOutcome: create(TurnOutcomeSchema, {
-                        kind: { case: "error", value: { message: "" } },
-                    }),
-                }),
-            ]),
-        );
-        await emptyErrOutcome.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
-        expect(
-            emptyErrOutcome.getSlice().settledTurns[0]?.finalReply,
-        ).toMatchObject({ status: "error", error: undefined });
     });
 
     it("watches again after an empty stream while the session still runs a turn, and retries a failed reload like a dropped stream", async () => {
-        const u1: UiMessage = {
-            id: "u1",
-            role: "user",
-            blocks: [{ kind: "text", text: "q" }],
-            content: "q",
-            thinking: "",
-            status: "done",
-            providerId: "",
-            model: "",
-            toolCalls: [],
-        };
         const running = makeHarness();
         running.reloadSnapshot.mockResolvedValueOnce({
-            treeMessages: [u1],
+            messages: [u1],
             leafId: "u1",
-            settledTurns: [],
             activeMessageId: "u1",
         });
         running.watchSession
             .mockReturnValueOnce(frames([]))
             .mockReturnValueOnce(
                 frames([
-                    batch([textEvent(1n, "still running")], { epoch: 4n }),
-                    batch([
-                        create(SessionEventSchema, {
-                            seq: 2n,
-                            kind: { case: "turnDone", value: {} },
-                        }),
-                    ]),
+                    batch(
+                        [
+                            stepStarted(1n, "a1", "u1"),
+                            textDelta(2n, "still running"),
+                        ],
+                        { epoch: 4n },
+                    ),
+                    batch([ended(3n, "turnDone")]),
                 ]),
             );
 
-        await running.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        await running.runner.watch(watchU1);
 
         expect(
-            running.watchSession.mock.calls.map((c) => c.slice(1, 3)),
+            running.watchSession.mock.calls.map((call) => call.slice(1, 3)),
         ).toEqual([
             [0n, 0n],
             [0n, 0n],
         ]);
-        expect(running.getSlice().settledTurns[0]?.finalReply).toMatchObject({
-            content: "still running",
-            status: "done",
-        });
+        const reply = running.turns()[0]?.finalReply;
+        expect(reply?.status).toBe(MessageStatus.DONE);
+        expect(replyText(reply)).toBe("still running");
+
+        const gone = makeHarness();
+        gone.watchSession.mockReturnValueOnce(frames([]));
+        await gone.runner.watch(watchU1);
+        expect(gone.reloadSnapshot).toHaveBeenCalledOnce();
+        expect(gone.watchSession).toHaveBeenCalledOnce();
+        expect(gone.getSlice()).toMatchObject({ messages: [u1], live: null });
 
         vi.useFakeTimers();
         const reloadFailed = makeHarness();
         reloadFailed.reloadSnapshot
             .mockRejectedValueOnce(new Error("snap failed"))
             .mockResolvedValueOnce({
-                treeMessages: [u1],
+                messages: [u1],
                 leafId: "u1",
-                settledTurns: groupTurns([u1]),
                 activeMessageId: undefined,
             });
         reloadFailed.watchSession.mockImplementation(() => frames([]));
 
-        const watching = reloadFailed.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        const watching = reloadFailed.runner.watch(watchU1);
         await vi.advanceTimersByTimeAsync(500);
         await watching;
 
         expect(reloadFailed.reloadSnapshot).toHaveBeenCalledTimes(2);
-        expect(reloadFailed.reconnectingHistory).toContain(true);
-        expect(reloadFailed.getSlice()).toMatchObject({
-            liveTurn: null,
-            streaming: false,
-            reconnecting: false,
-        });
-        expect(reloadFailed.getSlice().settledTurns.map((t) => t.id)).toEqual([
-            "u1",
-        ]);
+        expect(reloadFailed.reconnectingHistory).toEqual([false, true, false]);
+        expect(reloadFailed.getSlice().live).toBeNull();
+        expect(reloadFailed.turns().map((turn) => turn.id)).toEqual(["u1"]);
     });
 
     it("settles a reply left streaming when its stream ends without an outcome", async () => {
         const silentEnd = makeHarness();
         silentEnd.watchSession.mockReturnValueOnce(
-            frames([batch([textEvent(1n, "partial")])]),
+            frames([
+                batch([
+                    turnStarted(1n, "u1"),
+                    stepStarted(2n, "a1", "u1"),
+                    textDelta(3n, "partial"),
+                ]),
+            ]),
         );
 
         await silentEnd.runner.watch({
             sessionId: "s1",
-            treeMessages: [],
-            activeMessageId: "u1",
+            messages: [],
+            leafId: undefined,
         });
 
         expect(silentEnd.reloadSnapshot).not.toHaveBeenCalled();
-        expect(silentEnd.getSlice().settledTurns[0]?.finalReply).toMatchObject({
-            content: "partial",
-            status: "done",
-        });
+        const reply = silentEnd.turns()[0]?.finalReply;
+        expect(reply?.status).toBe(MessageStatus.DONE);
+        expect(replyText(reply)).toBe("partial");
     });
 
     it("rolls back on sendInput failure, propagates abortSession errors, and cancels backoff timers immediately", async () => {
         vi.useFakeTimers();
-        const u1: UiMessage = {
-            id: "u1",
-            role: "user",
-            blocks: [{ kind: "text", text: "q" }],
-            content: "q",
-            thinking: "",
-            status: "done",
-            providerId: "",
-            model: "",
-            toolCalls: [],
-        };
-        const baseTurns = groupTurns([u1]);
 
         const sendFailed = makeHarness();
         const onRollback = vi.fn<() => void>();
+        const before = [u1];
         sendFailed.sendInput.mockRejectedValueOnce(new Error("busy"));
         await expect(
-            sendFailed.runner.send({
-                sessionId: "s1",
-                treeMessages: [u1],
-                baseSettledTurns: [],
-                previousSettledTurns: baseTurns,
-                previousLeafId: "u1",
-                previousRewind: null,
-                targetParentId: "u1",
-                branch: undefined,
-                target: TARGET,
-                content: "hi",
-                onRollback,
-            }),
+            sendFailed.runner.send(sendInput(before, "u1", "hi", onRollback)),
         ).rejects.toThrow("busy");
         expect(sendFailed.watchSession).not.toHaveBeenCalled();
         expect(onRollback).toHaveBeenCalledOnce();
-        expect(sendFailed.getSlice().settledTurns).toBe(baseTurns);
-        expect(sendFailed.getSlice().liveTurn).toBeNull();
-        expect(sendFailed.getSlice().streaming).toBe(false);
+        expect(sendFailed.getSlice()).toMatchObject({
+            messages: before,
+            leafId: "u1",
+            live: null,
+            rewind: null,
+        });
 
         const sendAborted = makeHarness();
         sendAborted.abortSession.mockRejectedValueOnce(new Error("no active"));
@@ -491,24 +485,13 @@ describe("createActiveTurnRunner", () => {
             });
             return wait.promise;
         });
-        const abortEarly = {
-            sessionId: "s1",
-            treeMessages: [],
-            baseSettledTurns: [],
-            previousSettledTurns: [],
-            previousLeafId: undefined,
-            previousRewind: null,
-            targetParentId: undefined,
-            branch: undefined,
-            target: TARGET,
-            content: "abort early",
-        };
+        const abortEarly = sendInput([], undefined, "abort early");
         const pendingSend = sendAborted.runner.send(abortEarly);
         await expect(sendAborted.runner.abort()).rejects.toThrow("no active");
         await pendingSend;
-        expect(
-            sendAborted.getSlice().settledTurns.at(-1)?.finalReply?.status,
-        ).toBe("aborted");
+        expect(sendAborted.turns().at(-1)?.finalReply?.status).toBe(
+            MessageStatus.ABORTED,
+        );
         const resent = sendAborted.runner.send(abortEarly);
         await sendAborted.runner.abort();
         await resent;
@@ -524,7 +507,7 @@ describe("createActiveTurnRunner", () => {
                             new ConnectError("canceled", Code.Canceled),
                         );
                     });
-                    yield batch([textEvent(1n)]);
+                    yield batch([stepStarted(1n, "a1", "u1"), textDelta(2n)]);
                     await wait.promise;
                 },
             }),
@@ -532,44 +515,34 @@ describe("createActiveTurnRunner", () => {
         abortFailed.abortSession
             .mockRejectedValueOnce(new Error("rpc down"))
             .mockResolvedValueOnce({});
-        const runAbort = abortFailed.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        const runAbort = abortFailed.runner.watch(watchU1);
         await Promise.resolve();
         await expect(abortFailed.runner.abort()).rejects.toThrow("rpc down");
         expect(abortFailed.runner.isWatching("s1")).toBe(true);
         await abortFailed.runner.abort();
         await runAbort;
-        expect(
-            abortFailed.getSlice().settledTurns.at(-1)?.finalReply?.status,
-        ).toBe("aborted");
+        expect(abortFailed.turns().at(-1)?.finalReply).toMatchObject({
+            id: "a1",
+            status: MessageStatus.ABORTED,
+        });
 
         const exhausted = makeHarness();
         exhausted.watchSession.mockImplementation(() =>
             frames([], new Error("offline")),
         );
-        const runExhausted = exhausted.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        const runExhausted = exhausted.runner.watch(watchU1);
         await vi.advanceTimersByTimeAsync(500 + 1000 + 1500);
         await runExhausted;
-        expect(
-            exhausted.getSlice().settledTurns.at(-1)?.finalReply,
-        ).toMatchObject({ status: "error", error: "network error" });
+        expect(exhausted.turns().at(-1)?.finalReply).toMatchObject({
+            status: MessageStatus.ERROR,
+            error: "network error",
+        });
 
         const canceledBackoff = makeHarness();
         canceledBackoff.watchSession.mockImplementation(() =>
-            frames([batch([textEvent(1n)])], new Error("drop")),
+            frames([batch([textDelta(1n)])], new Error("drop")),
         );
-        const runCanceled = canceledBackoff.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        const runCanceled = canceledBackoff.runner.watch(watchU1);
         await Promise.resolve();
         await Promise.resolve();
         canceledBackoff.runner.cancel();
@@ -578,13 +551,9 @@ describe("createActiveTurnRunner", () => {
 
         const midBackoffCancel = makeHarness();
         midBackoffCancel.watchSession.mockImplementation(() =>
-            frames([batch([textEvent(1n)])], new Error("drop")),
+            frames([batch([textDelta(1n)])], new Error("drop")),
         );
-        const runMidCancel = midBackoffCancel.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        const runMidCancel = midBackoffCancel.runner.watch(watchU1);
         await vi.advanceTimersByTimeAsync(100);
         midBackoffCancel.runner.cancel();
         await runMidCancel;
@@ -592,13 +561,9 @@ describe("createActiveTurnRunner", () => {
 
         const midBackoff = makeHarness();
         midBackoff.watchSession.mockImplementation(() =>
-            frames([batch([textEvent(1n)])], new Error("drop")),
+            frames([batch([textDelta(1n)])], new Error("drop")),
         );
-        const runMidBackoff = midBackoff.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
+        const runMidBackoff = midBackoff.runner.watch(watchU1);
         await vi.advanceTimersByTimeAsync(100);
         expect(midBackoff.reconnectingHistory.at(-1)).toBe(true);
         await midBackoff.runner.abort();
@@ -606,181 +571,84 @@ describe("createActiveTurnRunner", () => {
         expect(midBackoff.reconnectingHistory.at(-1)).toBe(false);
     });
 
-    it("handles queueUpdated, multi-turn promotion, turnError, turnAborted, and stale abort rejections", async () => {
-        const u1: UiMessage = {
-            id: "u1",
-            role: "user",
-            blocks: [{ kind: "text", text: "q1" }],
-            content: "q1",
-            thinking: "",
-            status: "done",
-            providerId: "",
-            model: "",
-            toolCalls: [],
-        };
-
+    it("follows queued turns of one run, ends each on its outcome, and ignores stale aborts", async () => {
         const multi = makeHarness();
+        const a1 = settled("a1", MessageRole.ASSISTANT, "first reply", "u1");
         multi.watchSession.mockReturnValueOnce(
             frames([
                 batch([
-                    turnStartedEvent(1n, "u1"),
-                    textEvent(2n, "first reply"),
-                    create(SessionEventSchema, {
-                        seq: 3n,
-                        kind: {
-                            case: "queueUpdated",
-                            value: {
-                                items: [
-                                    {
-                                        messageId: "q-1",
-                                        delivery: InputDelivery.FOLLOW_UP,
-                                        content: "next q",
-                                        providerId: "p1",
-                                        model: "m1",
-                                    },
-                                ],
-                            },
+                    turnStarted(1n, "u1"),
+                    stepStarted(2n, "a1", "u1"),
+                    textDelta(3n, "first reply"),
+                    event(4n, {
+                        case: "queueUpdated",
+                        value: {
+                            items: [
+                                {
+                                    messageId: "u2",
+                                    delivery: InputDelivery.FOLLOW_UP,
+                                    content: "next q",
+                                    providerId: "p1",
+                                    model: "m1",
+                                },
+                            ],
                         },
                     }),
-                    turnStartedEvent(4n, "u2"),
-                    create(SessionEventSchema, {
-                        seq: 5n,
-                        kind: {
-                            case: "turnError",
-                            value: { message: "rate limited" },
-                        },
+                    settledEvent(5n, a1),
+                    ended(6n, "turnDone"),
+                    turnStarted(7n, "u2", "a1"),
+                    event(8n, {
+                        case: "turnError",
+                        value: { message: "rate limited" },
                     }),
                 ]),
             ]),
         );
-        await multi.runner.send({
-            sessionId: "s1",
-            treeMessages: [],
-            baseSettledTurns: [],
-            previousSettledTurns: [],
-            previousLeafId: undefined,
-            previousRewind: null,
-            targetParentId: undefined,
-            branch: undefined,
-            target: TARGET,
-            content: "q1",
-        });
-        expect(multi.getSlice().settledTurns.map((t) => t.id)).toEqual([
-            "u1",
-            "u2",
-        ]);
-        expect(multi.getSlice().settledTurns[1]?.finalReply).toMatchObject({
-            status: "error",
+        await multi.runner.send(sendInput([], undefined, "q1"));
+        expect(multi.patches.some((p) => p.live?.queued.length === 1)).toBe(
+            true,
+        );
+        expect(multi.turns().map((turn) => turn.id)).toEqual(["u1", "u2"]);
+        expect(multi.turns()[0]?.finalReply).toBe(a1);
+        expect(multi.turns()[1]?.finalReply).toMatchObject({
+            id: "u2:outcome",
+            status: MessageStatus.ERROR,
             error: "rate limited",
         });
 
         const abortedEvt = makeHarness();
         abortedEvt.watchSession.mockReturnValueOnce(
-            frames([
-                batch([
-                    create(SessionEventSchema, {
-                        seq: 1n,
-                        kind: { case: "turnAborted", value: {} },
-                    }),
-                ]),
-            ]),
+            frames([batch([ended(1n, "turnAborted")])]),
         );
-        await abortedEvt.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
-        expect(abortedEvt.getSlice().settledTurns[0]?.finalReply?.status).toBe(
-            "aborted",
+        await abortedEvt.runner.watch(watchU1);
+        expect(abortedEvt.turns()[0]?.finalReply?.status).toBe(
+            MessageStatus.ABORTED,
         );
 
-        const staleAbort = makeHarness();
-        const streamFinish = Promise.withResolvers<undefined>();
-        const abortGate = Promise.withResolvers<never>();
-        staleAbort.abortSession.mockReturnValueOnce(abortGate.promise);
-        staleAbort.watchSession.mockReturnValueOnce({
-            async *[Symbol.asyncIterator]() {
-                yield batch([textEvent(1n)]);
-                await streamFinish.promise;
-                yield batch([
-                    create(SessionEventSchema, {
-                        seq: 2n,
-                        kind: { case: "turnDone", value: {} },
-                    }),
-                ]);
-            },
-        });
-        const runWatch = staleAbort.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
-        await Promise.resolve();
-        const abortCall = staleAbort.runner.abort();
-        streamFinish.resolve(undefined);
-        await runWatch;
-        abortGate.reject(new Error("late abort failure"));
-        await expect(abortCall).resolves.toBeUndefined();
-
-        const staleAbortOk = makeHarness();
-        const streamFinishOk = Promise.withResolvers<undefined>();
-        const abortOkGate = Promise.withResolvers<object>();
-        staleAbortOk.abortSession.mockReturnValueOnce(abortOkGate.promise);
-        staleAbortOk.watchSession.mockReturnValueOnce({
-            async *[Symbol.asyncIterator]() {
-                yield batch([textEvent(1n)]);
-                await streamFinishOk.promise;
-                yield batch([
-                    create(SessionEventSchema, {
-                        seq: 2n,
-                        kind: { case: "turnDone", value: {} },
-                    }),
-                ]);
-            },
-        });
-        const runWatchOk = staleAbortOk.runner.watch({
-            sessionId: "s1",
-            treeMessages: [u1],
-            activeMessageId: "u1",
-        });
-        await Promise.resolve();
-        const abortOkCall = staleAbortOk.runner.abort();
-        streamFinishOk.resolve(undefined);
-        await runWatchOk;
-        abortOkGate.resolve({});
-        await expect(abortOkCall).resolves.toBeUndefined();
+        await expect(
+            abortAfterStreamEnd((gate) => {
+                gate.reject(new Error("late abort failure"));
+            }),
+        ).resolves.toBeUndefined();
+        await expect(
+            abortAfterStreamEnd((gate) => {
+                gate.resolve({});
+            }),
+        ).resolves.toBeUndefined();
 
         const staleSendFail = makeHarness();
         const staleSendGate = Promise.withResolvers<never>();
         const staleRollback = vi.fn<() => void>();
         staleSendFail.sendInput.mockReturnValueOnce(staleSendGate.promise);
-        const pendingStaleSend = staleSendFail.runner.send({
-            sessionId: "s1",
-            treeMessages: [u1],
-            baseSettledTurns: [],
-            previousSettledTurns: [],
-            previousLeafId: "u1",
-            previousRewind: null,
-            targetParentId: "u1",
-            branch: undefined,
-            target: TARGET,
-            content: "replaced",
-            onRollback: staleRollback,
-        });
+        const pendingStaleSend = staleSendFail.runner.send(
+            sendInput([u1], "u1", "replaced", staleRollback),
+        );
         staleSendFail.watchSession.mockReturnValueOnce(
-            frames([
-                batch([
-                    create(SessionEventSchema, {
-                        seq: 1n,
-                        kind: { case: "turnDone", value: {} },
-                    }),
-                ]),
-            ]),
+            frames([batch([ended(1n, "turnDone")])]),
         );
         const replacement = staleSendFail.runner.watch({
+            ...watchU1,
             sessionId: "s2",
-            treeMessages: [u1],
-            activeMessageId: "u1",
         });
         staleSendGate.reject(new Error("replaced failure"));
         await expect(pendingStaleSend).rejects.toThrow("replaced failure");

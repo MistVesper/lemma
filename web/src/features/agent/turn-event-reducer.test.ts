@@ -11,6 +11,7 @@ import {
     MessageStatus,
 } from "@/gen/lemma/v1/session_pb";
 
+import { deriveBlockSummary } from "./content-blocks";
 import { createTurnEventReducer } from "./turn-event-reducer";
 import { applyTurnEventPatch } from "./turn-event-slice";
 import type {
@@ -1098,4 +1099,55 @@ it("preserves unrelated live items when binding a user placeholder via turnStart
         ),
     );
     expect(preStarted.items()[0]?.toolCalls[0]?.id).toBe("c-pre");
+});
+
+const textAt = (blockIndex: number, content: string): Kind => ({
+    case: "blockDelta",
+    value: { blockIndex, part: { case: "text", value: { content } } },
+});
+
+const thinkingAt = (blockIndex: number, content: string): Kind => ({
+    case: "blockDelta",
+    value: { blockIndex, part: { case: "thinking", value: { content } } },
+});
+
+const replySummary = (item: UiMessage | undefined) => ({
+    content: item?.content,
+    thinking: item?.thinking,
+    thinkingStartedAt: item?.thinkingStartedAt,
+    thinkingFinishedAt: item?.thinkingFinishedAt,
+});
+
+const blockSummary = (item: UiMessage | undefined) =>
+    deriveBlockSummary(item?.blocks ?? []);
+
+it("keeps each reply summary equal to its blocks across interleaved deltas", () => {
+    const { reducer, items } = harness();
+    const kinds: Kind[] = [
+        thinkingAt(0, "plan"),
+        thinkingAt(0, " more"),
+        textAt(1, "x"),
+        textAt(1, "y"),
+        {
+            case: "toolCallStarted",
+            value: { callId: "c1", name: "bash", arguments: "{}" },
+        },
+        textAt(3, "z"),
+        thinkingAt(4, "again"),
+        textAt(1, "w"),
+        thinkingAt(0, "!"),
+    ];
+
+    for (const [index, kind] of kinds.entries()) {
+        reducer.applyEvent(at(kind, 10 * (index + 1)));
+        expect(replySummary(items().at(-1))).toEqual(
+            blockSummary(items().at(-1)),
+        );
+    }
+    expect(replySummary(items().at(-1))).toEqual({
+        content: "xyw\n\nz",
+        thinking: "plan more!\n\nagain",
+        thinkingStartedAt: 10,
+        thinkingFinishedAt: 80,
+    });
 });

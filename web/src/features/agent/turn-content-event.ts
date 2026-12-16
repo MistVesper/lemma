@@ -3,12 +3,14 @@ import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
 import {
     appendTextDelta,
     appendThinkingDelta,
+    BLOCK_SEPARATOR,
     closeOpenThinkingBlocks,
     finishWebSearchBlock,
     startWebSearchBlock,
+    thinkingBounds,
 } from "./content-blocks";
 import type { UiContentBlock } from "./content-blocks";
-import type { LiveStep } from "./turn-event-reducer";
+import type { LiveStep } from "./turn-event-slice";
 import {
     appendToolOutputDelta,
     nextRunningToolStep,
@@ -52,28 +54,22 @@ export function contentEventPatch(
                 case "text":
                     return {
                         apply: (it) =>
-                            withBlocks(
+                            withTextDelta(
                                 it,
-                                appendTextDelta(
-                                    it.blocks,
-                                    blockIndex,
-                                    part.value.content,
-                                    at,
-                                ),
+                                blockIndex,
+                                part.value.content,
+                                at,
                             ),
                         extra: () => ({ currentStep: null }),
                     };
                 case "thinking":
                     return {
                         apply: (it) =>
-                            withBlocks(
+                            withThinkingDelta(
                                 it,
-                                appendThinkingDelta(
-                                    it.blocks,
-                                    blockIndex,
-                                    part.value.content,
-                                    at,
-                                ),
+                                blockIndex,
+                                part.value.content,
+                                at,
                             ),
                         extra: () => ({ currentStep: { kind: "thinking" } }),
                     };
@@ -128,6 +124,74 @@ export function contentEventPatch(
                 extra: (next) => ({ currentStep: nextRunningToolStep(next) }),
             };
     }
+}
+
+/**
+ * `item` with text `delta` appended at `blockIndex`; a delta to the last text
+ * block extends `content` without rejoining the earlier blocks.
+ */
+function withTextDelta(
+    item: UiMessage,
+    blockIndex: number,
+    delta: string,
+    at: number | undefined,
+): UiMessage {
+    const blocks = appendTextDelta(item.blocks, blockIndex, delta, at);
+    const content = extendedSummary(
+        item.blocks,
+        blocks,
+        blockIndex,
+        "text",
+        item.content,
+        delta,
+    );
+    return content === undefined
+        ? withBlocks(item, blocks)
+        : { ...item, blocks, content, ...thinkingBounds(blocks) };
+}
+
+/**
+ * `item` with thinking `delta` appended at `blockIndex`; a delta to the last
+ * thinking block extends `thinking` without rejoining the earlier blocks.
+ */
+function withThinkingDelta(
+    item: UiMessage,
+    blockIndex: number,
+    delta: string,
+    at: number | undefined,
+): UiMessage {
+    const blocks = appendThinkingDelta(item.blocks, blockIndex, delta, at);
+    const thinking = extendedSummary(
+        item.blocks,
+        blocks,
+        blockIndex,
+        "thinking",
+        item.thinking,
+        delta,
+    );
+    return thinking === undefined
+        ? withBlocks(item, blocks)
+        : { ...item, blocks, thinking, ...thinkingBounds(blocks) };
+}
+
+/**
+ * `summary` after `delta` landed at `blockIndex`, or undefined when the delta
+ * extended a block before the last one of `kind`; a delta that started a block
+ * appended it after every existing block.
+ */
+function extendedSummary(
+    before: readonly UiContentBlock[],
+    after: readonly UiContentBlock[],
+    blockIndex: number,
+    kind: "text" | "thinking",
+    summary: string,
+    delta: string,
+): string | undefined {
+    const last = before.findLastIndex((block) => block.kind === kind);
+    if (after.length > before.length) {
+        return last < 0 ? delta : `${summary}${BLOCK_SEPARATOR}${delta}`;
+    }
+    return blockIndex === last ? summary + delta : undefined;
 }
 
 function startToolCall(

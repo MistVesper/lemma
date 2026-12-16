@@ -26,6 +26,9 @@ export type UiContentBlock =
     | { kind: "tool_call"; id: string; name: string; arguments: string }
     | WebSearchBlock;
 
+/** Text between consecutive text or thinking blocks in a derived summary. */
+export const BLOCK_SEPARATOR = "\n\n";
+
 /**
  * Derives flat text, thinking, and thinking interval bounds from ordered
  * content blocks.
@@ -37,19 +40,33 @@ export function deriveBlockSummary(blocks: UiContentBlock[]): {
     thinkingFinishedAt: number | undefined;
 } {
     const textParts: string[] = [];
-    const thinkingBlocks: Extract<UiContentBlock, { kind: "thinking" }>[] = [];
+    const thinkingParts: string[] = [];
     for (const block of blocks) {
         if (block.kind === "text") {
             textParts.push(block.text);
         } else if (block.kind === "thinking") {
-            thinkingBlocks.push(block);
+            thinkingParts.push(block.thinking);
         }
     }
     return {
-        content: textParts.join("\n\n"),
-        thinking: thinkingBlocks.map((b) => b.thinking).join("\n\n"),
-        thinkingStartedAt: thinkingBlocks[0]?.startedAt,
-        thinkingFinishedAt: thinkingBlocks.at(-1)?.finishedAt,
+        content: textParts.join(BLOCK_SEPARATOR),
+        thinking: thinkingParts.join(BLOCK_SEPARATOR),
+        ...thinkingBounds(blocks),
+    };
+}
+
+/** Start of the first and end of the last thinking block in `blocks`. */
+export function thinkingBounds(blocks: readonly UiContentBlock[]): {
+    thinkingStartedAt: number | undefined;
+    thinkingFinishedAt: number | undefined;
+} {
+    const isThinking = (
+        block: UiContentBlock,
+    ): block is Extract<UiContentBlock, { kind: "thinking" }> =>
+        block.kind === "thinking";
+    return {
+        thinkingStartedAt: blocks.find(isThinking)?.startedAt,
+        thinkingFinishedAt: blocks.findLast(isThinking)?.finishedAt,
     };
 }
 

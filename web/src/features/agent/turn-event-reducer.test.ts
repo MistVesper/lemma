@@ -12,11 +12,12 @@ import {
 } from "@/gen/lemma/v1/session_pb";
 
 import { createTurnEventReducer } from "./turn-event-reducer";
+import { applyTurnEventPatch } from "./turn-event-slice";
 import type {
     LiveStep,
     TurnEventSet,
     TurnEventSlice,
-} from "./turn-event-reducer";
+} from "./turn-event-slice";
 import type { UiMessage } from "./ui-message";
 
 function baseMsg(
@@ -64,13 +65,7 @@ function harness(withUser = false, withLeafCallback = withUser) {
     const onLeafChanged = vi.fn<(leafId: string) => void>();
     const set: TurnEventSet = (fn) => {
         const patch = fn(state);
-        state.liveItems = patch.liveItems;
-        if (patch.currentStep !== undefined) {
-            state.currentStep = patch.currentStep;
-        }
-        if (patch.queuedInputs !== undefined) {
-            state.queuedInputs = patch.queuedInputs;
-        }
+        Object.assign(state, applyTurnEventPatch(state, patch));
         if (patch.completedItems !== undefined) {
             completed.push(patch.completedItems);
         }

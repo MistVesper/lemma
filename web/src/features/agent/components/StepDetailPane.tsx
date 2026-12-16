@@ -11,7 +11,7 @@ import {
     TooltipTrigger,
 } from "@/ui";
 
-import type { DetailPayload } from "../step-details";
+import type { DetailPayload } from "../tool-output";
 
 function DetailBody({
     detail,

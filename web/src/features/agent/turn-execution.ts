@@ -1,9 +1,12 @@
-import { groupTurns, prepareResumedTurn, toLiveTurn } from "./active-path";
-import type { PreparedTurn } from "./active-path";
+import { groupTurns, toLiveTurn } from "./active-path";
 import type { ActiveTurnPorts } from "./active-turn";
 import { createFrameBatcher } from "./frame-batcher";
+import { prepareResumedTurn } from "./prepared-turn";
+import type { PreparedTurn } from "./prepared-turn";
 import { createTurnEventReducer } from "./turn-event-reducer";
-import type { LiveStep, UiQueuedInput } from "./turn-event-reducer";
+import { applyTurnEventPatch } from "./turn-event-slice";
+import type { LiveStep } from "./turn-event-slice";
+import type { UiQueuedInput } from "./turn-step-transition";
 import { hydrateToolResults, settleStreamingMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
 import {
@@ -76,14 +79,12 @@ export async function executeActiveTurn(
                 if (!isCurrent() || flags.snapshotSettled) {
                     return;
                 }
-                const patch = fn({ liveItems, currentStep, queuedInputs });
-                liveItems = patch.liveItems;
-                if (patch.currentStep !== undefined) {
-                    currentStep = patch.currentStep;
-                }
-                if (patch.queuedInputs !== undefined) {
-                    queuedInputs = patch.queuedInputs;
-                }
+                const slice = { liveItems, currentStep, queuedInputs };
+                const patch = fn(slice);
+                ({ liveItems, currentStep, queuedInputs } = applyTurnEventPatch(
+                    slice,
+                    patch,
+                ));
                 if (patch.completedItems !== undefined) {
                     completedItems = [
                         ...completedItems,

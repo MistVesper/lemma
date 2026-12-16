@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 
 import { formatDuration } from "@/ui";
 
+import type { UiContentBlock } from "./content-blocks";
 import {
     lastPathSegment,
     nonEmptyString,
@@ -9,9 +10,7 @@ import {
     parseToolOutput,
 } from "./tool-output";
 import type { DetailPayload } from "./tool-output";
-import type { UiContentBlock, UiMessage, UiToolCall } from "./ui-message";
-
-export type { DetailPayload };
+import type { UiMessage, UiToolCall } from "./ui-message";
 
 /** Timeline step derived from an assistant item's thinking or tool call. */
 export interface TurnStep {

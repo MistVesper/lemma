@@ -4,12 +4,12 @@ import type {
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
 
-import { prepareNewTurn, prepareResumedTurn } from "./active-path";
 import type {
     ConversationTurn,
     SendBranch,
     TurnStoreSlice,
 } from "./active-path";
+import { prepareNewTurn, prepareResumedTurn } from "./prepared-turn";
 import type { ParsedMessageSnapshot, RewindState } from "./session-rewind";
 import { executeActiveTurn } from "./turn-execution";
 import type { TurnTarget } from "./turn-target";

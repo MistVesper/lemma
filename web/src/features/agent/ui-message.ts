@@ -7,8 +7,6 @@ import type { Message } from "@/gen/lemma/v1/session_pb";
 import { closeOpenThinkingBlocks, deriveBlockSummary } from "./content-blocks";
 import type { UiContentBlock } from "./content-blocks";
 
-export type { UiContentBlock };
-
 export interface UiToolCall {
     id: string;
     name: string;

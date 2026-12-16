@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { UiContentBlock } from "./content-blocks";
 import { buildTurnSteps, formatToolArgument } from "./step-details";
-import type { UiContentBlock, UiMessage, UiToolCall } from "./ui-message";
+import type { UiMessage, UiToolCall } from "./ui-message";
 
 const assistant = (id: string, patch: Partial<UiMessage> = {}): UiMessage => {
     const toolCalls = patch.toolCalls ?? [];

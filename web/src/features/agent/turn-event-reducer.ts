@@ -7,9 +7,10 @@ import type {
 } from "@/gen/lemma/v1/agent_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
 
+import { applySettledMessage } from "./settled-message";
 import { contentEventPatch } from "./turn-content-event";
+import type { TurnEventSet, TurnEventSlice } from "./turn-event-slice";
 import {
-    applySettledMessage,
     applyStartedStep,
     bindPlaceholderTurn,
     buildStartedTurnPair,
@@ -18,35 +19,8 @@ import {
     normalizeId,
     toUiQueuedInput,
 } from "./turn-step-transition";
-import type { UiQueuedInput } from "./turn-step-transition";
 import { settleStreamingMessage, toUiMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
-
-export type { UiQueuedInput };
-
-/** Live execution phase shown while an assistant turn is streaming. */
-export type LiveStep =
-    | { kind: "thinking" }
-    | { kind: "tool"; name: string }
-    | null;
-
-/** The slice of active session state the reducer reads and patches. */
-export interface TurnEventSlice {
-    liveItems: UiMessage[];
-    currentStep: LiveStep;
-    queuedInputs: UiQueuedInput[];
-}
-
-/** Applies a patch computed from the current slice. */
-export type TurnEventSet = (
-    fn: (
-        s: TurnEventSlice,
-    ) => Partial<TurnEventSlice> & {
-        liveItems: UiMessage[];
-        completedItems?: UiMessage[] | undefined;
-        structural?: boolean | undefined;
-    },
-) => void;
 
 /**
  * Applies a session watch stream's events to the active live turn items and

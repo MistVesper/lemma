@@ -8,8 +8,6 @@ import type {
 import { isBlankReply, settleStreamingMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
 
-export { applySettledMessage } from "./settled-message";
-
 /** Queued steer or follow-up message waiting on the active session run. */
 export interface UiQueuedInput {
     messageId: string;

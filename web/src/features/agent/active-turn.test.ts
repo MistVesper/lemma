@@ -393,14 +393,14 @@ describe("createActiveTurnRunner", () => {
 
         const sendAborted = makeHarness();
         sendAborted.abortSession.mockRejectedValueOnce(new Error("no active"));
-        sendAborted.sendInput.mockImplementationOnce((_req, signal) => {
+        sendAborted.sendInput.mockImplementation((_req, signal) => {
             const wait = Promise.withResolvers<never>();
             signal.addEventListener("abort", () => {
                 wait.reject(new ConnectError("canceled", Code.Canceled));
             });
             return wait.promise;
         });
-        const pendingSend = sendAborted.runner.send({
+        const abortEarly = {
             sessionId: "s1",
             treeMessages: [],
             baseSettledTurns: [],
@@ -411,12 +411,17 @@ describe("createActiveTurnRunner", () => {
             branch: undefined,
             target: TARGET,
             content: "abort early",
-        });
-        await sendAborted.runner.abort();
+        };
+        const pendingSend = sendAborted.runner.send(abortEarly);
+        await expect(sendAborted.runner.abort()).rejects.toThrow("no active");
         await pendingSend;
         expect(
             sendAborted.getSlice().settledTurns.at(-1)?.finalReply?.status,
         ).toBe("aborted");
+        const resent = sendAborted.runner.send(abortEarly);
+        await sendAborted.runner.abort();
+        await resent;
+        expect(sendAborted.abortSession).toHaveBeenCalledTimes(2);
 
         const abortFailed = makeHarness();
         abortFailed.watchSession.mockImplementation(

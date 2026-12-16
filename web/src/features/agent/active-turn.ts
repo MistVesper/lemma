@@ -182,7 +182,7 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
             }
             if (current.phase === "sending") {
                 current.controller.abort();
-                await ports.abortSession(current.sessionId).catch(() => {});
+                await ports.abortSession(current.sessionId);
                 return;
             }
             try {

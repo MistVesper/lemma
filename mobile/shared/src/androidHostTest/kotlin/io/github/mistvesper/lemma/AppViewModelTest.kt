@@ -90,6 +90,7 @@ class AppViewModelTest {
             AppState.Failed(UiText.Resource(Res.string.errors_engine_failed)),
             viewModel.state,
         )
+        assertNull(viewModel.readyApi())
         fail = false
         viewModel.retry()
         assertEquals(AppState.Opening, viewModel.state)

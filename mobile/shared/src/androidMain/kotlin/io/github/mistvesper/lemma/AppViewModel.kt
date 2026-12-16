@@ -27,7 +27,8 @@ class AppViewModel(private val engineOpener: EngineOpener) : ViewModel() {
     fun readyApi(): LemmaApi? =
         when (val current = state) {
             is AppState.Ready -> current.api
-            else -> null
+            AppState.Opening,
+            is AppState.Failed -> null
         }
 
     /** Reopens the engine after [AppState.Failed]; does nothing in other states. */

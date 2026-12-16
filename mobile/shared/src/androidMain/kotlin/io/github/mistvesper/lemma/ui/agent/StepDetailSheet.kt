@@ -59,7 +59,8 @@ internal fun StepDetailSheet(step: TurnStep, onDismiss: () -> Unit) {
             when (detail) {
                 is StepDetail.Code -> splitLineChunks(detail.code)
                 is StepDetail.Output -> splitLineChunks(detail.text)
-                else -> emptyList()
+                is StepDetail.Prose,
+                is StepDetail.Web -> emptyList()
             }
         }
     LemmaBottomSheet(onDismiss = onDismiss, title = stringResource(Res.string.agent_step_details)) {

@@ -83,6 +83,7 @@ class ProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ProviderListState.Error(errorText(ServiceFailure.Network)), viewModel.state)
+        assertEquals(emptyList(), viewModel.providers)
 
         api.onListProviders = { listOf(openai) }
         viewModel.retry()

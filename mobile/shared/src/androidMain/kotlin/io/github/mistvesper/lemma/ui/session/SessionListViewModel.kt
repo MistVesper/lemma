@@ -51,7 +51,8 @@ internal class SessionListViewModel(
         get() =
             when (val current = state) {
                 is SessionListState.Ready -> current.sessions
-                else -> emptyList()
+                SessionListState.Loading,
+                is SessionListState.Error -> emptyList()
             }
 
     /** The listed session that is open; null when none is open or the list lacks it. */
@@ -190,7 +191,8 @@ internal class SessionListViewModel(
                 failed += id
                 finished -= id
             }
-            else -> Unit
+            TurnOutcome.KindCase.ABORTED,
+            TurnOutcome.KindCase.KIND_NOT_SET -> Unit
         }
     }
 

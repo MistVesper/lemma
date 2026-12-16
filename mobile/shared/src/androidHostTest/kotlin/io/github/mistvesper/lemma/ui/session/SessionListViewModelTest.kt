@@ -97,6 +97,7 @@ class SessionListViewModelTest {
         assertEquals(SessionListState.Loading, viewModel.state)
         advanceUntilIdle()
         assertEquals(SessionListState.Error(errorText(ServiceFailure.Network)), viewModel.state)
+        assertEquals(emptyList(), viewModel.sessions)
 
         api.onListSessions = { listOf(trip) }
         viewModel.refreshSessions()

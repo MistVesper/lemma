@@ -45,7 +45,8 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
         get() =
             when (val current = state) {
                 is ProviderListState.Ready -> current.providers
-                else -> emptyList()
+                ProviderListState.Loading,
+                is ProviderListState.Error -> emptyList()
             }
 
     /** The providers whose name contains [query], ignoring case. */

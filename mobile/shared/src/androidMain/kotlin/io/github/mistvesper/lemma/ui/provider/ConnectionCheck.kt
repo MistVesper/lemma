@@ -122,7 +122,8 @@ internal fun ConnectionCheck(
                     when (result) {
                         CheckResult.Passed -> Res.drawable.icon_check
                         is CheckResult.Failed -> Res.drawable.icon_x
-                        else -> null
+                        CheckResult.Checking,
+                        null -> null
                     },
             )
         }

@@ -4,6 +4,7 @@ import { create } from "zustand";
 import type { SessionStatus } from "@/gen/lemma/v1/agent_pb";
 import type { Session } from "@/gen/lemma/v1/session_pb";
 import { agentClient, sessionClient } from "@/rpc/clients";
+import { abortableDelay } from "@/store/abortable-delay";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
@@ -237,23 +238,6 @@ async function runStatusWatch(
         }
     };
     await step(0);
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<boolean> {
-    if (signal.aborted) {
-        return Promise.resolve(false);
-    }
-    return new Promise((resolve) => {
-        const onAbort = () => {
-            clearTimeout(timer);
-            resolve(false);
-        };
-        const timer = setTimeout(() => {
-            signal.removeEventListener("abort", onAbort);
-            resolve(true);
-        }, ms);
-        signal.addEventListener("abort", onAbort, { once: true });
-    });
 }
 
 function nonEmpty(value: string | undefined): string | undefined {

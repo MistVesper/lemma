@@ -3,6 +3,7 @@ import type {
     TurnOutcome,
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
+import { abortableDelay } from "@/store/abortable-delay";
 
 import type { UiMessage } from "./ui-message";
 
@@ -152,18 +153,4 @@ function isTerminalEvent(event: SessionEvent): boolean {
     return (
         kind === "turnDone" || kind === "turnAborted" || kind === "turnError"
     );
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<boolean> {
-    return new Promise((resolve) => {
-        const onAbort = () => {
-            clearTimeout(timer);
-            resolve(false);
-        };
-        const timer = setTimeout(() => {
-            signal.removeEventListener("abort", onAbort);
-            resolve(true);
-        }, ms);
-        signal.addEventListener("abort", onAbort, { once: true });
-    });
 }

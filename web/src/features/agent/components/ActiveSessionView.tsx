@@ -283,7 +283,6 @@ export function ActiveSessionView({
                 settledTurns={session.settledTurns}
                 liveTurn={session.liveTurn}
                 inspectedStepId={rightPane.inspectedStepId}
-                streaming={session.streaming}
                 reconnecting={session.reconnecting}
                 onRetryLoad={() => void session.open(sessionId)}
                 onInspectStep={handleInspectStep}

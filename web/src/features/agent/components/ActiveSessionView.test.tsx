@@ -263,6 +263,11 @@ const countHistoricalCalls = (
     targets: ReadonlySet<number>,
 ): number => calls.filter(([ms]) => targets.has(ms)).length;
 
+const regenerateDisabledStates = () =>
+    screen
+        .getAllByRole("button", { name: "Regenerate" })
+        .map((button) => button.hasAttribute("disabled"));
+
 const doneStream = async function* () {
     await Promise.resolve();
     yield create(WatchSessionResponseSchema, {
@@ -341,7 +346,7 @@ it("renders loading skeleton and retryable error state when listMessages fails",
     expect(await screen.findByText("Recovered turn")).toBeDefined();
 });
 
-it("does not re-render settled historical TurnView instances during liveTurn streaming deltas", async () => {
+it("keeps settled historical TurnView instances from re-rendering while a live turn starts, streams, and ends", async () => {
     const HIST_1_MS = 1_700_000_001_000;
     const HIST_2_MS = 1_700_000_002_000;
     const LIVE_MS = 1_700_000_099_000;
@@ -398,7 +403,7 @@ it("does not re-render settled historical TurnView instances during liveTurn str
         );
 
     await screen.findByText("Live question");
-    clockSpy.mockClear();
+    expect(regenerateDisabledStates()).toEqual([true, true]);
 
     gate0.resolve(undefined);
     await screen.findByText(/chunk-0/u);
@@ -407,15 +412,18 @@ it("does not re-render settled historical TurnView instances during liveTurn str
     gate2.resolve(undefined);
     await screen.findByText(/chunk-2/u);
 
+    finishGate.resolve(undefined);
+    await sending;
+
+    await waitFor(() => {
+        expect(regenerateDisabledStates()).toEqual([false, false, false]);
+    });
     expect(
         countHistoricalCalls(
             clockSpy.mock.calls,
             new Set([HIST_1_MS, HIST_2_MS]),
         ),
     ).toBe(0);
-
-    finishGate.resolve(undefined);
-    await sending;
 });
 
 it("inspects ordered timeline steps and markdown code blocks in the right pane", async () => {

@@ -14,7 +14,6 @@ interface ActiveSessionStageBodyProps {
     settledTurns: readonly ConversationTurn[];
     liveTurn: ConversationTurn | null;
     inspectedStepId: string | undefined;
-    streaming: boolean;
     reconnecting: boolean;
     onRetryLoad: () => void;
     onInspectStep: (step: TurnStep) => void;
@@ -31,7 +30,6 @@ export function ActiveSessionStageBody({
     settledTurns,
     liveTurn,
     inspectedStepId,
-    streaming,
     reconnecting,
     onRetryLoad,
     onInspectStep,
@@ -78,7 +76,6 @@ export function ActiveSessionStageBody({
                     key={turn.id}
                     turn={turn}
                     activePaneStepId={stepIdForTurn(turn, inspectedStepId)}
-                    streaming={streaming}
                     onInspectStep={onInspectStep}
                     onInspectCode={onInspectCode}
                     onRegenerate={onRegenerate}
@@ -89,7 +86,6 @@ export function ActiveSessionStageBody({
                     key={liveTurn.id}
                     turn={liveTurn}
                     activePaneStepId={stepIdForTurn(liveTurn, inspectedStepId)}
-                    streaming={streaming}
                     onInspectStep={onInspectStep}
                     onInspectCode={onInspectCode}
                     onRegenerate={onRegenerate}

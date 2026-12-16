@@ -14,7 +14,6 @@ import { TurnReplyActions } from "./TurnReplyActions";
 export interface TurnViewProps {
     turn: ConversationTurn;
     activePaneStepId: string | undefined;
-    streaming?: boolean | undefined;
     onInspectStep: (step: TurnStep) => void;
     onInspectCode: (code: string, language: string) => void;
     onRegenerate?:
@@ -32,12 +31,12 @@ const QED_MARK = (
 /**
  * Single conversation turn with sticky user card, collapsible step timeline,
  * final reply, and settled actions. Memoized so settled historical turns do not
- * re-render during live-turn streaming deltas.
+ * re-render during live-turn streaming deltas or when a live turn starts or
+ * ends.
  */
 export const TurnView = memo(function TurnView({
     turn,
     activePaneStepId,
-    streaming = false,
     onInspectStep,
     onInspectCode,
     onRegenerate,
@@ -141,7 +140,6 @@ export const TurnView = memo(function TurnView({
                     <TurnReplyActions
                         text={settledReply.content}
                         meta={footerMeta}
-                        regenerateDisabled={streaming}
                         onRegenerate={
                             onRegenerate === undefined
                                 ? undefined

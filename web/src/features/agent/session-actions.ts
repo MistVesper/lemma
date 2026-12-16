@@ -78,8 +78,9 @@ export function restoreDraftIfEmpty(
 }
 
 /**
- * Atomically creates a session, adopts the home draft request, and starts the
- * first turn.
+ * Atomically creates a session, adopts the home draft request, clears the home
+ * draft, and starts the first turn, which restores `content` as the session's
+ * draft when it fails.
  */
 export async function startNewActiveSession(
     ports: SessionActionPorts,
@@ -96,11 +97,7 @@ export async function startNewActiveSession(
     ports.set((s) => ({
         sessionId,
         loadState: READY_STATE,
-        drafts: setDraftEntry(
-            setDraftEntry(s.drafts, "", ""),
-            sessionId,
-            input.content,
-        ),
+        drafts: setDraftEntry(s.drafts, "", ""),
         ...EMPTY_SESSION_SLICE,
     }));
     const turn = ports.get().send(input.target, input.content);

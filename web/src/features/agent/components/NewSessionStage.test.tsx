@@ -17,8 +17,11 @@ import {
     ModelCapabilitiesSchema,
     ModelSchema,
 } from "@/gen/lemma/v1/provider_pb";
-import { ListMessagesResponseSchema } from "@/gen/lemma/v1/session_pb";
-import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
+import {
+    ListMessagesResponseSchema,
+    SessionSchema,
+} from "@/gen/lemma/v1/session_pb";
+import type { ListMessagesResponse, Session } from "@/gen/lemma/v1/session_pb";
 import { Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
@@ -28,6 +31,10 @@ import type { NewSessionStageProps } from "./NewSessionStage";
 import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
 const rpc = vi.hoisted(() => ({
+    createSession:
+        vi.fn<
+            (req: { directory?: string }) => Promise<{ session?: Session }>
+        >(),
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesResponse>>(),
     sendInput:
@@ -58,6 +65,7 @@ const rpc = vi.hoisted(() => ({
 vi.mock("@/rpc/clients", () => ({
     agentClient: { sendInput: rpc.sendInput, watchSession: rpc.watchSession },
     sessionClient: {
+        createSession: rpc.createSession,
         listMessages: rpc.listMessages,
         getDraft: rpc.getDraft,
         setDraft: rpc.setDraft,
@@ -102,6 +110,10 @@ const doneStream = async function* () {
     });
 };
 
+const createdSession = (id: string) => ({
+    session: create(SessionSchema, { id, title: "" }),
+});
+
 const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
     render(
         <TooltipProvider>
@@ -112,7 +124,6 @@ const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
                 providers={defaultProviders}
                 paramCatalog={[]}
                 onOpenProviders={vi.fn<() => void>()}
-                onCreateSession={() => Promise.resolve("new")}
                 {...props}
             />
         </TooltipProvider>,
@@ -122,6 +133,7 @@ beforeEach(() => {
     useActiveSessionStore.getState().reset();
     localStorage.clear();
     vi.resetAllMocks();
+    rpc.createSession.mockResolvedValue(createdSession("new"));
     rpc.listMessages.mockResolvedValue(
         create(ListMessagesResponseSchema, { messages: [] }),
     );
@@ -136,9 +148,6 @@ beforeEach(() => {
 
 it("atomically creates a session, adopts request choices, notifies onSessionCreated, and preserves draft on failure", async () => {
     const user = userEvent.setup();
-    const onCreateSession = vi.fn<(directory?: string) => Promise<string>>(() =>
-        Promise.resolve("new"),
-    );
     const onSessionCreated = vi.fn<(id: string) => void>();
 
     const { rerender } = renderStage({
@@ -147,7 +156,6 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
             recentDirectories: [],
             canPickDirectory: false,
         },
-        onCreateSession,
         onSessionCreated,
     });
 
@@ -157,7 +165,9 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     await waitFor(() => {
         expect(rpc.sendInput).toHaveBeenCalled();
     });
-    expect(onCreateSession).toHaveBeenCalledWith("/work/custom");
+    expect(rpc.createSession).toHaveBeenCalledWith({
+        directory: "/work/custom",
+    });
     expect(onSessionCreated).toHaveBeenCalledWith("new");
     expect(rpc.listMessages).not.toHaveBeenCalled();
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
@@ -170,20 +180,8 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     expect(localStorage.getItem("lemma.request")).toBeNull();
     expect(localStorage.getItem("lemma.request.new")).not.toBeNull();
 
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <NewSessionStage
-                directoryControl={defaultDirectoryControl}
-                modelOptions={defaultOptions}
-                providers={defaultProviders}
-                paramCatalog={[]}
-                onOpenProviders={vi.fn<() => void>()}
-                onCreateSession={() =>
-                    Promise.reject(new ConnectError("down", Code.Unavailable))
-                }
-            />
-        </TooltipProvider>,
+    rpc.createSession.mockRejectedValueOnce(
+        new ConnectError("down", Code.Unavailable),
     );
     const failedComposer = screen.getByRole("textbox", {
         name: "Type a message…",
@@ -204,7 +202,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
                 providers={[]}
                 paramCatalog={[]}
                 onOpenProviders={vi.fn<() => void>()}
-                onCreateSession={onCreateSession}
+                onSessionCreated={onSessionCreated}
             />
         </TooltipProvider>,
     );
@@ -218,7 +216,8 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
 it("restores the stored draft of the session not created yet and clears it once the session starts", async () => {
     const user = userEvent.setup();
     rpc.getDraft.mockResolvedValue({ text: "stored idea" });
-    renderStage({ onCreateSession: () => Promise.resolve("created") });
+    rpc.createSession.mockResolvedValue(createdSession("created"));
+    renderStage();
 
     await screen.findByDisplayValue("stored idea");
     rpc.setDraft.mockClear();

@@ -5,7 +5,6 @@ import type { ModelProviderGroup, ParamCatalogItem } from "@/features/provider";
 import { errorText } from "@/i18n/error-text";
 import { toast, Wordmark } from "@/ui";
 
-import { adoptDraftRequest } from "../session-request";
 import { useActiveSessionStore } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import type { ModelSelection } from "../useModelSelection";
@@ -22,7 +21,6 @@ export interface NewSessionStageProps {
     providers: ModelProviderGroup[];
     paramCatalog: readonly ParamCatalogItem[];
     onOpenProviders: () => void;
-    onCreateSession: (directory?: string) => Promise<string>;
     onSessionCreated?: ((sessionId: string) => void) | undefined;
 }
 
@@ -33,7 +31,6 @@ export function NewSessionStage({
     providers,
     paramCatalog,
     onOpenProviders,
-    onCreateSession,
     onSessionCreated,
 }: NewSessionStageProps) {
     const { t } = useTranslation();
@@ -49,16 +46,15 @@ export function NewSessionStage({
                   setCreating(true);
                   void (async () => {
                       try {
-                          const target = request.turnTarget(model);
-                          const createdId = await onCreateSession(
-                              directoryControl.directory,
-                          );
-                          adoptDraftRequest(createdId);
-                          const store = useActiveSessionStore.getState();
-                          store.beginCreatedSession(createdId);
-                          store.setDraft(createdId, text);
-                          const turn = store.send(target, text);
-                          onSessionCreated?.(createdId);
+                          const { sessionId, turn } =
+                              await useActiveSessionStore
+                                  .getState()
+                                  .startNewSession({
+                                      directory: directoryControl.directory,
+                                      target: request.turnTarget(model),
+                                      content: text,
+                                  });
+                          onSessionCreated?.(sessionId);
                           await turn;
                       } catch (error) {
                           toast.error(errorText(error, t));

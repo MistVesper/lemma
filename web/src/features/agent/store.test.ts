@@ -24,11 +24,7 @@ import {
 } from "@/gen/lemma/v1/session_pb";
 import type { ListMessagesResponse, Session } from "@/gen/lemma/v1/session_pb";
 
-import {
-    beginCreatedSession,
-    forgetSession,
-    useActiveSessionStore,
-} from "./store";
+import { forgetSession, useActiveSessionStore } from "./store";
 import type { TurnTarget } from "./turn-target";
 
 const target = (providerId: string, model: string): TurnTarget => ({
@@ -620,6 +616,7 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(state().sessionId).toBe("s-new");
         expect(state().loadState).toEqual({ status: "ready" });
         expect(state().drafts[""]).toBeUndefined();
+        expect(state().drafts["s-new"]).toBeUndefined();
         expect(localStorage.getItem("lemma.request.s-new")).not.toBeNull();
 
         await started.turn;
@@ -893,7 +890,7 @@ describe("branching, rewind, and labeling", () => {
     });
 });
 
-describe("drafts and created session seeding", () => {
+describe("drafts", () => {
     it("loads the stored draft of an empty composer and keeps a local draft over a stored copy", async () => {
         rpc.getDraft
             .mockResolvedValueOnce({ text: "stored" })
@@ -912,7 +909,7 @@ describe("drafts and created session seeding", () => {
         ]);
     });
 
-    it("isolates drafts per session, restores pre-rewind draft on cancel, and seeds created sessions", async () => {
+    it("isolates drafts per session and restores pre-rewind draft on cancel", async () => {
         state().setDraft("", "home draft");
         state().setDraft("s1", "s1 draft");
         state().setDraft("s1", "");
@@ -924,11 +921,6 @@ describe("drafts and created session seeding", () => {
         forgetSession("missing");
         expect(localStorage.getItem("lemma.request.s2")).toBeNull();
         expect(state().drafts).toEqual({ "": "home draft" });
-
-        beginCreatedSession("s-created");
-        expect(state().sessionId).toBe("s-created");
-        expect(state().loadState).toEqual({ status: "ready" });
-        expect(state().drafts).toEqual({});
 
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
@@ -965,7 +957,8 @@ describe("drafts and created session seeding", () => {
     });
 
     it("keeps newly typed drafts across sendInput failure and reloads snapshots on watch reset", async () => {
-        beginCreatedSession("s-draft");
+        rpc.listMessages.mockResolvedValueOnce(treeResponse([]));
+        await state().open("s-draft");
         state().setDraft("s-draft", "initial prompt");
         const sendGate = Promise.withResolvers<never>();
         rpc.sendInput.mockReturnValueOnce(sendGate.promise);
@@ -1006,6 +999,7 @@ describe("drafts and created session seeding", () => {
 
         const staleList = Promise.withResolvers<ListMessagesResponse>();
         rpc.listMessages.mockReturnValueOnce(staleList.promise);
+        const listedBefore = rpc.listMessages.mock.calls.length;
         rpc.watchSession.mockReturnValueOnce({
             async *[Symbol.asyncIterator]() {
                 await Promise.resolve();
@@ -1017,11 +1011,14 @@ describe("drafts and created session seeding", () => {
             },
         });
         const resetTurn = state().send(target("p1", "m1"), "stale reset");
-        await Promise.resolve();
-        await Promise.resolve();
-        beginCreatedSession("s-other");
+        await vi.waitFor(() => {
+            expect(rpc.listMessages).toHaveBeenCalledTimes(listedBefore + 1);
+        });
+        rpc.listMessages.mockResolvedValueOnce(treeResponse([]));
+        const opening = state().open("s-other");
         staleList.resolve(treeResponse([]));
         await resetTurn;
+        await opening;
         expect(state().sessionId).toBe("s-other");
 
         vi.useFakeTimers();

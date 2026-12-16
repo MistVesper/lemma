@@ -2,7 +2,6 @@ import { useNavigate, useOutletContext, useParams } from "react-router";
 
 import { ActiveSessionView, NewSessionStage } from "@/features/agent";
 import { useModelOptions } from "@/features/provider";
-import { createSession } from "@/features/session";
 import type { SessionDirectoryState } from "@/features/session";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
@@ -36,7 +35,6 @@ export function SessionPage() {
                 providers={providers}
                 paramCatalog={paramCatalog}
                 onOpenProviders={openProviders}
-                onCreateSession={createSession}
                 onSessionCreated={(id) => {
                     void navigate(paths.session(id));
                 }}

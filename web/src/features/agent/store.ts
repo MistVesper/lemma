@@ -8,7 +8,7 @@ import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
 import { i18n } from "@/i18n";
 import { errorText } from "@/i18n/error-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
-import { LOADING_STATE, READY_STATE } from "@/store/loaded-hook";
+import { LOADING_STATE } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 import { toast } from "@/ui";
 
@@ -49,7 +49,6 @@ export interface ActiveSessionState extends TurnStoreSlice {
     clearDraft: (sessionKey: string) => void;
     loadDraft: (sessionKey: string) => Promise<void>;
     flushDrafts: () => void;
-    beginCreatedSession: (sessionId: string) => void;
     startNewSession: (input: {
         directory: string | undefined;
         target: TurnTarget;
@@ -174,16 +173,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
         },
         flushDrafts: draftSync.flush,
-        beginCreatedSession: (sessionId) => {
-            openGen += 1;
-            runner.cancel();
-            set((s) => ({
-                sessionId,
-                loadState: READY_STATE,
-                drafts: setDraftEntry(s.drafts, "", ""),
-                ...EMPTY_SESSION_SLICE,
-            }));
-        },
         startNewSession: (input) => startNewActiveSession(ports, input),
         open: (sessionId) => openActiveSession(ports, sessionId),
         send: async (target, content, explicitParentId) => {
@@ -284,9 +273,4 @@ function draftSession(sessionKey: string): { sessionId?: string } {
 export function forgetSession(sessionId: string): void {
     useActiveSessionStore.getState().clearDraft(sessionId);
     forgetSessionRequest(sessionId);
-}
-
-/** Prepares the store synchronously for a newly created empty session. */
-export function beginCreatedSession(sessionId: string): void {
-    useActiveSessionStore.getState().beginCreatedSession(sessionId);
 }

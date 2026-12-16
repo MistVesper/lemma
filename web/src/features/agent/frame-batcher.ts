@@ -7,25 +7,24 @@ export interface FrameBatcher {
 }
 
 /**
- * Coalesces high-frequency streaming delta commits onto `requestAnimationFrame`
- * while the document is visible and a `250 ms` timer while hidden, flushing
- * immediately on structural events or when the tab becomes visible.
+ * Coalesces high-frequency streaming delta commits onto the next animation
+ * frame, with a `250 ms` timer that flushes instead while a hidden document
+ * runs no frames; structural events flush immediately.
  */
 export function createFrameBatcher(onFlush: () => void): FrameBatcher {
     let dirty = false;
-    let rafId: number | null = null;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let pending: {
+        frame: number;
+        timer: ReturnType<typeof setTimeout>;
+    } | null = null;
 
     const clearPending = () => {
-        if (rafId !== null) {
-            cancelAnimationFrame(rafId);
-            rafId = null;
+        if (pending === null) {
+            return;
         }
-        if (timerId !== null) {
-            clearTimeout(timerId);
-            timerId = null;
-            document.removeEventListener("visibilitychange", handleVisibility);
-        }
+        cancelAnimationFrame(pending.frame);
+        clearTimeout(pending.timer);
+        pending = null;
     };
 
     const flushNow = () => {
@@ -37,33 +36,15 @@ export function createFrameBatcher(onFlush: () => void): FrameBatcher {
         onFlush();
     };
 
-    function handleVisibility() {
-        if (document.visibilityState !== "hidden") {
-            flushNow();
-        }
-    }
-
     const scheduleDelta = () => {
         dirty = true;
-        if (rafId !== null || timerId !== null) {
+        if (pending !== null) {
             return;
         }
-        if (document.visibilityState === "hidden") {
-            document.addEventListener("visibilitychange", handleVisibility);
-            timerId = setTimeout(() => {
-                timerId = null;
-                document.removeEventListener(
-                    "visibilitychange",
-                    handleVisibility,
-                );
-                flushNow();
-            }, HIDDEN_FLUSH_MS);
-            return;
-        }
-        rafId = requestAnimationFrame(() => {
-            rafId = null;
-            flushNow();
-        });
+        pending = {
+            frame: requestAnimationFrame(flushNow),
+            timer: setTimeout(flushNow, HIDDEN_FLUSH_MS),
+        };
     };
 
     const cancel = () => {

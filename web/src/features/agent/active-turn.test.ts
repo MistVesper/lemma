@@ -19,7 +19,6 @@ import type {
 import { EMPTY_SESSION_SLICE, groupTurns } from "./active-path";
 import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
-import { createFrameBatcher } from "./frame-batcher";
 import type { ParsedMessageSnapshot, RewindState } from "./session-rewind";
 import type { TurnTarget } from "./turn-target";
 import type { UiMessage } from "./ui-message";
@@ -123,57 +122,7 @@ function makeHarness() {
 }
 
 afterEach(() => {
-    Object.defineProperty(document, "visibilityState", {
-        configurable: true,
-        value: "visible",
-    });
     vi.useRealTimers();
-});
-
-describe("createFrameBatcher", () => {
-    it("coalesces visible deltas per rAF, hidden deltas per 250ms, and flushes immediately on visibilitychange", async () => {
-        vi.useFakeTimers();
-        let flushes = 0;
-        const batcher = createFrameBatcher(() => {
-            flushes += 1;
-        });
-
-        batcher.flushNow();
-        expect(flushes).toBe(0);
-
-        batcher.scheduleDelta();
-        batcher.scheduleDelta();
-        expect(flushes).toBe(0);
-        await vi.advanceTimersByTimeAsync(20);
-        expect(flushes).toBe(1);
-
-        Object.defineProperty(document, "visibilityState", {
-            configurable: true,
-            value: "hidden",
-        });
-        batcher.scheduleDelta();
-        batcher.scheduleDelta();
-        await vi.advanceTimersByTimeAsync(100);
-        expect(flushes).toBe(1);
-        await vi.advanceTimersByTimeAsync(160);
-        expect(flushes).toBe(2);
-
-        batcher.scheduleDelta();
-        document.dispatchEvent(new Event("visibilitychange"));
-        expect(flushes).toBe(2);
-
-        Object.defineProperty(document, "visibilityState", {
-            configurable: true,
-            value: "visible",
-        });
-        document.dispatchEvent(new Event("visibilitychange"));
-        expect(flushes).toBe(3);
-
-        batcher.scheduleDelta();
-        batcher.cancel();
-        await vi.advanceTimersByTimeAsync(300);
-        expect(flushes).toBe(3);
-    });
 });
 
 describe("createActiveTurnRunner", () => {

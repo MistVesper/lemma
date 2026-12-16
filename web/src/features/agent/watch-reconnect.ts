@@ -24,7 +24,11 @@ export interface WatchReconnectHandlers {
     applyBatch: (events: readonly SessionEvent[]) => void;
     onReset: () => Promise<void>;
     onTerminalOutcome: (kind: SettledTurnOutcomeKind) => void;
-    onEmptyEnd?: (() => Promise<void>) | undefined;
+    /**
+     * Reloads the session after a stream that ended without any frame; resolves
+     * true when a turn still runs, so the watch starts over.
+     */
+    onEmptyEnd: () => Promise<boolean>;
     onAborted: () => void;
     onFailed: (cause: unknown) => void;
     onReconnecting: (reconnecting: boolean) => void;
@@ -32,8 +36,9 @@ export interface WatchReconnectHandlers {
 
 /**
  * Consumes a batched `WatchSession` stream, tracking `(afterSeq, epoch)` across
- * transport drops, handling ring-buffer `reset` frames, and inspecting
- * `lastOutcome` if the stream ends without an explicit terminal event.
+ * transport drops, handling ring-buffer `reset` frames, inspecting
+ * `lastOutcome` if the stream ends without an explicit terminal event, and
+ * watching again when a stream ends empty while the session still runs a turn.
  */
 export async function consumeWatchWithReconnect(
     h: WatchReconnectHandlers,
@@ -89,8 +94,8 @@ export async function consumeWatchWithReconnect(
             if (!cursor.sawTerminal) {
                 if (cursor.latestOutcome?.kind.case !== undefined) {
                     h.onTerminalOutcome(cursor.latestOutcome.kind);
-                } else if (!cursor.sawFrame) {
-                    await h.onEmptyEnd?.();
+                } else if (!cursor.sawFrame && (await h.onEmptyEnd())) {
+                    await attempt(0);
                 }
             }
         } catch (cause) {

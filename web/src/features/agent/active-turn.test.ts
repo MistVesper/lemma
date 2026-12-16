@@ -340,16 +340,107 @@ describe("createActiveTurnRunner", () => {
         expect(
             emptyErrOutcome.getSlice().settledTurns[0]?.finalReply,
         ).toMatchObject({ status: "error", error: undefined });
+    });
 
-        const emptyEnd = makeHarness();
-        emptyEnd.reloadSnapshot.mockRejectedValueOnce(new Error("snap failed"));
-        emptyEnd.watchSession.mockReturnValueOnce(frames([]));
-        await emptyEnd.runner.watch({
+    it("watches again after an empty stream while the session still runs a turn, and retries a failed reload like a dropped stream", async () => {
+        const u1: UiMessage = {
+            id: "u1",
+            role: "user",
+            blocks: [{ kind: "text", text: "q" }],
+            content: "q",
+            thinking: "",
+            status: "done",
+            providerId: "",
+            model: "",
+            toolCalls: [],
+        };
+        const running = makeHarness();
+        running.reloadSnapshot.mockResolvedValueOnce({
+            treeMessages: [u1],
+            leafId: "u1",
+            settledTurns: [],
+            activeMessageId: "u1",
+        });
+        running.watchSession
+            .mockReturnValueOnce(frames([]))
+            .mockReturnValueOnce(
+                frames([
+                    batch([textEvent(1n, "still running")], { epoch: 4n }),
+                    batch([
+                        create(SessionEventSchema, {
+                            seq: 2n,
+                            kind: { case: "turnDone", value: {} },
+                        }),
+                    ]),
+                ]),
+            );
+
+        await running.runner.watch({
             sessionId: "s1",
             treeMessages: [u1],
             activeMessageId: "u1",
         });
-        expect(emptyEnd.reloadSnapshot).toHaveBeenCalledOnce();
+
+        expect(
+            running.watchSession.mock.calls.map((c) => c.slice(1, 3)),
+        ).toEqual([
+            [0n, 0n],
+            [0n, 0n],
+        ]);
+        expect(running.getSlice().settledTurns[0]?.finalReply).toMatchObject({
+            content: "still running",
+            status: "done",
+        });
+
+        vi.useFakeTimers();
+        const reloadFailed = makeHarness();
+        reloadFailed.reloadSnapshot
+            .mockRejectedValueOnce(new Error("snap failed"))
+            .mockResolvedValueOnce({
+                treeMessages: [u1],
+                leafId: "u1",
+                settledTurns: groupTurns([u1]),
+                activeMessageId: undefined,
+            });
+        reloadFailed.watchSession.mockImplementation(() => frames([]));
+
+        const watching = reloadFailed.runner.watch({
+            sessionId: "s1",
+            treeMessages: [u1],
+            activeMessageId: "u1",
+        });
+        await vi.advanceTimersByTimeAsync(500);
+        await watching;
+
+        expect(reloadFailed.reloadSnapshot).toHaveBeenCalledTimes(2);
+        expect(reloadFailed.reconnectingHistory).toContain(true);
+        expect(reloadFailed.getSlice()).toMatchObject({
+            liveTurn: null,
+            streaming: false,
+            reconnecting: false,
+        });
+        expect(reloadFailed.getSlice().settledTurns.map((t) => t.id)).toEqual([
+            "u1",
+        ]);
+    });
+
+    it("settles a reply left streaming when its stream ends without an outcome", async () => {
+        const silentEnd = makeHarness();
+        silentEnd.watchSession.mockReturnValueOnce(
+            frames([batch([textEvent(1n, "partial")])]),
+        );
+
+        await silentEnd.runner.watch({
+            sessionId: "s1",
+            treeMessages: [],
+            activeMessageId: "u1",
+        });
+
+        expect(silentEnd.reloadSnapshot).not.toHaveBeenCalled();
+        expect(silentEnd.getSlice().settledTurns[0]?.finalReply).toMatchObject({
+            content: "partial",
+            status: "done",
+        });
     });
 
     it("rolls back on sendInput failure, propagates abortSession errors, and cancels backoff timers immediately", async () => {

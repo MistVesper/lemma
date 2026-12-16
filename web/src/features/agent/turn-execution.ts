@@ -116,11 +116,11 @@ export async function executeActiveTurn(
         status: "done",
     };
 
-    const applySnapshot = async () => {
+    const applySnapshot = async (): Promise<boolean> => {
         batcher.cancel();
         const snap = await ports.reloadSnapshot(sessionId, isCurrent);
         if (snap === null || !isCurrent()) {
-            return;
+            return false;
         }
         if (snap.activeMessageId === undefined) {
             flags.snapshotSettled = true;
@@ -130,7 +130,7 @@ export async function executeActiveTurn(
                 settledTurns: snap.settledTurns,
                 liveTurn: null,
             });
-            return;
+            return false;
         }
         const resumed = prepareResumedTurn(
             snap.treeMessages,
@@ -145,6 +145,7 @@ export async function executeActiveTurn(
         currentStep = null;
         reducer = buildReducer(resumed);
         ports.patchStore(resumed.patch);
+        return true;
     };
 
     try {
@@ -192,12 +193,14 @@ export async function executeActiveTurn(
                     batcher.scheduleDelta();
                 }
             },
-            onReset: applySnapshot,
+            onReset: async () => {
+                await applySnapshot();
+            },
             onTerminalOutcome: (last) => {
                 applyTerminalOutcome(last, outcome, reducer);
                 batcher.flushNow();
             },
-            onEmptyEnd: () => applySnapshot().catch(() => {}),
+            onEmptyEnd: applySnapshot,
             onAborted: () => {
                 outcome.status = "aborted";
                 reducer.updateCurrent({ status: "aborted" });

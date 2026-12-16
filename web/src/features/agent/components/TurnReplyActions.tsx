@@ -76,6 +76,7 @@ export function TurnReplyActions({
                     text={text}
                     label={t("common.copy")}
                     copiedLabel={t("common.copied")}
+                    failedLabel={t("common.copyFailed")}
                 />
             )}
             {onRegenerate !== undefined && (

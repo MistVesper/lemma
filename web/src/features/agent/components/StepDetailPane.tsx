@@ -39,6 +39,7 @@ function DetailBody({
                             text={detail.code}
                             label={t("common.copyCode")}
                             copiedLabel={t("common.copied")}
+                            failedLabel={t("common.copyFailed")}
                         />
                     }
                 />

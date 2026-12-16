@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useCopyText } from "./useCopyText";
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 const copy = async (text: string) => {
-    const { result } = renderHook(() => useCopyText());
+    const { result } = renderHook(() => useCopyText("Copy failed"));
     await act(async () => {
         result.current.copy(text);
         await Promise.resolve();
@@ -40,12 +41,14 @@ it("reports a copy for 1.5 seconds", async () => {
     expect(result.current.copied).toBe(false);
 });
 
-it("stays uncopied when the clipboard rejects", async () => {
+it("stays uncopied and shows the failure label when the clipboard rejects", async () => {
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
         new Error("denied"),
     );
+    const error = vi.spyOn(toast, "error");
 
     const result = await copy("hello");
 
     expect(result.current.copied).toBe(false);
+    expect(error).toHaveBeenCalledWith("Copy failed");
 });

@@ -14,6 +14,7 @@ it("copies its text and names itself copied for a moment", async () => {
                 text="Use **bold**"
                 label="Copy"
                 copiedLabel="Copied"
+                failedLabel="Copy failed"
             />
         </TooltipProvider>,
     );

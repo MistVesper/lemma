@@ -11,18 +11,21 @@ import { useCopyText } from "./useCopyText";
 
 /**
  * Ghost icon button that copies `text`; the icon turns into a drawn check and
- * the tooltip reads `copiedLabel` for a moment.
+ * the tooltip reads `copiedLabel` for a moment, while a rejected copy shows
+ * `failedLabel` as an error toast.
  */
 export function CopyButton({
     text,
     label,
     copiedLabel,
+    failedLabel,
 }: {
     text: string;
     label: string;
     copiedLabel: string;
+    failedLabel: string;
 }) {
-    const { copied, copy } = useCopyText();
+    const { copied, copy } = useCopyText(failedLabel);
     const tooltip = copied ? copiedLabel : label;
 
     return (

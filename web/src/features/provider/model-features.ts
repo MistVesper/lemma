@@ -1,4 +1,6 @@
 import { clone, create } from "@bufbuild/protobuf";
+import type { DescField } from "@bufbuild/protobuf";
+import { reflect } from "@bufbuild/protobuf/reflect";
 
 import {
     ModelCapabilitiesSchema,
@@ -10,7 +12,6 @@ import type {
     ApiFormat,
     CapabilityCatalogItem,
     Model,
-    ModelCapabilities,
     ParamCatalogItem,
     ParamSpec,
 } from "@/gen/lemma/v1/provider_pb";
@@ -24,24 +25,6 @@ export const BOOL_CHOICES = [
     [true, "true"],
     [false, "false"],
 ] as const;
-
-type CapabilityField = Exclude<keyof ModelCapabilities, `$${string}`>;
-
-const CAPABILITY_FIELDS: Readonly<Record<string, CapabilityField>> = {
-    tools: "tools",
-    image_input: "imageInput",
-    audio_input: "audioInput",
-    video_input: "videoInput",
-    file_input: "fileInput",
-    developer_role: "developerRole",
-    stream_include_usage: "streamIncludeUsage",
-    prompt_cache_key: "promptCacheKey",
-    encrypted_reasoning: "encryptedReasoning",
-    deepseek_web_search: "deepseekWebSearch",
-    glm_web_search: "glmWebSearch",
-    google_search: "googleSearch",
-    url_context: "urlContext",
-};
 
 export interface FeatureSummaryMeta {
     key: ModelFeatureKey;
@@ -66,6 +49,18 @@ export function isModelFeatureKey(key: string): key is ModelFeatureKey {
     return Object.hasOwn(en.modelFeature, key);
 }
 
+/** The `ModelCapabilities` field whose proto name is the catalog `key`. */
+function capabilityField(key: string): DescField | undefined {
+    return ModelCapabilitiesSchema.fields.find((field) => field.name === key);
+}
+
+function capabilityEnabled(model: Model, field: DescField): boolean {
+    return (
+        model.capabilities !== undefined &&
+        reflect(ModelCapabilitiesSchema, model.capabilities).get(field) === true
+    );
+}
+
 /** Basic capability switch rows for `model` under `apiFormat`. */
 export function basicCapabilityEntries(
     model: Model,
@@ -81,7 +76,7 @@ export function basicCapabilityEntries(
         ) {
             return [];
         }
-        const field = CAPABILITY_FIELDS[item.key];
+        const field = capabilityField(item.key);
         if (field === undefined) {
             return [];
         }
@@ -90,7 +85,7 @@ export function basicCapabilityEntries(
                 key: item.key,
                 wire: item.wire,
                 vendors: item.vendors,
-                enabled: model.capabilities?.[field] === true,
+                enabled: capabilityEnabled(model, field),
             },
         ];
     });
@@ -116,7 +111,7 @@ export function extendedFeatureEntries(
             ) {
                 return [];
             }
-            const field = CAPABILITY_FIELDS[item.key];
+            const field = capabilityField(item.key);
             if (field === undefined) {
                 return [];
             }
@@ -126,7 +121,7 @@ export function extendedFeatureEntries(
                     key: item.key,
                     wire: item.wire,
                     vendors: item.vendors,
-                    mounted: model.capabilities?.[field] === true,
+                    mounted: capabilityEnabled(model, field),
                 },
             ];
         },
@@ -161,7 +156,7 @@ export function withCapability(
     key: string,
     enabled: boolean,
 ): Model {
-    const field = CAPABILITY_FIELDS[key];
+    const field = capabilityField(key);
     if (field === undefined) {
         return model;
     }
@@ -169,7 +164,7 @@ export function withCapability(
         model.capabilities === undefined
             ? create(ModelCapabilitiesSchema)
             : clone(ModelCapabilitiesSchema, model.capabilities);
-    base[field] = enabled;
+    reflect(ModelCapabilitiesSchema, base).set(field, enabled);
     return create(ModelSchema, { ...model, capabilities: base });
 }
 

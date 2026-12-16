@@ -6,13 +6,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.gen.lemma.v1.Model
+import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.newCustomModel
+import io.github.mistvesper.lemma.client.newModel
 import io.github.mistvesper.lemma.client.withTools
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
@@ -20,10 +21,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Edits one custom provider directly over Protobuf [Provider] and [Model] messages. */
+/**
+ * Edits one custom provider directly over Protobuf [Provider] and [Model] messages, creating added
+ * models from [modelTemplate].
+ */
 internal class ProviderDetailViewModel(
     private val api: LemmaApi,
     initial: Provider,
+    private val modelTemplate: ModelTemplate?,
     private val onChange: (Provider) -> Unit,
     private val onDelete: (String) -> Unit,
 ) : ViewModel() {
@@ -184,9 +189,7 @@ internal class ProviderDetailViewModel(
     fun addModel(model: String) {
         val id = model.trim()
         if (id.isNotEmpty() && provider.modelsList.none { it.id == id }) {
-            setModels { current ->
-                listOf(newCustomModel(id, tools = true, apiFormat = provider.apiFormat)) + current
-            }
+            setModels { current -> listOf(newModel(id, modelTemplate)) + current }
         }
     }
 
@@ -219,7 +222,7 @@ internal class ProviderDetailViewModel(
         fetched = null
         setModels { current ->
             val added = picked.filterNot { id -> current.any { it.id == id } }
-            current + added.map { newCustomModel(it, tools = true, apiFormat = provider.apiFormat) }
+            current + added.map { newModel(it, modelTemplate) }
         }
     }
 

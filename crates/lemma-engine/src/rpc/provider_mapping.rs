@@ -2,7 +2,7 @@ use buffa::MessageField;
 use connectrpc::ConnectError;
 use lemma_core::{
     ApiFormat, CAPABILITY_CATALOG, CapabilityCatalogEntry, ModelCapabilities, PARAM_CATALOG,
-    ParamCatalogEntry, ParamDomain, ParamSpec, ParamSurface,
+    ParamCatalogEntry, ParamDomain, ParamSpec, ParamSurface, unlisted_model_defaults,
 };
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::param_spec::{Domain, DomainView};
@@ -226,7 +226,23 @@ pub(crate) fn param_catalog_to_proto() -> Vec<v1::ParamCatalogItem> {
             group: entry.group.to_owned(),
             step: entry.step,
             vendors: entry.vendors.iter().map(|s| (*s).to_owned()).collect(),
+            reasoning: entry.key.is_reasoning(),
             ..Default::default()
+        })
+        .collect()
+}
+
+pub(crate) fn model_templates_to_proto() -> Vec<v1::ModelTemplate> {
+    ApiFormat::ALL
+        .into_iter()
+        .map(|api_format| {
+            let (capabilities, params) = unlisted_model_defaults(api_format, true);
+            v1::ModelTemplate {
+                api_format: format_to_proto(api_format).into(),
+                capabilities: MessageField::some(capabilities_to_proto(capabilities)),
+                params: params.into_iter().map(param_spec_to_proto).collect(),
+                ..Default::default()
+            }
         })
         .collect()
 }

@@ -1,6 +1,7 @@
 //! `ProviderService` over Connect on an engine: provider CRUD, baked presets,
-//! `capability_catalog` and `param_catalog` responses, algebraic `ParamSpec`
-//! validation across all four API formats, and web provider ordering.
+//! `capability_catalog`, `param_catalog`, and `model_templates` responses,
+//! algebraic `ParamSpec` validation across all four API formats, and web
+//! provider ordering.
 
 mod common;
 
@@ -129,8 +130,37 @@ async fn providers_and_catalogs_round_trip_through_create_list_update_and_delete
             item["apiFormat"] == "API_FORMAT_OPENAI"
                 && item["template"]["key"] == "reasoning_effort"
                 && item["surface"] == "PARAM_SURFACE_PILL"
+                && item["reasoning"] == true
         }),
-        "paramCatalog carries template and surface metadata"
+        "paramCatalog carries template, surface, and reasoning metadata"
+    );
+    assert!(
+        param_catalog
+            .iter()
+            .filter(|item| item["template"]["key"] == "temperature")
+            .all(|item| item["reasoning"].is_null()),
+        "sampling parameters are not reasoning parameters"
+    );
+    let templates = listed.body["modelTemplates"]
+        .as_array()
+        .ok_or("missing modelTemplates")?;
+    let formats: Vec<&Value> = templates.iter().map(|t| &t["apiFormat"]).collect();
+    assert_eq!(
+        formats,
+        [
+            "API_FORMAT_OPENAI",
+            "API_FORMAT_OPENAI_RESPONSES",
+            "API_FORMAT_ANTHROPIC",
+            "API_FORMAT_GEMINI"
+        ]
+    );
+    let anthropic = &templates[2];
+    assert_eq!(anthropic["capabilities"]["tools"], true);
+    assert!(
+        anthropic["params"]
+            .as_array()
+            .is_some_and(|params| params.iter().any(|p| p["key"] == "max_tokens")),
+        "the Anthropic template mounts max_tokens: {anthropic}"
     );
 
     let updated = engine

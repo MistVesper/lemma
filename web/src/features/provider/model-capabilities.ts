@@ -1,4 +1,5 @@
-import type { Model } from "@/gen/lemma/v1/provider_pb";
+import { ParamSurface } from "@/gen/lemma/v1/provider_pb";
+import type { Model, ParamCatalogItem } from "@/gen/lemma/v1/provider_pb";
 
 /** A capability badge shown on a model row. */
 export type ModelCapability =
@@ -20,26 +21,23 @@ const CAPABILITY_ORDER: readonly ModelCapability[] = [
     "web",
 ];
 
-const REASONING_KEYS: ReadonlySet<string> = new Set([
-    "reasoning_effort",
-    "thinking",
-    "enable_thinking",
-    "effort",
-    "thinking_level",
-    "thinking_budget",
-    "thinking_budget_tokens",
-]);
-
-const WEB_KEYS: ReadonlySet<string> = new Set([
-    "web_search_context_size",
-    "web_search_max_uses",
-]);
-
-/** The capabilities a model's declared capabilities and parameters give it. */
+/**
+ * The capabilities a model's declared capabilities give it, plus reasoning and
+ * web search from parameters `paramCatalog` marks as reasoning or web ones.
+ */
 export function modelCapabilities(
     model: Pick<Model, "capabilities" | "params">,
+    paramCatalog: readonly ParamCatalogItem[],
 ): ModelCapability[] {
     const caps = model.capabilities;
+    const mounted = new Set(model.params.map((param) => param.key));
+    const mountsParam = (matches: (item: ParamCatalogItem) => boolean) =>
+        paramCatalog.some(
+            (item) =>
+                item.template !== undefined &&
+                mounted.has(item.template.key) &&
+                matches(item),
+        );
     const found = new Set<ModelCapability>();
     if (caps?.imageInput === true) {
         found.add("image");
@@ -56,7 +54,7 @@ export function modelCapabilities(
     if (caps?.tools === true) {
         found.add("tools");
     }
-    if (model.params.some((param) => REASONING_KEYS.has(param.key))) {
+    if (mountsParam((item) => item.reasoning)) {
         found.add("reasoning");
     }
     if (
@@ -64,7 +62,7 @@ export function modelCapabilities(
         caps?.glmWebSearch === true ||
         caps?.googleSearch === true ||
         caps?.urlContext === true ||
-        model.params.some((param) => WEB_KEYS.has(param.key))
+        mountsParam((item) => item.surface === ParamSurface.WEB)
     ) {
         found.add("web");
     }

@@ -5,6 +5,8 @@ import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
 import {
     ModelCapabilitiesSchema,
     ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
     ParamSurface,
 } from "@/gen/lemma/v1/provider_pb";
 
@@ -40,25 +42,39 @@ it("keys the home draft apart from sessions", () => {
 });
 
 it("keeps the chosen web search mode while the model supports it", () => {
-    expect(webSearchModeFor(WebSearchMode.OFF, modelWith(true))).toBe(
+    const webParam = create(ParamSpecSchema, { key: "web_search_max_uses" });
+    const webCatalog = [
+        create(ParamCatalogItemSchema, {
+            template: webParam,
+            surface: ParamSurface.WEB,
+        }),
+    ];
+    expect(webSearchModeFor(WebSearchMode.OFF, modelWith(true), [])).toBe(
         WebSearchMode.OFF,
     );
     expect(
-        webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false, true)),
+        webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false, true), []),
+    ).toBe(WebSearchMode.BUILTIN);
+    expect(
+        webSearchModeFor(
+            WebSearchMode.BUILTIN,
+            create(ModelSchema, { params: [webParam] }),
+            webCatalog,
+        ),
     ).toBe(WebSearchMode.BUILTIN);
 });
 
 it("falls back to local web tools only for models that call tools", () => {
-    expect(webSearchModeFor(undefined, modelWith(true))).toBe(
+    expect(webSearchModeFor(undefined, modelWith(true), [])).toBe(
         WebSearchMode.TOOL,
     );
-    expect(webSearchModeFor(undefined, modelWith(false))).toBe(
+    expect(webSearchModeFor(undefined, modelWith(false), [])).toBe(
         WebSearchMode.OFF,
     );
-    expect(webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false))).toBe(
+    expect(webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false), [])).toBe(
         WebSearchMode.OFF,
     );
-    expect(webSearchModeFor(WebSearchMode.BUILTIN, undefined)).toBe(
+    expect(webSearchModeFor(WebSearchMode.BUILTIN, undefined, [])).toBe(
         WebSearchMode.TOOL,
     );
 });

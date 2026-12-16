@@ -1,5 +1,9 @@
 import { modelCapabilities } from "@/features/provider";
-import type { ParamState, RequestParam } from "@/features/provider";
+import type {
+    ParamCatalogItem,
+    ParamState,
+    RequestParam,
+} from "@/features/provider";
 import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
 import type { Model } from "@/gen/lemma/v1/provider_pb";
 import {
@@ -58,10 +62,12 @@ export function requestModelKey(providerId: string, model: string): string {
 export function webSearchModeFor(
     chosen: WebSearchMode | undefined,
     model: Pick<Model, "capabilities" | "params"> | undefined,
+    paramCatalog: readonly ParamCatalogItem[],
 ): WebSearchMode {
     if (
         chosen !== undefined &&
-        (chosen !== WebSearchMode.BUILTIN || hasBuiltinWebSearch(model))
+        (chosen !== WebSearchMode.BUILTIN ||
+            hasBuiltinWebSearch(model, paramCatalog))
     ) {
         return chosen;
     }
@@ -70,11 +76,18 @@ export function webSearchModeFor(
         : WebSearchMode.OFF;
 }
 
-/** Whether `model` declares built-in web search capability. */
+/**
+ * Whether `model` declares built-in web search through its capabilities or a
+ * web parameter of `paramCatalog`.
+ */
 export function hasBuiltinWebSearch(
     model: Pick<Model, "capabilities" | "params"> | undefined,
+    paramCatalog: readonly ParamCatalogItem[],
 ): boolean {
-    return model !== undefined && modelCapabilities(model).includes("web");
+    return (
+        model !== undefined &&
+        modelCapabilities(model, paramCatalog).includes("web")
+    );
 }
 
 /**

@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
@@ -18,7 +20,14 @@ internal sealed interface ProviderListState {
 
     data class Error(val error: UiText) : ProviderListState
 
-    data class Ready(val providers: List<Provider>) : ProviderListState
+    /** Loaded [providers] and the [modelTemplates] for models added to them, one per API format. */
+    data class Ready(val providers: List<Provider>, val modelTemplates: List<ModelTemplate>) :
+        ProviderListState {
+        /** The template for models added to a provider of [apiFormat]; null when none is listed. */
+        fun modelTemplate(apiFormat: ApiFormat): ModelTemplate? = modelTemplates.find {
+            it.apiFormat == apiFormat
+        }
+    }
 }
 
 /**
@@ -65,13 +74,13 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
             } else {
                 current.providers + provider
             }
-        state = ProviderListState.Ready(next)
+        state = current.copy(providers = next)
     }
 
     fun remove(id: String) {
         val current = state
         if (current !is ProviderListState.Ready) return
-        state = ProviderListState.Ready(current.providers.filterNot { it.id == id })
+        state = current.copy(providers = current.providers.filterNot { it.id == id })
     }
 
     private fun load() {
@@ -79,7 +88,8 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
         viewModelScope.launch {
             state =
                 try {
-                    ProviderListState.Ready(api.listProviders().providersList)
+                    val listed = api.listProviders()
+                    ProviderListState.Ready(listed.providersList, listed.modelTemplatesList)
                 } catch (e: ServiceException) {
                     ProviderListState.Error(errorText(e.failure))
                 }

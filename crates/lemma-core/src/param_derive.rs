@@ -207,38 +207,22 @@ fn derive_thinking_enabled(
     mounted: &HashSet<ParamKey>,
     wire: &ResolvedWireParams,
 ) -> bool {
+    let mounts_reasoning = mounted.iter().any(|key| key.is_reasoning());
     match api_format {
         ApiFormat::OpenAiCompatible => {
-            let has = mounted.contains(&ParamKey::ReasoningEffort)
-                || mounted.contains(&ParamKey::Thinking)
-                || mounted.contains(&ParamKey::EnableThinking);
             let disabled = wire.reasoning_effort.as_deref() == Some("none")
                 || wire.thinking.as_deref() == Some("disabled")
                 || wire.enable_thinking == Some(false);
-            has && !disabled
+            mounts_reasoning && !disabled
         }
         ApiFormat::OpenAiResponses => {
-            let has = capabilities.encrypted_reasoning
-                || mounted.contains(&ParamKey::ReasoningEffort)
-                || mounted.contains(&ParamKey::ReasoningSummary)
-                || mounted.contains(&ParamKey::ReasoningContext)
-                || mounted.contains(&ParamKey::ReasoningMode);
-            let disabled = wire.reasoning_effort.as_deref() == Some("none");
-            has && !disabled
+            (capabilities.encrypted_reasoning || mounts_reasoning)
+                && wire.reasoning_effort.as_deref() != Some("none")
         }
-        ApiFormat::Anthropic => {
-            let has = mounted.contains(&ParamKey::Thinking)
-                || mounted.contains(&ParamKey::Effort)
-                || mounted.contains(&ParamKey::ThinkingDisplay)
-                || mounted.contains(&ParamKey::ThinkingBudgetTokens);
-            has && wire.thinking.as_deref() != Some("disabled")
-        }
+        ApiFormat::Anthropic => mounts_reasoning && wire.thinking.as_deref() != Some("disabled"),
         ApiFormat::Gemini => {
-            let has = mounted.contains(&ParamKey::ThinkingLevel)
-                || mounted.contains(&ParamKey::ThinkingBudget)
-                || mounted.contains(&ParamKey::IncludeThoughts);
             let disabled = wire.thinking_level.is_none() && wire.thinking_budget == Some(0);
-            has && !disabled
+            mounts_reasoning && !disabled
         }
     }
 }

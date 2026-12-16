@@ -17,12 +17,13 @@ import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
 import io.github.mistvesper.gen.lemma.v1.sendInputRequest
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
+import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
 import io.github.mistvesper.lemma.client.SUPPORTED_API_FORMATS
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.epochMillis
 import io.github.mistvesper.lemma.client.isPredefined
-import io.github.mistvesper.lemma.client.newCustomModel
+import io.github.mistvesper.lemma.client.newModel
 import io.github.mistvesper.lemma.client.withTools
 import io.github.mistvesper.lemma.engine.Engine
 import io.github.mistvesper.lemma.ui.agent.activePath
@@ -104,8 +105,8 @@ class ConnectLemmaApiTest {
                     name = "Renamed"
                     enabled = false
                     models = providerModelsPatch {
-                        models += newCustomModel("answer", tools = true)
-                        models += newCustomModel("hang", tools = true)
+                        models += newModel("answer", SAMPLE_MODEL_TEMPLATE)
+                        models += newModel("hang", SAMPLE_MODEL_TEMPLATE)
                     }
                 }
             )
@@ -131,19 +132,17 @@ class ConnectLemmaApiTest {
     }
 
     @Test
-    fun customProviderModelsKeepToolCallingInEveryApiFormat() = runTest {
+    fun modelsBuiltFromEveryListedTemplateKeepTheirToolCallingAndParams() = runTest {
         val api = api()
+        val templates = api.listProviders().modelTemplatesList
 
-        val created = SUPPORTED_API_FORMATS.map { format ->
+        val created = templates.map { template ->
             val requested =
-                listOf(
-                    newCustomModel("tools", true, format),
-                    newCustomModel("plain", false, format),
-                )
+                listOf(newModel("tools", template), newModel("plain", template).withTools(false))
             api.createProvider(
                 vendorRequest().copy {
-                    apiFormat = format
-                    identifier = "vendor-${format.name}"
+                    apiFormat = template.apiFormat
+                    identifier = "vendor-${template.apiFormat.name}"
                     models.clear()
                     models.addAll(requested)
                 }
@@ -159,6 +158,8 @@ class ConnectLemmaApiTest {
             )
         }
 
+        assertEquals(SUPPORTED_API_FORMATS, templates.map { it.apiFormat })
+        assertEquals(templates.map { it.paramsList }, created.map { it.modelsList[0].paramsList })
         assertEquals(
             SUPPORTED_API_FORMATS.map { it to listOf("tools" to true, "plain" to false) },
             created.map { p -> p.apiFormat to p.modelsList.map { it.id to it.capabilities.tools } },
@@ -680,7 +681,7 @@ class ConnectLemmaApiTest {
         name = "Vendor"
         baseUrl = vendorUrl
         apiKey = "sk-1"
-        this.models.addAll(models.map { newCustomModel(it, tools = true) })
+        this.models.addAll(models.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
     }
 
     private fun answer(request: RecordedRequest): MockResponse {

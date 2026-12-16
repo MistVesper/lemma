@@ -23,7 +23,7 @@ import {
 import { modelBrand } from "../model-brand";
 import { formatContextWindow, modelCapabilities } from "../model-capabilities";
 import type { ModelCapability } from "../model-capabilities";
-import type { Model } from "../store";
+import type { Model, ParamCatalogItem } from "../store";
 
 const CAPABILITY_ICONS: Record<
     ModelCapability,
@@ -50,6 +50,7 @@ const CAPABILITY_LABELS: Record<ModelCapability, ParseKeys> = {
 
 interface ModelRowProps {
     model: Model;
+    paramCatalog: readonly ParamCatalogItem[];
     onEnabledChange: (enabled: boolean) => void;
     onEdit: () => void;
     onRemove: () => void;
@@ -61,6 +62,7 @@ interface ModelRowProps {
  */
 export function ModelRow({
     model,
+    paramCatalog,
     onEnabledChange,
     onEdit,
     onRemove,
@@ -82,12 +84,14 @@ export function ModelRow({
                             </code>
                         </span>
                         <span className="flex items-center gap-1.5 font-normal text-muted-foreground empty:hidden">
-                            {modelCapabilities(model).map((capability) => (
-                                <CapabilityIcon
-                                    key={capability}
-                                    capability={capability}
-                                />
-                            ))}
+                            {modelCapabilities(model, paramCatalog).map(
+                                (capability) => (
+                                    <CapabilityIcon
+                                        key={capability}
+                                        capability={capability}
+                                    />
+                                ),
+                            )}
                             {model.contextWindow !== undefined && (
                                 <span
                                     aria-label={t("provider.contextWindow")}

@@ -12,6 +12,7 @@ import { ProviderSource } from "../store";
 import type {
     CapabilityCatalogItem,
     Model,
+    ModelTemplate,
     ParamCatalogItem,
     Provider,
     ProviderPatch,
@@ -28,6 +29,7 @@ interface ProviderDetailProps {
     provider: Provider;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
+    modelTemplate: ModelTemplate | undefined;
     onSave: (patch: ProviderPatch) => Promise<void>;
     onToggleEnabled: (enabled: boolean) => void;
     onModelsChange: (models: Model[]) => void;
@@ -46,6 +48,7 @@ export function ProviderDetail({
     provider,
     capabilityCatalog,
     paramCatalog,
+    modelTemplate,
     onSave,
     onToggleEnabled,
     onModelsChange,
@@ -183,6 +186,7 @@ export function ProviderDetail({
                 models={provider.models}
                 capabilityCatalog={capabilityCatalog}
                 paramCatalog={paramCatalog}
+                modelTemplate={modelTemplate}
                 fetchDisabled={dirty}
                 onChange={onModelsChange}
                 onFetch={onFetchModels}

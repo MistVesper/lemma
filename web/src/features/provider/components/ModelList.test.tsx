@@ -10,6 +10,7 @@ import {
     ApiFormat,
     ModelCapabilitiesSchema,
     ModelSchema,
+    ModelTemplateSchema,
 } from "@/gen/lemma/v1/provider_pb";
 
 import { newModel } from "../new-model";
@@ -17,7 +18,12 @@ import type { Model } from "../store";
 import { ModelList } from "./ModelList";
 
 const model = (id: string, enabled = true): Model =>
-    create(ModelSchema, { ...newModel(id, ApiFormat.OPENAI), enabled });
+    create(ModelSchema, { ...newModel(id, undefined), enabled });
+
+const TEMPLATE = create(ModelTemplateSchema, {
+    apiFormat: ApiFormat.OPENAI,
+    capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+});
 
 function Harness({
     initial,
@@ -35,6 +41,7 @@ function Harness({
             models={models}
             capabilityCatalog={[]}
             paramCatalog={[]}
+            modelTemplate={TEMPLATE}
             fetchDisabled={fetchDisabled}
             onChange={setModels}
             onFetch={onFetch}
@@ -91,6 +98,7 @@ it("adds a typed model enabled and ignores blanks and duplicates", async () => {
             .getByRole("switch", { name: "o3 Enable model" })
             .getAttribute("aria-checked"),
     ).toBe("true");
+    expect(screen.getAllByLabelText("Tool calling")).toHaveLength(1);
     expect(addField()).toBeNull();
 });
 

@@ -8,6 +8,7 @@ import {
     IntRangeDomainSchema,
     ModelCapabilitiesSchema,
     ModelSchema,
+    ModelTemplateSchema,
     ParamCatalogItemSchema,
     ParamSpecSchema,
     ProviderSchema,
@@ -16,6 +17,7 @@ import {
 import type {
     CapabilityCatalogItem,
     Model,
+    ModelTemplate,
     ParamCatalogItem,
     Provider,
 } from "@/gen/lemma/v1/provider_pb";
@@ -35,6 +37,7 @@ const rpc = vi.hoisted(() => ({
                 providers: Provider[];
                 capabilityCatalog: CapabilityCatalogItem[];
                 paramCatalog: ParamCatalogItem[];
+                modelTemplates: ModelTemplate[];
             }>
         >(),
     createProvider: vi.fn<(req: object) => Promise<Reply>>(),
@@ -154,6 +157,9 @@ beforeEach(async () => {
             create(CapabilityCatalogItemSchema, { key: "tools" }),
         ],
         paramCatalog: [create(ParamCatalogItemSchema, { wire: "stream" })],
+        modelTemplates: [
+            create(ModelTemplateSchema, { apiFormat: ApiFormat.OPENAI }),
+        ],
     });
     await state().refresh();
 });
@@ -162,6 +168,7 @@ it("loads custom and predefined providers and catalogs directly as protobuf mess
     expect(state().loadState).toEqual({ status: "ready" });
     expect(state().capabilityCatalog).toHaveLength(1);
     expect(state().paramCatalog).toHaveLength(1);
+    expect(state().modelTemplates).toHaveLength(1);
     expect(
         state().list.map((provider) => [
             provider.id,
@@ -187,6 +194,7 @@ it("captures refresh failures in loadState and recovers on retry", async () => {
         providers: [predefinedProvider()],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
     });
     await state().refresh();
     expect(state().loadState.status).toBe("ready");

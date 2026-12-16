@@ -140,6 +140,57 @@ impl ParamKey {
         }
     }
 
+    /// Whether this key controls model reasoning, so a model mounting it is
+    /// reasoning-capable.
+    #[must_use]
+    pub const fn is_reasoning(self) -> bool {
+        match self {
+            Self::ReasoningEffort
+            | Self::ReasoningSummary
+            | Self::ReasoningContext
+            | Self::ReasoningMode
+            | Self::Thinking
+            | Self::EnableThinking
+            | Self::ThinkingDisplay
+            | Self::ThinkingBudgetTokens
+            | Self::ThinkingLevel
+            | Self::ThinkingBudget
+            | Self::IncludeThoughts
+            | Self::Effort => true,
+            Self::Stream
+            | Self::Store
+            | Self::ServiceTier
+            | Self::Speed
+            | Self::Verbosity
+            | Self::TextVerbosity
+            | Self::MaxCompletionTokens
+            | Self::MaxTokens
+            | Self::MaxOutputTokens
+            | Self::MaxToolCalls
+            | Self::ToolChoice
+            | Self::FunctionCallingMode
+            | Self::ParallelToolCalls
+            | Self::DisableParallelToolUse
+            | Self::PromptCache
+            | Self::PromptCacheMode
+            | Self::PromptCacheTtl
+            | Self::PromptCacheRetention
+            | Self::CacheControl
+            | Self::CacheControlTtl
+            | Self::WebSearchContextSize
+            | Self::WebSearchMaxUses
+            | Self::Temperature
+            | Self::TopP
+            | Self::TopK
+            | Self::FrequencyPenalty
+            | Self::PresencePenalty
+            | Self::Seed
+            | Self::MediaResolution
+            | Self::Stop
+            | Self::StopSequences => false,
+        }
+    }
+
     /// Parses a canonical `snake_case` key string.
     #[must_use]
     pub fn parse(raw: &str) -> Option<Self> {

@@ -12,7 +12,6 @@ import { NumberField } from "@/ui";
 
 import { ConfigLine } from "./ConfigLine";
 
-const MAX_STRING_LIST_CAP = 64;
 const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 type NumericParamDomain = Extract<
@@ -189,7 +188,7 @@ export function NumberFeatureFields({
                     label={t("provider.maxSequences")}
                     value={current}
                     min={1}
-                    max={MAX_STRING_LIST_CAP}
+                    max={undefined}
                     integer
                     placeholder={undefined}
                     onChange={(maxItems) =>

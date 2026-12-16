@@ -110,6 +110,15 @@ message ParamCatalogItem {
   string group = 5;
   optional double step = 6;
   repeated string vendors = 7;
+  // Whether the parameter controls model reasoning, so a model mounting it is reasoning-capable.
+  bool reasoning = 8;
+}
+
+// Capabilities and parameters for a model added to a provider of `api_format`; the engine applies the same defaults to a model ID missing from its provider's list.
+message ModelTemplate {
+  ApiFormat api_format = 1;
+  ModelCapabilities capabilities = 2;
+  repeated ParamSpec params = 3;
 }
 
 message Model {
@@ -149,6 +158,8 @@ message ListProvidersResponse {
   repeated Provider providers = 1;
   repeated CapabilityCatalogItem capability_catalog = 2;
   repeated ParamCatalogItem param_catalog = 3;
+  // One template per supported API format.
+  repeated ModelTemplate model_templates = 4;
 }
 
 message CreateProviderRequest {

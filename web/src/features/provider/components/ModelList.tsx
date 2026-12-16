@@ -7,6 +7,7 @@ import type {
     ApiFormat,
     CapabilityCatalogItem,
     Model,
+    ModelTemplate,
     ParamCatalogItem,
 } from "@/gen/lemma/v1/provider_pb";
 import { errorText } from "@/i18n/error-text";
@@ -33,6 +34,7 @@ interface ModelListProps {
     models: Model[];
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
+    modelTemplate: ModelTemplate | undefined;
     fetchDisabled: boolean;
     onChange: (models: Model[]) => void;
     onFetch: () => Promise<string[]>;
@@ -40,13 +42,15 @@ interface ModelListProps {
 
 /**
  * Editable model list of a provider: search, enable switches, removal, manual
- * additions, and picks from the fetched upstream list.
+ * additions, and picks from the fetched upstream list, both created from
+ * `modelTemplate`.
  */
 export function ModelList({
     apiFormat,
     models,
     capabilityCatalog,
     paramCatalog,
+    modelTemplate,
     fetchDisabled,
     onChange,
     onFetch,
@@ -88,7 +92,7 @@ export function ModelList({
         if (id === "" || models.some((model) => model.id === id)) {
             return;
         }
-        onChange([...models, newModel(id, apiFormat)]);
+        onChange([...models, newModel(id, modelTemplate)]);
     };
 
     const remove = (id: string) =>
@@ -144,6 +148,7 @@ export function ModelList({
                     <ModelRow
                         key={model.id}
                         model={model}
+                        paramCatalog={paramCatalog}
                         onEnabledChange={(enabled) =>
                             setEnabled(model.id, enabled)
                         }
@@ -213,7 +218,7 @@ export function ModelList({
                 onAdd={(picked) => {
                     onChange([
                         ...models,
-                        ...picked.map((id) => newModel(id, apiFormat)),
+                        ...picked.map((id) => newModel(id, modelTemplate)),
                     ]);
                     setRemote(null);
                 }}

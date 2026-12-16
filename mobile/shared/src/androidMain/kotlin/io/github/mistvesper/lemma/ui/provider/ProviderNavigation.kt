@@ -89,6 +89,7 @@ private fun ProviderDetailDestination(
                                 ProviderDetailViewModel(
                                     api,
                                     provider,
+                                    state.modelTemplate(provider.apiFormat),
                                     providers::store,
                                     providers::remove,
                                 )

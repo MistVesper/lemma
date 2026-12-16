@@ -41,6 +41,7 @@ const rpc = vi.hoisted(() => ({
                 providers: Provider[];
                 capabilityCatalog: never[];
                 paramCatalog: never[];
+                modelTemplates: never[];
             }>
         >(),
     listWebProviders:
@@ -199,6 +200,7 @@ beforeEach(() => {
         providers: [],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
     });
     rpc.listWebProviders.mockResolvedValue({ providers: [] });
     rpc.watchSessionStatuses.mockImplementation((_req, opts) =>
@@ -272,6 +274,7 @@ it("creates a session for the first message and opens it", async () => {
     rpc.listProviders.mockResolvedValue({
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
         providers: [
             create(ProviderSchema, {
                 id: "p1",
@@ -341,6 +344,7 @@ it("navigates settings with active counts and returns to the active session", as
     rpc.listProviders.mockResolvedValue({
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
         providers: [
             create(ProviderSchema, {
                 id: "p1",

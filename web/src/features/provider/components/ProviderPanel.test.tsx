@@ -9,6 +9,7 @@ import {
     BoolDomainSchema,
     ModelCapabilitiesSchema,
     ModelSchema,
+    ModelTemplateSchema,
     ParamSpecSchema,
     ProviderSchema,
     ProviderSource,
@@ -16,6 +17,7 @@ import {
 import type {
     CapabilityCatalogItem,
     Model,
+    ModelTemplate,
     ParamCatalogItem,
     Provider,
 } from "@/gen/lemma/v1/provider_pb";
@@ -61,6 +63,7 @@ const rpc = vi.hoisted(() => ({
                 providers: Provider[];
                 capabilityCatalog: CapabilityCatalogItem[];
                 paramCatalog: ParamCatalogItem[];
+                modelTemplates: ModelTemplate[];
             }>
         >(),
     createProvider: vi.fn<(req: object) => Promise<Reply>>(),
@@ -96,6 +99,12 @@ const protoModel = (id: string, enabled = true): Model =>
             }),
         ],
     });
+
+const OPENAI_TEMPLATE = create(ModelTemplateSchema, {
+    apiFormat: ApiFormat.OPENAI,
+    capabilities: protoModel("").capabilities,
+    params: protoModel("").params,
+});
 
 const provider = (
     id: string,
@@ -177,6 +186,7 @@ beforeEach(() => {
         ],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [OPENAI_TEMPLATE],
     });
     const customState: Record<string, ProviderFixture> = {};
     let predefinedState: { enabled?: boolean; apiKey?: string } = {};
@@ -248,6 +258,7 @@ it("shows an empty page without providers and creates from it", async () => {
         providers: [],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
     });
     renderPanel();
 
@@ -566,6 +577,7 @@ it("shows a predefined provider with editable models and no deletion, and requir
         providers: [predefinedProvider(), provider("acme", "Acme")],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
     });
     renderPanel();
 
@@ -612,6 +624,7 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
         ],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
     });
     rpc.resetProvider
         .mockRejectedValueOnce(offline())
@@ -664,6 +677,7 @@ it("saves a predefined key, enables the provider, and checks its models", async 
         providers: [predefinedProvider()],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
     });
     rpc.checkProvider.mockResolvedValue({ error: "" });
     renderPanel();

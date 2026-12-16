@@ -2,14 +2,32 @@ import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 
 import {
-    BoolDomainSchema,
-    IntRangeDomainSchema,
     ModelCapabilitiesSchema,
     ModelSchema,
+    ParamCatalogItemSchema,
     ParamSpecSchema,
+    ParamSurface,
 } from "@/gen/lemma/v1/provider_pb";
 
 import { formatContextWindow, modelCapabilities } from "./model-capabilities";
+
+const param = (key: string) => create(ParamSpecSchema, { key });
+
+const CATALOG = [
+    create(ParamCatalogItemSchema, {
+        template: param("include_thoughts"),
+        surface: ParamSurface.PARAMS,
+        reasoning: true,
+    }),
+    create(ParamCatalogItemSchema, {
+        template: param("web_search_max_uses"),
+        surface: ParamSurface.WEB,
+    }),
+    create(ParamCatalogItemSchema, {
+        template: param("stream"),
+        surface: ParamSurface.PARAMS,
+    }),
+];
 
 it("lists mounted capabilities once each, in display order", () => {
     const model = create(ModelSchema, {
@@ -21,21 +39,10 @@ it("lists mounted capabilities once each, in display order", () => {
             tools: true,
             deepseekWebSearch: true,
         }),
-        params: [
-            create(ParamSpecSchema, {
-                key: "thinking_budget_tokens",
-                domain: {
-                    case: "intRange",
-                    value: create(IntRangeDomainSchema, {
-                        min: 1024n,
-                        max: 32_000n,
-                    }),
-                },
-            }),
-        ],
+        params: [param("include_thoughts"), param("web_search_max_uses")],
     });
 
-    expect(modelCapabilities(model)).toEqual([
+    expect(modelCapabilities(model, CATALOG)).toEqual([
         "image",
         "audio",
         "video",
@@ -46,10 +53,22 @@ it("lists mounted capabilities once each, in display order", () => {
     ]);
 });
 
-it("detects web capability from web parameter specs and glm/google/url flags", () => {
-    const byWebParam = create(ModelSchema, {
-        params: [create(ParamSpecSchema, { key: "web_search_max_uses" })],
+it("takes reasoning and web parameters from the catalog", () => {
+    const byReasoningParam = create(ModelSchema, {
+        params: [param("include_thoughts")],
     });
+    const byWebParam = create(ModelSchema, {
+        params: [param("web_search_max_uses")],
+    });
+    const plain = create(ModelSchema, { params: [param("stream")] });
+
+    expect(modelCapabilities(byReasoningParam, CATALOG)).toEqual(["reasoning"]);
+    expect(modelCapabilities(byReasoningParam, [])).toEqual([]);
+    expect(modelCapabilities(byWebParam, CATALOG)).toEqual(["web"]);
+    expect(modelCapabilities(plain, CATALOG)).toEqual([]);
+});
+
+it("detects web capability from glm, google, and url flags", () => {
     const byGlm = create(ModelSchema, {
         capabilities: create(ModelCapabilitiesSchema, { glmWebSearch: true }),
     });
@@ -59,20 +78,10 @@ it("detects web capability from web parameter specs and glm/google/url flags", (
     const byUrl = create(ModelSchema, {
         capabilities: create(ModelCapabilitiesSchema, { urlContext: true }),
     });
-    const none = create(ModelSchema, {
-        params: [
-            create(ParamSpecSchema, {
-                key: "stream",
-                domain: { case: "flag", value: create(BoolDomainSchema) },
-            }),
-        ],
-    });
 
-    expect(modelCapabilities(byWebParam)).toEqual(["web"]);
-    expect(modelCapabilities(byGlm)).toEqual(["web"]);
-    expect(modelCapabilities(byGoogle)).toEqual(["web"]);
-    expect(modelCapabilities(byUrl)).toEqual(["web"]);
-    expect(modelCapabilities(none)).toEqual([]);
+    expect(modelCapabilities(byGlm, [])).toEqual(["web"]);
+    expect(modelCapabilities(byGoogle, [])).toEqual(["web"]);
+    expect(modelCapabilities(byUrl, [])).toEqual(["web"]);
 });
 
 it.each([

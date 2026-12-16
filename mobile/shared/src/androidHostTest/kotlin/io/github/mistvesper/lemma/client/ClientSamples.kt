@@ -6,6 +6,7 @@ import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
+import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.QueuedInput
@@ -18,11 +19,15 @@ import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
 import io.github.mistvesper.gen.lemma.v1.WebProvider
 import io.github.mistvesper.gen.lemma.v1.WebProviderKt
 import io.github.mistvesper.gen.lemma.v1.blockDelta
+import io.github.mistvesper.gen.lemma.v1.boolDomain
 import io.github.mistvesper.gen.lemma.v1.contentBlock
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.listMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.message
 import io.github.mistvesper.gen.lemma.v1.messageSettled
+import io.github.mistvesper.gen.lemma.v1.modelCapabilities
+import io.github.mistvesper.gen.lemma.v1.modelTemplate
+import io.github.mistvesper.gen.lemma.v1.paramSpec
 import io.github.mistvesper.gen.lemma.v1.provider
 import io.github.mistvesper.gen.lemma.v1.queueUpdated
 import io.github.mistvesper.gen.lemma.v1.session
@@ -48,6 +53,22 @@ fun epochTimestamp(millis: Long): Timestamp =
         .setNanos(((millis % 1_000L) * 1_000_000L).toInt())
         .build()
 
+/**
+ * The OpenAI [ModelTemplate] as the engine lists it: tool calling, usage in streams, and streaming
+ * on.
+ */
+val SAMPLE_MODEL_TEMPLATE: ModelTemplate = modelTemplate {
+    apiFormat = ApiFormat.API_FORMAT_OPENAI
+    capabilities = modelCapabilities {
+        tools = true
+        streamIncludeUsage = true
+    }
+    params += paramSpec {
+        key = "stream"
+        flag = boolDomain { defaultValue = true }
+    }
+}
+
 /** An OpenAI custom [Provider] named and identified by [id] offering [models]. */
 fun sampleProvider(
     id: String,
@@ -65,7 +86,7 @@ fun sampleProvider(
     baseUrl = "https://api.example.com/v1"
     apiPath = ""
     this.apiKey = apiKey
-    this.models.addAll(models.map { newCustomModel(it, tools = true) })
+    this.models.addAll(models.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
 }
 
 /** A predefined [Provider] serving Anthropic format with tool-capable [models]. */
@@ -82,7 +103,7 @@ fun samplePredefinedProvider(
     this.enabled = enabled
     apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
     this.apiKey = apiKey
-    this.models.addAll(models.map { newCustomModel(it, tools = true) })
+    this.models.addAll(models.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
 }
 
 /** A Protobuf [WebProvider] sample for tests. */

@@ -121,6 +121,9 @@ export function ProviderPanel() {
                 provider={provider}
                 capabilityCatalog={store.capabilityCatalog}
                 paramCatalog={store.paramCatalog}
+                modelTemplate={store.modelTemplates.find(
+                    (template) => template.apiFormat === provider.apiFormat,
+                )}
                 onSave={(patch) => store.update(provider.id, patch)}
                 onToggleEnabled={(enabled) =>
                     void applyPatch(() =>

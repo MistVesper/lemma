@@ -24,6 +24,7 @@ const rpc = vi.hoisted(() => ({
                 providers: [];
                 capabilityCatalog: [];
                 paramCatalog: [];
+                modelTemplates: [];
             }>
         >(),
 }));
@@ -32,7 +33,7 @@ vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
 const model = (id: string, enabled = true): Model =>
     create(ModelSchema, {
-        ...newModel(id, ApiFormat.OPENAI),
+        ...newModel(id, undefined),
         name: `Model ${id}`,
         enabled,
     });
@@ -108,6 +109,7 @@ it("loads the providers on first use", async () => {
         providers: [],
         capabilityCatalog: [],
         paramCatalog: [],
+        modelTemplates: [],
     });
 
     renderHook(() => useModelOptions());

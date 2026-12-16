@@ -18,8 +18,8 @@ use lemma_store::provider::{
 
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::provider_mapping::{
-    capability_catalog_to_proto, map_domain, models_from_proto, param_catalog_to_proto,
-    require_format, to_proto,
+    capability_catalog_to_proto, map_domain, model_templates_to_proto, models_from_proto,
+    param_catalog_to_proto, require_format, to_proto,
 };
 
 #[derive(Debug)]
@@ -46,6 +46,7 @@ impl<C: Connector> v1::ProviderService for ProviderRpc<C> {
             providers: providers.into_iter().map(to_proto).collect(),
             capability_catalog: capability_catalog_to_proto(),
             param_catalog: param_catalog_to_proto(),
+            model_templates: model_templates_to_proto(),
             ..Default::default()
         })
     }

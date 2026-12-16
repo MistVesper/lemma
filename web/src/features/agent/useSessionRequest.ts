@@ -62,6 +62,7 @@ export function useSessionRequest(
         const webSearchMode = webSearchModeFor(
             stored.webSearchMode,
             target?.model,
+            paramCatalog,
         );
         const base = {
             providerId: selection.providerId,
@@ -91,8 +92,12 @@ export function useSessionRequest(
                       paramCatalog,
                       stored.params[modelKey] ?? {},
                   ),
-        webSearchMode: webSearchModeFor(stored.webSearchMode, selected?.model),
-        builtinWebSearch: hasBuiltinWebSearch(selected?.model),
+        webSearchMode: webSearchModeFor(
+            stored.webSearchMode,
+            selected?.model,
+            paramCatalog,
+        ),
+        builtinWebSearch: hasBuiltinWebSearch(selected?.model, paramCatalog),
         setParam: (name, state) => {
             if (modelKey !== undefined) {
                 setStored({

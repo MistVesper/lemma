@@ -1,17 +1,18 @@
 package io.github.mistvesper.lemma.ui.provider
 
+import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
-import io.github.mistvesper.gen.lemma.v1.boolDomain
 import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.paramSpec
+import io.github.mistvesper.gen.lemma.v1.model
 import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
+import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
-import io.github.mistvesper.lemma.client.newCustomModel
+import io.github.mistvesper.lemma.client.newModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
@@ -49,8 +50,14 @@ class ProviderDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(initial: Provider = stored) =
-        ProviderDetailViewModel(api, initial, { changes += it }, { deletions += it })
+    private fun viewModel(modelTemplate: ModelTemplate? = SAMPLE_MODEL_TEMPLATE) =
+        ProviderDetailViewModel(
+            api,
+            stored,
+            modelTemplate,
+            { changes += it },
+            { deletions += it },
+        )
 
     @Test
     fun savingSendsOnlyTheChangedConnectionFieldsAndClearsKeys() = runTest {
@@ -179,28 +186,38 @@ class ProviderDetailViewModelTest {
     }
 
     @Test
-    fun toolCallingTogglePreservesExistingModelParams() = runTest {
-        val streamSpec = paramSpec {
-            key = "stream"
-            flag = boolDomain { defaultValue = true }
-        }
-        val initial = stored.copy {
-            models.clear()
-            models.add(newCustomModel("gpt-4o", tools = true).copy { params += streamSpec })
-            models.add(newCustomModel("gpt-4o-mini", tools = true))
-        }
-        var current = initial
+    fun aProviderFormatWithoutATemplateAddsBareEnabledModels() = runTest {
+        var current = stored
         api.onUpdateProvider = { req -> current.applied(req).also { current = it } }
-        val viewModel = viewModel(initial)
+        val viewModel = viewModel(modelTemplate = null)
+
+        viewModel.addModel("o3")
+        advanceUntilIdle()
+
+        assertEquals(
+            model {
+                id = "o3"
+                name = "o3"
+                enabled = true
+            },
+            viewModel.provider.modelsList.first(),
+        )
+    }
+
+    @Test
+    fun toolCallingTogglePreservesExistingModelParams() = runTest {
+        var current = stored
+        api.onUpdateProvider = { req -> current.applied(req).also { current = it } }
+        val viewModel = viewModel()
 
         viewModel.setToolCalling("gpt-4o", false)
         advanceUntilIdle()
 
+        val withoutTools = SAMPLE_MODEL_TEMPLATE.copy {
+            capabilities = capabilities.copy { tools = false }
+        }
         val expected =
-            listOf(
-                newCustomModel("gpt-4o", tools = false).copy { params += streamSpec },
-                newCustomModel("gpt-4o-mini", tools = true),
-            )
+            listOf(newModel("gpt-4o", withoutTools), newModel("gpt-4o-mini", SAMPLE_MODEL_TEMPLATE))
         assertEquals(expected, viewModel.provider.modelsList)
         assertEquals(
             listOf(
@@ -446,7 +463,9 @@ class ProviderDetailViewModelTest {
 
 private fun modelsPatchRequest(vararg ids: String) = updateProviderRequest {
     id = "openai"
-    models = providerModelsPatch { models.addAll(ids.map { newCustomModel(it, tools = true) }) }
+    models = providerModelsPatch {
+        models.addAll(ids.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
+    }
 }
 
 private fun Provider.applied(req: UpdateProviderRequest): Provider = copy {

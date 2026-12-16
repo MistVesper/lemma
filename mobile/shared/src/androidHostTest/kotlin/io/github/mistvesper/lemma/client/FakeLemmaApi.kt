@@ -135,7 +135,10 @@ class FakeLemmaApi : LemmaApi {
 
     override suspend fun listProviders(): ListProvidersResponse {
         calls += Call("listProviders")
-        return listProvidersResponse { providers.addAll(onListProviders()) }
+        return listProvidersResponse {
+            providers.addAll(onListProviders())
+            modelTemplates += SAMPLE_MODEL_TEMPLATE
+        }
     }
 
     override suspend fun createProvider(request: CreateProviderRequest): Provider {

@@ -167,7 +167,6 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
     }
 
     private fun store(changed: WebProvider) {
-        val current = (state as WebProviderState.Ready).providers
-        state = WebProviderState.Ready(current.map { if (it.id == changed.id) changed else it })
+        state = WebProviderState.Ready(providers.map { if (it.id == changed.id) changed else it })
     }
 }

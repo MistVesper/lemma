@@ -74,8 +74,7 @@ export function buildTurnSteps(assistantSteps: UiMessage[]): TurnStep[] {
                         .some(
                             (later) => later.state === "done" && !later.isError,
                         );
-                const argument = formatToolArgument(call.name, call.arguments);
-                const parsed = parseToolOutput(call, argument);
+                const { argument, via, detail } = describeToolCall(call);
                 steps.push({
                     id: call.id,
                     kind: "tool",
@@ -84,11 +83,11 @@ export function buildTurnSteps(assistantSteps: UiMessage[]): TurnStep[] {
                     plainArgument: call.name === "web_search",
                     startedAt: call.startedAt,
                     finishedAt: call.finishedAt,
-                    via: parsed.via,
+                    via,
                     isError: call.isError,
                     selfHealed: call.isError && hasLaterSuccess,
                     state: call.state,
-                    detail: parsed.detail,
+                    detail,
                 });
                 callCursor += 1;
             } else if (block.kind === "web_search") {
@@ -131,16 +130,36 @@ function resolveToolCall(
     );
 }
 
+const describedToolCalls = new WeakMap<
+    UiToolCall,
+    { argument: string; via?: string | undefined; detail: DetailPayload }
+>();
+
+/**
+ * The display argument and parsed output of `call`, parsed once per call object
+ * so steps rebuilt on every streamed frame reuse unchanged calls.
+ */
+function describeToolCall(call: UiToolCall): {
+    argument: string;
+    via?: string | undefined;
+    detail: DetailPayload;
+} {
+    const cached = describedToolCalls.get(call);
+    if (cached !== undefined) {
+        return cached;
+    }
+    const argument = formatToolArgument(call.name, call.arguments);
+    const described = { argument, ...parseToolOutput(call, argument) };
+    describedToolCalls.set(call, described);
+    return described;
+}
+
 function thinkingStep(
     item: UiMessage,
     block: Extract<UiContentBlock, { kind: "thinking" }>,
     blockIndex: number,
 ): TurnStep {
-    const argument =
-        block.thinking
-            .split("\n")
-            .find((line) => line.trim() !== "")
-            ?.trim() ?? "";
+    const argument = firstNonBlankLine(block.thinking);
     const state =
         item.status === "streaming" && block.finishedAt === undefined
             ? "running"
@@ -157,6 +176,17 @@ function thinkingStep(
         state,
         detail: { kind: "prose", text: block.thinking },
     };
+}
+
+function firstNonBlankLine(text: string): string {
+    for (let start = 0; ;) {
+        const end = text.indexOf("\n", start);
+        const line = text.slice(start, end < 0 ? undefined : end).trim();
+        if (line !== "" || end < 0) {
+            return line;
+        }
+        start = end + 1;
+    }
 }
 
 /** Localized short verb badge for a timeline step or detail-pane header. */

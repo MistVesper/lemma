@@ -1,4 +1,3 @@
-import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { create } from "zustand";
 
 import type { SessionStatus } from "@/gen/lemma/v1/agent_pb";
@@ -8,13 +7,11 @@ import { abortableDelay } from "@/store/abortable-delay";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
-import type { SessionSummary } from "./grouping";
-
 const MAX_BACKOFF_MS = 5000;
 const BASE_BACKOFF_MS = 500;
 
 export interface SessionState {
-    list: SessionSummary[];
+    list: Session[];
     loadState: LoadState;
     viewingId: string | null;
     unseenDoneIds: Set<string>;
@@ -67,10 +64,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
             }
             try {
                 const res = await sessionClient.listSessions({});
-                set({
-                    list: res.sessions.map(toSummary),
-                    loadState: READY_STATE,
-                });
+                set({ list: res.sessions, loadState: READY_STATE });
                 ensureStatusWatch();
             } catch (error) {
                 set({ loadState: { status: "error", error } });
@@ -81,20 +75,20 @@ export const useSessionStore = create<SessionState>()((set, get) => {
             const res = await sessionClient.createSession(
                 directory === undefined ? {} : { directory },
             );
-            if (res.session === undefined) {
+            const session = res.session;
+            if (session === undefined) {
                 throw new Error("no session in response");
             }
-            const session = toSummary(res.session);
             set((s) => ({ list: [session, ...s.list] }));
             return session.id;
         },
 
         rename: async (id, title) => {
             const res = await sessionClient.renameSession({ id, title });
-            if (res.session === undefined) {
+            const session = res.session;
+            if (session === undefined) {
                 return;
             }
-            const session = toSummary(res.session);
             set((s) => ({
                 list: s.list.map((c) => (c.id === id ? session : c)),
             }));
@@ -137,14 +131,14 @@ export const useSessionStore = create<SessionState>()((set, get) => {
                         return c;
                     }
                     const activeId = nonEmpty(status.activeMessageId);
-                    const updatedAtMs =
+                    const updated =
                         status.updatedAt === undefined
-                            ? c.updatedAtMs
-                            : timestampDate(status.updatedAt).getTime();
+                            ? c
+                            : { ...c, updatedAt: status.updatedAt };
                     if (activeId !== undefined) {
                         unseenDoneIds = withoutId(unseenDoneIds, c.id);
                         erroredIds = withoutId(erroredIds, c.id);
-                        return { ...c, updatedAtMs, activeMessageId: activeId };
+                        return { ...updated, activeMessageId: activeId };
                     }
                     switch (status.lastOutcome?.kind.case) {
                         case "error":
@@ -161,7 +155,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
                         default:
                             break;
                     }
-                    return clearActiveMessage({ ...c, updatedAtMs });
+                    return clearActiveMessage(updated);
                 });
                 return { list, unseenDoneIds, erroredIds };
             });
@@ -257,22 +251,7 @@ function withId(set: Set<string>, id: string): Set<string> {
     return set.has(id) ? set : new Set([...set, id]);
 }
 
-function clearActiveMessage(session: SessionSummary): SessionSummary {
+function clearActiveMessage(session: Session): Session {
     const { activeMessageId: _, ...rest } = session;
     return rest;
-}
-
-function toSummary(c: Session): SessionSummary {
-    const active = nonEmpty(c.activeMessageId);
-    const dir = nonEmpty(c.directory);
-    return {
-        id: c.id,
-        title: c.title,
-        updatedAtMs:
-            c.updatedAt === undefined
-                ? 0
-                : timestampDate(c.updatedAt).getTime(),
-        ...(dir === undefined ? {} : { directory: dir }),
-        ...(active === undefined ? {} : { activeMessageId: active }),
-    };
 }

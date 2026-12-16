@@ -115,17 +115,13 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-it("loads the list with update times, activeMessageId, and zero when unknown", () => {
+it("loads the listed sessions as the engine returns them", () => {
     expect(useSessionStore.getState().loadState).toEqual({ status: "ready" });
     expect(list()).toEqual([
-        {
-            id: "c1",
-            title: "First",
-            updatedAtMs: 5000,
-            directory: "C:\\work\\first",
+        session("c1", "First", 5000, "C:\\work\\first", {
             activeMessageId: "m3",
-        },
-        { id: "c2", title: "", updatedAtMs: 0 },
+        }),
+        session("c2", ""),
     ]);
     expect(rpc.watchSessionStatuses).toHaveBeenCalledOnce();
 });
@@ -162,7 +158,7 @@ it("replaces a renamed session in place", async () => {
         id: "c2",
         title: "Second",
     });
-    expect(list()[1]).toEqual({ id: "c2", title: "Second", updatedAtMs: 7000 });
+    expect(list()[1]).toEqual(session("c2", "Second", 7000));
 });
 
 it("keeps the list when a rename returns no session", async () => {
@@ -243,19 +239,11 @@ it("applies live WatchSessionStatuses batches across viewing and background sess
         }),
     ]);
 
-    expect(list()[0]).toEqual({
-        id: "c1",
-        title: "First",
-        updatedAtMs: 8000,
-        directory: "C:\\work\\first",
-    });
+    expect(list()[0]).toEqual(session("c1", "First", 8000, "C:\\work\\first"));
     expect(useSessionStore.getState().unseenDoneIds.has("c1")).toBe(false);
-    expect(list()[1]).toEqual({
-        id: "c2",
-        title: "",
-        updatedAtMs: 9000,
-        activeMessageId: "m10",
-    });
+    expect(list()[1]).toEqual(
+        session("c2", "", 9000, undefined, { activeMessageId: "m10" }),
+    );
 
     setViewingSession(null);
     store.applyStatuses([

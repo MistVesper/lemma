@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Session } from "@/gen/lemma/v1/session_pb";
 import { errorText } from "@/i18n/error-text";
 import {
     Button,
@@ -19,7 +20,6 @@ import {
     groupSessions,
     visibleDirectorySessions,
 } from "../grouping";
-import type { SessionSummary } from "../grouping";
 import { setViewingSession, useSessions } from "../useSessions";
 import { DirectoryGroupHeader } from "./DirectoryGroupHeader";
 import { SessionItem } from "./SessionItem";
@@ -30,7 +30,7 @@ interface SessionGroupsProps {
     isNewSessionView: boolean;
     onOpenSession: (id: string) => void;
     onNewInDirectory?: ((directory: string | undefined) => void) | undefined;
-    onRequestRename: (session: SessionSummary) => void;
+    onRequestRename: (session: Session) => void;
     onDeleteSession: (id: string) => void;
 }
 

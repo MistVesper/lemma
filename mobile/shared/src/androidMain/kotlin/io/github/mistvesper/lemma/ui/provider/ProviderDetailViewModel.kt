@@ -18,8 +18,6 @@ import io.github.mistvesper.lemma.client.withTools
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Edits one custom provider directly over Protobuf [Provider] and [Model] messages, creating added
@@ -32,7 +30,7 @@ internal class ProviderDetailViewModel(
     private val onChange: (Provider) -> Unit,
     private val onDelete: (String) -> Unit,
 ) : ViewModel() {
-    private val mutationMutex = Mutex()
+    private val writes = ProviderWrites(api, viewModelScope, { provider }, ::show) { error = it }
 
     var provider by mutableStateOf(initial)
         private set
@@ -93,7 +91,7 @@ internal class ProviderDetailViewModel(
         val trimmedKey = apiKey.trim()
         val trimmedUrl = baseUrl.trim()
         val trimmedPath = apiPath.trim()
-        viewModelScope.launch {
+        writes.launch {
             try {
                 val request = updateProviderRequest {
                     id = provider.id
@@ -121,23 +119,10 @@ internal class ProviderDetailViewModel(
 
     fun setEnabled(enabled: Boolean) {
         error = null
-        viewModelScope.launch {
-            mutationMutex.withLock {
-                val previous = provider
-                show(previous.copy { this.enabled = enabled })
-                try {
-                    val saved =
-                        api.updateProvider(
-                            updateProviderRequest {
-                                id = previous.id
-                                this.enabled = enabled
-                            }
-                        )
-                    show(saved)
-                } catch (e: ServiceException) {
-                    show(previous)
-                    error = errorText(e.failure)
-                }
+        writes.update({ it.copy { this.enabled = enabled } }) { changed ->
+            updateProviderRequest {
+                id = changed.id
+                this.enabled = changed.enabled
             }
         }
     }
@@ -155,7 +140,7 @@ internal class ProviderDetailViewModel(
         val name = draftName() ?: return
         renaming = true
         nameError = null
-        viewModelScope.launch {
+        writes.launch {
             try {
                 val saved =
                     api.updateProvider(
@@ -176,7 +161,7 @@ internal class ProviderDetailViewModel(
 
     fun delete() {
         error = null
-        viewModelScope.launch {
+        writes.launch {
             try {
                 api.deleteProvider(provider.id)
                 onDelete(provider.id)
@@ -234,29 +219,16 @@ internal class ProviderDetailViewModel(
 
     private fun setModels(transform: (List<Model>) -> List<Model>) {
         error = null
-        viewModelScope.launch {
-            mutationMutex.withLock {
-                val previous = provider
-                val updatedModels = transform(previous.modelsList)
-                show(
-                    previous.copy {
-                        models.clear()
-                        models.addAll(updatedModels)
-                    }
-                )
-                try {
-                    val saved =
-                        api.updateProvider(
-                            updateProviderRequest {
-                                id = previous.id
-                                models = providerModelsPatch { models.addAll(updatedModels) }
-                            }
-                        )
-                    show(saved)
-                } catch (e: ServiceException) {
-                    show(previous)
-                    error = errorText(e.failure)
-                }
+        writes.update({ previous ->
+            val updated = transform(previous.modelsList)
+            previous.copy {
+                models.clear()
+                models.addAll(updated)
+            }
+        }) { changed ->
+            updateProviderRequest {
+                id = changed.id
+                models = providerModelsPatch { models.addAll(changed.modelsList) }
             }
         }
     }

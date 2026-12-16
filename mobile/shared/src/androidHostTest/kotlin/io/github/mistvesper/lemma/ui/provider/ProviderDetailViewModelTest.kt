@@ -163,6 +163,30 @@ class ProviderDetailViewModelTest {
     }
 
     @Test
+    fun aRejectedToggleKeepsTheKeySavedWhileItRan() = runTest {
+        val toggleGate = CompletableDeferred<Unit>()
+        var current = stored
+        api.onUpdateProvider = { req ->
+            if (req.hasEnabled()) {
+                toggleGate.await()
+                throw ServiceException(ServiceFailure.Network)
+            }
+            current.applied(req).also { current = it }
+        }
+        val viewModel = viewModel()
+
+        viewModel.setEnabled(false)
+        advanceUntilIdle()
+        viewModel.apiKey = "sk-new"
+        viewModel.save()
+        advanceUntilIdle()
+        toggleGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("sk-new" to true, viewModel.provider.apiKey to viewModel.provider.enabled)
+    }
+
+    @Test
     fun modelsAreAddedFirstOnceWithToolCallingAndRemovedAtOnceSerialized() = runTest {
         var current = stored
         api.onUpdateProvider = { req -> current.applied(req).also { current = it } }

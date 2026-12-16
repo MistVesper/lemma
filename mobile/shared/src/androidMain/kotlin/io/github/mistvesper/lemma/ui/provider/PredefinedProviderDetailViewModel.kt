@@ -12,9 +12,6 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** Edits the API key and enabled flag of one predefined provider. */
 internal class PredefinedProviderDetailViewModel(
@@ -22,7 +19,7 @@ internal class PredefinedProviderDetailViewModel(
     initial: Provider,
     private val onChange: (Provider) -> Unit,
 ) : ViewModel() {
-    private val mutationMutex = Mutex()
+    private val writes = ProviderWrites(api, viewModelScope, { provider }, ::show) { error = it }
 
     var provider by mutableStateOf(initial)
         private set
@@ -59,7 +56,7 @@ internal class PredefinedProviderDetailViewModel(
         saving = true
         error = null
         val trimmed = apiKey.trim()
-        viewModelScope.launch {
+        writes.launch {
             try {
                 val saved =
                     api.updateProvider(
@@ -87,23 +84,10 @@ internal class PredefinedProviderDetailViewModel(
     fun setEnabled(enabled: Boolean) {
         if (enabled && !canEnable) return
         error = null
-        viewModelScope.launch {
-            mutationMutex.withLock {
-                val previous = provider
-                show(previous.copy { this.enabled = enabled })
-                try {
-                    val saved =
-                        api.updateProvider(
-                            updateProviderRequest {
-                                id = previous.id
-                                this.enabled = enabled
-                            }
-                        )
-                    show(saved)
-                } catch (e: ServiceException) {
-                    show(previous)
-                    error = errorText(e.failure)
-                }
+        writes.update({ it.copy { this.enabled = enabled } }) { changed ->
+            updateProviderRequest {
+                id = changed.id
+                this.enabled = changed.enabled
             }
         }
     }

@@ -39,6 +39,7 @@ pub(crate) async fn write_new_log(
         .await?;
     file.write_all(&line).await?;
     file.flush().await?;
+    file.sync_data().await?;
     Ok(file_stamp(&file.metadata().await?))
 }
 
@@ -46,7 +47,7 @@ pub(crate) async fn write_new_log(
 ///
 /// # Errors
 ///
-/// [`SessionError::Store`] when opening, truncating, or seeking fails.
+/// [`SessionError::Store`] when opening, truncating, syncing, or seeking fails.
 pub async fn open_append_log(path: &Path) -> Result<fs::File, SessionError> {
     let mut file = fs::OpenOptions::new()
         .read(true)
@@ -60,11 +61,12 @@ pub async fn open_append_log(path: &Path) -> Result<fs::File, SessionError> {
     Ok(file)
 }
 
-/// Appends one JSONL entry to an already aligned log file and returns its new `(file_size, mtime_ns)`.
+/// Appends one JSONL entry to an already aligned log file, syncs it to disk, and returns the
+/// file's new `(file_size, mtime_ns)`.
 ///
 /// # Errors
 ///
-/// [`SessionError::Store`] when serialization, write, flush, or stat fails.
+/// [`SessionError::Store`] when serialization, write, flush, sync, or stat fails.
 pub async fn append_entry_to_file(
     file: &mut fs::File,
     entry: &SessionEntry,
@@ -76,6 +78,7 @@ pub async fn append_entry_to_file(
     file.seek(SeekFrom::End(0)).await?;
     file.write_all(&line).await?;
     file.flush().await?;
+    file.sync_data().await?;
     Ok(file_stamp(&file.metadata().await?))
 }
 
@@ -90,7 +93,7 @@ pub async fn read_parsed_log(path: &Path) -> Result<ParsedSessionLog, SessionErr
 }
 
 async fn truncate_incomplete_tail(file: &mut fs::File) -> io::Result<u64> {
-    use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
     let len = file.metadata().await?.len();
     if len == 0 {
@@ -113,7 +116,7 @@ async fn truncate_incomplete_tail(file: &mut fs::File) -> io::Result<u64> {
         if let Some(pos) = slice.iter().rposition(|&b| b == b'\n') {
             let valid_len = cursor + pos as u64 + 1;
             file.set_len(valid_len).await?;
-            file.flush().await?;
+            file.sync_data().await?;
             file.seek(SeekFrom::End(0)).await?;
             return Ok(valid_len);
         }

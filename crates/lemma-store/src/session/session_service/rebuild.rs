@@ -155,6 +155,7 @@ async fn sync_log(
 async fn truncate_log(path: &Path, len: usize) -> io::Result<(i64, i64)> {
     let file = fs::OpenOptions::new().write(true).open(path).await?;
     file.set_len(len as u64).await?;
+    file.sync_data().await?;
     Ok(file_stamp(&file.metadata().await?))
 }
 

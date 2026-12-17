@@ -509,198 +509,191 @@ mod tests {
         );
     }
 
+    fn text_delta(content: &str) -> SessionEventKind {
+        SessionEventKind::TextDelta {
+            block_index: 0,
+            content: content.to_owned(),
+        }
+    }
+
+    fn thinking_delta(content: &str) -> SessionEventKind {
+        SessionEventKind::ThinkingDelta {
+            block_index: 0,
+            content: content.to_owned(),
+        }
+    }
+
+    fn event_kinds(frames: &[WatchFrame]) -> Vec<Vec<SessionEventKind>> {
+        frames
+            .iter()
+            .map(|frame| frame.events.iter().map(|ev| ev.kind.clone()).collect())
+            .collect()
+    }
+
+    fn running_slot() -> Arc<SessionSlot<()>> {
+        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+        slot.start_run(Uuid::new_v4(), CancelToken::new());
+        slot
+    }
+
+    fn finish(slot: &SessionSlot<()>) {
+        let _ =
+            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
+    }
+
     #[tokio::test]
-    async fn watch_frames_covers_coalescing_empty_updates_reset_delete_and_shutdown() {
+    async fn a_watch_opened_after_shutdown_ends_without_frames() {
+        let slot = running_slot();
+        slot.emit_at(Utc::now(), text_delta("a"));
+        let shutdown = CancelToken::new();
+        shutdown.cancel();
+
+        let frames: Vec<_> = watch_frames(slot, 0, 0, Duration::ZERO, shutdown, noop_idle)
+            .collect()
+            .await;
+
+        assert!(frames.is_empty(), "{frames:?}");
+    }
+
+    #[tokio::test]
+    async fn a_watch_on_an_idle_session_without_events_ends_without_frames() {
         let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
 
-        let cancelled = CancelToken::new();
-        cancelled.cancel();
-        let shut_frames: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            0,
-            0,
-            Duration::from_millis(20),
-            cancelled,
-            noop_idle,
-        )
-        .collect()
-        .await;
-        assert!(shut_frames.is_empty());
+        let frames: Vec<_> = watch(&slot, 0, Duration::from_millis(20)).collect().await;
 
-        let idle_frames: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            0,
-            0,
-            Duration::from_millis(20),
-            CancelToken::new(),
-            noop_idle,
-        )
-        .collect()
-        .await;
-        assert!(idle_frames.is_empty());
+        assert!(frames.is_empty(), "{frames:?}");
+    }
 
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
+    #[tokio::test(start_paused = true)]
+    async fn deltas_inside_one_coalescing_window_arrive_merged_in_one_frame() {
+        let slot = running_slot();
         let producer = Arc::clone(&slot);
         let task = tokio::spawn(async move {
             time::sleep(Duration::from_millis(10)).await;
-            let now = Utc::now();
-            producer.emit_at(
-                now,
-                SessionEventKind::ToolCallUpdated {
-                    call_id: "c1".to_owned(),
-                    output_delta: String::new(),
-                },
-            );
-            producer.emit_at(
-                now,
-                SessionEventKind::TextDelta {
-                    block_index: 0,
-                    content: "a".to_owned(),
-                },
-            );
+            producer.emit_at(Utc::now(), tool_chunk(""));
+            producer.emit_at(Utc::now(), text_delta("a"));
             time::sleep(Duration::from_millis(10)).await;
-            producer.emit_at(
-                Utc::now(),
-                SessionEventKind::TextDelta {
-                    block_index: 0,
-                    content: "b".to_owned(),
-                },
-            );
+            producer.emit_at(Utc::now(), text_delta("b"));
             time::sleep(Duration::from_millis(90)).await;
-            producer.emit_at(
-                Utc::now(),
-                SessionEventKind::ThinkingDelta {
-                    block_index: 0,
-                    content: "t1".to_owned(),
-                },
-            );
+            producer.emit_at(Utc::now(), thinking_delta("t1"));
             time::sleep(Duration::from_millis(10)).await;
-            let end = Utc::now();
-            producer.emit_at(
-                end,
-                SessionEventKind::ThinkingDelta {
-                    block_index: 0,
-                    content: "t2".to_owned(),
-                },
-            );
-            producer.emit_at(
-                end,
-                SessionEventKind::ToolCallUpdated {
-                    call_id: "c1".to_owned(),
-                    output_delta: "o1".to_owned(),
-                },
-            );
-            producer.emit_at(
-                end,
-                SessionEventKind::ToolCallUpdated {
-                    call_id: "c1".to_owned(),
-                    output_delta: "o2".to_owned(),
-                },
-            );
-            let _ =
-                producer.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, end);
+            producer.emit_at(Utc::now(), thinking_delta("t2"));
+            producer.emit_at(Utc::now(), tool_chunk("o1"));
+            producer.emit_at(Utc::now(), tool_chunk("o2"));
+            finish(&producer);
         });
+
+        let frames: Vec<_> = watch(&slot, 0, Duration::from_millis(60)).collect().await;
+        assert!(task.await.is_ok(), "producer task panicked");
+
+        assert_eq!(
+            event_kinds(&frames),
+            [
+                vec![text_delta("ab")],
+                vec![
+                    thinking_delta("t1t2"),
+                    tool_chunk("o1o2"),
+                    SessionEventKind::TurnDone
+                ],
+            ],
+            "the window closes the first frame; the terminal event closes the second"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_finished_turn_replays_as_one_merged_frame() {
+        let slot = running_slot();
+        slot.emit_at(Utc::now(), text_delta("a"));
+        slot.emit_at(Utc::now(), text_delta("b"));
+        finish(&slot);
+
+        let frames: Vec<_> = watch(&slot, 0, Duration::ZERO).collect().await;
+
+        assert_eq!(
+            event_kinds(&frames),
+            [vec![text_delta("ab"), SessionEventKind::TurnDone]]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_watch_resuming_a_stale_epoch_receives_one_reset_frame() {
+        let slot = running_slot();
+        slot.emit_at(Utc::now(), text_delta("a"));
+        finish(&slot);
+        let stale_epoch = slot.state.borrow().epoch.wrapping_add(1);
+
         let frames: Vec<_> = watch_frames(
             Arc::clone(&slot),
             0,
-            0,
-            Duration::from_millis(60),
-            CancelToken::new(),
-            noop_idle,
-        )
-        .collect()
-        .await;
-        let _ = task.await;
-        assert!(frames.len() >= 2);
-
-        let replay_frames: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            0,
-            0,
+            stale_epoch,
             Duration::ZERO,
             CancelToken::new(),
             noop_idle,
         )
         .collect()
         .await;
-        assert_eq!(replay_frames.len(), 1);
 
-        let reset_frames: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            0,
-            frames[0].epoch.wrapping_add(1),
-            Duration::ZERO,
-            CancelToken::new(),
-            noop_idle,
-        )
-        .collect()
-        .await;
-        assert_eq!(reset_frames.len(), 1);
-        assert!(reset_frames[0].reset);
-
-        let wait_cancel = CancelToken::new();
-        let wait_cancel_bg = wait_cancel.clone();
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let cancel_task = tokio::spawn(async move {
-            time::sleep(Duration::from_millis(15)).await;
-            wait_cancel_bg.cancel();
-        });
-        let cancelled_while_waiting: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            0,
-            0,
-            Duration::from_millis(40),
-            wait_cancel,
-            noop_idle,
-        )
-        .collect()
-        .await;
-        let _ = cancel_task.await;
-        assert!(cancelled_while_waiting.is_empty());
-
-        let coal_cancel = CancelToken::new();
-        let coal_cancel_bg = coal_cancel.clone();
-        slot.emit_at(
-            Utc::now(),
-            SessionEventKind::TextDelta {
-                block_index: 0,
-                content: "c".to_owned(),
-            },
+        assert!(
+            matches!(frames.as_slice(), [frame] if frame.reset && frame.events.is_empty()),
+            "{frames:?}"
         );
-        let coal_task = tokio::spawn(async move {
-            time::sleep(Duration::from_millis(10)).await;
-            coal_cancel_bg.cancel();
-        });
-        let cancelled_in_coalesce: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            0,
-            0,
-            Duration::from_millis(80),
-            coal_cancel,
-            noop_idle,
-        )
-        .collect()
-        .await;
-        let _ = coal_task.await;
-        assert_eq!(cancelled_in_coalesce.len(), 1);
+    }
 
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_while_waiting_for_events_ends_the_watch() {
+        let slot = running_slot();
+        let shutdown = CancelToken::new();
+        let trigger = shutdown.clone();
+        let task = tokio::spawn(async move {
+            time::sleep(Duration::from_millis(15)).await;
+            trigger.cancel();
+        });
+
+        let frames: Vec<_> =
+            watch_frames(slot, 0, 0, Duration::from_millis(40), shutdown, noop_idle)
+                .collect()
+                .await;
+        assert!(task.await.is_ok(), "shutdown task panicked");
+
+        assert!(frames.is_empty(), "{frames:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_inside_the_coalescing_window_flushes_the_pending_frame() {
+        let slot = running_slot();
+        slot.emit_at(Utc::now(), text_delta("c"));
+        let shutdown = CancelToken::new();
+        let trigger = shutdown.clone();
+        let task = tokio::spawn(async move {
+            time::sleep(Duration::from_millis(10)).await;
+            trigger.cancel();
+        });
+
+        let frames: Vec<_> =
+            watch_frames(slot, 0, 0, Duration::from_millis(80), shutdown, noop_idle)
+                .collect()
+                .await;
+        assert!(task.await.is_ok(), "shutdown task panicked");
+
+        assert_eq!(event_kinds(&frames), [vec![text_delta("c")]]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn deleting_the_session_ends_a_waiting_watch() {
+        let slot = running_slot();
+        slot.emit_at(Utc::now(), text_delta("seen"));
+        let caught_up = slot.state.borrow().next_seq.saturating_sub(1);
         let deleter = Arc::clone(&slot);
-        let del_task = tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             time::sleep(Duration::from_millis(10)).await;
             deleter.mark_deleted();
         });
-        let after_seq = slot.state.borrow().next_seq.saturating_sub(1);
-        let after_delete: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            after_seq,
-            0,
-            Duration::from_millis(20),
-            CancelToken::new(),
-            noop_idle,
-        )
-        .collect()
-        .await;
-        let _ = del_task.await;
-        assert!(after_delete.is_empty());
+
+        let frames: Vec<_> = watch(&slot, caught_up, Duration::from_millis(20))
+            .collect()
+            .await;
+        assert!(task.await.is_ok(), "delete task panicked");
+
+        assert!(frames.is_empty(), "{frames:?}");
     }
 }

@@ -4,16 +4,18 @@ import path from "node:path";
 import { ROOT_DIR } from "../shared/repository.ts";
 import {
     BRAND_COLORS,
+    DARK_BRAND_COLORS,
     renderAndroidBackgroundXml,
     renderAndroidForegroundXml,
     renderAndroidMonochromeXml,
-    renderHeroBannerSvg,
     renderMarkSvg,
     renderMonoMarkSvg,
 } from "./brand-geometry.ts";
 import type { BrandColors } from "./brand-geometry.ts";
+import { DARK_DRAFTING_PALETTE, renderHeroBannerSvg } from "./hero-banner.ts";
 import { encodeIcns, encodeIco, encodePng } from "./icon-containers.ts";
-import { renderTileRgba } from "./raster-icon.ts";
+import { renderSocialPreviewRgba } from "./raster-banner.ts";
+import { renderAvatarRgba, renderTileRgba } from "./raster-icon.ts";
 
 const ICO_SIZES = [16, 24, 32, 48, 256] as const;
 
@@ -35,7 +37,27 @@ function buildAllTargets(colors: BrandColors): Map<string, Buffer> {
     const markSvg = renderMarkSvg(colors);
     utf8("design/logo-mark.svg", markSvg);
     utf8("design/logo-mark-mono.svg", renderMonoMarkSvg());
-    utf8("design/hero-banner.svg", renderHeroBannerSvg(colors));
+    utf8(
+        "design/hero-banner.svg",
+        renderHeroBannerSvg(DARK_BRAND_COLORS, DARK_DRAFTING_PALETTE),
+    );
+    files.set(
+        "design/avatar.png",
+        encodePng(512, 512, renderAvatarRgba(512, colors)),
+    );
+    files.set(
+        "design/social-preview.png",
+        encodePng(
+            1280,
+            640,
+            renderSocialPreviewRgba(
+                1280,
+                640,
+                DARK_BRAND_COLORS,
+                DARK_DRAFTING_PALETTE,
+            ),
+        ),
+    );
     utf8("web/public/favicon.svg", markSvg);
 
     const resBase = "mobile/androidApp/src/main/res";

@@ -36,4 +36,4 @@ Color roles fall into five families:
 
 ## Brand assets
 
-[`gen-brand.ts`](../scripts/brand/gen-brand.ts) (`just brand-gen`, verified by `just brand-check`) reads the fixed artwork colors in [`brand-geometry.ts`](../scripts/brand/brand-geometry.ts) and writes the committed vector masters (`logo-mark.svg`, `logo-mark-mono.svg`, `hero-banner.svg`) together with the derived client icons (`web/public/favicon.svg`, `desktop/icons/icon.{png,ico,icns}`, and the Android adaptive vectors under `mobile/androidApp/src/main/res/drawable/`).
+[`gen-brand.ts`](../scripts/brand/gen-brand.ts) (`just brand-gen`, verified by `just brand-check`) reads the fixed artwork colors in [`brand-geometry.ts`](../scripts/brand/brand-geometry.ts) and writes the committed vector masters (`logo-mark.svg`, `logo-mark-mono.svg`, `hero-banner.svg`), GitHub raster assets (`avatar.png`, `social-preview.png`), and derived client icons (`web/public/favicon.svg`, `desktop/icons/icon.{png,ico,icns}`, and the Android adaptive vectors under `mobile/androidApp/src/main/res/drawable/`).

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { BRAND_COLORS } from "./brand-geometry.ts";
 import { encodeIcns, encodeIco, encodePng } from "./icon-containers.ts";
-import { renderTileRgba } from "./raster-icon.ts";
+import { renderAvatarRgba, renderTileRgba } from "./raster-icon.ts";
 
 void test("renderTileRgba produces opaque interior pixels and transparent corners", () => {
     const size = 64;
@@ -12,6 +12,24 @@ void test("renderTileRgba produces opaque interior pixels and transparent corner
     assert.equal(rgba[3], 0);
     const centerAlpha = rgba[(32 * size + 32) * 4 + 3];
     assert.equal(centerAlpha, 255);
+});
+
+void test("renderAvatarRgba produces opaque full-bleed alabaster background and centered mark", () => {
+    const size = 64;
+    const rgba = renderAvatarRgba(size, BRAND_COLORS);
+    assert.equal(rgba.length, size * size * 4);
+    assert.equal(rgba[0], 255);
+    assert.equal(rgba[1], 255);
+    assert.equal(rgba[2], 255);
+    assert.equal(rgba[3], 255);
+
+    const botLeftIdx = (size - 1) * size * 4;
+    assert.equal(rgba[botLeftIdx + 3], 255);
+    assert.ok(rgba[botLeftIdx]! < 255);
+
+    const centerIdx = (32 * size + 32) * 4;
+    assert.equal(rgba[centerIdx + 3], 255);
+    assert.ok(rgba[centerIdx]! < 200);
 });
 
 void test("encodePng, encodeIco, and encodeIcns emit valid binary headers", () => {

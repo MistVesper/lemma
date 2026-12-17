@@ -13,17 +13,17 @@
     ],
     "type": "module",
     "devDependencies": {
-        "@stylistic/eslint-plugin": "^6.1.0",
-        "@types/node": "^26.6.12",
-        "autocorrect-node": "^2.14.0",
-        "jscpd": "^5.4.3",
-        "knip": "^6.55.0",
-        "markdownlint-cli2": "^0.24.2",
-        "oxfmt": "^0.82.0",
-        "oxlint": "^1.97.0",
-        "oxlint-tsgolint": "^7.0.2009",
-        "typescript": "^7.0.2",
-        "yaml": "^2.9.1"
+        "@stylistic/eslint-plugin": "6.1.0",
+        "@types/node": "26.6.12",
+        "autocorrect-node": "2.14.0",
+        "jscpd": "5.4.3",
+        "knip": "6.55.0",
+        "markdownlint-cli2": "0.24.2",
+        "oxfmt": "0.82.0",
+        "oxlint": "1.97.0",
+        "oxlint-tsgolint": "7.0.2009",
+        "typescript": "7.0.2",
+        "yaml": "2.9.1"
     },
     "allowScripts": {
         "electron-winstaller@5.4.4": true

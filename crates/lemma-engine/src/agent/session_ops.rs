@@ -124,7 +124,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         let handle = self.runs.handle(session_id);
         handle.slot.abort();
         handle.slot.wait_idle().await;
-        let mut state = handle.tree_lock.lock().await;
+        let mut state = handle.lock_tree().await;
         state.deleted = true;
         state.tree = None;
         state.log = None;
@@ -211,7 +211,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
 
     pub(super) async fn ensure_session_exists(&self, session_id: Uuid) -> Result<(), AgentError> {
         if let Some(handle) = self.runs.existing_handle(session_id) {
-            let state = handle.tree_lock.lock().await;
+            let state = handle.lock_tree().await;
             if !state.deleted && state.tree.is_some() {
                 return Ok(());
             }

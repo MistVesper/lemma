@@ -8,6 +8,13 @@ use uuid::Uuid;
 
 use crate::agent::branch_target::BranchTarget;
 
+/// Estimated bytes of one tree beyond its messages: the session row plus empty indexes.
+const TREE_OVERHEAD_BYTES: usize = 256;
+
+/// Estimated bytes each message adds outside [`StoredMessage::approx_bytes`]: its `Arc`
+/// header plus its `index_by_id` and `children` entries.
+const INDEX_BYTES_PER_MESSAGE: usize = 64;
+
 /// Synthetic record needed to close a turn left open at the active leaf.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum UnclosedTurnAction {
@@ -34,9 +41,9 @@ impl LoadedTree {
         let mut messages = Vec::with_capacity(raw.len());
         let mut index_by_id = HashMap::with_capacity(raw.len());
         let mut children: HashMap<Option<Uuid>, Vec<usize>> = HashMap::new();
-        let mut approx_bytes = 256;
+        let mut approx_bytes = TREE_OVERHEAD_BYTES + meta.title.len();
         for (idx, msg) in raw.into_iter().enumerate() {
-            approx_bytes += estimate_message_bytes(&msg);
+            approx_bytes += resident_message_bytes(&msg);
             index_by_id.insert(msg.id, idx);
             children.entry(msg.parent_id).or_default().push(idx);
             messages.push(Arc::new(msg));
@@ -143,7 +150,7 @@ impl LoadedTree {
     }
 
     pub(crate) fn push_message(&mut self, msg: StoredMessage) -> Arc<StoredMessage> {
-        self.approx_bytes += estimate_message_bytes(&msg);
+        self.approx_bytes += resident_message_bytes(&msg);
         self.meta.leaf_id = Some(msg.id);
         self.meta.updated_at = msg.created_at;
         let idx = self.messages.len();
@@ -160,7 +167,10 @@ impl LoadedTree {
         label: Option<String>,
         updated_at: DateTime<Utc>,
     ) -> Arc<StoredMessage> {
-        Arc::make_mut(&mut self.messages[index]).label = label;
+        let message = Arc::make_mut(&mut self.messages[index]);
+        let before = message.approx_bytes();
+        message.label = label;
+        self.approx_bytes = self.approx_bytes - before + message.approx_bytes();
         self.meta.updated_at = updated_at;
         Arc::clone(&self.messages[index])
     }
@@ -171,6 +181,7 @@ impl LoadedTree {
     }
 
     pub(crate) fn apply_rename(&mut self, title: String, updated_at: DateTime<Utc>) {
+        self.approx_bytes = self.approx_bytes - self.meta.title.len() + title.len();
         self.meta.title = title;
         self.meta.updated_at = updated_at;
     }
@@ -214,19 +225,8 @@ impl LoadedTree {
     }
 }
 
-fn estimate_message_bytes(msg: &StoredMessage) -> usize {
-    let content_bytes: usize = msg
-        .body
-        .content()
-        .iter()
-        .map(|block| match block {
-            ContentBlock::Text(t) => t.text.len() + 32,
-            ContentBlock::Thinking(t) => t.thinking.len() + 96,
-            ContentBlock::ToolCall(c) => c.id.len() + c.name.len() + 128,
-            ContentBlock::WebSearch(w) => w.query.len() + w.sources.len() * 128 + 64,
-        })
-        .sum();
-    256 + content_bytes
+fn resident_message_bytes(msg: &StoredMessage) -> usize {
+    msg.approx_bytes() + INDEX_BYTES_PER_MESSAGE
 }
 
 #[cfg(test)]

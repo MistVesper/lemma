@@ -222,7 +222,7 @@ mod tests {
         let s2 = Uuid::new_v4();
         for sid in [s1, s2] {
             let h = runs.handle(sid);
-            let mut guard = h.tree_lock.lock().await;
+            let mut guard = h.lock_tree().await;
             guard.tree = Some(LoadedTree::from_session(
                 Session {
                     id: sid,

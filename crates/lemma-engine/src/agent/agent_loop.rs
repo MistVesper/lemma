@@ -84,7 +84,7 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
                 return Ok(None);
             }
             let entries = {
-                let mut state = self.handle.tree_lock.lock().await;
+                let mut state = self.handle.lock_tree().await;
                 let (tree, _) = self
                     .handle
                     .ensure_loaded(&mut state, &self.sessions)

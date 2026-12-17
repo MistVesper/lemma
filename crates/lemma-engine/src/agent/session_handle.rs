@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use chrono::Utc;
 use lemma_core::ApiFormat;
@@ -17,21 +17,16 @@ use crate::agent::session_event::SessionEventKind;
 use crate::agent::session_log;
 use crate::agent::session_slot::SessionSlot;
 use crate::agent::session_tree::SessionTree;
+use crate::agent::tree_guard::{HandleTreeState, TreeGuard};
 
-#[derive(Debug, Default)]
-pub(crate) struct HandleTreeState {
-    pub(crate) deleted: bool,
-    pub(crate) tree: Option<LoadedTree>,
-    pub(crate) log: Option<File>,
-}
-
-/// Single writer of one session: every append to `<id>.jsonl` holds `tree_lock`
-/// and goes through [`session_log::append`].
+/// Single writer of one session: every append to `<id>.jsonl` holds the tree lock
+/// through [`lock_tree`](Self::lock_tree) and goes through [`session_log::append`].
 #[derive(Debug)]
 pub(crate) struct SessionHandle<A> {
     pub(crate) session_id: Uuid,
     pub(crate) slot: Arc<SessionSlot<A>>,
-    pub(crate) tree_lock: Mutex<HandleTreeState>,
+    tree_lock: Mutex<HandleTreeState>,
+    resident_bytes: AtomicUsize,
     last_touched: AtomicU64,
 }
 
@@ -41,6 +36,7 @@ impl<A> SessionHandle<A> {
             session_id,
             slot: Arc::new(SessionSlot::default()),
             tree_lock: Mutex::new(HandleTreeState::default()),
+            resident_bytes: AtomicUsize::new(0),
             last_touched: AtomicU64::new(touch),
         }
     }
@@ -53,21 +49,19 @@ impl<A> SessionHandle<A> {
         self.last_touched.load(Ordering::Relaxed)
     }
 
+    pub(crate) async fn lock_tree(&self) -> TreeGuard<'_> {
+        TreeGuard::new(self.tree_lock.lock().await, &self.resident_bytes)
+    }
+
     pub(crate) fn approx_bytes(&self) -> usize {
-        self.tree_lock
-            .try_lock()
-            .ok()
-            .and_then(|g| g.tree.as_ref().map(|t| t.approx_bytes))
-            .unwrap_or(0)
+        self.resident_bytes.load(Ordering::Relaxed)
     }
 
     pub(crate) fn try_evict_idle(&self) -> usize {
-        if self.slot.is_running() || self.slot.watcher_count() > 0 {
-            return 0;
-        }
-        let Ok(mut guard) = self.tree_lock.try_lock() else {
+        let Ok(state) = self.tree_lock.try_lock() else {
             return 0;
         };
+        let mut guard = TreeGuard::new(state, &self.resident_bytes);
         if guard.deleted || self.slot.is_running() || self.slot.watcher_count() > 0 {
             return 0;
         }
@@ -121,7 +115,7 @@ impl<A> SessionHandle<A> {
         sessions: &SessionService,
         entry: StoredMessage,
     ) -> Result<Arc<StoredMessage>, SessionError> {
-        let mut state = self.tree_lock.lock().await;
+        let mut state = self.lock_tree().await;
         let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
         let record = SessionEntry::from(&entry);
         session_log::append(log, sessions, tree, &record, |tree| {
@@ -136,7 +130,7 @@ impl<A> SessionHandle<A> {
         turn_meta: Option<(Uuid, &str, ApiFormat)>,
         emit_events: bool,
     ) -> Result<(), SessionError> {
-        let mut state = self.tree_lock.lock().await;
+        let mut state = self.lock_tree().await;
         if state.deleted {
             return Ok(());
         }
@@ -206,7 +200,7 @@ impl<A> SessionHandle<A> {
         &self,
         sessions: &SessionService,
     ) -> Result<SessionTree, SessionError> {
-        let mut state = self.tree_lock.lock().await;
+        let mut state = self.lock_tree().await;
         let (tree, _) = self.ensure_loaded(&mut state, sessions).await?;
         Ok(SessionTree {
             leaf_id: tree.meta.leaf_id,
@@ -219,7 +213,7 @@ impl<A> SessionHandle<A> {
         sessions: &SessionService,
         leaf_id: Option<Uuid>,
     ) -> Result<Option<Session>, SessionError> {
-        let mut state = self.tree_lock.lock().await;
+        let mut state = self.lock_tree().await;
         if self.slot.is_running() {
             return Ok(None);
         }
@@ -245,7 +239,7 @@ impl<A> SessionHandle<A> {
         message_id: Uuid,
         label: &str,
     ) -> Result<StoredMessage, SessionError> {
-        let mut state = self.tree_lock.lock().await;
+        let mut state = self.lock_tree().await;
         let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
         let Some(&index) = tree.index_by_id.get(&message_id) else {
             return Err(SessionError::MessageNotFound);
@@ -274,7 +268,7 @@ impl<A> SessionHandle<A> {
         if title.is_empty() {
             return Err(SessionError::TitleRequired);
         }
-        let mut state = self.tree_lock.lock().await;
+        let mut state = self.lock_tree().await;
         let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
         let now = Utc::now();
         let record = SessionEntry::SessionInfo {
@@ -387,13 +381,24 @@ mod tests {
                 .await,
             Err(SessionError::MessageNotFound)
         ));
+        let unlabeled_bytes = handle.approx_bytes();
         let labeled = handle
             .set_message_label(&sessions, user.id, "  checkpoint  ")
             .await?;
         assert_eq!(labeled.label.as_deref(), Some("checkpoint"));
+        assert_eq!(
+            handle.approx_bytes(),
+            unlabeled_bytes + "checkpoint".len(),
+            "a label counts toward the resident tree"
+        );
 
         let renamed = handle.rename(&sessions, " Loaded Title ").await?;
         assert_eq!(renamed.title, "Loaded Title");
+        assert_eq!(
+            handle.approx_bytes(),
+            unlabeled_bytes + "checkpoint".len() + "Loaded Title".len() - "Before Load".len(),
+            "a rename replaces the title's bytes"
+        );
         assert!(matches!(
             handle.rename(&sessions, "  ").await,
             Err(SessionError::TitleRequired)
@@ -416,8 +421,12 @@ mod tests {
         );
 
         {
-            let mut state = handle.tree_lock.lock().await;
+            let mut state = handle.lock_tree().await;
             assert_eq!(handle.try_evict_idle(), 0, "busy lock skips eviction");
+            assert!(
+                handle.approx_bytes() > 0,
+                "a held lock still reports the resident tree"
+            );
             state.deleted = true;
             assert!(matches!(
                 handle.ensure_loaded(&mut state, &sessions).await,
@@ -447,7 +456,7 @@ mod tests {
             .append_settled(&sessions, user_msg(session.id))
             .await?;
 
-        handle.tree_lock.lock().await.log = Some(File::open(&log_path).await?);
+        handle.lock_tree().await.log = Some(File::open(&log_path).await?);
         handle
             .close_failed_turn(&sessions, (Uuid::new_v4(), "m", ApiFormat::Anthropic))
             .await;

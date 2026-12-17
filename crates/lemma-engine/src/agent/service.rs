@@ -129,7 +129,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         let prompt = system_prompt(tools.env.root());
 
         let handle = self.runs.handle(req.session_id);
-        let mut tree_state = handle.tree_lock.lock().await;
+        let mut tree_state = handle.lock_tree().await;
         if handle.slot.is_running()
             && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
         {

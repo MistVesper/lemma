@@ -1,0 +1,299 @@
+{
+    "identifier": "openai-responses",
+    "vendor": "openai",
+    "name": "OpenAI (Responses)",
+    "api_format": "openai_responses",
+    "base_url": "https://api.openai.com/v1",
+    "models": [
+        {
+            "id": "gpt-5.4",
+            "name": "GPT-5.4",
+            "enabled": true,
+            "context_window": 1048576,
+            "vendor": "openai",
+            "release_date": "",
+            "capabilities": {
+                "tools": true,
+                "encrypted_reasoning": true,
+                "prompt_cache_key": true,
+                "image_input": true,
+                "file_input": true
+            },
+            "params": [
+                {
+                    "key": "stream",
+                    "domain": {
+                        "kind": "bool",
+                        "default_value": true
+                    }
+                },
+                {
+                    "key": "store",
+                    "domain": {
+                        "kind": "bool",
+                        "default_value": false
+                    }
+                },
+                {
+                    "key": "reasoning_effort",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "none",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh"
+                        ],
+                        "default_value": "medium"
+                    }
+                },
+                {
+                    "key": "reasoning_summary",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "auto",
+                            "concise",
+                            "detailed"
+                        ],
+                        "default_value": "auto"
+                    }
+                },
+                {
+                    "key": "reasoning_context",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "auto",
+                            "current_turn",
+                            "all_turns"
+                        ]
+                    }
+                },
+                {
+                    "key": "reasoning_mode",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "standard",
+                            "pro"
+                        ]
+                    }
+                },
+                {
+                    "key": "web_search_context_size",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "low",
+                            "medium",
+                            "high"
+                        ],
+                        "default_value": "medium"
+                    }
+                },
+                {
+                    "key": "tool_choice",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "auto",
+                            "none",
+                            "required",
+                            "required_first_step"
+                        ]
+                    }
+                },
+                {
+                    "key": "max_output_tokens",
+                    "domain": {
+                        "kind": "int_range",
+                        "min": 1,
+                        "max": 128000
+                    }
+                },
+                {
+                    "key": "max_tool_calls",
+                    "domain": {
+                        "kind": "int_range",
+                        "min": 1,
+                        "max": 32
+                    }
+                },
+                {
+                    "key": "text_verbosity",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "low",
+                            "medium",
+                            "high"
+                        ]
+                    }
+                },
+                {
+                    "key": "prompt_cache_retention",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "in_memory",
+                            "24h"
+                        ]
+                    }
+                },
+                {
+                    "key": "parallel_tool_calls",
+                    "domain": {
+                        "kind": "bool"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "gpt-5.4-mini",
+            "name": "GPT-5.4 Mini",
+            "enabled": true,
+            "context_window": 400000,
+            "vendor": "openai",
+            "release_date": "",
+            "capabilities": {
+                "tools": true,
+                "encrypted_reasoning": true,
+                "prompt_cache_key": true,
+                "image_input": true,
+                "file_input": true
+            },
+            "params": [
+                {
+                    "key": "stream",
+                    "domain": {
+                        "kind": "bool",
+                        "default_value": true
+                    }
+                },
+                {
+                    "key": "store",
+                    "domain": {
+                        "kind": "bool",
+                        "default_value": false
+                    }
+                },
+                {
+                    "key": "reasoning_effort",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "none",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh"
+                        ],
+                        "default_value": "medium"
+                    }
+                },
+                {
+                    "key": "reasoning_summary",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "auto",
+                            "concise",
+                            "detailed"
+                        ],
+                        "default_value": "auto"
+                    }
+                },
+                {
+                    "key": "reasoning_context",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "auto",
+                            "current_turn",
+                            "all_turns"
+                        ]
+                    }
+                },
+                {
+                    "key": "reasoning_mode",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "standard",
+                            "pro"
+                        ]
+                    }
+                },
+                {
+                    "key": "web_search_context_size",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "low",
+                            "medium",
+                            "high"
+                        ],
+                        "default_value": "medium"
+                    }
+                },
+                {
+                    "key": "tool_choice",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "auto",
+                            "none",
+                            "required",
+                            "required_first_step"
+                        ]
+                    }
+                },
+                {
+                    "key": "max_output_tokens",
+                    "domain": {
+                        "kind": "int_range",
+                        "min": 1,
+                        "max": 128000
+                    }
+                },
+                {
+                    "key": "max_tool_calls",
+                    "domain": {
+                        "kind": "int_range",
+                        "min": 1,
+                        "max": 32
+                    }
+                },
+                {
+                    "key": "text_verbosity",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "low",
+                            "medium",
+                            "high"
+                        ]
+                    }
+                },
+                {
+                    "key": "prompt_cache_retention",
+                    "domain": {
+                        "kind": "enum",
+                        "values": [
+                            "in_memory",
+                            "24h"
+                        ]
+                    }
+                },
+                {
+                    "key": "parallel_tool_calls",
+                    "domain": {
+                        "kind": "bool"
+                    }
+                }
+            ]
+        }
+    ]
+}

@@ -21,14 +21,6 @@
         "web": {
             "ignoreDependencies": ["@bufbuild/protoc-gen-es"]
         },
-        "desktop": {},
-        "packages/ui": {
-            "project": ["src/**/*.{ts,tsx}"],
-            "includeEntryExports": true,
-            "ignoreDependencies": [
-                "@fontsource-variable/noto-sans",
-                "@fontsource/maple-mono"
-            ]
-        }
+        "desktop": {}
     }
 }

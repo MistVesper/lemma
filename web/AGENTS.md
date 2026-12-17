@@ -1,12 +1,12 @@
 # AGENTS.md — Web client
 
-Supplements [AGENTS.md](../AGENTS.md); TypeScript and component rules also govern [desktop/](../desktop/AGENTS.md) and [packages/](../packages/AGENTS.md). `.oxlintrc.json` and `just source-check` enforce layer imports (`platform` → `rpc` → `store` → `features` → `app`), `store.ts`-only RPC calls, semantic Tailwind tokens, `@lemma/ui` imports, and `className`/`style` prop bans.
+Supplements [AGENTS.md](../AGENTS.md); TypeScript and component rules also govern [desktop/](../desktop/AGENTS.md). `.oxlintrc.json` and `just source-check` enforce layer imports (`ui` → `platform` → `rpc` → `store` → `features` → `app`), `store.ts`-only RPC calls, semantic Tailwind tokens, `@/ui` imports, and `className`/`style` prop bans.
 
 ## Architecture and styling
 
 - **Platform boundary:** reach desktop capabilities only through `src/platform/`.
 - **Feature layout:** `src/features/<domain>/` exposes public components and hooks from `index.ts`, centralizes RPC calls and proto-to-view mapping in `store.ts`, and takes route paths as props instead of naming routes; `src/app/` owns routing and page shells.
-- **UI and strings:** reuse `@lemma/ui` controls (`packages/ui/src/index.ts`, [packages/ui/README.md](../packages/ui/README.md)) and compose settings pages from `SettingsPage`/`SettingsSection`/`SettingsField`/`SettingsRow`; route all user-facing strings through `i18n/` ([i18n/README.md](../i18n/README.md)).
+- **UI and strings:** reuse `@/ui` controls (`web/src/ui/index.ts`) and compose settings pages from `SettingsPage`/`SettingsSection`/`SettingsField`/`SettingsRow`; route all user-facing strings through `i18n/` ([i18n/README.md](../i18n/README.md)).
 - **Boot sync:** `index.html` boot markup mirrors `src/app/shell/SplashScreen.tsx` and changes together with it.
 
 ## Components and state

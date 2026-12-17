@@ -1,10 +1,19 @@
-import { SettingsPage, SettingsSection, Skeleton, toast } from "@lemma/ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
+import {
+    Button,
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    SettingsPage,
+    SettingsSection,
+    Skeleton,
+    toast,
+} from "@/ui";
 
-import { isWebProviderActive } from "../store";
+import { isWebProviderActive, WebProviderKind } from "../store";
 import type { WebFunction, WebProvider } from "../store";
 import { useWebProviders } from "../useWebProviders";
 import { WebProviderDetail } from "./WebProviderDetail";
@@ -15,7 +24,7 @@ export function WebProviderPanel() {
     const { t } = useTranslation();
     const store = useWebProviders();
     const searchProviders = store.list
-        .filter((provider) => provider.kind !== "native")
+        .filter((provider) => provider.kind !== WebProviderKind.NATIVE)
         .toSorted((a, b) => a.searchRank - b.searchRank);
     const fetchProviders = store.list.toSorted(
         (a, b) => a.fetchRank - b.fetchRank,
@@ -31,7 +40,33 @@ export function WebProviderPanel() {
 
     return (
         <SettingsPage title={t("settings.web")}>
-            {store.loaded ? (
+            {store.loadState.status === "loading" && (
+                <output
+                    aria-label={t("common.loading")}
+                    className="flex flex-col gap-4"
+                >
+                    <Skeleton className="h-32 w-full" />
+                    <Skeleton className="h-32 w-full" />
+                    <Skeleton className="h-24 w-full" />
+                </output>
+            )}
+            {store.loadState.status === "error" && (
+                <Empty>
+                    <EmptyDescription>
+                        {errorText(store.loadState.error, t)}
+                    </EmptyDescription>
+                    <EmptyContent>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void store.refresh()}
+                        >
+                            {t("common.retry")}
+                        </Button>
+                    </EmptyContent>
+                </Empty>
+            )}
+            {store.loadState.status === "ready" && (
                 <>
                     <SettingsSection
                         title={t("provider.webBackends")}
@@ -70,15 +105,6 @@ export function WebProviderPanel() {
                         />
                     </SettingsSection>
                 </>
-            ) : (
-                <output
-                    aria-label={t("common.loading")}
-                    className="flex flex-col gap-4"
-                >
-                    <Skeleton className="h-32 w-full" />
-                    <Skeleton className="h-32 w-full" />
-                    <Skeleton className="h-24 w-full" />
-                </output>
             )}
         </SettingsPage>
     );

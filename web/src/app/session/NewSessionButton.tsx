@@ -1,11 +1,12 @@
+import { useTranslation } from "react-i18next";
+
 import {
     formatModShortcut,
     Kbd,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from "@lemma/ui";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 import { useStartSession } from "./useStartSession";
 
@@ -25,9 +26,7 @@ export function NewSessionButton() {
                     className="justify-between"
                     onClick={start}
                 >
-                    <span className="truncate">
-                        {t("sidebar.startSession")}
-                    </span>
+                    <span className="truncate">{t("sidebar.newSession")}</span>
                     <span
                         aria-hidden="true"
                         className="opacity-0 transition-opacity duration-fast group-hover/menu-button:opacity-100 group-focus-visible/menu-button:opacity-100"

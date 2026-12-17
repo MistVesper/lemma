@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     Button,
     Checkbox,
@@ -9,9 +12,7 @@ import {
     DialogHeader,
     DialogTitle,
     SearchInput,
-} from "@lemma/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 interface FetchModelsDialogProps {
     /** Upstream models of the last fetch; `null` keeps the dialog closed. */

@@ -1,11 +1,21 @@
 import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
 import type { ModelProviderGroup } from "@/features/provider";
-import { RequestOptionsSchema, WebSearchMode } from "@/gen/lemma/v1/agent_pb";
-import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
+import {
+    ParamValueSchema,
+    RequestParamsSchema,
+    WebSearchMode,
+} from "@/gen/lemma/v1/agent_pb";
+import {
+    ApiFormat,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
 
 import { SESSION_REQUEST_CODEC, sessionRequestKey } from "./session-request";
 import type { TurnTarget } from "./turn-target";
@@ -13,6 +23,28 @@ import type { ModelSelection } from "./useModelSelection";
 import { useSessionRequest } from "./useSessionRequest";
 
 const M1: ModelSelection = { providerId: "p1", model: "m1" };
+
+const CATALOG = [
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "stream",
+        surface: ParamSurface.PARAMS,
+        template: create(ParamSpecSchema, {
+            key: "stream",
+            domain: { case: "flag", value: {} },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        wire: "temperature",
+        surface: ParamSurface.PARAMS,
+        step: 0.1,
+        template: create(ParamSpecSchema, {
+            key: "temperature",
+            domain: { case: "floatRange", value: { min: 0, max: 2 } },
+        }),
+    }),
+];
 
 const chat = (
     temperature: number,
@@ -22,26 +54,34 @@ const chat = (
         id: "p1",
         name: "Acme",
         enabled: true,
+        apiFormat: ApiFormat.OPENAI,
         models: [
-            {
+            create(ModelSchema, {
                 id: "m1",
                 name: "Model One",
-                features: {
-                    case: "openaiChat",
-                    value: create(OpenaiChatFeaturesSchema, {
-                        tools: true,
-                        deepseekWebSearch,
-                        stream: { defaultValue: true },
-                        temperature: {
-                            min: 0,
-                            max: 2,
-                            defaultValue: temperature,
+                enabled: true,
+                capabilities: create(ModelCapabilitiesSchema, {
+                    tools: true,
+                    deepseekWebSearch,
+                }),
+                params: [
+                    create(ParamSpecSchema, {
+                        key: "stream",
+                        domain: { case: "flag", value: { defaultValue: true } },
+                    }),
+                    create(ParamSpecSchema, {
+                        key: "temperature",
+                        domain: {
+                            case: "floatRange",
+                            value: {
+                                min: 0,
+                                max: 2,
+                                defaultValue: temperature,
+                            },
                         },
-                    } satisfies MessageInitShape<
-                        typeof OpenaiChatFeaturesSchema
-                    >),
-                },
-            },
+                    }),
+                ],
+            }),
         ],
     },
 ];
@@ -63,7 +103,7 @@ afterEach(() => {
 
 it("targets a turn with the model defaults and pins them for the session", () => {
     const { result, rerender } = renderHook(
-        ({ groups }) => useSessionRequest("s1", groups, M1),
+        ({ groups }) => useSessionRequest("s1", groups, CATALOG, M1),
         { initialProps: { groups: chat(0.7) } },
     );
 
@@ -72,17 +112,21 @@ it("targets a turn with the model defaults and pins them for the session", () =>
         providerId: "p1",
         model: "m1",
         webSearchMode: WebSearchMode.TOOL,
-        options: create(RequestOptionsSchema, {
-            format: {
-                case: "openaiChat",
-                value: { stream: true, temperature: 0.7 },
+        params: create(RequestParamsSchema, {
+            values: {
+                stream: create(ParamValueSchema, {
+                    kind: { case: "flag", value: true },
+                }),
+                temperature: create(ParamValueSchema, {
+                    kind: { case: "floatVal", value: 0.7 },
+                }),
             },
         }),
     });
     rerender({ groups: chat(1.2) });
 
-    expect(targetOf(result.current.turnTarget, M1)?.options).toEqual(
-        first?.options,
+    expect(targetOf(result.current.turnTarget, M1)?.params).toEqual(
+        first?.params,
     );
 });
 
@@ -94,15 +138,19 @@ it("keeps the web search mode the session chose", () => {
             params: {},
         }),
     );
-    const { result } = renderHook(() => useSessionRequest("s1", chat(0.7), M1));
+    const { result } = renderHook(() =>
+        useSessionRequest("s1", chat(0.7), CATALOG, M1),
+    );
 
     expect(targetOf(result.current.turnTarget, M1)?.webSearchMode).toBe(
         WebSearchMode.OFF,
     );
 });
 
-it("sends empty options for a model the providers no longer list", () => {
-    const { result } = renderHook(() => useSessionRequest("s1", chat(0.7), M1));
+it("sends empty params for a model the providers no longer list", () => {
+    const { result } = renderHook(() =>
+        useSessionRequest("s1", chat(0.7), CATALOG, M1),
+    );
 
     expect(
         targetOf(result.current.turnTarget, {
@@ -113,14 +161,14 @@ it("sends empty options for a model the providers no longer list", () => {
         providerId: "p9",
         model: "gone",
         webSearchMode: WebSearchMode.TOOL,
-        options: create(RequestOptionsSchema),
+        params: create(RequestParamsSchema),
     });
     expect(localStorage.getItem(sessionRequestKey("s1"))).toBeNull();
 });
 
 it("switches the selected model's parameters and the session's web search mode", () => {
     const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7, true), M1),
+        useSessionRequest("s1", chat(0.7, true), CATALOG, M1),
     );
     expect(result.current.builtinWebSearch).toBe(true);
     expect(result.current.webSearchMode).toBe(WebSearchMode.TOOL);
@@ -130,12 +178,12 @@ it("switches the selected model's parameters and the session's web search mode",
         ),
     ).toEqual({
         stream: { kind: "bool", on: true, value: true },
-        temperature: { kind: "number", on: true, value: 0.7 },
+        temperature: { kind: "float", on: true, value: 0.7 },
     });
 
     act(() => {
         result.current.setParam("temperature", {
-            kind: "number",
+            kind: "float",
             on: false,
             value: 0.7,
         });
@@ -149,22 +197,26 @@ it("switches the selected model's parameters and the session's web search mode",
         providerId: "p1",
         model: "m1",
         webSearchMode: WebSearchMode.BUILTIN,
-        options: create(RequestOptionsSchema, {
-            format: { case: "openaiChat", value: { stream: true } },
+        params: create(RequestParamsSchema, {
+            values: {
+                stream: create(ParamValueSchema, {
+                    kind: { case: "flag", value: true },
+                }),
+            },
         }),
     });
 });
 
 it("offers no parameters and stores nothing without a selected model", () => {
     const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7), null),
+        useSessionRequest("s1", chat(0.7), CATALOG, null),
     );
     expect(result.current.params).toEqual([]);
     expect(result.current.builtinWebSearch).toBe(false);
 
     act(() => {
         result.current.setParam("temperature", {
-            kind: "number",
+            kind: "float",
             on: false,
             value: 0.7,
         });

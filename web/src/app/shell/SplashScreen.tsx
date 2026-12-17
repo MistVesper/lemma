@@ -1,5 +1,6 @@
-import { Wordmark } from "@lemma/ui";
 import { useTranslation } from "react-i18next";
+
+import { Wordmark } from "@/ui";
 
 /**
  * Shown while the router hydrates; its 24px wordmark matches the boot markup in

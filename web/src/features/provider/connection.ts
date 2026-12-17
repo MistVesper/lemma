@@ -1,7 +1,8 @@
-import type { ApiFormat } from "./api-format";
+import { ApiFormat, knownApiFormat } from "./api-format";
+import type { KnownApiFormat } from "./api-format";
 import type { ProviderPatch } from "./store";
 
-/** The editable connection settings of a custom provider. */
+/** The editable connection settings of a provider. */
 export interface ConnectionValues {
     apiKey: string;
     baseUrl: string;
@@ -9,32 +10,40 @@ export interface ConnectionValues {
     modelsPath: string;
 }
 
-/** Example base URL and default endpoint paths of each API format. */
-export const CONNECTION_PLACEHOLDERS: Record<
-    ApiFormat,
+const CONNECTION_PLACEHOLDERS: Record<
+    KnownApiFormat,
     { baseUrl: string; apiPath: string; modelsPath: string }
 > = {
-    openai: {
+    [ApiFormat.OPENAI]: {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/chat/completions",
         modelsPath: "/models",
     },
-    openai_responses: {
+    [ApiFormat.OPENAI_RESPONSES]: {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/responses",
         modelsPath: "/models",
     },
-    anthropic: {
+    [ApiFormat.ANTHROPIC]: {
         baseUrl: "https://api.example.com",
         apiPath: "/v1/messages",
         modelsPath: "/v1/models",
     },
-    gemini: {
+    [ApiFormat.GEMINI]: {
         baseUrl: "https://api.example.com",
         apiPath: "/v1beta/models/{model}:…",
         modelsPath: "/v1beta/models",
     },
 };
+
+/** Returns connection placeholders for a wire `ApiFormat`. */
+export function connectionPlaceholders(format: ApiFormat): {
+    baseUrl: string;
+    apiPath: string;
+    modelsPath: string;
+} {
+    return CONNECTION_PLACEHOLDERS[knownApiFormat(format)];
+}
 
 /** Whether a base URL names an HTTP or HTTPS endpoint. */
 export function isBaseUrlValid(baseUrl: string): boolean {

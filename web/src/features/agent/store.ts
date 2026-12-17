@@ -1,26 +1,35 @@
 import { create } from "zustand";
 
 import {
-    markSessionSeen,
     markSessionTurnFinished,
     setSessionActiveTurn,
 } from "@/features/session";
-import { InputDelivery, InputDisposition } from "@/gen/lemma/v1/agent_pb";
+import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
 import { i18n } from "@/i18n";
 import { errorText } from "@/i18n/error-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
+import { LOADING_STATE } from "@/store/loaded-hook";
+import type { LoadState } from "@/store/loaded-hook";
+import { toast } from "@/ui";
 
-import {
-    EMPTY_SESSION_SLICE,
-    resolveActivePath,
-    resolveSendParent,
-} from "./active-path";
-import type { TurnStoreSlice } from "./active-path";
 import { createActiveTurnRunner } from "./active-turn";
+import { createDraftSync } from "./draft-sync";
+import type { LiveState } from "./live-state";
+import { resolveSendParent } from "./send-parent";
+import {
+    EMPTY_SESSION,
+    labelActiveMessage,
+    openActiveSession,
+    restoreDraftIfEmpty,
+    sendQueuedInput,
+    startNewActiveSession,
+    switchActiveLeaf,
+} from "./session-actions";
+import type { SessionActionPorts } from "./session-actions";
 import { forgetSessionRequest } from "./session-request";
 import {
     buildCancelRewindPatch,
-    buildMessageLabelPatch,
     buildRewindPatch,
     parseMessageList,
     setDraftEntry,
@@ -28,14 +37,26 @@ import {
 import type { RewindState } from "./session-rewind";
 import type { TurnTarget } from "./turn-target";
 
-export interface ActiveSessionState extends TurnStoreSlice {
+export interface ActiveSessionState {
     sessionId: string | null;
-    loadedSessionId: string | null;
+    loadState: LoadState;
     rewind: RewindState | null;
     drafts: Record<string, string>;
+    /** Settled messages of every branch in arrival order. */
+    messages: readonly Message[];
+    /** End of the active path, which may be a partial message of `live`. */
+    leafId: string | undefined;
+    /** The watched run, or null between runs. */
+    live: LiveState | null;
     setDraft: (sessionKey: string, text: string) => void;
     clearDraft: (sessionKey: string) => void;
-    beginCreatedSession: (sessionId: string) => void;
+    loadDraft: (sessionKey: string) => Promise<void>;
+    flushDrafts: () => void;
+    startNewSession: (input: {
+        directory: string | undefined;
+        target: TurnTarget;
+        content: string;
+    }) => Promise<{ sessionId: string; turn: Promise<void> }>;
     open: (sessionId: string) => Promise<void>;
     send: (
         target: TurnTarget,
@@ -55,51 +76,47 @@ export interface ActiveSessionState extends TurnStoreSlice {
 export const useActiveSessionStore = create<ActiveSessionState>()((
     set,
     get,
+    api,
 ) => {
-    const hydrateSession = async (
-        sessionId: string,
-        isCurrent?: () => boolean,
-    ) => {
-        const res = await sessionClient.listMessages({ sessionId });
-        if (
-            (isCurrent !== undefined && !isCurrent()) ||
-            get().sessionId !== sessionId
-        ) {
-            return null;
-        }
-        const { treeMessages, leafId, items, activeMessageId } =
-            parseMessageList(res);
-        if (isCurrent !== undefined) {
-            set({ treeMessages, leafId, items });
-            return null;
-        }
-        setSessionActiveTurn(sessionId, activeMessageId);
-        if (activeMessageId !== undefined) {
-            return { treeMessages, activeMessageId };
-        }
-        set({
-            sessionId,
-            loadedSessionId: sessionId,
-            treeMessages,
-            leafId,
-            items,
-            rewind: null,
-        });
-        return null;
-    };
+    let openGen = 0;
+
+    const draftSync = createDraftSync({
+        read: async (sessionKey) =>
+            (await sessionClient.getDraft(draftSession(sessionKey))).text,
+        save: (sessionKey, text) =>
+            sessionClient.setDraft({ ...draftSession(sessionKey), text }),
+        onSaveFailed: (error) => {
+            toast.error(
+                i18n.t("session.draftSaveFailed", {
+                    reason: errorText(error, i18n.t),
+                }),
+            );
+        },
+    });
+    api.subscribe((state, previous) => {
+        draftSync.follow(previous.drafts, state.drafts);
+    });
+    globalThis.addEventListener("pagehide", draftSync.flush);
 
     const runner = createActiveTurnRunner({
-        patchStore: (p) => set(typeof p === "function" ? (s) => p(s) : p),
-        sendInput: ({ parentId, ...req }, signal) =>
+        patchStore: (patch) => set(patch),
+        sendInput: ({ branch, ...req }, signal) =>
             agentClient.sendInput(
-                parentId === undefined ? req : { ...req, parentId },
+                branch === undefined ? req : { ...req, branch },
                 { signal },
             ),
-        watchSession: (sessionId, afterSeq, signal) =>
-            agentClient.watchSession({ sessionId, afterSeq }, { signal }),
+        watchSession: (sessionId, afterSeq, epoch, signal) =>
+            agentClient.watchSession(
+                { sessionId, afterSeq, epoch },
+                { signal },
+            ),
         abortSession: (sessionId) => agentClient.abortSession({ sessionId }),
-        reload: async (sessionId, isCurrent) => {
-            await hydrateSession(sessionId, isCurrent);
+        reloadSnapshot: async (sessionId, isCurrent) => {
+            const res = await sessionClient.listMessages({ sessionId });
+            if (!isCurrent() || get().sessionId !== sessionId) {
+                return null;
+            }
+            return parseMessageList(res);
         },
         failedText: (cause) => errorText(cause, i18n.t),
         onUserMessageStarted: setSessionActiveTurn,
@@ -116,121 +133,100 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         },
     });
 
-    const sendQueued = async (
-        delivery: InputDelivery.STEER | InputDelivery.FOLLOW_UP,
-        target: TurnTarget,
-        content: string,
-    ) => {
-        const { sessionId } = get();
-        if (sessionId === null) {
-            return;
-        }
-        set((s) => ({ drafts: setDraftEntry(s.drafts, sessionId, "") }));
-        const res = await agentClient.sendInput({
-            ...target,
-            sessionId,
-            content,
-            delivery,
-        });
-        if (
-            res.disposition === InputDisposition.STARTED &&
-            get().sessionId === sessionId &&
-            !runner.isWatching(sessionId)
-        ) {
-            const { treeMessages, leafId } = get();
-            await runner.watch({
+    const ports: SessionActionPorts = {
+        nextGen: () => ++openGen,
+        currentGen: () => openGen,
+        get,
+        set,
+        runner,
+        listMessages: (sessionId) => sessionClient.listMessages({ sessionId }),
+        setSessionLeaf: (sessionId, leafId) =>
+            sessionClient.setSessionLeaf({
                 sessionId,
-                treeMessages,
-                activeMessageId: res.messageId,
-                fallbackParentId: leafId,
-            });
-        }
+                ...(leafId === undefined ? {} : { leafId }),
+            }),
+        setMessageLabel: (sessionId, messageId, label) =>
+            sessionClient.setMessageLabel({ sessionId, messageId, label }),
+        sendQueuedRpc: (sessionId, target, content, delivery) =>
+            agentClient.sendInput({ ...target, sessionId, content, delivery }),
     };
 
     return {
         sessionId: null,
-        loadedSessionId: null,
+        loadState: LOADING_STATE,
         drafts: {},
-        ...EMPTY_SESSION_SLICE,
+        ...EMPTY_SESSION,
         setDraft: (key, text) =>
             set((s) => ({ drafts: setDraftEntry(s.drafts, key, text) })),
         clearDraft: (key) =>
             set((s) => ({ drafts: setDraftEntry(s.drafts, key, "") })),
-        beginCreatedSession: (sessionId) => {
-            runner.cancel();
-            set((s) => ({
-                sessionId,
-                loadedSessionId: sessionId,
-                drafts: setDraftEntry(s.drafts, "", ""),
-                ...EMPTY_SESSION_SLICE,
-            }));
-        },
-        open: async (sessionId) => {
-            markSessionSeen(sessionId);
-            if (get().sessionId === sessionId) {
-                set({ loadedSessionId: sessionId });
-            } else {
-                runner.cancel();
-                set({
-                    sessionId,
-                    loadedSessionId: sessionId,
-                    ...EMPTY_SESSION_SLICE,
-                });
-            }
-            const active = await hydrateSession(sessionId);
-            if (active !== null && !runner.isWatching(sessionId)) {
-                await runner.watch({ sessionId, ...active });
+        loadDraft: async (sessionKey) => {
+            try {
+                const text = await draftSync.load(sessionKey);
+                if (text === null || text === "") {
+                    return;
+                }
+                set((s) =>
+                    (s.drafts[sessionKey] ?? "") === ""
+                        ? { drafts: setDraftEntry(s.drafts, sessionKey, text) }
+                        : {},
+                );
+            } catch (error) {
+                toast.error(errorText(error, i18n.t));
             }
         },
+        flushDrafts: draftSync.flush,
+        startNewSession: (input) => startNewActiveSession(ports, input),
+        open: (sessionId) => openActiveSession(ports, sessionId),
         send: async (target, content, explicitParentId) => {
-            const { sessionId, streaming, rewind, leafId, treeMessages } =
-                get();
+            const { sessionId, live, rewind, leafId, messages, drafts } = get();
             if (sessionId === null) {
                 return;
             }
-            if (streaming) {
+            if (live !== null) {
                 if (explicitParentId === undefined) {
-                    await sendQueued(InputDelivery.FOLLOW_UP, target, content);
+                    await sendQueuedInput(
+                        ports,
+                        InputDelivery.FOLLOW_UP,
+                        target,
+                        content,
+                    );
                 }
                 return;
             }
-            const { requestParentId, targetParentId } = resolveSendParent(
+            const { branch, targetParentId } = resolveSendParent(
                 explicitParentId,
                 rewind,
                 leafId,
             );
-            set((s) => ({ drafts: setDraftEntry(s.drafts, sessionId, "") }));
+            const savedDraft =
+                explicitParentId === undefined
+                    ? (drafts[sessionId] ?? content)
+                    : "";
+            if (explicitParentId === undefined) {
+                set((s) => ({
+                    drafts: setDraftEntry(s.drafts, sessionId, ""),
+                }));
+            }
             await runner.send({
                 sessionId,
-                treeMessages,
+                messages,
+                previousLeafId: leafId,
+                previousRewind: rewind,
                 targetParentId,
-                requestParentId,
+                branch,
                 target,
                 content,
+                onRollback: () =>
+                    restoreDraftIfEmpty(set, sessionId, savedDraft),
             });
         },
         steer: (target, content) =>
-            sendQueued(InputDelivery.STEER, target, content),
+            sendQueuedInput(ports, InputDelivery.STEER, target, content),
         followUp: (target, content) =>
-            sendQueued(InputDelivery.FOLLOW_UP, target, content),
+            sendQueuedInput(ports, InputDelivery.FOLLOW_UP, target, content),
         abort: () => runner.abort(),
-        switchLeaf: async (leafId) => {
-            const { sessionId, streaming } = get();
-            if (sessionId === null || streaming) {
-                return;
-            }
-            await sessionClient.setSessionLeaf({
-                sessionId,
-                ...(leafId === undefined ? {} : { leafId }),
-            });
-            if (get().sessionId === sessionId) {
-                set((s) => ({
-                    leafId,
-                    items: resolveActivePath(s.treeMessages, leafId),
-                    rewind: null,
-                }));
-            }
-        },
+        switchLeaf: (leafId) => switchActiveLeaf(ports, leafId),
         startRewind: (userMessageId) => {
             const patch = buildRewindPatch(get(), userMessageId);
             if (patch !== null) {
@@ -243,35 +239,19 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                 set(patch);
             }
         },
-        labelMessage: async (messageId, label) => {
-            const { sessionId } = get();
-            if (sessionId === null) {
-                return;
-            }
-            const res = await sessionClient.setMessageLabel({
-                sessionId,
-                messageId,
-                label,
-            });
-            if (get().sessionId !== sessionId) {
-                return;
-            }
-            const raw = res.message === undefined ? label : res.message.label;
-            set((s) =>
-                buildMessageLabelPatch(
-                    s.treeMessages,
-                    s.leafId,
-                    messageId,
-                    raw,
-                ),
-            );
-        },
+        labelMessage: (messageId, label) =>
+            labelActiveMessage(ports, messageId, label),
         reset: () => {
+            openGen += 1;
             runner.cancel();
             set(useActiveSessionStore.getInitialState(), true);
         },
     };
 });
+
+function draftSession(sessionKey: string): { sessionId?: string } {
+    return sessionKey === "" ? {} : { sessionId: sessionKey };
+}
 
 /**
  * Drops what the client keeps for a deleted session: its unsent draft and its
@@ -280,9 +260,4 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 export function forgetSession(sessionId: string): void {
     useActiveSessionStore.getState().clearDraft(sessionId);
     forgetSessionRequest(sessionId);
-}
-
-/** Prepares the store synchronously for a newly created empty session. */
-export function beginCreatedSession(sessionId: string): void {
-    useActiveSessionStore.getState().beginCreatedSession(sessionId);
 }

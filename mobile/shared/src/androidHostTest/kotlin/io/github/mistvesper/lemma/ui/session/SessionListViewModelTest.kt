@@ -2,16 +2,30 @@ package io.github.mistvesper.lemma.ui.session
 
 import androidx.lifecycle.SavedStateHandle
 import com.russhwolf.settings.MapSettings
-import io.github.mistvesper.lemma.client.AgentStreamEvent
-import io.github.mistvesper.lemma.client.ClientMessageTree
-import io.github.mistvesper.lemma.client.ClientSession
-import io.github.mistvesper.lemma.client.FakeLemmaClient
-import io.github.mistvesper.lemma.client.FakeLemmaClient.Call
+import io.github.mistvesper.gen.lemma.v1.MessageRole
+import io.github.mistvesper.gen.lemma.v1.Session
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.sessionStatus
+import io.github.mistvesper.gen.lemma.v1.turnAborted
+import io.github.mistvesper.gen.lemma.v1.turnDone
+import io.github.mistvesper.gen.lemma.v1.turnError
+import io.github.mistvesper.gen.lemma.v1.turnOutcome
+import io.github.mistvesper.gen.lemma.v1.watchSessionStatusesResponse
+import io.github.mistvesper.lemma.client.FakeLemmaApi
+import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.client.sampleMessage
+import io.github.mistvesper.lemma.client.sampleMessageTree
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.sampleSession
+import io.github.mistvesper.lemma.client.sampleTextDelta
+import io.github.mistvesper.lemma.client.sampleTurnAborted
+import io.github.mistvesper.lemma.client.sampleTurnDone
+import io.github.mistvesper.lemma.client.sampleTurnError
+import io.github.mistvesper.lemma.client.sampleTurnStarted
+import io.github.mistvesper.lemma.client.sampleWatchFrame
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.errorText
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
@@ -40,7 +54,7 @@ class SessionListViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val openai = sampleProvider("openai", "gpt-4o", "gpt-4o-mini")
-    private val client = FakeLemmaClient().apply { onListProviders = { listOf(openai) } }
+    private val api = FakeLemmaApi().apply { onListProviders = { listOf(openai) } }
     private val settings = SettingsRepository(MapSettings())
     private val trip = sampleSession("trip", "Trip")
     private val work = sampleSession("work", "Work")
@@ -55,36 +69,50 @@ class SessionListViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun agent() = AgentViewModel(client, settings, SavedStateHandle())
+    private fun agent() =
+        AgentViewModel(
+            api = api,
+            settings = settings,
+            savedState = SavedStateHandle(),
+            defaultDispatcher = dispatcher,
+            resumeBackoffMillis = 1L,
+            commitIntervalMillis = 0L,
+        )
 
     private fun TestScope.viewModel(agent: AgentViewModel) =
-        SessionListViewModel(client, agent).also {
+        SessionListViewModel(api, agent, statusRetryDelayMillis = 1L).also {
             agent.loadProviders()
             advanceUntilIdle()
         }
 
-    private fun TestScope.open(agent: AgentViewModel, session: ClientSession) {
+    private fun TestScope.open(agent: AgentViewModel, session: Session) {
         agent.selectSession(session)
         advanceUntilIdle()
     }
 
     @Test
-    fun sessionsLoadWhenTheViewModelStartsAndRefresh() = runTest {
-        client.onListSessions = { listOf(trip) }
-        val viewModel = SessionListViewModel(client, agent())
+    fun sessionsLoadWhenTheViewModelStartsAndRecoverFromError() = runTest {
+        api.onListSessions = { throw ServiceException(ServiceFailure.Network) }
+        val viewModel = SessionListViewModel(api, agent(), statusRetryDelayMillis = 1L)
+        assertEquals(SessionListState.Loading, viewModel.state)
         advanceUntilIdle()
-        assertEquals(listOf(trip), viewModel.sessions)
+        assertEquals(SessionListState.Error(errorText(ServiceFailure.Network)), viewModel.state)
+        assertEquals(emptyList(), viewModel.sessions)
 
-        client.onListSessions = { listOf(work, trip) }
+        api.onListSessions = { listOf(trip) }
         viewModel.refreshSessions()
         advanceUntilIdle()
+        assertEquals(SessionListState.Ready(listOf(trip)), viewModel.state)
 
+        api.onListSessions = { listOf(work, trip) }
+        viewModel.refreshSessions()
+        advanceUntilIdle()
         assertEquals(listOf(work, trip), viewModel.sessions)
     }
 
     @Test
     fun renamingTrimsTheTitleAndSkipsBlankOrUnchangedOnes() = runTest {
-        client.onListSessions = { listOf(trip, work) }
+        api.onListSessions = { listOf(trip, work) }
         val agent = agent()
         val viewModel = viewModel(agent)
 
@@ -95,11 +123,11 @@ class SessionListViewModelTest {
 
         assertEquals(
             listOf(Call("renameSession", "trip", "Paris")),
-            client.calls.filter { it.name == "renameSession" },
+            api.calls.filter { it.name == "renameSession" },
         )
         assertEquals(listOf("Paris", "Work"), viewModel.sessions.map { it.title })
 
-        client.onRenameSession = { _, _ -> throw ServiceException(ServiceFailure.SessionNotFound) }
+        api.onRenameSession = { _, _ -> throw ServiceException(ServiceFailure.SessionNotFound) }
         viewModel.renameSession(work, "Office")
         advanceUntilIdle()
         assertEquals(errorText(ServiceFailure.SessionNotFound), agent.error)
@@ -108,21 +136,21 @@ class SessionListViewModelTest {
 
     @Test
     fun deletingTheOpenSessionClosesIt() = runTest {
-        client.onListSessions = { listOf(trip, work) }
-        client.onListMessages = {
-            ClientMessageTree(listOf(sampleMessage("q1", "user")), leafId = "q1")
+        api.onListSessions = { listOf(trip, work) }
+        api.onListMessages = {
+            sampleMessageTree(listOf(sampleMessage("q1", MessageRole.MESSAGE_ROLE_USER)))
         }
         val agent = agent()
         val viewModel = viewModel(agent)
         open(agent, trip)
 
-        client.onDeleteSession = { throw ServiceException(ServiceFailure.Network) }
+        api.onDeleteSession = { throw ServiceException(ServiceFailure.Network) }
         viewModel.deleteSession(trip)
         advanceUntilIdle()
         assertEquals(errorText(ServiceFailure.Network), agent.error)
         assertEquals(trip, viewModel.currentSession)
 
-        client.onDeleteSession = {}
+        api.onDeleteSession = {}
         viewModel.deleteSession(trip)
         advanceUntilIdle()
 
@@ -138,8 +166,8 @@ class SessionListViewModelTest {
 
     @Test
     fun runningMarkersComeFromEachLoadAndTheTurnsInBetween() = runTest {
-        client.onListSessions = { listOf(trip.copy(activeMessageId = "q1"), work) }
-        client.onWatchSession = { _, _ -> flow { awaitCancellation() } }
+        api.onListSessions = { listOf(trip.copy { activeMessageId = "q1" }, work) }
+        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
         val agent = agent()
         val viewModel = viewModel(agent)
         assertEquals(Running, viewModel.markerOf(trip))
@@ -154,7 +182,7 @@ class SessionListViewModelTest {
         advanceUntilIdle()
         assertEquals(Running, viewModel.markerOf(work))
 
-        client.onListSessions = { listOf(trip, work) }
+        api.onListSessions = { listOf(trip, work) }
         viewModel.refreshSessions()
         advanceUntilIdle()
         assertNull(viewModel.markerOf(trip))
@@ -163,7 +191,7 @@ class SessionListViewModelTest {
 
     @Test
     fun aFinishedTurnIsMarkedUntilOpenedUnlessItsSessionIsViewed() = runTest {
-        client.onListSessions = { listOf(trip, work) }
+        api.onListSessions = { listOf(trip, work) }
         val agent = agent()
         val viewModel = viewModel(agent)
         viewModel.selectSession(trip)
@@ -172,10 +200,14 @@ class SessionListViewModelTest {
         send(agent, viewModel)
         assertNull(viewModel.markerOf(trip))
 
-        client.onWatchSession = { _, _ ->
+        api.onWatchSession = { _, _, _ ->
             flow {
-                emit(AgentStreamEvent.TurnStarted(1, "q2", null, "Hello", "openai", "gpt-4o"))
-                emit(AgentStreamEvent.TurnDone(2))
+                emit(
+                    sampleWatchFrame(
+                        sampleTurnStarted(1, "q2", content = "Hello"),
+                        sampleTurnDone(2),
+                    )
+                )
                 agent.selectSession(work)
             }
         }
@@ -186,10 +218,14 @@ class SessionListViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.markerOf(trip))
 
-        client.onWatchSession = { _, _ ->
+        api.onWatchSession = { _, _, _ ->
             flow {
-                emit(AgentStreamEvent.TurnStarted(1, "q3", null, "Hello", "openai", "gpt-4o"))
-                emit(AgentStreamEvent.TurnDone(2))
+                emit(
+                    sampleWatchFrame(
+                        sampleTurnStarted(1, "q3", content = "Hello"),
+                        sampleTurnDone(2),
+                    )
+                )
                 agent.newSession()
             }
         }
@@ -199,32 +235,36 @@ class SessionListViewModelTest {
 
     @Test
     fun aFailedTurnIsMarkedUntilOpenedOrALaterTurnSucceeds() = runTest {
-        client.onListSessions = { listOf(trip, work) }
+        api.onListSessions = { listOf(trip, work) }
         val agent = agent()
         val viewModel = viewModel(agent)
         viewModel.selectSession(trip)
         advanceUntilIdle()
 
-        client.onWatchSession = { _, _ ->
+        api.onWatchSession = { _, _, _ ->
             flowOf(
-                AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"),
-                AgentStreamEvent.TurnError(2, "boom"),
+                sampleWatchFrame(
+                    sampleTurnStarted(1, "q1", content = "Hello"),
+                    sampleTurnError(2, "boom"),
+                )
             )
         }
         send(agent, viewModel)
         assertEquals(Failed, viewModel.markerOf(trip))
 
-        client.onWatchSession = { _, _ ->
+        api.onWatchSession = { _, _, _ ->
             flowOf(
-                AgentStreamEvent.TurnStarted(1, "q2", null, "Hello", "openai", "gpt-4o"),
-                AgentStreamEvent.TextDelta(2, 0, "Hi"),
-                AgentStreamEvent.TurnDone(3),
+                sampleWatchFrame(
+                    sampleTurnStarted(1, "q2", content = "Hello"),
+                    sampleTextDelta(2, 0, "Hi"),
+                    sampleTurnDone(3),
+                )
             )
         }
         send(agent, viewModel)
         assertNull(viewModel.markerOf(trip))
 
-        client.onSendInput = { _, _, _, _, _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onSendInput = { throw ServiceException(ServiceFailure.Network) }
         send(agent, viewModel)
         assertEquals(Failed, viewModel.markerOf(trip))
 
@@ -234,11 +274,13 @@ class SessionListViewModelTest {
 
     @Test
     fun anAbortedTurnOnlyEndsTheRunningMarker() = runTest {
-        client.onListSessions = { listOf(trip, work) }
-        client.onWatchSession = { _, _ ->
+        api.onListSessions = { listOf(trip, work) }
+        api.onWatchSession = { _, _, _ ->
             flowOf(
-                AgentStreamEvent.TurnStarted(1, "q1", null, "Hello", "openai", "gpt-4o"),
-                AgentStreamEvent.TurnAborted(2),
+                sampleWatchFrame(
+                    sampleTurnStarted(1, "q1", content = "Hello"),
+                    sampleTurnAborted(2),
+                )
             )
         }
         val agent = agent()
@@ -249,5 +291,116 @@ class SessionListViewModelTest {
         send(agent, viewModel)
 
         assertNull(viewModel.markerOf(trip))
+    }
+
+    @Test
+    fun statusStreamUpdatesMarkersAndRetriesAfterServiceFailure() = runTest {
+        api.onListSessions = { listOf(trip, work) }
+        var attempts = 0
+        api.onWatchSessionStatuses = {
+            attempts++
+            if (attempts == 1) {
+                flow { throw ServiceException(ServiceFailure.Network) }
+            } else {
+                flowOf(
+                    watchSessionStatusesResponse {},
+                    watchSessionStatusesResponse {
+                        changed += sessionStatus {
+                            sessionId = "trip"
+                            activeMessageId = "q1"
+                            updatedAt = epochTimestamp(1_000L)
+                        }
+                    },
+                    watchSessionStatusesResponse {
+                        changed += sessionStatus {
+                            sessionId = "trip"
+                            lastOutcome = turnOutcome { done = turnDone {} }
+                        }
+                        changed += sessionStatus {
+                            sessionId = "work"
+                            lastOutcome = turnOutcome { error = turnError { message = "boom" } }
+                        }
+                        changed += sessionStatus {
+                            sessionId = "other"
+                            lastOutcome = turnOutcome { aborted = turnAborted {} }
+                        }
+                        changed += sessionStatus {
+                            sessionId = "empty-outcome"
+                            lastOutcome = turnOutcome {}
+                        }
+                        changed += sessionStatus { sessionId = "no-outcome" }
+                    },
+                )
+            }
+        }
+        val agent = agent()
+        val pendingSessions = kotlinx.coroutines.CompletableDeferred<List<Session>>()
+        api.onListSessions = { pendingSessions.await() }
+        val viewModel = SessionListViewModel(api, agent, statusRetryDelayMillis = 1L)
+        assertEquals(emptyList(), viewModel.sessions)
+        agent.selectSession(sampleSession("open-done", "Open"))
+        advanceUntilIdle()
+        pendingSessions.complete(listOf(trip, work, sampleSession("open-done", "Open")))
+        advanceUntilIdle()
+
+        assertEquals(2, attempts)
+        assertEquals(Finished, viewModel.markerOf(trip))
+        assertEquals(Failed, viewModel.markerOf(work))
+        assertNull(viewModel.markerOf(sampleSession("open-done", "Open")))
+        assertEquals(0L, viewModel.sessions.first { it.id == "trip" }.updatedAt.seconds)
+    }
+
+    @Test
+    fun statusStreamUpdatesReadyListAndIgnoresOpenSessionDoneMarker() = runTest {
+        val openSession = sampleSession("open", "Open")
+        api.onListSessions = { listOf(trip, work, openSession) }
+        val statusChannel =
+            kotlinx.coroutines.channels.Channel<
+                io.github.mistvesper.gen.lemma.v1.WatchSessionStatusesResponse
+            >(
+                kotlinx.coroutines.channels.Channel.UNLIMITED
+            )
+        api.onWatchSessionStatuses = {
+            kotlinx.coroutines.flow.flow { for (item in statusChannel) emit(item) }
+        }
+        val agent = agent()
+        val viewModel = viewModel(agent)
+
+        statusChannel.send(
+            watchSessionStatusesResponse {
+                changed += sessionStatus {
+                    sessionId = "trip"
+                    lastOutcome = turnOutcome { done = turnDone {} }
+                }
+            }
+        )
+        advanceUntilIdle()
+        assertEquals(Finished, viewModel.markerOf(trip))
+
+        open(agent, openSession)
+
+        statusChannel.send(
+            watchSessionStatusesResponse {
+                changed += sessionStatus {
+                    sessionId = "trip"
+                    activeMessageId = "q1"
+                    updatedAt = epochTimestamp(1_000L)
+                }
+                changed += sessionStatus {
+                    sessionId = "open"
+                    lastOutcome = turnOutcome { done = turnDone {} }
+                }
+            }
+        )
+        statusChannel.close()
+        advanceUntilIdle()
+
+        assertEquals(Running, viewModel.markerOf(trip))
+        assertNull(viewModel.markerOf(work))
+        assertNull(viewModel.markerOf(openSession))
+        assertEquals(
+            1_000L,
+            viewModel.sessions.first { it.id == "trip" }.updatedAt.seconds * 1_000L,
+        )
     }
 }

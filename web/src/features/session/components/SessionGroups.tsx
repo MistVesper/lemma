@@ -1,4 +1,11 @@
+import { useEffect, useId, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { Session } from "@/gen/lemma/v1/session_pb";
+import { errorText } from "@/i18n/error-text";
 import {
+    Button,
     SidebarGroup,
     SidebarGroupContent,
     SidebarMenu,
@@ -6,18 +13,14 @@ import {
     SidebarMenuItem,
     Skeleton,
     useSidebar,
-} from "@lemma/ui";
-import { useId, useState } from "react";
-import type { Dispatch, SetStateAction } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 import {
     directoryBasename,
     groupSessions,
     visibleDirectorySessions,
 } from "../grouping";
-import type { SessionSummary } from "../grouping";
-import { useSessions } from "../useSessions";
+import { setViewingSession, useSessions } from "../useSessions";
 import { DirectoryGroupHeader } from "./DirectoryGroupHeader";
 import { SessionItem } from "./SessionItem";
 
@@ -27,7 +30,7 @@ interface SessionGroupsProps {
     isNewSessionView: boolean;
     onOpenSession: (id: string) => void;
     onNewInDirectory?: ((directory: string | undefined) => void) | undefined;
-    onRequestRename: (session: SessionSummary) => void;
+    onRequestRename: (session: Session) => void;
     onDeleteSession: (id: string) => void;
 }
 
@@ -48,7 +51,7 @@ function toggleSet(
     });
 }
 
-/** Session groups by directory; skeleton rows until the first load ends. */
+/** Session groups by directory with loading skeleton and retryable error state. */
 export function SessionGroups({
     activeSessionId,
     activeNewDirectory,
@@ -63,15 +66,17 @@ export function SessionGroups({
     const { setOpenMobile } = useSidebar();
     const {
         list: sessions,
-        loaded,
+        loadState,
         unseenDoneIds,
         erroredIds,
+        refresh,
         markSeen,
     } = useSessions((s) => ({
         list: s.list,
-        loaded: s.loaded,
+        loadState: s.loadState,
         unseenDoneIds: s.unseenDoneIds,
         erroredIds: s.erroredIds,
+        refresh: s.refresh,
         markSeen: s.markSeen,
     }));
     const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(
@@ -81,7 +86,14 @@ export function SessionGroups({
         () => new Set(),
     );
 
-    if (!loaded) {
+    useEffect(() => {
+        setViewingSession(activeSessionId ?? null);
+        return () => {
+            setViewingSession(null);
+        };
+    }, [activeSessionId]);
+
+    if (loadState.status === "loading") {
         return (
             <output
                 aria-label={t("common.loading")}
@@ -101,6 +113,22 @@ export function SessionGroups({
                     </div>
                 ))}
             </output>
+        );
+    }
+
+    if (loadState.status === "error") {
+        return (
+            <div className="flex flex-col items-start gap-2.5 px-4 pt-6 text-small text-muted-foreground">
+                <p>{errorText(loadState.error, t)}</p>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refresh()}
+                >
+                    {t("common.retry")}
+                </Button>
+            </div>
         );
     }
 

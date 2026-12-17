@@ -29,7 +29,7 @@ void test("checkGlossaryAnchors reports missing repository anchor paths", () => 
                     {
                         en: "ghost",
                         zh: "幽灵",
-                        anchors: ["crates/shared/does-not-exist/src/lib.rs"],
+                        anchors: ["crates/lemma-does-not-exist/src/lib.rs"],
                         def: { en: "Missing.", zh: "缺失。" },
                     },
                 ],

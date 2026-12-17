@@ -5,7 +5,7 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 ## Conventions
 
 - **Scaffold with generators** (`cargo new`, `buf init`, `npm create`).
-- **Names, modules, and types explain themselves.** Use plain terms, one term per concept ([glossary](docs/glossary/README.md)), singular for one item or modifier (`lemma-provider`, `features/provider/`, `ProviderPanel`), and plural for collections (`crates/`, `messages: Vec<Message>`, `list_messages`). Keep one primary item per file with public entry points above private helpers in order of first use.
+- **Names, modules, and types explain themselves.** Use plain terms, one term per concept ([glossary](docs/glossary/README.md)), singular for one item or modifier (`lemma-store`, `features/provider/`, `ProviderPanel`), and plural for collections (`crates/`, `messages: Vec<Message>`, `list_messages`). Keep one primary item per file with public entry points above private helpers in order of first use.
 - **Keep control flow linear and internal parameters explicit.** Use guard clauses and early returns to avoid deep nesting; require explicit arguments on internal functions, constructors, and types, reserving defaults for user-facing or external configuration entry points.
 - **No inline comments by default, and enforce rules via lints.** Design rationale belongs in docs or commit bodies; doc comments use the compact subtree `AGENTS.md` forms; deferred work goes to GitHub issues. Encode repeatable conventions in Clippy, oxlint, Detekt, or `just source-check` (`just source-check`, Clippy, and oxlint enforce file size, naming, marker, and debug-output bans).
 - **Write logic for a defined scenario.** Explain the concrete scenario before adding defensive limits, fallbacks, validation, or degraded paths, and let the user decide.
@@ -13,7 +13,7 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 ## Engineering principles
 
-- **Keep no backward compatibility.** Delete obsolete code, APIs, fields, and settings outright. Discuss persisted-data migrations (such as `crates/shared/lemma-db/migrations/`) with the user in detail before writing them.
+- **Keep no backward compatibility.** Delete obsolete code, APIs, fields, and settings outright. Discuss persisted-data migrations (such as `crates/lemma-store/migrations/`) with the user in detail before writing them.
 - **Build the simplest long-term design for the current requirement.** Add no speculative abstraction or option; grow end-to-end in layers; keep modules focused on one concern ([lemma-improve-architecture](.agents/skills/lemma-improve-architecture/SKILL.md)).
 - **Reuse before writing, and follow proven designs.** Prefer mature third-party libraries unless a stated requirement rules them out; study how mature products solve the problem before designing.
 

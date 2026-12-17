@@ -5,24 +5,77 @@ import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
 import {
-    OpenaiChatFeaturesSchema,
-    OpenaiReasoningEffort,
-} from "@/gen/lemma/v1/openai_chat_pb";
+    ApiFormat,
+    BoolDomainSchema,
+    CapabilityCatalogItemSchema,
+    EnumDomainSchema,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
+import type { Model } from "@/gen/lemma/v1/provider_pb";
 
-import type { Model } from "../store";
 import { ModelEditDialog } from "./ModelEditDialog";
 
-const chatModel = (patch: Partial<Model> = {}): Model => ({
-    id: "gpt-x",
-    name: "GPT X",
-    enabled: true,
-    contextWindow: undefined,
-    vendor: "",
-    releaseDate: "",
-    features: {
-        case: "openaiChat",
-        value: create(OpenaiChatFeaturesSchema, { tools: true }),
-    },
+const capCatalog = [
+    create(CapabilityCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        key: "tools",
+        surface: ParamSurface.CAPABILITY,
+        wire: "tools[].function",
+    }),
+    create(CapabilityCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        key: "image_input",
+        surface: ParamSurface.CAPABILITY,
+        wire: "image_url",
+    }),
+    create(CapabilityCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        key: "deepseek_web_search",
+        surface: ParamSurface.WEB,
+        wire: "deepseek_web_search",
+        vendors: ["deepseek"],
+    }),
+];
+
+const paramCatalog = [
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        surface: ParamSurface.PILL,
+        wire: "reasoning_effort",
+        template: create(ParamSpecSchema, {
+            key: "reasoning_effort",
+            domain: {
+                case: "choice",
+                value: create(EnumDomainSchema, {
+                    values: ["low", "medium", "high"],
+                }),
+            },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        surface: ParamSurface.PARAMS,
+        wire: "store",
+        template: create(ParamSpecSchema, {
+            key: "store",
+            domain: { case: "flag", value: create(BoolDomainSchema) },
+        }),
+    }),
+];
+
+const chatModel = (
+    patch: Omit<Partial<Model>, "$typeName" | "$unknown"> = {},
+): Model => ({
+    ...create(ModelSchema, {
+        id: "gpt-x",
+        name: "GPT X",
+        enabled: true,
+        capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+    }),
     ...patch,
 });
 
@@ -32,7 +85,9 @@ const renderDialog = (model: Model | null) => {
     render(
         <ModelEditDialog
             model={model}
-            apiFormat="openai"
+            apiFormat={ApiFormat.OPENAI}
+            capabilityCatalog={capCatalog}
+            paramCatalog={paramCatalog}
             onSave={onSave}
             onClose={onClose}
         />,
@@ -57,7 +112,6 @@ const contextCount = () =>
 
 it("stays closed without a model", () => {
     renderDialog(null);
-
     expect(screen.queryByRole("dialog")).toBeNull();
 });
 
@@ -108,53 +162,57 @@ it("snaps the context window slider to common sizes or leaves it unset", async (
 
 it("keeps an unlisted vendor selectable", () => {
     renderDialog(chatModel({ vendor: "mistral" }));
-
     expect(
         screen.getByRole("combobox", { name: "Vendor" }).textContent,
     ).toContain("mistral");
 });
 
-it("switches capabilities and mounts, configures, and unmounts request features", async () => {
+it("switches capabilities and adds, configures, and removes web capabilities and parameters", async () => {
     const { user, saved } = renderDialog(chatModel());
 
     await user.click(screen.getByRole("switch", { name: "Tool calling" }));
     await user.click(screen.getByRole("switch", { name: "Image input" }));
     await user.click(
-        screen.getByRole("button", { name: "Mount Reasoning effort" }),
+        screen.getByRole("button", { name: "Add DeepSeek web search" }),
+    );
+    await user.click(
+        screen.getByRole("button", { name: "Remove DeepSeek web search" }),
+    );
+    await user.click(
+        screen.getByRole("button", { name: "Add Reasoning effort" }),
     );
     expect(
-        screen.queryByRole("button", { name: "Mount Reasoning effort" }),
+        screen.queryByRole("button", { name: "Add Reasoning effort" }),
     ).toBeNull();
     await pick(user, "New session default", "high");
     await user.click(
-        screen.getByRole("button", { name: "Mount Store responses" }),
+        screen.getByRole("button", { name: "Add Store responses" }),
     );
     await user.click(
-        screen.getByRole("button", { name: "Unmount Store responses" }),
+        screen.getByRole("button", { name: "Remove Store responses" }),
     );
     expect(
-        screen.getByRole("button", { name: "Mount Store responses" }),
+        screen.getByRole("button", { name: "Add Store responses" }),
     ).toBeDefined();
     await save(user);
 
-    expect(saved()?.features).toEqual({
-        case: "openaiChat",
-        value: create(OpenaiChatFeaturesSchema, {
-            imageInput: true,
-            reasoningEffort: {
-                values: [
-                    OpenaiReasoningEffort.NONE,
-                    OpenaiReasoningEffort.MINIMAL,
-                    OpenaiReasoningEffort.LOW,
-                    OpenaiReasoningEffort.MEDIUM,
-                    OpenaiReasoningEffort.HIGH,
-                    OpenaiReasoningEffort.XHIGH,
-                    OpenaiReasoningEffort.MAX,
-                ],
-                defaultValue: OpenaiReasoningEffort.HIGH,
-            },
-        }),
+    expect(saved()?.capabilities).toMatchObject({
+        tools: false,
+        imageInput: true,
+        deepseekWebSearch: false,
     });
+    expect(saved()?.params).toMatchObject([
+        {
+            key: "reasoning_effort",
+            domain: {
+                case: "choice",
+                value: {
+                    values: ["low", "medium", "high"],
+                    defaultValue: "high",
+                },
+            },
+        },
+    ]);
 });
 
 it("closes without saving on cancel", async () => {

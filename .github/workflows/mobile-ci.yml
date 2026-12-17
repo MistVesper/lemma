@@ -7,8 +7,7 @@ on:
       - main
     paths:
       - "mobile/**"
-      - "crates/shared/**"
-      - "crates/uniffi/**"
+      - "crates/**"
       - "proto/**"
       - "design/**"
       - "i18n/**"
@@ -30,8 +29,7 @@ on:
   pull_request:
     paths:
       - "mobile/**"
-      - "crates/shared/**"
-      - "crates/uniffi/**"
+      - "crates/**"
       - "proto/**"
       - "design/**"
       - "i18n/**"

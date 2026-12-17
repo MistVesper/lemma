@@ -1,30 +1,37 @@
-import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
-import type { InputDisposition, SessionEvent } from "@/gen/lemma/v1/agent_pb";
+import { timestampNow } from "@bufbuild/protobuf/wkt";
 
-import { prepareNewTurn, prepareResumedTurn } from "./active-path";
-import type { PreparedTurn, TurnStoreSlice } from "./active-path";
-import { createTurnEventReducer } from "./turn-event-reducer";
+import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
+import type {
+    InputDisposition,
+    WatchSessionResponse,
+} from "@/gen/lemma/v1/agent_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
+
+import { openLive } from "./live-state";
+import type { LiveState, WatchState } from "./live-state";
+import { userMessage } from "./partial-message";
+import type { SendBranch } from "./send-parent";
+import type { ParsedMessageSnapshot, RewindState } from "./session-rewind";
+import { executeActiveTurn } from "./turn-execution";
 import type { TurnTarget } from "./turn-target";
-import type { UiMessage } from "./ui-message";
-import { consumeWatchWithReconnect } from "./watch-reconnect";
 
 export interface SendTurnInputRequest extends TurnTarget {
     sessionId: string;
     content: string;
     delivery: InputDelivery;
-    parentId?: string | undefined;
+    branch?: SendBranch;
 }
 
-/**
- * Seam callbacks provided once by the session store to drive RPC and state
- * patches.
- */
+/** The active session fields a turn watch writes. */
+export interface WatchPatch {
+    messages?: readonly Message[];
+    leafId?: string | undefined;
+    live?: LiveState | null;
+    rewind?: RewindState | null;
+}
+
 export interface ActiveTurnPorts {
-    patchStore: (
-        patch:
-            | Partial<TurnStoreSlice & { rewind: null }>
-            | ((s: TurnStoreSlice) => Partial<TurnStoreSlice>),
-    ) => void;
+    patchStore: (patch: WatchPatch) => void;
     sendInput: (
         req: SendTurnInputRequest,
         signal: AbortSignal,
@@ -32,10 +39,14 @@ export interface ActiveTurnPorts {
     watchSession: (
         sessionId: string,
         afterSeq: bigint,
+        epoch: bigint,
         signal: AbortSignal,
-    ) => AsyncIterable<{ event?: SessionEvent | undefined }>;
+    ) => AsyncIterable<WatchSessionResponse>;
     abortSession: (sessionId: string) => Promise<unknown>;
-    reload: (sessionId: string, isCurrent: () => boolean) => Promise<void>;
+    reloadSnapshot: (
+        sessionId: string,
+        isCurrent: () => boolean,
+    ) => Promise<ParsedMessageSnapshot | null>;
     failedText: (cause: unknown) => string;
     onUserMessageStarted?:
         | ((sessionId: string, messageId: string) => void)
@@ -47,136 +58,42 @@ export interface ActiveTurnPorts {
 
 interface LiveWatch {
     sessionId: string;
+    phase: "sending" | "watching";
     controller: AbortController;
 }
 
 /**
- * Owns the single active session watch lifecycle: optimistic prep, event
- * reduction, reconnection, and abort.
+ * Owns the active session watch lifecycle: optimistic turn dispatch with
+ * rollback on `sendInput` failure, resumed watch attachment, and server-first
+ * abort.
  */
 export function createActiveTurnRunner(ports: ActiveTurnPorts) {
     let active: LiveWatch | null = null;
 
-    const execute = async (
-        sessionId: string,
+    const runWatch = async (
         own: LiveWatch,
-        prepared: PreparedTurn,
-        beforeWatch?: (signal: AbortSignal) => Promise<void>,
+        initial: WatchState,
+        sendStep?: {
+            user: Message;
+            run: (signal: AbortSignal) => Promise<string>;
+            onRollback: () => void;
+        },
     ): Promise<void> => {
         active = own;
-        const isCurrent = () => active === own;
-        ports.patchStore({ ...prepared.patch, rewind: null });
-
-        const reducer = createTurnEventReducer({
-            set: (fn) => {
-                if (!isCurrent()) {
-                    return;
-                }
-                ports.patchStore((s) => {
-                    const patch = fn(s);
-                    const liveItems = patch.items.slice(prepared.baseCount);
-                    const liveIds = new Set(liveItems.map((m) => m.id));
-                    return {
-                        ...patch,
-                        treeMessages: [
-                            ...prepared.preTree.filter(
-                                (m) => !liveIds.has(m.id),
-                            ),
-                            ...liveItems,
-                        ],
-                    };
-                });
+        await executeActiveTurn({
+            sessionId: own.sessionId,
+            signal: own.controller.signal,
+            isCurrent: () => active === own,
+            onWatching: () => {
+                own.phase = "watching";
             },
-            providerId: prepared.providerId,
-            model: prepared.model,
-            initialId: prepared.aiTempId,
-            userPlaceholderId: prepared.userPlaceholderId,
-            onUserStarted: (messageId) => {
-                ports.onUserMessageStarted?.(sessionId, messageId);
-            },
-            onStepStarted: (messageId) => {
-                if (isCurrent()) {
-                    ports.patchStore({ leafId: messageId });
-                }
-            },
-        });
-
-        const outcome: {
-            handled: boolean;
-            status: "done" | "error" | "aborted";
-        } = { handled: false, status: "done" };
-        try {
-            if (beforeWatch !== undefined) {
-                try {
-                    await beforeWatch(own.controller.signal);
-                } catch (cause) {
-                    outcome.handled = true;
-                    if (own.controller.signal.aborted) {
-                        outcome.status = "aborted";
-                        reducer.updateCurrent({ status: "aborted" });
-                    } else {
-                        outcome.status = "error";
-                        reducer.updateCurrent({
-                            status: "error",
-                            error: ports.failedText(cause),
-                        });
-                    }
-                    return;
-                }
-            }
-            await consumeWatchWithReconnect({
-                signal: own.controller.signal,
-                openStream: (afterSeq) =>
-                    ports.watchSession(
-                        sessionId,
-                        afterSeq,
-                        own.controller.signal,
-                    ),
-                applyEvent: (event) => {
-                    if (event?.kind.case === "turnError") {
-                        outcome.status = "error";
-                    } else if (event?.kind.case === "turnAborted") {
-                        outcome.status = "aborted";
-                    } else if (event?.kind.case === "turnDone") {
-                        outcome.status = "done";
-                    }
-                    reducer.applyEvent(event);
-                },
-                onAborted: () => {
-                    outcome.handled = true;
-                    outcome.status = "aborted";
-                    reducer.updateCurrent({ status: "aborted" });
-                },
-                onFailed: (cause) => {
-                    outcome.handled = true;
-                    outcome.status = "error";
-                    reducer.updateCurrent({
-                        status: "error",
-                        error: ports.failedText(cause),
-                    });
-                },
-                onReconnecting: (reconnectingOffset) => {
-                    if (isCurrent()) {
-                        ports.patchStore({ reconnectingOffset });
-                    }
-                },
-            });
-            if (isCurrent() && !outcome.handled) {
-                await ports.reload(sessionId, isCurrent).catch(() => {});
-            }
-        } finally {
-            if (isCurrent()) {
+            onClearActive: () => {
                 active = null;
-                ports.patchStore({
-                    streaming: false,
-                    turnStartedAtMs: null,
-                    currentStep: null,
-                    reconnectingOffset: null,
-                    queuedInputs: [],
-                });
-                ports.onTurnOutcome?.(sessionId, outcome.status);
-            }
-        }
+            },
+            initial,
+            ports,
+            sendStep,
+        });
     };
 
     return {
@@ -188,60 +105,97 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
         },
         send: async (input: {
             sessionId: string;
-            treeMessages: UiMessage[];
+            messages: readonly Message[];
+            previousLeafId: string | undefined;
+            previousRewind: RewindState | null;
             targetParentId: string | undefined;
-            requestParentId: string | undefined;
+            branch: SendBranch;
             target: TurnTarget;
             content: string;
+            onRollback: () => void;
         }): Promise<void> => {
-            const prepared = prepareNewTurn(
-                input.treeMessages,
+            const user = userMessage(
+                crypto.randomUUID(),
                 input.targetParentId,
-                input.target.providerId,
-                input.target.model,
                 input.content,
+                timestampNow(),
             );
-            const own: LiveWatch = {
-                sessionId: input.sessionId,
-                controller: new AbortController(),
-            };
-            await execute(input.sessionId, own, prepared, async (signal) => {
-                await ports.sendInput(
-                    {
-                        ...input.target,
-                        sessionId: input.sessionId,
-                        content: input.content,
-                        delivery: InputDelivery.START,
-                        parentId: input.requestParentId,
+            await runWatch(
+                {
+                    sessionId: input.sessionId,
+                    phase: "sending",
+                    controller: new AbortController(),
+                },
+                {
+                    messages: input.messages,
+                    leafId: user.id,
+                    live: openLive([user]),
+                },
+                {
+                    user,
+                    run: async (signal) => {
+                        const res = await ports.sendInput(
+                            {
+                                ...input.target,
+                                sessionId: input.sessionId,
+                                content: input.content,
+                                delivery: InputDelivery.START,
+                                branch: input.branch,
+                            },
+                            signal,
+                        );
+                        return res.messageId;
                     },
-                    signal,
-                );
-            });
+                    onRollback: () => {
+                        ports.patchStore({
+                            leafId: input.previousLeafId,
+                            live: null,
+                            rewind: input.previousRewind,
+                        });
+                        input.onRollback();
+                    },
+                },
+            );
         },
         watch: async (input: {
             sessionId: string;
-            treeMessages: UiMessage[];
-            activeMessageId: string;
-            fallbackParentId?: string | undefined;
+            messages: readonly Message[];
+            leafId: string | undefined;
         }): Promise<void> => {
-            const prepared = prepareResumedTurn(
-                input.treeMessages,
-                input.activeMessageId,
-                input.fallbackParentId,
+            await runWatch(
+                {
+                    sessionId: input.sessionId,
+                    phase: "watching",
+                    controller: new AbortController(),
+                },
+                {
+                    messages: input.messages,
+                    leafId: input.leafId,
+                    live: openLive([]),
+                },
             );
-            const own: LiveWatch = {
-                sessionId: input.sessionId,
-                controller: new AbortController(),
-            };
-            await execute(input.sessionId, own, prepared);
         },
         abort: async (): Promise<void> => {
             const current = active;
             if (current === null) {
                 return;
             }
-            current.controller.abort();
-            await ports.abortSession(current.sessionId).catch(() => {});
+            if (current.phase === "sending") {
+                current.controller.abort();
+                await ports.abortSession(current.sessionId);
+                return;
+            }
+            try {
+                await ports.abortSession(current.sessionId);
+            } catch (error) {
+                if (active === current) {
+                    throw error;
+                }
+                return;
+            }
+            if (active === current) {
+                current.controller.abort();
+            }
         },
     };
 }

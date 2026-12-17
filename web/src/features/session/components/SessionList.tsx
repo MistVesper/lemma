@@ -1,3 +1,8 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { Session } from "@/gen/lemma/v1/session_pb";
+import { errorText } from "@/i18n/error-text";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -16,13 +21,8 @@ import {
     DialogTitle,
     Input,
     toast,
-} from "@lemma/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
-import { errorText } from "@/i18n/error-text";
-
-import type { SessionSummary } from "../grouping";
 import { useSessionStore } from "../store";
 import { SessionGroups } from "./SessionGroups";
 
@@ -45,7 +45,7 @@ function RenameSessionDialog({
     onClose,
     onConfirm,
 }: {
-    session: SessionSummary;
+    session: Session;
     onClose: () => void;
     onConfirm: (id: string, title: string) => void;
 }) {
@@ -115,9 +115,7 @@ export function SessionList({
     onSessionDeleted,
 }: SessionListProps) {
     const { t } = useTranslation();
-    const [pendingRename, setPendingRename] = useState<SessionSummary | null>(
-        null,
-    );
+    const [pendingRename, setPendingRename] = useState<Session | null>(null);
     const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
     const runAction = async (action: () => Promise<void>) => {

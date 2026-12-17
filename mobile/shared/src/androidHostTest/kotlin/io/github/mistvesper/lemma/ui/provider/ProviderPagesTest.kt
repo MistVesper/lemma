@@ -27,11 +27,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
-import io.github.mistvesper.lemma.client.ClientCustomProvider
-import io.github.mistvesper.lemma.client.ClientCustomProviderPatch
-import io.github.mistvesper.lemma.client.ClientPredefinedProviderPatch
-import io.github.mistvesper.lemma.client.ClientProvider
-import io.github.mistvesper.lemma.client.FakeLemmaClient
+import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.ProviderSource
+import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.provider
+import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
@@ -50,28 +51,30 @@ class ProviderPagesTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private val stored = mutableListOf<ClientProvider>()
-    private val client =
-        FakeLemmaClient().apply {
+    private val stored = mutableListOf<Provider>()
+    private val api =
+        FakeLemmaApi().apply {
             onListProviders = { stored.toList() }
-            onCreateCustomProvider = { input ->
-                ClientProvider(
-                        id = "provider-${stored.size + 1}",
-                        enabled = true,
-                        apiKey = input.apiKey,
-                        source =
-                            ClientCustomProvider(
-                                identifier = input.identifier,
-                                name = input.name,
-                                apiFormat = input.apiFormat,
-                                baseUrl = input.baseUrl,
-                                apiPath = input.apiPath,
-                                models = input.models,
-                            ),
-                    )
+            onCreateProvider = { req ->
+                provider {
+                    id = "provider-${stored.size + 1}"
+                    source = ProviderSource.PROVIDER_SOURCE_CUSTOM
+                    identifier = req.identifier
+                    name = req.name
+                    enabled = true
+                    apiFormat = req.apiFormat
+                    baseUrl = req.baseUrl
+                    apiPath = req.apiPath
+                    apiKey = req.apiKey
+                    models.addAll(req.modelsList)
+                }
                     .also { stored += it }
             }
-            onDeleteCustomProvider = { id -> stored.removeAll { it.id == id } }
+            onUpdateProvider = { req ->
+                val index = stored.indexOfFirst { it.id == req.id }
+                stored[index].patched(req).also { stored[index] = it }
+            }
+            onDeleteProvider = { id -> stored.removeAll { it.id == id } }
         }
 
     private lateinit var navController: NavHostController
@@ -81,7 +84,7 @@ class ProviderPagesTest {
             navController = rememberNavController()
             LemmaTheme {
                 NavHost(navController = navController, startDestination = ProviderGraph) {
-                    providerGraph(navController) { client }
+                    providerGraph(navController) { api }
                 }
             }
         }
@@ -89,10 +92,6 @@ class ProviderPagesTest {
 
     private fun openStoredProvider(vararg models: String) {
         stored += sampleProvider("p1", *models)
-        client.onUpdateCustomProvider = { id, patch ->
-            val index = stored.indexOfFirst { it.id == id }
-            stored[index].customPatched(patch).also { stored[index] = it }
-        }
         showProviders()
         compose.onNodeWithText("p1").performClick()
     }
@@ -131,7 +130,7 @@ class ProviderPagesTest {
         compose.onNodeWithText("Discard").performClick()
 
         compose.onNodeWithText("Custom").assertIsDisplayed()
-        assertEquals("https://api.example.com/v1", stored.single().custom.baseUrl)
+        assertEquals("https://api.example.com/v1", stored.single().baseUrl)
         compose.onNodeWithText("my-proxy").performClick()
         compose.onNodeWithContentDescription("More actions").performClick()
         compose.onNodeWithText("Delete provider").performClick()
@@ -144,8 +143,8 @@ class ProviderPagesTest {
     @Test
     fun theSettingsDialogRenamesTheProviderOnceTheServiceAccepts() {
         openStoredProvider("gpt-4o")
-        val update = client.onUpdateCustomProvider
-        client.onUpdateCustomProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        val update = api.onUpdateProvider
+        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Network) }
 
         compose.onNodeWithContentDescription("More actions").performClick()
         compose.onNodeWithText("Provider settings").performClick()
@@ -153,7 +152,7 @@ class ProviderPagesTest {
             .performTextReplacement("Work")
         inDialog(hasText("Save")).performClick()
         inDialog(hasText("Connection failed, try again")).assertIsDisplayed()
-        client.onUpdateCustomProvider = update
+        api.onUpdateProvider = update
         inDialog(hasText("Save")).performClick()
 
         compose.onNode(isDialog()).assertDoesNotExist()
@@ -166,7 +165,7 @@ class ProviderPagesTest {
 
     @Test
     fun fetchedModelsArePickedAndTheModelListIsEdited() {
-        client.onFetchModels = { listOf("gpt-4o", "o3", "o4-mini") }
+        api.onFetchModels = { listOf("gpt-4o", "o3", "o4-mini") }
         openStoredProvider("gpt-4o")
 
         compose.onNodeWithText("Fetch model list").performScrollTo().performClick()
@@ -183,10 +182,10 @@ class ProviderPagesTest {
         compose.onNodeWithText("Fetch model list").performClick()
         inDialog(hasContentDescription("Back")).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
-        assertEquals(listOf("gpt-4o", "o3"), stored.single().custom.models.map { it.id })
+        assertEquals(listOf("gpt-4o", "o3"), stored.single().modelsList.map { it.id })
 
         compose.onAllNodesWithContentDescription("Remove model")[0].performScrollTo().performClick()
-        assertEquals(listOf("o3"), stored.single().custom.models.map { it.id })
+        assertEquals(listOf("o3"), stored.single().modelsList.map { it.id })
         compose.onNodeWithContentDescription("Add model").performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("custom")
         compose.onAllNodesWithContentDescription("Add model")[1].performScrollTo().performClick()
@@ -194,7 +193,7 @@ class ProviderPagesTest {
         compose.onNodeWithContentDescription("Cancel").performScrollTo().performClick()
 
         compose.onNodeWithContentDescription("Cancel").assertDoesNotExist()
-        assertEquals(listOf("custom", "o3"), stored.single().custom.models.map { it.id })
+        assertEquals(listOf("custom", "o3"), stored.single().modelsList.map { it.id })
     }
 
     @Test
@@ -206,12 +205,12 @@ class ProviderPagesTest {
             .performScrollTo()
             .performClick()
 
-        assertFalse(stored.single().custom.models.single().toolCalling)
+        assertFalse(stored.single().modelsList.single().capabilities.tools)
     }
 
     @Test
     fun theCheckUsesThePickedModelAndFailedRequestsShowTheirReason() {
-        client.onCheckProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onCheckProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
         openStoredProvider("gpt-4o", "o3")
         val failure = "Connection failed, try again"
 
@@ -222,9 +221,9 @@ class ProviderPagesTest {
         compose.onNode(hasText("o3") and hasAnyAncestor(isPopup())).performClick()
         compose.onNodeWithText("Check").performClick()
         compose.onNodeWithText(failure).assertExists()
-        assertEquals("o3", client.calls.last().args[1])
+        assertEquals("o3", api.calls.last().args[1])
 
-        client.onUpdateCustomProvider = { _, _ -> throw ServiceException(ServiceFailure.Timeout) }
+        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Timeout) }
         compose
             .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
             .performScrollTo()
@@ -238,10 +237,6 @@ class ProviderPagesTest {
     @Test
     fun predefinedDetailsGateEnablingAndLimitDefaultFormats() {
         stored += samplePredefinedProvider("deepseek", "deepseek-flash", "deepseek-v4-pro")
-        client.onUpdatePredefinedProvider = { id, patch ->
-            val index = stored.indexOfFirst { it.id == id }
-            stored[index].predefinedPatched(patch).also { stored[index] = it }
-        }
         showProviders()
         compose.onNodeWithText("Predefined").assertIsDisplayed()
         compose.onNodeWithText("deepseek").performClick()
@@ -270,8 +265,8 @@ class ProviderPagesTest {
 
     @Test
     fun theListWaitsForTheProvidersAndGroupsThemBySource() {
-        val providers = CompletableDeferred<List<ClientProvider>>()
-        client.onListProviders = { providers.await() }
+        val providers = CompletableDeferred<List<Provider>>()
+        api.onListProviders = { providers.await() }
         showProviders()
 
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
@@ -290,17 +285,21 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun aFailedListShowsItsReason() {
-        client.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+    fun aFailedListShowsItsReasonAndRetries() {
+        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
         showProviders()
 
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        api.onListProviders = { listOf(sampleProvider("p1")) }
+        compose.onNodeWithText("Retry").performClick()
+
+        compose.onNodeWithText("p1").assertIsDisplayed()
     }
 
     @Test
     fun aProviderPageWaitsForTheListAndLeavesWhenTheProviderIsGone() {
-        val providers = CompletableDeferred<List<ClientProvider>>()
-        client.onListProviders = { providers.await() }
+        val providers = CompletableDeferred<List<Provider>>()
+        api.onListProviders = { providers.await() }
         showProviders()
 
         compose.runOnUiThread { navController.navigate(ProviderDetailRoute("gone")) }
@@ -312,42 +311,45 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun theNewProviderFormShowsAnInvalidAddressAndARejection() {
-        client.onCreateCustomProvider = {
-            throw ServiceException(ServiceFailure.ProviderIdentifierTaken)
-        }
+    fun aProviderPageLeavesWhenTheListFailsToLoad() {
+        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+        showProviders()
+        compose.runOnUiThread { navController.navigate(ProviderDetailRoute("gone")) }
+        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+    }
+
+    @Test
+    fun theNewProviderFormShowsAnInvalidAddressGeminiPathHintAndARejection() {
+        api.onCreateProvider = { throw ServiceException(ServiceFailure.ProviderIdentifierTaken) }
         showProviders()
 
         compose.onNodeWithContentDescription("New provider").performClick()
+        compose.onNodeWithText("Gemini").performClick()
+        compose
+            .onNodeWithText(
+                "Path appended to the base URL; leave blank for the default. {model} is replaced by the model ID."
+            )
+            .performScrollTo()
+            .assertIsDisplayed()
         val fields = compose.onAllNodes(hasSetTextAction())
-        fields[0].performTextInput("openai")
-        fields[3].performTextInput("api.example.com")
+        fields[0].performScrollTo().performTextInput("openai")
+        fields[3].performScrollTo().performTextInput("api.example.com")
         compose.onNodeWithText("Must start with http:// or https://.").assertExists()
-        fields[3].performTextReplacement("https://api.example.com/v1")
+        fields[3].performScrollTo().performTextReplacement("https://api.example.com/v1")
         compose.onNodeWithText("Save").performClick()
 
         compose.onNodeWithText("This provider ID is already taken").assertExists()
     }
 }
 
-private val ClientProvider.custom: ClientCustomProvider
-    get() = source as ClientCustomProvider
-
-private fun ClientProvider.customPatched(patch: ClientCustomProviderPatch): ClientProvider =
-    copy(
-        apiKey = patch.apiKey ?: apiKey,
-        enabled = patch.enabled ?: enabled,
-        source =
-            custom.copy(
-                name = patch.name ?: custom.name,
-                baseUrl = patch.baseUrl ?: custom.baseUrl,
-                apiPath = patch.apiPath ?: custom.apiPath,
-                models = patch.models ?: custom.models,
-            ),
-    )
-
-private fun ClientProvider.predefinedPatched(patch: ClientPredefinedProviderPatch): ClientProvider =
-    copy(
-        apiKey = patch.apiKey ?: apiKey,
-        enabled = patch.enabled ?: enabled,
-    )
+private fun Provider.patched(req: UpdateProviderRequest): Provider = copy {
+    if (req.hasName()) name = req.name
+    if (req.hasBaseUrl()) baseUrl = req.baseUrl
+    if (req.hasApiKey()) apiKey = req.apiKey
+    if (req.hasApiPath()) apiPath = req.apiPath
+    if (req.hasEnabled()) enabled = req.enabled
+    if (req.hasModels()) {
+        models.clear()
+        models.addAll(req.models.modelsList)
+    }
+}

@@ -2,26 +2,17 @@ import { create } from "zustand";
 
 import {
     SetWebProviderOrderRequest_Function as WebFunctionProto,
-    WebProvider_Kind as WebProviderKindProto,
+    WebProvider_Kind,
 } from "@/gen/lemma/v1/provider_pb";
-import type { WebProvider as WebProviderProto } from "@/gen/lemma/v1/provider_pb";
+import type { WebProvider } from "@/gen/lemma/v1/provider_pb";
 import { providerClient } from "@/rpc/clients";
-import { singleFlight } from "@/store/loaded-hook";
+import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
+import type { LoadState } from "@/store/loaded-hook";
 
-export type WebProviderKind = "native" | "exa" | "deepseek";
+export type { WebProvider };
+export { WebProvider_Kind as WebProviderKind };
 
 export type WebFunction = "search" | "fetch";
-
-/** A configured web search or fetch backend. */
-export interface WebProvider {
-    id: string;
-    kind: WebProviderKind;
-    name: string;
-    enabled: boolean;
-    apiKey: string;
-    searchRank: number;
-    fetchRank: number;
-}
 
 export interface WebProviderPatch {
     apiKey?: string;
@@ -30,29 +21,36 @@ export interface WebProviderPatch {
 
 export interface WebProviderState {
     list: WebProvider[];
-    loaded: boolean;
+    loadState: LoadState;
     refresh: () => Promise<void>;
     update: (id: string, patch: WebProviderPatch) => Promise<void>;
     setOrder: (fn: WebFunction, ids: string[]) => Promise<void>;
 }
 
-export const useWebProviderStore = create<WebProviderState>()((set) => ({
+export const useWebProviderStore = create<WebProviderState>()((set, get) => ({
     list: [],
-    loaded: false,
+    loadState: LOADING_STATE,
 
     refresh: singleFlight(async () => {
-        const res = await providerClient.listWebProviders({});
-        set({ list: res.providers.map(toWebProvider), loaded: true });
+        if (get().loadState.status === "error") {
+            set({ loadState: LOADING_STATE });
+        }
+        try {
+            const res = await providerClient.listWebProviders({});
+            set({ list: res.providers, loadState: READY_STATE });
+        } catch (error) {
+            set({ loadState: { status: "error", error } });
+        }
     }),
 
     update: async (id, patch) => {
         const res = await providerClient.updateWebProvider({ id, ...patch });
-        if (res.provider === undefined) {
+        const updated = res.provider;
+        if (updated === undefined) {
             return;
         }
-        const provider = toWebProvider(res.provider);
         set((state) => ({
-            list: state.list.map((item) => (item.id === id ? provider : item)),
+            list: state.list.map((item) => (item.id === id ? updated : item)),
         }));
     },
 
@@ -64,7 +62,7 @@ export const useWebProviderStore = create<WebProviderState>()((set) => ({
                     : WebFunctionProto.FETCH,
             ids,
         });
-        set({ list: res.providers.map(toWebProvider) });
+        set({ list: res.providers });
     },
 }));
 
@@ -75,31 +73,6 @@ export const useWebProviderStore = create<WebProviderState>()((set) => ({
 export function isWebProviderActive(provider: WebProvider): boolean {
     return (
         provider.enabled &&
-        (provider.kind === "native" || provider.apiKey !== "")
+        (provider.kind === WebProvider_Kind.NATIVE || provider.apiKey !== "")
     );
-}
-
-function toWebProvider(provider: WebProviderProto): WebProvider {
-    return {
-        id: provider.id,
-        kind: toWebProviderKind(provider.kind),
-        name: provider.name,
-        enabled: provider.enabled,
-        apiKey: provider.apiKey,
-        searchRank: provider.searchRank,
-        fetchRank: provider.fetchRank,
-    };
-}
-
-function toWebProviderKind(kind: WebProviderKindProto): WebProviderKind {
-    switch (kind) {
-        case WebProviderKindProto.NATIVE:
-            return "native";
-        case WebProviderKindProto.EXA:
-            return "exa";
-        case WebProviderKindProto.DEEPSEEK:
-            return "deepseek";
-        default:
-            throw new Error("unknown web provider kind");
-    }
 }

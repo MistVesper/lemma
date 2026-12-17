@@ -180,41 +180,6 @@ desktop-make:
     just desktop-build
     npm run make
 
-# Type-check the shared packages in packages/
-[group('packages')]
-packages-type-check:
-    npm run type-check --workspace=packages
-
-# Run oxlint on the shared packages
-[group('packages')]
-packages-lint-check:
-    npm run lint --workspace=packages
-
-# Apply oxlint fixes to the shared packages
-[group('packages')]
-packages-lint:
-    npm run lint --workspace=packages -- --fix
-
-# Check formatting of the shared packages
-[group('packages')]
-packages-fmt-check:
-    npm run format:check --workspace=packages
-
-# Format the shared packages
-[group('packages')]
-packages-fmt:
-    npm run format --workspace=packages
-
-# Run tests in the shared packages that have them
-[group('packages')]
-packages-test:
-    npm run test --workspace=packages --if-present
-
-# Coverage report for the shared packages; args go to vitest
-[group('packages')]
-packages-cov *args:
-    npm run test:cov --workspace=packages --if-present -- {{ args }}
-
 # Run Android Lint on androidApp with its shared dependency, then Detekt on both modules
 [group('mobile')]
 mobile-android-lint-check:
@@ -240,7 +205,7 @@ mobile-fmt:
 mobile-android-build *args:
     ./gradlew :mobile:androidApp:assembleDebug {{ args }}
 
-# Run androidApp unit tests and shared host tests (commonTest on the JVM)
+# Run androidApp unit tests and shared host tests (androidHostTest on the JVM)
 [group('mobile')]
 mobile-android-test *args:
     ./gradlew :mobile:androidApp:testDebugUnitTest :mobile:shared:testAndroidHostTest {{ args }}

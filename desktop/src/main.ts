@@ -1,5 +1,4 @@
 import { app, BrowserWindow, ipcMain, Menu } from "electron";
-import type { WebContents } from "electron";
 import started from "electron-squirrel-startup";
 
 import { registerAppScheme, serveApp } from "./app-protocol";
@@ -27,51 +26,57 @@ registerAppScheme();
 const engine = createEngineProcess();
 let mainWindow: BrowserWindow | null = null;
 let engineStopping = false;
+
+const activeWindow = (): BrowserWindow | null =>
+    mainWindow !== null && !mainWindow.isDestroyed() ? mainWindow : null;
+
 ipcMain.on("set-titlebar", (_event, state: unknown) => {
     if (!isTitleBarState(state)) {
         console.error("titlebar state rejected:", state);
         return;
     }
+    const window = activeWindow();
+    if (window === null) {
+        return;
+    }
     try {
-        mainWindow?.setTitleBarOverlay(titleBarOverlay(state));
+        window.setTitleBarOverlay(titleBarOverlay(state));
     } catch (err) {
         console.error("titlebar overlay rejected:", state, err);
     }
 });
 
-const connectWhenStarted = async (target: WebContents): Promise<void> => {
-    await engineStart;
-    engine.connect(target);
-};
-ipcMain.on("engine-connect", (event) => {
-    void connectWhenStarted(event.sender);
+ipcMain.on("engine-endpoint", (event) => {
+    event.returnValue = engine.endpoint();
 });
+
 engine.onExit((detail) => {
-    mainWindow?.webContents.send("engine-exit", detail);
+    fatalDetail = detail;
+    loadFatalPage(activeWindow(), detail);
 });
+
 ipcMain.on("toggle-maximize", () => {
-    if (mainWindow === null) {
+    const window = activeWindow();
+    if (window === null) {
         return;
     }
-    if (mainWindow.isMaximized()) {
-        mainWindow.unmaximize();
+    if (window.isMaximized()) {
+        window.unmaximize();
     } else {
-        mainWindow.maximize();
+        window.maximize();
     }
 });
-ipcMain.handle("pick-directory", () =>
-    mainWindow === null ? Promise.resolve(null) : pickDirectory(mainWindow),
-);
+
+ipcMain.handle("pick-directory", () => {
+    const window = activeWindow();
+    return window === null ? Promise.resolve(null) : pickDirectory(window);
+});
 
 let fatalDetail: string | null = null;
 let engineStart: Promise<void> = Promise.resolve();
 
-const openWindow = () => {
-    const window = createWindow();
-    mainWindow = window;
-    window.on("closed", () => {
-        mainWindow = null;
-    });
+const loadWhenReady = async (window: BrowserWindow): Promise<void> => {
+    await engineStart;
     if (fatalDetail === null) {
         loadApp(window);
     } else {
@@ -79,12 +84,22 @@ const openWindow = () => {
     }
 };
 
+const openWindow = () => {
+    const window = createWindow();
+    mainWindow = window;
+    window.on("closed", () => {
+        if (mainWindow === window) {
+            mainWindow = null;
+        }
+    });
+    void loadWhenReady(window);
+};
+
 const startEngine = async (): Promise<void> => {
     try {
         await engine.start();
     } catch (err) {
         fatalDetail = err instanceof Error ? err.message : String(err);
-        loadFatalPage(mainWindow, fatalDetail);
     }
 };
 
@@ -103,11 +118,12 @@ const gotTheLock = app.requestSingleInstanceLock();
 
 if (gotTheLock) {
     app.on("second-instance", () => {
-        if (mainWindow !== null) {
-            if (mainWindow.isMinimized()) {
-                mainWindow.restore();
+        const window = activeWindow();
+        if (window !== null) {
+            if (window.isMinimized()) {
+                window.restore();
             }
-            mainWindow.focus();
+            window.focus();
         }
     });
 

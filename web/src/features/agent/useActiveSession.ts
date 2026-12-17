@@ -1,19 +1,18 @@
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { selectConversation } from "./conversation";
 import { useActiveSessionStore } from "./store";
 import type { ActiveSessionState } from "./store";
 
 const selectActiveSession = (s: ActiveSessionState) => ({
-    treeMessages: s.treeMessages,
+    loadState: s.loadState,
+    messages: s.messages,
     leafId: s.leafId,
-    items: s.items,
-    streaming: s.streaming,
-    turnStartedAtMs: s.turnStartedAtMs,
-    currentStep: s.currentStep,
-    reconnectingOffset: s.reconnectingOffset,
-    queuedInputs: s.queuedInputs,
+    live: s.live,
+    conversation: selectConversation(s),
     rewind: s.rewind,
+    open: s.open,
     send: s.send,
     steer: s.steer,
     followUp: s.followUp,
@@ -33,7 +32,10 @@ type ActiveSessionViewSlice = ReturnType<typeof selectActiveSession>;
 export function useActiveSession(sessionId: string): ActiveSessionViewSlice {
     useEffect(() => {
         const current = useActiveSessionStore.getState();
-        if (current.loadedSessionId !== sessionId) {
+        if (
+            current.sessionId !== sessionId ||
+            current.loadState.status === "loading"
+        ) {
             void current.open(sessionId);
         }
     }, [sessionId]);

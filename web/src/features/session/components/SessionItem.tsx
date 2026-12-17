@@ -1,5 +1,8 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { Session } from "@/gen/lemma/v1/session_pb";
 import {
-    AnimateIcon,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -13,20 +16,17 @@ import {
     TooltipContent,
     TooltipTrigger,
     Trash2Icon,
-} from "@lemma/ui";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
-import { formatSessionTime } from "../grouping";
-import type { SessionSummary } from "../grouping";
+import { formatSessionTime, sessionUpdatedMs } from "../grouping";
 
 interface SessionItemProps {
-    session: SessionSummary;
+    session: Session;
     active: boolean;
     unseenDone: boolean;
     errored: boolean;
     onOpen: (id: string) => void;
-    onRequestRename: (session: SessionSummary) => void;
+    onRequestRename: (session: Session) => void;
     onDelete: (id: string) => void;
 }
 
@@ -35,25 +35,20 @@ function SessionActions({ children }: { children: ReactNode }) {
     return (
         <DropdownMenu>
             <Tooltip>
-                <AnimateIcon
-                    animateOnHover
-                    asChild
+                <TooltipTrigger
+                    render={
+                        <DropdownMenuTrigger
+                            render={
+                                <SidebarMenuAction
+                                    showOnHover
+                                    aria-label={t("session.actions")}
+                                />
+                            }
+                        />
+                    }
                 >
-                    <TooltipTrigger
-                        render={
-                            <DropdownMenuTrigger
-                                render={
-                                    <SidebarMenuAction
-                                        showOnHover
-                                        aria-label={t("session.actions")}
-                                    />
-                                }
-                            />
-                        }
-                    >
-                        <EllipsisIcon />
-                    </TooltipTrigger>
-                </AnimateIcon>
+                    <EllipsisIcon />
+                </TooltipTrigger>
                 <TooltipContent>{t("session.actions")}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent
@@ -126,7 +121,7 @@ export function SessionItem({
     onDelete,
 }: SessionItemProps) {
     const { t } = useTranslation();
-    const timeText = formatSessionTime(session.updatedAtMs);
+    const timeText = formatSessionTime(sessionUpdatedMs(session));
     const titleLabel =
         session.title === "" ? t("sidebar.newSession") : session.title;
 
@@ -154,27 +149,17 @@ export function SessionItem({
                 <TooltipContent side="right">{titleLabel}</TooltipContent>
             </Tooltip>
             <SessionActions>
-                <AnimateIcon
-                    animateOnHover
-                    asChild
+                <DropdownMenuItem onClick={() => onRequestRename(session)}>
+                    <PencilIcon />
+                    {t("session.rename")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => onDelete(session.id)}
                 >
-                    <DropdownMenuItem onClick={() => onRequestRename(session)}>
-                        <PencilIcon />
-                        {t("session.rename")}
-                    </DropdownMenuItem>
-                </AnimateIcon>
-                <AnimateIcon
-                    animateOnHover
-                    asChild
-                >
-                    <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => onDelete(session.id)}
-                    >
-                        <Trash2Icon />
-                        {t("session.delete")}
-                    </DropdownMenuItem>
-                </AnimateIcon>
+                    <Trash2Icon />
+                    {t("session.delete")}
+                </DropdownMenuItem>
             </SessionActions>
         </SidebarMenuItem>
     );

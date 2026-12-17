@@ -1,10 +1,14 @@
 import { isHostCommand } from "./engine-host-protocol";
 import type { HostEvent } from "./engine-host-protocol";
-import { serveEnginePort } from "./serve-engine-port";
-import type { PortEngine } from "./serve-engine-port";
+
+interface AddonEngine {
+    endpoint(): { port: number; token: string };
+    shutdown(): void;
+    close(): Promise<void>;
+}
 
 interface Addon {
-    open(dataDir: string): Promise<PortEngine & { close(): Promise<void> }>;
+    start(dataDir: string): Promise<AddonEngine>;
 }
 
 const [addonPath, dataDir] = process.argv.slice(2);
@@ -29,28 +33,23 @@ const run = async (): Promise<void> => {
         );
     }
     const addon = loadAddon(addonPath);
-    const engine = await addon.open(dataDir);
+    const engine = await addon.start(dataDir);
+    const { port, token } = engine.endpoint();
     parent.on("message", (event) => {
         const command: unknown = event.data;
         if (!isHostCommand(command)) {
             console.error("engine host command rejected:", command);
             return;
         }
-        if (command.type === "stop") {
-            void engine
-                .close()
-                .catch((err: unknown) => {
-                    console.error("engine close failed:", err);
-                })
-                .finally(() => process.exit(0));
-            return;
-        }
-        const [port] = event.ports;
-        if (port !== undefined) {
-            serveEnginePort(port, engine);
-        }
+        engine.shutdown();
+        void engine
+            .close()
+            .catch((err: unknown) => {
+                console.error("engine close failed:", err);
+            })
+            .finally(() => process.exit(0));
     });
-    post({ type: "ready" });
+    post({ type: "ready", port, token });
 };
 
 // oxlint-disable-next-line unicorn/prefer-top-level-await -- the engine host is bundled as CommonJS, which has no top-level await

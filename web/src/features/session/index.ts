@@ -9,4 +9,5 @@ export {
     markSessionTurnFinished,
     refreshSessions,
     setSessionActiveTurn,
+    stopSessionStatusWatch,
 } from "./useSessions";

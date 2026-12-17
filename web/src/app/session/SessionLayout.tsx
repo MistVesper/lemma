@@ -1,8 +1,8 @@
-import { isShortcutIgnored } from "@lemma/ui";
 import { useEffect } from "react";
 import { Outlet, useNavigate, useParams } from "react-router";
 
 import { useSessionDirectory } from "@/features/session";
+import { isShortcutIgnored } from "@/ui";
 
 import { paths } from "../route-paths";
 import { ShellFrame } from "../shell/ShellFrame";

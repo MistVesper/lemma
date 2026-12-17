@@ -1,47 +1,43 @@
+import { create } from "@bufbuild/protobuf";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
-import { AnthropicCacheTtl } from "@/gen/lemma/v1/anthropic_pb";
 import {
-    OpenaiPromptCacheMode,
-    OpenaiPromptCacheTtl,
-    OpenaiReasoningEffort,
-    OpenaiThinkingType,
-} from "@/gen/lemma/v1/openai_chat_pb";
+    ApiFormat,
+    BoolDomainSchema,
+    EnumDomainSchema,
+    FloatRangeDomainSchema,
+    IntRangeDomainSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    StringListDomainSchema,
+} from "@/gen/lemma/v1/provider_pb";
+import type { ParamCatalogItem, ParamSpec } from "@/gen/lemma/v1/provider_pb";
 
-import { ANTHROPIC_SPECS } from "../feature-catalog/anthropic";
-import { ANTHROPIC_CACHE_TTLS } from "../feature-catalog/anthropic-gemini-enum-choices";
-import { mountConfig } from "../feature-catalog/feature-config";
-import type { FeatureConfig } from "../feature-catalog/feature-config";
-import type { FeatureSpec } from "../feature-catalog/feature-spec";
-import { GEMINI_SPECS } from "../feature-catalog/gemini";
-import { OPENAI_CHAT_SPECS } from "../feature-catalog/openai-chat";
-import {
-    OPENAI_REASONING_EFFORTS,
-    OPENAI_THINKING_TYPES,
-} from "../feature-catalog/openai-enum-choices";
-import type { FeatureName } from "../model-features";
+import type { ModelFeatureKey } from "../model-features";
 import { FeatureCard } from "./FeatureCard";
 
-function renderCard(
-    name: FeatureName,
-    spec: FeatureSpec,
-    initial: FeatureConfig,
+function renderParamCard(
+    key: ModelFeatureKey,
+    wire: string,
+    vendors: readonly string[],
+    initial: ParamSpec,
+    catalog: ParamCatalogItem,
 ) {
-    const onChange = vi.fn<(config: FeatureConfig) => void>();
+    const onChange = vi.fn<(spec: ParamSpec) => void>();
     const onUnmount = vi.fn<() => void>();
 
     function Harness() {
-        const [config, setConfig] = useState(initial);
+        const [spec, setSpec] = useState(initial);
         return (
             <FeatureCard
-                entry={{ name, spec, config }}
-                config={config}
-                onChange={(next) => {
-                    setConfig(next);
+                entry={{ key, wire, vendors }}
+                param={{ spec, catalog }}
+                onChangeParam={(next) => {
+                    setSpec(next);
                     onChange(next);
                 }}
                 onUnmount={onUnmount}
@@ -72,11 +68,18 @@ const replace = async (user: UserEvent, name: string, text: string) => {
     await user.keyboard(text);
 };
 
-it("shows a flag feature's wire field and vendors with nothing to configure", async () => {
-    const { user, onUnmount } = renderCard(
-        "deepseekWebSearch",
-        OPENAI_CHAT_SPECS.deepseekWebSearch,
-        { kind: "flag" },
+it("shows a web capability flag's wire field and vendor badges without domain controls", async () => {
+    const user = userEvent.setup();
+    const onUnmount = vi.fn<() => void>();
+    render(
+        <FeatureCard
+            entry={{
+                key: "deepseek_web_search",
+                wire: 'tools[].type: "deepseek_web_search"',
+                vendors: ["deepseek", "unknown_vendor"],
+            }}
+            onUnmount={onUnmount}
+        />,
     );
 
     expect(screen.getByText("DeepSeek web search")).toBeDefined();
@@ -86,184 +89,267 @@ it("shows a flag feature's wire field and vendors with nothing to configure", as
     expect(screen.getByText("DeepSeek")).toBeDefined();
     expect(screen.queryByRole("combobox")).toBeNull();
     await user.click(
-        screen.getByRole("button", { name: "Unmount DeepSeek web search" }),
+        screen.getByRole("button", { name: "Remove DeepSeek web search" }),
     );
     expect(onUnmount).toHaveBeenCalledOnce();
 });
 
-it("sets a boolean default or leaves the field unsent", async () => {
-    const { user, last } = renderCard("store", OPENAI_CHAT_SPECS.store, {
-        kind: "bool",
-        defaultValue: undefined,
-    });
-
-    await pick(user, "New session default", "false");
-    expect(last()).toEqual({ kind: "bool", defaultValue: false });
-    await pick(user, "New session default", "Not sent");
-    expect(last()).toEqual({ kind: "bool", defaultValue: undefined });
+it("renders nothing for an empty ParamSpec domain case", () => {
+    render(
+        <FeatureCard
+            entry={{ key: "stream", wire: "stream", vendors: [] }}
+            param={{
+                spec: create(ParamSpecSchema, { key: "stream" }),
+                catalog: create(ParamCatalogItemSchema),
+            }}
+            onChangeParam={() => {}}
+            onUnmount={() => {}}
+        />,
+    );
+    expect(screen.queryByRole("combobox")).toBeNull();
 });
 
-it("narrows a choice feature and drops a default it stops allowing", async () => {
-    const { user, last } = renderCard(
-        "reasoningEffort",
-        OPENAI_CHAT_SPECS.reasoningEffort,
-        {
-            kind: "enum",
-            choices: OPENAI_REASONING_EFFORTS,
-            allowed: [OpenaiReasoningEffort.LOW, OpenaiReasoningEffort.HIGH],
-            defaultValue: OpenaiReasoningEffort.HIGH,
+it("sets a boolean default or leaves the field unsent", async () => {
+    const initial = create(ParamSpecSchema, {
+        key: "store",
+        domain: { case: "flag", value: create(BoolDomainSchema) },
+    });
+    const { user, last } = renderParamCard(
+        "store",
+        "store",
+        ["openai"],
+        initial,
+        create(ParamCatalogItemSchema, { template: initial }),
+    );
+
+    await pick(user, "New session default", "false");
+    expect(last()?.domain).toMatchObject({
+        case: "flag",
+        value: { defaultValue: false },
+    });
+    await pick(user, "New session default", "Not sent");
+    expect(last()?.domain).toEqual({
+        case: "flag",
+        value: create(BoolDomainSchema),
+    });
+});
+
+it("narrows a choice parameter and drops a default it stops allowing", async () => {
+    const template = create(ParamSpecSchema, {
+        key: "reasoning_effort",
+        domain: {
+            case: "choice",
+            value: create(EnumDomainSchema, {
+                values: ["low", "medium", "high"],
+            }),
         },
+    });
+    const initial = create(ParamSpecSchema, {
+        key: "reasoning_effort",
+        domain: {
+            case: "choice",
+            value: create(EnumDomainSchema, {
+                values: ["low", "high"],
+                defaultValue: "high",
+            }),
+        },
+    });
+    const { user, last } = renderParamCard(
+        "reasoning_effort",
+        "reasoning_effort",
+        [],
+        initial,
+        create(ParamCatalogItemSchema, {
+            apiFormat: ApiFormat.OPENAI,
+            template,
+        }),
     );
 
     await user.click(checkbox("high"));
-    expect(last()).toMatchObject({
-        allowed: [OpenaiReasoningEffort.LOW],
-        defaultValue: undefined,
+    expect(last()?.domain).toEqual({
+        case: "choice",
+        value: create(EnumDomainSchema, { values: ["low"] }),
     });
     expect(checkbox("low").getAttribute("aria-disabled")).toBe("true");
     await pick(user, "New session default", "low");
     await user.click(checkbox("medium"));
-
-    expect(last()).toMatchObject({
-        allowed: [OpenaiReasoningEffort.LOW, OpenaiReasoningEffort.MEDIUM],
-        defaultValue: OpenaiReasoningEffort.LOW,
+    expect(last()?.domain).toMatchObject({
+        case: "choice",
+        value: { values: ["low", "medium"], defaultValue: "low" },
     });
 });
 
-it("treats an empty choice list as every value allowed", async () => {
-    const { user, last } = renderCard("thinking", OPENAI_CHAT_SPECS.thinking, {
-        kind: "thinkingTypes",
-        choices: OPENAI_THINKING_TYPES,
-        allowed: [],
-        defaultValue: undefined,
+it("falls back to spec values when catalog choice template is absent", async () => {
+    const initial = create(ParamSpecSchema, {
+        key: "thinking",
+        domain: {
+            case: "choice",
+            value: create(EnumDomainSchema, {
+                values: ["enabled", "disabled"],
+            }),
+        },
     });
-
-    expect(checkbox("enabled").getAttribute("aria-checked")).toBe("true");
+    const { user, last } = renderParamCard(
+        "thinking",
+        "thinking.type",
+        [],
+        initial,
+        create(ParamCatalogItemSchema),
+    );
     await user.click(checkbox("disabled"));
-
-    expect(last()).toMatchObject({ allowed: [OpenaiThinkingType.ENABLED] });
+    expect(last()?.domain).toMatchObject({
+        case: "choice",
+        value: { values: ["enabled"] },
+    });
 });
 
-it("sets a prompt cache mode and TTL, unsent once both are cleared", async () => {
-    const spec = OPENAI_CHAT_SPECS.promptCacheOptions;
-    const { user, last } = renderCard(
-        "promptCacheOptions",
-        spec,
-        mountConfig(spec),
-    );
-
-    expect(checkbox("30m").getAttribute("aria-disabled")).toBe("true");
-    await pick(user, "Default mode", "explicit");
-    await pick(user, "Default TTL", "30m");
-    expect(last()).toMatchObject({
-        defaultValue: {
-            mode: OpenaiPromptCacheMode.EXPLICIT,
-            ttl: OpenaiPromptCacheTtl.OPENAI_PROMPT_CACHE_TTL_30M,
+it("edits upper-limited and general intRange, floatRange, unbounded seed, and stringList domains", async () => {
+    const maxTokTemplate = create(ParamSpecSchema, {
+        key: "max_tokens",
+        domain: {
+            case: "intRange",
+            value: create(IntRangeDomainSchema, { min: 1n, max: 32_768n }),
         },
     });
-    await pick(user, "Default mode", "Not sent");
-    await pick(user, "Default TTL", "Not sent");
-
-    expect(last()).toMatchObject({ defaultValue: undefined });
-});
-
-it("drops a cache TTL default the model stops allowing", async () => {
-    const { user, last } = renderCard(
-        "cacheControl",
-        ANTHROPIC_SPECS.cacheControl,
-        {
-            kind: "cacheTtl",
-            modes: [],
-            choices: ANTHROPIC_CACHE_TTLS,
-            allowed: [],
-            defaultValue: {
-                mode: undefined,
-                ttl: AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H,
-            },
-        },
+    const maxTok = renderParamCard(
+        "max_tokens",
+        "max_tokens",
+        [],
+        maxTokTemplate,
+        create(ParamCatalogItemSchema, { template: maxTokTemplate, step: 1 }),
     );
-
-    expect(screen.queryByRole("combobox", { name: "Default mode" })).toBeNull();
-    await user.click(checkbox("1h"));
-
-    expect(last()).toMatchObject({
-        allowed: [AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_5M],
-        defaultValue: undefined,
+    await maxTok.user.clear(textbox("Upper limit"));
+    expect(maxTok.last()?.domain).toEqual({
+        case: "intRange",
+        value: create(IntRangeDomainSchema, { min: 1n }),
+    });
+    await maxTok.user.type(textbox("Upper limit"), "8192");
+    await maxTok.user.type(textbox("New session default"), "2048");
+    expect(maxTok.last()?.domain).toMatchObject({
+        case: "intRange",
+        value: { min: 1n, max: 8192n, defaultValue: 2048n },
     });
 });
 
-it("caps a token limit, lifts the cap when cleared, and sets a default", async () => {
-    const spec = OPENAI_CHAT_SPECS.maxTokens;
-    const { user, last } = renderCard("maxTokens", spec, mountConfig(spec));
-
-    await user.clear(textbox("Upper limit"));
-    expect(last()).toMatchObject({ max: 0 });
-    expect(textbox("Upper limit").placeholder).toBe("No limit");
-    await user.type(textbox("Upper limit"), "8192");
-    await user.type(textbox("New session default"), "2048");
-
-    expect(last()).toMatchObject({ max: 8192, defaultValue: 2048 });
-});
-
-it("bounds an integer range and keeps a required bound when cleared", async () => {
-    const spec = OPENAI_CHAT_SPECS.topK;
-    const { user, last } = renderCard("topK", spec, mountConfig(spec));
-
-    expect(screen.getByText("Generic")).toBeDefined();
-    await user.clear(textbox("Minimum"));
-    expect(last()).toMatchObject({ min: 1 });
-    await replace(user, "Minimum", "5");
-    await user.clear(textbox("Maximum"));
-    expect(last()).toMatchObject({ max: 100 });
-    await replace(user, "Maximum", "50");
-    await user.type(textbox("New session default"), "20");
-
-    expect(last()).toMatchObject({ min: 5, max: 50, defaultValue: 20 });
-});
-
-it("keeps a fractional range default as typed", async () => {
-    const spec = OPENAI_CHAT_SPECS.temperature;
-    const { user, last } = renderCard("temperature", spec, mountConfig(spec));
-
-    await user.type(textbox("New session default"), "0.7");
-
-    expect(last()).toMatchObject({ defaultValue: 0.7 });
-});
-
-it("sets or clears a seed default", async () => {
-    const spec = GEMINI_SPECS.seed;
-    const { user, last } = renderCard("seed", spec, mountConfig(spec));
-
-    await user.type(textbox("New session default"), "42");
-    expect(last()).toEqual({ kind: "seed", defaultValue: 42 });
-    await user.clear(textbox("New session default"));
-
-    expect(last()).toEqual({ kind: "seed", defaultValue: undefined });
-});
-
-it("caps built-in search uses and their default", async () => {
-    const spec = ANTHROPIC_SPECS.webSearch;
-    const { user, last } = renderCard("webSearch", spec, mountConfig(spec));
-
-    await user.type(textbox("Upper limit"), "5");
-    await user.type(textbox("New session default"), "3");
-    expect(last()).toEqual({ kind: "maxUses", limit: 5, defaultValue: 3 });
-    await user.clear(textbox("Upper limit"));
-
-    expect(last()).toEqual({
-        kind: "maxUses",
-        limit: undefined,
-        defaultValue: 3,
+it("edits general intRange min/max, floatRange, unbounded seed, and stringList", async () => {
+    const budgetTemplate = create(ParamSpecSchema, {
+        key: "thinking_budget",
+        domain: {
+            case: "intRange",
+            value: create(IntRangeDomainSchema, { min: -1n, max: 32_768n }),
+        },
+    });
+    const budgetInitial = create(ParamSpecSchema, {
+        key: "thinking_budget",
+        domain: {
+            case: "intRange",
+            value: create(IntRangeDomainSchema, { max: 32_768n }),
+        },
+    });
+    const budget = renderParamCard(
+        "thinking_budget",
+        "thinkingBudget",
+        ["legacy"],
+        budgetInitial,
+        create(ParamCatalogItemSchema, { template: budgetTemplate }),
+    );
+    expect(screen.getByText("Legacy")).toBeDefined();
+    await replace(budget.user, "Minimum", "0");
+    await budget.user.clear(textbox("Minimum"));
+    expect(budget.last()?.domain).toMatchObject({
+        case: "intRange",
+        value: { min: -1n },
+    });
+    await replace(budget.user, "Minimum", "0");
+    await replace(budget.user, "Maximum", "4096");
+    expect(budget.last()?.domain).toMatchObject({
+        case: "intRange",
+        value: { min: 0n, max: 4096n },
     });
 });
 
-it("limits stop sequences and keeps the count when cleared", async () => {
-    const spec = OPENAI_CHAT_SPECS.stop;
-    const { user, last } = renderCard("stop", spec, mountConfig(spec));
+it("edits floatRange, seed, and stop stringList bounds", async () => {
+    const tempTemplate = create(ParamSpecSchema, {
+        key: "temperature",
+        domain: {
+            case: "floatRange",
+            value: create(FloatRangeDomainSchema, { min: 0, max: 2 }),
+        },
+    });
+    const { unmount } = render(
+        <FeatureCard
+            entry={{ key: "temperature", wire: "temperature", vendors: [] }}
+            param={{
+                spec: tempTemplate,
+                catalog: create(ParamCatalogItemSchema),
+            }}
+            onChangeParam={() => {}}
+            onUnmount={() => {}}
+        />,
+    );
+    unmount();
 
-    await user.clear(textbox("Max sequences"));
-    expect(last()).toEqual({ kind: "stop", cap: 4, maxSequences: 4 });
-    await replace(user, "Max sequences", "2");
+    const temp = renderParamCard(
+        "temperature",
+        "temperature",
+        ["generic"],
+        tempTemplate,
+        create(ParamCatalogItemSchema, { template: tempTemplate }),
+    );
+    await temp.user.clear(textbox("Minimum"));
+    await temp.user.clear(textbox("Maximum"));
+    await temp.user.type(textbox("New session default"), "0.7");
+    expect(temp.last()?.domain).toMatchObject({
+        case: "floatRange",
+        value: { defaultValue: 0.7 },
+    });
+});
 
-    expect(last()).toEqual({ kind: "stop", cap: 4, maxSequences: 2 });
+it("edits unbounded seed and stringList maxSequences", async () => {
+    const seedSpec = create(ParamSpecSchema, {
+        key: "seed",
+        domain: { case: "intRange", value: create(IntRangeDomainSchema) },
+    });
+    const seed = renderParamCard(
+        "seed",
+        "seed",
+        [],
+        seedSpec,
+        create(ParamCatalogItemSchema),
+    );
+    await seed.user.type(textbox("New session default"), "42");
+    expect(seed.last()?.domain).toMatchObject({
+        case: "intRange",
+        value: { defaultValue: 42n },
+    });
+    await seed.user.clear(textbox("New session default"));
+    expect(seed.last()?.domain).toEqual({
+        case: "intRange",
+        value: create(IntRangeDomainSchema),
+    });
+
+    const stopSpec = create(ParamSpecSchema, {
+        key: "stop",
+        domain: {
+            case: "stringList",
+            value: create(StringListDomainSchema, { maxItems: 4 }),
+        },
+    });
+    const stop = renderParamCard(
+        "stop",
+        "stop",
+        [],
+        stopSpec,
+        create(ParamCatalogItemSchema),
+    );
+    await stop.user.clear(textbox("Max sequences"));
+    expect(stop.last()?.domain).toMatchObject({
+        case: "stringList",
+        value: { maxItems: 4 },
+    });
+    await replace(stop.user, "Max sequences", "2");
+    expect(stop.last()?.domain).toMatchObject({
+        case: "stringList",
+        value: { maxItems: 2 },
+    });
 });

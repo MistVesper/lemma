@@ -1,8 +1,25 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { SessionSchema } from "@/gen/lemma/v1/session_pb";
+
 import { useSessionStore } from "./store";
 import { useSessionDirectory } from "./useSessionDirectory";
+
+const session = (
+    id: string,
+    title: string,
+    updatedAtMs: number,
+    directory?: string,
+) =>
+    create(SessionSchema, {
+        id,
+        title,
+        updatedAt: timestampFromMs(updatedAtMs),
+        ...(directory === undefined ? {} : { directory }),
+    });
 
 const platform = vi.hoisted(() => {
     const state: {
@@ -18,20 +35,10 @@ beforeEach(() => {
     platform.directoryPicker = null;
     useSessionStore.setState({
         list: [
-            {
-                id: "c1",
-                title: "Project",
-                updatedAtMs: 200,
-                directory: "C:\\work\\project",
-            },
-            { id: "c2", title: "Scratch", updatedAtMs: 300 },
-            {
-                id: "c3",
-                title: "Docs",
-                updatedAtMs: 400,
-                directory: "C:\\work\\docs",
-            },
-            { id: "c4", title: "Empty", updatedAtMs: 500, directory: "" },
+            session("c1", "Project", 200, "C:\\work\\project"),
+            session("c2", "Scratch", 300),
+            session("c3", "Docs", 400, "C:\\work\\docs"),
+            session("c4", "Empty", 500, ""),
         ],
     });
 });

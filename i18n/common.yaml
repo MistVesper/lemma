@@ -27,6 +27,10 @@ common:
     platforms: [web, android]
     en: "Copy code"
     zh: "复制代码"
+  copyFailed:
+    platforms: [web]
+    en: "Copy failed"
+    zh: "复制失败"
   delete:
     platforms: [android]
     en: "Delete"
@@ -40,7 +44,7 @@ common:
     en: "Open"
     zh: "打开"
   retry:
-    platforms: [android]
+    platforms: [web, android]
     en: "Retry"
     zh: "重试"
   save:

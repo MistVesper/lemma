@@ -6,14 +6,14 @@
   en: 44c9bfc057fc11e9
   zh: 0a1a299b0bffdd5c
 /testing/tiers:
-  en: 6d02843423bb5f41
-  zh: 6575842d1fc16987
+  en: cbfd996f2ff1531c
+  zh: b616ab8e121a0ba3
 /testing/coverage:
-  en: 983230c28c89bf16
-  zh: 554de1995c481539
+  en: dda5b89edac4f81d
+  zh: 0da35595e1391cda
 /testing/real-implementations-over-mocks:
-  en: fda39812faa5bc80
-  zh: ad1a819b26b93a5c
+  en: e6ad73a26f5208c4
+  zh: 32124459b3d47150
 /testing/writing-tests:
   en: d62ff4d4cddb301a
   zh: 0268ff9865be17a8

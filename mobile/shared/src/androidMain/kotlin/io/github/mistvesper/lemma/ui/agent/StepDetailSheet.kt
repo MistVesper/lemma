@@ -1,0 +1,231 @@
+package io.github.mistvesper.lemma.ui.agent
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
+import io.github.mistvesper.lemma.ui.components.LemmaCode
+import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
+import io.github.mistvesper.lemma.ui.components.MarkdownChunk
+import io.github.mistvesper.lemma.ui.components.MarkdownChunkView
+import io.github.mistvesper.lemma.ui.components.splitLineChunks
+import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
+import lemma.mobile.shared.generated.resources.Res
+import lemma.mobile.shared.generated.resources.agent_step_details
+import lemma.mobile.shared.generated.resources.agent_tool_call_waiting
+import lemma.mobile.shared.generated.resources.common_copy_code
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * A virtualized sheet showing [step] in full under its verb, argument, and backend or failure:
+ * chunked reasoning Markdown, line-chunked code, web results with safe URI handling, or line-
+ * chunked command output.
+ */
+@Composable
+internal fun StepDetailSheet(step: TurnStep, onDismiss: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val detail = step.detail
+    val proseChunks =
+        remember(detail) {
+            if (detail is StepDetail.Prose) splitMarkdownChunks(detail.text) else emptyList()
+        }
+    val lineChunks =
+        remember(detail) {
+            when (detail) {
+                is StepDetail.Code -> splitLineChunks(detail.code)
+                is StepDetail.Output -> splitLineChunks(detail.text)
+                is StepDetail.Prose,
+                is StepDetail.Web -> emptyList()
+            }
+        }
+    LemmaBottomSheet(onDismiss = onDismiss, title = stringResource(Res.string.agent_step_details)) {
+        StepHeader(step)
+        Spacer(modifier = Modifier.height(12.dp))
+        if (detail is StepDetail.Code) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                LemmaCopyButton(
+                    text = detail.code,
+                    label = stringResource(Res.string.common_copy_code),
+                    iconSize = 14.dp,
+                )
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (detail) {
+                is StepDetail.Prose -> proseItems(proseChunks)
+                is StepDetail.Code -> codeItems(lineChunks, detail.language)
+                is StepDetail.Web -> webItems(detail, uriHandler)
+                is StepDetail.Output -> outputItems(step, detail.text, lineChunks)
+            }
+        }
+    }
+}
+
+private fun LazyListScope.proseItems(chunks: List<MarkdownChunk>) {
+    items(chunks, key = { it.index }) { chunk ->
+        SelectionContainer {
+            MarkdownChunkView(
+                chunk = chunk,
+                color = LemmaTheme.colors.mutedForeground,
+                style = LemmaTheme.typography.reading,
+            )
+        }
+    }
+}
+
+private fun LazyListScope.codeItems(chunks: List<String>, language: String?) {
+    itemsIndexed(chunks, key = { index, _ -> index }) { _, chunk ->
+        SelectionContainer {
+            LemmaCode(
+                code = chunk,
+                language = language,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clip(LemmaTheme.shapes.md)
+                        .background(LemmaTheme.colors.muted),
+            )
+        }
+    }
+}
+
+private fun LazyListScope.webItems(detail: StepDetail.Web, uriHandler: UriHandler) {
+    detail.note?.let { note ->
+        item(key = "note") {
+            Text(
+                text = note,
+                style = LemmaTheme.typography.small,
+                color = LemmaTheme.colors.mutedForeground,
+            )
+        }
+    }
+    itemsIndexed(detail.hits, key = { index, _ -> "hit-$index" }) { _, hit ->
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clip(LemmaTheme.shapes.md)
+                    .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
+                    .clickable(enabled = hit.url.isNotEmpty()) {
+                        openUriSafely(uriHandler, hit.url)
+                    }
+                    .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = hit.title,
+                style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
+                color = LemmaTheme.colors.foreground,
+            )
+            Text(
+                text = hit.url,
+                style = LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
+                color = LemmaTheme.colors.brand,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (hit.snippet.isNotEmpty()) {
+                Text(
+                    text = hit.snippet,
+                    style = LemmaTheme.typography.small,
+                    color = LemmaTheme.colors.mutedForeground,
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.outputItems(step: TurnStep, fullText: String, chunks: List<String>) {
+    if (step.running && fullText.isEmpty()) {
+        item(key = "waiting") {
+            Text(
+                text = stringResource(Res.string.agent_tool_call_waiting),
+                style = LemmaTheme.typography.small,
+                color = LemmaTheme.colors.mutedForeground,
+            )
+        }
+    } else {
+        itemsIndexed(chunks, key = { index, _ -> index }) { _, chunk ->
+            SelectionContainer {
+                Text(
+                    text = chunk,
+                    style = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace),
+                    color =
+                        if (step.isError) LemmaTheme.colors.destructive
+                        else LemmaTheme.colors.foreground,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clip(LemmaTheme.shapes.md)
+                            .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
+                            .background(LemmaTheme.colors.muted)
+                            .padding(12.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Opens [url] via [uriHandler], ignoring malformed URIs or missing Android handlers. */
+internal fun openUriSafely(uriHandler: UriHandler, url: String) {
+    runCatching { uriHandler.openUri(url) }
+}
+
+@Composable
+private fun StepHeader(step: TurnStep) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = stepVerb(step).text(),
+            style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
+            color = LemmaTheme.colors.mutedForeground,
+            maxLines = 1,
+            modifier =
+                Modifier.clip(LemmaTheme.shapes.sm)
+                    .background(LemmaTheme.colors.muted)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        SelectionContainer(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stepArgument(step).text(),
+                style = stepArgumentStyle(step),
+                color = LemmaTheme.colors.foreground,
+            )
+        }
+        (stepFailure(step)?.text() ?: step.via)?.let {
+            Text(
+                text = it,
+                style = LemmaTheme.typography.caption,
+                color = LemmaTheme.colors.subtleForeground,
+                maxLines = 1,
+            )
+        }
+    }
+}

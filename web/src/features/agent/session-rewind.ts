@@ -1,14 +1,22 @@
-import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
+import { MessageRole } from "@/gen/lemma/v1/session_pb";
+import type { ListMessagesResponse, Message } from "@/gen/lemma/v1/session_pb";
 
-import { nonEmptyId, resolveActivePath } from "./active-path";
-import { hydrateToolResults, toUiMessage } from "./ui-message";
-import type { UiMessage } from "./ui-message";
+import type { LiveState } from "./live-state";
+import { messageText } from "./message-text";
+import { nonEmptyId } from "./send-parent";
 
 /** Pending rewind state while editing/branching from an earlier user question. */
 export interface RewindState {
     backupLeafId: string | undefined;
     parentId: string | undefined;
     previousDraft: string;
+}
+
+/** Parsed snapshot from `ListMessagesResponse`. */
+export interface ParsedMessageSnapshot {
+    messages: readonly Message[];
+    leafId: string | undefined;
+    activeMessageId: string | undefined;
 }
 
 /** Inserts a non-empty draft for `key` or deletes `key` when `text` is empty. */
@@ -31,21 +39,20 @@ export function setDraftEntry(
 export function buildRewindPatch(
     state: {
         sessionId: string | null;
-        streaming: boolean;
-        treeMessages: UiMessage[];
+        live: LiveState | null;
+        messages: readonly Message[];
         rewind: RewindState | null;
         leafId: string | undefined;
         drafts: Record<string, string>;
     },
     userMessageId: string,
 ) {
-    const { sessionId, streaming, treeMessages, rewind, leafId, drafts } =
-        state;
-    if (sessionId === null || streaming) {
+    const { sessionId, live, messages, rewind, leafId, drafts } = state;
+    if (sessionId === null || live !== null) {
         return null;
     }
-    const user = treeMessages.find(
-        (m) => m.id === userMessageId && m.role === "user",
+    const user = messages.find(
+        (m) => m.id === userMessageId && m.role === MessageRole.USER,
     );
     if (user === undefined) {
         return null;
@@ -60,8 +67,7 @@ export function buildRewindPatch(
                     : rewind.previousDraft,
         },
         leafId: user.parentId,
-        items: resolveActivePath(treeMessages, user.parentId),
-        drafts: setDraftEntry(drafts, sessionId, user.content),
+        drafts: setDraftEntry(drafts, sessionId, messageText(user)),
     };
 }
 
@@ -72,46 +78,36 @@ export function buildRewindPatch(
 export function buildCancelRewindPatch(state: {
     sessionId: string | null;
     rewind: RewindState | null;
-    treeMessages: UiMessage[];
     drafts: Record<string, string>;
 }) {
-    const { sessionId, rewind, treeMessages, drafts } = state;
+    const { sessionId, rewind, drafts } = state;
     if (sessionId === null || rewind === null) {
         return null;
     }
     return {
         leafId: rewind.backupLeafId,
-        items: resolveActivePath(treeMessages, rewind.backupLeafId),
         rewind: null,
         drafts: setDraftEntry(drafts, sessionId, rewind.previousDraft),
     };
 }
 
-/** Applies a message label update across `treeMessages` and recomputes `items`. */
-export function buildMessageLabelPatch(
-    treeMessages: UiMessage[],
-    leafId: string | undefined,
+/** `messages` with `rawLabel` on `messageId`; an empty label clears it. */
+export function withMessageLabel(
+    messages: readonly Message[],
     messageId: string,
     rawLabel: string | undefined,
-) {
+): readonly Message[] {
     const label = nonEmptyId(rawLabel);
-    const updated = treeMessages.map((m) =>
-        m.id === messageId ? { ...m, label } : m,
-    );
-    return { treeMessages: updated, items: resolveActivePath(updated, leafId) };
+    return messages.map((m) => (m.id === messageId ? { ...m, label } : m));
 }
 
-/**
- * Maps a `ListMessagesResponse` into hydrated UI messages, active path items,
- * and normalized pointers.
- */
-export function parseMessageList(res: ListMessagesResponse) {
-    const treeMessages = hydrateToolResults(res.messages.map(toUiMessage));
-    const leafId = nonEmptyId(res.leafId);
+/** Maps a `ListMessagesResponse` into settled messages and normalized pointers. */
+export function parseMessageList(
+    res: ListMessagesResponse,
+): ParsedMessageSnapshot {
     return {
-        treeMessages,
-        leafId,
-        items: resolveActivePath(treeMessages, leafId),
+        messages: res.messages,
+        leafId: nonEmptyId(res.leafId),
         activeMessageId: nonEmptyId(res.activeMessageId),
     };
 }

@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     DrawerLayout,
     FollowScroll,
@@ -5,9 +8,7 @@ import {
     TooltipContent,
     TooltipTrigger,
     useFollowScroll,
-} from "@lemma/ui";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 interface StageTurn {
     id: string;

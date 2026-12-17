@@ -1,11 +1,12 @@
+import { useTranslation } from "react-i18next";
+
 import {
     SidebarTrigger,
     Tooltip,
     TooltipContent,
     TooltipTrigger,
     useSidebar,
-} from "@lemma/ui";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 /** Collapses or expands the sidebar, labeled with the action it takes next. */
 export function SidebarToggleButton() {

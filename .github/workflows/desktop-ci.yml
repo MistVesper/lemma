@@ -8,7 +8,6 @@ on:
     paths:
       - "desktop/**"
       - "web/**"
-      - "packages/**"
       - "design/**"
       - "i18n/**"
       - "proto/**"
@@ -28,7 +27,6 @@ on:
     paths:
       - "desktop/**"
       - "web/**"
-      - "packages/**"
       - "design/**"
       - "i18n/**"
       - "proto/**"

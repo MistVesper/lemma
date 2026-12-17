@@ -1,12 +1,7 @@
 import type {
     DesktopBridge,
     TitleBarState,
-} from "../../../desktop/src/desktop-bridge";
-import {
-    connectEngine,
-    createEngineFetch,
-    ENGINE_BASE_URL,
-} from "./engine-fetch";
+} from "../../../desktop/src/titlebar";
 import type { DirectoryPicker, PlatformAdapter } from "./types";
 
 declare global {
@@ -16,15 +11,16 @@ declare global {
 }
 
 export class DesktopAdapter implements PlatformAdapter {
-    readonly baseUrl = ENGINE_BASE_URL;
-    readonly fetch: typeof globalThis.fetch;
+    readonly baseUrl: string;
+    readonly token: string;
     readonly window: PlatformAdapter["window"];
     readonly directoryPicker: DirectoryPicker;
     readonly titlebarHeight: number;
 
-    constructor(target: Window, bridge: DesktopBridge) {
+    constructor(bridge: DesktopBridge) {
+        this.baseUrl = bridge.baseUrl;
+        this.token = bridge.token;
         this.titlebarHeight = bridge.titlebarHeight;
-        this.fetch = createEngineFetch(connectEngine(target, bridge));
         this.window = {
             setTitleBar: (state: TitleBarState): void => {
                 bridge.setTitleBar(state);

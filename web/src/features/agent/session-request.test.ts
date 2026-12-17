@@ -2,7 +2,13 @@ import { create } from "@bufbuild/protobuf";
 import { afterEach, expect, it } from "vitest";
 
 import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
-import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
+import {
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
 
 import {
     adoptDraftRequest,
@@ -16,10 +22,15 @@ import type { SessionRequest } from "./session-request";
 
 const EMPTY: SessionRequest = { webSearchMode: undefined, params: {} };
 
-const chatFeatures = (tools: boolean, deepseekWebSearch = false) => ({
-    case: "openaiChat" as const,
-    value: create(OpenaiChatFeaturesSchema, { tools, deepseekWebSearch }),
-});
+const modelWith = (tools: boolean, deepseekWebSearch = false) =>
+    create(ModelSchema, {
+        id: "m1",
+        name: "m1",
+        capabilities: create(ModelCapabilitiesSchema, {
+            tools,
+            deepseekWebSearch,
+        }),
+    });
 
 afterEach(() => {
     localStorage.clear();
@@ -31,25 +42,39 @@ it("keys the home draft apart from sessions", () => {
 });
 
 it("keeps the chosen web search mode while the model supports it", () => {
-    expect(webSearchModeFor(WebSearchMode.OFF, chatFeatures(true))).toBe(
+    const webParam = create(ParamSpecSchema, { key: "web_search_max_uses" });
+    const webCatalog = [
+        create(ParamCatalogItemSchema, {
+            template: webParam,
+            surface: ParamSurface.WEB,
+        }),
+    ];
+    expect(webSearchModeFor(WebSearchMode.OFF, modelWith(true), [])).toBe(
         WebSearchMode.OFF,
     );
     expect(
-        webSearchModeFor(WebSearchMode.BUILTIN, chatFeatures(false, true)),
+        webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false, true), []),
+    ).toBe(WebSearchMode.BUILTIN);
+    expect(
+        webSearchModeFor(
+            WebSearchMode.BUILTIN,
+            create(ModelSchema, { params: [webParam] }),
+            webCatalog,
+        ),
     ).toBe(WebSearchMode.BUILTIN);
 });
 
 it("falls back to local web tools only for models that call tools", () => {
-    expect(webSearchModeFor(undefined, chatFeatures(true))).toBe(
+    expect(webSearchModeFor(undefined, modelWith(true), [])).toBe(
         WebSearchMode.TOOL,
     );
-    expect(webSearchModeFor(undefined, chatFeatures(false))).toBe(
+    expect(webSearchModeFor(undefined, modelWith(false), [])).toBe(
         WebSearchMode.OFF,
     );
-    expect(webSearchModeFor(WebSearchMode.BUILTIN, chatFeatures(false))).toBe(
+    expect(webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false), [])).toBe(
         WebSearchMode.OFF,
     );
-    expect(webSearchModeFor(WebSearchMode.BUILTIN, undefined)).toBe(
+    expect(webSearchModeFor(WebSearchMode.BUILTIN, undefined, [])).toBe(
         WebSearchMode.TOOL,
     );
 });
@@ -60,9 +85,10 @@ it("round-trips stored choices of every parameter kind", () => {
         params: {
             "p1/m1": {
                 stream: { kind: "bool", on: true, value: false },
-                temperature: { kind: "number", on: false, value: 0.7 },
+                reasoning_effort: { kind: "choice", on: true, value: "high" },
+                seed: { kind: "int", on: true, value: 42 },
+                temperature: { kind: "float", on: false, value: 0.7 },
                 stop: { kind: "list", on: true, value: ["END"] },
-                cacheControl: { kind: "cache", on: true, mode: 1, ttl: 2 },
             },
         },
     };
@@ -90,11 +116,13 @@ it("drops malformed parameter states and keeps the valid ones", () => {
             "p1/m1": {
                 missingOn: { kind: "bool", value: true },
                 badBool: { kind: "bool", on: true, value: "yes" },
+                badChoice: { kind: "choice", on: true, value: 123 },
+                badInt: { kind: "int", on: true, value: "7" },
+                badFloat: { kind: "float", on: true, value: "0.5" },
                 badList: { kind: "list", on: true, value: "END" },
                 unknown: { kind: "color", on: true },
-                looseNumber: { kind: "number", on: true, value: "7" },
+                roundInt: { kind: "int", on: true, value: 7.4 },
                 looseList: { kind: "list", on: false, value: ["a", 1] },
-                looseCache: { kind: "cache", on: false, mode: "x" },
             },
             "p2/m2": "not states",
         },
@@ -104,14 +132,8 @@ it("drops malformed parameter states and keeps the valid ones", () => {
         webSearchMode: undefined,
         params: {
             "p1/m1": {
-                looseNumber: { kind: "number", on: true, value: undefined },
+                roundInt: { kind: "int", on: true, value: 7 },
                 looseList: { kind: "list", on: false, value: ["a"] },
-                looseCache: {
-                    kind: "cache",
-                    on: false,
-                    mode: undefined,
-                    ttl: undefined,
-                },
             },
             "p2/m2": {},
         },
@@ -121,7 +143,7 @@ it("drops malformed parameter states and keeps the valid ones", () => {
 it("pins a model's effective states next to the other models", () => {
     const request: SessionRequest = {
         webSearchMode: undefined,
-        params: { "p2/m2": { seed: { kind: "number", on: true, value: 1 } } },
+        params: { "p2/m2": { seed: { kind: "int", on: true, value: 1 } } },
     };
 
     const pinned = pinModelRequest(
@@ -130,9 +152,13 @@ it("pins a model's effective states next to the other models", () => {
         [
             {
                 name: "stream",
-                spec: { kind: "bool", surface: "params", wire: "stream" },
+                meta: {
+                    surface: ParamSurface.PARAMS,
+                    wire: "stream",
+                    group: "",
+                },
                 kind: "bool",
-                config: { kind: "bool", defaultValue: true },
+                defaultValue: true,
                 state: { kind: "bool", on: true, value: true },
             },
         ],
@@ -142,7 +168,7 @@ it("pins a model's effective states next to the other models", () => {
     expect(pinned).toEqual({
         webSearchMode: WebSearchMode.OFF,
         params: {
-            "p2/m2": { seed: { kind: "number", on: true, value: 1 } },
+            "p2/m2": { seed: { kind: "int", on: true, value: 1 } },
             "p1/m1": { stream: { kind: "bool", on: true, value: true } },
         },
     });

@@ -1,136 +1,207 @@
-import { clone, mergeFromJson, toJson } from "@bufbuild/protobuf";
-import type { DescMessage, MessageShape } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
+import type { DescField } from "@bufbuild/protobuf";
+import { reflect } from "@bufbuild/protobuf/reflect";
 
-import { AnthropicFeaturesSchema } from "@/gen/lemma/v1/anthropic_pb";
-import { GeminiFeaturesSchema } from "@/gen/lemma/v1/gemini_pb";
-import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
-import { OpenaiResponsesFeaturesSchema } from "@/gen/lemma/v1/openai_responses_pb";
-
-import { ANTHROPIC_SPECS } from "./feature-catalog/anthropic";
 import {
-    featureConfigJson,
-    readFeatureConfig,
-} from "./feature-catalog/feature-config";
-import type { FeatureConfig } from "./feature-catalog/feature-config";
-import type { FeatureSpec } from "./feature-catalog/feature-spec";
-import { GEMINI_SPECS } from "./feature-catalog/gemini";
-import { OPENAI_CHAT_SPECS } from "./feature-catalog/openai-chat";
-import { OPENAI_RESPONSES_SPECS } from "./feature-catalog/openai-responses";
-import type { ModelFeatures } from "./store";
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
+import type {
+    ApiFormat,
+    CapabilityCatalogItem,
+    Model,
+    ParamCatalogItem,
+    ParamSpec,
+} from "@/gen/lemma/v1/provider_pb";
+import en from "@/i18n/locales/en.json";
 
-/** A field name of any API format's features message. */
-export type FeatureName =
-    | keyof typeof OPENAI_CHAT_SPECS
-    | keyof typeof OPENAI_RESPONSES_SPECS
-    | keyof typeof ANTHROPIC_SPECS
-    | keyof typeof GEMINI_SPECS;
+import { knownApiFormat } from "./api-format";
 
-/** A feature of a model's API format with its declaration when mounted. */
-export interface FeatureEntry {
-    name: FeatureName;
-    spec: FeatureSpec;
-    config: FeatureConfig | undefined;
+export type ModelFeatureKey = keyof typeof en.modelFeature;
+
+export const BOOL_CHOICES = [
+    [true, "true"],
+    [false, "false"],
+] as const;
+
+export interface FeatureSummaryMeta {
+    key: ModelFeatureKey;
+    wire: string;
+    vendors: readonly string[];
 }
 
-const FORMATS: Record<
-    ModelFeatures["case"],
-    { schema: DescMessage; specs: Partial<Record<FeatureName, FeatureSpec>> }
-> = {
-    openaiChat: { schema: OpenaiChatFeaturesSchema, specs: OPENAI_CHAT_SPECS },
-    openaiResponses: {
-        schema: OpenaiResponsesFeaturesSchema,
-        specs: OPENAI_RESPONSES_SPECS,
-    },
-    anthropic: { schema: AnthropicFeaturesSchema, specs: ANTHROPIC_SPECS },
-    gemini: { schema: GeminiFeaturesSchema, specs: GEMINI_SPECS },
-};
-
-const FEATURE_NAMES: ReadonlySet<string> = new Set(
-    Object.values(FORMATS).flatMap(({ specs }) => Object.keys(specs)),
-);
-
-/** Every feature of the model's API format, in proto field order. */
-export function featureEntries(features: ModelFeatures): FeatureEntry[] {
-    const { schema, specs } = FORMATS[features.case];
-    const root = toJson(schema, features.value, { enumAsInteger: true });
-    return Object.entries(specs)
-        .filter(isNamedSpec)
-        .map(([name, spec]) => ({
-            name,
-            spec,
-            config: readFeatureConfig(spec, root, name),
-        }));
+export interface BasicCapabilityEntry extends FeatureSummaryMeta {
+    enabled: boolean;
 }
 
-function isNamedSpec(
-    entry: [string, FeatureSpec | undefined],
-): entry is [FeatureName, FeatureSpec] {
-    return FEATURE_NAMES.has(entry[0]);
+export type ExtendedFeatureEntry =
+    | (FeatureSummaryMeta & { entryKind: "webCapability"; mounted: boolean })
+    | (FeatureSummaryMeta & {
+          entryKind: "param";
+          catalog: ParamCatalogItem;
+          spec: ParamSpec | undefined;
+      });
+
+/** Narrows a wire key to a localized `modelFeature` key. */
+export function isModelFeatureKey(key: string): key is ModelFeatureKey {
+    return Object.hasOwn(en.modelFeature, key);
+}
+
+/** The `ModelCapabilities` field whose proto name is the catalog `key`. */
+function capabilityField(key: string): DescField | undefined {
+    return ModelCapabilitiesSchema.fields.find((field) => field.name === key);
+}
+
+function capabilityEnabled(model: Model, field: DescField): boolean {
+    return (
+        model.capabilities !== undefined &&
+        reflect(ModelCapabilitiesSchema, model.capabilities).get(field) === true
+    );
+}
+
+/** Basic capability switch rows for `model` under `apiFormat`. */
+export function basicCapabilityEntries(
+    model: Model,
+    apiFormat: ApiFormat,
+    capabilityCatalog: readonly CapabilityCatalogItem[],
+): BasicCapabilityEntry[] {
+    const format = knownApiFormat(apiFormat);
+    return capabilityCatalog.flatMap((item) => {
+        if (
+            item.apiFormat !== format ||
+            item.surface !== ParamSurface.CAPABILITY ||
+            !isModelFeatureKey(item.key)
+        ) {
+            return [];
+        }
+        const field = capabilityField(item.key);
+        if (field === undefined) {
+            return [];
+        }
+        return [
+            {
+                key: item.key,
+                wire: item.wire,
+                vendors: item.vendors,
+                enabled: capabilityEnabled(model, field),
+            },
+        ];
+    });
 }
 
 /**
- * `features` with feature `name` declared as `config`, or unmounted when
- * `config` is undefined.
+ * Optional web capability flags and request parameters for `model` under
+ * `apiFormat`.
  */
-export function withFeatureConfig(
-    features: ModelFeatures,
-    name: string,
-    config: FeatureConfig | undefined,
-): ModelFeatures {
-    switch (features.case) {
-        case "openaiChat":
-            return {
-                case: "openaiChat",
-                value: rewrite(
-                    OpenaiChatFeaturesSchema,
-                    features.value,
-                    name,
-                    config,
-                ),
-            };
-        case "openaiResponses":
-            return {
-                case: "openaiResponses",
-                value: rewrite(
-                    OpenaiResponsesFeaturesSchema,
-                    features.value,
-                    name,
-                    config,
-                ),
-            };
-        case "anthropic":
-            return {
-                case: "anthropic",
-                value: rewrite(
-                    AnthropicFeaturesSchema,
-                    features.value,
-                    name,
-                    config,
-                ),
-            };
-        case "gemini":
-            return {
-                case: "gemini",
-                value: rewrite(
-                    GeminiFeaturesSchema,
-                    features.value,
-                    name,
-                    config,
-                ),
-            };
-    }
+export function extendedFeatureEntries(
+    model: Model,
+    apiFormat: ApiFormat,
+    capabilityCatalog: readonly CapabilityCatalogItem[],
+    paramCatalog: readonly ParamCatalogItem[],
+): ExtendedFeatureEntry[] {
+    const format = knownApiFormat(apiFormat);
+    const webCaps: ExtendedFeatureEntry[] = capabilityCatalog.flatMap(
+        (item) => {
+            if (
+                item.apiFormat !== format ||
+                item.surface !== ParamSurface.WEB ||
+                !isModelFeatureKey(item.key)
+            ) {
+                return [];
+            }
+            const field = capabilityField(item.key);
+            if (field === undefined) {
+                return [];
+            }
+            return [
+                {
+                    entryKind: "webCapability",
+                    key: item.key,
+                    wire: item.wire,
+                    vendors: item.vendors,
+                    mounted: capabilityEnabled(model, field),
+                },
+            ];
+        },
+    );
+    const byKey = new Map(model.params.map((spec) => [spec.key, spec]));
+    const params: ExtendedFeatureEntry[] = paramCatalog.flatMap((item) => {
+        const key = item.template?.key;
+        if (
+            item.apiFormat !== format ||
+            key === undefined ||
+            !isModelFeatureKey(key)
+        ) {
+            return [];
+        }
+        return [
+            {
+                entryKind: "param",
+                key,
+                wire: item.wire,
+                vendors: item.vendors,
+                catalog: item,
+                spec: byKey.get(key),
+            },
+        ];
+    });
+    return [...webCaps, ...params];
 }
 
-function rewrite<Desc extends DescMessage>(
-    schema: Desc,
-    message: MessageShape<Desc>,
-    name: string,
-    config: FeatureConfig | undefined,
-): MessageShape<Desc> {
-    const cleared = mergeFromJson(schema, clone(schema, message), {
-        [name]: null,
+/** Returns `model` with capability `key` set to `enabled`. */
+export function withCapability(
+    model: Model,
+    key: string,
+    enabled: boolean,
+): Model {
+    const field = capabilityField(key);
+    if (field === undefined) {
+        return model;
+    }
+    const base =
+        model.capabilities === undefined
+            ? create(ModelCapabilitiesSchema)
+            : clone(ModelCapabilitiesSchema, model.capabilities);
+    reflect(ModelCapabilitiesSchema, base).set(field, enabled);
+    return create(ModelSchema, { ...model, capabilities: base });
+}
+
+/**
+ * Returns `model` with parameter `key` set to `nextSpec` (or removed when
+ * `undefined`), keeping `params` ordered by `paramCatalog`.
+ */
+export function withModelParam(
+    model: Model,
+    apiFormat: ApiFormat,
+    paramCatalog: readonly ParamCatalogItem[],
+    key: string,
+    nextSpec: ParamSpec | undefined,
+): Model {
+    const format = knownApiFormat(apiFormat);
+    const order = new Map<string, number>();
+    paramCatalog.forEach((item, index) => {
+        if (item.apiFormat === format && item.template !== undefined) {
+            order.set(item.template.key, index);
+        }
     });
-    return config === undefined
-        ? cleared
-        : mergeFromJson(schema, cleared, { [name]: featureConfigJson(config) });
+    const filtered = model.params.filter((spec) => spec.key !== key);
+    const next = nextSpec === undefined ? filtered : [...filtered, nextSpec];
+    next.sort(
+        (a, b) =>
+            (order.get(a.key) ?? Number.MAX_SAFE_INTEGER) -
+            (order.get(b.key) ?? Number.MAX_SAFE_INTEGER),
+    );
+    return create(ModelSchema, { ...model, params: next });
+}
+
+/**
+ * Clones the catalog template of an unmounted parameter for mounting on a
+ * model.
+ */
+export function mountTemplateParam(item: ParamCatalogItem): ParamSpec {
+    return item.template === undefined
+        ? create(ParamSpecSchema)
+        : clone(ParamSpecSchema, item.template);
 }

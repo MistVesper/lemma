@@ -1,67 +1,31 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 
-import { AnthropicFeaturesSchema } from "@/gen/lemma/v1/anthropic_pb";
-import { GeminiFeaturesSchema } from "@/gen/lemma/v1/gemini_pb";
-import { OpenaiChatFeaturesSchema } from "@/gen/lemma/v1/openai_chat_pb";
-import { OpenaiResponsesFeaturesSchema } from "@/gen/lemma/v1/openai_responses_pb";
-
-import type { ApiFormat } from "./api-format";
-import type { Model, ModelFeatures } from "./store";
+import {
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamSpecSchema,
+} from "@/gen/lemma/v1/provider_pb";
+import type { Model, ModelTemplate } from "@/gen/lemma/v1/provider_pb";
 
 /**
- * An enabled tool-calling model with the streaming defaults the daemon gives
- * models missing from a provider list.
+ * An enabled model with the capabilities and parameters of `template`, the
+ * defaults the engine gives a model missing from a provider list of the
+ * template's format; a model without either when `template` is `undefined`.
  */
-export function newModel(id: string, apiFormat: ApiFormat): Model {
-    return {
+export function newModel(
+    id: string,
+    template: ModelTemplate | undefined,
+): Model {
+    return create(ModelSchema, {
         id,
         name: id,
         enabled: true,
-        contextWindow: undefined,
-        vendor: "",
-        releaseDate: "",
-        features: newModelFeatures(apiFormat),
-    };
-}
-
-function newModelFeatures(apiFormat: ApiFormat): ModelFeatures {
-    const stream = { defaultValue: true };
-    switch (apiFormat) {
-        case "openai":
-            return {
-                case: "openaiChat",
-                value: create(OpenaiChatFeaturesSchema, {
-                    tools: true,
-                    streamIncludeUsage: true,
-                    stream,
-                }),
-            };
-        case "openai_responses":
-            return {
-                case: "openaiResponses",
-                value: create(OpenaiResponsesFeaturesSchema, {
-                    tools: true,
-                    stream,
-                    store: { defaultValue: false },
-                }),
-            };
-        case "anthropic":
-            return {
-                case: "anthropic",
-                value: create(AnthropicFeaturesSchema, {
-                    tools: true,
-                    stream,
-                    maxTokens: { max: 32768, defaultValue: 32768 },
-                }),
-            };
-        case "gemini":
-            return {
-                case: "gemini",
-                value: create(GeminiFeaturesSchema, {
-                    tools: true,
-                    stream,
-                    store: { defaultValue: false },
-                }),
-            };
-    }
+        capabilities:
+            template?.capabilities === undefined
+                ? undefined
+                : clone(ModelCapabilitiesSchema, template.capabilities),
+        params:
+            template?.params.map((param) => clone(ParamSpecSchema, param)) ??
+            [],
+    });
 }

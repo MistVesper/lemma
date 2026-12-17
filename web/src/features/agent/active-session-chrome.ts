@@ -1,7 +1,10 @@
 import type { TFunction } from "i18next";
 
-import type { ConversationTurn, TurnStoreSlice } from "./active-path";
 import type { ComposerDockState } from "./components/ComposerDock";
+import { replyState } from "./conversation";
+import type { ConversationTurn } from "./conversation";
+import type { LiveState } from "./live-state";
+import { epochMs, messageText } from "./message-text";
 import type { ModelSelection } from "./useModelSelection";
 
 /** Resolves the top composer dock state for rewind or failed-turn retry. */
@@ -26,7 +29,8 @@ export function resolveComposerDock(input: {
     if (
         input.streaming ||
         lastTurn === undefined ||
-        lastReply?.status !== "error"
+        lastReply === undefined ||
+        replyState(lastTurn) !== "error"
     ) {
         return;
     }
@@ -40,7 +44,7 @@ export function resolveComposerDock(input: {
                     providerId: lastReply.providerId,
                     model: lastReply.model,
                 },
-                lastTurn.userMessage.content,
+                messageText(lastTurn.userMessage),
                 lastTurn.userMessage.parentId ?? "",
             ),
         onSwitchModel: input.onSwitchModel,
@@ -48,27 +52,31 @@ export function resolveComposerDock(input: {
 }
 
 /**
- * Computes the composer's live running status bar state while a turn is
- * streaming.
+ * The composer's running status bar while a run is watched: the first running
+ * tool of the live turn, the queued inputs, and the live turn's start.
  */
 export function runningComposerStatus(
-    session: TurnStoreSlice & { abort: () => Promise<void> },
+    live: LiveState | null,
+    liveTurn: ConversationTurn | null,
+    onStop: () => void,
     t: TFunction,
 ) {
-    if (!session.streaming) {
+    if (live === null) {
         return;
     }
-    const stepLabel =
-        session.reconnectingOffset === null
-            ? session.currentStep?.kind === "tool"
-                ? t("agent.runningTool", { name: session.currentStep.name })
-                : t("agent.thinkingInProgress")
-            : t("agent.reconnecting", { offset: session.reconnectingOffset });
+    const tool = liveTurn?.steps.find(
+        (step) => step.kind === "tool" && step.state === "running",
+    );
+    const stepLabel = live.reconnecting
+        ? t("agent.reconnecting")
+        : tool === undefined
+          ? t("agent.thinkingInProgress")
+          : t("agent.runningTool", { name: tool.toolName });
     return {
         stepLabel,
-        queuedCount: session.queuedInputs.length,
-        startedAtMs: session.turnStartedAtMs ?? undefined,
-        warn: session.reconnectingOffset !== null,
-        onStop: () => void session.abort(),
+        queuedCount: live.queued.length,
+        startedAtMs: epochMs(liveTurn?.userMessage.createdAt),
+        warn: live.reconnecting,
+        onStop,
     };
 }

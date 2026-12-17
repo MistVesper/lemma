@@ -28,11 +28,11 @@
 
 `just design-gen` 先校验 `tokens.json` 再写出三个 Git 忽略的文件（各端构建/检查/测试脚本会自动触发；`web/vite.config.ts` 也直接读取 `tokens.json` 用于首屏着色）：
 
-| 文件                                                           | 消费方                                                                                                               |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `packages/ui/src/styles/tokens.gen.css`                        | 由 `packages/ui/src/styles/tokens.css` 导入（Tailwind `@theme` 的 `rem` 圆角/字体变量、动效变量及明暗/预览色值变量） |
-| `desktop/src/gen/theme-colors.ts`                              | 由 `desktop/src/main-window.ts` 读取（各主题的 `background`、`sidebar`、`foreground`）                               |
-| `mobile/shared/build/generated/source/tokens/…/LemmaTokens.kt` | 通过 `LemmaTheme` 提供（`LemmaColorScheme`、`sp` 单位 `LemmaTypography`、`dp` 单位 `LemmaShapes`）                   |
+| 文件                                                           | 消费方                                                                                                          |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `web/src/ui/styles/tokens.gen.css`                             | 由 `web/src/ui/styles/tokens.css` 导入（Tailwind `@theme` 的 `rem` 圆角/字体变量、动效变量及明暗/预览色值变量） |
+| `desktop/src/gen/theme-colors.ts`                              | 由 `desktop/src/main-window.ts` 读取（各主题的 `background`、`sidebar`、`foreground`）                          |
+| `mobile/shared/build/generated/source/tokens/…/LemmaTokens.kt` | 通过 `LemmaTheme` 提供（`LemmaColorScheme`、`sp` 单位 `LemmaTypography`、`dp` 单位 `LemmaShapes`）              |
 
 ## 品牌资源
 

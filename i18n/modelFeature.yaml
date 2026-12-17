@@ -1,5 +1,5 @@
 modelFeature:
-  audioInput:
+  audio_input:
     label:
       platforms: [web]
       en: "Audio input"
@@ -7,116 +7,125 @@ modelFeature:
     desc:
       platforms: [web]
       en: "The model accepts audio in user messages."
-      zh: "模型接受用户消息中的音频。"
-  cacheControl:
+      zh: "模型支持接收用户消息中的音频。"
+  cache_control:
+    label:
+      platforms: [web]
+      en: "Prompt cache"
+      zh: "提示缓存"
+    desc:
+      platforms: [web]
+      en: "Marks eligible prompt prefixes as cacheable across consecutive turns."
+      zh: "将符合条件的提示前缀标记为可跨轮复用缓存。"
+  cache_control_ttl:
     label:
       platforms: [web]
       en: "Cache lifetime"
       zh: "缓存有效期"
     desc:
       platforms: [web]
-      en: "Sets how long cached prompt content stays reusable before it is read again."
-      zh: "设置缓存的提示内容可复用多久，超时后需重新读取。"
-  deepseekWebSearch:
+      en: "Sets how long cached prompt content stays reusable before expiring."
+      zh: "设置已缓存提示内容在过期前的可复用时长。"
+  deepseek_web_search:
     label:
       platforms: [web]
       en: "DeepSeek web search"
       zh: "DeepSeek 网页搜索"
     desc:
       platforms: [web]
-      en: "Lets the model search the web with a built-in search tool while answering."
-      zh: "让模型在回答时用内置搜索工具检索网页。"
-  developerRole:
+      en: "Lets the model search the web with DeepSeek built-in search."
+      zh: "允许模型在回复时调用 DeepSeek 内置网页搜索。"
+  developer_role:
     label:
       platforms: [web]
       en: "Developer role"
       zh: "开发者角色"
     desc:
       platforms: [web]
-      en: "Lemma sends the system instructions in a developer message instead of a system message."
-      zh: "Lemma 用开发者消息代替系统消息发送系统指令。"
-  disableParallelToolUse:
+      en: "Sends system instructions in a developer message."
+      zh: "使用 developer 角色消息发送系统指令。"
+  disable_parallel_tool_use:
     label:
       platforms: [web]
       en: "Sequential tool calls"
       zh: "串行工具调用"
     desc:
       platforms: [web]
-      en: "Stops the model from requesting several tool calls in one response."
-      zh: "禁止模型在一次回复中请求多个工具调用。"
+      en: "Restricts the model to at most one tool call per step."
+      zh: "限制模型在单步回复中最多发起一次工具调用。"
   effort:
     label:
       platforms: [web]
       en: "Effort"
-      zh: "投入程度"
+      zh: "推理投入"
     desc:
       platforms: [web]
-      en: "Sets how much work the model puts into a response; higher levels take longer and use more tokens."
-      zh: "设置模型在回复上投入的精力，级别越高越慢且消耗词元越多。"
-  enableThinking:
+      en: "Controls compute effort spent per response; higher tiers use more tokens."
+      zh: "控制单次回复的计算投入，档位越高消耗词元越多。"
+  enable_thinking:
     label:
       platforms: [web]
       en: "Thinking switch"
       zh: "思考开关"
     desc:
       platforms: [web]
-      en: "Turns the model's thinking on or off for the request."
-      zh: "开启或关闭模型在本次请求中的思考。"
-  encryptedReasoning:
+      en: "Turns model thinking on or off for the request."
+      zh: "开启或关闭本次请求中的模型思考。"
+  encrypted_reasoning:
     label:
       platforms: [web]
       en: "Encrypted reasoning"
-      zh: "加密推理"
+      zh: "加密推理回放"
     desc:
       platforms: [web]
-      en: "Lemma asks for the reasoning to come back encrypted so it can be sent again on later turns."
-      zh: "Lemma 要求返回加密的推理内容，以便在后续轮次再次发送。"
-  fileInput:
+      en: "Requests encrypted reasoning items so subsequent steps can replay them."
+      zh: "请求返回加密推理项，供后续步骤原样回放。"
+  file_input:
     label:
       platforms: [web]
       en: "File input"
       zh: "文件输入"
     desc:
       platforms: [web]
-      en: "The model accepts files attached to user messages."
-      zh: "模型接受附加在用户消息中的文件。"
-  frequencyPenalty:
+      en: "The model accepts document attachments in user messages."
+      zh: "模型支持接收用户消息中的文档附件。"
+  frequency_penalty:
     label:
       platforms: [web]
       en: "Frequency penalty"
       zh: "频率惩罚"
     desc:
       platforms: [web]
-      en: "Penalizes tokens the model has already used, which reduces repetition."
-      zh: "惩罚模型已使用过的词元，从而减少重复。"
-  functionCallingMode:
+      en: "Penalizes repeated tokens proportionally to how often they appeared."
+      zh: "按词元已出现频次施加惩罚，降低重复率。"
+  function_calling_mode:
     label:
       platforms: [web]
-      en: "Function calling mode"
+      en: "Tool calling mode"
       zh: "工具调用模式"
     desc:
       platforms: [web]
-      en: "Chooses whether the model may call tools, must call one, or must not call any."
-      zh: "选择模型可以调用工具、必须调用，还是不得调用。"
-  glmWebSearch:
+      en: "Controls whether the model may, must, or must not invoke tools."
+      zh: "控制模型是否允许、必须或禁止调用工具。"
+  glm_web_search:
     label:
       platforms: [web]
       en: "GLM web search"
       zh: "GLM 网页搜索"
     desc:
       platforms: [web]
-      en: "Lets the model search the web with a built-in search tool."
-      zh: "让模型用内置搜索工具检索网页。"
-  googleSearch:
+      en: "Lets the model search the web with GLM built-in search."
+      zh: "允许模型在回复时调用 GLM 内置网页搜索。"
+  google_search:
     label:
       platforms: [web]
       en: "Google search"
       zh: "Google 搜索"
     desc:
       platforms: [web]
-      en: "Lets the model ground its answers in web search results."
-      zh: "让模型在回答时基于网页搜索结果作答。"
-  imageInput:
+      en: "Grounds model responses in Google web search results."
+      zh: "允许模型结合 Google 网页搜索结果生成回复。"
+  image_input:
     label:
       platforms: [web]
       en: "Image input"
@@ -124,142 +133,160 @@ modelFeature:
     desc:
       platforms: [web]
       en: "The model accepts images in user messages."
-      zh: "模型接受用户消息中的图片。"
-  includeThoughts:
+      zh: "模型支持接收用户消息中的图片。"
+  include_thoughts:
     label:
       platforms: [web]
       en: "Show thinking"
-      zh: "显示思考"
+      zh: "返回思考过程"
     desc:
       platforms: [web]
-      en: "Asks the model to return its thinking along with the answer."
-      zh: "要求模型在回答之外一并返回思考过程。"
-  maxCompletionTokens:
+      en: "Requests thought summaries alongside the generated answer."
+      zh: "要求模型在生成答案的同时返回思考过程。"
+  max_completion_tokens:
     label:
       platforms: [web]
       en: "Max completion tokens"
       zh: "最大补全词元数"
     desc:
       platforms: [web]
-      en: "Caps how many tokens the model may generate in one completion."
-      zh: "限制模型单次补全可生成的词元数。"
-  maxOutputTokens:
+      en: "Upper bound on tokens generated in one completion, including reasoning."
+      zh: "单次补全可生成的最大词元数（含推理词元）。"
+  max_output_tokens:
     label:
       platforms: [web]
       en: "Max output tokens"
       zh: "最大输出词元数"
     desc:
       platforms: [web]
-      en: "Caps how many tokens the model may generate in its output."
-      zh: "限制模型输出可生成的词元数。"
-  maxTokens:
+      en: "Upper bound on tokens generated in one response."
+      zh: "单次回复可生成的最大输出词元数。"
+  max_tokens:
     label:
       platforms: [web]
       en: "Max tokens"
       zh: "最大词元数"
     desc:
       platforms: [web]
-      en: "Caps how many tokens the model may generate in one response."
-      zh: "限制模型单次回复可生成的词元数。"
-  maxToolCalls:
+      en: "Upper bound on tokens generated in one response."
+      zh: "单次回复可生成的最大词元数。"
+  max_tool_calls:
     label:
       platforms: [web]
       en: "Max tool calls"
       zh: "最大工具调用数"
     desc:
       platforms: [web]
-      en: "Caps how many tool calls the model may make in one response."
-      zh: "限制模型单次回复中可发起的工具调用次数。"
-  mediaResolution:
+      en: "Caps how many built-in or function tool calls one response may make."
+      zh: "限制单次回复可发起的工具调用次数上限。"
+  media_resolution:
     label:
       platforms: [web]
       en: "Media resolution"
       zh: "媒体分辨率"
     desc:
       platforms: [web]
-      en: "Sets the resolution at which images and video are processed, which changes how many tokens they use."
-      zh: "设置图片与视频的处理分辨率，影响其占用的词元数。"
-  parallelToolCalls:
+      en: "Sets visual token resolution used when encoding images and video."
+      zh: "设置编码图片与视频时采用的视觉分辨率档位。"
+  parallel_tool_calls:
     label:
       platforms: [web]
       en: "Parallel tool calls"
       zh: "并行工具调用"
     desc:
       platforms: [web]
-      en: "Lets the model request several tool calls in one response."
-      zh: "允许模型在一次回复中请求多个工具调用。"
-  presencePenalty:
+      en: "Allows the model to emit multiple tool calls in a single step."
+      zh: "允许模型在单步回复中同时发起多个工具调用。"
+  presence_penalty:
     label:
       platforms: [web]
       en: "Presence penalty"
       zh: "存在惩罚"
     desc:
       platforms: [web]
-      en: "Penalizes tokens that already appeared, which pushes the model toward new topics."
-      zh: "惩罚已出现过的词元，促使模型转向新话题。"
-  promptCacheKey:
+      en: "Penalizes tokens that have appeared at least once, encouraging new topics."
+      zh: "对已出现过的词元施加固定惩罚，引导模型拓展新主题。"
+  prompt_cache:
+    label:
+      platforms: [web]
+      en: "Prompt cache"
+      zh: "提示缓存"
+    desc:
+      platforms: [web]
+      en: "Enables provider-side prompt prefix caching for requests."
+      zh: "启用服务商侧的提示前缀缓存。"
+  prompt_cache_key:
     label:
       platforms: [web]
       en: "Prompt cache key"
       zh: "提示缓存键"
     desc:
       platforms: [web]
-      en: "Lemma sends a stable key with the request so the provider can reuse cached prompt content across turns."
-      zh: "Lemma 随请求发送固定的缓存键，让服务商跨轮复用已缓存的提示内容。"
-  promptCacheOptions:
+      en: "Sends a stable session key to improve cache hit rates across turns."
+      zh: "随请求发送稳定会话键，提高跨轮提示缓存命中率。"
+  prompt_cache_mode:
     label:
       platforms: [web]
-      en: "Prompt cache options"
-      zh: "提示缓存选项"
+      en: "Cache mode"
+      zh: "缓存模式"
     desc:
       platforms: [web]
-      en: "Chooses how the prompt is cached and how long the cache is kept."
-      zh: "选择提示的缓存方式与缓存保留时长。"
-  promptCacheRetention:
+      en: "Selects implicit or explicit provider prompt caching behavior."
+      zh: "选择隐式或显式的服务商提示缓存策略。"
+  prompt_cache_retention:
     label:
       platforms: [web]
       en: "Cache retention"
-      zh: "缓存保留时长"
+      zh: "缓存保留策略"
     desc:
       platforms: [web]
-      en: "Chooses whether cached prompt content stays in memory only or is kept for a full day."
-      zh: "选择缓存的提示内容只留在内存中，还是保留一整天。"
-  reasoningContext:
+      en: "Selects in-memory or extended retention for cached prompt prefixes."
+      zh: "选择内存级或延长周期的提示缓存保留策略。"
+  prompt_cache_ttl:
+    label:
+      platforms: [web]
+      en: "Cache TTL"
+      zh: "缓存时长"
+    desc:
+      platforms: [web]
+      en: "Time-to-live requested for cached prompt prefixes."
+      zh: "请求服务商保留提示前缀缓存的有效时长。"
+  reasoning_context:
     label:
       platforms: [web]
       en: "Reasoning context"
-      zh: "推理上下文"
+      zh: "推理上下文范围"
     desc:
       platforms: [web]
-      en: "Chooses how much of the earlier conversation the model may reason over."
-      zh: "选择模型推理时可参考的历史消息范围。"
-  reasoningEffort:
+      en: "Controls how much prior turn reasoning stays visible to the model."
+      zh: "控制模型在推理时可参考的历史轮范围。"
+  reasoning_effort:
     label:
       platforms: [web]
       en: "Reasoning effort"
       zh: "推理强度"
     desc:
       platforms: [web]
-      en: "Sets how much reasoning the model does before answering."
-      zh: "设置模型在回答前进行多少推理。"
-  reasoningMode:
+      en: "Controls how much reasoning the model performs before answering."
+      zh: "控制模型在输出答案前投入的推理深度。"
+  reasoning_mode:
     label:
       platforms: [web]
       en: "Reasoning mode"
       zh: "推理模式"
     desc:
       platforms: [web]
-      en: "Chooses between the standard and the pro reasoning mode."
-      zh: "在标准推理模式与 pro 推理模式之间选择。"
-  reasoningSummary:
+      en: "Selects standard or pro reasoning execution."
+      zh: "在标准推理模式与专业推理模式之间选择。"
+  reasoning_summary:
     label:
       platforms: [web]
       en: "Reasoning summary"
       zh: "推理摘要"
     desc:
       platforms: [web]
-      en: "Chooses how much of its reasoning the model summarizes in the response."
-      zh: "选择模型在回复中给出多少推理摘要。"
+      en: "Controls detail level of reasoning summaries returned with responses."
+      zh: "控制随回复返回的推理摘要详略程度。"
   seed:
     label:
       platforms: [web]
@@ -267,26 +294,26 @@ modelFeature:
       zh: "随机种子"
     desc:
       platforms: [web]
-      en: "Fixes the random seed so the same request tends to produce the same output."
-      zh: "固定随机种子，使相同请求尽量得到相同输出。"
-  serviceTier:
+      en: "Fixes the sampling seed for reproducible outputs when supported."
+      zh: "固定采样随机种子以提高输出可复现性。"
+  service_tier:
     label:
       platforms: [web]
       en: "Service tier"
       zh: "服务层级"
     desc:
       platforms: [web]
-      en: "Chooses the service level the request is served at, which changes speed and cost."
-      zh: "选择请求的服务层级，影响速度与费用。"
+      en: "Selects the upstream serving tier controlling latency and pricing."
+      zh: "选择决定响应延迟与计费档位的服务层级。"
   speed:
     label:
       platforms: [web]
       en: "Response speed"
-      zh: "响应速度"
+      zh: "生成速度"
     desc:
       platforms: [web]
-      en: "Chooses between the standard and the faster generation speed."
-      zh: "在标准速度与更快速度之间选择。"
+      en: "Selects standard or fast token generation."
+      zh: "在标准与快速词元生成档位之间选择。"
   stop:
     label:
       platforms: [web]
@@ -294,44 +321,44 @@ modelFeature:
       zh: "停止词"
     desc:
       platforms: [web]
-      en: "Generation stops as soon as the model produces any of these strings."
-      zh: "模型一生成出其中任一字符串就停止。"
-  stopSequences:
+      en: "Halts generation immediately when any listed string is produced."
+      zh: "生成内容命中任一指定字符串时立即停止输出。"
+  stop_sequences:
     label:
       platforms: [web]
       en: "Stop sequences"
       zh: "停止序列"
     desc:
       platforms: [web]
-      en: "Generation stops when the model produces any of these sequences."
-      zh: "模型生成出其中任一序列时即停止。"
+      en: "Halts generation immediately when any listed sequence is produced."
+      zh: "生成内容命中任一指定序列时立即停止输出。"
   store:
     label:
       platforms: [web]
       en: "Store responses"
-      zh: "保存回复"
+      zh: "服务端保存回复"
     desc:
       platforms: [web]
-      en: "Asks the provider to keep the response so it can be retrieved later."
-      zh: "要求服务商保存回复，以便之后取回。"
+      en: "Allows the provider to retain generated responses on its servers."
+      zh: "允许服务商在其服务端保留本次生成的回复。"
   stream:
     label:
       platforms: [web]
       en: "Streaming"
-      zh: "流式输出"
+      zh: "流式传输"
     desc:
       platforms: [web]
-      en: "Streams the response in parts as the model generates them."
-      zh: "随模型生成逐步流式返回回复。"
-  streamIncludeUsage:
+      en: "Streams generated tokens incrementally over Server-Sent Events."
+      zh: "通过流式事件增量返回模型生成的词元。"
+  stream_include_usage:
     label:
       platforms: [web]
       en: "Usage in stream"
       zh: "流式用量统计"
     desc:
       platforms: [web]
-      en: "Lemma asks for token usage in the last chunk of a streamed response."
-      zh: "Lemma 要求在流式回复的最后一个分块中返回词元用量。"
+      en: "Requests token usage metrics on the final streaming chunk."
+      zh: "请求在流式响应末尾分块中附带词元用量统计。"
   temperature:
     label:
       platforms: [web]
@@ -339,71 +366,71 @@ modelFeature:
       zh: "采样温度"
     desc:
       platforms: [web]
-      en: "Higher values make the output more random, lower values make it more predictable."
-      zh: "值越高输出越随机，值越低越可预测。"
-  textVerbosity:
+      en: "Controls sampling randomness; lower values produce more deterministic replies."
+      zh: "控制采样随机度，数值越低回复越确定。"
+  text_verbosity:
     label:
       platforms: [web]
       en: "Text verbosity"
       zh: "文本详略"
     desc:
       platforms: [web]
-      en: "Sets how long the text of the response tends to be."
-      zh: "设置回复中文本部分的详略程度。"
+      en: "Controls target length and detail of text output."
+      zh: "控制回复文本的篇幅与详略程度。"
   thinking:
     label:
       platforms: [web]
       en: "Thinking"
-      zh: "思考"
+      zh: "思考模式"
     desc:
       platforms: [web]
-      en: "Chooses whether the model reasons before answering, and how."
-      zh: "选择模型在回答前是否推理以及如何推理。"
-  thinkingBudget:
+      en: "Selects whether and how the model reasons before responding."
+      zh: "选择模型在回复前是否启用思考及其触发方式。"
+  thinking_budget:
     label:
       platforms: [web]
       en: "Thinking budget"
       zh: "思考预算"
     desc:
       platforms: [web]
-      en: "Sets how many tokens the model may spend on thinking."
-      zh: "设置模型可用于思考的词元数。"
-  thinkingBudgetTokens:
+      en: "Token budget reserved for thinking (-1 for dynamic allocation)."
+      zh: "分配给思考过程的词元预算（-1 表示动态分配）。"
+  thinking_budget_tokens:
     label:
       platforms: [web]
       en: "Thinking token budget"
       zh: "思考词元预算"
     desc:
       platforms: [web]
-      en: "Sets how many tokens the model may spend on thinking before it answers."
-      zh: "设置模型在回答前可用于思考的词元数。"
-  thinkingDisplay:
+      en: "Explicit token budget reserved for extended thinking."
+      zh: "分配给扩展思考的显式词元预算。"
+  thinking_display:
     label:
       platforms: [web]
       en: "Thinking display"
-      zh: "思考展示"
+      zh: "思考展示方式"
     desc:
       platforms: [web]
-      en: "Chooses whether the model returns a summary of its thinking or hides it."
-      zh: "选择模型返回思考摘要还是隐藏思考过程。"
-  thinkingLevel:
+      en: "Selects whether thinking summaries are returned or omitted."
+      zh: "选择返回思考摘要或省略思考文本。"
+  thinking_level:
     label:
       platforms: [web]
       en: "Thinking level"
       zh: "思考级别"
     desc:
       platforms: [web]
-      en: "Sets how much thinking the model does before answering."
-      zh: "设置模型在回答前进行多少思考。"
-  toolChoice:
+      en: "Selects the depth of thinking performed before answering."
+      zh: "选择模型在生成回复前的思考深度级别。"
+  tool_choice:
     label:
       platforms: [web]
       en: "Tool choice"
-      zh: "工具选择"
+      zh: "工具选择策略"
     desc:
       platforms: [web]
-      en: "Sets whether the model may call a tool, must call one, must call one first, or must not call any."
-      zh: "设置模型可以调用工具、必须调用、必须先调用，还是不得调用。"
+      en: "Controls whether tool invocation is automatic, required, first-step only, or disabled."
+      zh: "控制工具调用为自动、强制、仅首步强制或禁用。"
   tools:
     label:
       platforms: [web]
@@ -411,35 +438,35 @@ modelFeature:
       zh: "工具调用"
     desc:
       platforms: [web]
-      en: "The model can call the tools Lemma sends with the request."
-      zh: "模型可以调用 Lemma 随请求发送的工具。"
-  topK:
+      en: "Allows the model to invoke workspace and web tools."
+      zh: "允许模型调用工作区工具与网页工具。"
+  top_k:
     label:
       platforms: [web]
       en: "Top K"
       zh: "Top K 采样"
     desc:
       platforms: [web]
-      en: "Limits sampling to the most likely tokens, which makes the output more focused."
-      zh: "将采样限制在最可能的词元内，使输出更集中。"
-  topP:
+      en: "Restricts sampling to the K highest-probability candidate tokens."
+      zh: "将采样范围限制在概率最高的前 K 个候选词元。"
+  top_p:
     label:
       platforms: [web]
       en: "Top P"
       zh: "Top P 采样"
     desc:
       platforms: [web]
-      en: "Samples from the smallest set of tokens whose probabilities add up to this value."
-      zh: "从概率累计达到该值的最少词元集合中采样。"
-  urlContext:
+      en: "Samples from the smallest token set whose cumulative probability reaches P."
+      zh: "从累计概率达到 P 的最小候选词元集合中采样。"
+  url_context:
     label:
       platforms: [web]
       en: "URL context"
       zh: "URL 上下文"
     desc:
       platforms: [web]
-      en: "Lets the model read the pages at URLs that appear in the conversation."
-      zh: "让模型读取消息中出现的 URL 对应的页面。"
+      en: "Lets the model fetch and ground answers on URLs mentioned in prompts."
+      zh: "允许模型抓取并引用提示中出现的 URL 页面内容。"
   verbosity:
     label:
       platforms: [web]
@@ -447,9 +474,9 @@ modelFeature:
       zh: "详略程度"
     desc:
       platforms: [web]
-      en: "Sets how long the model's answers tend to be."
-      zh: "设置模型回复的详略程度。"
-  videoInput:
+      en: "Controls target length and detail of model responses."
+      zh: "控制模型回复的篇幅与详略程度。"
+  video_input:
     label:
       platforms: [web]
       en: "Video input"
@@ -457,22 +484,22 @@ modelFeature:
     desc:
       platforms: [web]
       en: "The model accepts video in user messages."
-      zh: "模型接受用户消息中的视频。"
-  webSearch:
+      zh: "模型支持接收用户消息中的视频。"
+  web_search_context_size:
     label:
       platforms: [web]
-      en: "Built-in web search"
-      zh: "内置网页搜索"
+      en: "Search context size"
+      zh: "网页搜索上下文量"
     desc:
       platforms: [web]
-      en: "Lets the model search the web with a built-in tool while answering."
-      zh: "让模型在回答时用内置工具搜索网页。"
-  webSearchOptions:
+      en: "Controls how much retrieved web content built-in search supplies."
+      zh: "控制模型内置网页搜索注入上下文的检索内容规模。"
+  web_search_max_uses:
     label:
       platforms: [web]
-      en: "Web search options"
-      zh: "网页搜索选项"
+      en: "Max web searches"
+      zh: "最大网页搜索次数"
     desc:
       platforms: [web]
-      en: "Sets how much web content the built-in search puts into the model's context."
-      zh: "设置内置搜索为模型上下文带入多少网页内容。"
+      en: "Caps how many built-in web searches the model may run in one turn."
+      zh: "限制模型在单轮回复中可执行的内置网页搜索次数。"

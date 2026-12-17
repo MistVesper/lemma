@@ -9,7 +9,7 @@ import androidx.compose.ui.platform.LocalResources
 import java.util.Locale
 
 @Composable
-internal actual fun appLocale(tag: String?): ProvidedValue<*> {
+internal fun appLocale(tag: String?): ProvidedValue<*> {
     val locale = tag?.let(Locale::forLanguageTag) ?: Resources.getSystem().configuration.locales[0]
     Locale.setDefault(locale)
     val configuration = Configuration(LocalConfiguration.current).apply { setLocale(locale) }

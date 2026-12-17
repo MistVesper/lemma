@@ -1,3 +1,8 @@
+import type { TFunction } from "i18next";
+import { useState } from "react";
+import type { DragEvent } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     Button,
     ChevronDownIcon,
@@ -6,11 +11,7 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
-import type { TFunction } from "i18next";
-import { useState } from "react";
-import type { DragEvent } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 import { isWebProviderActive } from "../store";
 import type { WebFunction, WebProvider } from "../store";

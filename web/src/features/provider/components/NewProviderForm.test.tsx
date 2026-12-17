@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
+import { ApiFormat } from "../api-format";
 import { NewProviderForm } from "./NewProviderForm";
 import type { NewProviderData } from "./NewProviderForm";
 
@@ -60,7 +61,7 @@ it("creates an OpenAI provider named after its ID by default", async () => {
     await save(user);
 
     expect(onSave).toHaveBeenCalledWith({
-        apiFormat: "openai",
+        apiFormat: ApiFormat.OPENAI,
         identifier: "corp",
         name: "corp",
         apiKey: "",
@@ -93,7 +94,7 @@ it("creates a Gemini provider with its own name and custom paths", async () => {
     await save(user);
 
     expect(onSave).toHaveBeenCalledWith({
-        apiFormat: "gemini",
+        apiFormat: ApiFormat.GEMINI,
         identifier: "g",
         name: "Google",
         apiKey: "key",

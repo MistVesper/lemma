@@ -1,332 +1,210 @@
 import { create } from "@bufbuild/protobuf";
-import type { DescField, DescMessage } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
 import {
-    AnthropicCacheTtl,
-    AnthropicEffort,
-    AnthropicFeaturesSchema,
-    AnthropicThinkingType,
-} from "@/gen/lemma/v1/anthropic_pb";
-import { GeminiFeaturesSchema } from "@/gen/lemma/v1/gemini_pb";
-import {
-    OpenaiChatFeaturesSchema,
-    OpenaiPromptCacheMode,
-    OpenaiPromptCacheTtl,
-    OpenaiReasoningEffort,
-} from "@/gen/lemma/v1/openai_chat_pb";
-import { OpenaiResponsesFeaturesSchema } from "@/gen/lemma/v1/openai_responses_pb";
+    ApiFormat,
+    BoolDomainSchema,
+    CapabilityCatalogItemSchema,
+    EnumDomainSchema,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
 
-import { mountConfig } from "./feature-catalog/feature-config";
-import type { FeatureConfig } from "./feature-catalog/feature-config";
 import {
-    OPENAI_PROMPT_CACHE_MODES,
-    OPENAI_PROMPT_CACHE_TTLS,
-    OPENAI_REASONING_EFFORTS,
-    OPENAI_SEARCH_CONTEXT_SIZES,
-    OPENAI_THINKING_TYPES,
-} from "./feature-catalog/openai-enum-choices";
-import { featureEntries, withFeatureConfig } from "./model-features";
-import type { ModelFeatures } from "./store";
+    basicCapabilityEntries,
+    extendedFeatureEntries,
+    mountTemplateParam,
+    withCapability,
+    withModelParam,
+} from "./model-features";
 
-const FORMATS: [string, ModelFeatures, DescMessage][] = [
-    [
-        "openaiChat",
-        { case: "openaiChat", value: create(OpenaiChatFeaturesSchema) },
-        OpenaiChatFeaturesSchema,
-    ],
-    [
-        "openaiResponses",
-        {
-            case: "openaiResponses",
-            value: create(OpenaiResponsesFeaturesSchema),
-        },
-        OpenaiResponsesFeaturesSchema,
-    ],
-    [
-        "anthropic",
-        { case: "anthropic", value: create(AnthropicFeaturesSchema) },
-        AnthropicFeaturesSchema,
-    ],
-    [
-        "gemini",
-        { case: "gemini", value: create(GeminiFeaturesSchema) },
-        GeminiFeaturesSchema,
-    ],
+const capCatalog = [
+    create(CapabilityCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        key: "tools",
+        surface: ParamSurface.CAPABILITY,
+        wire: "tools[].function",
+    }),
+    create(CapabilityCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        key: "deepseek_web_search",
+        surface: ParamSurface.WEB,
+        wire: 'tools[].type: "deepseek_web_search"',
+        vendors: ["deepseek"],
+    }),
+    create(CapabilityCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        key: "unknown_future_cap",
+        surface: ParamSurface.CAPABILITY,
+        wire: "future",
+    }),
 ];
 
-const KIND_BY_MESSAGE: Record<string, string> = {
-    BoolFeature: "bool",
-    TokenLimitFeature: "limit",
-    IntRangeFeature: "range",
-    FloatRangeFeature: "range",
-    ThinkingBudgetFeature: "range",
-    StopFeature: "stop",
-    StopSequencesFeature: "stop",
-    SeedFeature: "seed",
-    ThinkingFeature: "thinkingTypes",
-    WebSearchOptionsFeature: "searchContext",
-    WebSearchFeature: "maxUses",
-    CacheControlFeature: "cacheTtl",
-    PromptCacheOptionsFeature: "promptCache",
-};
-
-function protoKind(field: DescField): string {
-    if (field.fieldKind !== "message") {
-        return "flag";
-    }
-    const shape = field.message.name.replace(
-        /^(OpenaiResponses|Openai|Anthropic|Gemini)/u,
-        "",
-    );
-    return KIND_BY_MESSAGE[shape] ?? "enum";
-}
-
-const configsOf = (features: ModelFeatures) =>
-    Object.fromEntries(
-        featureEntries(features).map(({ name, config }) => [name, config]),
-    );
-
-const claude: ModelFeatures = {
-    case: "anthropic",
-    value: create(AnthropicFeaturesSchema, {
-        tools: true,
-        stream: { defaultValue: true },
-        maxTokens: { max: 128000, defaultValue: 128000 },
-        effort: {
-            values: [AnthropicEffort.MEDIUM, AnthropicEffort.HIGH],
-            defaultValue: AnthropicEffort.HIGH,
-        },
-        thinking: {
-            types: [AnthropicThinkingType.ADAPTIVE],
-            defaultType: AnthropicThinkingType.ADAPTIVE,
-        },
-        webSearch: {},
-        cacheControl: {
-            ttls: [
-                AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_5M,
-                AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H,
-            ],
-            defaultValue: {},
-        },
-        stopSequences: { maxSequences: 16 },
-        temperature: { min: 0, max: 1 },
+const paramCatalog = [
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        surface: ParamSurface.PILL,
+        wire: "reasoning_effort",
+        vendors: ["openai"],
+        template: create(ParamSpecSchema, {
+            key: "reasoning_effort",
+            domain: {
+                case: "choice",
+                value: create(EnumDomainSchema, {
+                    values: ["low", "medium", "high"],
+                }),
+            },
+        }),
     }),
-};
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        surface: ParamSurface.PARAMS,
+        wire: "stream",
+        template: create(ParamSpecSchema, {
+            key: "stream",
+            domain: {
+                case: "flag",
+                value: create(BoolDomainSchema, { defaultValue: true }),
+            },
+        }),
+    }),
+    create(ParamCatalogItemSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        surface: ParamSurface.PARAMS,
+        wire: "empty_template",
+    }),
+];
 
-describe("featureEntries", () => {
-    it.each(FORMATS)(
-        "lists every %s field in proto order with its proto shape",
-        (_format, features, schema) => {
-            expect(
-                featureEntries(features).map(({ name, spec }) => [
-                    name,
-                    spec.kind,
-                ]),
-            ).toEqual(
-                schema.fields.map((field) => [
-                    field.localName,
-                    protoKind(field),
-                ]),
-            );
-        },
-    );
-
-    it("reads the mounted declarations of a model and leaves the rest unmounted", () => {
-        expect(configsOf(claude)).toMatchObject({
-            tools: { kind: "flag" },
-            imageInput: undefined,
-            deepseekWebSearch: undefined,
-            stream: { kind: "bool", defaultValue: true },
-            maxTokens: { kind: "limit", max: 128000, defaultValue: 128000 },
-            effort: {
-                kind: "enum",
-                allowed: [AnthropicEffort.MEDIUM, AnthropicEffort.HIGH],
-                defaultValue: AnthropicEffort.HIGH,
-            },
-            thinking: {
-                kind: "thinkingTypes",
-                allowed: [AnthropicThinkingType.ADAPTIVE],
-                defaultValue: AnthropicThinkingType.ADAPTIVE,
-            },
-            thinkingBudgetTokens: undefined,
-            webSearch: {
-                kind: "maxUses",
-                limit: undefined,
-                defaultValue: undefined,
-            },
-            cacheControl: {
-                kind: "cacheTtl",
-                modes: [],
-                allowed: [
-                    AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_5M,
-                    AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H,
-                ],
-                defaultValue: { mode: undefined, ttl: undefined },
-            },
-            stopSequences: { kind: "stop", maxSequences: 16 },
-            temperature: {
-                kind: "range",
-                min: 0,
-                max: 1,
-                defaultValue: undefined,
-                integer: false,
-            },
+describe("model-features", () => {
+    it("projects basic capabilities, web capabilities, and parameter entries for the API format", () => {
+        const model = create(ModelSchema, {
+            id: "m1",
+            capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+            params: [
+                create(ParamSpecSchema, {
+                    key: "stream",
+                    domain: {
+                        case: "flag",
+                        value: create(BoolDomainSchema, { defaultValue: true }),
+                    },
+                }),
+            ],
         });
-    });
-});
 
-describe("withFeatureConfig", () => {
-    it.each(FORMATS)(
-        "mounts and unmounts every %s feature on its own",
-        (_format, features) => {
-            for (const { name, spec } of featureEntries(features)) {
-                const mounted = withFeatureConfig(
-                    features,
-                    name,
-                    mountConfig(spec),
-                );
-                const declared = featureEntries(mounted).filter(
-                    ({ config }) => config !== undefined,
-                );
-
-                expect(declared).toEqual([
-                    { name, spec, config: mountConfig(spec) },
-                ]);
-                expect(
-                    configsOf(withFeatureConfig(mounted, name, undefined)),
-                ).toEqual(configsOf(features));
-            }
-        },
-    );
-
-    it("rewrites one declaration and keeps the other features", () => {
-        const effort: FeatureConfig = {
-            kind: "enum",
-            choices: [],
-            allowed: [AnthropicEffort.HIGH],
-            defaultValue: undefined,
-        };
-        const cache: FeatureConfig = {
-            kind: "cacheTtl",
-            modes: [],
-            choices: [],
-            allowed: [AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H],
-            defaultValue: {
-                mode: undefined,
-                ttl: AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H,
-            },
-        };
-
-        const edited = withFeatureConfig(
-            withFeatureConfig(claude, "effort", effort),
-            "cacheControl",
-            cache,
+        const basic = basicCapabilityEntries(
+            model,
+            ApiFormat.OPENAI,
+            capCatalog,
         );
+        expect(basic).toEqual([
+            {
+                key: "tools",
+                wire: "tools[].function",
+                vendors: [],
+                enabled: true,
+            },
+        ]);
 
-        expect(configsOf(edited)).toMatchObject({
-            effort: {
-                allowed: [AnthropicEffort.HIGH],
-                defaultValue: undefined,
-            },
-            cacheControl: {
-                allowed: [AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H],
-                defaultValue: {
-                    mode: undefined,
-                    ttl: AnthropicCacheTtl.ANTHROPIC_CACHE_TTL_1H,
-                },
-            },
-            maxTokens: { max: 128000, defaultValue: 128000 },
-        });
-        expect(configsOf(claude)).toMatchObject({
-            effort: { defaultValue: AnthropicEffort.HIGH },
-        });
+        const extended = extendedFeatureEntries(
+            model,
+            ApiFormat.OPENAI,
+            capCatalog,
+            paramCatalog,
+        );
+        expect(extended.map((e) => [e.entryKind, e.key])).toEqual([
+            ["webCapability", "deepseek_web_search"],
+            ["param", "reasoning_effort"],
+            ["param", "stream"],
+        ]);
     });
 
-    it("writes every kind of default value", () => {
-        const chat: ModelFeatures = {
-            case: "openaiChat",
-            value: create(OpenaiChatFeaturesSchema),
-        };
-        const defaults: Record<string, FeatureConfig> = {
-            reasoningEffort: {
-                kind: "enum",
-                choices: OPENAI_REASONING_EFFORTS,
-                allowed: [
-                    OpenaiReasoningEffort.LOW,
-                    OpenaiReasoningEffort.HIGH,
-                ],
-                defaultValue: OpenaiReasoningEffort.HIGH,
-            },
-            thinking: {
-                kind: "thinkingTypes",
-                choices: OPENAI_THINKING_TYPES,
-                allowed: [],
-                defaultValue: 2,
-            },
-            webSearchOptions: {
-                kind: "searchContext",
-                choices: OPENAI_SEARCH_CONTEXT_SIZES,
-                allowed: [1],
-                defaultValue: 1,
-            },
-            store: { kind: "bool", defaultValue: false },
-            maxTokens: {
-                kind: "limit",
-                initial: 32768,
-                max: 0,
-                defaultValue: 4096,
-            },
-            topK: {
-                kind: "range",
-                integer: true,
-                step: 1,
-                initial: 40,
-                floor: 1,
-                ceiling: 100,
-                min: 1,
-                max: 50,
-                defaultValue: 20,
-            },
-            stop: { kind: "stop", cap: 4, maxSequences: 2 },
-            promptCacheOptions: {
-                kind: "promptCache",
-                modes: OPENAI_PROMPT_CACHE_MODES,
-                choices: OPENAI_PROMPT_CACHE_TTLS,
-                allowed: [OpenaiPromptCacheTtl.OPENAI_PROMPT_CACHE_TTL_30M],
-                defaultValue: {
-                    mode: OpenaiPromptCacheMode.EXPLICIT,
-                    ttl: OpenaiPromptCacheTtl.OPENAI_PROMPT_CACHE_TTL_30M,
-                },
-            },
-        };
+    it("toggles capabilities and mounts, reorders, and unmounts parameters cleanly", () => {
+        const bare = create(ModelSchema, { id: "m1" });
+        const withTools = withCapability(bare, "tools", true);
+        expect(withTools.capabilities?.tools).toBe(true);
+        expect(withCapability(withTools, "unknown", true)).toBe(withTools);
+        const toggledOff = withCapability(withTools, "tools", false);
+        expect(toggledOff.capabilities?.tools).toBe(false);
 
-        const written = Object.entries(defaults).reduce<ModelFeatures>(
-            (features, [name, config]) =>
-                withFeatureConfig(features, name, config),
-            chat,
+        const streamSpec = mountTemplateParam(paramCatalog[1]!);
+        const effortSpec = mountTemplateParam(paramCatalog[0]!);
+        expect(mountTemplateParam(paramCatalog[2]!).key).toBe("");
+
+        const m1 = withModelParam(
+            bare,
+            ApiFormat.OPENAI,
+            paramCatalog,
+            "stream",
+            streamSpec,
         );
+        const m2 = withModelParam(
+            m1,
+            ApiFormat.OPENAI,
+            paramCatalog,
+            "reasoning_effort",
+            effortSpec,
+        );
+        const customSpec = create(ParamSpecSchema, { key: "unlisted" });
+        const m3 = withModelParam(
+            m2,
+            ApiFormat.OPENAI,
+            paramCatalog,
+            "unlisted",
+            customSpec,
+        );
+        const customSpec2 = create(ParamSpecSchema, { key: "unlisted_2" });
+        const m3b = withModelParam(
+            m3,
+            ApiFormat.OPENAI,
+            paramCatalog,
+            "unlisted_2",
+            customSpec2,
+        );
+        expect(m3b.params.map((p) => p.key)).toEqual([
+            "reasoning_effort",
+            "stream",
+            "unlisted",
+            "unlisted_2",
+        ]);
 
-        expect(configsOf(written)).toMatchObject(defaults);
+        const m4 = withModelParam(
+            m3b,
+            ApiFormat.OPENAI,
+            paramCatalog,
+            "reasoning_effort",
+            undefined,
+        );
+        expect(m4.params.map((p) => p.key)).toEqual([
+            "stream",
+            "unlisted",
+            "unlisted_2",
+        ]);
     });
 
-    it("writes Gemini seeds and Anthropic web search limits", () => {
-        const seeded = withFeatureConfig(
-            { case: "gemini", value: create(GeminiFeaturesSchema) },
-            "seed",
-            { kind: "seed", defaultValue: -7 },
-        );
-        const limited = withFeatureConfig(claude, "webSearch", {
-            kind: "maxUses",
-            limit: 5,
-            defaultValue: 3,
-        });
-
-        expect(configsOf(seeded)).toMatchObject({
-            seed: { kind: "seed", defaultValue: -7 },
-        });
-        expect(configsOf(limited)).toMatchObject({
-            webSearch: { kind: "maxUses", limit: 5, defaultValue: 3 },
-        });
+    it("ignores unmapped localized keys cleanly when capability field lookup misses", () => {
+        const syntheticCap = [
+            create(CapabilityCatalogItemSchema, {
+                apiFormat: ApiFormat.OPENAI,
+                key: "temperature",
+                surface: ParamSurface.CAPABILITY,
+                wire: "temperature",
+            }),
+            create(CapabilityCatalogItemSchema, {
+                apiFormat: ApiFormat.OPENAI,
+                key: "temperature",
+                surface: ParamSurface.WEB,
+                wire: "temperature",
+            }),
+        ];
+        const bare = create(ModelSchema, { id: "m1" });
+        expect(
+            basicCapabilityEntries(bare, ApiFormat.OPENAI, syntheticCap),
+        ).toEqual([]);
+        expect(
+            extendedFeatureEntries(bare, ApiFormat.OPENAI, syntheticCap, []),
+        ).toEqual([]);
     });
 });

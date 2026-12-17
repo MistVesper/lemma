@@ -18,9 +18,8 @@ agent:
       other: "{count} 条排队中"
   reconnecting:
     platforms: [web, android]
-    params: { offset: number }
-    en: "Connection interrupted, resuming from event {offset}…"
-    zh: "连接中断，正在从第 {offset} 个事件续传…"
+    en: "Reconnecting…"
+    zh: "连接中断，正在重新连接…"
   runningTool:
     platforms: [web, android]
     params: { name: string }
@@ -64,7 +63,7 @@ agent:
     platforms: [web, android]
     params: { target: string }
     en: "read {target}"
-    zh: "读了 {target}"
+    zh: "读取 {target}"
   summarySearchedWeb:
     platforms: [web, android]
     en: "searched the web"
@@ -73,7 +72,7 @@ agent:
     platforms: [web, android]
     params: { target: string }
     en: "wrote {target}"
-    zh: "写了 {target}"
+    zh: "写入 {target}"
   thinking:
     platforms: [web, android]
     en: "Thought"

@@ -1,0 +1,37 @@
+use lemma_core::ApiFormat;
+use uuid::Uuid;
+
+use crate::provider::provider_row::ProviderSource;
+
+use super::ProviderModel;
+
+/// Unified view of a predefined or custom provider.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderView {
+    /// Provider id.
+    pub id: Uuid,
+    /// Origin (`Predefined` or `Custom`).
+    pub source: ProviderSource,
+    /// Vendor grouping identifier for predefined providers; empty for custom providers.
+    pub vendor: String,
+    /// Machine identifier unique within `source`, immutable after creation.
+    pub identifier: String,
+    /// Display name.
+    pub name: String,
+    /// API format, immutable after creation.
+    pub api_format: ApiFormat,
+    /// API base URL.
+    pub base_url: String,
+    /// Generation endpoint path override.
+    pub api_path: String,
+    /// Model-list endpoint path override.
+    pub models_path: String,
+    /// Plaintext API key; empty when unset.
+    pub api_key: String,
+    /// Configured models and their Layer-1 features.
+    pub models: Vec<ProviderModel>,
+    /// Enabled flag.
+    pub enabled: bool,
+    /// True when a predefined provider's stored configuration differs from preset defaults.
+    pub preset_modified: bool,
+}

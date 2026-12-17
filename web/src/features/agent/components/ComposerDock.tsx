@@ -1,11 +1,12 @@
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@lemma/ui";
 import { useTranslation } from "react-i18next";
+
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 
 export type ComposerDockState =
     | { kind: "rewind"; onRestore: () => void }
     | {
           kind: "error";
-          error: string | undefined;
+          error: string;
           retryModel: string;
           onRetry: () => void;
           onSwitchModel: () => void;
@@ -46,9 +47,7 @@ export function ComposerDock({ state }: ComposerDockProps) {
     }
 
     const errorMessage =
-        state.error !== undefined && state.error !== ""
-            ? state.error
-            : t("errors.agentFailed");
+        state.error === "" ? t("errors.agentFailed") : state.error;
 
     return (
         <div className="flex flex-wrap items-center justify-between gap-2 text-small">

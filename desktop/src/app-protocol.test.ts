@@ -51,10 +51,11 @@ it("serves app protocol requests through the web file handler", () => {
     expect(mocks.handle).toHaveBeenCalledWith("app", serveWebFile);
 });
 
-it("recognizes only URLs on the lemma app origin", () => {
+it("recognizes only well-formed URLs on the lemma app origin", () => {
     expect(isAppUrl(`${APP_ORIGIN}/sessions`)).toBe(true);
     expect(isAppUrl("https://lemma/sessions")).toBe(false);
     expect(isAppUrl("app://other/sessions")).toBe(false);
+    expect(isAppUrl("not a valid url")).toBe(false);
 });
 
 it("serves a file from web-dist", async () => {
@@ -81,11 +82,30 @@ it("serves index.html for a path without an extension", async () => {
     expect(result).toBe(response);
 });
 
-it("rejects a path that escapes web-dist", async () => {
-    const response = await serveWebFile(
+it("rejects non-lemma hosts, malformed URLs, bad percent encodings, and directory escapes", async () => {
+    const wrongHost = await serveWebFile(
+        new Request("app://other/assets/app.js"),
+    );
+    expect(wrongHost.status).toBe(404);
+
+    const wrongScheme = await serveWebFile(
+        new Request("https://lemma/assets/app.js"),
+    );
+    expect(wrongScheme.status).toBe(404);
+
+    const badRequest = new Request(`${APP_ORIGIN}/`);
+    Object.defineProperty(badRequest, "url", { value: ":::invalid" });
+    const badUrl = await serveWebFile(badRequest);
+    expect(badUrl.status).toBe(404);
+
+    const badPercent = await serveWebFile(
+        new Request(`${APP_ORIGIN}/%E0%A4%A`),
+    );
+    expect(badPercent.status).toBe(400);
+
+    const escaped = await serveWebFile(
         new Request(`${APP_ORIGIN}/%2E%2E%2Foutside.txt`),
     );
-
-    expect(response.status).toBe(404);
+    expect(escaped.status).toBe(404);
     expect(mocks.fetch).not.toHaveBeenCalled();
 });

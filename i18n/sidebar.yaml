@@ -36,10 +36,6 @@ sidebar:
   newSession:
     platforms: [web, android]
     en: "New session"
-    zh: "新会话"
-  startSession:
-    platforms: [web, android]
-    en: "New session"
     zh: "新建会话"
   title:
     platforms: [web]

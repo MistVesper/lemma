@@ -53,5 +53,5 @@ pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, Mode
         _ => "response.completed",
     };
     events.extend(parser.finish_response(finish_kind, Some(resp)));
-    Ok(sse::stream_assembled(events))
+    Ok(sse::stream_events(events))
 }

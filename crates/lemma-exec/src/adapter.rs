@@ -16,10 +16,10 @@
 //! - **SSE framing and order:** lines end at CRLF, LF, or a lone CR, and a
 //!   leading UTF-8 BOM is dropped. Only `data:` lines are parsed; they join
 //!   until a blank line, a lone complete JSON line also ends its event, and a
-//!   pending line plus event over 64 MiB fails the stream. An open text block
-//!   always closes with `TextEnd` before a thinking block, a tool call, or
-//!   `Done`. If the upstream body closes without a terminal chunk, the shared
-//!   SSE layer emits a final `Done` from what was observed.
+//!   pending line plus event over 64 MiB fails the stream. Block start and end
+//!   events pass through only when the provider reports them, and nothing
+//!   after `Done` is read. If the upstream body closes without a terminal
+//!   chunk, the shared SSE layer emits a final `Done` from what was observed.
 //! - **No retries:** adapters never retry failed requests; every transport,
 //!   non-2xx upstream, or parse failure surfaces as `ModelError`.
 //! - **History timestamps and web backends:** outgoing

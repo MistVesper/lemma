@@ -59,7 +59,7 @@ impl Parser {
         let stop_reason = parser.on_stop_reason();
         events.extend(parser.flush());
         events.push(StreamEvent::Done { stop_reason, usage });
-        Ok(sse::stream_assembled(events))
+        Ok(sse::stream_events(events))
     }
 
     fn usage(&mut self) -> Option<Usage> {

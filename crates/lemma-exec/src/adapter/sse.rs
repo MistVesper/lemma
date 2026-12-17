@@ -1,5 +1,5 @@
 use futures::stream;
-use lemma_core::{BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, Usage};
+use lemma_core::{BoxEventStream, ModelError, StopReason, StreamEvent, Usage};
 
 use crate::adapter::http_transport::ByteStream;
 use crate::adapter::sse_frames::SseFrames;
@@ -19,85 +19,6 @@ pub(crate) trait SseParser: Send + 'static {
     }
 }
 
-/// Normalizes text and thinking block start/end boundaries around raw adapter events.
-#[derive(Default)]
-pub(crate) struct BlockAssembler {
-    text_open: bool,
-    thinking_open: bool,
-    pub(crate) done_seen: bool,
-}
-
-impl BlockAssembler {
-    fn close_text(&mut self, out: &mut Vec<StreamEvent>) {
-        if self.text_open {
-            self.text_open = false;
-            out.push(StreamEvent::TextEnd);
-        }
-    }
-
-    fn close_thinking(&mut self, out: &mut Vec<StreamEvent>, replay: Option<ThinkingReplay>) {
-        if self.thinking_open {
-            self.thinking_open = false;
-            out.push(StreamEvent::ThinkingEnd { replay });
-        } else if replay.is_some() {
-            self.close_text(out);
-            out.push(StreamEvent::ThinkingStart);
-            out.push(StreamEvent::ThinkingEnd { replay });
-        }
-    }
-
-    fn open_text(&mut self, out: &mut Vec<StreamEvent>) {
-        if !self.text_open {
-            self.close_thinking(out, None);
-            self.text_open = true;
-            out.push(StreamEvent::TextStart);
-        }
-    }
-
-    fn open_thinking(&mut self, out: &mut Vec<StreamEvent>) {
-        if !self.thinking_open {
-            self.close_text(out);
-            self.thinking_open = true;
-            out.push(StreamEvent::ThinkingStart);
-        }
-    }
-
-    pub(crate) fn push_all(&mut self, events: Vec<StreamEvent>, out: &mut Vec<StreamEvent>) {
-        for event in events {
-            match event {
-                StreamEvent::TextStart => self.open_text(out),
-                StreamEvent::TextEnd => self.close_text(out),
-                StreamEvent::TextDelta { .. } => {
-                    self.open_text(out);
-                    out.push(event);
-                }
-                StreamEvent::ThinkingStart => self.open_thinking(out),
-                StreamEvent::ThinkingEnd { replay } => self.close_thinking(out, replay),
-                StreamEvent::ThinkingDelta { .. } => {
-                    self.open_thinking(out);
-                    out.push(event);
-                }
-                StreamEvent::ToolCallStart { .. }
-                | StreamEvent::WebSearchStart { .. }
-                | StreamEvent::WebSearchEnd { .. } => {
-                    self.close_text(out);
-                    self.close_thinking(out, None);
-                    out.push(event);
-                }
-                StreamEvent::Done { .. } => {
-                    self.close_text(out);
-                    self.close_thinking(out, None);
-                    self.done_seen = true;
-                    out.push(event);
-                }
-                StreamEvent::ToolCallDelta { .. } | StreamEvent::ToolCallEnd { .. } => {
-                    out.push(event);
-                }
-            }
-        }
-    }
-}
-
 pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxEventStream {
     events_from_boxed_sse(bytes, Box::new(parser))
 }
@@ -107,47 +28,43 @@ fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEv
         (
             SseFrames::new(bytes),
             parser,
-            BlockAssembler::default(),
             Vec::<StreamEvent>::new().into_iter(),
+            false,
         ),
-        |(mut frames, mut parser, mut assembler, mut pending)| async move {
+        |(mut frames, mut parser, mut pending, mut done)| async move {
             loop {
                 if let Some(event) = pending.next() {
-                    return Ok(Some((event, (frames, parser, assembler, pending))));
+                    return Ok(Some((event, (frames, parser, pending, done))));
                 }
-                if assembler.done_seen {
+                if done {
                     return Ok(None);
                 }
-                match frames.next_frame().await? {
+                let events = match frames.next_frame().await? {
                     Some(data) => {
                         let trimmed = data.trim();
                         if trimmed.is_empty() {
                             continue;
                         }
-                        let raw_events = parser.parse_line(trimmed)?;
-                        let mut wrapped = Vec::with_capacity(raw_events.len() + 2);
-                        assembler.push_all(raw_events, &mut wrapped);
-                        pending = wrapped.into_iter();
+                        parser.parse_line(trimmed)?
                     }
                     None => {
                         let usage = parser.on_eof();
                         let stop_reason = parser.on_stop_reason();
-                        let mut raw_events = parser.flush();
-                        raw_events.push(StreamEvent::Done { stop_reason, usage });
-                        let mut wrapped = Vec::with_capacity(raw_events.len() + 2);
-                        assembler.push_all(raw_events, &mut wrapped);
-                        pending = wrapped.into_iter();
+                        let mut events = parser.flush();
+                        events.push(StreamEvent::Done { stop_reason, usage });
+                        events
                     }
-                }
+                };
+                done = events
+                    .iter()
+                    .any(|event| matches!(event, StreamEvent::Done { .. }));
+                pending = events.into_iter();
             }
         },
     );
     Box::pin(s)
 }
 
-pub(crate) fn stream_assembled(raw_events: Vec<StreamEvent>) -> BoxEventStream {
-    let mut assembler = BlockAssembler::default();
-    let mut out = Vec::with_capacity(raw_events.len() + 2);
-    assembler.push_all(raw_events, &mut out);
-    Box::pin(stream::iter(out.into_iter().map(Ok)))
+pub(crate) fn stream_events(events: Vec<StreamEvent>) -> BoxEventStream {
+    Box::pin(stream::iter(events.into_iter().map(Ok)))
 }

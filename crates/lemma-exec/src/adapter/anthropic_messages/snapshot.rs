@@ -38,7 +38,7 @@ pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, Mode
         })
     });
     events.push(StreamEvent::Done { stop_reason, usage });
-    Ok(sse::stream_assembled(events))
+    Ok(sse::stream_events(events))
 }
 
 fn emit_snapshot_block(

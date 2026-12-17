@@ -1,49 +1,20 @@
 use chrono::{DateTime, Utc};
 
 use lemma_core::{
-    ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
-    Usage, WebSearchContent,
+    ContentBlock, StopReason, StreamEvent, ThinkingContent, ThinkingReplay, ToolCall, Usage,
+    WebSearchContent,
 };
 
 use crate::agent::session_event::SessionEventKind;
 
-pub(super) enum OpenBlock {
-    Text(String),
-    Thinking {
-        text: String,
-        started_at: Option<DateTime<Utc>>,
-        finished_at: Option<DateTime<Utc>>,
-    },
-    ToolCall {
-        id: String,
-        name: String,
-        arguments: String,
-    },
-}
+use super::open_block::OpenBlock;
 
-impl OpenBlock {
-    fn close(self, replay: Option<ThinkingReplay>) -> ContentBlock {
-        match self {
-            Self::Text(text) => ContentBlock::Text(TextContent { text }),
-            Self::Thinking {
-                text,
-                started_at,
-                finished_at,
-            } => ContentBlock::Thinking(ThinkingContent {
-                thinking: text,
-                replay,
-                started_at,
-                finished_at,
-            }),
-            Self::ToolCall {
-                id,
-                name,
-                arguments,
-            } => ContentBlock::ToolCall(ToolCall::from_raw_arguments(id, name, &arguments, None)),
-        }
-    }
-}
-
+/// Groups one step's adapter events into content blocks.
+///
+/// Adapters report block boundaries only when the provider does: a delta opens a block of its
+/// kind when none is open, an end event closes only an open block of its own kind, a
+/// `ThinkingEnd` carrying a replay token without an open thinking block records an empty
+/// thinking block, and `Done` closes the open block.
 pub(super) struct Accumulator {
     pub(super) blocks: Vec<ContentBlock>,
     pub(super) open: Option<OpenBlock>,
@@ -102,16 +73,12 @@ impl Accumulator {
         event: StreamEvent,
     ) -> Option<(DateTime<Utc>, SessionEventKind)> {
         match event {
-            StreamEvent::TextStart => self.reopen(OpenBlock::Text(String::new())),
+            StreamEvent::TextStart => self.text_start(),
             StreamEvent::TextDelta { delta } => return Some(self.text_delta(delta)),
-            StreamEvent::TextEnd => self.close_open(None),
-            StreamEvent::ThinkingStart => self.reopen(OpenBlock::Thinking {
-                text: String::new(),
-                started_at: None,
-                finished_at: None,
-            }),
+            StreamEvent::TextEnd => self.text_end(),
+            StreamEvent::ThinkingStart => self.thinking_start(),
             StreamEvent::ThinkingDelta { delta } => return Some(self.thinking_delta(delta)),
-            StreamEvent::ThinkingEnd { replay } => self.close_open(replay),
+            StreamEvent::ThinkingEnd { replay } => self.thinking_end(replay),
             StreamEvent::ToolCallStart { id, name } => {
                 self.reopen(OpenBlock::ToolCall {
                     id,
@@ -128,6 +95,35 @@ impl Accumulator {
             StreamEvent::Done { stop_reason, usage } => self.done(stop_reason, usage),
         }
         None
+    }
+
+    fn text_start(&mut self) {
+        if !matches!(self.open, Some(OpenBlock::Text(_))) {
+            self.reopen(OpenBlock::Text(String::new()));
+        }
+    }
+
+    fn text_end(&mut self) {
+        if matches!(self.open, Some(OpenBlock::Text(_))) {
+            self.close_open(None);
+        }
+    }
+
+    fn thinking_start(&mut self) {
+        if !matches!(self.open, Some(OpenBlock::Thinking { .. })) {
+            self.reopen(OpenBlock::empty_thinking());
+        }
+    }
+
+    fn thinking_end(&mut self, replay: Option<ThinkingReplay>) {
+        let thinking_open = matches!(self.open, Some(OpenBlock::Thinking { .. }));
+        if !thinking_open && replay.is_none() {
+            return;
+        }
+        if !thinking_open {
+            self.reopen(OpenBlock::empty_thinking());
+        }
+        self.close_open(replay);
     }
 
     fn text_delta(&mut self, delta: String) -> (DateTime<Utc>, SessionEventKind) {
@@ -195,6 +191,7 @@ impl Accumulator {
     }
 
     fn done(&mut self, stop_reason: StopReason, usage: Option<Usage>) {
+        self.close_open(None);
         let at = Utc::now();
         self.ended_at = Some(at);
         self.stop_reason = stop_reason;
@@ -272,5 +269,156 @@ impl Accumulator {
                 sources: settled.sources,
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lemma_core::{
+        ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay,
+    };
+
+    use super::Accumulator;
+
+    fn accumulate(events: Vec<StreamEvent>) -> Accumulator {
+        let mut acc = Accumulator {
+            blocks: Vec::new(),
+            open: None,
+            usage: None,
+            stop_reason: StopReason::Stop,
+            pending_thinking: None,
+            ended_at: None,
+        };
+        for event in events {
+            acc.apply(event);
+        }
+        acc
+    }
+
+    fn text(delta: &str) -> StreamEvent {
+        StreamEvent::TextDelta {
+            delta: delta.to_owned(),
+        }
+    }
+
+    fn thinking(delta: &str) -> StreamEvent {
+        StreamEvent::ThinkingDelta {
+            delta: delta.to_owned(),
+        }
+    }
+
+    fn done() -> StreamEvent {
+        StreamEvent::Done {
+            stop_reason: StopReason::Stop,
+            usage: None,
+        }
+    }
+
+    fn text_block(text: &str) -> ContentBlock {
+        ContentBlock::Text(TextContent {
+            text: text.to_owned(),
+        })
+    }
+
+    #[test]
+    fn deltas_without_start_events_open_and_close_their_own_blocks() {
+        let acc = accumulate(vec![text("a"), thinking("plan"), text("answer"), done()]);
+
+        assert!(
+            matches!(
+                acc.blocks.as_slice(),
+                [
+                    ContentBlock::Text(TextContent { text: first }),
+                    ContentBlock::Thinking(ThinkingContent {
+                        thinking,
+                        started_at: Some(started),
+                        finished_at: Some(finished),
+                        replay: None,
+                    }),
+                    ContentBlock::Text(TextContent { text: last }),
+                ] if first == "a" && thinking == "plan" && last == "answer" && started <= finished
+            ),
+            "{:?}",
+            acc.blocks
+        );
+        assert!(acc.open.is_none(), "Done closes the open block");
+    }
+
+    #[test]
+    fn an_end_event_of_another_kind_leaves_the_open_block_open() {
+        let acc = accumulate(vec![
+            StreamEvent::TextStart,
+            text("a"),
+            StreamEvent::ThinkingEnd { replay: None },
+            text("b"),
+            StreamEvent::TextEnd,
+            StreamEvent::ThinkingStart,
+            thinking("t"),
+            StreamEvent::TextEnd,
+            thinking("u"),
+            done(),
+        ]);
+
+        assert!(
+            matches!(
+                acc.blocks.as_slice(),
+                [ContentBlock::Text(TextContent { text }), ContentBlock::Thinking(ThinkingContent { thinking, .. })]
+                    if text == "ab" && thinking == "tu"
+            ),
+            "{:?}",
+            acc.blocks
+        );
+    }
+
+    #[test]
+    fn a_repeated_start_event_continues_the_open_block() {
+        let acc = accumulate(vec![
+            StreamEvent::ThinkingStart,
+            thinking("p"),
+            StreamEvent::ThinkingStart,
+            thinking("q"),
+            StreamEvent::TextStart,
+            text("a"),
+            StreamEvent::TextStart,
+            text("b"),
+            done(),
+        ]);
+
+        assert!(
+            matches!(
+                acc.blocks.as_slice(),
+                [ContentBlock::Thinking(ThinkingContent { thinking, .. }), ContentBlock::Text(TextContent { text })]
+                    if thinking == "pq" && text == "ab"
+            ),
+            "{:?}",
+            acc.blocks
+        );
+    }
+
+    #[test]
+    fn a_replay_token_without_an_open_thinking_block_records_an_empty_thinking_block() {
+        let replay = ThinkingReplay::Gemini {
+            thought_signature: "sig".to_owned(),
+        };
+        let acc = accumulate(vec![
+            text("a"),
+            StreamEvent::ThinkingEnd {
+                replay: Some(replay.clone()),
+            },
+            done(),
+        ]);
+
+        assert_eq!(
+            acc.blocks,
+            [
+                text_block("a"),
+                ContentBlock::Thinking(ThinkingContent {
+                    thinking: String::new(),
+                    replay: Some(replay),
+                    started_at: None,
+                    finished_at: None,
+                }),
+            ]
+        );
     }
 }

@@ -1,4 +1,5 @@
 mod accumulator;
+mod open_block;
 mod run_stream;
 mod step_outcome;
 

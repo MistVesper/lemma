@@ -307,9 +307,7 @@ async fn openai_chat_stream_keeps_unique_citations_and_titles_unnamed_sources_wi
     assert_eq!(
         events,
         [
-            StreamEvent::TextStart,
             delta("Found."),
-            StreamEvent::TextEnd,
             StreamEvent::WebSearchStart {
                 id: "web_search_0".to_owned(),
                 query: String::new(),
@@ -361,15 +359,7 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
         ask_streaming(),
     )
     .await?;
-    assert_eq!(
-        events,
-        [
-            StreamEvent::TextStart,
-            delta("multi"),
-            StreamEvent::TextEnd,
-            done(StopReason::Stop, None),
-        ]
-    );
+    assert_eq!(events, [delta("multi"), done(StopReason::Stop, None),]);
 
     let huge_sse: String = (0..129_u32)
         .map(|idx| {

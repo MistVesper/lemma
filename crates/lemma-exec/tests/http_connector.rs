@@ -221,8 +221,7 @@ async fn base_url_and_api_path_override_the_vendor_defaults() -> Result<(), Box<
 }
 
 #[tokio::test]
-async fn openai_closes_open_blocks_when_the_stream_ends_without_done() -> Result<(), Box<dyn Error>>
-{
+async fn openai_ends_a_stream_without_a_done_chunk_with_done() -> Result<(), Box<dyn Error>> {
     let sse = concat!(
         ": keep-alive\r\n",
         "data: {\"choices\":[{\"delta\":{\"reasoning\":\"hmm\"}}]}\r\n\r\n",
@@ -241,14 +240,10 @@ async fn openai_closes_open_blocks_when_the_stream_ends_without_done() -> Result
     assert_eq!(
         events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "hmm".to_owned()
             },
-            StreamEvent::ThinkingEnd { replay: None },
-            StreamEvent::TextStart,
             delta("Let me"),
-            StreamEvent::TextEnd,
             StreamEvent::ToolCallStart {
                 id: "c1".to_owned(),
                 name: "bash".to_owned()
@@ -385,10 +380,8 @@ async fn gemini_maps_the_finish_reason_of_a_text_answer() -> Result<(), Box<dyn 
         assert_eq!(
             events,
             [
-                StreamEvent::TextStart,
                 delta("Hi"),
                 delta(" there"),
-                StreamEvent::TextEnd,
                 done(
                     stop_reason,
                     Some(Usage {
@@ -466,11 +459,7 @@ async fn a_transport_failure_mid_stream_fails_the_stream() -> Result<(), Box<dyn
         .collect();
     assert_eq!(
         outcomes,
-        [
-            Ok(StreamEvent::TextStart),
-            Ok(delta("Hi")),
-            Err("connection reset".to_owned()),
-        ],
+        [Ok(delta("Hi")), Err("connection reset".to_owned()),],
         "events before the failure, then the failure"
     );
     Ok(())
@@ -667,10 +656,8 @@ data: [DONE]\n";
     assert_eq!(
         events,
         [
-            StreamEvent::TextStart,
             delta("你好"),
             delta("世界"),
-            StreamEvent::TextEnd,
             done(
                 StopReason::Stop,
                 Some(Usage {
@@ -702,17 +689,13 @@ data: [DONE]\n";
     assert_eq!(
         events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "让我".to_owned()
             },
             StreamEvent::ThinkingDelta {
                 delta: "想想".to_owned()
             },
-            StreamEvent::ThinkingEnd { replay: None },
-            StreamEvent::TextStart,
             delta("答案"),
-            StreamEvent::TextEnd,
             StreamEvent::ToolCallStart {
                 id: "call_1".to_owned(),
                 name: "get_weather".to_owned()
@@ -747,9 +730,7 @@ data: [DONE]\n";
     assert_eq!(
         events,
         [
-            StreamEvent::TextStart,
             delta("I'll run it."),
-            StreamEvent::TextEnd,
             StreamEvent::ToolCallStart {
                 id: "call_1".to_owned(),
                 name: "bash".to_owned()
@@ -902,7 +883,7 @@ async fn openai_keeps_argument_fragments_sent_before_the_call_name() -> Result<(
 }
 
 #[tokio::test]
-async fn text_is_closed_before_reasoning_that_follows_it() -> Result<(), Box<dyn Error>> {
+async fn openai_reasoning_after_text_streams_as_thinking_deltas() -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming(concat!(
         "data: {\"choices\":[{\"delta\":{\"content\":\"A\"}}]}\n\n",
         "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"B\"}}]}\n\n",
@@ -913,14 +894,10 @@ async fn text_is_closed_before_reasoning_that_follows_it() -> Result<(), Box<dyn
     assert_eq!(
         events,
         [
-            StreamEvent::TextStart,
             delta("A"),
-            StreamEvent::TextEnd,
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "B".to_owned()
             },
-            StreamEvent::ThinkingEnd { replay: None },
             done(StopReason::Stop, None),
         ],
         "events"
@@ -950,7 +927,6 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
     assert_eq!(
         events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "想想".to_owned()
             },
@@ -962,9 +938,7 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
                     thought_signature: "sig_xyz".to_owned(),
                 }),
             },
-            StreamEvent::TextStart,
             delta("答案"),
-            StreamEvent::TextEnd,
             StreamEvent::ToolCallStart {
                 id: synth_id.clone(),
                 name: "get_weather".to_owned()
@@ -986,7 +960,7 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
 }
 
 #[tokio::test]
-async fn a_thought_signature_without_thought_text_closes_the_text_and_adds_a_replayable_thought()
+async fn a_thought_signature_without_thought_text_follows_the_text_as_a_replay()
 -> Result<(), Box<dyn Error>> {
     let sse = "\
 data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi\"}]}}]}\n\
@@ -998,10 +972,7 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"thoughtSigna
     assert_eq!(
         events,
         [
-            StreamEvent::TextStart,
             delta("Hi"),
-            StreamEvent::TextEnd,
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingEnd {
                 replay: Some(ThinkingReplay::Gemini {
                     thought_signature: "sig_only".to_owned(),
@@ -1014,8 +985,7 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"thoughtSigna
 }
 
 #[tokio::test]
-async fn gemini_closes_a_thought_left_open_at_the_end_of_the_stream() -> Result<(), Box<dyn Error>>
-{
+async fn gemini_ends_a_stream_left_inside_a_thought_with_done() -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming(
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hm\",\"thought\":true}]}}]}\n\n",
     );
@@ -1025,11 +995,9 @@ async fn gemini_closes_a_thought_left_open_at_the_end_of_the_stream() -> Result<
     assert_eq!(
         events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "hm".to_owned()
             },
-            StreamEvent::ThinkingEnd { replay: None },
             done(StopReason::Stop, None),
         ],
         "events"
@@ -1133,9 +1101,7 @@ async fn openai_responses_streams_encrypted_reasoning_text_and_a_function_call()
                     encrypted_content: Some("enc_abc".to_owned()),
                 }),
             },
-            StreamEvent::TextStart,
             delta("Checking."),
-            StreamEvent::TextEnd,
             StreamEvent::ToolCallStart {
                 id: "call_1".to_owned(),
                 name: "read_file".to_owned(),
@@ -1387,7 +1353,6 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
     assert_eq!(
         events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "plan".to_owned(),
             },
@@ -1511,14 +1476,10 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
     assert_eq!(
         bare_events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "brief thought".to_owned(),
             },
-            StreamEvent::ThinkingEnd { replay: None },
-            StreamEvent::TextStart,
             delta("Hello!"),
-            StreamEvent::TextEnd,
             StreamEvent::WebSearchStart {
                 id: "web_search_0".to_owned(),
                 query: String::new(),
@@ -1663,9 +1624,7 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
     assert_eq!(
         events,
         [
-            StreamEvent::TextStart,
             delta("Found it."),
-            StreamEvent::TextEnd,
             StreamEvent::WebSearchStart {
                 id: "web_search_0".to_owned(),
                 query: String::new(),
@@ -1890,9 +1849,7 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
                     }],
                 },
             },
-            StreamEvent::TextStart,
             delta("See docs."),
-            StreamEvent::TextEnd,
             done(
                 StopReason::Stop,
                 Some(Usage {
@@ -2257,7 +2214,6 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
     assert_eq!(
         events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "thinking...".to_owned(),
             },
@@ -2266,9 +2222,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
                     thought_signature: "sig_g4".to_owned(),
                 }),
             },
-            StreamEvent::TextStart,
             delta("Gemini 4 is live."),
-            StreamEvent::TextEnd,
             StreamEvent::WebSearchStart {
                 id: "grounding_0".to_owned(),
                 query: "gemini 4 neon".to_owned(),
@@ -2336,7 +2290,6 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
     assert_eq!(
         json_events,
         [
-            StreamEvent::ThinkingStart,
             StreamEvent::ThinkingDelta {
                 delta: "plan".to_owned(),
             },

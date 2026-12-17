@@ -7,9 +7,11 @@ use crate::usage::Usage;
 
 /// One incremental event from a streaming provider call.
 ///
-/// Adapters emit this closed set; consumers (UI, persistence, agent loop)
-/// consume standardized event streams uniformly. `tool_call_delta` carries raw
-/// argument JSON fragments so UIs can preview arguments before they parse.
+/// Adapters emit this closed set and report block boundaries only when the
+/// provider does: a delta may arrive without a preceding start event, and
+/// `ThinkingEnd` may carry a replay token without an open thinking block. The
+/// agent loop groups the events into content blocks. `ToolCallDelta` carries
+/// raw argument JSON fragments so UIs can preview arguments before they parse.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StreamEvent {

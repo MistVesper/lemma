@@ -497,9 +497,7 @@ async fn openai_responses_ignores_message_items_and_reasoning_without_a_summary(
                     encrypted_content: None,
                 }),
             },
-            StreamEvent::TextStart,
             delta("Hello."),
-            StreamEvent::TextEnd,
             done(StopReason::Stop, None),
         ],
         "message items and empty reasoning"
@@ -594,9 +592,7 @@ async fn openai_responses_attaches_annotations_to_the_search_without_sources()
                     sources: Vec::new(),
                 },
             },
-            StreamEvent::TextStart,
             delta("See docs."),
-            StreamEvent::TextEnd,
             StreamEvent::WebSearchEnd {
                 search: WebSearchContent {
                     id: "ws_1".to_owned(),
@@ -652,9 +648,7 @@ async fn openai_responses_synthesizes_a_search_for_citations_without_a_search_ca
     assert_eq!(
         events,
         [
-            StreamEvent::TextStart,
             delta("Per the docs."),
-            StreamEvent::TextEnd,
             StreamEvent::WebSearchStart {
                 id: "ws_0".to_owned(),
                 query: String::new(),

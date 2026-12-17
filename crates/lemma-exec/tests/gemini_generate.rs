@@ -104,12 +104,7 @@ async fn a_non_streaming_call_rewrites_a_custom_streaming_path_and_sends_the_thi
     );
     assert_eq!(
         events,
-        [
-            StreamEvent::TextStart,
-            delta("ok"),
-            StreamEvent::TextEnd,
-            done(StopReason::Stop, None),
-        ],
+        [delta("ok"), done(StopReason::Stop, None),],
         "events"
     );
     Ok(())
@@ -177,13 +172,13 @@ async fn non_streaming_parts_without_text_emit_only_their_signature_and_call()
     )
     .await?;
 
-    assert_eq!(events.len(), 5, "{events:?}");
+    assert_eq!(events.len(), 4, "{events:?}");
     let StreamEvent::ToolCallStart {
         id: synth_id,
         name: start_name,
-    } = &events[2]
+    } = &events[1]
     else {
-        return Err(format!("expected ToolCallStart at index 2, got {events:?}").into());
+        return Err(format!("expected ToolCallStart at index 1, got {events:?}").into());
     };
     assert!(
         synth_id.starts_with("call_0_0_") && synth_id.len() == "call_0_0_".len() + 8,
@@ -191,18 +186,15 @@ async fn non_streaming_parts_without_text_emit_only_their_signature_and_call()
     );
     assert_eq!(start_name, "read_file");
     assert_eq!(
-        events[0..2],
-        [
-            StreamEvent::ThinkingStart,
-            StreamEvent::ThinkingEnd {
-                replay: Some(ThinkingReplay::Gemini {
-                    thought_signature: "sig_only".to_owned(),
-                }),
-            },
-        ]
+        events[0],
+        StreamEvent::ThinkingEnd {
+            replay: Some(ThinkingReplay::Gemini {
+                thought_signature: "sig_only".to_owned(),
+            }),
+        }
     );
     assert_eq!(
-        events[3..],
+        events[2..],
         [
             StreamEvent::ToolCallEnd {
                 call: call(synth_id, "read_file", json!({ "path": "README.md" })),

@@ -92,6 +92,14 @@ void test("checkProtoBuildList detects missing proto files in lemma-proto build.
     assert.equal(problems.length, 1);
 });
 
+void test("checkProtoBuildList fails when build.rs lists no proto files", () => {
+    const problems: string[] = [];
+    checkProtoBuildList([], "crates/lemma-proto/build.rs", "", problems);
+    assert.deepEqual(problems, [
+        "crates/lemma-proto/build.rs: connectrpc_build lists no proto files",
+    ]);
+});
+
 void test("checkNpmDependencyRanges enforces full ^x.y.z npm ranges", () => {
     const problems: string[] = [];
     checkNpmDependencyRanges(

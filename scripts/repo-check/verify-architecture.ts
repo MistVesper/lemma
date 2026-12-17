@@ -4,6 +4,7 @@ import path from "node:path";
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     ARCHITECTURE_PATH_RULES,
+    PROTO_SOURCE,
     checkCrateArchitecture,
     checkMobileBoundaries,
     checkNpmDependencyRanges,
@@ -47,9 +48,7 @@ const rustSources = loadEntries(
 );
 checkSqlOwnership(rustSources, problems);
 
-const protoFiles = tracked.filter(
-    (file) => file.startsWith("proto/lemma/v1/") && file.endsWith(".proto"),
-);
+const protoFiles = tracked.filter((file) => PROTO_SOURCE.test(file));
 const buildRsPath = "crates/lemma-proto/build.rs";
 checkProtoBuildList(
     protoFiles,

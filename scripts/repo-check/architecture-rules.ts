@@ -15,6 +15,7 @@ const FLAT_CRATE_MANIFEST = /^crates\/lemma-[^/]+\/Cargo\.toml$/u;
 const STORE_SESSION_SOURCE = /^crates\/lemma-store\/src\/session(?:\.rs|\/)/u;
 const STORE_PROVIDER_SOURCE = /^crates\/lemma-store\/src\/provider(?:\.rs|\/)/u;
 const PROTO_BUILD_SCRIPT = /^crates\/lemma-proto\/build\.rs$/u;
+export const PROTO_SOURCE = /^proto\/lemma\/v1\/[^/]+\.proto$/u;
 const DEPENDENCY_SECTION =
     /^\[(?:target\..+\.)?(?:dev-|build-)?dependencies\]$/u;
 const WEB_UI_SOURCE = /^web\/src\/ui\//u;
@@ -40,6 +41,7 @@ export const ARCHITECTURE_PATH_RULES: readonly PathRule[] = [
     { name: "STORE_SESSION_SOURCE", pattern: STORE_SESSION_SOURCE },
     { name: "STORE_PROVIDER_SOURCE", pattern: STORE_PROVIDER_SOURCE },
     { name: "PROTO_BUILD_SCRIPT", pattern: PROTO_BUILD_SCRIPT },
+    { name: "PROTO_SOURCE", pattern: PROTO_SOURCE },
     { name: "WEB_UI_SOURCE", pattern: WEB_UI_SOURCE },
     { name: "MOBILE_FEATURE", pattern: MOBILE_FEATURE },
 ];
@@ -184,6 +186,9 @@ export function checkProtoBuildList(
             ),
         ].map((m) => `proto/${m[1]}`),
     );
+    if (listed.size === 0) {
+        problems.push(`${buildRsPath}: connectrpc_build lists no proto files`);
+    }
     for (const file of protoFiles) {
         if (!listed.has(file)) {
             problems.push(

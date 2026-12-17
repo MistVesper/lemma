@@ -31,7 +31,7 @@
 ## 传输层契约
 
 - **传输契约与错误分类**：`proto/lemma/v1`（[proto/AGENTS.md](../proto/AGENTS.md)）定义服务接口、`ParamSpec` 模型参数元数据以及封闭枚举 `ErrorReason`（`errors.proto`），可本地化业务错误通过 `ErrorInfo` 附加错误原因；基础设施故障返回不带错误原因、附原始英文信息的内部 Connect 错误。
-- **会话输入与事件流**：`AgentService.SendInput` 同步校验请求并启动会话运行或排入 `steer` / `follow-up` 输入；`AgentService.WatchSession` 按 `(epoch, after_seq)` 游标合并推送带序号的 `SessionEvent` 批次（游标过期时置 `reset` 并传递终止性 `TurnOutcome` / `turn_error`）；`AgentService.WatchSessionStatuses` 实时推送跨会话的状态变更。
+- **会话输入与事件流**：`AgentService.SendInput` 同步校验请求并启动会话运行（返回前已将用户消息追加到会话日志），或排入 `steer` / `follow-up` 输入；`AgentService.WatchSession` 按 `(epoch, after_seq)` 游标合并推送带序号的 `SessionEvent` 批次（游标过期时置 `reset` 并传递终止性 `TurnOutcome` / `turn_error`）；`AgentService.WatchSessionStatuses` 实时推送跨会话的状态变更。
 - **传输通道**：全部宿主上的 ConnectRPC 处理器均通过本地回环 HTTP 提供服务：`lemma-daemon` 提供无鉴权回环访问，仅响应 `Host` 为 `localhost`、`.localhost` 子域名或回环 IP 地址的请求以防 DNS 重绑定；`lemma-napi` 与 `lemma-uniffi` 在 `127.0.0.1:<port>` 启动 `LoopbackServer`，同时校验回环 `Host` 与每次启动生成的 256 位 Bearer 凭据。
 
 ## 持久化

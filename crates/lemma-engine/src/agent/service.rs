@@ -83,12 +83,13 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// background run when idle or queueing (`Steer` / `FollowUp`) onto the active run.
     ///
     /// Provider binding and the session's tools are prepared before the session
-    /// lock; under it only the run state and the branch target are checked.
+    /// lock; under it the run state and the branch target are checked, and a started
+    /// turn's user message is appended to the log before the call returns.
     ///
     /// # Errors
     ///
     /// [`AgentError`] when validation, provider binding, session lookup, branch
-    /// resolution, or workspace initialization fails.
+    /// resolution, workspace initialization, or the user message append fails.
     pub async fn send_input(&self, req: SendInputRequest) -> Result<SendInputResult, AgentError> {
         if req.content.trim().is_empty() {
             return Err(AgentError::ContentRequired);
@@ -153,25 +154,26 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             },
             None => candidate,
         };
-        let parent_id = handle
-            .prepare_turn(&mut tree_state, &self.sessions, req.branch)
+        let user = handle
+            .start_turn(&mut tree_state, &self.sessions, req.branch, &initial)
             .await?;
-        let user_message_id = initial.user_message_id;
-        handle.slot.start_run(user_message_id, cancel.clone());
-        drop(tree_state);
-
-        self.runs.evict_over_budget();
+        let message_id = user.id;
+        handle.slot.start_run(message_id, cancel.clone());
         let agent_loop = AgentLoop::new(
             self.sessions.clone(),
             Arc::clone(&self.runs),
-            handle,
+            Arc::clone(&handle),
             tools,
             req.session_id,
             prompt,
         );
-        tokio::spawn(async move { agent_loop.run_session(initial, parent_id, &cancel).await });
+        agent_loop.announce_turn(&initial, user);
+        drop(tree_state);
+
+        self.runs.evict_over_budget();
+        tokio::spawn(async move { agent_loop.run_session(initial, &cancel).await });
         Ok(SendInputResult {
-            message_id: user_message_id,
+            message_id,
             disposition: InputDisposition::Started,
         })
     }

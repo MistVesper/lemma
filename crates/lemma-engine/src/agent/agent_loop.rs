@@ -3,7 +3,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use lemma_core::Adapter;
 use lemma_exec::tool::{CancelToken, ExecEnv};
-use lemma_store::session::SessionService;
+use lemma_store::session::{Message as StoredMessage, SessionService};
 use uuid::Uuid;
 
 use crate::agent::history;
@@ -46,37 +46,53 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
         }
     }
 
-    pub(crate) async fn run_session(
-        &self,
-        initial: QueuedTurn<A>,
-        initial_parent_id: Option<Uuid>,
-        cancel: &CancelToken,
-    ) {
+    /// Runs `initial`, whose user message is already appended and announced, then every
+    /// queued turn after it.
+    pub(crate) async fn run_session(&self, initial: QueuedTurn<A>, cancel: &CancelToken) {
         let mut turn = initial;
-        let mut parent_id = initial_parent_id;
+        let mut leaf_id = turn.user_message_id;
         loop {
-            match self.run_turn(&turn, parent_id, cancel).await {
-                Ok(Some((next_turn, next_parent_id))) => {
+            let started = match self.run_turn(&turn, leaf_id, cancel).await {
+                Ok(Some((next_turn, parent_id))) => {
                     turn = next_turn;
-                    parent_id = Some(next_parent_id);
+                    self.begin_turn(&turn, parent_id).await
                 }
                 Ok(None) => return,
-                Err(err) => {
-                    self.fail_turn(&turn, &err).await;
-                    return;
-                }
+                Err(err) => Err(err),
+            };
+            match started {
+                Ok(user_id) => leaf_id = user_id,
+                Err(err) => return self.fail_turn(&turn, &err).await,
             }
         }
+    }
+
+    /// Emits the start of `turn` and its settled user message `user`.
+    pub(crate) fn announce_turn(&self, turn: &QueuedTurn<A>, user: Arc<StoredMessage>) {
+        let (at, user_id) = (user.created_at, user.id);
+        self.handle.slot.emit_at(
+            at,
+            SessionEventKind::TurnStarted {
+                message_id: user_id,
+                parent_id: user.parent_id,
+                content: turn.content.clone(),
+                provider_id: turn.provider_id,
+                model: turn.model.clone(),
+            },
+        );
+        self.handle
+            .slot
+            .emit_at(at, SessionEventKind::MessageSettled { message: user });
+        self.publish_status(Some(user_id), None, at);
     }
 
     async fn run_turn(
         &self,
         turn: &QueuedTurn<A>,
-        parent_id: Option<Uuid>,
+        mut leaf_id: Uuid,
         cancel: &CancelToken,
     ) -> Result<Option<(QueuedTurn<A>, Uuid)>, LoopError> {
         let slot = &self.handle.slot;
-        let mut leaf_id = self.begin_turn(turn, parent_id).await?;
         let mut step: u32 = 0;
         loop {
             if cancel.is_cancelled() {
@@ -240,37 +256,18 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
             .schedule_post_run_cleanup(self.session_id, retention_gen);
     }
 
-    async fn begin_turn(
-        &self,
-        turn: &QueuedTurn<A>,
-        parent_id: Option<Uuid>,
-    ) -> Result<Uuid, LoopError> {
+    async fn begin_turn(&self, turn: &QueuedTurn<A>, parent_id: Uuid) -> Result<Uuid, LoopError> {
         let user_entry = persist::user(
             turn.user_message_id,
             self.session_id,
-            parent_id,
+            Some(parent_id),
             turn.content.clone(),
         );
-        let settled = self
+        let user = self
             .handle
             .append_settled(&self.sessions, user_entry)
             .await?;
-        let user_at = settled.created_at;
-        self.handle.slot.emit_at(
-            user_at,
-            SessionEventKind::TurnStarted {
-                message_id: turn.user_message_id,
-                parent_id,
-                content: turn.content.clone(),
-                provider_id: turn.provider_id,
-                model: turn.model.clone(),
-            },
-        );
-        self.handle.slot.emit_at(
-            user_at,
-            SessionEventKind::MessageSettled { message: settled },
-        );
-        self.publish_status(Some(turn.user_message_id), None, user_at);
+        self.announce_turn(turn, user);
         Ok(turn.user_message_id)
     }
 
@@ -286,5 +283,122 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
             last_outcome,
             updated_at,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::sync::Arc;
+    use std::{env, fs};
+
+    use futures::stream;
+    use lemma_core::{
+        Adapter, ApiFormat, BoxEventStream, ModelCapabilities, ModelError, ModelRequest,
+        ResolvedTurnPlan, StepParams, StopReason, StreamEvent,
+    };
+    use lemma_exec::tool::{CancelToken, LocalExecEnv, ToolRegistry};
+    use lemma_store::db;
+    use lemma_store::session::{MessageStatus, SessionService, read_parsed_log};
+    use tokio::fs::File;
+    use uuid::Uuid;
+
+    use crate::agent::QueueDelivery;
+    use crate::agent::branch_target::BranchTarget;
+    use crate::agent::session_event::SessionEventKind;
+    use crate::agent::session_runs::SessionRuns;
+    use crate::agent::slot_state::QueuedTurn;
+    use crate::agent::tool_runtime::ToolRuntime;
+
+    use super::AgentLoop;
+
+    #[derive(Debug)]
+    struct TextAdapter;
+
+    impl Adapter for TextAdapter {
+        async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+            Ok(Box::pin(stream::iter([
+                Ok(StreamEvent::TextDelta {
+                    delta: "done".to_owned(),
+                }),
+                Ok(StreamEvent::Done {
+                    stop_reason: StopReason::Stop,
+                    usage: None,
+                }),
+            ])))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_log_write_failure_mid_turn_fails_the_turn_and_closes_it()
+    -> Result<(), Box<dyn Error>> {
+        let dir = env::temp_dir().join(format!("lemma-loop-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir)?;
+        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let session = sessions.create(None).await?;
+        let log_path = sessions.log_path(session.id);
+        let runs: Arc<SessionRuns<TextAdapter>> = Arc::new(SessionRuns::default());
+        let handle = runs.handle(session.id);
+        let turn = QueuedTurn {
+            user_message_id: Uuid::new_v4(),
+            content: "hello".to_owned(),
+            provider_id: Uuid::new_v4(),
+            model: "m".to_owned(),
+            delivery: QueueDelivery::FollowUp,
+            adapter: TextAdapter,
+            api_format: ApiFormat::Anthropic,
+            plan: Box::new(ResolvedTurnPlan {
+                tool_calling: false,
+                thinking_enabled: false,
+                local_web_search: false,
+                local_web_fetch: false,
+                capabilities: ModelCapabilities::default(),
+                step_params: StepParams::default(),
+            }),
+        };
+        let cancel = CancelToken::new();
+        {
+            let mut state = handle.lock_tree().await;
+            handle
+                .start_turn(&mut state, &sessions, BranchTarget::ActiveLeaf, &turn)
+                .await?;
+            handle.slot.start_run(turn.user_message_id, cancel.clone());
+            state.log = Some(File::open(&log_path).await?);
+        }
+        let tools = ToolRuntime::new(
+            ToolRegistry::new(),
+            LocalExecEnv::open(&dir, cancel.clone()).await?,
+        );
+        let agent_loop = AgentLoop::new(
+            sessions.clone(),
+            Arc::clone(&runs),
+            Arc::clone(&handle),
+            tools,
+            session.id,
+            String::new(),
+        );
+
+        agent_loop.run_session(turn, &cancel).await;
+
+        let terminal = handle
+            .slot
+            .state
+            .borrow()
+            .events
+            .last()
+            .map(|event| event.kind.clone());
+        assert!(
+            matches!(&terminal, Some(SessionEventKind::TurnError { message }) if message.starts_with("store error:")),
+            "{terminal:?}"
+        );
+        let logged = read_parsed_log(&log_path).await?.messages;
+        let statuses: Vec<_> = logged.iter().map(|message| message.status).collect();
+        assert_eq!(
+            statuses,
+            [MessageStatus::Done, MessageStatus::Aborted],
+            "the failed turn is closed once the log reopens: {logged:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

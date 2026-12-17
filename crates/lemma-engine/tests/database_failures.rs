@@ -64,8 +64,8 @@ async fn a_missing_log_rejects_the_input_before_the_turn_starts() -> Result<(), 
 }
 
 #[tokio::test]
-async fn an_unwritable_log_ends_the_turn_with_a_store_error_and_the_session_recovers()
--> Result<(), Box<dyn Error>> {
+async fn an_unwritable_log_rejects_the_input_and_the_session_recovers() -> Result<(), Box<dyn Error>>
+{
     let db = db::in_memory().await?;
     let env = setup(&db, ToolThenText::default(), true).await?;
     let log = env.session_log();
@@ -74,16 +74,14 @@ async fn an_unwritable_log_ends_the_turn_with_a_store_error_and_the_session_reco
     read_only.set_readonly(true);
     fs::set_permissions(&log, read_only)?;
 
-    let events = env.run(env.request()).await?;
+    let rejected = env.agent.send_input(env.request()).await;
     fs::set_permissions(&log, writable)?;
 
     assert!(
-        matches!(
-            events.last().map(|ev| &ev.kind),
-            Some(SessionEventKind::TurnError { message }) if message.starts_with("store error:")
-        ),
-        "{events:?}"
+        matches!(rejected, Err(AgentError::Store(_))),
+        "{rejected:?}"
     );
+    assert_eq!(env.agent.active_message_id(env.session_id), None);
     assert!(
         logged_messages(&env.sessions, env.session_id)
             .await?

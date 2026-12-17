@@ -735,6 +735,12 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         agent.active_message_id(session_id),
         Some(started.message_id)
     );
+    let listed = agent.list_messages(session_id).await?;
+    assert_eq!(
+        listed.messages.last().map(|message| message.id),
+        Some(started.message_id),
+        "the user message is logged before send_input returns"
+    );
 
     let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
     let _ = live.next().await;

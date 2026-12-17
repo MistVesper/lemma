@@ -17,6 +17,7 @@ use crate::agent::session_event::SessionEventKind;
 use crate::agent::session_log;
 use crate::agent::session_slot::SessionSlot;
 use crate::agent::session_tree::SessionTree;
+use crate::agent::slot_state::QueuedTurn;
 use crate::agent::tree_guard::{HandleTreeState, TreeGuard};
 
 /// Single writer of one session: every append to `<id>.jsonl` holds the tree lock
@@ -97,17 +98,25 @@ impl<A> SessionHandle<A> {
         Ok((state.tree.insert(tree), &mut state.log))
     }
 
-    /// Closes a turn an earlier run left open, then resolves the parent of a new turn at `target`.
-    pub(crate) async fn prepare_turn(
+    /// Closes a turn an earlier run left open, then appends `turn`'s user message at `target`.
+    pub(crate) async fn start_turn(
         &self,
         state: &mut HandleTreeState,
         sessions: &SessionService,
         target: BranchTarget,
-    ) -> Result<Option<Uuid>, SessionError> {
+        turn: &QueuedTurn<A>,
+    ) -> Result<Arc<StoredMessage>, SessionError> {
         let (tree, log) = self.ensure_loaded(state, sessions).await?;
         self.close_open_turn_parts(tree, log, sessions, None, false)
             .await?;
-        tree.resolve_branch_parent(target)
+        let parent_id = tree.resolve_branch_parent(target)?;
+        let id = turn.user_message_id;
+        let entry = persist::user(id, self.session_id, parent_id, turn.content.clone());
+        let record = SessionEntry::from(&entry);
+        session_log::append(log, sessions, tree, &record, |tree| {
+            tree.push_message(entry)
+        })
+        .await
     }
 
     pub(crate) async fn append_settled(
@@ -140,7 +149,7 @@ impl<A> SessionHandle<A> {
     }
 
     /// Closes the turn a failed run left open; when that fails too, the next
-    /// [`prepare_turn`](Self::prepare_turn) or tree load closes it.
+    /// [`start_turn`](Self::start_turn) or tree load closes it.
     pub(crate) async fn close_failed_turn(
         &self,
         sessions: &SessionService,
@@ -289,7 +298,10 @@ mod tests {
     use std::{env, fs};
 
     use chrono::Utc;
-    use lemma_core::{ApiFormat, ContentBlock, Message as CoreMessage, StopReason, ToolCall};
+    use lemma_core::{
+        ApiFormat, ContentBlock, Message as CoreMessage, ModelCapabilities, ResolvedTurnPlan,
+        StepParams, StopReason, ToolCall,
+    };
     use lemma_exec::tool::CancelToken;
     use lemma_store::db;
     use lemma_store::session::{
@@ -299,9 +311,11 @@ mod tests {
     use tokio::fs::File;
     use uuid::Uuid;
 
+    use crate::agent::QueueDelivery;
     use crate::agent::branch_target::BranchTarget;
     use crate::agent::persist;
     use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+    use crate::agent::slot_state::QueuedTurn;
 
     use super::SessionHandle;
 
@@ -472,23 +486,45 @@ mod tests {
         );
         assert_eq!(read_parsed_log(&log_path).await?.messages.len(), 1);
 
-        let parent = {
-            let mut state = handle.tree_lock.lock().await;
+        let next_turn: QueuedTurn<()> = QueuedTurn {
+            user_message_id: Uuid::new_v4(),
+            content: "next".to_owned(),
+            provider_id: Uuid::new_v4(),
+            model: "m".to_owned(),
+            delivery: QueueDelivery::FollowUp,
+            adapter: (),
+            api_format: ApiFormat::Anthropic,
+            plan: Box::new(ResolvedTurnPlan {
+                tool_calling: false,
+                thinking_enabled: false,
+                local_web_search: false,
+                local_web_fetch: false,
+                capabilities: ModelCapabilities::default(),
+                step_params: StepParams::default(),
+            }),
+        };
+        let started = {
+            let mut state = handle.lock_tree().await;
             assert!(state.log.is_none(), "a failed append drops the log handle");
             handle
-                .prepare_turn(&mut state, &sessions, BranchTarget::ActiveLeaf)
+                .start_turn(&mut state, &sessions, BranchTarget::ActiveLeaf, &next_turn)
                 .await?
         };
         let logged = read_parsed_log(&log_path).await?.messages;
-        assert_eq!(logged.len(), 2, "user and aborted reply: {logged:?}");
+        assert_eq!(
+            logged.len(),
+            3,
+            "user, aborted reply, and the next user message: {logged:?}"
+        );
         let aborted = &logged[1];
         assert_eq!(aborted.status, MessageStatus::Aborted);
         assert_eq!(aborted.parent_id, Some(user.id));
         assert_eq!(
-            parent,
+            started.parent_id,
             Some(aborted.id),
             "the next turn continues after the closed turn"
         );
+        assert_eq!(*started, logged[2], "the next user message is logged");
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

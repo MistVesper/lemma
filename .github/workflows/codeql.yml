@@ -25,9 +25,6 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
-    # Dependabot runs get a read-only token, so the SARIF upload would 403;
-    # those PRs are covered by the push scan right after merge.
-    if: github.actor != 'dependabot[bot]'
     permissions:
       actions: read
       contents: read

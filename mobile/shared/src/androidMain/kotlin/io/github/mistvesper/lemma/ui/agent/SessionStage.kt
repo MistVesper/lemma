@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,7 +63,7 @@ internal fun SessionStage(
     val openTree = { sheet = SessionSheet.Tree }
     val error = viewModel.error?.text()
 
-    LaunchedEffect(Unit) { viewModel.loadProviders() }
+    SideEffect(Unit) { viewModel.loadProviders() }
     LaunchedEffect(error) {
         if (error != null) {
             snackbar.showSnackbar(error)

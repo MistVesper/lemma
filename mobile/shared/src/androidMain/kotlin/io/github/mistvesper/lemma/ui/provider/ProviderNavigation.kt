@@ -1,10 +1,8 @@
 package io.github.mistvesper.lemma.ui.provider
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -63,17 +61,11 @@ private fun ProviderDetailDestination(
     onBack: () -> Unit,
 ) {
     when (val state = providers.state) {
-        is ProviderListState.Error -> {
-            val currentOnBack by rememberUpdatedState(onBack)
-            LaunchedEffect(Unit) { currentOnBack() }
-        }
+        is ProviderListState.Error -> SideEffect(Unit) { onBack() }
         is ProviderListState.Ready -> {
             val provider = state.providers.find { it.id == id }
             when {
-                provider == null -> {
-                    val currentOnBack by rememberUpdatedState(onBack)
-                    LaunchedEffect(Unit) { currentOnBack() }
-                }
+                provider == null -> SideEffect(Unit) { onBack() }
                 provider.isPredefined ->
                     PredefinedProviderDetailScreen(
                         viewModel =

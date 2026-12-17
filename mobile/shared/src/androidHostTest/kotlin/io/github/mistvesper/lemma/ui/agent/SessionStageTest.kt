@@ -294,10 +294,10 @@ class SessionStageTest {
 
         compose.onNodeWithText("openai · gpt-4o").assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy").performClick()
+        compose.onNodeWithContentDescription("Copied").assertIsDisplayed()
         val clipboard =
             RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
         assertEquals("Hello there", clipboard.primaryClip?.getItemAt(0)?.text.toString())
-        compose.onNodeWithContentDescription("Copied").assertIsDisplayed()
         compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithContentDescription("Copy").assertIsDisplayed()
         compose.onNodeWithContentDescription("Regenerate").performClick()

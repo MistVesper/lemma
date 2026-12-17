@@ -561,14 +561,16 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
     append_messages(&sessions, &[&msg]).await?;
     let with_msg = fs::read_to_string(&log_path)?;
 
-    let unknown_target_label = format!(
-        "{with_msg}{{\"type\":\"label\",\"target_id\":\"{}\",\"label\":\"dangling\",\"created_at\":\"2026-01-01T00:00:00Z\"}}\n{{\"type\":\"leaf\",\"leaf_id\":\"{}\",\"updated_at\":\"2026-01-01T00:00:01Z\"}}\n",
-        Uuid::new_v4(),
+    let label_line = format!(
+        "{{\"type\":\"label\",\"target_id\":\"{}\",\"label\":\"dangling\",\"created_at\":\"2026-01-01T00:00:00Z\"}}\n",
         Uuid::new_v4()
     );
-    fs::write(&log_path, unknown_target_label)?;
-    let parsed = read_parsed_log(&log_path).await?;
-    assert_eq!(parsed.messages[0].label, None);
+    let leaf_line = format!(
+        "{{\"type\":\"leaf\",\"leaf_id\":\"{}\",\"updated_at\":\"2026-01-01T00:00:01Z\"}}\n",
+        Uuid::new_v4()
+    );
+    let unknown_label_target = format!("{with_msg}{label_line}");
+    let unknown_leaf_target = format!("{with_msg}{leaf_line}");
 
     let bogus_format = with_msg.replace("\"anthropic\"", "\"bogus\"");
     let duplicate_header = format!("{header_line}{header_line}");
@@ -579,6 +581,11 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
         ("wrong header version", wrong_version.as_str()),
         ("duplicate header", duplicate_header.as_str()),
         ("unknown api format", bogus_format.as_str()),
+        (
+            "label for an unknown message",
+            unknown_label_target.as_str(),
+        ),
+        ("leaf at an unknown message", unknown_leaf_target.as_str()),
     ] {
         fs::write(&log_path, content)?;
         let err = read_parsed_log(&log_path).await.err();

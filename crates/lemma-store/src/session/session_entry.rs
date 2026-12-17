@@ -217,21 +217,27 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 label,
                 created_at: at,
             } => {
+                let Some(&idx) = index_by_id.get(&target_id) else {
+                    return Err(SessionError::Store(format!(
+                        "label for unknown message {target_id}"
+                    )));
+                };
                 updated_at = at;
-                if let Some(&idx) = index_by_id.get(&target_id) {
-                    messages[idx].label = label;
-                }
+                messages[idx].label = label;
             }
             SessionEntry::Leaf {
                 leaf_id: next_leaf,
                 updated_at: at,
             } => {
-                updated_at = at;
-                match next_leaf {
-                    None => leaf_id = None,
-                    Some(target) if index_by_id.contains_key(&target) => leaf_id = Some(target),
-                    Some(_) => {}
+                if let Some(target) = next_leaf
+                    && !index_by_id.contains_key(&target)
+                {
+                    return Err(SessionError::Store(format!(
+                        "leaf at unknown message {target}"
+                    )));
                 }
+                updated_at = at;
+                leaf_id = next_leaf;
             }
         }
     }

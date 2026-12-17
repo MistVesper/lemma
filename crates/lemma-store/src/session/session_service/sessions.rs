@@ -213,10 +213,15 @@ async fn canonical_directory(path: &Path) -> Result<String, SessionError> {
     if !path.is_absolute() {
         return Err(not_found());
     }
-    let meta = fs::metadata(path).await.map_err(|_| not_found())?;
-    if !meta.is_dir() {
+    let canonical = fs::canonicalize(path).await.map_err(|_| not_found())?;
+    let is_dir = fs::metadata(&canonical)
+        .await
+        .is_ok_and(|meta| meta.is_dir());
+    if !is_dir {
         return Err(not_found());
     }
-    let canonical = fs::canonicalize(path).await?;
-    Ok(dunce::simplified(&canonical).to_string_lossy().into_owned())
+    dunce::simplified(&canonical)
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(not_found)
 }

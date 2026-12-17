@@ -2,6 +2,8 @@
 
 use std::env;
 use std::error::Error;
+#[cfg(any(windows, target_os = "linux"))]
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -218,6 +220,38 @@ async fn a_directory_must_be_an_absolute_path_to_an_existing_directory()
     }
     assert!(sessions.list_sessions().await?.is_empty(), "no session");
     Ok(())
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[tokio::test]
+async fn a_directory_whose_path_is_not_unicode_is_not_found() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let dir = data.0.join(non_unicode_name());
+    fs::create_dir(&dir)?;
+    let db = db::in_memory().await?;
+    let sessions = SessionService::new(db, &data.0);
+
+    let created = sessions.create(Some(&dir)).await;
+
+    assert!(
+        matches!(created, Err(SessionError::DirectoryNotFound(_))),
+        "{created:?}"
+    );
+    Ok(())
+}
+
+#[cfg(windows)]
+fn non_unicode_name() -> OsString {
+    use std::os::windows::ffi::OsStringExt;
+
+    OsString::from_wide(&[0xd800])
+}
+
+#[cfg(target_os = "linux")]
+fn non_unicode_name() -> OsString {
+    use std::os::unix::ffi::OsStringExt;
+
+    OsString::from_vec(vec![0xff])
 }
 
 #[tokio::test]

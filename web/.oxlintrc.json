@@ -194,6 +194,24 @@
                                     "@/app/**"
                                 ],
                                 "message": "platform sits at the bottom of the dependency graph"
+                            },
+                            {
+                                "group": ["@/ui/*/**"],
+                                "message": "import UI building blocks through @/ui"
+                            },
+                            {
+                                "group": [
+                                    "@base-ui/*",
+                                    "@lobehub/*",
+                                    "@streamdown/*",
+                                    "class-variance-authority",
+                                    "cn",
+                                    "lucide-react",
+                                    "sonner",
+                                    "streamdown",
+                                    "use-stick-to-bottom"
+                                ],
+                                "message": "import UI building blocks through @/ui"
                             }
                         ]
                     }
@@ -209,11 +227,27 @@
                         "patterns": [
                             {
                                 "group": [
+                                    "@/ui",
+                                    "@/ui/**",
                                     "@/store/**",
                                     "@/features/**",
                                     "@/app/**"
                                 ],
                                 "message": "rpc may depend only on platform and gen"
+                            },
+                            {
+                                "group": [
+                                    "@base-ui/*",
+                                    "@lobehub/*",
+                                    "@streamdown/*",
+                                    "class-variance-authority",
+                                    "cn",
+                                    "lucide-react",
+                                    "sonner",
+                                    "streamdown",
+                                    "use-stick-to-bottom"
+                                ],
+                                "message": "import UI building blocks through @/ui"
                             }
                         ]
                     }
@@ -230,6 +264,24 @@
                             {
                                 "group": ["@/features/**", "@/app/**"],
                                 "message": "shared store utilities cannot import features or app"
+                            },
+                            {
+                                "group": ["@/ui/*/**"],
+                                "message": "import UI building blocks through @/ui"
+                            },
+                            {
+                                "group": [
+                                    "@base-ui/*",
+                                    "@lobehub/*",
+                                    "@streamdown/*",
+                                    "class-variance-authority",
+                                    "cn",
+                                    "lucide-react",
+                                    "sonner",
+                                    "streamdown",
+                                    "use-stick-to-bottom"
+                                ],
+                                "message": "import UI building blocks through @/ui"
                             }
                         ]
                     }
@@ -237,7 +289,7 @@
             }
         },
         {
-            "files": ["src/app/**", "src/features/**"],
+            "files": ["src/app/**"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -254,13 +306,11 @@
                             {
                                 "group": [
                                     "@base-ui/*",
-                                    "@animate-ui/*",
                                     "@lobehub/*",
                                     "@streamdown/*",
                                     "class-variance-authority",
                                     "cn",
-                                    "motion",
-                                    "motion/*",
+                                    "lucide-react",
                                     "sonner",
                                     "streamdown",
                                     "use-stick-to-bottom"
@@ -290,6 +340,10 @@
                             {
                                 "group": ["@/features/*/**"],
                                 "message": "import a feature through its index, @/features/<name>"
+                            },
+                            {
+                                "group": ["@/ui/*/**"],
+                                "message": "import UI building blocks through @/ui"
                             },
                             {
                                 "group": [
@@ -328,6 +382,10 @@
                             {
                                 "group": ["@/features/*/**"],
                                 "message": "import a feature through its index, @/features/<name>"
+                            },
+                            {
+                                "group": ["@/ui/*/**"],
+                                "message": "import UI building blocks through @/ui"
                             },
                             {
                                 "group": [

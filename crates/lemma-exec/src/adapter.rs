@@ -13,7 +13,10 @@
 //!   for Anthropic (`/v1/messages`) and Gemini (`/v1beta/models/...`). A
 //!   Gemini path override may include `{model}`, which is substituted with the
 //!   model id; Gemini model list ids strip the `models/` prefix.
-//! - **SSE stream order:** only `data:` lines are parsed. An open text block
+//! - **SSE framing and order:** lines end at CRLF, LF, or a lone CR, and a
+//!   leading UTF-8 BOM is dropped. Only `data:` lines are parsed; they join
+//!   until a blank line, a lone complete JSON line also ends its event, and a
+//!   pending line plus event over 64 MiB fails the stream. An open text block
 //!   always closes with `TextEnd` before a thinking block, a tool call, or
 //!   `Done`. If the upstream body closes without a terminal chunk, the shared
 //!   SSE layer emits a final `Done` from what was observed.
@@ -37,6 +40,7 @@ mod open_ai_compatible;
 mod open_ai_responses;
 mod request;
 mod sse;
+mod sse_frames;
 mod web;
 mod web_search_tracker;
 

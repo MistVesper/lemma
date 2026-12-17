@@ -1,11 +1,8 @@
-use std::mem;
-use std::pin::Pin;
-
-use futures::{Stream, StreamExt, stream};
+use futures::stream;
 use lemma_core::{BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, Usage};
-use serde::de::IgnoredAny;
 
 use crate::adapter::http_transport::ByteStream;
+use crate::adapter::sse_frames::SseFrames;
 
 /// Parses a provider's SSE `data:` payloads into canonical events.
 pub(crate) trait SseParser: Send + 'static {
@@ -101,85 +98,14 @@ impl BlockAssembler {
     }
 }
 
-type SseDataFrames = Pin<Box<dyn Stream<Item = Result<String, ModelError>> + Send>>;
-
-fn sse_data_frames(bytes: ByteStream) -> SseDataFrames {
-    Box::pin(stream::try_unfold(
-        (bytes, Vec::<u8>::new(), 0_usize, String::new(), false),
-        |(mut bytes, mut buf, mut cursor, mut data_buf, mut eof)| async move {
-            loop {
-                if let Some(rel) = memchr::memchr(b'\n', &buf[cursor..]) {
-                    let line_end = cursor + rel;
-                    let raw = &buf[cursor..line_end];
-                    let trimmed_raw = raw.strip_suffix(b"\r").unwrap_or(raw);
-                    let line = String::from_utf8_lossy(trimmed_raw).into_owned();
-                    cursor = line_end + 1;
-                    if cursor >= 8192 && cursor * 2 >= buf.len() {
-                        buf.drain(..cursor);
-                        cursor = 0;
-                    }
-                    if line.is_empty() {
-                        if !data_buf.is_empty() {
-                            let frame = mem::take(&mut data_buf);
-                            return Ok(Some((frame, (bytes, buf, cursor, data_buf, eof))));
-                        }
-                        continue;
-                    }
-                    let Some(rest) = line.strip_prefix("data:") else {
-                        continue;
-                    };
-                    let payload = rest.strip_prefix(' ').unwrap_or(rest);
-                    if data_buf.is_empty() {
-                        data_buf.push_str(payload);
-                    } else if is_complete_payload(&data_buf) {
-                        let completed = mem::replace(&mut data_buf, payload.to_owned());
-                        return Ok(Some((completed, (bytes, buf, cursor, data_buf, eof))));
-                    } else {
-                        data_buf.push('\n');
-                        data_buf.push_str(payload);
-                    }
-                    continue;
-                }
-                if cursor > 0 {
-                    buf.drain(..cursor);
-                    cursor = 0;
-                }
-                if eof {
-                    if !data_buf.is_empty() {
-                        let frame = mem::take(&mut data_buf);
-                        return Ok(Some((frame, (bytes, buf, cursor, data_buf, eof))));
-                    }
-                    return Ok(None);
-                }
-                match bytes.next().await {
-                    Some(Ok(chunk)) => buf.extend_from_slice(&chunk),
-                    Some(Err(err)) => return Err(err),
-                    None => {
-                        eof = true;
-                        if !buf.is_empty() {
-                            buf.push(b'\n');
-                        }
-                    }
-                }
-            }
-        },
-    ))
-}
-
-fn is_complete_payload(data: &str) -> bool {
-    let trimmed = data.trim();
-    trimmed == "[DONE]" || serde_json::from_str::<IgnoredAny>(trimmed).is_ok()
-}
-
 pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxEventStream {
     events_from_boxed_sse(bytes, Box::new(parser))
 }
 
 fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEventStream {
-    let frames = sse_data_frames(bytes);
     let s = stream::try_unfold(
         (
-            frames,
+            SseFrames::new(bytes),
             parser,
             BlockAssembler::default(),
             Vec::<StreamEvent>::new().into_iter(),
@@ -192,8 +118,8 @@ fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEv
                 if assembler.done_seen {
                     return Ok(None);
                 }
-                match frames.next().await {
-                    Some(Ok(data)) => {
+                match frames.next_frame().await? {
+                    Some(data) => {
                         let trimmed = data.trim();
                         if trimmed.is_empty() {
                             continue;
@@ -203,7 +129,6 @@ fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEv
                         assembler.push_all(raw_events, &mut wrapped);
                         pending = wrapped.into_iter();
                     }
-                    Some(Err(err)) => return Err(err),
                     None => {
                         let usage = parser.on_eof();
                         let stop_reason = parser.on_stop_reason();

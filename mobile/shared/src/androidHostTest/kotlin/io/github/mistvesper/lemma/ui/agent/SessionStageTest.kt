@@ -549,8 +549,10 @@ class SessionStageTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         resumed.trySend(sampleWatchFrame(sampleTextDelta(4, 0, " there")))
 
-        compose.waitUntil { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("Hi there").assertIsDisplayed()
+        compose.waitUntil {
+            compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("Hi there").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

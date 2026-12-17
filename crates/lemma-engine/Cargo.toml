@@ -28,8 +28,8 @@ uuid.workspace = true
 
 [dev-dependencies]
 dunce.workspace = true
+lemma-store = { workspace = true, features = ["test-util"] }
 reqwest.workspace = true
-sqlx.workspace = true
 
 [lints]
 workspace = true

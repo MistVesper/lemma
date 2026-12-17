@@ -24,5 +24,8 @@ lemma-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[features]
+test-util = []
+
 [lints]
 workspace = true

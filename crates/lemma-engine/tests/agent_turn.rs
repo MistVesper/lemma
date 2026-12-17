@@ -25,6 +25,7 @@ use lemma_engine::agent::{
 };
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
 use lemma_store::db::{self, DbPool};
+use lemma_store::fault::{self, Table};
 use lemma_store::provider::{
     CreateProviderInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
 };
@@ -376,9 +377,7 @@ async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(
     names.sort();
     assert_eq!(names, ["bash", "read_file", "write_file"]);
 
-    sqlx::query("DROP TABLE web_providers")
-        .execute(db.pool())
-        .await?;
+    fault::drop_table(&db, Table::WebProviders).await?;
     assert!(matches!(
         agent.send_input(setup.request(s2)).await,
         Err(AgentError::Provider(_))
@@ -487,9 +486,7 @@ async fn send_input_and_watch_validate_inputs_missing_entities_broken_stores_and
         Err(AgentError::Workspace(_))
     ));
 
-    sqlx::query("DROP TABLE session_index")
-        .execute(db.pool())
-        .await?;
+    fault::drop_table(&db, Table::SessionIndex).await?;
     assert!(matches!(
         agent.send_input(setup.request(Uuid::new_v4())).await,
         Err(AgentError::Store(_))
@@ -637,9 +634,7 @@ async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
                     params: TurnParams::ModelDefaults,
                 })
                 .await?;
-            sqlx::query("DROP TABLE session_index")
-                .execute(db.pool())
-                .await?;
+            fault::drop_table(&db, Table::SessionIndex).await?;
             agent.abort_session(session_id);
         }
         events.push(event);

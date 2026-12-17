@@ -19,9 +19,9 @@ use common::{
 };
 use futures::{StreamExt, stream};
 use lemma_proto::lemma::v1::ErrorReason;
+use lemma_store::db;
+use lemma_store::fault::{self, Table};
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
-use sqlx::sqlite::SqliteConnectOptions;
 
 const SEND_INPUT: &str = "/lemma.v1.AgentService/SendInput";
 const WATCH_SESSION: &str = "/lemma.v1.AgentService/WatchSession";
@@ -1049,11 +1049,8 @@ async fn a_database_failure_during_a_turn_leaves_it_and_its_follow_up_running()
         "INPUT_DISPOSITION_QUEUED_FOLLOW_UP"
     );
 
-    let db = SqlitePool::connect_with(
-        SqliteConnectOptions::new().filename(setup.engine.data_dir().join("lemma.db")),
-    )
-    .await?;
-    sqlx::query("DROP TABLE session_index").execute(&db).await?;
+    let db = db::open(&setup.engine.data_dir().join("lemma.db")).await?;
+    fault::drop_table(&db, Table::SessionIndex).await?;
     db.close().await;
 
     setup.release_tool()?;

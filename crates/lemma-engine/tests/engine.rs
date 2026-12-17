@@ -7,8 +7,8 @@ use std::fs;
 
 use common::DataDir;
 use lemma_engine::{Engine, EngineOpenError};
-use sqlx::SqlitePool;
-use sqlx::sqlite::SqliteConnectOptions;
+use lemma_store::db;
+use lemma_store::fault::{self, Table};
 
 fn open_error(result: Result<Engine, EngineOpenError>) -> EngineOpenError {
     match result {
@@ -137,11 +137,8 @@ async fn a_lemma_db_that_cannot_be_opened_fails_the_database_step() -> Result<()
 async fn a_migration_failure_fails_the_migration_step() -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
     Engine::open(&dir.0).await?.close().await;
-    let db = SqlitePool::connect_with(SqliteConnectOptions::new().filename(dir.0.join("lemma.db")))
-        .await?;
-    sqlx::query("UPDATE _sqlx_migrations SET checksum = X'00'")
-        .execute(&db)
-        .await?;
+    let db = db::open(&dir.0.join("lemma.db")).await?;
+    fault::corrupt_migration_checksums(&db).await?;
     db.close().await;
 
     let error = open_error(Engine::open(&dir.0).await);
@@ -189,9 +186,8 @@ async fn a_second_engine_on_the_same_data_dir_is_rejected_by_lemma_lock()
 async fn a_dropped_providers_table_fails_the_provider_seed_step() -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
     Engine::open(&dir.0).await?.close().await;
-    let db = SqlitePool::connect_with(SqliteConnectOptions::new().filename(dir.0.join("lemma.db")))
-        .await?;
-    sqlx::query("DROP TABLE providers").execute(&db).await?;
+    let db = db::open(&dir.0.join("lemma.db")).await?;
+    fault::drop_table(&db, Table::Providers).await?;
     db.close().await;
 
     let error = open_error(Engine::open(&dir.0).await);

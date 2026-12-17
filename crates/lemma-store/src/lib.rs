@@ -3,5 +3,7 @@
 
 pub mod crypto;
 pub mod db;
+#[cfg(feature = "test-util")]
+pub mod fault;
 pub mod provider;
 pub mod session;

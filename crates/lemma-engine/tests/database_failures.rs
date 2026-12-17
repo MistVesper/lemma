@@ -13,7 +13,7 @@ use lemma_core::{
     Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent, ToolCall,
 };
 use lemma_engine::agent::{AgentError, SessionEventKind};
-use lemma_store::db;
+use lemma_store::{db, fault};
 use serde_json::json;
 
 use crate::common::{logged_messages, setup};
@@ -104,14 +104,7 @@ async fn refused_index_writes_leave_the_turn_running_and_startup_repairs_the_ind
 -> Result<(), Box<dyn Error>> {
     let db = db::in_memory().await?;
     let env = setup(&db, ToolThenText::default(), true).await?;
-    sqlx::raw_sql(
-        "CREATE TRIGGER refuse_index_write BEFORE UPDATE ON session_index
-         BEGIN
-             SELECT RAISE(ABORT, 'index write refused');
-         END;",
-    )
-    .execute(db.pool())
-    .await?;
+    fault::refuse_session_index_updates(&db).await?;
 
     let events = env.run(env.request()).await?;
 
@@ -139,9 +132,7 @@ async fn refused_index_writes_leave_the_turn_running_and_startup_repairs_the_ind
         .ok_or("index row missing")?;
     assert_eq!(stale.leaf_id, None, "the refused index keeps its old leaf");
 
-    sqlx::query("DROP TRIGGER refuse_index_write")
-        .execute(db.pool())
-        .await?;
+    fault::allow_session_index_updates(&db).await?;
     env.sessions.sync_index().await?;
     let repaired = env
         .sessions

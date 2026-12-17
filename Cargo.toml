@@ -64,6 +64,7 @@ sqlx = { version = "0.9.0", default-features = false, features = [
     "uuid",
 ] }
 serde = { version = "1.0.229", features = ["derive"] }
+serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
 serde_json = "1.0.151"
 sha2 = "0.11.0"
 subtle = "2.6.1"

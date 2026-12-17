@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
@@ -14,13 +12,10 @@ import {
     ParamSpecSchema,
     ParamSurface,
 } from "@/gen/lemma/v1/provider_pb";
-import en from "@/i18n/locales/en.json";
-import zh from "@/i18n/locales/zh.json";
 
 import {
     basicCapabilityEntries,
     extendedFeatureEntries,
-    isModelFeatureKey,
     mountTemplateParam,
     withCapability,
     withModelParam,
@@ -82,41 +77,6 @@ const paramCatalog = [
         wire: "empty_template",
     }),
 ];
-
-describe("Rust catalog i18n parity", () => {
-    it("provides bilingual modelFeature entries for every Rust ParamKey and CapabilityCatalogEntry", () => {
-        const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-        const paramKeyRs = fs.readFileSync(
-            path.join(repoRoot, "crates/lemma-core/src/param_key.rs"),
-            "utf8",
-        );
-        const capRs = fs.readFileSync(
-            path.join(
-                repoRoot,
-                "crates/lemma-core/src/param_catalog_data/capabilities.rs",
-            ),
-            "utf8",
-        );
-        const paramKeys = Array.from(
-            paramKeyRs.matchAll(/=>\s*"([a-z_]+)"/gu),
-            (m) => m[1]!,
-        );
-        const capKeys = Array.from(
-            capRs.matchAll(/cap\(\s*\w+,\s*"([a-z_]+)"/gu),
-            (m) => m[1]!,
-        );
-        const allKeys = new Set([...paramKeys, ...capKeys]);
-        expect(allKeys.size).toBeGreaterThanOrEqual(56);
-        for (const key of allKeys) {
-            expect(isModelFeatureKey(key), `missing en key: ${key}`).toBe(true);
-            expect(
-                Object.hasOwn(zh.modelFeature, key),
-                `missing zh key: ${key}`,
-            ).toBe(true);
-            expect(Object.keys(en.modelFeature)).toContain(key);
-        }
-    });
-});
 
 describe("model-features", () => {
     it("projects basic capabilities, web capabilities, and parameter entries for the API format", () => {

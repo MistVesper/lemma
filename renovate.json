@@ -1,6 +1,66 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:best-practices",
+    ":semanticCommitTypeAll(chore)"
+  ],
+  "timezone": "Asia/Shanghai",
+  "schedule": ["before 6am on monday"],
+  "labels": ["dependencies"],
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "automergeStrategy": "merge-commit",
+  "packageRules": [
+    {
+      "description": "Wait 7 days before proposing major updates",
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Group patch updates by ecosystem and automerge once CI passes",
+      "matchUpdateTypes": ["patch"],
+      "groupName": "{{manager}} patch updates",
+      "groupSlug": "{{manager}}-patch",
+      "automerge": true
+    },
+    {
+      "description": "Group minor updates by ecosystem for manual review",
+      "matchUpdateTypes": ["minor"],
+      "groupName": "{{manager}} minor updates",
+      "groupSlug": "{{manager}}-minor"
+    },
+    {
+      "description": "Group Gradle wrapper with Gradle dependencies",
+      "matchManagers": ["gradle", "gradle-wrapper"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "gradle patch updates",
+      "groupSlug": "gradle-patch"
+    },
+    {
+      "description": "Group Gradle wrapper minor updates with Gradle dependencies",
+      "matchManagers": ["gradle", "gradle-wrapper"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "gradle minor updates",
+      "groupSlug": "gradle-minor"
+    },
+    {
+      "description": "Keep Kotlin plugins and kotlin-test together in one PR (shared version.ref)",
+      "matchManagers": ["gradle"],
+      "matchPackageNames": ["/^org\\.jetbrains\\.kotlin[.:]/"],
+      "groupName": "kotlin",
+      "groupSlug": "kotlin",
+      "automerge": false
+    },
+    {
+      "description": "Do not automerge 0.0.x packages where patch updates can break",
+      "matchCurrentVersion": "<0.1.0",
+      "automerge": false
+    },
+    {
+      "description": "Ignore kotlinx-datetime 0.6.x-compat suffix releases",
+      "matchManagers": ["gradle"],
+      "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
+      "allowedVersions": "!/compat/"
+    }
   ]
 }

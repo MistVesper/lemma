@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,12 +37,19 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.markdownPadding
-import com.mikepenz.markdown.model.rememberMarkdownState
+import com.mikepenz.markdown.model.parseMarkdown
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.common_copy_code
 import lemma.mobile.shared.generated.resources.common_open
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.CancellationToken
+import org.intellij.markdown.parser.MarkdownParser
 import org.jetbrains.compose.resources.stringResource
+
+private val MARKDOWN_FLAVOUR = GFMFlavourDescriptor()
+private val MARKDOWN_PARSER =
+    MarkdownParser(MARKDOWN_FLAVOUR, cancellationToken = CancellationToken.NonCancellable)
 
 /**
  * Renders one immutable markdown [chunk] in [color] and [style], so a virtualized list can show a
@@ -80,7 +88,10 @@ private fun ProseChunkView(
     val inlineCode = LemmaTheme.typography.small.copy(fontFamily = FontFamily.Monospace)
     val quoteColors = markdownColors(LemmaTheme.colors.mutedForeground)
     Markdown(
-        markdownState = rememberMarkdownState(content, retainState = true),
+        state =
+            remember(content) {
+                parseMarkdown(content, flavour = MARKDOWN_FLAVOUR, parser = MARKDOWN_PARSER)
+            },
         colors = markdownColors(color),
         typography =
             markdownTypography(

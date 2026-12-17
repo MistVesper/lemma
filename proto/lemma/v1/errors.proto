@@ -9,21 +9,21 @@ enum ErrorReason {
 
   // Provider
   ERROR_REASON_PROVIDER_FIELDS_REQUIRED = 10;
-  ERROR_REASON_API_FORMAT_INVALID = 11;
+  ERROR_REASON_API_FORMAT_INVALID = 11; // API format unspecified or unknown
   ERROR_REASON_PROVIDER_NOT_FOUND = 12;
-  ERROR_REASON_PROVIDER_IDENTIFIER_INVALID = 13;
+  ERROR_REASON_PROVIDER_IDENTIFIER_INVALID = 13; // Identifier must be non-empty printable ASCII (0x20-0x7E)
   ERROR_REASON_PROVIDER_IDENTIFIER_TAKEN = 14;
-  ERROR_REASON_PROVIDER_KEY_REQUIRED = 15;
-  ERROR_REASON_PROVIDER_BASE_URL_INVALID = 16;
-  ERROR_REASON_MODEL_PARAMS_INVALID = 17;
+  ERROR_REASON_PROVIDER_KEY_REQUIRED = 15; // Enabling a predefined provider or a keyed web provider requires a saved API key
+  ERROR_REASON_PROVIDER_BASE_URL_INVALID = 16; // Base URL must start with http:// or https:// and contain no whitespace
+  ERROR_REASON_MODEL_PARAMS_INVALID = 17; // A model parameter spec is unknown to or outside the parameter catalog
 
   // Session and messages
-  ERROR_REASON_ID_INVALID = 20;
+  ERROR_REASON_ID_INVALID = 20; // Shared invalid UUID identifier error
   ERROR_REASON_TITLE_REQUIRED = 21;
   ERROR_REASON_SESSION_NOT_FOUND = 22;
-  ERROR_REASON_DIRECTORY_NOT_FOUND = 23;
+  ERROR_REASON_DIRECTORY_NOT_FOUND = 23; // The session directory is not an absolute path to an existing directory
   ERROR_REASON_MESSAGE_NOT_FOUND = 24;
-  ERROR_REASON_INVALID_BRANCH_POINT = 25;
+  ERROR_REASON_INVALID_BRANCH_POINT = 25; // Target message cannot serve as a turn boundary or branch parent
   ERROR_REASON_CONTENT_REQUIRED = 26;
   ERROR_REASON_MODEL_REQUIRED = 27;
 

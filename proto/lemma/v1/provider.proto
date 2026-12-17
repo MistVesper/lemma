@@ -135,7 +135,9 @@ message Model {
 message Provider {
   string id = 1;
   ProviderSource source = 2;
+  // Vendor group identifier for predefined providers; empty for custom providers.
   string vendor = 3;
+  // Machine identifier unique within source; immutable after creation.
   string identifier = 4;
   string name = 5;
   bool enabled = 6;
@@ -143,11 +145,14 @@ message Provider {
   string base_url = 8;
   string api_path = 9;
   string models_path = 10;
+  // Decrypted API key; empty when unset.
   string api_key = 11;
   repeated Model models = 12;
+  // True when a predefined provider's configuration or models differ from built-in preset defaults.
   bool preset_modified = 13;
 }
 
+// Explicit wrapper for list update or clearing operations.
 message ProviderModelsPatch {
   repeated Model models = 1;
 }
@@ -155,6 +160,7 @@ message ProviderModelsPatch {
 message ListProvidersRequest {}
 
 message ListProvidersResponse {
+  // Predefined providers in catalog order, then custom providers in creation order.
   repeated Provider providers = 1;
   repeated CapabilityCatalogItem capability_catalog = 2;
   repeated ParamCatalogItem param_catalog = 3;
@@ -220,12 +226,14 @@ message CheckProviderRequest {
 }
 
 message CheckProviderResponse {
+  // Upstream failure message; empty when the model answered.
   string error = 1;
 }
 
 message WebProvider {
   enum Kind {
     KIND_UNSPECIFIED = 0;
+    // Local HTTP fetch without any account.
     KIND_NATIVE = 1;
     KIND_EXA = 2;
     KIND_DEEPSEEK = 3;
@@ -235,19 +243,24 @@ message WebProvider {
   Kind kind = 2;
   string name = 3;
   bool enabled = 4;
+  // Decrypted API key; empty for native or when unset.
   string api_key = 5;
+  // Position in the search fallback order, lowest first; native has no search and keeps zero.
   int32 search_rank = 6;
+  // Position in the fetch fallback order, lowest first.
   int32 fetch_rank = 7;
 }
 
 message ListWebProvidersRequest {}
 
+// All web providers, ordered by ascending `Kind` value.
 message ListWebProvidersResponse {
   repeated WebProvider providers = 1;
 }
 
 message UpdateWebProviderRequest {
   string id = 1;
+  // Replaces the stored key; an empty string clears it and disables the provider.
   optional string api_key = 2;
   optional bool enabled = 3;
 }
@@ -264,6 +277,7 @@ message SetWebProviderOrderRequest {
   }
 
   Function function = 1;
+  // Every provider supporting the function, in the order calls should try them.
   repeated string ids = 2;
 }
 

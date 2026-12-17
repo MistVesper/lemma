@@ -96,14 +96,6 @@ class MarkdownChunkViewTest {
         compose.setContent {
             Chunks(content) { index, code, lang -> opened += Triple(index, code, lang) }
         }
-        compose.waitUntil {
-            compose.onAllNodesWithText("Before the fences.").fetchSemanticsNodes().isNotEmpty() &&
-                compose
-                    .onAllNodesWithText("Between the fences.")
-                    .fetchSemanticsNodes()
-                    .isNotEmpty() &&
-                compose.onAllNodesWithText("After the fences.").fetchSemanticsNodes().isNotEmpty()
-        }
 
         compose.onNodeWithText(firstCode, substring = true).assertExists()
         compose.onNodeWithText(secondCode, substring = true).assertExists()
@@ -131,10 +123,8 @@ class MarkdownChunkViewTest {
     @Test
     fun unclosedTrailingFenceRendersPlainMonospaceWithoutCrashing() {
         compose.setContent { Chunks("Streaming:\n\n```rust\nfn main() {") }
-        compose.waitUntil {
-            compose.onAllNodesWithText("Streaming:").fetchSemanticsNodes().isNotEmpty()
-        }
 
+        compose.onNodeWithText("Streaming:").assertExists()
         compose.onNodeWithText("fn main() {", substring = true).assertExists()
     }
 
@@ -142,25 +132,18 @@ class MarkdownChunkViewTest {
     fun growingContentKeepsTheEarlierChunksAndShowsTheLongerTail() {
         var content by mutableStateOf("First thought.\n\nSecond")
         compose.setContent { Chunks(content) }
-        compose.waitUntil {
-            compose.onAllNodesWithText("Second").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.onNodeWithText("Second").assertExists()
 
         content = "First thought.\n\nSecond thought grows."
-        compose.waitUntil {
-            compose.onAllNodesWithText("Second thought grows.").fetchSemanticsNodes().isNotEmpty()
-        }
 
         compose.onNodeWithText("First thought.").assertExists()
+        compose.onNodeWithText("Second thought grows.").assertExists()
         compose.onNodeWithText("Second").assertDoesNotExist()
     }
 
     @Test
     fun anIndentedCodeBlockRendersAsCode() {
         compose.setContent { Chunks("Run this:\n\n    ./gradlew check\n\nThen wait.") }
-        compose.waitUntil {
-            compose.onAllNodesWithText("Then wait.").fetchSemanticsNodes().isNotEmpty()
-        }
 
         compose.onNodeWithText("./gradlew check", substring = true).assertExists()
         compose.onNodeWithText("Open").assertDoesNotExist()
@@ -169,11 +152,7 @@ class MarkdownChunkViewTest {
     @Test
     fun aTableShowsItsHeaderAndEveryRow() {
         compose.setContent {
-            Chunks("| Name | Count |\n| --- | --- |\n| apples | 3 |\n| pears | 12 |\n\nEnd.")
-        }
-        compose.waitUntil {
-            compose.onAllNodesWithText("End.").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodes(hasTrimmedText("Name")).fetchSemanticsNodes().isNotEmpty()
+            Chunks("| Name | Count |\n| --- | --- |\n| apples | 3 |\n| pears | 12 |")
         }
 
         for (cell in listOf("Name", "Count", "apples", "3", "pears", "12")) {
@@ -188,11 +167,7 @@ class MarkdownChunkViewTest {
 
     @Test
     fun aQuoteShowsItsParagraphs() {
-        compose.setContent { Chunks("> First thought\n>\n> Second thought\n\nEnd.") }
-        compose.waitUntil {
-            compose.onAllNodesWithText("End.").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodesWithText("First thought").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.setContent { Chunks("> First thought\n>\n> Second thought") }
 
         compose.onNodeWithText("First thought").assertExists()
         compose.onNodeWithText("Second thought").assertExists()

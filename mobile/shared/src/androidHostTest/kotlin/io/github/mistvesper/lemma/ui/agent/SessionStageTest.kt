@@ -320,7 +320,6 @@ class SessionStageTest {
         showStage()
 
         send("How?")
-        waitForText("Done.")
 
         val openKotlin = hasText("Open") and hasAnySibling(hasText("kotlin"))
         compose.onNode(openKotlin).performScrollTo().performClick()
@@ -402,7 +401,6 @@ class SessionStageTest {
         compose.onAllNodesWithText(unreachable).assertCountEquals(1)
         compose.onNodeWithText("Retry with gpt-4o").performClick()
 
-        waitForText("Hi")
         compose.onNodeWithText("Hi").assertIsDisplayed()
         compose.onNodeWithText("Retry with gpt-4o").assertDoesNotExist()
         compose.onAllNodesWithText(unreachable).assertCountEquals(0)
@@ -549,10 +547,8 @@ class SessionStageTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         resumed.trySend(sampleWatchFrame(sampleTextDelta(4, 0, " there")))
 
-        compose.waitUntil {
-            compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() &&
-                compose.onAllNodesWithText("Hi there").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Hi there").assertIsDisplayed()
     }
 
     @Test

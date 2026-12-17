@@ -10,6 +10,11 @@
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
   "automergeStrategy": "merge-commit",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on wednesday"],
+    "automerge": true
+  },
   "packageRules": [
     {
       "description": "Wait 7 days before proposing major updates",

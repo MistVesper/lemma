@@ -1,36 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 580" width="1600" height="580">
     <defs>
-        <radialGradient id="bg-base" cx="50%" cy="50%" r="70%">
-            <stop offset="0%" stop-color="#14151c" />
-            <stop offset="55%" stop-color="#0e0f13" />
-            <stop offset="100%" stop-color="#090a0d" />
-        </radialGradient>
-        <pattern id="minor-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#ffffff" stroke-opacity="0.026" stroke-width="1" />
+        <clipPath id="frame-clip">
+            <rect x="36" y="36" width="1528" height="508" rx="14" />
+        </clipPath>
+        <pattern id="draft-grid" x="800" y="290" width="48" height="48" patternUnits="userSpaceOnUse">
+            <path d="M 48 0 H 0 V 48" fill="none" stroke="#232321" stroke-opacity="0.72" stroke-width="1" />
         </pattern>
-        <pattern id="major-grid" width="160" height="160" patternUnits="userSpaceOnUse">
-            <rect width="160" height="160" fill="url(#minor-grid)" />
-            <path d="M 160 0 L 0 0 0 160" fill="none" stroke="#8bbcfb" stroke-opacity="0.045" stroke-width="1" />
-        </pattern>
-        <radialGradient id="grid-fade" cx="50%" cy="50%" r="62%">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
-            <stop offset="68%" stop-color="#ffffff" stop-opacity="0.55" />
-            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.08" />
+        <linearGradient id="h-datum-fade" gradientUnits="userSpaceOnUse" x1="230" y1="0" x2="1370" y2="0">
+            <stop offset="0%" stop-color="#343430" stop-opacity="0" />
+            <stop offset="12%" stop-color="#343430" stop-opacity="0.85" />
+            <stop offset="88%" stop-color="#343430" stop-opacity="0.85" />
+            <stop offset="100%" stop-color="#343430" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="v-datum-fade" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="520">
+            <stop offset="0%" stop-color="#343430" stop-opacity="0" />
+            <stop offset="50%" stop-color="#343430" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="#343430" stop-opacity="0" />
+        </linearGradient>
+        <radialGradient id="ray-fade" gradientUnits="userSpaceOnUse" cx="457.95" cy="282.19" r="330">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9" />
+            <stop offset="33%" stop-color="#ffffff" stop-opacity="0.9" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
         </radialGradient>
-        <mask id="grid-mask">
-            <rect width="1600" height="580" fill="url(#grid-fade)" />
+        <mask id="ray-mask">
+            <rect width="1600" height="580" fill="url(#ray-fade)" />
         </mask>
-        <radialGradient id="aura-blue" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#3c81de" stop-opacity="0.34" />
-            <stop offset="38%" stop-color="#2164c2" stop-opacity="0.16" />
-            <stop offset="72%" stop-color="#16509f" stop-opacity="0.04" />
-            <stop offset="100%" stop-color="#16509f" stop-opacity="0" />
-        </radialGradient>
-        <radialGradient id="aura-rose" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#e385a9" stop-opacity="0.24" />
-            <stop offset="45%" stop-color="#cb648e" stop-opacity="0.09" />
-            <stop offset="100%" stop-color="#cb648e" stop-opacity="0" />
-        </radialGradient>
+        <linearGradient id="accent-bar" gradientUnits="userSpaceOnUse" x1="393.38" y1="0" x2="572.29" y2="0">
+            <stop offset="0%" stop-color="#e385a9" />
+            <stop offset="100%" stop-color="#7cb3f9" />
+        </linearGradient>
         <mask id="hero-mark-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="180" height="180">
             <path d="M 42 28 H 88 L 150 152 H 120 L 87 86 L 62 136 H 32 L 72 56 H 42 Z" fill="#ffffff" />
         </mask>
@@ -40,29 +38,49 @@
         <filter id="hero-blur-md" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
             <feGaussianBlur stdDeviation="14" />
         </filter>
-        <filter id="hero-glow" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
-            <feDropShadow dx="0" dy="8" stdDeviation="22" flood-color="#3c81de" flood-opacity="0.32" />
-        </filter>
     </defs>
-    <rect width="1600" height="580" fill="url(#bg-base)" />
-    <rect width="1600" height="580" fill="url(#major-grid)" mask="url(#grid-mask)" />
-    <ellipse cx="818" cy="284" rx="340" ry="250" fill="url(#aura-blue)" />
-    <ellipse cx="752" cy="324" rx="250" ry="190" fill="url(#aura-rose)" />
-    <g stroke="#8bbcfb" stroke-opacity="0.24" stroke-width="1.25" fill="none">
-        <path d="M 36 68 V 36 H 68" />
-        <path d="M 1532 36 H 1564 V 68" />
-        <path d="M 36 512 V 544 H 68" />
-        <path d="M 1532 544 H 1564 V 512" />
-    </g>
-    <path d="M 36 188 V 274 L 43 281 L 30 291 L 39 299 L 36 304 V 392" fill="none" stroke="#64a2f3" stroke-opacity="0.32" stroke-width="1.25" stroke-linejoin="round" />
-    <path d="M 1564 188 V 274 L 1557 281 L 1570 291 L 1561 299 L 1564 304 V 392" fill="none" stroke="#e385a9" stroke-opacity="0.30" stroke-width="1.25" stroke-linejoin="round" />
-    <g transform="translate(675.8, 165.8) scale(1.38)" filter="url(#hero-glow)">
-        <g mask="url(#hero-mark-mask)">
-            <rect width="180" height="180" fill="#2164c2" />
-            <circle cx="52" cy="42" r="58" fill="#8bbcfb" filter="url(#hero-blur-lg)" />
-            <circle cx="138" cy="144" r="62" fill="#16509f" filter="url(#hero-blur-lg)" />
-            <circle cx="48" cy="136" r="46" fill="#e385a9" filter="url(#hero-blur-md)" />
-            <circle cx="128" cy="56" r="38" fill="#96ceb4" opacity="0.55" filter="url(#hero-blur-md)" />
+    <rect width="1600" height="580" fill="#121211" />
+    <rect x="36" y="36" width="1528" height="508" rx="14" fill="#191918" />
+    <g clip-path="url(#frame-clip)">
+        <rect x="36" y="36" width="1528" height="508" fill="url(#draft-grid)" />
+        <g stroke="url(#h-datum-fade)" stroke-width="1" fill="none">
+            <line x1="230" y1="211.54" x2="1370" y2="211.54" />
+            <line x1="230" y1="349.78" x2="1370" y2="349.78" />
         </g>
+        <line x1="541.72" y1="247.25" x2="1230.62" y2="247.25" stroke="#343430" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 6" />
+        <g stroke="url(#v-datum-fade)" stroke-width="1" fill="none">
+            <line x1="393.38" y1="60" x2="393.38" y2="520" />
+            <line x1="522.52" y1="60" x2="522.52" y2="520" />
+            <line x1="565.72" y1="60" x2="565.72" y2="520" />
+        </g>
+        <g stroke="#3b3b36" stroke-width="1" fill="none" mask="url(#ray-mask)">
+            <line x1="365.5" y1="36" x2="619.5" y2="544" />
+            <line x1="541.65" y1="36" x2="287.65" y2="544" />
+        </g>
+        <g stroke="#595853" stroke-opacity="0.85" stroke-width="1" fill="none">
+            <path d="M 58 64 H 70 M 64 58 V 70" />
+            <path d="M 1530 64 H 1542 M 1536 58 V 70" />
+            <path d="M 58 516 H 70 M 64 510 V 522" />
+            <path d="M 1530 516 H 1542 M 1536 510 V 522" />
+        </g>
+        <line x1="393.38" y1="405.78" x2="572.29" y2="405.78" stroke="url(#accent-bar)" stroke-opacity="0.9" stroke-width="2" />
+        <line x1="572.29" y1="405.78" x2="1206.62" y2="405.78" stroke="#2e2e2b" stroke-opacity="0.7" stroke-width="1" />
+    </g>
+    <rect x="36" y="36" width="1528" height="508" rx="14" fill="none" stroke="#2e2e2b" stroke-width="1" />
+    <g transform="translate(358.36, 183.7) scale(1.0944)">
+        <g mask="url(#hero-mark-mask)">
+            <rect width="180" height="180" fill="#357ae0" />
+            <circle cx="52" cy="42" r="58" fill="#9ac7ff" filter="url(#hero-blur-lg)" />
+            <circle cx="138" cy="144" r="62" fill="#2464c8" filter="url(#hero-blur-lg)" />
+            <circle cx="48" cy="136" r="46" fill="#eb92b4" filter="url(#hero-blur-md)" />
+            <circle cx="128" cy="56" r="38" fill="#a5dac2" opacity="0.55" filter="url(#hero-blur-md)" />
+        </g>
+    </g>
+    <g fill="#eeeeec" fill-rule="evenodd" transform="translate(565.72, 180.82) scale(1.92)">
+        <path d="M 0 16 H 13.5 V 76 H 44 V 88 H 0 Z" />
+        <path transform="translate(48 0)" d="M 50.8 65.5 H 13.4 C 14.2 74.2, 19.6 79.2, 27.4 79.2 C 33.4 79.2, 37.8 76.6, 40.5 72.2 L 49.8 77.4 C 45.2 85.0, 37.4 89.4, 27.0 89.4 C 11.4 89.4, 1.0 78.2, 1.0 62.0 C 1.0 45.8, 11.4 34.6, 26.4 34.6 C 41.6 34.6, 51.2 45.6, 51.2 61.2 C 51.2 62.8, 51.0 64.2, 50.8 65.5 Z M 13.6 56.2 H 38.8 C 38.0 48.6, 33.2 44.4, 26.4 44.4 C 19.6 44.4, 14.6 48.8, 13.6 56.2 Z" />
+        <path transform="translate(107 0)" d="M 0 36 H 12.2 V 43.2 C 15.6 37.6, 21.4 34.6, 28.4 34.6 C 35.8 34.6, 41.4 38.0, 44.2 44.2 C 48.0 38.0, 54.2 34.6, 61.8 34.6 C 72.2 34.6, 78.4 41.8, 78.4 54.4 V 88 H 65.6 V 56.2 C 65.6 48.6, 61.8 45.0, 56.2 45.0 C 50.2 45.0, 45.6 49.4, 45.6 56.8 V 88 H 32.8 V 56.2 C 32.8 48.6, 29.0 45.0, 23.4 45.0 C 17.4 45.0, 12.8 49.4, 12.8 56.8 V 88 H 0 Z" />
+        <path transform="translate(194 0)" d="M 0 36 H 12.2 V 43.2 C 15.6 37.6, 21.4 34.6, 28.4 34.6 C 35.8 34.6, 41.4 38.0, 44.2 44.2 C 48.0 38.0, 54.2 34.6, 61.8 34.6 C 72.2 34.6, 78.4 41.8, 78.4 54.4 V 88 H 65.6 V 56.2 C 65.6 48.6, 61.8 45.0, 56.2 45.0 C 50.2 45.0, 45.6 49.4, 45.6 56.8 V 88 H 32.8 V 56.2 C 32.8 48.6, 29.0 45.0, 23.4 45.0 C 17.4 45.0, 12.8 49.4, 12.8 56.8 V 88 H 0 Z" />
+        <path transform="translate(280 0)" d="M 41.2 36 H 53.8 V 88 H 41.2 V 80.6 C 37.4 86.2, 31.0 89.4, 23.4 89.4 C 10.2 89.4, 1.0 78.0, 1.0 62.0 C 1.0 46.0, 10.2 34.6, 23.4 34.6 C 31.0 34.6, 37.4 37.8, 41.2 43.4 Z M 27.4 45.4 C 19.4 45.4, 13.8 52.2, 13.8 62.0 C 13.8 71.8, 19.4 78.6, 27.4 78.6 C 35.4 78.6, 41.2 71.8, 41.2 62.0 C 41.2 52.2, 35.4 45.4, 27.4 45.4 Z" />
     </g>
 </svg>

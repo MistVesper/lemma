@@ -3,12 +3,13 @@ import test from "node:test";
 
 import {
     BRAND_COLORS,
+    DARK_BRAND_COLORS,
     LAMBDA_PATH,
     LAMBDA_VERTICES,
+    WORDMARK_GLYPHS,
     renderAndroidBackgroundXml,
     renderAndroidForegroundXml,
     renderAndroidMonochromeXml,
-    renderHeroBannerSvg,
     renderMarkSvg,
     renderMonoMarkSvg,
 } from "./brand-geometry.ts";
@@ -30,7 +31,7 @@ void test("LAMBDA_VERTICES maintains exact ±2:1 diagonal slopes and collinear i
     assert.equal(slope(LAMBDA_VERTICES[4]!, LAMBDA_VERTICES[5]!), -2);
 });
 
-void test("brand SVG and Android vector outputs reference BRAND_COLORS", () => {
+void test("brand SVG, wordmark, and Android vector outputs reference brand colors", () => {
     const mark = renderMarkSvg(BRAND_COLORS);
     assert.match(mark, new RegExp(BRAND_COLORS.blue600, "u"));
     assert.match(mark, new RegExp(BRAND_COLORS.rose400, "u"));
@@ -39,8 +40,8 @@ void test("brand SVG and Android vector outputs reference BRAND_COLORS", () => {
     assert.ok(mono.includes(LAMBDA_PATH));
     assert.ok(mono.includes('fill="currentColor"'));
 
-    const hero = renderHeroBannerSvg(BRAND_COLORS);
-    assert.ok(hero.includes('viewBox="0 0 1600 580"'));
+    assert.equal(WORDMARK_GLYPHS.length, 5);
+    assert.notEqual(DARK_BRAND_COLORS.blue700, BRAND_COLORS.blue700);
 
     const bgXml = renderAndroidBackgroundXml(BRAND_COLORS);
     const fgXml = renderAndroidForegroundXml(BRAND_COLORS);

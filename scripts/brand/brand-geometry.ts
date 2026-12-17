@@ -2,6 +2,7 @@ export interface BrandColors {
     white: string;
     tileBottom: string;
     tileBorder: string;
+    avatarBottom: string;
     blue300: string;
     blue400: string;
     blue500: string;
@@ -12,11 +13,12 @@ export interface BrandColors {
     green300: string;
 }
 
-/** Fixed artwork colors for the brand mesh mark, hero banner, and app icons. */
+/** Fixed artwork colors for the brand mesh mark, avatar, and app icons. */
 export const BRAND_COLORS: BrandColors = {
     white: "#ffffff",
     tileBottom: "#f9f9f8",
     tileBorder: "#dad9d6",
+    avatarBottom: "#f6f5f2",
     blue300: "#8bbcfb",
     blue400: "#64a2f3",
     blue500: "#3c81de",
@@ -26,6 +28,42 @@ export const BRAND_COLORS: BrandColors = {
     rose500: "#cb648e",
     green300: "#96ceb4",
 };
+
+/**
+ * Dark-surface-calibrated mesh colors preserving hue identity on matte
+ * charcoal.
+ */
+export const DARK_BRAND_COLORS: BrandColors = {
+    ...BRAND_COLORS,
+    blue300: "#9ac7ff",
+    blue600: "#357ae0",
+    blue700: "#2464c8",
+    rose400: "#eb92b4",
+    green300: "#a5dac2",
+};
+
+export interface WordmarkGlyphPath {
+    x: number;
+    d: string;
+}
+
+const PATH_L = "M 0 16 H 13.5 V 76 H 44 V 88 H 0 Z";
+const PATH_E =
+    "M 50.8 65.5 H 13.4 C 14.2 74.2, 19.6 79.2, 27.4 79.2 C 33.4 79.2, 37.8 76.6, 40.5 72.2 L 49.8 77.4 C 45.2 85.0, 37.4 89.4, 27.0 89.4 C 11.4 89.4, 1.0 78.2, 1.0 62.0 C 1.0 45.8, 11.4 34.6, 26.4 34.6 C 41.6 34.6, 51.2 45.6, 51.2 61.2 C 51.2 62.8, 51.0 64.2, 50.8 65.5 Z M 13.6 56.2 H 38.8 C 38.0 48.6, 33.2 44.4, 26.4 44.4 C 19.6 44.4, 14.6 48.8, 13.6 56.2 Z";
+const PATH_M =
+    "M 0 36 H 12.2 V 43.2 C 15.6 37.6, 21.4 34.6, 28.4 34.6 C 35.8 34.6, 41.4 38.0, 44.2 44.2 C 48.0 38.0, 54.2 34.6, 61.8 34.6 C 72.2 34.6, 78.4 41.8, 78.4 54.4 V 88 H 65.6 V 56.2 C 65.6 48.6, 61.8 45.0, 56.2 45.0 C 50.2 45.0, 45.6 49.4, 45.6 56.8 V 88 H 32.8 V 56.2 C 32.8 48.6, 29.0 45.0, 23.4 45.0 C 17.4 45.0, 12.8 49.4, 12.8 56.8 V 88 H 0 Z";
+const PATH_A =
+    "M 41.2 36 H 53.8 V 88 H 41.2 V 80.6 C 37.4 86.2, 31.0 89.4, 23.4 89.4 C 10.2 89.4, 1.0 78.0, 1.0 62.0 C 1.0 46.0, 10.2 34.6, 23.4 34.6 C 31.0 34.6, 37.4 37.8, 41.2 43.4 Z M 27.4 45.4 C 19.4 45.4, 13.8 52.2, 13.8 62.0 C 13.8 71.8, 19.4 78.6, 27.4 78.6 C 35.4 78.6, 41.2 71.8, 41.2 62.0 C 41.2 52.2, 35.4 45.4, 27.4 45.4 Z";
+
+export const WORDMARK_GLYPHS: readonly WordmarkGlyphPath[] = [
+    { x: 0, d: PATH_L },
+    { x: 48, d: PATH_E },
+    { x: 107, d: PATH_M },
+    { x: 194, d: PATH_M },
+    { x: 280, d: PATH_A },
+];
+
+export const WORDMARK_RIGHT_X = 333.8;
 
 export const LAMBDA_VERTICES: readonly (readonly [number, number])[] = [
     [42, 28],
@@ -94,82 +132,6 @@ export function renderMarkSvg(colors: BrandColors): string {
 export function renderMonoMarkSvg(): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" fill="currentColor">
     <path d="${LAMBDA_PATH}" />
-</svg>
-`;
-}
-
-/**
- * Renders the `1600x580` dark hero banner SVG with blueprint grid, radial aura,
- * and framing reticles.
- */
-export function renderHeroBannerSvg(colors: BrandColors): string {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 580" width="1600" height="580">
-    <defs>
-        <radialGradient id="bg-base" cx="50%" cy="50%" r="70%">
-            <stop offset="0%" stop-color="#14151c" />
-            <stop offset="55%" stop-color="#0e0f13" />
-            <stop offset="100%" stop-color="#090a0d" />
-        </radialGradient>
-        <pattern id="minor-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#ffffff" stroke-opacity="0.026" stroke-width="1" />
-        </pattern>
-        <pattern id="major-grid" width="160" height="160" patternUnits="userSpaceOnUse">
-            <rect width="160" height="160" fill="url(#minor-grid)" />
-            <path d="M 160 0 L 0 0 0 160" fill="none" stroke="${colors.blue300}" stroke-opacity="0.045" stroke-width="1" />
-        </pattern>
-        <radialGradient id="grid-fade" cx="50%" cy="50%" r="62%">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
-            <stop offset="68%" stop-color="#ffffff" stop-opacity="0.55" />
-            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.08" />
-        </radialGradient>
-        <mask id="grid-mask">
-            <rect width="1600" height="580" fill="url(#grid-fade)" />
-        </mask>
-        <radialGradient id="aura-blue" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="${colors.blue500}" stop-opacity="0.34" />
-            <stop offset="38%" stop-color="${colors.blue600}" stop-opacity="0.16" />
-            <stop offset="72%" stop-color="${colors.blue700}" stop-opacity="0.04" />
-            <stop offset="100%" stop-color="${colors.blue700}" stop-opacity="0" />
-        </radialGradient>
-        <radialGradient id="aura-rose" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="${colors.rose400}" stop-opacity="0.24" />
-            <stop offset="45%" stop-color="${colors.rose500}" stop-opacity="0.09" />
-            <stop offset="100%" stop-color="${colors.rose500}" stop-opacity="0" />
-        </radialGradient>
-        <mask id="hero-mark-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="180" height="180">
-            <path d="${LAMBDA_PATH}" fill="#ffffff" />
-        </mask>
-        <filter id="hero-blur-lg" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
-            <feGaussianBlur stdDeviation="20" />
-        </filter>
-        <filter id="hero-blur-md" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
-            <feGaussianBlur stdDeviation="14" />
-        </filter>
-        <filter id="hero-glow" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
-            <feDropShadow dx="0" dy="8" stdDeviation="22" flood-color="${colors.blue500}" flood-opacity="0.32" />
-        </filter>
-    </defs>
-    <rect width="1600" height="580" fill="url(#bg-base)" />
-    <rect width="1600" height="580" fill="url(#major-grid)" mask="url(#grid-mask)" />
-    <ellipse cx="818" cy="284" rx="340" ry="250" fill="url(#aura-blue)" />
-    <ellipse cx="752" cy="324" rx="250" ry="190" fill="url(#aura-rose)" />
-    <g stroke="${colors.blue300}" stroke-opacity="0.24" stroke-width="1.25" fill="none">
-        <path d="M 36 68 V 36 H 68" />
-        <path d="M 1532 36 H 1564 V 68" />
-        <path d="M 36 512 V 544 H 68" />
-        <path d="M 1532 544 H 1564 V 512" />
-    </g>
-    <path d="M 36 188 V 274 L 43 281 L 30 291 L 39 299 L 36 304 V 392" fill="none" stroke="${colors.blue400}" stroke-opacity="0.32" stroke-width="1.25" stroke-linejoin="round" />
-    <path d="M 1564 188 V 274 L 1557 281 L 1570 291 L 1561 299 L 1564 304 V 392" fill="none" stroke="${colors.rose400}" stroke-opacity="0.30" stroke-width="1.25" stroke-linejoin="round" />
-    <g transform="translate(675.8, 165.8) scale(1.38)" filter="url(#hero-glow)">
-        <g mask="url(#hero-mark-mask)">
-            <rect width="180" height="180" fill="${colors.blue600}" />
-            <circle cx="52" cy="42" r="58" fill="${colors.blue300}" filter="url(#hero-blur-lg)" />
-            <circle cx="138" cy="144" r="62" fill="${colors.blue700}" filter="url(#hero-blur-lg)" />
-            <circle cx="48" cy="136" r="46" fill="${colors.rose400}" filter="url(#hero-blur-md)" />
-            <circle cx="128" cy="56" r="38" fill="${colors.green300}" opacity="0.55" filter="url(#hero-blur-md)" />
-        </g>
-    </g>
 </svg>
 `;
 }

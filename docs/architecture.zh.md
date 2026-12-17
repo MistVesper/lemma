@@ -14,7 +14,7 @@
 | 引擎 | `lemma-engine` | 智能体会话运行（`send_input`、`watch_session`、`watch_session_statuses`、`abort_session`）、内存常驻会话树缓存、steer/follow-up 队列、ConnectRPC 路由与回环服务 |
 | 宿主 | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 守护进程二进制、Electron Node-API addon 与 Android UniFFI 门面 |
 
-[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局、单向层依赖、`lemma-store` 独占 `sqlx` 以及 SQL 表访问归属（[crates/AGENTS.md](../crates/AGENTS.md)）。
+[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局，在普通、开发、构建与目标平台依赖段中检查单向层依赖与 `lemma-store` 独占 `sqlx`，并检查 SQL 表访问归属（[crates/AGENTS.md](../crates/AGENTS.md)）。
 
 展示状态、UI 编排与单端特有行为留在客户端（`web/`、`desktop/`、`mobile/`）；仅三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的共享 crate。
 

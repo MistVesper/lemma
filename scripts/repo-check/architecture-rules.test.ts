@@ -33,6 +33,30 @@ void test("checkCrateArchitecture enforces flat layout, layer ordering, sqlx/pro
     assert.equal(problems.length, 7);
 });
 
+void test("checkCrateArchitecture applies dependency rules to dev, build, and target sections", () => {
+    const problems: string[] = [];
+    checkCrateArchitecture(
+        "",
+        [
+            {
+                path: "crates/lemma-engine/Cargo.toml",
+                text: '[package]\nname = "lemma-engine"\n[dependencies]\nlemma-store.workspace = true\n[dev-dependencies]\nlemma-store = { workspace = true, features = ["test-util"] }\nsqlx.workspace = true\n[lints]\nworkspace = true\n',
+            },
+            {
+                path: "crates/lemma-store/Cargo.toml",
+                text: "[package]\nname = \"lemma-store\"\n[build-dependencies]\nlemma-exec.workspace = true\n[target.'cfg(windows)'.dependencies]\nlemma-daemon.workspace = true\n[lints]\nworkspace = true\n",
+            },
+        ],
+        problems,
+    );
+    assert.deepEqual(problems, [
+        "crates/lemma-engine/Cargo.toml: only lemma-store may depend on sqlx",
+        "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-exec (layer 2)",
+        "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-daemon (layer 4)",
+        "crates/lemma-store/Cargo.toml: shared crate lemma-store cannot depend on host crate lemma-daemon",
+    ]);
+});
+
 void test("checkSqlOwnership restricts SQL table access and cross-file duplicate queries", () => {
     const problems: string[] = [];
     const dupQuery =

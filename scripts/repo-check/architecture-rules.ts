@@ -15,6 +15,8 @@ const FLAT_CRATE_MANIFEST = /^crates\/lemma-[^/]+\/Cargo\.toml$/u;
 const STORE_SESSION_SOURCE = /^crates\/lemma-store\/src\/session(?:\.rs|\/)/u;
 const STORE_PROVIDER_SOURCE = /^crates\/lemma-store\/src\/provider(?:\.rs|\/)/u;
 const PROTO_BUILD_SCRIPT = /^crates\/lemma-proto\/build\.rs$/u;
+const DEPENDENCY_SECTION =
+    /^\[(?:target\..+\.)?(?:dev-|build-)?dependencies\]$/u;
 const WEB_UI_SOURCE = /^web\/src\/ui\//u;
 const NPM_RANGE = /^\^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
@@ -100,7 +102,7 @@ export function checkCrateArchitecture(
             );
             continue;
         }
-        const deps = productionDependencies(manifest.text);
+        const deps = manifestDependencies(manifest.text);
         if (deps.includes("sqlx") && name !== "lemma-store") {
             problems.push(
                 `${manifest.path}: only lemma-store may depend on sqlx`,
@@ -251,12 +253,22 @@ export function checkMobileBoundaries(
     }
 }
 
-function productionDependencies(cargoToml: string): string[] {
-    const section =
-        cargoToml.split(/^\[dependencies\]\s*$/mu)[1]?.split(/^\[/mu)[0] ?? "";
-    return [...section.matchAll(/^([a-z0-9_-]+)\s*[.=]/gmu)]
-        .map((m) => m[1])
-        .filter((name): name is string => name !== undefined);
+function manifestDependencies(cargoToml: string): string[] {
+    const deps = new Set<string>();
+    let inDependencies = false;
+    for (const line of cargoToml.split(/\r?\n/u)) {
+        if (line.startsWith("[")) {
+            inDependencies = DEPENDENCY_SECTION.test(line.trim());
+            continue;
+        }
+        const name = inDependencies
+            ? /^([a-z0-9_-]+)\s*[.=]/u.exec(line)?.[1]
+            : undefined;
+        if (name !== undefined) {
+            deps.add(name);
+        }
+    }
+    return [...deps];
 }
 
 function checkWorkspaceCargoVersions(

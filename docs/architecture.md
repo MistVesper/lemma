@@ -14,7 +14,7 @@ Read this before changing anything under `crates/`. Terms follow the [glossary](
 | Engine | `lemma-engine` | Agent session runs (`send_input`, `watch_session`, `watch_session_statuses`, `abort_session`), resident session tree cache, steer/follow-up queues, ConnectRPC router, and loopback server |
 | Hosts | `lemma-daemon`, `lemma-napi`, `lemma-uniffi` | Daemon binary, Electron Node-API addon, and Android UniFFI facade |
 
-[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) enforces flat crate layout, downward-only layer dependencies, `sqlx` isolation in `lemma-store`, and SQL table ownership ([crates/AGENTS.md](../crates/AGENTS.md)).
+[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) enforces flat crate layout, downward-only layer dependencies and `sqlx` isolation in `lemma-store` across normal, dev, build, and target dependency sections, and SQL table ownership ([crates/AGENTS.md](../crates/AGENTS.md)).
 
 Keep presentation state, UI orchestration, and single-client behavior in the clients (`web/`, `desktop/`, `mobile/`); place only domain state, persistence, wire contracts, and model or tool execution shared across all three clients in the shared crates under `crates/`.
 

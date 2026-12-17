@@ -4,6 +4,7 @@
     "config:best-practices",
     ":semanticCommitTypeAll(chore)"
   ],
+  "ignorePresets": [":pinDevDependencies"],
   "timezone": "Asia/Shanghai",
   "schedule": ["before 6am on monday"],
   "labels": ["dependencies"],
@@ -18,6 +19,11 @@
     "automerge": true
   },
   "packageRules": [
+    {
+      "description": "Preserve ^x.y.z SemVer ranges in package.json to satisfy repo-check",
+      "matchManagers": ["npm"],
+      "rangeStrategy": "bump"
+    },
     {
       "description": "Use Google Maven Central mirror to avoid Maven Central 429 rate limits",
       "matchManagers": ["gradle"],

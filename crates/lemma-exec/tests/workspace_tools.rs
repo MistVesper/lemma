@@ -360,6 +360,32 @@ async fn a_command_that_ignores_sigterm_is_killed() -> Result<(), Box<dyn Error>
 
 #[cfg(unix)]
 #[tokio::test]
+async fn cancelling_for_shutdown_kills_a_command_without_the_sigterm_grace_period()
+-> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let cancel = CancelToken::new();
+    let env = LocalExecEnv::open(&workspace.0, cancel.clone()).await?;
+    tokio::spawn(async move {
+        time::sleep(Duration::from_millis(500)).await;
+        cancel.cancel_immediate();
+    });
+    let started = Instant::now();
+
+    let result = env
+        .exec_command("trap '' TERM; sleep 60", Duration::from_secs(60), &|_| {})
+        .await?;
+
+    let elapsed = started.elapsed();
+    assert_eq!(result.stop, Some(CommandStop::Aborted), "{result:?}");
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "expected a kill before the 2s grace period, took {elapsed:?}"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn stopping_a_command_also_kills_grandchildren_that_ignore_sigterm()
 -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;

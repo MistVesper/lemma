@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
+import { DrawerLayout } from "@/ui";
+
 import type { SessionTreeRow } from "../session-tree";
 import { SessionTreePane } from "./SessionTreePane";
 
@@ -122,5 +124,42 @@ it("supports WAI-ARIA tree keyboard navigation, search filtering, and inline lab
     expect(onSelectRow).toHaveBeenCalledWith("n2");
 
     await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("clears a non-empty search on Escape before Escape closes the drawer, and marks parent rows expanded", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn<() => void>();
+    render(
+        <DrawerLayout
+            drawerId="tree"
+            onClose={onClose}
+            drawer={
+                <SessionTreePane
+                    rows={ROWS}
+                    pathCount={2}
+                    onSelectRow={vi.fn<(id: string) => void>()}
+                    onSaveLabel={vi.fn<(id: string, label: string) => void>()}
+                    onClose={onClose}
+                />
+            }
+        >
+            <p>conversation</p>
+        </DrawerLayout>,
+    );
+
+    const expanded = screen
+        .getAllByRole("treeitem")
+        .map((item) => item.getAttribute("aria-expanded"));
+    expect(expanded).toEqual(["true", null, "true"]);
+
+    const search = screen.getByRole("searchbox", { name: "Search tree…" });
+    await user.type(search, "missing-node");
+    await user.keyboard("{Escape}");
+    expect(search).toHaveProperty("value", "");
+    expect(screen.getAllByRole("treeitem")).toHaveLength(3);
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
 });

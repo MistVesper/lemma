@@ -17,7 +17,9 @@ const FILTERS = [
 
 /**
  * Session branch tree drawer with combobox search, filter pills, WAI-ARIA
- * `role="tree"` keyboard navigation, fork rails, and inline labeling.
+ * `role="tree"` keyboard navigation, fork rails, and inline labeling. Escape in
+ * a non-empty search clears it; otherwise Escape reaches the drawer and closes
+ * it.
  */
 export function SessionTreePane({
     rows,
@@ -84,6 +86,12 @@ export function SessionTreePane({
         event: KeyboardEvent<HTMLElement>,
         focusDom: boolean,
     ) => {
+        if (event.key === "Escape" && !focusDom && query !== "") {
+            event.preventDefault();
+            setQuery("");
+            setCursor(0);
+            return;
+        }
         const len = visibleRows.length;
         if (len === 0) {
             return;

@@ -104,6 +104,7 @@ export function TreePaneRow({
             role="treeitem"
             aria-selected={row.onPath}
             aria-level={row.rails.length + 1}
+            aria-expanded={row.isLeaf ? undefined : true}
             tabIndex={active ? 0 : -1}
             data-active={active ? "" : undefined}
             onFocus={onFocusRow}

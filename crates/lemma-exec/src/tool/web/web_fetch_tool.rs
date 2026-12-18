@@ -37,7 +37,8 @@ impl WebFetchTool {
     }
 
     async fn fetch_backends(&self, url: &str) -> Result<Value, ToolError> {
-        let mut last_error = ToolError::Execution(String::new());
+        let mut failures = Vec::new();
+        let mut last_error = None;
         for backend in &self.backends {
             if self.cancel.is_cancelled() {
                 return Err(ToolError::Execution("aborted".to_owned()));
@@ -45,10 +46,17 @@ impl WebFetchTool {
             match backend.fetch(url.to_owned(), &self.cancel).await {
                 Ok(result) => return Ok(result),
                 Err(error) if self.cancel.is_cancelled() => return Err(error),
-                Err(error) => last_error = error,
+                Err(error) => {
+                    failures.push(format!("{}: {error}", backend.name()));
+                    last_error = Some(error);
+                }
             }
         }
-        Err(last_error)
+        let message = format!("all fetch backends failed: {}", failures.join("; "));
+        match last_error {
+            Some(ToolError::Validation(_)) => Err(ToolError::Validation(message)),
+            _ => Err(ToolError::Execution(message)),
+        }
     }
 }
 

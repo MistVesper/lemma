@@ -2,13 +2,22 @@ name: Desktop CI
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full platform matrix and package the app
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
   push:
     branches:
       - main
     paths:
       - "desktop/**"
       - "web/**"
-      - "packages/**"
       - "design/**"
       - "i18n/**"
       - "proto/**"
@@ -21,6 +30,7 @@ on:
       - "tsconfig.base.json"
       - ".oxlintrc.json"
       - ".oxfmtrc.json"
+      - "codecov.yml"
       - "justfile"
       - "mise.toml"
       - ".github/workflows/desktop-ci.yml"
@@ -28,7 +38,6 @@ on:
     paths:
       - "desktop/**"
       - "web/**"
-      - "packages/**"
       - "design/**"
       - "i18n/**"
       - "proto/**"
@@ -41,6 +50,7 @@ on:
       - "tsconfig.base.json"
       - ".oxlintrc.json"
       - ".oxfmtrc.json"
+      - "codecov.yml"
       - "justfile"
       - "mise.toml"
       - ".github/workflows/desktop-ci.yml"
@@ -84,13 +94,15 @@ jobs:
       - name: Lint
         run: just desktop-lint-check
 
+  # The ubuntu-latest leg runs the suite with coverage, which enforces the
+  # coverage gate and uploads to Codecov; the other legs run plain vitest.
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.full && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -119,7 +131,73 @@ jobs:
         run: just desktop-build
 
       - name: Test
+        if: matrix.os != 'ubuntu-latest'
         run: just desktop-test
+
+      - name: Coverage
+        id: coverage
+        if: matrix.os == 'ubuntu-latest'
+        run: just desktop-cov --reporter=default --reporter=junit --outputFile.junit=junit.xml
+
+      - name: Upload to Codecov
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: desktop/coverage/lcov.info
+          flags: desktop
+
+      - name: Upload test results to Codecov
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: desktop/junit.xml
+          flags: desktop
+          report_type: test_results
+
+  package:
+    name: Package (${{ matrix.os }})
+    if: inputs.full
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - name: Setup mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+        with:
+          install_args: node buf protobuf just mr-boxington
+
+      - name: Rust cache
+        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        with:
+          cache-key-suffix: desktop-package
+
+      - name: Locate npm cache
+        id: npm-cache
+        shell: bash
+        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache npm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Package
+        run: just desktop-package
 
   check:
     name: check
@@ -127,12 +205,15 @@ jobs:
     needs:
       - lint
       - test
+      - package
     if: ${{ always() }}
     steps:
       - name: Verify required jobs
         run: |
           if [ "${{ needs.lint.result }}" != "success" ] || \
-             [ "${{ needs.test.result }}" != "success" ]; then
+             [ "${{ needs.test.result }}" != "success" ] || \
+             { [ "${{ needs.package.result }}" != "success" ] && \
+               [ "${{ needs.package.result }}" != "skipped" ]; }; then
             echo "Desktop CI failed"
             exit 1
           fi

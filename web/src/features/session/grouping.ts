@@ -1,16 +1,11 @@
-import { formatClockTime } from "@lemma/ui";
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 
-export interface SessionSummary {
-    id: string;
-    title: string;
-    updatedAtMs: number;
-    directory?: string;
-    activeMessageId?: string;
-}
+import type { Session } from "@/gen/lemma/v1/session_pb";
+import { formatClockTime } from "@/ui";
 
 export interface DirectoryGroup {
     directory: string;
-    items: SessionSummary[];
+    items: Session[];
 }
 
 export const VISIBLE_SESSION_LIMIT = 4;
@@ -20,9 +15,11 @@ const COLLAPSE_THRESHOLD = 5;
  * Groups sessions by bound directory (`""` for default workspace), newest
  * activity first.
  */
-export function groupSessions(sessions: SessionSummary[]): DirectoryGroup[] {
-    const byDirectory = new Map<string, SessionSummary[]>();
-    const sorted = sessions.toSorted((a, b) => b.updatedAtMs - a.updatedAtMs);
+export function groupSessions(sessions: readonly Session[]): DirectoryGroup[] {
+    const byDirectory = new Map<string, Session[]>();
+    const sorted = sessions.toSorted(
+        (a, b) => sessionUpdatedMs(b) - sessionUpdatedMs(a),
+    );
     for (const session of sorted) {
         const key = session.directory ?? "";
         const items = byDirectory.get(key);
@@ -36,6 +33,11 @@ export function groupSessions(sessions: SessionSummary[]): DirectoryGroup[] {
         directory,
         items,
     }));
+}
+
+/** Milliseconds since the epoch of the session's last activity; 0 when unknown. */
+export function sessionUpdatedMs(session: Session): number {
+    return session.updatedAt === undefined ? 0 : timestampMs(session.updatedAt);
 }
 
 /** Terminal path segment of `directory`, or `defaultLabel` when unbound. */
@@ -56,9 +58,9 @@ export function directoryBasename(
  * is true.
  */
 export function visibleDirectorySessions(
-    items: SessionSummary[],
+    items: Session[],
     expanded: boolean,
-): { visible: SessionSummary[]; hiddenCount: number } {
+): { visible: Session[]; hiddenCount: number } {
     if (items.length <= COLLAPSE_THRESHOLD || expanded) {
         return { visible: items, hiddenCount: 0 };
     }

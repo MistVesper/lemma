@@ -1,11 +1,10 @@
-import { toast, Wordmark } from "@lemma/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ModelProviderGroup } from "@/features/provider";
+import type { ModelProviderGroup, ParamCatalogItem } from "@/features/provider";
 import { errorText } from "@/i18n/error-text";
+import { toast, Wordmark } from "@/ui";
 
-import { adoptDraftRequest } from "../session-request";
 import { useActiveSessionStore } from "../store";
 import { useModelSelection } from "../useModelSelection";
 import type { ModelSelection } from "../useModelSelection";
@@ -20,8 +19,9 @@ export interface NewSessionStageProps {
     directoryControl: SessionDirectoryControl;
     modelOptions: ModelSelection[];
     providers: ModelProviderGroup[];
+    paramCatalog: readonly ParamCatalogItem[];
     onOpenProviders: () => void;
-    onCreateSession: (directory?: string) => Promise<string>;
+    onSessionCreated?: ((sessionId: string) => void) | undefined;
 }
 
 /** Centered home stage for composing the first message of a new session. */
@@ -29,13 +29,14 @@ export function NewSessionStage({
     directoryControl,
     modelOptions,
     providers,
+    paramCatalog,
     onOpenProviders,
-    onCreateSession,
+    onSessionCreated,
 }: NewSessionStageProps) {
     const { t } = useTranslation();
     const [creating, setCreating] = useState(false);
     const { model, selectModel } = useModelSelection(modelOptions);
-    const request = useSessionRequest("", providers, model);
+    const request = useSessionRequest("", providers, paramCatalog, model);
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
     const handleSubmit =
@@ -45,14 +46,16 @@ export function NewSessionStage({
                   setCreating(true);
                   void (async () => {
                       try {
-                          const target = request.turnTarget(model);
-                          const createdId = await onCreateSession(
-                              directoryControl.directory,
-                          );
-                          adoptDraftRequest(createdId);
-                          const state = useActiveSessionStore.getState();
-                          state.beginCreatedSession(createdId);
-                          await state.send(target, text);
+                          const { sessionId, turn } =
+                              await useActiveSessionStore
+                                  .getState()
+                                  .startNewSession({
+                                      directory: directoryControl.directory,
+                                      target: request.turnTarget(model),
+                                      content: text,
+                                  });
+                          onSessionCreated?.(sessionId);
+                          await turn;
                       } catch (error) {
                           toast.error(errorText(error, t));
                       } finally {

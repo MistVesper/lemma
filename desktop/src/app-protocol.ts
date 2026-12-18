@@ -17,11 +17,23 @@ export const serveApp = () => {
 };
 
 export const serveWebFile = (request: Request): Promise<Response> => {
-    const file = path.join(
-        WEB_ROOT,
-        decodeURIComponent(new URL(request.url).pathname),
-    );
-    if (path.relative(WEB_ROOT, file).startsWith("..")) {
+    const parsed = URL.parse(request.url);
+    if (
+        parsed === null ||
+        parsed.protocol !== "app:" ||
+        parsed.host !== "lemma"
+    ) {
+        return Promise.resolve(new Response(null, { status: 404 }));
+    }
+    let decodedPath: string;
+    try {
+        decodedPath = decodeURIComponent(parsed.pathname);
+    } catch {
+        return Promise.resolve(new Response(null, { status: 400 }));
+    }
+    const file = path.join(WEB_ROOT, decodedPath);
+    const relative = path.relative(WEB_ROOT, file);
+    if (relative.startsWith("..") || path.isAbsolute(relative)) {
         return Promise.resolve(new Response(null, { status: 404 }));
     }
     const target =
@@ -29,7 +41,9 @@ export const serveWebFile = (request: Request): Promise<Response> => {
     return net.fetch(pathToFileURL(target).href);
 };
 
-export const isAppUrl = (url: string) => {
-    const target = new URL(url);
-    return target.protocol === "app:" && target.host === "lemma";
+export const isAppUrl = (url: string): boolean => {
+    const target = URL.parse(url);
+    return (
+        target !== null && target.protocol === "app:" && target.host === "lemma"
+    );
 };

@@ -1,14 +1,15 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@lemma/ui";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
-interface WireValueSelectProps<Value> {
+interface WireValueSelectProps<Value extends string | boolean> {
     label: string;
     value: Value | undefined;
     choices: readonly (readonly [value: Value, wire: string])[];
@@ -16,10 +17,10 @@ interface WireValueSelectProps<Value> {
 }
 
 /**
- * Picks one wire value of a feature, or "Not sent" to leave its field out of
+ * Picks one wire value of a parameter, or "Not sent" to omit its field from
  * requests.
  */
-export function WireValueSelect<Value extends number | boolean>({
+export function WireValueSelect<Value extends string | boolean>({
     label,
     value,
     choices,

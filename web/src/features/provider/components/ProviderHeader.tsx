@@ -1,6 +1,7 @@
-import { SettingsPage, Switch } from "@lemma/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+
+import { SettingsPage, Switch } from "@/ui";
 
 interface ProviderHeaderProps {
     index?: ReactNode;

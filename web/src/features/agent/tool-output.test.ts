@@ -6,14 +6,13 @@ import {
     parseJsonObject,
     parseToolOutput,
 } from "./tool-output";
-import type { UiToolCall } from "./ui-message";
+import type { ToolCallRun } from "./tool-output";
 
 const call = (
     name: string,
     output: string,
-    extra: Partial<UiToolCall> = {},
-): UiToolCall => ({
-    id: "c1",
+    extra: Partial<ToolCallRun> = {},
+): ToolCallRun => ({
     name,
     arguments: "{}",
     output,
@@ -22,6 +21,9 @@ const call = (
     state: "done",
     ...extra,
 });
+
+const detailOf = (name: string, output: string, details = "") =>
+    parseToolOutput(call(name, output, { details }), "arg").detail;
 
 describe("tool-output", () => {
     it("extracts path segments and validates non-empty strings and plain JSON objects", () => {
@@ -59,6 +61,19 @@ describe("tool-output", () => {
         expect(
             parseToolOutput(call("write_file", "wrote 10 bytes"), "README"),
         ).toEqual({ detail: { kind: "output", text: "wrote 10 bytes" } });
+        expect(
+            parseToolOutput(
+                call("write_file", '{"success":true}', {
+                    arguments: '{"path":"README.md","content":"# Hello"}',
+                }),
+                "README.md",
+            ),
+        ).toEqual({
+            detail: { kind: "code", code: "# Hello", language: "markdown" },
+        });
+        expect(
+            parseToolOutput(call("web_fetch", "raw fetch"), "https://e.com"),
+        ).toEqual({ detail: { kind: "output", text: "raw fetch" } });
 
         expect(
             parseToolOutput(
@@ -146,6 +161,65 @@ describe("tool-output", () => {
 
         expect(parseToolOutput(call("custom_tool", "done"), "")).toEqual({
             detail: { kind: "output", text: "done" },
+        });
+    });
+
+    it("parses partial web search hits, fetched pages, and quiet bash runs", () => {
+        expect(
+            detailOf(
+                "web_search",
+                "",
+                JSON.stringify({
+                    results: [
+                        "skip-non-object",
+                        {
+                            title: "Rust",
+                            url: "https://rust-lang.org",
+                            snippet: "Lang",
+                        },
+                        { url: "https://doc.rust-lang.org", summary: "Docs" },
+                        { text: "Fallback text" },
+                        {},
+                    ],
+                }),
+            ),
+        ).toEqual({
+            kind: "web",
+            hits: [
+                {
+                    title: "Rust",
+                    url: "https://rust-lang.org",
+                    snippet: "Lang",
+                },
+                {
+                    title: "https://doc.rust-lang.org",
+                    url: "https://doc.rust-lang.org",
+                    snippet: "Docs",
+                },
+                { title: "", url: "", snippet: "Fallback text" },
+                { title: "", url: "", snippet: "" },
+            ],
+        });
+        expect(
+            detailOf(
+                "web_fetch",
+                "",
+                JSON.stringify({ title: "Title", content: "Body" }),
+            ),
+        ).toEqual({ kind: "output", text: "Title\n\nBody" });
+        expect(
+            detailOf("web_fetch", JSON.stringify({ text: "Only text" })),
+        ).toEqual({ kind: "output", text: "Only text" });
+        expect(
+            detailOf("web_fetch", JSON.stringify({ title: "Only title" })),
+        ).toEqual({ kind: "output", text: "Only title" });
+        expect(detailOf("web_fetch", "{}")).toEqual({
+            kind: "output",
+            text: "{}",
+        });
+        expect(detailOf("bash", "", JSON.stringify({ exit_code: 0 }))).toEqual({
+            kind: "output",
+            text: "",
         });
     });
 });

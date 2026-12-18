@@ -1,5 +1,7 @@
-import { cn } from "@lemma/ui";
+import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+
+import { cn } from "@/ui";
 
 import type { SessionTreeRow } from "../session-tree";
 
@@ -58,15 +60,22 @@ function TreeRowRail({ row }: { row: SessionTreeRow }) {
     );
 }
 
+function focusInput(el: HTMLInputElement | null) {
+    el?.focus();
+}
+
 /**
- * One row of the session tree drawer with 16px fork rails and optional inline
- * label editing.
+ * One WAI-ARIA `treeitem` row of the session tree drawer with 16px fork rails,
+ * roving `tabIndex`, keyboard navigation, and inline label editing.
  */
 export function TreePaneRow({
     row,
     active,
     isEditing,
     draft,
+    rowRef,
+    onFocusRow,
+    onTreeKeyDown,
     onSelect,
     onStartEdit,
     onDraftChange,
@@ -77,6 +86,9 @@ export function TreePaneRow({
     active: boolean;
     isEditing: boolean;
     draft: string;
+    rowRef: (el: HTMLDivElement | null) => void;
+    onFocusRow: () => void;
+    onTreeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
     onSelect: () => void;
     onStartEdit: () => void;
     onDraftChange: (value: string) => void;
@@ -88,14 +100,27 @@ export function TreePaneRow({
 
     return (
         <div
+            ref={rowRef}
+            role="treeitem"
+            aria-selected={row.onPath}
+            aria-level={row.rails.length + 1}
+            aria-expanded={row.isLeaf ? undefined : true}
+            tabIndex={active ? 0 : -1}
             data-active={active ? "" : undefined}
-            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-fast hover:bg-accent data-active:bg-accent"
+            onFocus={onFocusRow}
+            onKeyDown={(event) => {
+                if (event.target === event.currentTarget) {
+                    onTreeKeyDown(event);
+                }
+            }}
+            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-fast outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-accent"
         >
             <TreeRowRail row={row} />
             <button
                 type="button"
+                tabIndex={-1}
                 onClick={onSelect}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm py-1 text-left outline-none"
             >
                 <span
                     className={cn(
@@ -120,6 +145,7 @@ export function TreePaneRow({
             </button>
             {isEditing ? (
                 <input
+                    ref={focusInput}
                     type="text"
                     value={draft}
                     onChange={(event) =>

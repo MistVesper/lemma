@@ -1,40 +1,44 @@
-import {
-    Button,
-    cn,
-    formatClockTime,
-    formatDuration,
-    Markdown,
-} from "@lemma/ui";
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ConversationTurn } from "../active-path";
-import { buildStepsSummary, stepVerb } from "../step-details";
+import type { Message } from "@/gen/lemma/v1/session_pb";
+import { Button, cn, formatClockTime, formatDuration, Markdown } from "@/ui";
+
+import { replyState } from "../conversation";
+import type { ConversationTurn } from "../conversation";
+import { epochMs, messageText } from "../message-text";
 import type { TurnStep } from "../step-details";
-import type { UiMessage } from "../ui-message";
+import { buildStepsSummary, stepVerb } from "../step-labels";
 import { StepTimeline } from "./StepTimeline";
 import type { StepTimelineRow } from "./StepTimeline";
 import { TurnReplyActions } from "./TurnReplyActions";
 
-interface TurnViewProps {
+export interface TurnViewProps {
     turn: ConversationTurn;
     activePaneStepId: string | undefined;
-    streaming?: boolean | undefined;
     onInspectStep: (step: TurnStep) => void;
     onInspectCode: (code: string, language: string) => void;
     onRegenerate?:
-        | ((turn: ConversationTurn, reply: UiMessage) => void)
+        | ((turn: ConversationTurn, reply: Message) => void)
         | undefined;
 }
 
+const QED_MARK = (
+    <span
+        aria-hidden="true"
+        className="qed-mark"
+    />
+);
+
 /**
  * Single conversation turn with sticky user card, collapsible step timeline,
- * final reply, and settled actions.
+ * final reply, and settled actions. Memoized so settled historical turns do not
+ * re-render during live-turn streaming deltas or when a live turn starts or
+ * ends.
  */
-export function TurnView({
+export const TurnView = memo(function TurnView({
     turn,
     activePaneStepId,
-    streaming = false,
     onInspectStep,
     onInspectCode,
     onRegenerate,
@@ -42,15 +46,30 @@ export function TurnView({
     const { t } = useTranslation();
     const [stepsOpen, setStepsOpen] = useState(false);
 
+    const renderCodeActions = useCallback(
+        (block: { code: string; language: string }) => (
+            <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => onInspectCode(block.code, block.language)}
+            >
+                {t("session.openInPane")}
+            </Button>
+        ),
+        [onInspectCode, t],
+    );
+
+    const userTime = epochMs(turn.userMessage.createdAt);
     const timeLabel =
-        turn.userMessage.createdAtMs === undefined
-            ? undefined
-            : formatClockTime(turn.userMessage.createdAtMs);
+        userTime === undefined ? undefined : formatClockTime(userTime);
 
     const reply = turn.finalReply;
-    const showReply = reply !== undefined && reply.content !== "";
-    const showAborted = reply?.status === "aborted";
-    const settledReply = reply?.status === "done" ? reply : undefined;
+    const state = replyState(turn);
+    const replyText = reply === undefined ? "" : messageText(reply);
+    const showReply = replyText !== "";
+    const showAborted = state === "aborted";
+    const settledReply = state === "done" ? reply : undefined;
     const footerMeta =
         settledReply === undefined
             ? undefined
@@ -89,7 +108,7 @@ export function TurnView({
                 className="sticky top-2.5 z-10 mb-3.5 flex items-baseline gap-4 rounded-lg bg-selected px-3.5 py-2.5 text-reading font-normal text-foreground sm:-mx-3.5"
             >
                 <div className="min-w-0 flex-1 wrap-break-word">
-                    {turn.userMessage.content}
+                    {messageText(turn.userMessage)}
                 </div>
                 {timeLabel !== undefined && (
                     <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
@@ -112,37 +131,18 @@ export function TurnView({
             )}
             {showReply && (
                 <Markdown
-                    streaming={reply.status === "streaming"}
-                    endMark={
-                        reply.status === "done" ? (
-                            <span
-                                aria-hidden="true"
-                                className="qed-mark"
-                            />
-                        ) : undefined
-                    }
-                    renderCodeActions={(block) => (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() =>
-                                onInspectCode(block.code, block.language)
-                            }
-                        >
-                            {t("session.openInPane")}
-                        </Button>
-                    )}
+                    streaming={state === "streaming"}
+                    endMark={state === "done" ? QED_MARK : undefined}
+                    renderCodeActions={renderCodeActions}
                 >
-                    {reply.content}
+                    {replyText}
                 </Markdown>
             )}
             {settledReply !== undefined && (
                 <div className="mt-2">
                     <TurnReplyActions
-                        text={settledReply.content}
+                        text={replyText}
                         meta={footerMeta}
-                        regenerateDisabled={streaming}
                         onRegenerate={
                             onRegenerate === undefined
                                 ? undefined
@@ -158,14 +158,21 @@ export function TurnView({
             )}
         </div>
     );
-}
+});
 
 function turnFooterMeta(
     turn: ConversationTurn,
-    reply: UiMessage,
+    reply: Message,
 ): string | undefined {
-    const startMs = turn.userMessage.createdAtMs;
-    const endMs = reply.thinkingFinishedAt ?? reply.createdAtMs;
+    const thinking = reply.blocks.findLast(
+        (block) => block.kind.case === "thinking",
+    )?.kind;
+    const startMs = epochMs(turn.userMessage.createdAt);
+    const endMs = epochMs(
+        (thinking?.case === "thinking"
+            ? thinking.value.finishedAt
+            : undefined) ?? reply.createdAt,
+    );
     const durationText =
         startMs !== undefined && endMs !== undefined && endMs > startMs
             ? formatDuration(endMs - startMs)

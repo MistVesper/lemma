@@ -42,7 +42,7 @@ npm ci
 
 | 变量 | 读取方 | 含义 |
 | --- | --- | --- |
-| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.db`、`sessions/`、`blobs/`、`secrets.json` 与 `workspaces/` 所在的数据目录（默认 `./data`） |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.lock`、`lemma.db`、`sessions/`、`secrets.json` 与 `workspaces/` 所在的数据目录（默认 `./data`） |
 | `LEMMA_PORT` | `lemma-daemon` | `lemma-daemon` 在 `127.0.0.1` 上监听的 TCP 端口（默认 `1025`） |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | 未打包桌面端加载 `lemma-napi` 所用的 Cargo profile（默认 `debug`） |
 | `LEMMA_DEBUG_PORT` | `desktop/` | Chromium 远程调试端口 |
@@ -73,5 +73,7 @@ Cargo 通过 `mbx`（由 `mise.toml` 的 `[wrappers.cargo]` 接管）在多 work
 ### CI 工作流
 
 [.github/workflows/](../.github/workflows/) 下的检查与覆盖率工作流调用与本地相同的 `just` recipe。各工作流的触发条件、路径过滤、系统矩阵与缓存配置以工作流文件本身为准。
+
+pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner；各领域 `ubuntu-latest` 测试 job 同时执行覆盖率门禁并上传 Codecov。[Nightly 工作流](../.github/workflows/nightly.yml)以 `full: true` 调用同一组工作流，额外运行 Windows、macOS 与 Linux arm64 测试、全部 Android ABI 构建与桌面端打包，并对全部语言执行 CodeQL 分析；CodeQL 只在 Nightly 或手动触发时运行。合并前需要验证平台相关代码时，在分支上手动触发相应工作流并勾选 `full`。
 
 每个 job 只安装其 `install_args` 列出的 mise 工具：所有工作流都设置 `MISE_AUTO_INSTALL: false`，任何命令都不会按需安装 `mise.toml` 中的其余工具；需要其他工具的 job 须将其加入 `install_args`。

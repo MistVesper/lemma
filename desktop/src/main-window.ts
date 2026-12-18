@@ -2,31 +2,24 @@ import path from "node:path";
 import { BrowserWindow, nativeTheme, shell } from "electron";
 
 import { APP_ORIGIN, isAppUrl } from "./app-protocol";
-import type { TitleBarState } from "./desktop-bridge";
+import { fatalPageDataUrl } from "./fatal-page";
 import { themeColors } from "./gen/theme-colors";
 import { TITLEBAR_HEIGHT } from "./titlebar";
+import type { TitleBarState } from "./titlebar";
 
 export const loadFatalPage = (window: BrowserWindow | null, detail: string) => {
-    if (window === null) {
+    if (window === null || window.isDestroyed()) {
         return;
     }
     const colors =
         themeColors[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Lemma</title></head>
-<body style="margin:0;font-family:system-ui,sans-serif;background:${colors.background};color:${colors.foreground}">
-<main style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100vh">
-<h1 style="font-size:16px;font-weight:600;margin:0">Cannot start the engine</h1>
-<p style="opacity:0.7;font-size:14px;margin:0">${detail}</p>
-</main></body></html>`;
-    window
-        .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-        .catch((err: unknown) => {
-            console.error("fatal page failed to load:", err);
-        });
+    window.loadURL(fatalPageDataUrl(detail, colors)).catch((err: unknown) => {
+        console.error("fatal page failed to load:", err);
+    });
 };
 
 export const loadApp = (window: BrowserWindow | null) => {
-    if (window === null) {
+    if (window === null || window.isDestroyed()) {
         return;
     }
     window.loadURL(`${APP_ORIGIN}/`).catch((err: unknown) => {
@@ -95,7 +88,7 @@ const initialTitleBarState = (): TitleBarState => ({
 });
 
 const openExternalLink = (url: string) => {
-    if (new URL(url).protocol === "https:") {
+    if (URL.parse(url)?.protocol === "https:") {
         void shell.openExternal(url);
     }
 };

@@ -4,9 +4,7 @@ function ignoreWindowCommand(): void {}
 
 export class BrowserAdapter implements PlatformAdapter {
     readonly baseUrl = "/";
-    readonly fetch: typeof globalThis.fetch = (input, init) =>
-        globalThis.fetch(input, init);
-
+    readonly token = null;
     readonly directoryPicker = null;
 
     readonly window: WindowCapabilities = {

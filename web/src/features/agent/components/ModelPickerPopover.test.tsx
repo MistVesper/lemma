@@ -6,11 +6,14 @@ import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
 import { requestParams } from "@/features/provider";
-import type { ModelFeatures, ParamState } from "@/features/provider";
+import type { ParamState } from "@/features/provider";
 import {
-    OpenaiChatFeaturesSchema,
-    OpenaiReasoningEffort,
-} from "@/gen/lemma/v1/openai_chat_pb";
+    ApiFormat,
+    ModelSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
+    ParamSurface,
+} from "@/gen/lemma/v1/provider_pb";
 
 import { ModelPickerPopover } from "./ModelPickerPopover";
 
@@ -81,6 +84,14 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     expect(
         (await screen.findByRole("option", { name: /Model One/u })).textContent,
     ).toBe("Model Onem1");
+    const searchWithModels = await screen.findByRole("searchbox", {
+        name: "Search models…",
+    });
+    await user.type(searchWithModels, "zzz");
+    expect(
+        await screen.findByText("No models match the current filter."),
+    ).toBeDefined();
+    await user.clear(searchWithModels);
     await user.click(
         screen.getByRole("button", { name: "Disabled · Settings" }),
     );
@@ -120,24 +131,64 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     });
     await user.type(search, "zzz");
     expect(
-        await screen.findByText("No models match the current filter."),
+        await screen.findByText("No enabled models. Enable one in settings."),
     ).toBeDefined();
 });
 
 it("switches the selected model's levels above the search and names the first one on the trigger", async () => {
     const user = userEvent.setup();
     const onChangeParam = vi.fn<PickerProps["onChangeParam"]>();
-    const features: ModelFeatures = {
-        case: "openaiChat",
-        value: create(OpenaiChatFeaturesSchema, {
-            reasoningEffort: {
-                values: [OpenaiReasoningEffort.LOW, OpenaiReasoningEffort.HIGH],
-                defaultValue: OpenaiReasoningEffort.LOW,
-            },
-            enableThinking: {},
-            temperature: { min: 0, max: 2 },
+    const catalog = [
+        create(ParamCatalogItemSchema, {
+            apiFormat: ApiFormat.OPENAI,
+            wire: "reasoning_effort",
+            surface: ParamSurface.PILL,
+            template: create(ParamSpecSchema, {
+                key: "reasoning_effort",
+                domain: { case: "choice", value: { values: ["low", "high"] } },
+            }),
         }),
-    };
+        create(ParamCatalogItemSchema, {
+            apiFormat: ApiFormat.OPENAI,
+            wire: "enable_thinking",
+            surface: ParamSurface.PILL,
+            template: create(ParamSpecSchema, {
+                key: "enable_thinking",
+                domain: { case: "flag", value: {} },
+            }),
+        }),
+        create(ParamCatalogItemSchema, {
+            apiFormat: ApiFormat.OPENAI,
+            wire: "temperature",
+            surface: ParamSurface.PARAMS,
+            step: 0.1,
+            template: create(ParamSpecSchema, {
+                key: "temperature",
+                domain: { case: "floatRange", value: { min: 0, max: 2 } },
+            }),
+        }),
+    ];
+    const modelSpec = create(ModelSchema, {
+        id: "m1",
+        name: "Model One",
+        params: [
+            create(ParamSpecSchema, {
+                key: "reasoning_effort",
+                domain: {
+                    case: "choice",
+                    value: { values: ["low", "high"], defaultValue: "low" },
+                },
+            }),
+            create(ParamSpecSchema, {
+                key: "enable_thinking",
+                domain: { case: "flag", value: {} },
+            }),
+            create(ParamSpecSchema, {
+                key: "temperature",
+                domain: { case: "floatRange", value: { min: 0, max: 2 } },
+            }),
+        ],
+    });
 
     function Harness() {
         const [open, setOpen] = useState(false);
@@ -155,7 +206,12 @@ it("switches the selected model's levels above the search and names the first on
                         models: [{ id: "m1", name: "Model One" }],
                     },
                 ]}
-                params={requestParams(features, stored)}
+                params={requestParams(
+                    modelSpec,
+                    ApiFormat.OPENAI,
+                    catalog,
+                    stored,
+                )}
                 onSelectModel={vi.fn<PickerProps["onSelectModel"]>()}
                 onChangeParam={(name, state) => {
                     onChangeParam(name, state);
@@ -174,32 +230,32 @@ it("switches the selected model's levels above the search and names the first on
     expect(screen.queryByRole("combobox", { name: "Temperature" })).toBeNull();
 
     await pick(user, "Reasoning effort", "high");
-    expect(onChangeParam).toHaveBeenLastCalledWith("reasoningEffort", {
-        kind: "number",
+    expect(onChangeParam).toHaveBeenLastCalledWith("reasoning_effort", {
+        kind: "choice",
         on: true,
-        value: OpenaiReasoningEffort.HIGH,
+        value: "high",
     });
     expect(
         screen.getByRole("button", { name: "Model One · high" }),
     ).toBeDefined();
 
     await pick(user, "Reasoning effort", "Not sent");
-    expect(onChangeParam).toHaveBeenLastCalledWith("reasoningEffort", {
-        kind: "number",
+    expect(onChangeParam).toHaveBeenLastCalledWith("reasoning_effort", {
+        kind: "choice",
         on: false,
-        value: OpenaiReasoningEffort.HIGH,
+        value: "high",
     });
     expect(screen.getByRole("button", { name: "Model One" })).toBeDefined();
 
     await pick(user, "Thinking switch", "false");
-    expect(onChangeParam).toHaveBeenLastCalledWith("enableThinking", {
+    expect(onChangeParam).toHaveBeenLastCalledWith("enable_thinking", {
         kind: "bool",
         on: true,
         value: false,
     });
 
     await pick(user, "Thinking switch", "Not sent");
-    expect(onChangeParam).toHaveBeenLastCalledWith("enableThinking", {
+    expect(onChangeParam).toHaveBeenLastCalledWith("enable_thinking", {
         kind: "bool",
         on: false,
         value: false,

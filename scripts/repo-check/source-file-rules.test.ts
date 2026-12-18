@@ -17,7 +17,7 @@ void test("checkSourceFile rejects catch-all module names while allowing Rust in
     );
     assert.equal(
         runCheck(
-            "crates/shared/lemma-engine/tests/common/mod.rs",
+            "crates/lemma-engine/tests/common/mod.rs",
             "pub fn setup() {}\n",
             true,
         ).length,
@@ -27,7 +27,7 @@ void test("checkSourceFile rejects catch-all module names while allowing Rust in
 
 void test("checkSourceFile rejects mod.rs inside Rust src directories", () => {
     const problems = runCheck(
-        "crates/shared/lemma-core/src/foo/mod.rs",
+        "crates/lemma-core/src/foo/mod.rs",
         "pub struct Foo;\n",
     );
     assert.ok(problems.some((p) => p.includes("instead of mod.rs")));
@@ -37,16 +37,15 @@ void test("checkSourceFile excludes trailing Rust #[cfg(test)] mod tests from th
     const prod = "pub fn f() {}\n".repeat(300);
     const unitTests = `\n#[cfg(test)]\nmod tests {\n${"    #[test]\n    fn ok() {}\n".repeat(20)}}\n`;
     assert.deepEqual(
-        runCheck("crates/shared/lemma-core/src/sample.rs", prod + unitTests),
+        runCheck("crates/lemma-core/src/sample.rs", prod + unitTests),
         [],
     );
 
     const overProd = "pub fn f() {}\n".repeat(301);
     assert.ok(
-        runCheck(
-            "crates/shared/lemma-core/src/sample.rs",
-            overProd + unitTests,
-        ).some((p) => p.includes("301 lines, over the 300-line limit")),
+        runCheck("crates/lemma-core/src/sample.rs", overProd + unitTests).some(
+            (p) => p.includes("301 lines, over the 300-line limit"),
+        ),
     );
 });
 
@@ -79,13 +78,23 @@ void test("checkSourceFile requires oxlint-disable comments to include a -- reas
     );
 });
 
-void test("checkSourceFile rejects className and style props on feature and composite components", () => {
-    const bad =
+void test("checkSourceFile rejects className and style props on feature and composite components while allowing ui primitives", () => {
+    const withClassName =
         "export function Card({ className }: { className?: string }) { return <div>{className}</div>; }\n";
     assert.ok(
-        runCheck("web/src/features/agent/components/Card.tsx", bad).some((p) =>
+        runCheck(
+            "web/src/features/agent/components/Card.tsx",
+            withClassName,
+        ).some((p) => p.includes("className or style")),
+    );
+    assert.ok(
+        runCheck("web/src/ui/composites/Card.tsx", withClassName).some((p) =>
             p.includes("className or style"),
         ),
+    );
+    assert.deepEqual(
+        runCheck("web/src/ui/primitives/Card.tsx", withClassName),
+        [],
     );
 });
 
@@ -93,7 +102,7 @@ void test("checkSourceFile enforces Kotlin lowercase package names and private b
     const badPkg =
         "package io.github.mistvesper.lemma.ui_session\nclass Sample\n";
     assert.ok(
-        runCheck("mobile/shared/src/commonMain/kotlin/Sample.kt", badPkg).some(
+        runCheck("mobile/shared/src/androidMain/kotlin/Sample.kt", badPkg).some(
             (p) => p.includes("package name"),
         ),
     );
@@ -102,7 +111,7 @@ void test("checkSourceFile enforces Kotlin lowercase package names and private b
         "package io.github.mistvesper.lemma\nclass Sample { val _state = 1 }\n";
     assert.ok(
         runCheck(
-            "mobile/shared/src/commonMain/kotlin/Sample.kt",
+            "mobile/shared/src/androidMain/kotlin/Sample.kt",
             badUnderscore,
         ).some((p) => p.includes("underscore")),
     );
@@ -110,7 +119,7 @@ void test("checkSourceFile enforces Kotlin lowercase package names and private b
     const goodBacking =
         "package io.github.mistvesper.lemma\nclass Sample { private val _state = 1\n val state get() = _state }\n";
     assert.deepEqual(
-        runCheck("mobile/shared/src/commonMain/kotlin/Sample.kt", goodBacking),
+        runCheck("mobile/shared/src/androidMain/kotlin/Sample.kt", goodBacking),
         [],
     );
 });

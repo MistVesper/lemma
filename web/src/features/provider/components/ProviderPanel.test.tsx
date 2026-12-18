@@ -1,17 +1,27 @@
 import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { Toaster, TooltipProvider } from "@lemma/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import {
     ApiFormat,
+    BoolDomainSchema,
+    ModelCapabilitiesSchema,
+    ModelSchema,
+    ModelTemplateSchema,
+    ParamSpecSchema,
     ProviderSchema,
     ProviderSource,
 } from "@/gen/lemma/v1/provider_pb";
-import type { ModelSchema, Provider } from "@/gen/lemma/v1/provider_pb";
+import type {
+    CapabilityCatalogItem,
+    Model,
+    ModelTemplate,
+    ParamCatalogItem,
+    Provider,
+} from "@/gen/lemma/v1/provider_pb";
+import { Toaster, TooltipProvider } from "@/ui";
 
 import { useProviderStore } from "../store";
 import { ProviderPanel } from "./ProviderPanel";
@@ -20,7 +30,7 @@ interface Reply {
     provider?: Provider | undefined;
 }
 
-type ProtoModelRecord = MessageInitShape<typeof ModelSchema>;
+type ProtoModelRecord = Model;
 
 interface UpdateRequest {
     id: string;
@@ -45,7 +55,17 @@ interface ProviderFixture {
 }
 
 const rpc = vi.hoisted(() => ({
-    listProviders: vi.fn<(req: object) => Promise<{ providers: Provider[] }>>(),
+    listProviders:
+        vi.fn<
+            (
+                req: object,
+            ) => Promise<{
+                providers: Provider[];
+                capabilityCatalog: CapabilityCatalogItem[];
+                paramCatalog: ParamCatalogItem[];
+                modelTemplates: ModelTemplate[];
+            }>
+        >(),
     createProvider: vi.fn<(req: object) => Promise<Reply>>(),
     updateProvider: vi.fn<(req: UpdateRequest) => Promise<Reply>>(),
     resetProvider: vi.fn<(req: { id: string }) => Promise<Reply>>(),
@@ -60,18 +80,30 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
-const protoModel = (id: string, enabled = true): ProtoModelRecord => ({
-    id,
-    name: id,
-    enabled,
-    features: {
-        case: "openaiChat",
-        value: {
+const protoModel = (id: string, enabled = true): Model =>
+    create(ModelSchema, {
+        id,
+        name: id,
+        enabled,
+        capabilities: create(ModelCapabilitiesSchema, {
             tools: true,
             streamIncludeUsage: true,
-            stream: { defaultValue: true },
-        },
-    },
+        }),
+        params: [
+            create(ParamSpecSchema, {
+                key: "stream",
+                domain: {
+                    case: "flag",
+                    value: create(BoolDomainSchema, { defaultValue: true }),
+                },
+            }),
+        ],
+    });
+
+const OPENAI_TEMPLATE = create(ModelTemplateSchema, {
+    apiFormat: ApiFormat.OPENAI,
+    capabilities: protoModel("").capabilities,
+    params: protoModel("").params,
 });
 
 const provider = (
@@ -114,18 +146,18 @@ const predefinedProvider = ({
         apiFormat: ApiFormat.ANTHROPIC,
         baseUrl: "https://api.deepseek.com/anthropic",
         models: [
-            {
+            create(ModelSchema, {
                 id: "deepseek-flash",
                 name: "deepseek-flash",
                 enabled: true,
-                features: { case: "anthropic", value: { tools: true } },
-            },
-            {
+                capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+            }),
+            create(ModelSchema, {
                 id: "deepseek-v4-pro",
                 name: "deepseek-v4-pro",
                 enabled: true,
-                features: { case: "anthropic", value: { tools: false } },
-            },
+                capabilities: create(ModelCapabilitiesSchema, { tools: false }),
+            }),
         ],
     });
 
@@ -152,6 +184,9 @@ beforeEach(() => {
             provider("acme", "Acme", { apiKey: "sk-acme" }),
             provider("beta", "Beta", { enabled: false }),
         ],
+        capabilityCatalog: [],
+        paramCatalog: [],
+        modelTemplates: [OPENAI_TEMPLATE],
     });
     const customState: Record<string, ProviderFixture> = {};
     let predefinedState: { enabled?: boolean; apiKey?: string } = {};
@@ -219,7 +254,12 @@ it("loads the providers and opens the first one", async () => {
 
 it("shows an empty page without providers and creates from it", async () => {
     const user = userEvent.setup();
-    rpc.listProviders.mockResolvedValue({ providers: [] });
+    rpc.listProviders.mockResolvedValue({
+        providers: [],
+        capabilityCatalog: [],
+        paramCatalog: [],
+        modelTemplates: [],
+    });
     renderPanel();
 
     expect(await screen.findByText("No providers yet.")).toBeDefined();
@@ -535,6 +575,9 @@ it("shows a failed delete on the provider page", async () => {
 it("shows a predefined provider with editable models and no deletion, and requires a key to enable", async () => {
     rpc.listProviders.mockResolvedValue({
         providers: [predefinedProvider(), provider("acme", "Acme")],
+        capabilityCatalog: [],
+        paramCatalog: [],
+        modelTemplates: [],
     });
     renderPanel();
 
@@ -579,6 +622,9 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
                 presetModified: true,
             }),
         ],
+        capabilityCatalog: [],
+        paramCatalog: [],
+        modelTemplates: [],
     });
     rpc.resetProvider
         .mockRejectedValueOnce(offline())
@@ -627,7 +673,12 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
 
 it("saves a predefined key, enables the provider, and checks its models", async () => {
     const user = userEvent.setup();
-    rpc.listProviders.mockResolvedValue({ providers: [predefinedProvider()] });
+    rpc.listProviders.mockResolvedValue({
+        providers: [predefinedProvider()],
+        capabilityCatalog: [],
+        paramCatalog: [],
+        modelTemplates: [],
+    });
     rpc.checkProvider.mockResolvedValue({ error: "" });
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
@@ -701,4 +752,14 @@ it("saves a predefined key, enables the provider, and checks its models", async 
     });
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
     expect(check()).toHaveProperty("disabled", true);
+});
+
+it("renders load failure with retry action that recovers the provider panel", async () => {
+    const user = userEvent.setup();
+    rpc.listProviders.mockRejectedValueOnce(offline());
+    renderPanel();
+
+    expect(await screen.findByText(OFFLINE_TEXT)).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "Acme" })).toBeDefined();
 });

@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+
+import type { LoadState } from "@/store/loaded-hook";
 import {
     Button,
     cn,
@@ -6,15 +9,15 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
-import { API_FORMAT_I18N_KEYS } from "../api-format";
+import { API_FORMAT_I18N_KEYS, knownApiFormat } from "../api-format";
+import { ProviderSource } from "../store";
 import type { Provider } from "../store";
 
 interface ProviderListPaneProps {
     providers: Provider[];
-    loaded: boolean;
+    loadState: LoadState;
     creating: boolean;
     selectedId: string | null;
     onSelect: (id: string) => void;
@@ -76,7 +79,11 @@ function ProviderGroup({
                         <TooltipContent side="right">
                             {displayName}
                             <span className="opacity-70">
-                                {t(API_FORMAT_I18N_KEYS[provider.apiFormat])}
+                                {t(
+                                    API_FORMAT_I18N_KEYS[
+                                        knownApiFormat(provider.apiFormat)
+                                    ],
+                                )}
                             </span>
                         </TooltipContent>
                     </Tooltip>
@@ -94,7 +101,7 @@ const SKELETON_ROW_WIDTHS = ["w-3/5", "w-2/5", "w-1/2"];
  */
 export function ProviderListPane({
     providers,
-    loaded,
+    loadState,
     creating,
     selectedId,
     onSelect,
@@ -102,16 +109,39 @@ export function ProviderListPane({
 }: ProviderListPaneProps) {
     const { t } = useTranslation();
     const predefinedProviders = providers.filter(
-        (p) => p.source === "predefined",
+        (p) => p.source === ProviderSource.PREDEFINED,
     );
-    const customProviders = providers.filter((p) => p.source === "custom");
+    const customProviders = providers.filter(
+        (p) => p.source === ProviderSource.CUSTOM,
+    );
 
     return (
         <section
             aria-label={t("settings.aiProviders")}
             className="flex flex-col"
         >
-            {loaded ? (
+            {loadState.status === "loading" && (
+                <output
+                    aria-label={t("common.loading")}
+                    className="flex flex-col gap-1 px-2 py-1"
+                >
+                    {SKELETON_ROW_WIDTHS.map((width) => (
+                        <div
+                            key={width}
+                            className="flex h-8 items-center gap-2"
+                        >
+                            <Skeleton
+                                shape="circle"
+                                className="size-1.5"
+                            />
+                            <div className={width}>
+                                <Skeleton className="h-3.5" />
+                            </div>
+                        </div>
+                    ))}
+                </output>
+            )}
+            {loadState.status === "ready" && (
                 <>
                     {predefinedProviders.length > 0 && (
                         <ProviderGroup
@@ -145,26 +175,6 @@ export function ProviderListPane({
                         </span>
                     </Button>
                 </>
-            ) : (
-                <output
-                    aria-label={t("common.loading")}
-                    className="flex flex-col gap-1 px-2 py-1"
-                >
-                    {SKELETON_ROW_WIDTHS.map((width) => (
-                        <div
-                            key={width}
-                            className="flex h-8 items-center gap-2"
-                        >
-                            <Skeleton
-                                shape="circle"
-                                className="size-1.5"
-                            />
-                            <div className={width}>
-                                <Skeleton className="h-3.5" />
-                            </div>
-                        </div>
-                    ))}
-                </output>
             )}
         </section>
     );

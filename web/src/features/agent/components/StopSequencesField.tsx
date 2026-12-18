@@ -1,7 +1,8 @@
-import { Input, XIcon } from "@lemma/ui";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+
+import { Input, isImeComposing, XIcon } from "@/ui";
 
 interface StopSequencesFieldProps {
     label: string;
@@ -25,7 +26,7 @@ export function StopSequencesField({
     const full = value.length >= max;
 
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key !== "Enter" || event.nativeEvent.isComposing) {
+        if (event.key !== "Enter" || isImeComposing(event.nativeEvent)) {
             return;
         }
         event.preventDefault();

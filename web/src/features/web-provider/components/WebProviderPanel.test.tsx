@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { Toaster, TooltipProvider } from "@lemma/ui";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -11,6 +10,7 @@ import {
     WebProviderSchema,
 } from "@/gen/lemma/v1/provider_pb";
 import type { WebProvider } from "@/gen/lemma/v1/provider_pb";
+import { Toaster, TooltipProvider } from "@/ui";
 
 import { useWebProviderStore } from "../store";
 import { WebProviderPanel } from "./WebProviderPanel";
@@ -266,13 +266,29 @@ it("shows inactive meta when all backends for a tool are disabled", async () => 
 
     expect(
         order("Search backend order").getByText(
-            "No enabled backend; web_search is not registered",
+            "No enabled backend; web_search is unavailable",
         ),
     ).toBeDefined();
     expect(
         order("Fetch backend order").getByText(
-            "No enabled backend; web_fetch is not registered",
+            "No enabled backend; web_fetch is unavailable",
         ),
+    ).toBeDefined();
+});
+
+it("renders load failure with retry action that recovers backends", async () => {
+    const user = userEvent.setup();
+    rpc.listWebProviders.mockRejectedValueOnce(
+        new ConnectError("down", Code.Unavailable),
+    );
+    renderPanel();
+
+    expect(
+        await screen.findByText("Connection failed, try again"),
+    ).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+        await screen.findByRole("region", { name: "Backends" }),
     ).toBeDefined();
 });
 
@@ -401,7 +417,7 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
         useWebProviderStore.setState({
             list: useWebProviderStore
                 .getState()
-                .list.filter((item) => item.kind !== "native"),
+                .list.filter((item) => item.kind !== WebProvider_Kind.NATIVE),
         });
     });
     fireEvent.drop(orderRow("Fetch backend order", "Exa"));

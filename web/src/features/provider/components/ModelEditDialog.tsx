@@ -1,3 +1,14 @@
+import { create } from "@bufbuild/protobuf";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
+import type {
+    ApiFormat,
+    CapabilityCatalogItem,
+    Model,
+    ParamCatalogItem,
+} from "@/gen/lemma/v1/provider_pb";
 import {
     Button,
     Dialog,
@@ -9,37 +20,40 @@ import {
     DialogTitle,
     SettingsRow,
     Switch,
-} from "@lemma/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
-import { API_FORMAT_I18N_KEYS } from "../api-format";
-import type { ApiFormat } from "../api-format";
-import { mountConfig } from "../feature-catalog/feature-config";
-import type { FeatureConfig } from "../feature-catalog/feature-config";
-import { featureEntries, withFeatureConfig } from "../model-features";
-import type { FeatureName } from "../model-features";
-import type { Model } from "../store";
+import { API_FORMAT_I18N_KEYS, knownApiFormat } from "../api-format";
+import {
+    basicCapabilityEntries,
+    extendedFeatureEntries,
+    mountTemplateParam,
+    withCapability,
+    withModelParam,
+} from "../model-features";
+import type { ExtendedFeatureEntry } from "../model-features";
 import { FeatureCard } from "./FeatureCard";
 import { FeaturePool } from "./FeaturePool";
 import { FeatureSummary } from "./FeatureSummary";
 import { ModelBasicFields } from "./ModelBasicFields";
 
 interface ModelEditDialogProps {
-    /** The model being edited; `null` keeps the dialog closed. */
     model: Model | null;
     apiFormat: ApiFormat;
+    capabilityCatalog: readonly CapabilityCatalogItem[];
+    paramCatalog: readonly ParamCatalogItem[];
     onSave: (model: Model) => void;
     onClose: () => void;
 }
 
 /**
  * Dialog editing one model of a provider: identity fields, capability switches,
- * and the request features it mounts with their declarations.
+ * and optional web capability flags and request parameters.
  */
 export function ModelEditDialog({
     model,
     apiFormat,
+    capabilityCatalog,
+    paramCatalog,
     onSave,
     onClose,
 }: ModelEditDialogProps) {
@@ -58,6 +72,8 @@ export function ModelEditDialog({
                         key={model.id}
                         model={model}
                         apiFormat={apiFormat}
+                        capabilityCatalog={capabilityCatalog}
+                        paramCatalog={paramCatalog}
                         onSave={onSave}
                     />
                 )}
@@ -69,33 +85,56 @@ export function ModelEditDialog({
 function ModelEditForm({
     model,
     apiFormat,
+    capabilityCatalog,
+    paramCatalog,
     onSave,
 }: {
     model: Model;
     apiFormat: ApiFormat;
+    capabilityCatalog: readonly CapabilityCatalogItem[];
+    paramCatalog: readonly ParamCatalogItem[];
     onSave: (model: Model) => void;
 }) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState(model);
-    const entries = featureEntries(draft.features);
-    const setConfig = (name: FeatureName, config: FeatureConfig | undefined) =>
-        setDraft((current) => ({
-            ...current,
-            features: withFeatureConfig(current.features, name, config),
-        }));
-    const capabilities = entries.filter(
-        ({ spec }) => spec.surface === "capability",
+    const formatKey = API_FORMAT_I18N_KEYS[knownApiFormat(apiFormat)];
+    const capabilities = basicCapabilityEntries(
+        draft,
+        apiFormat,
+        capabilityCatalog,
     );
-    const requestFeatures = entries.filter(
-        ({ spec }) => spec.surface !== "capability",
+    const extended = extendedFeatureEntries(
+        draft,
+        apiFormat,
+        capabilityCatalog,
+        paramCatalog,
     );
+    const unmounted = extended.filter((entry) =>
+        entry.entryKind === "webCapability"
+            ? !entry.mounted
+            : entry.spec === undefined,
+    );
+    const mount = (entry: ExtendedFeatureEntry) => {
+        if (entry.entryKind === "webCapability") {
+            setDraft((cur) => withCapability(cur, entry.key, true));
+        } else {
+            setDraft((cur) =>
+                withModelParam(
+                    cur,
+                    apiFormat,
+                    paramCatalog,
+                    entry.key,
+                    mountTemplateParam(entry.catalog),
+                ),
+            );
+        }
+    };
+
     return (
         <>
             <DialogHeader>
                 <DialogTitle>{t("provider.editModel")}</DialogTitle>
-                <DialogDescription>
-                    {t(API_FORMAT_I18N_KEYS[apiFormat])}
-                </DialogDescription>
+                <DialogDescription>{t(formatKey)}</DialogDescription>
             </DialogHeader>
             <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4">
                 <div>
@@ -110,21 +149,18 @@ function ModelEditForm({
                     </h3>
                     {capabilities.map((entry) => (
                         <SettingsRow
-                            key={entry.name}
+                            key={entry.key}
                             label={<FeatureSummary entry={entry} />}
                         >
                             <Switch
-                                checked={entry.config !== undefined}
+                                checked={entry.enabled}
                                 onCheckedChange={(on) =>
-                                    setConfig(
-                                        entry.name,
-                                        on
-                                            ? mountConfig(entry.spec)
-                                            : undefined,
+                                    setDraft((cur) =>
+                                        withCapability(cur, entry.key, on),
                                     )
                                 }
                                 aria-label={t(
-                                    `modelFeature.${entry.name}.label`,
+                                    `modelFeature.${entry.key}.label`,
                                 )}
                             />
                         </SettingsRow>
@@ -137,34 +173,69 @@ function ModelEditForm({
                         </h3>
                         <p className="text-small text-muted-foreground">
                             {t("provider.extendedFeaturesDesc", {
-                                format: t(API_FORMAT_I18N_KEYS[apiFormat]),
+                                format: t(formatKey),
                             })}
                         </p>
                     </div>
                     <FeaturePool
-                        entries={requestFeatures.filter(
-                            ({ config }) => config === undefined,
-                        )}
-                        onMount={({ name, spec }) =>
-                            setConfig(name, mountConfig(spec))
-                        }
+                        entries={unmounted}
+                        onMount={mount}
                     />
-                    {requestFeatures.map(
-                        (entry) =>
-                            entry.config !== undefined && (
+                    {extended.map((entry) => {
+                        if (entry.entryKind === "webCapability") {
+                            return (
+                                entry.mounted && (
+                                    <FeatureCard
+                                        key={entry.key}
+                                        entry={entry}
+                                        onUnmount={() =>
+                                            setDraft((cur) =>
+                                                withCapability(
+                                                    cur,
+                                                    entry.key,
+                                                    false,
+                                                ),
+                                            )
+                                        }
+                                    />
+                                )
+                            );
+                        }
+                        return (
+                            entry.spec !== undefined && (
                                 <FeatureCard
-                                    key={entry.name}
+                                    key={entry.key}
                                     entry={entry}
-                                    config={entry.config}
-                                    onChange={(config) =>
-                                        setConfig(entry.name, config)
+                                    param={{
+                                        spec: entry.spec,
+                                        catalog: entry.catalog,
+                                    }}
+                                    onChangeParam={(nextSpec) =>
+                                        setDraft((cur) =>
+                                            withModelParam(
+                                                cur,
+                                                apiFormat,
+                                                paramCatalog,
+                                                entry.key,
+                                                nextSpec,
+                                            ),
+                                        )
                                     }
                                     onUnmount={() =>
-                                        setConfig(entry.name, undefined)
+                                        setDraft((cur) =>
+                                            withModelParam(
+                                                cur,
+                                                apiFormat,
+                                                paramCatalog,
+                                                entry.key,
+                                                undefined,
+                                            ),
+                                        )
                                     }
                                 />
-                            ),
-                    )}
+                            )
+                        );
+                    })}
                 </section>
             </div>
             <DialogFooter>
@@ -174,13 +245,15 @@ function ModelEditForm({
                 <Button
                     type="button"
                     onClick={() =>
-                        onSave({
-                            ...draft,
-                            name:
-                                draft.name.trim() === ""
-                                    ? draft.id
-                                    : draft.name.trim(),
-                        })
+                        onSave(
+                            create(ModelSchema, {
+                                ...draft,
+                                name:
+                                    draft.name.trim() === ""
+                                        ? draft.id
+                                        : draft.name.trim(),
+                            }),
+                        )
                     }
                 >
                     {t("common.save")}

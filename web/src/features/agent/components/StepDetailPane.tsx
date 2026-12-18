@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+
 import {
     cn,
     CodeBlock,
@@ -7,10 +9,9 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
-import type { DetailPayload } from "../step-details";
+import type { DetailPayload } from "../tool-output";
 
 function DetailBody({
     detail,
@@ -38,6 +39,7 @@ function DetailBody({
                             text={detail.code}
                             label={t("common.copyCode")}
                             copiedLabel={t("common.copied")}
+                            failedLabel={t("common.copyFailed")}
                         />
                     }
                 />

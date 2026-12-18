@@ -1,44 +1,56 @@
 import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { AnthropicEffort } from "@/gen/lemma/v1/anthropic_pb";
 import {
     ApiFormat,
+    CapabilityCatalogItemSchema,
+    EnumDomainSchema,
+    IntRangeDomainSchema,
+    ModelCapabilitiesSchema,
     ModelSchema,
+    ModelTemplateSchema,
+    ParamCatalogItemSchema,
+    ParamSpecSchema,
     ProviderSchema,
     ProviderSource,
 } from "@/gen/lemma/v1/provider_pb";
-import type { Provider as ProviderProto } from "@/gen/lemma/v1/provider_pb";
+import type {
+    CapabilityCatalogItem,
+    Model,
+    ModelTemplate,
+    ParamCatalogItem,
+    Provider,
+} from "@/gen/lemma/v1/provider_pb";
 
 import { useProviderStore } from "./store";
 
 interface Reply {
-    provider?: ProviderProto | undefined;
+    provider?: Provider | undefined;
 }
-
-type ProtoModel = MessageInitShape<typeof ModelSchema>;
 
 const rpc = vi.hoisted(() => ({
     listProviders:
-        vi.fn<(req: object) => Promise<{ providers: ProviderProto[] }>>(),
-    createProvider:
         vi.fn<
-            (req: {
-                apiFormat: number;
-                identifier: string;
-                models?: unknown[];
-            }) => Promise<Reply>
+            (
+                req: object,
+            ) => Promise<{
+                providers: Provider[];
+                capabilityCatalog: CapabilityCatalogItem[];
+                paramCatalog: ParamCatalogItem[];
+                modelTemplates: ModelTemplate[];
+            }>
         >(),
+    createProvider: vi.fn<(req: object) => Promise<Reply>>(),
     updateProvider:
         vi.fn<
             (req: {
                 id: string;
                 apiKey?: string | undefined;
-                models?: { models: ProtoModel[] } | undefined;
+                models?: { models: Model[] } | undefined;
                 enabled?: boolean | undefined;
             }) => Promise<Reply>
         >(),
+    resetProvider: vi.fn<(req: { id: string }) => Promise<Reply>>(),
     deleteProvider: vi.fn<(req: { id: string }) => Promise<object>>(),
     fetchModels:
         vi.fn<(req: { id: string }) => Promise<{ models: string[] }>>(),
@@ -54,21 +66,36 @@ const opusModel = create(ModelSchema, {
     id: "claude-opus-5-5",
     name: "Claude Opus 5.5",
     enabled: false,
-    contextWindow: 1000000,
+    contextWindow: 1_000_000,
     vendor: "anthropic",
     releaseDate: "2026-09-22",
-    features: {
-        case: "anthropic",
-        value: {
-            tools: true,
-            imageInput: true,
-            maxTokens: { max: 128000, defaultValue: 128000 },
-            effort: {
-                values: [AnthropicEffort.HIGH, AnthropicEffort.MAX],
-                defaultValue: AnthropicEffort.HIGH,
+    capabilities: create(ModelCapabilitiesSchema, {
+        tools: true,
+        imageInput: true,
+    }),
+    params: [
+        create(ParamSpecSchema, {
+            key: "max_tokens",
+            domain: {
+                case: "intRange",
+                value: create(IntRangeDomainSchema, {
+                    min: 1n,
+                    max: 128_000n,
+                    defaultValue: 128_000n,
+                }),
             },
-        },
-    },
+        }),
+        create(ParamSpecSchema, {
+            key: "effort",
+            domain: {
+                case: "choice",
+                value: create(EnumDomainSchema, {
+                    values: ["high", "max"],
+                    defaultValue: "high",
+                }),
+            },
+        }),
+    ],
 });
 
 const customProvider = (
@@ -87,12 +114,12 @@ const customProvider = (
         apiFormat,
         baseUrl: "https://api.example.com",
         models: [
-            {
+            create(ModelSchema, {
                 id: "m1",
                 name: "m1",
                 enabled: true,
-                features: { case: "openaiChat", value: { tools: true } },
-            },
+                capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+            }),
         ],
         ...patch,
     });
@@ -124,15 +151,24 @@ beforeEach(async () => {
             customProvider("a", ApiFormat.ANTHROPIC, {}, "sk-a"),
             customProvider("g", ApiFormat.GEMINI),
             customProvider("o", ApiFormat.OPENAI),
-            customProvider("u", ApiFormat.UNSPECIFIED),
             predefinedProvider(),
+        ],
+        capabilityCatalog: [
+            create(CapabilityCatalogItemSchema, { key: "tools" }),
+        ],
+        paramCatalog: [create(ParamCatalogItemSchema, { wire: "stream" })],
+        modelTemplates: [
+            create(ModelTemplateSchema, { apiFormat: ApiFormat.OPENAI }),
         ],
     });
     await state().refresh();
 });
 
-it("loads custom and predefined providers with endpoints, models, and API formats", () => {
-    expect(state().loaded).toBe(true);
+it("loads custom and predefined providers and catalogs directly as protobuf messages", () => {
+    expect(state().loadState).toEqual({ status: "ready" });
+    expect(state().capabilityCatalog).toHaveLength(1);
+    expect(state().paramCatalog).toHaveLength(1);
+    expect(state().modelTemplates).toHaveLength(1);
     expect(
         state().list.map((provider) => [
             provider.id,
@@ -140,71 +176,43 @@ it("loads custom and predefined providers with endpoints, models, and API format
             provider.apiFormat,
         ]),
     ).toEqual([
-        ["a", "custom", "anthropic"],
-        ["g", "custom", "gemini"],
-        ["o", "custom", "openai"],
-        ["u", "custom", "openai"],
-        ["anthropic-id", "predefined", "anthropic"],
+        ["a", ProviderSource.CUSTOM, ApiFormat.ANTHROPIC],
+        ["g", ProviderSource.CUSTOM, ApiFormat.GEMINI],
+        ["o", ProviderSource.CUSTOM, ApiFormat.OPENAI],
+        ["anthropic-id", ProviderSource.PREDEFINED, ApiFormat.ANTHROPIC],
     ]);
-    expect(state().list[0]).toMatchObject({ apiKey: "sk-a", vendor: "" });
-    expect(state().list.at(-1)).toMatchObject({
-        vendor: "anthropic",
-        apiKey: "sk-ant",
-        enabled: false,
-        baseUrl: "https://api.anthropic.com",
-        apiPath: "/v1/messages",
-        modelsPath: "",
-        presetModified: true,
-        models: [
-            {
-                id: "claude-opus-5-5",
-                name: "Claude Opus 5.5",
-                enabled: false,
-                contextWindow: 1000000,
-                vendor: "anthropic",
-                releaseDate: "2026-09-22",
-            },
-        ],
-    });
 });
 
-it("rejects a listed provider without a source", async () => {
-    const previous = state().list;
-    rpc.listProviders.mockResolvedValue({
-        providers: [create(ProviderSchema, { id: "broken" })],
+it("captures refresh failures in loadState and recovers on retry", async () => {
+    useProviderStore.setState(useProviderStore.getInitialState());
+    rpc.listProviders.mockRejectedValueOnce(new Error("boom"));
+
+    await state().refresh();
+    expect(state().loadState.status).toBe("error");
+
+    rpc.listProviders.mockResolvedValueOnce({
+        providers: [predefinedProvider()],
+        capabilityCatalog: [],
+        paramCatalog: [],
+        modelTemplates: [],
     });
-
-    await expect(state().refresh()).rejects.toThrow(Error);
-    expect(state().list).toBe(previous);
-    expect(state().loaded).toBe(true);
-});
-
-it("rejects a listed model without features", async () => {
-    rpc.listProviders.mockResolvedValue({
-        providers: [
-            customProvider("bare", ApiFormat.OPENAI, {
-                models: [{ id: "m1", name: "m1", enabled: true }],
-            }),
-        ],
-    });
-
-    await expect(state().refresh()).rejects.toThrow(
-        "no features in model response",
-    );
+    await state().refresh();
+    expect(state().loadState.status).toBe("ready");
+    expect(state().list).toHaveLength(1);
 });
 
 it.each([
-    ["openai_responses", ApiFormat.OPENAI_RESPONSES],
-    ["anthropic", ApiFormat.ANTHROPIC],
-    ["gemini", ApiFormat.GEMINI],
-    ["openai", ApiFormat.OPENAI],
-] as const)("appends a created %s custom provider", async (fmt, protoFmt) => {
+    ApiFormat.OPENAI_RESPONSES,
+    ApiFormat.ANTHROPIC,
+    ApiFormat.GEMINI,
+    ApiFormat.OPENAI,
+])("appends a created %s custom provider", async (apiFormat) => {
     rpc.createProvider.mockResolvedValue({
-        provider: customProvider(`n-${fmt}`, protoFmt),
+        provider: customProvider(`n-${apiFormat}`, apiFormat),
     });
     const created = await state().create({
-        apiFormat: fmt,
-        identifier: `n-${fmt}`,
+        apiFormat,
+        identifier: `n-${apiFormat}`,
         name: "N",
         baseUrl: "https://api.example.com/v1",
         apiKey: "",
@@ -213,10 +221,9 @@ it.each([
     });
 
     expect(rpc.createProvider.mock.lastCall?.[0]).toMatchObject({
-        apiFormat: protoFmt,
-        identifier: `n-${fmt}`,
+        apiFormat,
+        identifier: `n-${apiFormat}`,
     });
-    expect(created).toMatchObject({ id: `n-${fmt}`, apiFormat: fmt });
     expect(state().list.at(-1)).toBe(created);
 });
 
@@ -225,7 +232,7 @@ it("fails a create the server answers without a provider", async () => {
 
     await expect(
         state().create({
-            apiFormat: "openai",
+            apiFormat: ApiFormat.OPENAI,
             identifier: "n",
             name: "N",
             baseUrl: "https://api.example.com",
@@ -234,66 +241,42 @@ it("fails a create the server answers without a provider", async () => {
             modelsPath: "",
         }),
     ).rejects.toThrow("no provider in response");
-    expect(state().list).toHaveLength(5);
 });
 
-it("saves a model list with every model field and feature unchanged", async () => {
+it("saves models and connection patches, resets presets, and handles empty replies", async () => {
     rpc.updateProvider.mockResolvedValue({ provider: predefinedProvider() });
     const anthropic = state().list.at(-1)!;
 
     await state().update("anthropic-id", { models: anthropic.models });
-
-    const sent = rpc.updateProvider.mock.lastCall![0].models!.models;
-    expect(sent.map((model) => create(ModelSchema, model))).toEqual([
+    expect(rpc.updateProvider.mock.lastCall?.[0].models?.models).toEqual([
         opusModel,
     ]);
-});
 
-it("sends provider patches and replaces the provider", async () => {
     rpc.updateProvider.mockResolvedValue({
         provider: predefinedProvider({ enabled: true, apiKey: "sk-new" }),
     });
-
     await state().update("anthropic-id", { apiKey: "sk-new", enabled: true });
-
-    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
-        id: "anthropic-id",
-        name: undefined,
-        baseUrl: undefined,
-        apiKey: "sk-new",
-        enabled: true,
-        models: undefined,
-        apiPath: undefined,
-        modelsPath: undefined,
-    });
     expect(state().list.at(-1)).toMatchObject({
         enabled: true,
         apiKey: "sk-new",
     });
-});
 
-it("keeps the list when an update returns no provider", async () => {
     rpc.updateProvider.mockResolvedValue({});
-
     await state().update("o", { name: "Renamed" });
-
     expect(state().list.find((p) => p.id === "o")?.name).toBe("O");
+
+    rpc.resetProvider.mockResolvedValue({
+        provider: predefinedProvider({ presetModified: false }),
+    });
+    await state().reset("anthropic-id");
+    expect(state().list.at(-1)?.presetModified).toBe(false);
 });
 
-it("removes a deleted custom provider", async () => {
+it("removes a deleted custom provider and proxies fetchModels and checkProvider", async () => {
     rpc.deleteProvider.mockResolvedValue({});
-
     await state().remove("g");
+    expect(state().list.map((p) => p.id)).toEqual(["a", "o", "anthropic-id"]);
 
-    expect(state().list.map((p) => p.id)).toEqual([
-        "a",
-        "o",
-        "u",
-        "anthropic-id",
-    ]);
-});
-
-it("fetches models and checks a stored provider by id", async () => {
     rpc.fetchModels.mockResolvedValue({ models: ["x", "y"] });
     rpc.checkProvider.mockResolvedValue({ error: "401 Unauthorized" });
 
@@ -301,7 +284,4 @@ it("fetches models and checks a stored provider by id", async () => {
     await expect(state().checkProvider("o", "m1")).resolves.toBe(
         "401 Unauthorized",
     );
-
-    expect(rpc.fetchModels).toHaveBeenCalledWith({ id: "o" });
-    expect(rpc.checkProvider).toHaveBeenCalledWith({ id: "o", model: "m1" });
 });

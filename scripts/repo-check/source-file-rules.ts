@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR } from "../shared/repository.ts";
+import { checkFileName } from "./source-name-rules.ts";
 
 const MAX_LINES = 300;
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
@@ -10,11 +11,8 @@ const BUILD_CONFIG = [
     /(?:^|\/)[^/]+\.config\.[cm]?[jt]s$/u,
     /(?:^|\/)build\.rs$/u,
 ];
-const SNAKE_CASE = /^[a-z][a-z0-9_]*$/u;
-const PASCAL_CASE = /^[A-Z][A-Za-z0-9]*$/u;
-const KEBAB_CASE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
-const HOOK = /^use[A-Z][A-Za-z0-9]*$/u;
-const FEATURE_ENTRY = /^web\/src\/features\/[^/]+\/index\.ts$/u;
+const BARREL_ENTRY = /^web\/src\/(?:features\/[^/]+|ui)\/index\.ts$/u;
+const UI_PRIMITIVE_COMPONENT = /^web\/src\/ui\/primitives\/.+\.tsx$/u;
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*$/gmu;
 const RE_EXPORT =
     /export\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+["'][^"']+["']\s*;?/gu;
@@ -31,10 +29,17 @@ const DEFERRED_MARKER = new RegExp(
     "u",
 );
 const CATCH_ALL_SEGMENT = /^(?:utils?|helpers?|misc|common)$/iu;
-const RUST_INTEGRATION_COMMON = /^crates\/.*\/tests\/common\/mod\.rs$/u;
-const ENCAPSULATED_COMPONENT =
-    /^(?:web\/src\/|packages\/ui\/src\/components\/composites\/).+\.tsx$/u;
+const RUST_INTEGRATION_COMMON =
+    /^crates\/lemma-[^/]+\/tests\/common\/mod\.rs$/u;
+const ENCAPSULATED_COMPONENT = /^web\/src\/(?!ui\/primitives\/).+\.tsx$/u;
 const STYLE_PROP = /\b(?:className|style)\s*\??\s*:/u;
+
+export const SOURCE_PATH_RULES = [
+    { name: "BARREL_ENTRY", pattern: BARREL_ENTRY },
+    { name: "UI_PRIMITIVE_COMPONENT", pattern: UI_PRIMITIVE_COMPONENT },
+    { name: "RUST_INTEGRATION_COMMON", pattern: RUST_INTEGRATION_COMMON },
+    { name: "ENCAPSULATED_COMPONENT", pattern: ENCAPSULATED_COMPONENT },
+] as const;
 const OXLINT_DISABLE =
     /^\s*\/\/\s*oxlint-disable(?:-next-line|-line)?\b(.*)$/gmu;
 const KOTLIN_PACKAGE = /^package\s+([A-Za-z0-9_.]+)/mu;
@@ -49,7 +54,7 @@ export function checkSourceFile(
     problems: string[],
 ): void {
     checkLength(file, text, isTest, problems);
-    checkName(file, text, isTest, problems);
+    checkFileName(file, text, isTest, SCRIPT.test(file), problems);
     checkBannedSegments(file, problems);
     checkMarkers(file, text, problems);
     if (SCRIPT.test(file)) {
@@ -110,69 +115,6 @@ function rustProductionText(text: string): string {
     return prefix === "" ? "" : `${prefix}\n`;
 }
 
-function checkName(
-    file: string,
-    text: string,
-    isTest: boolean,
-    problems: string[],
-): void {
-    const base = path.posix.basename(file);
-    const stem = base.split(".")[0] ?? base;
-    if (/\.(?:rs|py|proto)$/u.test(file)) {
-        const binary =
-            /\/src\/bin\/[^/]+\.rs$/u.test(file) && KEBAB_CASE.test(stem);
-        if (!SNAKE_CASE.test(stem) && !binary) {
-            problems.push(`${file}: file name must be snake_case`);
-        }
-    } else if (file.endsWith(".kt")) {
-        if (!PASCAL_CASE.test(stem)) {
-            problems.push(`${file}: file name must be PascalCase`);
-        }
-    } else if (SCRIPT.test(file)) {
-        checkScriptName(file, stem, text, isTest, problems);
-    }
-}
-
-function checkScriptName(
-    file: string,
-    stem: string,
-    text: string,
-    isTest: boolean,
-    problems: string[],
-): void {
-    if (PASCAL_CASE.test(stem)) {
-        if (!file.endsWith("x")) {
-            problems.push(
-                `${file}: a PascalCase name is reserved for component files (.tsx)`,
-            );
-        } else if (!isTest && !exportsName(text, stem)) {
-            problems.push(
-                `${file}: a component file must export a component named ${stem}`,
-            );
-        }
-    } else if (stem.startsWith("use-")) {
-        problems.push(
-            `${file}: a hook file is named after its hook in camelCase (useThing.ts)`,
-        );
-    } else if (!KEBAB_CASE.test(stem) && !HOOK.test(stem)) {
-        problems.push(
-            `${file}: file name must be kebab-case, useThing for a hook, or PascalCase for a component`,
-        );
-    }
-}
-
-function exportsName(text: string, name: string): boolean {
-    const declaration = new RegExp(
-        String.raw`export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let|class)\s+${name}\b`,
-        "u",
-    );
-    const list = new RegExp(
-        String.raw`export\s*\{[^}]*\b${name}\b[^}]*\}`,
-        "u",
-    );
-    return declaration.test(text) || list.test(text);
-}
-
 function checkTestPlacement(file: string, problems: string[]): void {
     const dir = path.posix.dirname(file);
     const subject = path.posix
@@ -202,7 +144,7 @@ function checkReExport(
         code.trim() !== "" &&
         code.replaceAll(RE_EXPORT, "").trim() === "" &&
         !packageEntries.has(file) &&
-        !FEATURE_ENTRY.test(file)
+        !BARREL_ENTRY.test(file)
     ) {
         problems.push(
             `${file}: re-export-only module; import from the defining modules instead`,
@@ -229,9 +171,11 @@ function checkBannedSegments(file: string, problems: string[]): void {
         return;
     }
     const parts = file.split("/");
-    const stem = (parts.at(-1) ?? "").split(".")[0] ?? "";
-    const dirs = parts.slice(0, -1);
-    if ([...dirs, stem].some((part) => CATCH_ALL_SEGMENT.test(part))) {
+    const segments = [
+        ...parts.slice(0, -1),
+        (parts.at(-1) ?? "").split(".")[0] ?? "",
+    ];
+    if (segments.some((part) => CATCH_ALL_SEGMENT.test(part))) {
         problems.push(
             `${file}: name modules and directories after their responsibility instead of utils, helpers, misc, or common`,
         );
@@ -253,8 +197,7 @@ function checkOxlintSuppression(
     problems: string[],
 ): void {
     for (const match of text.matchAll(OXLINT_DISABLE)) {
-        const rest = match[1] ?? "";
-        if (!/--\s+\S/u.test(rest)) {
+        if (!/--\s+\S/u.test(match[1] ?? "")) {
             problems.push(
                 `${file}: oxlint-disable comment must state a reason after --`,
             );
@@ -285,10 +228,9 @@ function checkKotlin(file: string, text: string, problems: string[]): void {
         );
     }
     for (const match of text.matchAll(KOTLIN_UNDERSCORE_PROP)) {
-        const isPrivate = match[1] !== undefined;
         const prop = (match[2] ?? "").slice(1);
         const backing = new RegExp(String.raw`\bval\s+${prop}\b`, "u");
-        if (!isPrivate || prop === "" || !backing.test(text)) {
+        if (match[1] === undefined || prop === "" || !backing.test(text)) {
             problems.push(
                 `${file}: underscore prefix is reserved for a private backing property _${prop} paired with val ${prop}`,
             );

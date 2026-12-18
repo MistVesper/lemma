@@ -3,7 +3,6 @@
         "crates",
         "web/src",
         "desktop/src",
-        "packages",
         "mobile",
         "scripts"
     ],
@@ -17,7 +16,7 @@
         "**/*.test.tsx",
         "**/src/*Test/**",
         "**/tests/**",
-        "packages/ui/src/components/icons/**"
+        "web/src/ui/icons/**"
     ],
     "ignorePattern": ["(?m)^import\\s.*$", "(?m)^use\\s[^;]*;"],
     "minTokens": 70,

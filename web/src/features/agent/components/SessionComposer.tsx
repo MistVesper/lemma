@@ -1,12 +1,13 @@
-import {
-    AnimateIcon,
-    Button,
-    CornerDownLeftIcon,
-    formatDuration,
-} from "@lemma/ui";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+
+import {
+    Button,
+    CornerDownLeftIcon,
+    formatDuration,
+    isImeComposing,
+} from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { useStopwatch } from "../useStopwatch";
@@ -36,7 +37,9 @@ interface SessionComposerProps {
  * 680px composer with an optional top dock, a collapsible live status bar, an
  * auto-growing input, the `footerStart` controls, and the `modelControl` beside
  * send; it owns the per-session draft subscription so typing never re-renders
- * the turn stage. A `disabled` composer has no model to send to.
+ * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
+ * waiting drafts when `sessionKey` changes or the composer unmounts. A
+ * `disabled` composer has no model to send to.
  */
 export function SessionComposer({
     sessionKey,
@@ -66,6 +69,12 @@ export function SessionComposer({
         : t("session.inputPlaceholder");
 
     useEffect(() => {
+        const store = useActiveSessionStore.getState();
+        void store.loadDraft(sessionKey);
+        return store.flushDrafts;
+    }, [sessionKey]);
+
+    useEffect(() => {
         if (
             focusTrigger !== undefined &&
             focusTrigger !== prevFocusTriggerRef.current
@@ -80,7 +89,7 @@ export function SessionComposer({
             event.key === "Enter" &&
             !event.shiftKey &&
             !isComposing &&
-            !event.nativeEvent.isComposing
+            !isImeComposing(event.nativeEvent)
         ) {
             event.preventDefault();
             if (sendAllowed) {
@@ -181,24 +190,17 @@ export function SessionComposer({
                         </Button>
                     )}
                     {modelControl}
-                    <AnimateIcon
-                        animateOnHover
-                        asChild
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        aria-label={
+                            streaming ? t("agent.followUp") : t("session.send")
+                        }
+                        disabled={!sendAllowed}
+                        onClick={() => onSubmit?.(trimmed)}
                     >
-                        <Button
-                            type="button"
-                            size="icon-sm"
-                            aria-label={
-                                streaming
-                                    ? t("agent.followUp")
-                                    : t("session.send")
-                            }
-                            disabled={!sendAllowed}
-                            onClick={() => onSubmit?.(trimmed)}
-                        >
-                            <CornerDownLeftIcon />
-                        </Button>
-                    </AnimateIcon>
+                        <CornerDownLeftIcon />
+                    </Button>
                 </div>
             </div>
         </div>

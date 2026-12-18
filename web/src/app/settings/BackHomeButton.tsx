@@ -1,11 +1,12 @@
+import { useTranslation } from "react-i18next";
+import { NavLink } from "react-router";
+
 import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
     useSidebar,
-} from "@lemma/ui";
-import { useTranslation } from "react-i18next";
-import { NavLink } from "react-router";
+} from "@/ui";
 
 import { getLastSessionPath } from "../route-paths";
 

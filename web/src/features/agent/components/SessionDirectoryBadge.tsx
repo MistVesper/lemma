@@ -1,4 +1,4 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from "@lemma/ui";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 
 import { lastPathSegment } from "../tool-output";
 

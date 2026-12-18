@@ -1,3 +1,8 @@
+import { useTranslation } from "react-i18next";
+import { NavLink, useMatch } from "react-router";
+
+import { useProviders } from "@/features/provider";
+import { isWebProviderActive, useWebProviders } from "@/features/web-provider";
 import {
     SidebarGroup,
     SidebarGroupContent,
@@ -6,12 +11,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     useSidebar,
-} from "@lemma/ui";
-import { useTranslation } from "react-i18next";
-import { NavLink, useMatch } from "react-router";
-
-import { useProviders } from "@/features/provider";
-import { isWebProviderActive, useWebProviders } from "@/features/web-provider";
+} from "@/ui";
 
 import { paths } from "../route-paths";
 import type { SettingsSegment } from "../route-paths";
@@ -23,21 +23,24 @@ import { SETTINGS_GROUPS } from "./settings-pages";
  */
 export function SettingsNav() {
     const { t } = useTranslation();
-    const providers = useProviders((s) => ({ loaded: s.loaded, list: s.list }));
+    const providers = useProviders((s) => ({
+        ready: s.loadState.status === "ready",
+        list: s.list,
+    }));
     const webProviders = useWebProviders((s) => ({
-        loaded: s.loaded,
+        ready: s.loadState.status === "ready",
         list: s.list,
     }));
 
     const countFor = (segment: SettingsSegment): number | undefined => {
         switch (segment) {
             case "providers":
-                return providers.loaded
+                return providers.ready
                     ? providers.list.filter((provider) => provider.enabled)
                           .length
                     : undefined;
             case "web":
-                return webProviders.loaded
+                return webProviders.ready
                     ? webProviders.list.filter(isWebProviderActive).length
                     : undefined;
             case "appearance":

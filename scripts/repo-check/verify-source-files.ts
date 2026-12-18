@@ -2,11 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR, git } from "../shared/repository.ts";
+import { checkPathRuleCoverage } from "./architecture-rules.ts";
 import { reportProblems } from "./report-problems.ts";
-import { checkSourceFile, matches } from "./source-file-rules.ts";
+import {
+    SOURCE_PATH_RULES,
+    checkSourceFile,
+    matches,
+} from "./source-file-rules.ts";
 
 const SOURCE = /\.(?:rs|py|proto|kt|kts|[cm]?[jt]s|[jt]sx)$/u;
-const UNCHECKED = [/^\.agents\//u, /^packages\/ui\/src\/hooks\//u];
+const UNCHECKED = [/^\.agents\//u];
 const TEST = [
     /(?:^|\/)tests\//u,
     /\.test\.[cm]?[jt]sx?$/u,
@@ -37,6 +42,7 @@ const packageEntries = new Set(
         .flatMap((file) => entriesOf(file)),
 );
 const problems: string[] = [];
+checkPathRuleCoverage(files, SOURCE_PATH_RULES, problems);
 
 for (const file of files) {
     const text = fs

@@ -8,49 +8,48 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, indexed in `session_index` and owned by `lemma-session`. Deleting a session removes its log and index row. | `crates/shared/lemma-session/src/session.rs`, `crates/shared/lemma-session/src/session_entry.rs` |
-| **blob store** | blob 存储 | The SHA-256 content-addressed binary store under `blobs/<sha256>` in the data directory, owned by `lemma-session`. | `crates/shared/lemma-session/src/blob_store.rs` |
-| **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/shared/lemma-session/src/session.rs` |
-| **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/shared/lemma-session/src/tree.rs` |
-| **context path** | 上下文路径 | The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns. | `crates/shared/lemma-session/src/tree.rs` |
-| **message status** | 消息状态 | `done`, `aborted`, or `error`. | `crates/shared/lemma-session/src/message.rs` |
+| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, written only through `lemma-engine`, and indexed in `session_index`. Deleting a session removes its log, index row, and draft. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **draft** | 草稿 | The unsent composer text of one session, or of the session not created yet, stored in `lemma.db` through `SessionService.SetDraft`; clients save it after a typing pause and when they switch sessions or stop. | `crates/lemma-store/src/session/session_service/drafts.rs` |
+| **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/lemma-store/src/session/item.rs` |
+| **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/lemma-engine/src/agent/branch_target.rs` |
+| **context path** | 上下文路径 | The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns. | `crates/lemma-engine/src/agent/loaded_tree.rs` |
+| **message status** | 消息状态 | `done`, `aborted`, or `error`. | `crates/lemma-store/src/session/message.rs` |
 
 ## Agent loop
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **turn** | 轮 | The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-agent`). | `crates/shared/lemma-agent/src/agent.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
-| **step** | 步骤 | One model request plus the tool calls it requests. | `crates/shared/lemma-agent/src/agent_loop.rs` |
-| **steer** | steer | Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message. | `crates/shared/lemma-agent/src/send_input.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
-| **follow-up** | follow-up | Input queued on a running session that starts the next turn automatically right after the active turn finishes. | `crates/shared/lemma-agent/src/send_input.rs`, `crates/shared/lemma-agent/src/agent_loop.rs` |
-| **stop reason** | 停止原因 | Why a generation ended (`stop`, `length`, `tool_use`, or `aborted`); only `tool_use` with at least one tool call starts another step. | `crates/shared/lemma-core/src/message.rs` |
+| **turn** | 轮 | The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-engine`). | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
+| **step** | 步骤 | One model request plus the tool calls it requests. | `crates/lemma-engine/src/agent/agent_loop.rs` |
+| **steer** | steer | Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
+| **follow-up** | follow-up | Input queued on a running session that starts the next turn automatically right after the active turn finishes. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
+| **stop reason** | 停止原因 | Why a generation ended (`stop`, `length`, `tool_use`, or `aborted`); only `tool_use` with at least one tool call starts another step. | `crates/lemma-core/src/message.rs` |
 
 ## Providers and adapters
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **predefined provider** | 预置服务商 | A single-format model provider seeded from `lemma-provider`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults. | `crates/shared/lemma-provider/src/preset.rs` |
-| **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/shared/lemma-provider/src/provider_row.rs` |
-| **web provider** | 网页搜索与抓取服务商 | A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional encrypted API key, and ordering in search/fetch fallback chains. | `crates/shared/lemma-provider/src/web_provider_kind.rs` |
-| **API format** | API 格式 | The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_model::ApiFormat`. | `crates/shared/lemma-model/src/endpoint.rs` |
-| **model feature** | 模型特性 | A format-specific wire-field capability (with optional allowed values, range bounds, and session default) declared on a model and intersected with per-turn request options. | `crates/shared/lemma-provider/src/provider_model.rs` |
-| **adapter** | 适配器 | A `lemma_model::Adapter` implementation in `lemma-adapter` translating between canonical requests/events and one vendor wire format. | `crates/shared/lemma-adapter/src/model_adapter.rs` |
+| **predefined provider** | 预置服务商 | A single-format model provider seeded from `lemma-store`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults. | `crates/lemma-store/src/provider/preset.rs` |
+| **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/lemma-store/src/provider/provider_row.rs` |
+| **web provider** | 网页搜索与抓取服务商 | A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional encrypted API key, and ordering in search/fetch fallback chains. | `crates/lemma-store/src/provider/web_provider_kind.rs` |
+| **API format** | API 格式 | The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_core::ApiFormat`. | `crates/lemma-core/src/endpoint.rs` |
+| **model feature** | 模型特性 | A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options. | `crates/lemma-store/src/provider/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
+| **adapter** | 适配器 | A `lemma_core::Adapter` implementation in `lemma-exec` translating between canonical requests/events and one vendor wire format. | `crates/lemma-exec/src/adapter/model_adapter.rs` |
 
 ## Tools
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session directory** | 会话目录 | The root directory a session's file and shell tools run in: either the absolute directory bound when creating the session, or its per-session workspace. | `crates/shared/lemma-session/src/session.rs`, `crates/shared/lemma-tool/src/local_exec_env.rs` |
-| **workspace** | 工作区 | The generated `workspaces/<session id>` directory under the local data directory for a session created without a bound directory. | `crates/shared/lemma-agent/src/agent.rs` |
-| **web backend** | 网页搜索与抓取后端 | One web provider's HTTP client in `lemma-adapter`; web tools try enabled backends in configured order and fall back on any error. | `crates/shared/lemma-adapter/src/web.rs`, `crates/shared/lemma-tool/src/web.rs` |
+| **session directory** | 会话目录 | The root directory a session's file and shell tools run in: either the absolute directory bound when creating the session, or its per-session workspace. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs` |
+| **workspace** | 工作区 | The generated `workspaces/<session id>` directory under the local data directory for a session created without a bound directory. | `crates/lemma-engine/src/agent/service.rs` |
+| **web backend** | 网页搜索与抓取后端 | One web provider's HTTP client in `lemma-exec`; web tools try enabled backends in configured order and fall back on any error. | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
 
 ## Runtimes and errors
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one data directory (`lemma.db`, `sessions/`, `blobs/`, `secrets.json`, `workspaces/`). | `crates/shared/lemma-engine/src/engine.rs` |
-| **in-process engine** | 进程内引擎 | `InProcessEngine` in `lemma-engine`: an engine invoked directly through `InProcessTransport` without a network listener (used by desktop and Android). | `crates/shared/lemma-engine/src/in_process_engine.rs` |
-| **engine port** | 引擎端口 | The `MessagePort` connecting the Electron renderer directly to the desktop engine utility process. | `desktop/src/serve-engine-port.ts`, `desktop/src/engine-host.ts` |
+| **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one exclusively locked data directory (`lemma.lock`, `lemma.db`, `sessions/`, `secrets.json`, `workspaces/`). | `crates/lemma-engine/src/engine.rs` |
+| **loopback server** | 回环服务 | `LoopbackServer` in `lemma-engine`: an `Engine` served on `127.0.0.1:<port>` behind loopback `Host` verification and a per-launch 256-bit Bearer token (used by desktop and Android). | `crates/lemma-engine/src/loopback_server.rs` |
 | **error reason** | 错误原因 | A closed `ErrorReason` value in `errors.proto` attached as an `ErrorInfo` detail for localized business errors; infrastructure failures omit it (internal errors). | `proto/lemma/v1/errors.proto` |
 
 ## Terminology

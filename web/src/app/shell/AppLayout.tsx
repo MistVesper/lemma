@@ -1,5 +1,6 @@
-import { SidebarProvider } from "@lemma/ui";
 import { Outlet } from "react-router";
+
+import { SidebarProvider } from "@/ui";
 
 import { useRouteHandle } from "../useRouteHandle";
 import { useStoredSidebar } from "./useStoredSidebar";

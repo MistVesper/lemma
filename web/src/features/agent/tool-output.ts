@@ -1,4 +1,12 @@
-import type { UiToolCall } from "./ui-message";
+/** A tool call with the output and `details` its result reported so far. */
+export interface ToolCallRun {
+    name: string;
+    arguments: string;
+    output: string;
+    details: string;
+    isError: boolean;
+    state: "running" | "done";
+}
 
 /** A single web search hit rendered inside a web detail payload. */
 export interface WebHit {
@@ -73,7 +81,7 @@ export function lastPathSegment(path: string): string {
  * metadata into a DetailPayload.
  */
 export function parseToolOutput(
-    call: UiToolCall,
+    call: ToolCallRun,
     argument: string,
 ): { via?: string | undefined; detail: DetailPayload } {
     if (call.isError || call.state === "running") {

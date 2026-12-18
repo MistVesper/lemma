@@ -3,13 +3,10 @@ import test from "node:test";
 
 import { selectChecks } from "./check-plan.ts";
 
-void test("selectChecks cascades packages changes into web, desktop, source, and deadcode checks", () => {
-    const plan = selectChecks([
-        "packages/ui/src/components/composites/Wordmark.tsx",
-    ]);
-    assert.ok(plan.recipes.includes("packages-test"));
+void test("selectChecks cascades web/src/ui changes into web, desktop, source, and deadcode checks", () => {
+    const plan = selectChecks(["web/src/ui/composites/Wordmark.tsx"]);
     assert.ok(plan.recipes.includes("web-test"));
-    assert.ok(plan.recipes.includes("desktop-test"));
+    assert.ok(plan.recipes.includes("desktop-build"));
     assert.ok(plan.recipes.includes("source-check"));
     assert.ok(plan.recipes.includes("deadcode-check"));
     assert.deepEqual(plan.consentRequired, []);
@@ -38,7 +35,6 @@ void test("selectChecks includes glossary-check and client checks when i18n sour
 
 void test("selectChecks runs format checks across all TypeScript scopes when .oxfmtrc.json changes", () => {
     const plan = selectChecks([".oxfmtrc.json"]);
-    assert.ok(plan.recipes.includes("packages-fmt-check"));
     assert.ok(plan.recipes.includes("web-fmt-check"));
     assert.ok(plan.recipes.includes("desktop-fmt-check"));
     assert.ok(plan.recipes.includes("scripts-fmt-check"));

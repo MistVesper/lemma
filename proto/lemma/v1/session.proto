@@ -11,8 +11,19 @@ service SessionService {
   rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
   rpc SetSessionLeaf(SetSessionLeafRequest) returns (SetSessionLeafResponse);
   rpc SetMessageLabel(SetMessageLabelRequest) returns (SetMessageLabelResponse);
-  // Permanently deletes a session and all of its messages.
+  // Permanently deletes a session, all of its messages, and its draft.
   rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse);
+  // Reads the unsent composer text of a session.
+  rpc GetDraft(GetDraftRequest) returns (GetDraftResponse);
+  // Stores or deletes the unsent composer text of a session; deleting a session deletes its draft.
+  rpc SetDraft(SetDraftRequest) returns (SetDraftResponse);
+}
+
+enum MessageRole {
+  MESSAGE_ROLE_UNSPECIFIED = 0;
+  MESSAGE_ROLE_USER = 1;
+  MESSAGE_ROLE_ASSISTANT = 2;
+  MESSAGE_ROLE_TOOL = 3;
 }
 
 enum MessageStatus {
@@ -88,7 +99,7 @@ message Message {
   string id = 1;
   // Parent message id in the session tree; absent for root messages.
   optional string parent_id = 2;
-  string role = 3; // user | assistant | tool
+  MessageRole role = 3;
   repeated ContentBlock blocks = 4;
   // Originating provider and model for assistant messages.
   string provider_id = 5;
@@ -98,6 +109,7 @@ message Message {
   // Error description populated when status is set to error.
   string error = 9;
   ToolResult tool_result = 10;
+  // User-assigned branch label; absent when the message has none.
   optional string label = 11;
 }
 
@@ -164,3 +176,22 @@ message DeleteSessionRequest {
 }
 
 message DeleteSessionResponse {}
+
+message GetDraftRequest {
+  // The session, or the session not created yet when absent.
+  optional string session_id = 1;
+}
+
+message GetDraftResponse {
+  // Empty when no draft is stored.
+  string text = 1;
+}
+
+message SetDraftRequest {
+  // The session, or the session not created yet when absent.
+  optional string session_id = 1;
+  // Empty text deletes the draft; non-empty text for an absent session fails with `ERROR_REASON_SESSION_NOT_FOUND`.
+  string text = 2;
+}
+
+message SetDraftResponse {}

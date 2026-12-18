@@ -1,11 +1,30 @@
+import { create } from "@bufbuild/protobuf";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import type { ConversationTurn } from "../active-path";
+import {
+    MessageRole,
+    MessageSchema,
+    MessageStatus,
+} from "@/gen/lemma/v1/session_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
+
+import type { ConversationTurn } from "../conversation";
 import type { TurnStep } from "../step-details";
-import type { UiMessage } from "../ui-message";
 import { TurnView } from "./TurnView";
+
+type BlockInit = NonNullable<
+    MessageInitShape<typeof MessageSchema>["blocks"]
+>[number];
+
+const STATUS = {
+    done: MessageStatus.DONE,
+    aborted: MessageStatus.ABORTED,
+    streaming: MessageStatus.UNSPECIFIED,
+};
 
 const paragraphText =
     (text: string) =>
@@ -14,20 +33,42 @@ const paragraphText =
 
 const baseItem = (
     id: string,
-    role: UiMessage["role"],
-    patch: Partial<UiMessage> = {},
-): UiMessage => ({
-    id,
-    role,
-    blocks: [],
-    content: "",
-    thinking: "",
-    status: "done",
-    providerId: role === "assistant" ? "p1" : "",
-    model: role === "assistant" ? "m1" : "",
-    toolCalls: [],
-    ...patch,
-});
+    role: "user" | "assistant",
+    patch: {
+        content?: string;
+        status?: keyof typeof STATUS;
+        model?: string;
+        createdAtMs?: number;
+        thinkingFinishedMs?: number;
+    } = {},
+): Message => {
+    const blocks: BlockInit[] = [];
+    if (patch.thinkingFinishedMs !== undefined) {
+        blocks.push({
+            kind: {
+                case: "thinking",
+                value: {
+                    thinking: "plan",
+                    finishedAt: timestampFromMs(patch.thinkingFinishedMs),
+                },
+            },
+        });
+    }
+    if (patch.content !== undefined && patch.content !== "") {
+        blocks.push({ kind: { case: "text", value: { text: patch.content } } });
+    }
+    return create(MessageSchema, {
+        id,
+        role: role === "user" ? MessageRole.USER : MessageRole.ASSISTANT,
+        status: STATUS[patch.status ?? "done"],
+        providerId: role === "assistant" ? "p1" : "",
+        model: patch.model ?? (role === "assistant" ? "m1" : ""),
+        blocks,
+        ...(patch.createdAtMs === undefined
+            ? {}
+            : { createdAt: timestampFromMs(patch.createdAtMs) }),
+    });
+};
 
 const makeStep = (patch: Partial<TurnStep>): TurnStep => ({
     id: "s1",
@@ -47,7 +88,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
     const onInspectStep = vi.fn<(step: TurnStep) => void>();
     const onInspectCode = vi.fn<(code: string, language: string) => void>();
     const onRegenerate =
-        vi.fn<(turn: ConversationTurn, reply: UiMessage) => void>();
+        vi.fn<(turn: ConversationTurn, reply: Message) => void>();
 
     const multiToolTurn: ConversationTurn = {
         id: "t1",
@@ -57,9 +98,9 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
         }),
         finalReply: baseItem("a1", "assistant", {
             content: "All done",
-            status: "done",
             model: "gpt-5",
-            createdAtMs: 3400,
+            createdAtMs: 9000,
+            thinkingFinishedMs: 3400,
         }),
         steps: [
             makeStep({
@@ -110,6 +151,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                 argument: "arg",
             }),
         ],
+        open: false,
     };
 
     const { rerender } = render(
@@ -147,10 +189,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                     content: "Aborted turn",
                     createdAtMs: new Date(2026, 9, 31, 14, 5).getTime(),
                 }),
-                finalReply: baseItem("a2", "assistant", {
-                    content: "",
-                    status: "aborted",
-                }),
+                finalReply: baseItem("a2", "assistant", { status: "aborted" }),
                 steps: [
                     makeStep({
                         id: "s-think-run",
@@ -166,6 +205,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                         argument: "",
                     }),
                 ],
+                open: false,
             }}
             activePaneStepId={undefined}
             onInspectStep={onInspectStep}
@@ -192,6 +232,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                         argument: "",
                     }),
                 ],
+                open: true,
             }}
             activePaneStepId={undefined}
             onInspectStep={onInspectStep}
@@ -214,6 +255,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                         argument: "pwd",
                     }),
                 ],
+                open: false,
             }}
             activePaneStepId={undefined}
             onInspectStep={onInspectStep}
@@ -229,6 +271,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                 userMessage: baseItem("u5", "user", { content: "No reply" }),
                 finalReply: undefined,
                 steps: [],
+                open: false,
             }}
             activePaneStepId={undefined}
             onInspectStep={onInspectStep}
@@ -244,12 +287,9 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                 userMessage: baseItem("u6", "user", {
                     content: "Empty settled",
                 }),
-                finalReply: baseItem("a6", "assistant", {
-                    content: "",
-                    status: "done",
-                    model: "",
-                }),
+                finalReply: baseItem("a6", "assistant", { model: "" }),
                 steps: [],
+                open: false,
             }}
             activePaneStepId={undefined}
             onInspectStep={onInspectStep}

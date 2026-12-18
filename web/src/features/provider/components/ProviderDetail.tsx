@@ -1,14 +1,22 @@
-import { Input, SettingsField, SettingsSectionCompact } from "@lemma/ui";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/i18n/error-text";
+import { Input, SettingsField, SettingsSectionCompact } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS } from "../api-format";
+import { API_FORMAT_I18N_KEYS, knownApiFormat } from "../api-format";
 import { connectionPatch, isBaseUrlValid } from "../connection";
 import type { ConnectionValues } from "../connection";
-import type { Model, Provider, ProviderPatch } from "../store";
+import { ProviderSource } from "../store";
+import type {
+    CapabilityCatalogItem,
+    Model,
+    ModelTemplate,
+    ParamCatalogItem,
+    Provider,
+    ProviderPatch,
+} from "../store";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
@@ -19,6 +27,9 @@ import { SaveBar } from "./SaveBar";
 interface ProviderDetailProps {
     index: ReactNode;
     provider: Provider;
+    capabilityCatalog: readonly CapabilityCatalogItem[];
+    paramCatalog: readonly ParamCatalogItem[];
+    modelTemplate: ModelTemplate | undefined;
     onSave: (patch: ProviderPatch) => Promise<void>;
     onToggleEnabled: (enabled: boolean) => void;
     onModelsChange: (models: Model[]) => void;
@@ -35,6 +46,9 @@ interface ProviderDetailProps {
 export function ProviderDetail({
     index,
     provider,
+    capabilityCatalog,
+    paramCatalog,
+    modelTemplate,
     onSave,
     onToggleEnabled,
     onModelsChange,
@@ -45,7 +59,8 @@ export function ProviderDetail({
 }: ProviderDetailProps) {
     const { t } = useTranslation();
     const nameId = useId();
-    const predefined = provider.source === "predefined";
+    const predefined = provider.source === ProviderSource.PREDEFINED;
+    const formatKey = API_FORMAT_I18N_KEYS[knownApiFormat(provider.apiFormat)];
     const saved: ConnectionValues = {
         apiKey: provider.apiKey,
         baseUrl: provider.baseUrl,
@@ -135,9 +150,7 @@ export function ProviderDetail({
                     description={t("provider.apiFormatDesc")}
                 >
                     <div className="text-small text-muted-foreground">
-                        <span>
-                            {t(API_FORMAT_I18N_KEYS[provider.apiFormat])}
-                        </span>
+                        <span>{t(formatKey)}</span>
                         <span className="mx-2 text-subtle-foreground">·</span>
                         <span>
                             ID{" "}
@@ -171,6 +184,9 @@ export function ProviderDetail({
             <ModelList
                 apiFormat={provider.apiFormat}
                 models={provider.models}
+                capabilityCatalog={capabilityCatalog}
+                paramCatalog={paramCatalog}
+                modelTemplate={modelTemplate}
                 fetchDisabled={dirty}
                 onChange={onModelsChange}
                 onFetch={onFetchModels}

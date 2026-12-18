@@ -10,7 +10,7 @@ export function getPlatform(): PlatformAdapter {
         currentPlatform =
             bridge === undefined
                 ? new BrowserAdapter()
-                : new DesktopAdapter(window, bridge);
+                : new DesktopAdapter(bridge);
     }
     return currentPlatform;
 }

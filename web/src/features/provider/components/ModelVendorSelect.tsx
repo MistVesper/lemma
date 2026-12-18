@@ -1,3 +1,7 @@
+import type { ParseKeys } from "i18next";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     ModelBrandIcon,
     Select,
@@ -5,10 +9,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@lemma/ui";
-import type { ParseKeys } from "i18next";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 import { modelBrand } from "../model-brand";
 

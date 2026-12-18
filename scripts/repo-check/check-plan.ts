@@ -26,17 +26,14 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
 
     const proto = touches(/^proto\//u);
     const design = touches(/^(?:design|scripts\/design-token)\//u);
-    const packages = touches(/^packages\//u);
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
     );
     const rust =
         proto ||
         touches(/^(?:crates\/|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$)/u);
-    const web =
-        proto || design || packages || tsShared || touches(/^(?:web|i18n)\//u);
-    const desktop =
-        design || packages || tsShared || web || touches(/^desktop\//u);
+    const web = proto || design || tsShared || touches(/^(?:web|i18n)\//u);
+    const desktop = design || tsShared || web || touches(/^desktop\//u);
     const mobile = proto || design || touches(/^(?:mobile|i18n)\//u);
     const docs = touches(
         /(?:\.md$|\.i18n\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
@@ -45,10 +42,10 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,
     );
     const source = touches(
-        /^(?:crates\/|web\/src\/|desktop\/src\/|packages\/ui\/src\/|mobile\/|scripts\/|\.jscpd\.json$)/u,
+        /^(?:crates\/|web\/src\/|desktop\/src\/|mobile\/|scripts\/|\.jscpd\.json$)/u,
     );
     const deadcode = touches(
-        /^(?:web\/|desktop\/|packages\/|scripts\/|knip\.json$|package\.json$)/u,
+        /^(?:web\/|desktop\/|scripts\/|knip\.json$|package\.json$)/u,
     );
     const glossary = docs || source || proto;
 
@@ -58,19 +55,11 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     if (design) {
         add("design-gen");
     }
-    if (packages || tsShared) {
-        add(
-            "packages-fmt-check",
-            "packages-lint-check",
-            "packages-type-check",
-            "packages-test",
-        );
-    }
     if (web) {
         add("web-fmt-check", "web-lint-check", "web-build", "web-test");
     }
     if (desktop) {
-        if (touches(/^desktop\//u) || design || packages || tsShared) {
+        if (touches(/^desktop\//u) || design || tsShared) {
             add(
                 "desktop-fmt-check",
                 "desktop-lint-check",

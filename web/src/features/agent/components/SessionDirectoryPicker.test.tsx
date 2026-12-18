@@ -1,7 +1,8 @@
-import { Toaster, TooltipProvider } from "@lemma/ui";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+
+import { Toaster, TooltipProvider } from "@/ui";
 
 import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
 import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
@@ -90,6 +91,12 @@ it("renders SessionDirectoryBadge and handles SessionDirectoryPicker selection a
     expect(
         screen.queryByRole("button", { name: "Choose another directory…" }),
     ).toBeNull();
+    const filterBox = await screen.findByRole("searchbox", {
+        name: "Filter directories…",
+    });
+    await user.type(filterBox, "zzz");
+    expect(await screen.findByText("No matching directories.")).toBeDefined();
+    await user.clear(filterBox);
     await user.click(
         await screen.findByRole("option", { name: "Default workspace" }),
     );

@@ -1,11 +1,19 @@
-import { render, screen } from "@testing-library/react";
+import { create } from "@bufbuild/protobuf";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { ParamState } from "@/features/provider";
+import {
+    MessageRole,
+    MessageSchema,
+    MessageStatus,
+} from "@/gen/lemma/v1/session_pb";
 
+import type { ConversationTurn } from "../conversation";
 import type { SessionTreeRow } from "../session-tree";
 import type { TurnStep } from "../step-details";
+import { useSessionRightPane } from "../useSessionRightPane";
 import { ComposerDock } from "./ComposerDock";
 import { SessionRightPane } from "./SessionRightPane";
 
@@ -199,7 +207,7 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
             meta: "08:09",
             rails: ["bar"],
             hasTopSpine: true,
-            onPath: false,
+            onPath: true,
             isLeaf: true,
         },
     ];
@@ -286,8 +294,46 @@ it("shows the advanced parameter pane and its empty state", async () => {
         screen.getByRole("heading", { level: 2, name: "Advanced parameters" }),
     ).toBeDefined();
     expect(
-        screen.getByText("This model mounts no advanced parameters."),
+        screen.getByText("No optional advanced parameters for this model."),
     ).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("resolves inspected steps from liveTurn and closes when the step disappears", () => {
+    const userMsg = create(MessageSchema, {
+        id: "u1",
+        role: MessageRole.USER,
+        status: MessageStatus.DONE,
+    });
+    const settledStep = makeStep({ id: "s-settled" });
+    const settledTurn: ConversationTurn = {
+        id: "u0",
+        userMessage: userMsg,
+        finalReply: undefined,
+        steps: [settledStep],
+        open: false,
+    };
+    const liveStep = makeStep({ id: "s-live" });
+    const liveTurn: ConversationTurn = {
+        id: "u1",
+        userMessage: userMsg,
+        finalReply: undefined,
+        steps: [liveStep],
+        open: true,
+    };
+    const conversation = { settledTurns: [settledTurn], liveTurn };
+    const { result } = renderHook(() =>
+        useSessionRightPane("c1", conversation, [userMsg], "u1"),
+    );
+
+    act(() => {
+        result.current.openStep("s-live");
+    });
+    expect(result.current.activePane).toEqual({ mode: "step", step: liveStep });
+
+    act(() => {
+        result.current.openStep("s-missing");
+    });
+    expect(result.current.activePane).toBeUndefined();
 });

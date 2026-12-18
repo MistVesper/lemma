@@ -1,10 +1,12 @@
-import { Button, XIcon } from "@lemma/ui";
+import { create } from "@bufbuild/protobuf";
 import { useTranslation } from "react-i18next";
 
-import { BOOL_CHOICES } from "../feature-catalog/allowed-values";
-import type { FeatureConfig } from "../feature-catalog/feature-config";
-import type { FeatureEntry } from "../model-features";
-import { CacheFeatureFields } from "./CacheFeatureFields";
+import { BoolDomainSchema, ParamSpecSchema } from "@/gen/lemma/v1/provider_pb";
+import type { ParamCatalogItem, ParamSpec } from "@/gen/lemma/v1/provider_pb";
+import { Button, XIcon } from "@/ui";
+
+import { BOOL_CHOICES } from "../model-features";
+import type { FeatureSummaryMeta } from "../model-features";
 import { ChoiceFeatureFields } from "./ChoiceFeatureFields";
 import { ConfigLine } from "./ConfigLine";
 import { FeatureSummary } from "./FeatureSummary";
@@ -12,20 +14,20 @@ import { NumberFeatureFields } from "./NumberFeatureFields";
 import { WireValueSelect } from "./WireValueSelect";
 
 interface FeatureCardProps {
-    entry: FeatureEntry;
-    config: FeatureConfig;
-    onChange: (config: FeatureConfig) => void;
+    entry: FeatureSummaryMeta;
+    param?: { spec: ParamSpec; catalog: ParamCatalogItem } | undefined;
+    onChangeParam?: ((spec: ParamSpec) => void) | undefined;
     onUnmount: () => void;
 }
 
 /**
- * A mounted request feature of a model with the declaration controls its kind
- * needs and an unmount action.
+ * A mounted web capability flag or request parameter card with its domain
+ * controls and remove button.
  */
 export function FeatureCard({
     entry,
-    config,
-    onChange,
+    param,
+    onChangeParam,
     onUnmount,
 }: FeatureCardProps) {
     const { t } = useTranslation();
@@ -40,72 +42,84 @@ export function FeatureCard({
                     variant="ghost"
                     size="icon-xs"
                     aria-label={t("provider.unmountFeature", {
-                        name: t(`modelFeature.${entry.name}.label`),
+                        name: t(`modelFeature.${entry.key}.label`),
                     })}
                     onClick={onUnmount}
                 >
                     <XIcon />
                 </Button>
             </div>
-            <FeatureConfigFields
-                config={config}
-                onChange={onChange}
-            />
+            {param !== undefined && onChangeParam !== undefined && (
+                <ParamSpecFields
+                    spec={param.spec}
+                    catalog={param.catalog}
+                    onChange={onChangeParam}
+                />
+            )}
         </div>
     );
 }
 
-function FeatureConfigFields({
-    config,
+function ParamSpecFields({
+    spec,
+    catalog,
     onChange,
 }: {
-    config: FeatureConfig;
-    onChange: (config: FeatureConfig) => void;
+    spec: ParamSpec;
+    catalog: ParamCatalogItem;
+    onChange: (spec: ParamSpec) => void;
 }) {
     const { t } = useTranslation();
-    switch (config.kind) {
+    switch (spec.domain.case) {
         case "flag":
-            return null;
-        case "bool":
             return (
                 <ConfigLine label={t("provider.sessionDefault")}>
                     <WireValueSelect
                         label={t("provider.sessionDefault")}
-                        value={config.defaultValue}
+                        value={spec.domain.value.defaultValue}
                         choices={BOOL_CHOICES}
                         onChange={(defaultValue) =>
-                            onChange({ ...config, defaultValue })
+                            onChange(
+                                create(ParamSpecSchema, {
+                                    key: spec.key,
+                                    domain: {
+                                        case: "flag",
+                                        value: create(BoolDomainSchema, {
+                                            defaultValue,
+                                        }),
+                                    },
+                                }),
+                            )
                         }
                     />
                 </ConfigLine>
             );
-        case "enum":
-        case "thinkingTypes":
-        case "searchContext":
+        case "choice": {
+            const catalogValues =
+                catalog.template?.domain.case === "choice"
+                    ? catalog.template.domain.value.values
+                    : [];
             return (
                 <ChoiceFeatureFields
-                    config={config}
+                    keyName={spec.key}
+                    catalogValues={catalogValues}
+                    domain={spec.domain.value}
                     onChange={onChange}
                 />
             );
-        case "cacheTtl":
-        case "promptCache":
-            return (
-                <CacheFeatureFields
-                    config={config}
-                    onChange={onChange}
-                />
-            );
-        case "limit":
-        case "range":
-        case "seed":
-        case "maxUses":
-        case "stop":
+        }
+        case "intRange":
+        case "floatRange":
+        case "stringList":
             return (
                 <NumberFeatureFields
-                    config={config}
+                    keyName={spec.key}
+                    domain={spec.domain}
+                    catalog={catalog}
                     onChange={onChange}
                 />
             );
+        case undefined:
+            return null;
     }
 }

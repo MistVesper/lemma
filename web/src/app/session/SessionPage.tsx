@@ -1,12 +1,7 @@
 import { useNavigate, useOutletContext, useParams } from "react-router";
 
-import {
-    ActiveSessionView,
-    beginCreatedSession,
-    NewSessionStage,
-} from "@/features/agent";
+import { ActiveSessionView, NewSessionStage } from "@/features/agent";
 import { useModelOptions } from "@/features/provider";
-import { createSession } from "@/features/session";
 import type { SessionDirectoryState } from "@/features/session";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
@@ -19,7 +14,7 @@ export function SessionPage() {
     const navigate = useNavigate();
     const activeId = useParams().id ?? null;
     const directoryState = useOutletContext<SessionDirectoryState>();
-    const { options, providers } = useModelOptions();
+    const { options, providers, paramCatalog } = useModelOptions();
 
     const openProviders = () => {
         rememberSessionPath(sessionPath(activeId));
@@ -38,12 +33,10 @@ export function SessionPage() {
                 }}
                 modelOptions={options}
                 providers={providers}
+                paramCatalog={paramCatalog}
                 onOpenProviders={openProviders}
-                onCreateSession={async (newDirectory) => {
-                    const id = await createSession(newDirectory);
-                    beginCreatedSession(id);
+                onSessionCreated={(id) => {
                     void navigate(paths.session(id));
-                    return id;
                 }}
             />
         );
@@ -55,6 +48,7 @@ export function SessionPage() {
             directory={directoryState.directory}
             modelOptions={options}
             providers={providers}
+            paramCatalog={paramCatalog}
             onOpenProviders={openProviders}
         />
     );

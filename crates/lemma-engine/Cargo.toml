@@ -1,0 +1,36 @@
+[package]
+name = "lemma-engine"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+axum.workspace = true
+buffa.workspace = true
+buffa-types.workspace = true
+chrono.workspace = true
+connectrpc.workspace = true
+dashmap.workspace = true
+futures.workspace = true
+hex.workspace = true
+lemma-core.workspace = true
+lemma-exec.workspace = true
+lemma-proto.workspace = true
+lemma-store.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+dunce.workspace = true
+lemma-store = { workspace = true, features = ["test-util"] }
+reqwest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

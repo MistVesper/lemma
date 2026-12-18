@@ -1,7 +1,7 @@
-import { Toaster } from "@lemma/ui";
 import { useTheme } from "next-themes";
 
 import { getPlatform } from "@/platform/platform";
+import { Toaster } from "@/ui";
 
 const TOAST_OFFSET = 24;
 const TOAST_MOBILE_OFFSET = 16;

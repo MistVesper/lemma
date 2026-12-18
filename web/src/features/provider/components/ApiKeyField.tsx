@@ -1,5 +1,6 @@
-import { PasswordInput, SettingsField } from "@lemma/ui";
 import { useTranslation } from "react-i18next";
+
+import { PasswordInput, SettingsField } from "@/ui";
 
 interface ApiKeyFieldProps {
     value: string;

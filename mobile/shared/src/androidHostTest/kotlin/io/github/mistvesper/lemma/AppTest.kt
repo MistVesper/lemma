@@ -11,7 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.russhwolf.settings.MapSettings
 import io.github.mistvesper.lemma.client.FakeEngineOpener
-import io.github.mistvesper.lemma.client.FakeLemmaClient
+import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.data.LanguagePreference
@@ -30,7 +30,7 @@ class AppTest {
     @get:Rule val compose = createComposeRule()
 
     private val settings = SettingsRepository(MapSettings())
-    private val client = FakeLemmaClient()
+    private val client = FakeLemmaApi()
 
     @Test
     fun opensIntoSessionAndNavigatesSettings() {

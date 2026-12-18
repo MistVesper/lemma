@@ -1,3 +1,6 @@
+import { ViewTransition } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
     SettingsIcon,
     SidebarContent,
@@ -6,9 +9,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from "@lemma/ui";
-import { ViewTransition } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 import { AppBrand } from "../shell/AppBrand";
 import { BackHomeButton } from "./BackHomeButton";

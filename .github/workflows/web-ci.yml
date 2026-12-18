@@ -2,12 +2,12 @@ name: Web CI
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches:
       - main
     paths:
       - "web/**"
-      - "packages/**"
       - "design/**"
       - "i18n/**"
       - "proto/**"
@@ -20,13 +20,13 @@ on:
       - "tsconfig.base.json"
       - ".oxlintrc.json"
       - ".oxfmtrc.json"
+      - "codecov.yml"
       - "justfile"
       - "mise.toml"
       - ".github/workflows/web-ci.yml"
   pull_request:
     paths:
       - "web/**"
-      - "packages/**"
       - "design/**"
       - "i18n/**"
       - "proto/**"
@@ -39,6 +39,7 @@ on:
       - "tsconfig.base.json"
       - ".oxlintrc.json"
       - ".oxfmtrc.json"
+      - "codecov.yml"
       - "justfile"
       - "mise.toml"
       - ".github/workflows/web-ci.yml"
@@ -58,15 +59,15 @@ jobs:
     name: check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup mise
-        uses: jdx/mise-action@v5
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
           install_args: node buf just
 
       - name: Cache npm
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.npm
           key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
@@ -85,5 +86,25 @@ jobs:
       - name: Build
         run: just web-build
 
-      - name: Test
-        run: just web-test
+      - name: Coverage
+        id: coverage
+        # The junit reporter emits web/junit.xml for the test-results
+        # upload below; the default reporter keeps the console log.
+        run: just web-cov --reporter=default --reporter=junit --outputFile.junit=junit.xml
+
+      - name: Upload to Codecov
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: web/coverage/lcov.info
+          flags: web
+
+      - name: Upload test results to Codecov
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: web/junit.xml
+          flags: web
+          report_type: test_results

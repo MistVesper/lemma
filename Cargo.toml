@@ -1,35 +1,21 @@
 [workspace]
 members = [
-    "crates/daemon/lemma-daemon",
-    "crates/shared/lemma-proto",
-    "crates/shared/lemma-provider",
-    "crates/shared/lemma-session",
-    "crates/shared/lemma-engine",
-    "crates/shared/lemma-rpc",
-    "crates/shared/lemma-crypto",
-    "crates/shared/lemma-core",
-    "crates/shared/lemma-db",
-    "crates/shared/lemma-adapter",
-    "crates/shared/lemma-agent",
-    "crates/shared/lemma-model",
-    "crates/shared/lemma-tool",
-    "crates/uniffi/lemma-uniffi",
-    "crates/napi/lemma-napi",
+    "crates/lemma-core",
+    "crates/lemma-daemon",
+    "crates/lemma-engine",
+    "crates/lemma-exec",
+    "crates/lemma-napi",
+    "crates/lemma-proto",
+    "crates/lemma-store",
+    "crates/lemma-uniffi",
 ]
 default-members = [
-    "crates/daemon/lemma-daemon",
-    "crates/shared/lemma-proto",
-    "crates/shared/lemma-provider",
-    "crates/shared/lemma-session",
-    "crates/shared/lemma-engine",
-    "crates/shared/lemma-rpc",
-    "crates/shared/lemma-crypto",
-    "crates/shared/lemma-core",
-    "crates/shared/lemma-db",
-    "crates/shared/lemma-adapter",
-    "crates/shared/lemma-agent",
-    "crates/shared/lemma-model",
-    "crates/shared/lemma-tool",
+    "crates/lemma-core",
+    "crates/lemma-daemon",
+    "crates/lemma-engine",
+    "crates/lemma-exec",
+    "crates/lemma-proto",
+    "crates/lemma-store",
 ]
 resolver = "2"
 
@@ -43,6 +29,7 @@ axum = "0.8.9"
 base64 = "0.23.1"
 buffa = { version = "0.9.1", features = ["json"] }
 buffa-types = { version = "0.9.1", features = ["json", "chrono"] }
+bytes = "1.12.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 connectrpc = { version = "0.9.0", features = ["server", "axum"] }
 connectrpc-build = "0.9.0"
@@ -52,19 +39,13 @@ dunce = "1.0.5"
 futures = "0.3.34"
 hex = "0.4.3"
 jni = "0.22.4"
-lemma-adapter = { path = "crates/shared/lemma-adapter" }
-lemma-agent = { path = "crates/shared/lemma-agent" }
-lemma-db = { path = "crates/shared/lemma-db" }
-lemma-session = { path = "crates/shared/lemma-session" }
-lemma-crypto = { path = "crates/shared/lemma-crypto" }
-lemma-engine = { path = "crates/shared/lemma-engine" }
-lemma-rpc = { path = "crates/shared/lemma-rpc" }
-lemma-proto = { path = "crates/shared/lemma-proto" }
-lemma-provider = { path = "crates/shared/lemma-provider" }
-lemma-tool = { path = "crates/shared/lemma-tool" }
-lemma-core = { path = "crates/shared/lemma-core" }
-lemma-model = { path = "crates/shared/lemma-model" }
+lemma-core = { path = "crates/lemma-core" }
+lemma-engine = { path = "crates/lemma-engine" }
+lemma-exec = { path = "crates/lemma-exec" }
+lemma-proto = { path = "crates/lemma-proto" }
+lemma-store = { path = "crates/lemma-store" }
 libc = "0.2.189"
+memchr = "2.8.3"
 napi = { version = "3.15.0", features = ["async"] }
 napi-build = "2.6.0"
 napi-derive = "3.6.13"
@@ -72,6 +53,7 @@ rand = "0.10.2"
 reqwest = { version = "0.13.4", features = ["json", "stream"] }
 rust-embed = { version = "8.12.0", features = ["mime-guess"] }
 rustls-platform-verifier = "0.7.0"
+scraper = { version = "0.29.0", default-features = false }
 sqlx = { version = "0.9.0", default-features = false, features = [
     "chrono",
     "json",
@@ -82,13 +64,26 @@ sqlx = { version = "0.9.0", default-features = false, features = [
     "uuid",
 ] }
 serde = { version = "1.0.229", features = ["derive"] }
+serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
 serde_json = "1.0.151"
 sha2 = "0.11.0"
+subtle = "2.6.1"
 thiserror = "2.0.20"
 tokio = { version = "1.53.1", features = ["full"] }
+tokio-util = "0.7.19"
 tower = { version = "0.5.3", features = ["util"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
 uniffi = { version = "0.33.0", features = ["tokio"] }
 uuid = { version = "1.25.0", features = ["v4", "serde"] }
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
 
 [workspace.lints.clippy]
 absolute_paths = "warn"

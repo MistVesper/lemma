@@ -1,13 +1,13 @@
+import { useTranslation } from "react-i18next";
+
 import {
-    AnimateIcon,
     ChevronRightIcon,
     cn,
     PlusIcon,
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@lemma/ui";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
 export interface DirectoryGroupHeaderProps {
     directory: string;
@@ -46,31 +46,26 @@ export function DirectoryGroupHeader({
             />
             {onNewInDirectory !== undefined && (
                 <Tooltip>
-                    <AnimateIcon
-                        animateOnHover
-                        asChild
+                    <TooltipTrigger
+                        render={
+                            <button
+                                type="button"
+                                aria-label={t("sidebar.newInDirectory", {
+                                    directory: label,
+                                })}
+                                onClick={() =>
+                                    onNewInDirectory(
+                                        directory === ""
+                                            ? undefined
+                                            : directory,
+                                    )
+                                }
+                                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-100 ring-brand/60 outline-hidden transition-opacity duration-fast group-focus-within/dir:opacity-100 group-hover/dir:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 md:opacity-0"
+                            />
+                        }
                     >
-                        <TooltipTrigger
-                            render={
-                                <button
-                                    type="button"
-                                    aria-label={t("sidebar.newInDirectory", {
-                                        directory: label,
-                                    })}
-                                    onClick={() =>
-                                        onNewInDirectory(
-                                            directory === ""
-                                                ? undefined
-                                                : directory,
-                                        )
-                                    }
-                                    className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-100 ring-brand/60 outline-hidden transition-opacity duration-fast group-focus-within/dir:opacity-100 group-hover/dir:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 md:opacity-0"
-                                />
-                            }
-                        >
-                            <PlusIcon className="size-3.5" />
-                        </TooltipTrigger>
-                    </AnimateIcon>
+                        <PlusIcon className="size-3.5" />
+                    </TooltipTrigger>
                     <TooltipContent>
                         {t("sidebar.newInDirectory", { directory: label })}
                     </TooltipContent>

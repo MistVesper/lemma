@@ -3,31 +3,62 @@ import { isRecord } from "../shared/type-guards.ts";
 const CRATE_LAYERS: Readonly<Record<string, number>> = {
     "lemma-proto": 0,
     "lemma-core": 0,
-    "lemma-model": 0,
-    "lemma-db": 1,
-    "lemma-session": 1,
-    "lemma-provider": 1,
-    "lemma-crypto": 1,
-    "lemma-adapter": 2,
-    "lemma-tool": 2,
-    "lemma-agent": 3,
-    "lemma-rpc": 4,
-    "lemma-engine": 5,
-    "lemma-daemon": 6,
-    "lemma-napi": 6,
-    "lemma-uniffi": 6,
+    "lemma-store": 1,
+    "lemma-exec": 2,
+    "lemma-engine": 3,
+    "lemma-daemon": 4,
+    "lemma-napi": 4,
+    "lemma-uniffi": 4,
 };
 
+const FLAT_CRATE_MANIFEST = /^crates\/lemma-[^/]+\/Cargo\.toml$/u;
+const STORE_SESSION_SOURCE = /^crates\/lemma-store\/src\/session(?:\.rs|\/)/u;
+const STORE_PROVIDER_SOURCE = /^crates\/lemma-store\/src\/provider(?:\.rs|\/)/u;
+const PROTO_BUILD_SCRIPT = /^crates\/lemma-proto\/build\.rs$/u;
+export const PROTO_SOURCE = /^proto\/lemma\/v1\/[^/]+\.proto$/u;
+const DEPENDENCY_SECTION =
+    /^\[(?:target\..+\.)?(?:dev-|build-)?dependencies\]$/u;
+const WEB_UI_SOURCE = /^web\/src\/ui\//u;
 const NPM_RANGE = /^\^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
 const SESSION_SQL = /\b(?:FROM|INTO|UPDATE)\s+session_index\b/u;
 const PROVIDER_SQL = /\b(?:FROM|INTO|UPDATE)\s+(?:providers|web_providers)\b/u;
 const MULTI_COLUMN_SQL = /"((?:SELECT|INSERT\s+INTO)\s+[^"]{45,})"/gsu;
 const MOBILE_FEATURE =
-    /^mobile\/shared\/src\/(?:commonMain|androidMain)\/kotlin\/.+\/ui\/([^/]+)\//u;
+    /^mobile\/shared\/src\/androidMain\/kotlin\/.+\/ui\/([^/]+)\//u;
 const MOBILE_UI_IMPORT =
     /^import\s+io\.github\.mistvesper\.lemma\.ui\.([a-z0-9_]+)\b/gmu;
-const COMMON_JVM_IMPORT = /^import\s+(?:java\.|okhttp3\.|com\.connectrpc\.)/mu;
+const COMMON_KOTLIN_SOURCE =
+    /^mobile\/shared\/src\/common(?:Main|Test)\/kotlin\//u;
+
+export interface PathRule {
+    readonly name: string;
+    readonly pattern: RegExp;
+}
+
+export const ARCHITECTURE_PATH_RULES: readonly PathRule[] = [
+    { name: "FLAT_CRATE_MANIFEST", pattern: FLAT_CRATE_MANIFEST },
+    { name: "STORE_SESSION_SOURCE", pattern: STORE_SESSION_SOURCE },
+    { name: "STORE_PROVIDER_SOURCE", pattern: STORE_PROVIDER_SOURCE },
+    { name: "PROTO_BUILD_SCRIPT", pattern: PROTO_BUILD_SCRIPT },
+    { name: "PROTO_SOURCE", pattern: PROTO_SOURCE },
+    { name: "WEB_UI_SOURCE", pattern: WEB_UI_SOURCE },
+    { name: "MOBILE_FEATURE", pattern: MOBILE_FEATURE },
+];
+
+export function checkPathRuleCoverage(
+    paths: readonly string[],
+    rules: readonly PathRule[],
+    problems: string[],
+): void {
+    for (const { name, pattern } of rules) {
+        if (!paths.some((file) => pattern.test(file))) {
+            problems.push(
+                `repo-check: path rule ${name} (${String(pattern)}) matched 0 repository files`,
+            );
+        }
+    }
+}
 
 export interface CrateManifest {
     path: string;
@@ -46,6 +77,11 @@ export function checkCrateArchitecture(
 ): void {
     checkWorkspaceCargoVersions(workspaceCargoToml, problems);
     for (const manifest of manifests) {
+        if (!FLAT_CRATE_MANIFEST.test(manifest.path)) {
+            problems.push(
+                `${manifest.path}: crates must sit flat under crates/lemma-<name>/Cargo.toml`,
+            );
+        }
         const name = /^\s*name\s*=\s*"([^"]+)"/mu.exec(manifest.text)?.[1];
         if (name === undefined) {
             problems.push(`${manifest.path}: missing package name`);
@@ -68,13 +104,15 @@ export function checkCrateArchitecture(
             );
             continue;
         }
-        const deps = productionDependencies(manifest.text);
-        if (
-            (ownLayer === 2 || ownLayer === 3) &&
-            (deps.includes("lemma-db") || deps.includes("sqlx"))
-        ) {
+        const deps = manifestDependencies(manifest.text);
+        if (deps.includes("sqlx") && name !== "lemma-store") {
             problems.push(
-                `${manifest.path}: execution and agent crates access persistence only through lemma-session and lemma-provider`,
+                `${manifest.path}: only lemma-store may depend on sqlx`,
+            );
+        }
+        if (name === "lemma-core" && deps.includes("lemma-proto")) {
+            problems.push(
+                `${manifest.path}: lemma-core must stay independent of lemma-proto`,
             );
         }
         for (const dep of deps) {
@@ -87,12 +125,12 @@ export function checkCrateArchitecture(
                     `${manifest.path}: ${name} (layer ${ownLayer}) cannot depend on higher-layer ${dep} (layer ${depLayer})`,
                 );
             }
-            if (manifest.path.startsWith("crates/shared/") && depLayer === 6) {
+            if (ownLayer < 4 && depLayer === 4) {
                 problems.push(
                     `${manifest.path}: shared crate ${name} cannot depend on host crate ${dep}`,
                 );
             }
-            if (ownLayer === 6 && depLayer === 6 && dep !== name) {
+            if (ownLayer === 4 && depLayer === 4 && dep !== name) {
                 problems.push(
                     `${manifest.path}: host crate ${name} cannot depend on sibling host crate ${dep}`,
                 );
@@ -107,20 +145,14 @@ export function checkSqlOwnership(
 ): void {
     const queryLocations = new Map<string, string[]>();
     for (const { path, text } of rustFiles) {
-        if (
-            SESSION_SQL.test(text) &&
-            !path.startsWith("crates/shared/lemma-session/")
-        ) {
+        if (SESSION_SQL.test(text) && !STORE_SESSION_SOURCE.test(path)) {
             problems.push(
-                `${path}: only lemma-session may query session_index table`,
+                `${path}: only lemma-store/src/session may query session_index table`,
             );
         }
-        if (
-            PROVIDER_SQL.test(text) &&
-            !path.startsWith("crates/shared/lemma-provider/")
-        ) {
+        if (PROVIDER_SQL.test(text) && !STORE_PROVIDER_SOURCE.test(path)) {
             problems.push(
-                `${path}: only lemma-provider may query providers or web_providers tables`,
+                `${path}: only lemma-store/src/provider may query providers or web_providers tables`,
             );
         }
         for (const match of text.matchAll(MULTI_COLUMN_SQL)) {
@@ -154,6 +186,9 @@ export function checkProtoBuildList(
             ),
         ].map((m) => `proto/${m[1]}`),
     );
+    if (listed.size === 0) {
+        problems.push(`${buildRsPath}: connectrpc_build lists no proto files`);
+    }
     for (const file of protoFiles) {
         if (!listed.has(file)) {
             problems.push(
@@ -198,9 +233,9 @@ export function checkMobileBoundaries(
     problems: string[],
 ): void {
     for (const { path, text } of kotlinFiles) {
-        if (path.includes("/commonMain/") && COMMON_JVM_IMPORT.test(text)) {
+        if (COMMON_KOTLIN_SOURCE.test(path)) {
             problems.push(
-                `${path}: commonMain cannot import JVM-only libraries (java.*, okhttp3.*, com.connectrpc.*)`,
+                `${path}: Kotlin sources belong in androidMain or androidHostTest`,
             );
         }
         const feature = MOBILE_FEATURE.exec(path)?.[1];
@@ -223,12 +258,22 @@ export function checkMobileBoundaries(
     }
 }
 
-function productionDependencies(cargoToml: string): string[] {
-    const section =
-        cargoToml.split(/^\[dependencies\]\s*$/mu)[1]?.split(/^\[/mu)[0] ?? "";
-    return [...section.matchAll(/^([a-z0-9_-]+)\s*[.=]/gmu)]
-        .map((m) => m[1])
-        .filter((name): name is string => name !== undefined);
+function manifestDependencies(cargoToml: string): string[] {
+    const deps = new Set<string>();
+    let inDependencies = false;
+    for (const line of cargoToml.split(/\r?\n/u)) {
+        if (line.startsWith("[")) {
+            inDependencies = DEPENDENCY_SECTION.test(line.trim());
+            continue;
+        }
+        const name = inDependencies
+            ? /^([a-z0-9_-]+)\s*[.=]/u.exec(line)?.[1]
+            : undefined;
+        if (name !== undefined) {
+            deps.add(name);
+        }
+    }
+    return [...deps];
 }
 
 function checkWorkspaceCargoVersions(

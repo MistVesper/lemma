@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import type { ParamState, RequestParam } from "@/features/provider";
 
 import type { SessionTreeRow } from "../session-tree";
-import { stepVerb } from "../step-details";
 import type { TurnStep } from "../step-details";
+import { stepVerb } from "../step-labels";
 import { RequestParamsPane } from "./RequestParamsPane";
 import { SessionTreePane } from "./SessionTreePane";
 import { StepDetailPane } from "./StepDetailPane";

@@ -1,3 +1,16 @@
+import { create } from "@bufbuild/protobuf";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
+import type {
+    ApiFormat,
+    CapabilityCatalogItem,
+    Model,
+    ModelTemplate,
+    ParamCatalogItem,
+} from "@/gen/lemma/v1/provider_pb";
+import { errorText } from "@/i18n/error-text";
 import {
     Button,
     CheckIcon,
@@ -5,18 +18,13 @@ import {
     InputGroupAddon,
     InputGroupButton,
     InputGroupInput,
+    isImeComposing,
     SearchInput,
     SettingsSectionCompact,
     XIcon,
-} from "@lemma/ui";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+} from "@/ui";
 
-import { errorText } from "@/i18n/error-text";
-
-import type { ApiFormat } from "../api-format";
 import { newModel } from "../new-model";
-import type { Model } from "../store";
 import { FetchModelsDialog } from "./FetchModelsDialog";
 import { ModelEditDialog } from "./ModelEditDialog";
 import { ModelRow } from "./ModelRow";
@@ -24,6 +32,9 @@ import { ModelRow } from "./ModelRow";
 interface ModelListProps {
     apiFormat: ApiFormat;
     models: Model[];
+    capabilityCatalog: readonly CapabilityCatalogItem[];
+    paramCatalog: readonly ParamCatalogItem[];
+    modelTemplate: ModelTemplate | undefined;
     fetchDisabled: boolean;
     onChange: (models: Model[]) => void;
     onFetch: () => Promise<string[]>;
@@ -31,11 +42,15 @@ interface ModelListProps {
 
 /**
  * Editable model list of a provider: search, enable switches, removal, manual
- * additions, and picks from the fetched upstream list.
+ * additions, and picks from the fetched upstream list, both created from
+ * `modelTemplate`.
  */
 export function ModelList({
     apiFormat,
     models,
+    capabilityCatalog,
+    paramCatalog,
+    modelTemplate,
     fetchDisabled,
     onChange,
     onFetch,
@@ -77,7 +92,7 @@ export function ModelList({
         if (id === "" || models.some((model) => model.id === id)) {
             return;
         }
-        onChange([...models, newModel(id, apiFormat)]);
+        onChange([...models, newModel(id, modelTemplate)]);
     };
 
     const remove = (id: string) =>
@@ -86,7 +101,9 @@ export function ModelList({
     const setEnabled = (id: string, enabled: boolean) =>
         onChange(
             models.map((model) =>
-                model.id === id ? { ...model, enabled } : model,
+                model.id === id
+                    ? create(ModelSchema, { ...model, enabled })
+                    : model,
             ),
         );
 
@@ -131,6 +148,7 @@ export function ModelList({
                     <ModelRow
                         key={model.id}
                         model={model}
+                        paramCatalog={paramCatalog}
                         onEnabledChange={(enabled) =>
                             setEnabled(model.id, enabled)
                         }
@@ -152,7 +170,7 @@ export function ModelList({
                                 onChange={(e) => setDraftId(e.target.value)}
                                 placeholder={t("provider.modelPlaceholder")}
                                 onKeyDown={(e) => {
-                                    if (e.nativeEvent.isComposing) {
+                                    if (isImeComposing(e.nativeEvent)) {
                                         return;
                                     }
                                     if (e.key === "Enter") {
@@ -200,7 +218,7 @@ export function ModelList({
                 onAdd={(picked) => {
                     onChange([
                         ...models,
-                        ...picked.map((id) => newModel(id, apiFormat)),
+                        ...picked.map((id) => newModel(id, modelTemplate)),
                     ]);
                     setRemote(null);
                 }}
@@ -208,6 +226,8 @@ export function ModelList({
             <ModelEditDialog
                 model={models.find((model) => model.id === editingId) ?? null}
                 apiFormat={apiFormat}
+                capabilityCatalog={capabilityCatalog}
+                paramCatalog={paramCatalog}
                 onClose={() => setEditingId(null)}
                 onSave={(edited) => {
                     onChange(

@@ -1,26 +1,25 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-import type {
-    DesktopBridge,
-    EngineExitNotice,
-    EnginePortHandoff,
-    TitleBarState,
-} from "./desktop-bridge";
+import type { EngineEndpoint } from "./engine";
 import { TITLEBAR_HEIGHT } from "./titlebar";
+import type { DesktopBridge, TitleBarState } from "./titlebar";
 
-ipcRenderer.on("engine-port", (event) => {
-    const handoff: EnginePortHandoff = { type: "lemma-engine-port" };
-    window.postMessage(handoff, "*", event.ports);
-});
-ipcRenderer.on("engine-exit", (_event, detail: unknown) => {
-    const notice: EngineExitNotice = {
-        type: "lemma-engine-exit",
-        detail: typeof detail === "string" ? detail : "",
-    };
-    window.postMessage(notice, "*");
-});
+const isEndpoint = (value: unknown): value is EngineEndpoint =>
+    typeof value === "object" &&
+    value !== null &&
+    "baseUrl" in value &&
+    typeof value.baseUrl === "string" &&
+    "token" in value &&
+    typeof value.token === "string";
+
+const rawEndpoint: unknown = ipcRenderer.sendSync("engine-endpoint");
+const endpoint: EngineEndpoint = isEndpoint(rawEndpoint)
+    ? rawEndpoint
+    : { baseUrl: "http://127.0.0.1:0", token: "" };
 
 const bridge: DesktopBridge = {
+    baseUrl: endpoint.baseUrl,
+    token: endpoint.token,
     titlebarHeight: TITLEBAR_HEIGHT,
     setTitleBar: (state: TitleBarState): void => {
         ipcRenderer.send("set-titlebar", state);
@@ -28,12 +27,9 @@ const bridge: DesktopBridge = {
     toggleMaximize: (): void => {
         ipcRenderer.send("toggle-maximize");
     },
-    connectEngine: (): void => {
-        ipcRenderer.send("engine-connect");
-    },
     pickDirectory: async (): Promise<string | null> => {
-        const path: unknown = await ipcRenderer.invoke("pick-directory");
-        return typeof path === "string" ? path : null;
+        const chosen: unknown = await ipcRenderer.invoke("pick-directory");
+        return typeof chosen === "string" ? chosen : null;
     },
 };
 contextBridge.exposeInMainWorld("lemmaDesktop", bridge);

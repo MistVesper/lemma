@@ -14,14 +14,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import io.github.mistvesper.lemma.client.ClientWebFunction
-import io.github.mistvesper.lemma.client.ClientWebProvider
-import io.github.mistvesper.lemma.client.ClientWebProviderKind
-import io.github.mistvesper.lemma.client.ClientWebProviderPatch
-import io.github.mistvesper.lemma.client.FakeLemmaClient
-import io.github.mistvesper.lemma.client.FakeLemmaClient.Call
+import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
+import io.github.mistvesper.gen.lemma.v1.UpdateWebProviderRequest
+import io.github.mistvesper.gen.lemma.v1.WebProvider
+import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
+import io.github.mistvesper.lemma.client.FakeLemmaApi
+import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.sampleWebProvider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,21 +39,21 @@ class WebProviderScreenTest {
     @get:Rule val compose = createComposeRule()
 
     private val stored = mutableListOf(native(), exa(), deepSeek())
-    private val client = FakeLemmaClient()
+    private val api = FakeLemmaApi()
 
     private fun showScreen(onBack: () -> Unit = {}) {
-        client.onListWebProviders = { stored.toList() }
-        client.onUpdateWebProvider = { id, patch ->
-            val index = stored.indexOfFirst { it.id == id }
-            stored[index].patched(patch).also { stored[index] = it }
+        api.onListWebProviders = { stored.toList() }
+        api.onUpdateWebProvider = { req ->
+            val index = stored.indexOfFirst { it.id == req.id }
+            stored[index].patched(req).also { stored[index] = it }
         }
-        client.onSetWebProviderOrder = { _, _ -> stored.toList() }
-        val viewModel = WebProviderViewModel(client)
+        api.onSetWebProviderOrder = { _, _ -> stored.toList() }
+        val viewModel = WebProviderViewModel(api)
         compose.setContent { LemmaTheme { WebProviderScreen(viewModel, onBack) } }
     }
 
     @Test
-    fun backendsSaveKeysToggleAndMoveThroughTheClient() {
+    fun backendsToggleAndSaveKeysThroughTheClient() {
         showScreen()
 
         compose.onNodeWithText("Web Search & Fetch").assertIsDisplayed()
@@ -73,10 +75,22 @@ class WebProviderScreenTest {
         compose.onNodeWithText("Enable Native").performScrollTo().performClick()
         assertEquals(
             listOf(
-                Call("updateWebProvider", "exa", ClientWebProviderPatch(enabled = true)),
-                Call("updateWebProvider", "native", ClientWebProviderPatch(enabled = false)),
+                Call(
+                    "updateWebProvider",
+                    updateWebProviderRequest {
+                        id = "exa"
+                        enabled = true
+                    },
+                ),
+                Call(
+                    "updateWebProvider",
+                    updateWebProviderRequest {
+                        id = "native"
+                        enabled = false
+                    },
+                ),
             ),
-            client.calls.filter { it.name == "updateWebProvider" },
+            api.calls.filter { it.name == "updateWebProvider" },
         )
 
         compose
@@ -85,10 +99,21 @@ class WebProviderScreenTest {
             .performTextReplacement("  sk-screen  ")
         compose.onNodeWithText("Save").performScrollTo().performClick()
         assertEquals(
-            Call("updateWebProvider", "exa", ClientWebProviderPatch(apiKey = "sk-screen")),
-            client.calls.last(),
+            Call(
+                "updateWebProvider",
+                updateWebProviderRequest {
+                    id = "exa"
+                    apiKey = "sk-screen"
+                },
+            ),
+            api.calls.last(),
         )
         compose.onNodeWithText("You have unsaved changes.").assertDoesNotExist()
+    }
+
+    @Test
+    fun backendsDiscardDraftsAndReorderThroughTheClient() {
+        showScreen()
 
         compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("sk-discard")
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
@@ -96,17 +121,21 @@ class WebProviderScreenTest {
 
         compose.onAllNodesWithContentDescription("Move Exa up")[0].performScrollTo().performClick()
         assertEquals(
-            Call("setWebProviderOrder", ClientWebFunction.Search, listOf("exa", "deepseek")),
-            client.calls.last(),
+            Call(
+                "setWebProviderOrder",
+                SetWebProviderOrderRequest.Function.FUNCTION_SEARCH,
+                listOf("exa", "deepseek"),
+            ),
+            api.calls.last(),
         )
         compose.onNodeWithContentDescription("Move Native up").performScrollTo().performClick()
         assertEquals(
             Call(
                 "setWebProviderOrder",
-                ClientWebFunction.Fetch,
+                SetWebProviderOrderRequest.Function.FUNCTION_FETCH,
                 listOf("deepseek", "native", "exa"),
             ),
-            client.calls.last(),
+            api.calls.last(),
         )
         compose.onAllNodesWithContentDescription("Move DeepSeek up")[0].assertIsNotEnabled()
         compose.onAllNodesWithContentDescription("Move Exa down")[0].assertIsNotEnabled()
@@ -115,10 +144,10 @@ class WebProviderScreenTest {
 
     @Test
     fun loadingFailuresAndBackNavigationAreVisible() {
-        val loaded = CompletableDeferred<List<ClientWebProvider>>()
-        client.onListWebProviders = { loaded.await() }
+        val loaded = CompletableDeferred<List<WebProvider>>()
+        api.onListWebProviders = { loaded.await() }
         var backed = false
-        val viewModel = WebProviderViewModel(client)
+        val viewModel = WebProviderViewModel(api)
         compose.setContent {
             LemmaTheme { WebProviderScreen(viewModel, onBack = { backed = true }) }
         }
@@ -130,33 +159,45 @@ class WebProviderScreenTest {
     }
 
     @Test
-    fun loadFailureShowsItsReason() {
-        client.onListWebProviders = { throw ServiceException(ServiceFailure.Network) }
-        val viewModel = WebProviderViewModel(client)
+    fun loadFailureShowsItsReasonAndRetries() {
+        api.onListWebProviders = { throw ServiceException(ServiceFailure.Network) }
+        val viewModel = WebProviderViewModel(api)
         compose.setContent { LemmaTheme { WebProviderScreen(viewModel, onBack = {}) } }
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+
+        api.onListWebProviders = { stored.toList() }
+        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText("Backends").assertIsDisplayed()
     }
 
     @Test
     fun updateFailureShowsItsReason() {
         showScreen()
-        client.onUpdateWebProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateWebProvider = { throw ServiceException(ServiceFailure.Network) }
         compose.onNodeWithText("Enable Exa").performScrollTo().performClick()
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
     }
 }
 
 private fun native() =
-    ClientWebProvider("native", ClientWebProviderKind.Native, "Native", true, "", 0, 2)
+    sampleWebProvider("native", WebProvider.Kind.KIND_NATIVE, "Native", enabled = true) {
+        fetchRank = 2
+    }
 
 private fun exa() =
-    ClientWebProvider("exa", ClientWebProviderKind.Exa, "Exa", false, "sk-exa", 1, 1)
+    sampleWebProvider("exa", WebProvider.Kind.KIND_EXA, "Exa", enabled = false) {
+        apiKey = "sk-exa"
+        searchRank = 1
+        fetchRank = 1
+    }
 
 private fun deepSeek() =
-    ClientWebProvider("deepseek", ClientWebProviderKind.DeepSeek, "DeepSeek", false, "", 0, 0)
+    sampleWebProvider("deepseek", WebProvider.Kind.KIND_DEEPSEEK, "DeepSeek", enabled = false)
 
-private fun ClientWebProvider.patched(patch: ClientWebProviderPatch) =
-    copy(
-        enabled = if (patch.apiKey == "") false else patch.enabled ?: enabled,
-        apiKey = patch.apiKey ?: apiKey,
-    )
+private fun WebProvider.patched(req: UpdateWebProviderRequest) = copy {
+    if (req.hasApiKey()) {
+        apiKey = req.apiKey
+        if (req.apiKey.isEmpty()) enabled = false
+    }
+    if (req.hasEnabled()) enabled = req.enabled
+}

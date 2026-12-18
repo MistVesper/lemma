@@ -1,8 +1,4 @@
-import {
-    allowedChoices,
-    BOOL_CHOICES,
-    WireValueSelect,
-} from "@/features/provider";
+import { BOOL_CHOICES, WireValueSelect } from "@/features/provider";
 import type { ParamState } from "@/features/provider";
 
 import type { ChoiceParam } from "../param-surfaces";
@@ -43,12 +39,12 @@ export function ParamChoiceSelect({
                 <WireValueSelect
                     label={label}
                     value={param.state.on ? param.state.value : undefined}
-                    choices={allowedChoices(param.config)}
+                    choices={param.values.map((v) => [v, v] as const)}
                     onChange={(value) =>
                         onChange(
                             value === undefined
                                 ? { ...param.state, on: false }
-                                : { kind: "number", on: true, value },
+                                : { kind: "choice", on: true, value },
                         )
                     }
                 />

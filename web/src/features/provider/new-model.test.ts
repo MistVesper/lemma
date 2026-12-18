@@ -1,63 +1,54 @@
+import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
+
+import {
+    ApiFormat,
+    BoolDomainSchema,
+    ModelCapabilitiesSchema,
+    ModelTemplateSchema,
+    ParamSpecSchema,
+} from "@/gen/lemma/v1/provider_pb";
 
 import { newModel } from "./new-model";
 
-it.each([
-    [
-        "openai",
-        {
-            case: "openaiChat",
-            value: {
-                tools: true,
-                streamIncludeUsage: true,
-                stream: { defaultValue: true },
-            },
-        },
-    ],
-    [
-        "openai_responses",
-        {
-            case: "openaiResponses",
-            value: {
-                tools: true,
-                stream: { defaultValue: true },
-                store: { defaultValue: false },
-            },
-        },
-    ],
-    [
-        "anthropic",
-        {
-            case: "anthropic",
-            value: {
-                tools: true,
-                stream: { defaultValue: true },
-                maxTokens: { max: 32768, defaultValue: 32768 },
-            },
-        },
-    ],
-    [
-        "gemini",
-        {
-            case: "gemini",
-            value: {
-                tools: true,
-                stream: { defaultValue: true },
-                store: { defaultValue: false },
-            },
-        },
-    ],
-] as const)(
-    "creates an enabled streaming %s model with tool calling",
-    (apiFormat, features) => {
-        expect(newModel("m1", apiFormat)).toMatchObject({
-            id: "m1",
-            name: "m1",
-            enabled: true,
-            contextWindow: undefined,
-            vendor: "",
-            releaseDate: "",
-            features,
-        });
-    },
-);
+it("copies the template's capabilities and parameters into an enabled model", () => {
+    const template = create(ModelTemplateSchema, {
+        apiFormat: ApiFormat.OPENAI,
+        capabilities: create(ModelCapabilitiesSchema, {
+            tools: true,
+            streamIncludeUsage: true,
+        }),
+        params: [
+            create(ParamSpecSchema, {
+                key: "stream",
+                domain: {
+                    case: "flag",
+                    value: create(BoolDomainSchema, { defaultValue: true }),
+                },
+            }),
+        ],
+    });
+
+    const created = newModel("m1", template);
+
+    expect(created).toMatchObject({
+        id: "m1",
+        name: "m1",
+        enabled: true,
+        vendor: "",
+        releaseDate: "",
+        capabilities: { tools: true, streamIncludeUsage: true },
+    });
+    expect(created.contextWindow).toBeUndefined();
+    expect(created.params.map((param) => param.key)).toEqual(["stream"]);
+    expect(created.capabilities).not.toBe(template.capabilities);
+    expect(created.params[0]).not.toBe(template.params[0]);
+});
+
+it("creates a bare enabled model without a template", () => {
+    const created = newModel("m1", undefined);
+
+    expect(created.enabled).toBe(true);
+    expect(created.capabilities).toBeUndefined();
+    expect(created.params).toEqual([]);
+});

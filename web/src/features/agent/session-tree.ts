@@ -1,7 +1,11 @@
-import { formatClockTime } from "@lemma/ui";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
 
-import { resolveActivePath } from "./active-path";
-import type { UiMessage } from "./ui-message";
+import { MessageRole } from "@/gen/lemma/v1/session_pb";
+import type { Message } from "@/gen/lemma/v1/session_pb";
+import { formatClockTime } from "@/ui";
+
+import { resolveActivePath } from "./conversation";
+import { epochMs, messageText } from "./message-text";
 
 type TreeRailSegment = "tee" | "bar" | "empty";
 
@@ -30,9 +34,33 @@ interface TreeNode {
 }
 
 interface BuildContext {
-    childrenByParent: ReadonlyMap<string | undefined, UiMessage[]>;
+    childrenByParent: ReadonlyMap<string | undefined, Message[]>;
     activeAncestors: ReadonlySet<string>;
     visited: Set<string>;
+}
+
+/**
+ * Fast `O(N)` leaf branch count over `allMessages` without allocating tree rows
+ * while the tree drawer is closed.
+ */
+export function countSessionPaths(allMessages: readonly Message[]): number {
+    if (allMessages.length === 0) {
+        return 0;
+    }
+    const ids = new Set(allMessages.map((m) => m.id));
+    const parents = new Set<string>();
+    for (const item of allMessages) {
+        if (item.parentId !== undefined && ids.has(item.parentId)) {
+            parents.add(item.parentId);
+        }
+    }
+    let leaves = 0;
+    for (const id of ids) {
+        if (!parents.has(id)) {
+            leaves += 1;
+        }
+    }
+    return leaves;
 }
 
 /**
@@ -40,14 +68,14 @@ interface BuildContext {
  * tree.
  */
 export function buildSessionTree(
-    allMessages: UiMessage[],
+    allMessages: readonly Message[],
     activeLeafId: string | undefined,
 ): { rows: SessionTreeRow[]; pathCount: number } {
     if (allMessages.length === 0) {
         return { rows: [], pathCount: 0 };
     }
     const activeAncestors = new Set(
-        resolveActivePath(allMessages, activeLeafId).map((item) => item.id),
+        resolveActivePath(allMessages, [], activeLeafId).map((item) => item.id),
     );
     const roots = buildCollapsedRoots(allMessages, activeAncestors);
     const pathCount = countLeaves(roots);
@@ -103,11 +131,11 @@ export function buildSessionTree(
 }
 
 function buildCollapsedRoots(
-    allMessages: UiMessage[],
+    allMessages: readonly Message[],
     activeAncestors: ReadonlySet<string>,
 ): TreeNode[] {
     const byId = new Map(allMessages.map((item) => [item.id, item]));
-    const childrenByParent = new Map<string | undefined, UiMessage[]>();
+    const childrenByParent = new Map<string | undefined, Message[]>();
     for (const item of allMessages) {
         const key =
             item.parentId !== undefined && byId.has(item.parentId)
@@ -144,32 +172,29 @@ function buildChildren(
         .toSorted((a, b) => (a.onPath === b.onPath ? 0 : a.onPath ? -1 : 1));
 }
 
-function buildLogicalNode(rawItem: UiMessage, ctx: BuildContext): TreeNode {
+function buildLogicalNode(rawItem: Message, ctx: BuildContext): TreeNode {
     ctx.visited.add(rawItem.id);
-    if (rawItem.role === "user") {
+    if (rawItem.role === MessageRole.USER) {
         const children = buildChildren(rawItem.id, ctx);
         return {
             id: rawItem.id,
             kind: "question",
-            title: rawItem.content,
+            title: messageText(rawItem),
             label: rawItem.label,
-            meta:
-                rawItem.createdAtMs === undefined
-                    ? undefined
-                    : formatClockTime(rawItem.createdAtMs),
+            meta: clockTime(rawItem.createdAt),
             onPath: ctx.activeAncestors.has(rawItem.id),
             isLeaf: children.length === 0,
             children,
         };
     }
-    const chain: UiMessage[] = [rawItem];
+    const chain: Message[] = [rawItem];
     let tail = rawItem;
     while (true) {
         const nextList = (ctx.childrenByParent.get(tail.id) ?? []).filter(
             (child) => !ctx.visited.has(child.id),
         );
         const only = nextList.length === 1 ? nextList[0] : undefined;
-        if (only === undefined || only.role === "user") {
+        if (only === undefined || only.role === MessageRole.USER) {
             break;
         }
         ctx.visited.add(only.id);
@@ -178,26 +203,27 @@ function buildLogicalNode(rawItem: UiMessage, ctx: BuildContext): TreeNode {
     }
     const children = buildChildren(tail.id, ctx);
     const lastAssistant =
-        chain.findLast((item) => item.role === "assistant") ?? tail;
+        chain.findLast((item) => item.role === MessageRole.ASSISTANT) ?? tail;
+    const answer = chain.findLast(
+        (item) =>
+            item.role === MessageRole.ASSISTANT && messageText(item) !== "",
+    );
     const text =
-        chain.findLast(
-            (item) => item.role === "assistant" && item.content !== "",
-        )?.content ??
-        lastAssistant.error ??
-        "";
+        answer === undefined ? lastAssistant.error : messageText(answer);
     const model = lastAssistant.model === "" ? undefined : lastAssistant.model;
     return {
         id: tail.id,
         kind: "answer",
         title: text === "" ? (model ?? "") : text,
         label: chain.findLast((item) => item.label !== undefined)?.label,
-        meta:
-            model ??
-            (lastAssistant.createdAtMs === undefined
-                ? undefined
-                : formatClockTime(lastAssistant.createdAtMs)),
+        meta: model ?? clockTime(lastAssistant.createdAt),
         onPath: chain.some((item) => ctx.activeAncestors.has(item.id)),
         isLeaf: children.length === 0,
         children,
     };
+}
+
+function clockTime(value: Timestamp | undefined): string | undefined {
+    const ms = epochMs(value);
+    return ms === undefined ? undefined : formatClockTime(ms);
 }

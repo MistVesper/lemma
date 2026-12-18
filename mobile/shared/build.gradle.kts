@@ -170,8 +170,24 @@ kotlin {
     sourceSets {
         androidMain {
             kotlin.srcDir(generateProtoBindings)
+            kotlin.srcDir(generateDesignTokens)
             kotlin.srcDir("build/generated/source/uniffi")
             dependencies {
+                implementation(libs.compose.runtime)
+                implementation(libs.compose.foundation)
+                implementation(libs.compose.material3)
+                implementation(libs.compose.ui)
+                implementation(libs.compose.components.resources)
+                implementation(libs.androidx.lifecycle.runtime.compose)
+                implementation(libs.androidx.lifecycle.viewmodel.compose)
+                implementation(libs.androidx.navigation.compose)
+                implementation(libs.kotlinx.serialization.core)
+                implementation(libs.kotlinx.serialization.json)
+                implementation(libs.kotlinx.datetime)
+                implementation(libs.multiplatform.settings)
+                implementation(libs.markdown.renderer)
+                implementation(libs.markdown.renderer.m3)
+                implementation(libs.highlights)
                 implementation(libs.connect.kotlin)
                 implementation(libs.connect.kotlin.okhttp)
                 implementation(libs.connect.kotlin.javalite.ext)
@@ -184,30 +200,15 @@ kotlin {
             }
         }
         commonMain {
-            kotlin.srcDir(generateDesignTokens)
             dependencies {
                 implementation(libs.compose.runtime)
-                implementation(libs.compose.foundation)
-                implementation(libs.compose.material3)
-                implementation(libs.compose.ui)
                 implementation(libs.compose.components.resources)
-                implementation(libs.androidx.lifecycle.viewmodel.compose)
-                implementation(libs.androidx.navigation.compose)
-                implementation(libs.kotlinx.serialization.core)
-                implementation(libs.kotlinx.serialization.json)
-                implementation(libs.kotlinx.datetime)
-                implementation(libs.multiplatform.settings)
-                implementation(libs.markdown.renderer)
-                implementation(libs.markdown.renderer.m3)
-                implementation(libs.highlights)
             }
         }
-        commonTest.dependencies {
+        getByName("androidHostTest").dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.multiplatform.settings.test)
-        }
-        getByName("androidHostTest").dependencies {
             implementation(libs.jna)
             implementation(libs.okhttp.mockwebserver)
             implementation(libs.robolectric)
@@ -225,6 +226,10 @@ dependencies {
 detekt {
     buildUponDefaultConfig = true
     config.setFrom(rootProject.file("mobile/detekt.yml"))
+}
+
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
 }
 
 tasks
@@ -289,19 +294,33 @@ val androidNdkDir = androidSdkDir?.let { sdk ->
 
 val uniffiGeneratedDir = layout.buildDirectory.dir("generated/source/uniffi")
 val lemmaJniLibsDir = layout.projectDirectory.dir("src/androidMain/jniLibs")
+val lemmaRustCrates =
+    listOf("lemma-proto", "lemma-core", "lemma-store", "lemma-exec", "lemma-engine", "lemma-uniffi")
+
+fun Task.registerLemmaRustInputs() {
+    inputs.file(rootProject.file("Cargo.toml"))
+    inputs.file(rootProject.file("Cargo.lock"))
+    inputs.dir(rootProject.file("proto/lemma"))
+    inputs.dir(rootProject.file("crates/lemma-store/migrations"))
+    inputs.dir(rootProject.file("crates/lemma-store/presets"))
+    lemmaRustCrates.forEach { crate ->
+        inputs.dir(rootProject.file("crates/$crate/src"))
+        inputs.file(rootProject.file("crates/$crate/Cargo.toml"))
+        rootProject.file("crates/$crate/build.rs").takeIf(File::isFile)?.let(inputs::file)
+    }
+}
 
 val buildLemmaUniffiHost =
     tasks.register<Exec>("buildLemmaUniffiHost") {
         workingDir = rootProject.projectDir
         commandLine("cargo", "build", "-p", "lemma-uniffi")
-        inputs.dir(rootProject.file("crates/uniffi/lemma-uniffi/src"))
-        inputs.file(rootProject.file("crates/uniffi/lemma-uniffi/Cargo.toml"))
-        inputs.file(rootProject.file("Cargo.lock"))
+        registerLemmaRustInputs()
         outputs.file(rootProject.file(lemmaHostLibPath))
     }
 
 tasks.withType<Test>().configureEach {
     dependsOn(buildLemmaUniffiHost)
+    inputs.file(rootProject.file(lemmaHostLibPath))
     jvmArgs(
         "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
         "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
@@ -333,11 +352,11 @@ val generateUniffiBindings =
             "kotlin",
             "--no-format",
             "--config",
-            "crates/uniffi/lemma-uniffi/uniffi.toml",
+            "crates/lemma-uniffi/uniffi.toml",
             "--out-dir",
             uniffiGeneratedDir.get().asFile.absolutePath,
         )
-        inputs.file(rootProject.file("crates/uniffi/lemma-uniffi/uniffi.toml"))
+        inputs.file(rootProject.file("crates/lemma-uniffi/uniffi.toml"))
         inputs.file(rootProject.file(lemmaHostLibPath))
         outputs.dir(uniffiGeneratedDir)
     }
@@ -362,9 +381,7 @@ val buildLemmaUniffiJniLibs =
         )
         inputs.property("rustProfile", lemmaRustProfile)
         inputs.property("abis", lemmaAndroidAbis)
-        inputs.dir(rootProject.file("crates/uniffi/lemma-uniffi/src"))
-        inputs.file(rootProject.file("crates/uniffi/lemma-uniffi/Cargo.toml"))
-        inputs.file(rootProject.file("Cargo.lock"))
+        registerLemmaRustInputs()
         outputs.dir(lemmaJniLibsDir)
         val outputDir = lemmaJniLibsDir.asFile
         doFirst { outputDir.deleteRecursively() }

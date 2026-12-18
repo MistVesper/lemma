@@ -1,6 +1,7 @@
-import { cn } from "@lemma/ui";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+
+import { cn } from "@/ui";
 
 import type { ThemePreference } from "../theme";
 

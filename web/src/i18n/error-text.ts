@@ -22,6 +22,7 @@ const reasonKeys: Partial<Record<ErrorReason, ParseKeys>> = {
     [ErrorReason.CONTENT_REQUIRED]: "errors.contentRequired",
     [ErrorReason.MODEL_REQUIRED]: "errors.modelRequired",
     [ErrorReason.SESSION_BUSY]: "errors.sessionBusy",
+    [ErrorReason.MODEL_PARAMS_INVALID]: "errors.modelParamsInvalid",
 } satisfies Record<ErrorReason, ParseKeys>;
 
 const codeKeys: Partial<Record<Code, ParseKeys>> = {

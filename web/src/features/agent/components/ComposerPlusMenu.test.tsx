@@ -29,7 +29,7 @@ it("picks the web search mode, with built-in search only for models that mount i
             .getAttribute("aria-disabled"),
     ).toBe("true");
     expect(
-        screen.getByText("This model mounts no built-in web search."),
+        screen.getByText("Built-in web search is unavailable for this model."),
     ).toBeDefined();
     expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
     await user.click(screen.getByRole("menuitemradio", { name: "Off" }));
@@ -47,7 +47,9 @@ it("picks the web search mode, with built-in search only for models that mount i
         name: "Model built-in",
     });
     expect(
-        screen.queryByText("This model mounts no built-in web search."),
+        screen.queryByText(
+            "Built-in web search is unavailable for this model.",
+        ),
     ).toBeNull();
     await user.click(builtin);
     expect(onWebSearchModeChange).toHaveBeenLastCalledWith(

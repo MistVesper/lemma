@@ -23,7 +23,7 @@ All four areas enforce strict coverage checks (`just rust-cov`, `just web-cov`, 
 - **Rust:** fails on any uncovered line or function via `cargo llvm-cov nextest` (exclusions live in [.cargo/config.toml](../.cargo/config.toml)).
 - **Android:** fails on any uncovered line, uncalled method, or missed branch outside Composable functions via Kover and `verifyCoverage` (exclusions live in `mobile/androidApp/build.gradle.kts`).
 
-[codecov.yml](../codecov.yml) fails project status if total coverage drops more than 1% from base and disables patch status.
+[codecov.yml](../codecov.yml) fails project status if total coverage drops more than 1% from base and disables patch status. Each area uploads coverage only when its path-filtered CI workflow runs, so every flag carries forward its last report.
 
 ## Real implementations over mocks
 

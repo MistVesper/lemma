@@ -23,7 +23,7 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 - **Rust**：通过 `cargo llvm-cov nextest` 检查，任意未覆盖行或函数即失败（排除项见 [.cargo/config.toml](../.cargo/config.toml)）。
 - **Android**：通过 Kover 与 `verifyCoverage` 检查，任意未覆盖行、未调用方法或 Composable 函数外未命中分支即失败（排除项见 `mobile/androidApp/build.gradle.kts`）。
 
-[codecov.yml](../codecov.yml) 在总覆盖率相对基准下降超过 1% 时使项目状态失败，并关闭 patch 覆盖率门禁。
+[codecov.yml](../codecov.yml) 在总覆盖率相对基准下降超过 1% 时使项目状态失败，并关闭 patch 覆盖率门禁。各领域只在其按路径过滤的 CI 工作流运行时上传覆盖率，因此每个 flag 沿用（carryforward）最近一次报告。
 
 ## 优先真实实现，少用 mock
 

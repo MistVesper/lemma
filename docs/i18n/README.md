@@ -29,7 +29,7 @@ Lemma's documentation is maintained in English and Simplified Chinese. This page
 3. The record equals the one computed from the current contents, so a change to either side that has not been re-recorded fails.
 4. Single-file excluded documents have no `.zh.md` and no `.i18n.yaml`; generated pairs have no `.i18n.yaml`.
 
-`just docs-pairing-check <file>...` checks only the named pairs; any file of a pair names it. Spec CI runs the full check.
+`just docs-pairing-check <file>...` checks only the named pairs; any file of a pair names it. Repo CI runs the full check.
 
 The check compares hashes and heading structure only. A recorded pair can still differ in meaning, terminology, lists, tables, or links; confirm those before recording.
 

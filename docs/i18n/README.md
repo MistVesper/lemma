@@ -7,8 +7,8 @@ Lemma's documentation is maintained in English and Simplified Chinese. This page
 ## The pairing contract
 
 - **Both languages carry equal authority.** A document may be written in either language first, and the counterpart is translated from it. The two files say the same thing.
-- **A pair is three sibling files.** The English `foo.md`, the Chinese `foo.zh.md`, and a consistency record `foo.i18n.yaml` sit in the same directory. A commit that changes one side updates the other side and the record.
-- **The consistency record.** `foo.i18n.yaml` holds one entry per heading section. The key is the section's English heading-slug path (`/` for text before the first heading; a repeated path gets `~2`, `~3`, …), and the entry holds a hash of the section's English text and of its Chinese text, code blocks included:
+- **A pair is three sibling files.** The English `foo.md`, the Chinese `foo.zh.md`, and a consistency record `foo.pairing.yaml` sit in the same directory. A commit that changes one side updates the other side and the record.
+- **The consistency record.** `foo.pairing.yaml` holds one entry per heading section. The key is the section's English heading-slug path (`/` for text before the first heading; a repeated path gets `~2`, `~3`, …), and the entry holds a hash of the section's English text and of its Chinese text, code blocks included:
 
   ```yaml
   /bilingual-documentation/the-pairing-contract:
@@ -27,7 +27,7 @@ Lemma's documentation is maintained in English and Simplified Chinese. This page
 1. Every document in scope has its counterpart and its record.
 2. Both sides have the same heading levels in the same order.
 3. The record equals the one computed from the current contents, so a change to either side that has not been re-recorded fails.
-4. Single-file excluded documents have no `.zh.md` and no `.i18n.yaml`; generated pairs have no `.i18n.yaml`.
+4. Single-file excluded documents have no `.zh.md` and no `.pairing.yaml`; generated pairs have no `.pairing.yaml`.
 
 `just docs-pairing-check <file>...` checks only the named pairs; any file of a pair names it. Repo CI runs the full check.
 
@@ -43,7 +43,7 @@ The check compares hashes and heading structure only. A recorded pair can still 
 
 **Scope**: human-facing Markdown documentation — `README.md` files (outside `.agents/skills/`) and `docs/`.
 
-**Excluded** (never recorded with `.i18n.yaml`):
+**Excluded** (never recorded with `.pairing.yaml`):
 
 - All `AGENTS.md` files (root and subtree), which are English-only agent instructions.
 - Everything under `.agents/skills/` (`README.md`, `SKILL.md`, and `references/`), which tools and agents consume verbatim in English.

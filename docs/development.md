@@ -77,3 +77,10 @@ Check and coverage workflows under [.github/workflows/](../.github/workflows/) c
 Pull request and `main` push runs use one Ubuntu runner per job; the `ubuntu-latest` test leg of each area also enforces its coverage gate and uploads to Codecov. The [Nightly workflow](../.github/workflows/nightly.yml) calls the same workflows with `full: true`, which adds the Windows, macOS, and Linux arm64 legs, every Android ABI, and desktop packaging, and runs CodeQL analysis of every language; CodeQL runs only in Nightly or by manual dispatch. To validate platform-specific code before merging, dispatch the affected workflow on the branch with `full` checked.
 
 Each job installs only the mise tools its `install_args` names: every workflow sets `MISE_AUTO_INSTALL: false`, so no command installs the rest of `mise.toml` on demand, and a job that needs another tool adds it to `install_args`.
+
+### Data file formats
+
+Repository-owned data that a generator or build reads uses YAML or JSON by content; third-party tool configuration uses the format its tool reads.
+
+- **YAML:** hand-written text that needs comments or bilingual prose, such as UI strings in [i18n/](../i18n/README.md), [glossary.yaml](glossary/glossary.yaml), and [translation-pairing records](i18n/README.md) (`foo.pairing.yaml`).
+- **JSON:** structured data bound to a JSON-based standard or parsed by a Rust build, such as [design/tokens.json](../design/tokens.json) (W3C Design Tokens format) and predefined provider presets in [crates/lemma-store/presets/](../crates/lemma-store/presets/) (baked by `crates/lemma-store/build.rs` with `serde_json`).

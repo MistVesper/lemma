@@ -36,7 +36,7 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const desktop = design || tsShared || web || touches(/^desktop\//u);
     const mobile = proto || design || touches(/^(?:mobile|i18n)\//u);
     const docs = touches(
-        /(?:\.md$|\.i18n\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
+        /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
     const scripts = touches(
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,

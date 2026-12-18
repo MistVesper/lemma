@@ -12,7 +12,7 @@ description: Use when translating a Lemma document into its counterpart language
 - **Update** (pair exists, one side edited): follow [the update path](#the-update-path). Never re-translate an entire document for a targeted update; preserve reviewed wording untouched by the change.
 - **New pair** (no counterpart yet): follow [the whole-document path](#the-whole-document-path).
 - **Both sides changed:** reconcile by hand, carry each side's change to the other while preserving untouched wording, then record.
-- **Deleted or renamed document:** delete or rename the counterpart and `.i18n.yaml` together, and repair inbound links on both sides.
+- **Deleted or renamed document:** delete or rename the counterpart and `.pairing.yaml` together, and repair inbound links on both sides.
 
 ## The update path
 

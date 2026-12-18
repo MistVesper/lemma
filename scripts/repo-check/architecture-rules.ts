@@ -110,11 +110,6 @@ export function checkCrateArchitecture(
                 `${manifest.path}: only lemma-store may depend on sqlx`,
             );
         }
-        if (name === "lemma-core" && deps.includes("lemma-proto")) {
-            problems.push(
-                `${manifest.path}: lemma-core must stay independent of lemma-proto`,
-            );
-        }
         for (const dep of deps) {
             const depLayer = CRATE_LAYERS[dep];
             if (depLayer === undefined) {

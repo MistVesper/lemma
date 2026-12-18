@@ -4,6 +4,7 @@ pub mod agent;
 mod app_error;
 mod engine;
 mod engine_open_error;
+pub mod logging;
 mod loopback_host;
 mod loopback_server;
 mod rpc;

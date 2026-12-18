@@ -17,7 +17,9 @@ const SIGINT_EXIT_CODE: i32 = 130;
 )]
 pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
-    let engine = Engine::open(&config.data_dir).await?;
+    let engine = Engine::open(&config.data_dir)
+        .await
+        .inspect_err(|e| tracing::error!(error = %e, "engine startup failed"))?;
     let listener = TcpListener::bind(("127.0.0.1", config.port)).await?;
     println!("listening on {}", listener.local_addr()?);
     let router = engine.router();

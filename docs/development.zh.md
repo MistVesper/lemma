@@ -77,3 +77,10 @@ Cargo 通过 `mbx`（由 `mise.toml` 的 `[wrappers.cargo]` 接管）在多 work
 pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner；各领域 `ubuntu-latest` 测试 job 同时执行覆盖率门禁并上传 Codecov。[Nightly 工作流](../.github/workflows/nightly.yml)以 `full: true` 调用同一组工作流，额外运行 Windows、macOS 与 Linux arm64 测试、全部 Android ABI 构建与桌面端打包，并对全部语言执行 CodeQL 分析；CodeQL 只在 Nightly 或手动触发时运行。合并前需要验证平台相关代码时，在分支上手动触发相应工作流并勾选 `full`。
 
 每个 job 只安装其 `install_args` 列出的 mise 工具：所有工作流都设置 `MISE_AUTO_INSTALL: false`，任何命令都不会按需安装 `mise.toml` 中的其余工具；需要其他工具的 job 须将其加入 `install_args`。
+
+### 数据文件格式
+
+由生成器或构建读取的仓库自有数据按内容选用 YAML 或 JSON；第三方工具配置使用该工具读取的格式。
+
+- **YAML：** 需要注释或双语文字的手写文本，如 [i18n/](../i18n/README.zh.md) 中的界面文案、[glossary.yaml](glossary/glossary.yaml) 与[翻译配对记录](i18n/README.zh.md)（`foo.pairing.yaml`）。
+- **JSON：** 遵循基于 JSON 的标准或由 Rust 构建解析的结构化数据，如 [design/tokens.json](../design/tokens.json)（W3C Design Tokens 格式）与 [crates/lemma-store/presets/](../crates/lemma-store/presets/) 中的预置服务商预设（由 `crates/lemma-store/build.rs` 通过 `serde_json` 固化）。

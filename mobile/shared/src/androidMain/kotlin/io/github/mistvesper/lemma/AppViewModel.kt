@@ -7,8 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.EngineOpener
 import io.github.mistvesper.lemma.client.LemmaApi
-import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.i18n.UiText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.errors_engine_failed
@@ -41,13 +41,16 @@ class AppViewModel(private val engineOpener: EngineOpener) : ViewModel() {
         engineOpener.shutdown()
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun open() {
         state = AppState.Opening
         viewModelScope.launch {
             state =
                 try {
                     AppState.Ready(engineOpener.open())
-                } catch (_: ServiceException) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
                     AppState.Failed(UiText.Resource(Res.string.errors_engine_failed))
                 }
         }

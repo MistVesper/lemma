@@ -4,8 +4,8 @@ package io.github.mistvesper.lemma.client
 interface EngineOpener {
 
     /**
-     * Opens the in-process engine, migrating its database on first use; throws [ServiceException]
-     * when the engine cannot start.
+     * Opens the in-process engine, migrating its database on first use; throws when the engine
+     * cannot start, such as a [ServiceException] or a native library load failure.
      */
     suspend fun open(): LemmaApi
 

@@ -18,11 +18,18 @@ class AndroidEngineOpenerTest {
 
     @Test
     fun theEngineOpensOnceForEveryClientAndShutsDownCleanly() = runTest {
-        val engineOpener = AndroidEngineOpener(dataDir.newFolder().path, shutdownScope = this)
+        var installs = 0
+        val engineOpener =
+            AndroidEngineOpener(
+                dataDir.newFolder().path,
+                installPlatformVerifier = { installs++ },
+                shutdownScope = this,
+            )
 
         val first = engineOpener.open()
         val second = engineOpener.open()
 
+        assertEquals(2, installs)
         assertEquals(emptyList(), first.listSessions())
         assertEquals(emptyList(), second.listSessions())
         engineOpener.shutdown()
@@ -32,10 +39,27 @@ class AndroidEngineOpenerTest {
 
     @Test
     fun anEngineThatCannotOpenFailsUnspecified() = runTest {
-        val engineOpener = AndroidEngineOpener(dataDir.newFile().path)
+        val engineOpener =
+            AndroidEngineOpener(
+                dataDir.newFile().path,
+                installPlatformVerifier = {},
+                shutdownScope = this,
+            )
 
         val failure = assertFailsWith<ServiceException> { engineOpener.open() }
 
         assertEquals(ServiceFailure.Unspecified, failure.failure)
+    }
+
+    @Test
+    fun aPlatformVerifierThatCannotLoadStopsTheEngineFromOpening() = runTest {
+        val engineOpener =
+            AndroidEngineOpener(
+                dataDir.newFolder().path,
+                installPlatformVerifier = { throw UnsatisfiedLinkError("lemma_uniffi") },
+                shutdownScope = this,
+            )
+
+        assertFailsWith<UnsatisfiedLinkError> { engineOpener.open() }
     }
 }

@@ -26,7 +26,7 @@ void test("allows generated glossary pair without an i18n record", () => {
         checkPair({
             en: "docs/glossary/README.md",
             zh: "docs/glossary/README.zh.md",
-            record: "docs/glossary/README.i18n.yaml",
+            record: "docs/glossary/README.pairing.yaml",
         }),
         [],
     );
@@ -87,7 +87,7 @@ function pairFixture(context: TestContext, excluded = false): PairFixture {
     const paths = {
         en: path.join(directory, "guide.md"),
         zh: path.join(directory, "guide.zh.md"),
-        record: path.join(directory, "guide.i18n.yaml"),
+        record: path.join(directory, "guide.pairing.yaml"),
     };
     return {
         pair: {

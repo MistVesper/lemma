@@ -28,11 +28,11 @@ export function pairOf(arg: string): Pair {
         .relative(ROOT_DIR, path.resolve(arg))
         .split(path.sep)
         .join("/");
-    const stem = file.replace(/(\.zh)?\.md$|\.i18n\.yaml$/u, "");
+    const stem = file.replace(/(\.zh)?\.md$|\.pairing\.yaml$/u, "");
     return {
         en: `${stem}.md`,
         zh: `${stem}.zh.md`,
-        record: `${stem}.i18n.yaml`,
+        record: `${stem}.pairing.yaml`,
     };
 }
 
@@ -45,7 +45,7 @@ export function listPairs(): Pair[] {
         "-z",
         "--",
         "*.md",
-        "*.i18n.yaml",
+        "*.pairing.yaml",
     ])
         .split("\0")
         .filter(

@@ -10,7 +10,7 @@ export function readI18nSources(directory: string): MessageEntry[] {
     const files = fs
         .readdirSync(directory)
         .filter(
-            (file) => file.endsWith(".yaml") && !file.endsWith(".i18n.yaml"),
+            (file) => file.endsWith(".yaml") && !file.endsWith(".pairing.yaml"),
         )
         .toSorted();
     return files.flatMap((file) => {

@@ -1,4 +1,4 @@
-//! Client copy in `i18n/modelFeature.yaml` and the catalogs the engine sends to clients.
+//! Client copy in `i18n/messages/modelFeature.yaml` and the catalogs the engine sends to clients.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -30,7 +30,7 @@ struct LocalizedText {
 #[test]
 fn every_catalog_key_has_web_copy_and_every_copy_entry_has_a_catalog_key()
 -> Result<(), Box<dyn Error>> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n/modelFeature.yaml");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n/messages/modelFeature.yaml");
     let source: CopySource = serde_saphyr::from_str(&fs::read_to_string(path)?)?;
 
     let catalog: BTreeSet<&str> = PARAM_CATALOG

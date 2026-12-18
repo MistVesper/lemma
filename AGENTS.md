@@ -19,7 +19,7 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 ## Answering and acting on requests
 
-- **Communicate with the user in Chinese in an objective technical register.** Use established academic and industry terms ([glossary](docs/glossary/README.md)), avoiding coined labels, colloquialisms, personification, metaphor, hyperbole, and "X, not Y" ("是 X，不是 Y") phrasing; name every referent explicitly and use neutral nouns for table headers and categories (repository code, comments, commit messages, `AGENTS.md`, and skills remain English per [docs/i18n/README.md](docs/i18n/README.md#scope-and-exclusions)).
+- **Communicate with the user in Chinese in an objective technical register.** Use established academic and industry terms ([glossary](docs/glossary/README.md)), avoiding coined labels, colloquialisms, personification, metaphor, hyperbole, and "X, not Y" ("是 X，不是 Y") phrasing; name every referent explicitly and use neutral nouns for table headers and categories (repository code, comments, commit messages, `AGENTS.md`, and skills remain English per [docs/pairing/README.md](docs/pairing/README.md#scope-and-exclusions)).
 - **State boundaries once without defensive disclaimers.** Answer directly without hedging, preemptive refutation of claims the user never made, or reflexive negative qualifiers ("不能证明", "不代表", "不等于", "不足以判断", "不能保证"); state material unknowns, preconditions, and risks plainly once.
 - **Verify hypotheses before agreeing.** Treat confirmation-seeking questions ("right?", "对吧？", "是不是？") and prescribed fixes as open hypotheses; check code and contracts first and open with the finding, omitting filler agreement.
 - **Lead with the correction and stop before editing.** When a premise, diagnosis, or requested mechanism is wrong or inferior, state the concrete codebase evidence in the first sentence, propose the root-cause fix, and wait for alignment before changing files.
@@ -34,4 +34,4 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 - **Never edit or commit on `main` directly** unless asked; use a `<type>/<topic>` branch (or a separate worktree for broad or parallel work per [docs/development.md](docs/development.md#worktrees)).
 - **Commit, push, and merge only on explicit request** ([lemma-commit](.agents/skills/lemma-commit/SKILL.md)). Split independent concerns into atomic commits, stage explicitly with `git add <file>`, and preserve concurrent user edits.
-- **Update docs with code:** keep affected READMEs, doc comments, and [bilingual pairs](docs/i18n/README.md) in sync.
+- **Update docs with code:** keep affected READMEs, doc comments, and [bilingual pairs](docs/pairing/README.md) in sync.

@@ -2,11 +2,11 @@
 
 English | [中文](README.zh.md)
 
-`i18n/` holds the English and Chinese UI text of Lemma's clients in platform-neutral YAML sources. [`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts) (`just i18n-gen`) validates those sources and writes the web i18next locales and Android string resources. Edit the YAML sources, never the generated files.
+`i18n/messages/` holds the English and Chinese UI text of Lemma's clients in platform-neutral YAML sources. [`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts) (`just i18n-gen`) validates those sources and writes the web i18next locales and Android string resources. Edit the YAML sources, never the generated files.
 
 ## Source files
 
-Each `<namespace>.yaml` file holds one top-level namespace. Nested maps group messages; a map with `en` or `zh` is a message entry requiring both languages.
+Each `messages/<namespace>.yaml` file holds one top-level namespace. Nested maps group messages; a map with `en` or `zh` is a message entry requiring both languages.
 
 ```yaml
 agent:

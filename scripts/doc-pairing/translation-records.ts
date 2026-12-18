@@ -17,7 +17,7 @@ const RECORD_LINE = /^(\/\S*):$|^ {2}(en|zh): ([0-9a-f]{16})$/u;
 
 const formatRecord = (pair: Pair, entries: Entry[]): string =>
     [
-        `# Translation-pairing record for ${path.posix.basename(pair.en)} (docs/i18n/README.md): one`,
+        `# Translation-pairing record for ${path.posix.basename(pair.en)} (docs/pairing/README.md): one`,
         "# entry per heading section, holding a hash of its English and Chinese text.",
         "# After bringing both sides to the same meaning, re-record with:",
         `#   just docs-pairing ${pair.en}`,

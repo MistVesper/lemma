@@ -5,7 +5,7 @@ description: Use when translating a Lemma document into its counterpart language
 
 # Translating Lemma docs
 
-**This skill provides editorial guidance; apply judgment to each passage.** [docs/i18n/README.md](../../../docs/i18n/README.md) owns the pairing contract, consistency records, language switcher, scope, and exclusions; [docs/glossary/glossary.yaml](../../../docs/glossary/glossary.yaml) owns binding terminology in both directions (load it before translating); [lemma-doc](../lemma-doc/SKILL.md) owns prose coverage and editorial judgment.
+**This skill provides editorial guidance; apply judgment to each passage.** [docs/pairing/README.md](../../../docs/pairing/README.md) owns the pairing contract, consistency records, language switcher, scope, and exclusions; [docs/glossary/glossary.yaml](../../../docs/glossary/glossary.yaml) owns binding terminology in both directions (load it before translating); [lemma-doc](../lemma-doc/SKILL.md) owns prose coverage and editorial judgment.
 
 ## Triage by change type
 

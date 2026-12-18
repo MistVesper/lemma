@@ -1,7 +1,7 @@
-# Translation-pairing record for README.md (docs/i18n/README.md): one
+# Translation-pairing record for README.md (docs/pairing/README.md): one
 # entry per heading section, holding a hash of its English and Chinese text.
 # After bringing both sides to the same meaning, re-record with:
-#   just docs-pairing docs/i18n/README.md
+#   just docs-pairing docs/pairing/README.md
 /bilingual-documentation:
   en: 4ff7a5d16e06784d
   zh: a5d0a09e2fae9f52

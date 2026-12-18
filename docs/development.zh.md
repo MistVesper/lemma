@@ -82,5 +82,5 @@ pull request 与 `main` push 运行时每个 job 只使用一个 Ubuntu runner�
 
 由生成器或构建读取的仓库自有数据按内容选用 YAML 或 JSON；第三方工具配置使用该工具读取的格式。
 
-- **YAML：** 需要注释或双语文字的手写文本，如 [i18n/](../i18n/README.zh.md) 中的界面文案、[glossary.yaml](glossary/glossary.yaml) 与[翻译配对记录](i18n/README.zh.md)（`foo.pairing.yaml`）。
+- **YAML：** 需要注释或双语文字的手写文本，如 [i18n/](../i18n/README.zh.md) 中的界面文案、[glossary.yaml](glossary/glossary.yaml) 与[翻译配对记录](pairing/README.zh.md)（`foo.pairing.yaml`）。
 - **JSON：** 遵循基于 JSON 的标准或由 Rust 构建解析的结构化数据，如 [design/tokens.json](../design/tokens.json)（W3C Design Tokens 格式）与 [crates/lemma-store/presets/](../crates/lemma-store/presets/) 中的预置服务商预设（由 `crates/lemma-store/build.rs` 通过 `serde_json` 固化）。

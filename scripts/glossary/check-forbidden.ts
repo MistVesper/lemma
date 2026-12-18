@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { readI18nSources } from "../i18n/read-i18n.ts";
+import { MESSAGE_DIR, readI18nSources } from "../i18n/read-i18n.ts";
 import { ROOT_DIR, git } from "../shared/repository.ts";
 import { GLOSSARY_YAML } from "./glossary.ts";
 import type { GlossarySource } from "./glossary.ts";
@@ -121,9 +121,9 @@ export function checkForbiddenTerms(
         }
     }
 
-    const i18nDir = path.join(rootDir, "i18n");
-    if (fs.existsSync(i18nDir)) {
-        for (const entry of readI18nSources(i18nDir)) {
+    const messageDir = path.join(rootDir, MESSAGE_DIR);
+    if (fs.existsSync(messageDir)) {
+        for (const entry of readI18nSources(messageDir)) {
             const values =
                 typeof entry.zh === "string"
                     ? [entry.zh]

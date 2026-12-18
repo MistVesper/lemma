@@ -1,13 +1,13 @@
-# Translation-pairing record for README.md (docs/i18n/README.md): one
+# Translation-pairing record for README.md (docs/pairing/README.md): one
 # entry per heading section, holding a hash of its English and Chinese text.
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing i18n/README.md
 /interface-strings:
-  en: a30c5cc7bb2e99f7
-  zh: 35254c1ce886f134
+  en: 28a312799eaed497
+  zh: 0cb30b998020b865
 /interface-strings/source-files:
-  en: d3d44baeb9c30769
-  zh: b33c6fef1388ea22
+  en: fc888cc34029964a
+  zh: 6167d923074ecf06
 /interface-strings/literal-braces:
   en: 52a640bfab1292a7
   zh: de648d5edf2982bf

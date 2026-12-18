@@ -28,7 +28,7 @@ just rust-dev
 - [术语表](docs/glossary/README.zh.md)：共用的领域术语。
 - [开发指南](docs/development.zh.md)：环境搭建、桌面与 Android 构建、Windows 说明与环境变量。
 - [测试](docs/testing.zh.md)：测试分层与覆盖率。
-- [双语文档](docs/i18n/README.zh.md)：中英文配对文档及其检查。
+- [双语文档](docs/pairing/README.zh.md)：中英文配对文档及其检查。
 - [设计令牌](design/README.zh.md)：各客户端共用的颜色、圆角、字号与动效设计令牌，及其生成产物。
 - [界面文案](i18n/README.zh.md)：客户端界面文案的 YAML 源文件，以及生成的网页端与 Android 资源。
 - [AGENTS.md](AGENTS.md)：仓库结构与工程约定。

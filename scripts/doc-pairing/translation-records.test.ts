@@ -21,7 +21,7 @@ void test("reports an excluded pair that has a Chinese file", (context) => {
     ]);
 });
 
-void test("allows generated glossary pair without an i18n record", () => {
+void test("allows generated glossary pair without a pairing record", () => {
     assert.deepEqual(
         checkPair({
             en: "docs/glossary/README.md",

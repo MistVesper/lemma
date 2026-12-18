@@ -5,7 +5,7 @@ import type { Pair } from "./translation-pairing.ts";
 import { splitSections } from "./translation-sections.ts";
 import type { Section } from "./translation-sections.ts";
 
-const CONTRACT = "docs/i18n/README.md#the-pairing-contract";
+const CONTRACT = "docs/pairing/README.md#the-pairing-contract";
 
 export type Side = "en" | "zh";
 

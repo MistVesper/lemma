@@ -6,12 +6,12 @@ import { isRecord } from "../shared/type-guards.ts";
 import { fail, readEntry } from "./message-entry.ts";
 import type { MessageEntry } from "./message-entry.ts";
 
+export const MESSAGE_DIR = "i18n/messages";
+
 export function readI18nSources(directory: string): MessageEntry[] {
     const files = fs
         .readdirSync(directory)
-        .filter(
-            (file) => file.endsWith(".yaml") && !file.endsWith(".pairing.yaml"),
-        )
+        .filter((file) => file.endsWith(".yaml"))
         .toSorted();
     return files.flatMap((file) => {
         const filePath = path.join(directory, file);

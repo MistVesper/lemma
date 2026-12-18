@@ -5,11 +5,11 @@ import io.github.mistvesper.gen.lemma.v1.TurnOutcome
 import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.reconnectDelayMillis
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transformWhile
 
-private const val MAX_RESUMES = 3
 internal const val DEFAULT_RESUME_BACKOFF_MILLIS = 500L
 
 /** How watching a session run ended. */
@@ -17,7 +17,7 @@ internal sealed interface WatchOutcome {
     /** The run drained; [lastOutcome] is the latest outcome a frame carried. */
     data class Completed(val lastOutcome: TurnOutcome?) : WatchOutcome
 
-    /** The stream kept breaking, the last time for [failure]. */
+    /** The stream failed for [failure], which reconnecting cannot recover from. */
     data class Failed(val failure: ServiceFailure) : WatchOutcome
 }
 
@@ -33,15 +33,38 @@ internal class WatchHandlers(
 )
 
 /**
- * Consumes batched `WatchSession` frames, tracking `(afterSeq, epoch)` across transport breaks with
- * up to three resumes, each waiting [resumeBackoffMillis] times its attempt number. A `reset`
- * frame, or a stream that ends without any frame, reloads the session and watches the run again
- * from its first event while a turn still runs.
+ * Consumes batched `WatchSession` frames, tracking `(afterSeq, epoch)` across transport breaks.
+ * While the watch is active, a stream that ends without any frame, or that throws a failure
+ * [reconnectsAfter], reconnects after a wait that doubles with each consecutive failure and resets
+ * once a frame arrives; any other service failure ends the watch. A `reset` frame, or a stream that
+ * ended without any frame, reloads the session and watches the run again from its first event while
+ * a turn still runs.
  */
 internal suspend fun watchSessionStream(
     handlers: WatchHandlers,
     resumeBackoffMillis: Long,
 ): WatchOutcome = StreamCursor(handlers, resumeBackoffMillis).run()
+
+/**
+ * Whether a stream that failed for [failure] recovers by reconnecting; the rest are business
+ * failures that end the watch.
+ */
+internal fun reconnectsAfter(failure: ServiceFailure): Boolean =
+    failure == ServiceFailure.Network ||
+        failure == ServiceFailure.Timeout ||
+        failure == ServiceFailure.Unspecified
+
+/** How one stream attempt ended. */
+private enum class Attempt {
+    /** The run drained, or no turn runs any more. */
+    Drained,
+
+    /** A `reset` frame asked to watch the run again from its first event. */
+    Reset,
+
+    /** The stream threw, or ended without any frame. */
+    Broken,
+}
 
 private class StreamCursor(
     private val handlers: WatchHandlers,
@@ -49,47 +72,64 @@ private class StreamCursor(
 ) {
     private var afterSeq = 0L
     private var epoch = 0L
-    private var resumes = 0
-    private var sawFrame = false
+    private var failures = 0
     private var restart = false
     private var reconnecting = false
     private var lastOutcome: TurnOutcome? = null
 
     suspend fun run(): WatchOutcome {
-        var outcome: WatchOutcome? = null
-        while (outcome == null) {
-            outcome =
+        while (true) {
+            val ended =
                 try {
                     attempt()
                 } catch (e: ServiceException) {
-                    retry(e.failure)
+                    if (reconnectsAfter(e.failure)) {
+                        Attempt.Broken
+                    } else {
+                        setReconnecting(false)
+                        return WatchOutcome.Failed(e.failure)
+                    }
                 }
+            when (ended) {
+                Attempt.Drained -> {
+                    setReconnecting(false)
+                    return WatchOutcome.Completed(lastOutcome)
+                }
+                Attempt.Reset -> Unit
+                Attempt.Broken -> {
+                    failures++
+                    setReconnecting(true)
+                    delay(reconnectDelayMillis(resumeBackoffMillis, failures))
+                }
+            }
         }
-        return outcome
     }
 
-    /** Watches one stream; the outcome once the watch ends, or null to watch again. */
-    private suspend fun attempt(): WatchOutcome? {
-        if (restart && !handlers.onRestart()) return WatchOutcome.Completed(lastOutcome)
+    /** Watches one stream and reports how it ended. */
+    private suspend fun attempt(): Attempt {
+        if (restart && !handlers.onRestart()) return Attempt.Drained
         restart = false
+        var sawFrame = false
         handlers
             .open(afterSeq, epoch)
             .transformWhile { frame ->
                 emit(frame)
                 !frame.reset
             }
-            .collect { accept(it) }
-        setReconnecting(false)
-        if (!restart && sawFrame) return WatchOutcome.Completed(lastOutcome)
+            .collect { frame ->
+                sawFrame = true
+                accept(frame)
+            }
+        if (sawFrame && !restart) return Attempt.Drained
+        val ended = if (restart) Attempt.Reset else Attempt.Broken
         restart = true
         afterSeq = 0L
         epoch = 0L
-        return null
+        return ended
     }
 
     private fun accept(frame: WatchSessionResponse) {
-        sawFrame = true
-        resumes = 0
+        failures = 0
         setReconnecting(false)
         if (frame.epoch != 0L) epoch = frame.epoch
         if (frame.hasLastOutcome()) lastOutcome = frame.lastOutcome
@@ -99,17 +139,6 @@ private class StreamCursor(
             afterSeq = frame.eventsList.last().seq
             handlers.onBatch(frame.eventsList)
         }
-    }
-
-    private suspend fun retry(failure: ServiceFailure): WatchOutcome? {
-        resumes++
-        if (resumes > MAX_RESUMES) {
-            setReconnecting(false)
-            return WatchOutcome.Failed(failure)
-        }
-        setReconnecting(true)
-        delay(resumeBackoffMillis * resumes)
-        return null
     }
 
     private fun setReconnecting(value: Boolean) {

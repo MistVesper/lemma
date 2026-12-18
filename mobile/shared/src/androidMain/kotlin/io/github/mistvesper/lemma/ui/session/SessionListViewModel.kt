@@ -11,6 +11,7 @@ import io.github.mistvesper.gen.lemma.v1.TurnOutcome
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.reconnectDelayMillis
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.errorText
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
@@ -20,7 +21,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val DEFAULT_STATUS_RETRY_MILLIS = 500L
-private const val MAX_STATUS_BACKOFF_MILLIS = 5_000L
 
 /** Explicit load state of the session drawer list. */
 internal sealed interface SessionListState {
@@ -145,7 +145,7 @@ internal class SessionListViewModel(
                 return
             } catch (_: ServiceException) {
                 failures++
-                delay((statusRetryDelayMillis * failures).coerceAtMost(MAX_STATUS_BACKOFF_MILLIS))
+                delay(reconnectDelayMillis(statusRetryDelayMillis, failures))
             }
         }
     }

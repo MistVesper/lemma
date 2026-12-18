@@ -14,6 +14,7 @@ import {
     WebSearchMode,
 } from "@/gen/lemma/v1/agent_pb";
 import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
+import { ErrorInfoSchema, ErrorReason } from "@/gen/lemma/v1/errors_pb";
 import {
     ListMessagesResponseSchema,
     MessageRole,
@@ -707,6 +708,39 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(replyText(conversation().settledTurns.at(-1))).toBe("Hello");
     });
 
+    it("ends the turn with the refusal text when the engine refuses the watch", async () => {
+        rpc.watchSession.mockClear();
+        rpc.watchSession.mockImplementation(() => ({
+            [Symbol.asyncIterator]: () => ({
+                next: () =>
+                    Promise.reject(
+                        new ConnectError(
+                            "session not found",
+                            Code.NotFound,
+                            undefined,
+                            [
+                                {
+                                    desc: ErrorInfoSchema,
+                                    value: {
+                                        reason: ErrorReason.SESSION_NOT_FOUND,
+                                    },
+                                },
+                            ],
+                        ),
+                    ),
+            }),
+        }));
+
+        await state().send(target("p1", "m1"), "watch a deleted session");
+
+        expect(rpc.watchSession).toHaveBeenCalledOnce();
+        expect(state().live).toBeNull();
+        expect(conversation().settledTurns.at(-1)?.finalReply).toMatchObject({
+            status: MessageStatus.ERROR,
+            error: "Session not found",
+        });
+    });
+
     it("aborts via abortSession and ignores mid-stream session switch", async () => {
         rpc.watchSession.mockImplementation((_req, { signal }) =>
             untilAborted(
@@ -1082,6 +1116,7 @@ describe("drafts", () => {
         expect(state().sessionId).toBe("s-other");
 
         vi.useFakeTimers();
+        rpc.watchSession.mockClear();
         rpc.watchSession.mockImplementation(() => ({
             [Symbol.asyncIterator]: () => ({
                 next: () =>
@@ -1091,14 +1126,12 @@ describe("drafts", () => {
             }),
         }));
         const failingWatch = state().send(target("p1", "m1"), "drop all");
-        await vi.advanceTimersByTimeAsync(500 + 1000 + 1500);
+        await vi.advanceTimersByTimeAsync(500 + 1000 + 2000 + 4000);
+        expect(rpc.watchSession).toHaveBeenCalledTimes(5);
+        expect(state().live?.reconnecting).toBe(true);
+        await state().abort();
         await failingWatch;
-        expect(conversation().settledTurns.at(-1)?.finalReply?.status).toBe(
-            MessageStatus.ERROR,
-        );
-        expect(conversation().settledTurns.at(-1)?.finalReply?.error).toBe(
-            "Connection failed, try again",
-        );
+        expect(state().live).toBeNull();
         vi.useRealTimers();
     });
 });

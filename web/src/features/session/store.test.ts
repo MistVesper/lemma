@@ -292,11 +292,16 @@ it("applies live WatchSessionStatuses batches across viewing and background sess
     expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(false);
 });
 
-it("reconnects WatchSessionStatuses after transport drops and stops cleanly on abort", async () => {
+it("reconnects WatchSessionStatuses after transport drops, doubling the wait up to 10 s, and stops cleanly on abort", async () => {
     stopSessionStatusWatch();
     rpc.watchSessionStatuses.mockReset();
     vi.useFakeTimers();
 
+    const dropped = {
+        [Symbol.asyncIterator]: () => ({
+            next: () => Promise.reject(new Error("dropped")),
+        }),
+    };
     rpc.watchSessionStatuses
         .mockReturnValueOnce(
             (async function* () {
@@ -311,26 +316,28 @@ it("reconnects WatchSessionStatuses after transport drops and stops cleanly on a
                 });
             })(),
         )
-        .mockReturnValueOnce({
-            [Symbol.asyncIterator]: () => ({
-                next: () => Promise.reject(new Error("dropped")),
-            }),
-        })
-        .mockImplementation((_req, opts) => idleStream(opts?.signal));
+        .mockImplementation(() => dropped);
 
     await refreshSessions();
     await vi.advanceTimersByTimeAsync(10);
     expect(list()[1]?.activeMessageId).toBe("m22");
 
-    await vi.advanceTimersByTimeAsync(500);
-    expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(2);
+    const advance = async (wait: number, calls: number) => {
+        await vi.advanceTimersByTimeAsync(wait);
+        expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(calls);
+    };
 
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(3);
+    await advance(500, 2);
+    await advance(1000, 3);
+    await advance(2000, 4);
+    await advance(4000, 5);
+    await advance(8000, 6);
+    await advance(10_000, 7);
+    await advance(10_000, 8);
 
     stopSessionStatusWatch();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(8);
 });
 
 it("aborts in-flight status watch backoff immediately when stopped", async () => {

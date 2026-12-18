@@ -4,9 +4,9 @@ import type {
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
 import { abortableDelay } from "@/store/abortable-delay";
+import { reconnectDelayMs } from "@/store/reconnect-delay";
 
-const MAX_RESUME = 3;
-const RETRY_BASE_MS = 500;
+import { isTerminalWatchError } from "./terminal-watch-error";
 
 export interface WatchReconnectHandlers {
     signal: AbortSignal;
@@ -24,15 +24,19 @@ export interface WatchReconnectHandlers {
     /** The watch ended; `lastOutcome` is the latest outcome a frame carried. */
     onEnd: (lastOutcome: TurnOutcome | undefined) => void;
     onAborted: () => void;
+    /** The engine refused the watch; `cause` is the failure it answered with. */
     onFailed: (cause: unknown) => void;
     onReconnecting: (reconnecting: boolean) => void;
 }
 
 /**
  * Consumes a batched `WatchSession` stream, tracking `(afterSeq, epoch)` across
- * transport drops. A `reset` frame, or a stream that ends without any frame,
- * reloads the session and watches the run again from its first event while a
- * turn still runs.
+ * transport drops. While the watch is active, every stream that throws and
+ * every stream that ends without any frame reconnects after a delay that grows
+ * with each consecutive failure and resets once a frame arrives; a stream the
+ * engine refused ends the watch. A `reset` frame, or a stream that ended
+ * without any frame, reloads the session and watches the run again from its
+ * first event while a turn still runs.
  */
 export async function consumeWatchWithReconnect(
     h: WatchReconnectHandlers,
@@ -41,10 +45,10 @@ export async function consumeWatchWithReconnect(
         afterSeq: 0n,
         epoch: 0n,
         restart: false,
-        sawFrame: false,
         reconnecting: false,
         lastOutcome: undefined as TurnOutcome | undefined,
     };
+    let failures = 0;
 
     const setReconnecting = (reconnecting: boolean) => {
         if (cursor.reconnecting !== reconnecting) {
@@ -53,23 +57,26 @@ export async function consumeWatchWithReconnect(
         }
     };
 
-    const attempt = async (resumes: number): Promise<void> => {
-        let activeResumes = resumes;
+    for (;;) {
         try {
             if (cursor.restart) {
+                // oxlint-disable-next-line no-await-in-loop -- a reconnect reloads the session before it opens the next stream
                 const running = await h.onRestart();
                 cursor.restart = false;
                 if (!running) {
+                    setReconnecting(false);
                     h.onEnd(cursor.lastOutcome);
                     return;
                 }
             }
+            let sawFrame = false;
+            // oxlint-disable-next-line no-await-in-loop -- the watch consumes one stream before it reconnects
             for await (const frame of h.openStream(
                 cursor.afterSeq,
                 cursor.epoch,
             )) {
-                cursor.sawFrame = true;
-                activeResumes = 0;
+                sawFrame = true;
+                failures = 0;
                 setReconnecting(false);
                 if (frame.epoch !== 0n) {
                     cursor.epoch = frame.epoch;
@@ -87,36 +94,42 @@ export async function consumeWatchWithReconnect(
                     h.applyBatch(frame.events);
                 }
             }
-            setReconnecting(false);
-            if (cursor.restart || !cursor.sawFrame) {
-                cursor.restart = true;
+            if (cursor.restart) {
                 cursor.afterSeq = 0n;
                 cursor.epoch = 0n;
-                await attempt(0);
+                continue;
+            }
+            if (sawFrame) {
+                setReconnecting(false);
+                h.onEnd(cursor.lastOutcome);
                 return;
             }
-            h.onEnd(cursor.lastOutcome);
+            cursor.restart = true;
+            cursor.afterSeq = 0n;
+            cursor.epoch = 0n;
         } catch (cause) {
-            setReconnecting(false);
             if (h.signal.aborted) {
-                h.onAborted();
-                return;
-            }
-            const next = activeResumes + 1;
-            if (next > MAX_RESUME) {
-                h.onFailed(cause);
-                return;
-            }
-            setReconnecting(true);
-            const waited = await abortableDelay(RETRY_BASE_MS * next, h.signal);
-            if (!waited) {
                 setReconnecting(false);
                 h.onAborted();
                 return;
             }
-            await attempt(next);
+            if (isTerminalWatchError(cause)) {
+                setReconnecting(false);
+                h.onFailed(cause);
+                return;
+            }
         }
-    };
-
-    await attempt(0);
+        failures += 1;
+        setReconnecting(true);
+        // oxlint-disable-next-line no-await-in-loop -- the watch waits out the backoff before its next attempt
+        const waited = await abortableDelay(
+            reconnectDelayMs(failures),
+            h.signal,
+        );
+        if (!waited) {
+            setReconnecting(false);
+            h.onAborted();
+            return;
+        }
+    }
 }

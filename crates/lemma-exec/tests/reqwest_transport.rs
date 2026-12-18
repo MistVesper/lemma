@@ -178,6 +178,33 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
 }
 
 #[tokio::test]
+async fn an_error_body_is_read_up_to_64_kib() -> Result<(), Box<dyn Error>> {
+    let base = serve(Router::new().route(
+        "/stream",
+        post(|| async { (StatusCode::INTERNAL_SERVER_ERROR, "x".repeat(256 * 1024)) }),
+    ))
+    .await?;
+
+    let result = ReqwestTransport::new()
+        .post_stream(
+            format!("{base}/stream"),
+            Vec::new(),
+            Bytes::from_static(b"{}"),
+        )
+        .await;
+
+    let Err(error) = result else {
+        return Err("a rejected request streamed".into());
+    };
+    assert_eq!(
+        error.message,
+        format!("upstream 500: {}", "x".repeat(64 * 1024)),
+        "error"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_get_returns_the_json_body() -> Result<(), Box<dyn Error>> {
     let router = Router::new().route(
         "/models",

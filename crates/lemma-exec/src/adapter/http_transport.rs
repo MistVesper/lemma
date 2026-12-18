@@ -17,6 +17,7 @@ pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, ModelError>> + Sen
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const GET_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
 /// Pluggable HTTP layer for provider calls; clones share one underlying client.
 pub trait HttpTransport: Clone + Send + Sync + 'static {
@@ -102,10 +103,23 @@ async fn send(req: RequestBuilder) -> Result<Response, ModelError> {
     let resp = req.send().await.map_err(error::transport)?;
     if !resp.status().is_success() {
         let status = resp.status();
-        let text = resp.text().await.map_err(error::transport)?;
+        let text = error_body(resp).await?;
         return Err(error::http(status.as_u16(), &text));
     }
     Ok(resp)
+}
+
+async fn error_body(resp: Response) -> Result<String, ModelError> {
+    let mut stream = resp.bytes_stream();
+    let mut body = Vec::new();
+    while body.len() < MAX_ERROR_BODY_BYTES {
+        let Some(chunk) = stream.next().await else {
+            break;
+        };
+        body.extend_from_slice(&chunk.map_err(error::transport)?);
+    }
+    body.truncate(MAX_ERROR_BODY_BYTES);
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 fn with_headers(mut req: RequestBuilder, headers: Vec<(String, String)>) -> RequestBuilder {

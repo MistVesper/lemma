@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::adapter::http_transport::{self, HttpTransport};
 use crate::adapter::request::{self, AnthropicMessage};
-use crate::adapter::{connection, sse};
+use crate::adapter::{connection, sse, upstream_request};
 
 use super::parser::Parser;
 use super::snapshot;
@@ -50,12 +50,21 @@ impl<T: HttpTransport> Adapter for AnthropicMessages<T> {
                 FAST_MODE_BETA_HEADER.to_string(),
             ));
         }
-        let bytes = self.transport.post_stream(url, headers, body).await?;
-        if streaming {
-            Ok(sse::events_from_sse(bytes, Parser::default()))
-        } else {
-            snapshot::parse_json(bytes).await
-        }
+        upstream_request::post_stream(
+            &self.transport,
+            endpoint,
+            url,
+            headers,
+            body,
+            |bytes| async move {
+                if streaming {
+                    Ok(sse::events_from_sse(bytes, Parser::default()))
+                } else {
+                    snapshot::parse_json(bytes).await
+                }
+            },
+        )
+        .await
     }
 }
 

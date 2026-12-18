@@ -111,7 +111,7 @@ it("rejects and kills the engine when it fails to open", async () => {
 
 it("logs and ignores malformed messages while waiting for readiness", async () => {
     vi.useFakeTimers();
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockReturnValue(undefined);
     const started = engine.start();
     proc.emit("message", "ready");
     proc.emit("message", { type: "failed" });
@@ -203,4 +203,47 @@ it("returns at once when asked to stop an engine that is not running", async () 
 
     expect(mocks.fork).not.toHaveBeenCalled();
     expect(proc.postMessage).not.toHaveBeenCalled();
+});
+
+it("awaits an engine that is still opening instead of the stop grace period", async () => {
+    vi.useFakeTimers();
+    const exits: string[] = [];
+    engine.onExit((detail) => {
+        exits.push(detail);
+    });
+    const started = engine.start();
+    const failure = started.catch((err: unknown) => err);
+
+    const stopped = engine.stop();
+    expect(proc.postMessage).toHaveBeenCalledWith({ type: "stop" }, []);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(proc.kill).not.toHaveBeenCalled();
+
+    proc.emit("exit", 0);
+    await stopped;
+
+    expect(await failure).toEqual(
+        new Error("engine exited before ready (code 0)"),
+    );
+    expect(exits).toEqual([]);
+    expect(engine.endpoint()).toBeNull();
+});
+
+it("keeps the endpoint unpublished when the engine announces readiness after a stop", async () => {
+    const exits: string[] = [];
+    engine.onExit((detail) => {
+        exits.push(detail);
+    });
+    const started = engine.start();
+    const stopped = engine.stop();
+    proc.emit("message", READY);
+    await started;
+
+    expect(engine.endpoint()).toBeNull();
+
+    proc.emit("exit", 0);
+    await stopped;
+
+    expect(proc.kill).not.toHaveBeenCalled();
+    expect(exits).toEqual([]);
 });

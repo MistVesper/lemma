@@ -9,6 +9,8 @@ use lemma_proto::lemma::v1::param_spec::{Domain, DomainView};
 use lemma_proto::lemma::v1::{ErrorReason, Provider};
 use lemma_store::provider::{ProviderError, ProviderModel, ProviderSource, ProviderView};
 
+use crate::rpc::internal_error::internal_error;
+
 pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
     match format {
         v1::ApiFormat::Openai => Some(ApiFormat::OpenAiCompatible),
@@ -281,9 +283,9 @@ pub(crate) fn map_domain(e: ProviderError) -> ConnectError {
         ProviderError::BaseUrlInvalid => crate::app_error(R::ProviderBaseUrlInvalid),
         ProviderError::ModelParamsInvalid(_) => crate::app_error(R::ModelParamsInvalid),
         ProviderError::NotFound => crate::app_error(R::ProviderNotFound),
-        ProviderError::Store(m) => ConnectError::internal(format!("db: {m}")),
+        ProviderError::Store(m) => internal_error(format!("db: {m}")),
         e @ (ProviderError::Crypto(_) | ProviderError::Fetch(_) | ProviderError::Check(_)) => {
-            ConnectError::internal(e.to_string())
+            internal_error(e.to_string())
         }
     }
 }

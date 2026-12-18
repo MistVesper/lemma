@@ -164,15 +164,10 @@ jobs:
       - name: Install Rust toolchain
         run: rustup toolchain install
 
-      - name: Install cargo-binstall
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
-        with:
-          install_args: cargo:cargo-binstall
-
       - name: Setup mise tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: protobuf cargo:cargo-nextest just mr-boxington ${{ matrix.os == 'ubuntu-latest' && 'cargo:cargo-llvm-cov' || '' }}
+          install_args: protobuf cargo-nextest just mr-boxington ${{ matrix.os == 'ubuntu-latest' && 'aqua:taiki-e/cargo-llvm-cov' || '' }}
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1

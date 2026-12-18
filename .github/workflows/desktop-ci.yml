@@ -157,7 +157,7 @@ jobs:
           report_type: test_results
 
   package:
-    name: Package (${{ matrix.os }})
+    name: Package
     if: inputs.full
     runs-on: ${{ matrix.os }}
     strategy:

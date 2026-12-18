@@ -27,7 +27,7 @@ void test("selectChecks includes glossary-check when glossary.yaml or docs chang
 });
 
 void test("selectChecks includes glossary-check and client checks when i18n sources change", () => {
-    const plan = selectChecks(["i18n/provider.yaml"]);
+    const plan = selectChecks(["i18n/messages/provider.yaml"]);
     assert.ok(plan.recipes.includes("glossary-check"));
     assert.ok(plan.recipes.includes("web-test"));
     assert.ok(plan.consentRequired.includes("mobile-android-test"));

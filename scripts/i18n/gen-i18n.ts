@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR } from "../shared/repository.ts";
-import { readI18nSources } from "./read-i18n.ts";
+import { MESSAGE_DIR, readI18nSources } from "./read-i18n.ts";
 import { renderAndroid } from "./render-android.ts";
 import { renderWeb } from "./render-web.ts";
 
-const SOURCE_DIR = path.join(ROOT_DIR, "i18n");
+const SOURCE_DIR = path.join(ROOT_DIR, MESSAGE_DIR);
 const LOCALE_DIR = path.join(ROOT_DIR, "web/src/i18n/locales");
 const ANDROID_RESOURCE_DIR = path.join(
     ROOT_DIR,

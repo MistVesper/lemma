@@ -31,7 +31,7 @@ val generateStrings =
     tasks.register<Exec>("generateStrings") {
         workingDir = rootProject.projectDir
         commandLine("node", "scripts/i18n/gen-i18n.ts")
-        inputs.dir(rootProject.file("i18n"))
+        inputs.dir(rootProject.file("i18n/messages"))
         inputs.dir(rootProject.file("scripts/i18n"))
         inputs.dir(rootProject.file("scripts/shared"))
         outputs.file("src/commonMain/composeResources/values/strings.xml")

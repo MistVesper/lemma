@@ -58,8 +58,8 @@ impl Parser {
     }
 
     fn merge(&mut self, u: &RawUsage) {
-        if let Some(i) = u.input_tokens {
-            self.input = Some(i);
+        if let Some(input) = u.input() {
+            self.input = Some(input);
         }
         if let Some(o) = u.output_tokens {
             self.output = Some(o);

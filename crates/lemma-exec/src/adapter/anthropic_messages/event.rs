@@ -42,7 +42,23 @@ pub(super) struct ContentBlockStart {
 #[derive(Deserialize)]
 pub(super) struct RawUsage {
     pub(super) input_tokens: Option<i64>,
+    pub(super) cache_creation_input_tokens: Option<i64>,
+    pub(super) cache_read_input_tokens: Option<i64>,
     pub(super) output_tokens: Option<i64>,
+}
+
+impl RawUsage {
+    /// Input tokens billed for the request: uncached input plus cache writes and cache reads.
+    pub(super) fn input(&self) -> Option<i64> {
+        let reported = self.input_tokens.is_some()
+            || self.cache_creation_input_tokens.is_some()
+            || self.cache_read_input_tokens.is_some();
+        reported.then(|| {
+            self.input_tokens.unwrap_or(0)
+                + self.cache_creation_input_tokens.unwrap_or(0)
+                + self.cache_read_input_tokens.unwrap_or(0)
+        })
+    }
 }
 
 #[derive(Deserialize)]

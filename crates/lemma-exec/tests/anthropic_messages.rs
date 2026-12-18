@@ -247,9 +247,15 @@ async fn anthropic_json_defaults_the_stop_reason_and_drops_tokenless_usage()
             StreamEvent::ToolCallEnd {
                 call: call("toolu_1", "read_file", json!({ "path": "a.txt" })),
             },
-            done(StopReason::ToolUse, None),
+            done(
+                StopReason::ToolUse,
+                Some(Usage {
+                    input: 12,
+                    output: 0
+                })
+            ),
         ],
-        "tool call without a stop reason"
+        "tool call without a stop reason reports its cache-read input tokens"
     );
 
     let text_payload = json!({
@@ -275,6 +281,69 @@ async fn anthropic_json_defaults_the_stop_reason_and_drops_tokenless_usage()
             done(StopReason::Stop, None),
         ],
         "text without a stop reason"
+    );
+
+    let tokenless_payload = json!({
+        "type": "message",
+        "content": [{ "type": "text", "text": "Hi" }],
+        "usage": {},
+    })
+    .to_string();
+    let tokenless_transport = ScriptedTransport::streaming(&tokenless_payload);
+
+    let tokenless_events = collect(
+        &tokenless_transport,
+        endpoint(ApiFormat::Anthropic),
+        json_request(),
+    )
+    .await?;
+
+    assert_eq!(
+        tokenless_events,
+        [
+            StreamEvent::TextStart,
+            delta("Hi"),
+            StreamEvent::TextEnd,
+            done(StopReason::Stop, None),
+        ],
+        "a usage without any token field is dropped"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_json_usage_counts_cache_creation_and_cache_read_input_tokens()
+-> Result<(), Box<dyn Error>> {
+    let payload = json!({
+        "type": "message",
+        "content": [{ "type": "text", "text": "Hi" }],
+        "usage": {
+            "input_tokens": 10,
+            "cache_creation_input_tokens": 7,
+            "cache_read_input_tokens": 3,
+            "output_tokens": 42,
+        },
+    })
+    .to_string();
+    let transport = ScriptedTransport::streaming(&payload);
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), json_request()).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Hi"),
+            StreamEvent::TextEnd,
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 20,
+                    output: 42
+                })
+            ),
+        ],
+        "JSON usage sums uncached, cache-creation, and cache-read input tokens"
     );
     Ok(())
 }
@@ -552,6 +621,45 @@ async fn anthropic_stream_takes_a_search_query_from_the_streamed_input_or_the_st
             done(StopReason::Stop, None),
         ],
         "events"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anthropic_stream_usage_counts_cache_creation_and_cache_read_input_tokens()
+-> Result<(), Box<dyn Error>> {
+    let lines = [
+        r#"{"type":"message_start","message":{"usage":{"input_tokens":10,"cache_creation_input_tokens":7,"cache_read_input_tokens":3,"output_tokens":1}}}"#,
+        r#"{"type":"content_block_start","index":0,"content_block":{"type":"text"}}"#,
+        r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#,
+        r#"{"type":"content_block_stop","index":0}"#,
+        r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":42}}"#,
+        r#"{"type":"message_stop"}"#,
+    ];
+    let sse: String = lines
+        .iter()
+        .map(|line| format!("data: {line}\n\n"))
+        .collect();
+    let transport = ScriptedTransport::streaming(&sse);
+    let request = stream_request(vec![user("Hi")]);
+
+    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+
+    assert_eq!(
+        events,
+        [
+            StreamEvent::TextStart,
+            delta("Hi"),
+            StreamEvent::TextEnd,
+            done(
+                StopReason::Stop,
+                Some(Usage {
+                    input: 20,
+                    output: 42
+                })
+            ),
+        ],
+        "usage sums uncached, cache-creation, and cache-read input tokens"
     );
     Ok(())
 }

@@ -187,12 +187,12 @@ export function checkProtoBuildList(
         ].map((m) => `proto/${m[1]}`),
     );
     if (listed.size === 0) {
-        problems.push(`${buildRsPath}: connectrpc_build lists no proto files`);
+        problems.push(`${buildRsPath}: lists no proto files`);
     }
     for (const file of protoFiles) {
         if (!listed.has(file)) {
             problems.push(
-                `${buildRsPath}: missing ${file} in connectrpc_build file list`,
+                `${buildRsPath}: missing ${file} in the proto file list`,
             );
         }
     }

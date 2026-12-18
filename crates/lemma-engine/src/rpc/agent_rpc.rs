@@ -19,6 +19,7 @@ use crate::rpc::agent_event::{
     status_to_proto, turn_params_from_proto, watch_frame_to_proto, web_search_mode_from_proto,
 };
 use crate::rpc::parse_id::parse_id;
+use crate::rpc::service_stub;
 
 pub(crate) struct AgentRpc<C: Connector> {
     agent: Arc<Agent<C>>,
@@ -33,14 +34,14 @@ impl<C: Connector> AgentRpc<C> {
 
 fn map_agent_error(e: AgentError) -> ConnectError {
     match e {
-        AgentError::ContentRequired => lemma_proto::app_error(ErrorReason::ContentRequired),
-        AgentError::ModelRequired => lemma_proto::app_error(ErrorReason::ModelRequired),
-        AgentError::ProviderNotFound => lemma_proto::app_error(ErrorReason::ProviderNotFound),
-        AgentError::SessionNotFound => lemma_proto::app_error(ErrorReason::SessionNotFound),
-        AgentError::MessageNotFound => lemma_proto::app_error(ErrorReason::MessageNotFound),
-        AgentError::InvalidBranchPoint => lemma_proto::app_error(ErrorReason::InvalidBranchPoint),
-        AgentError::SessionBusy => lemma_proto::app_error(ErrorReason::SessionBusy),
-        AgentError::DirectoryNotFound(_) => lemma_proto::app_error(ErrorReason::DirectoryNotFound),
+        AgentError::ContentRequired => crate::app_error(ErrorReason::ContentRequired),
+        AgentError::ModelRequired => crate::app_error(ErrorReason::ModelRequired),
+        AgentError::ProviderNotFound => crate::app_error(ErrorReason::ProviderNotFound),
+        AgentError::SessionNotFound => crate::app_error(ErrorReason::SessionNotFound),
+        AgentError::MessageNotFound => crate::app_error(ErrorReason::MessageNotFound),
+        AgentError::InvalidBranchPoint => crate::app_error(ErrorReason::InvalidBranchPoint),
+        AgentError::SessionBusy => crate::app_error(ErrorReason::SessionBusy),
+        AgentError::DirectoryNotFound(_) => crate::app_error(ErrorReason::DirectoryNotFound),
         other @ (AgentError::Provider(_) | AgentError::Store(_) | AgentError::Workspace(_)) => {
             ConnectError::internal(other.to_string())
         }
@@ -48,7 +49,7 @@ fn map_agent_error(e: AgentError) -> ConnectError {
 }
 
 #[allow(refining_impl_trait)]
-impl<C: Connector> v1::AgentService for AgentRpc<C> {
+impl<C: Connector> service_stub::AgentService for AgentRpc<C> {
     async fn send_input(
         &self,
         _ctx: RequestContext,

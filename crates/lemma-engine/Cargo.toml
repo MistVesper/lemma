@@ -26,6 +26,10 @@ tower.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
+[build-dependencies]
+buffa-codegen.workspace = true
+connectrpc-codegen.workspace = true
+
 [dev-dependencies]
 dunce.workspace = true
 lemma-store = { workspace = true, features = ["test-util"] }

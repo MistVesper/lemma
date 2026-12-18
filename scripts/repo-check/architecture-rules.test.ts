@@ -96,7 +96,7 @@ void test("checkProtoBuildList fails when build.rs lists no proto files", () => 
     const problems: string[] = [];
     checkProtoBuildList([], "crates/lemma-proto/build.rs", "", problems);
     assert.deepEqual(problems, [
-        "crates/lemma-proto/build.rs: connectrpc_build lists no proto files",
+        "crates/lemma-proto/build.rs: lists no proto files",
     ]);
 });
 

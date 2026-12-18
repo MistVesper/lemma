@@ -8,10 +8,10 @@ Read this before changing anything under `crates/`. Terms follow the [glossary](
 
 | Layer | Crates | Responsibility |
 | --- | --- | --- |
-| Contracts | `lemma-proto`, `lemma-core` | Wire bindings and coded error helpers; canonical trace types, algebraic model parameter catalog, and adapter traits |
+| Contracts | `lemma-proto`, `lemma-core` | Protobuf message types generated from `proto/` (no RPC runtime); canonical trace types, algebraic model parameter catalog, and adapter traits |
 | Persistence | `lemma-store` | SQLite setup and migrations, append-only JSONL session trees and index, provider/model catalog with compiled presets, and AES-256-GCM API-key sealing |
 | Execution | `lemma-exec` | Vendor wire adapters, HTTP transport, web backends, and cancellable file, shell, and web tool execution |
-| Engine | `lemma-engine` | Agent session runs (`send_input`, `watch_session`, `watch_session_statuses`, `abort_session`), resident session tree cache, steer/follow-up queues, ConnectRPC router, and loopback server |
+| Engine | `lemma-engine` | Agent session runs (`send_input`, `watch_session`, `watch_session_statuses`, `abort_session`), resident session tree cache, steer/follow-up queues, ConnectRPC service stubs generated over `lemma-proto` messages, router, and coded business errors, and loopback server |
 | Hosts | `lemma-daemon`, `lemma-napi`, `lemma-uniffi` | Daemon binary, Electron Node-API addon, and Android UniFFI facade |
 
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) enforces flat crate layout, downward-only layer dependencies and `sqlx` isolation in `lemma-store` across normal, dev, build, and target dependency sections, and SQL table ownership ([crates/AGENTS.md](../crates/AGENTS.md)).

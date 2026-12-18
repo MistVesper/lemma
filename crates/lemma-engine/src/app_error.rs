@@ -1,15 +1,23 @@
-//! Coded business errors carried as Connect error details.
-//!
-//! Every business error must go through [`app_error`]: the reason comes
-//! from the closed set in `errors.proto`, the English message here is only
-//! a fallback, and the frontend localizes by reason code. Internal
-//! operational errors remain code-free and retain their raw diagnostic strings.
-
 use connectrpc::{ConnectError, ErrorCode, ErrorDetail};
-
-use crate::lemma::v1::{ErrorInfo, ErrorReason};
+use lemma_proto::lemma::v1::{ErrorInfo, ErrorReason};
 
 const ERROR_INFO_TYPE: &str = "lemma.v1.ErrorInfo";
+
+/// Builds the Connect error for a business failure: the transport code
+/// implied by `reason`, an English fallback message, and an `ErrorInfo`
+/// detail carrying `reason`, by which clients localize the error.
+///
+/// Internal operational errors bypass this helper and stay code-free with
+/// their raw diagnostic messages.
+#[must_use]
+pub fn app_error(reason: ErrorReason) -> ConnectError {
+    let info = ErrorInfo {
+        reason: reason.into(),
+        ..Default::default()
+    };
+    ConnectError::new(transport_code(reason), message(reason))
+        .with_detail(ErrorDetail::from_message(ERROR_INFO_TYPE, &info))
+}
 
 fn transport_code(reason: ErrorReason) -> ErrorCode {
     match reason {
@@ -57,13 +65,22 @@ fn message(reason: ErrorReason) -> &'static str {
     }
 }
 
-/// Builds a coded business error with the fallback message.
-#[must_use]
-pub fn app_error(reason: ErrorReason) -> ConnectError {
-    let info = ErrorInfo {
-        reason: reason.into(),
-        ..Default::default()
-    };
-    ConnectError::new(transport_code(reason), message(reason))
-        .with_detail(ErrorDetail::from_message(ERROR_INFO_TYPE, &info))
+#[cfg(test)]
+mod tests {
+    use connectrpc::ErrorCode;
+    use lemma_proto::lemma::v1::ErrorReason;
+
+    use super::app_error;
+
+    #[test]
+    fn an_unspecified_reason_reads_as_an_invalid_argument() {
+        let error = app_error(ErrorReason::Unspecified);
+
+        assert_eq!(error.code, ErrorCode::InvalidArgument, "code of {error:?}");
+        assert_eq!(
+            error.message.as_deref(),
+            Some("unspecified error"),
+            "message of {error:?}"
+        );
+    }
 }

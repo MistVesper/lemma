@@ -2,15 +2,15 @@
 name = "lemma-proto"
 version.workspace = true
 edition.workspace = true
+links = "lemma_proto"
 
 [dependencies]
 buffa.workspace = true
 buffa-types.workspace = true
-connectrpc.workspace = true
 serde.workspace = true
 
 [build-dependencies]
-connectrpc-build.workspace = true
+buffa-build.workspace = true
 
 [lints]
 workspace = true

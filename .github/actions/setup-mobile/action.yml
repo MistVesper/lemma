@@ -8,15 +8,10 @@ runs:
       shell: bash
       run: rustup toolchain install
 
-    - name: Install cargo-binstall
-      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
-      with:
-        install_args: cargo:cargo-binstall
-
     - name: Setup mise tools
       uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
       with:
-        install_args: java node buf protobuf just cargo:cargo-ndk mr-boxington
+        install_args: java node buf protobuf just github:bbqsrc/cargo-ndk mr-boxington
 
     - name: Rust cache
       uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1

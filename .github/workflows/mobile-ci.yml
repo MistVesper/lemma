@@ -2,6 +2,16 @@ name: Mobile CI
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full platform matrix and build every Android ABI
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -22,6 +32,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
+      - "codecov.yml"
       - "justfile"
       - "mise.toml"
       - ".github/actions/setup-mobile/**"
@@ -44,6 +55,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
+      - "codecov.yml"
       - "justfile"
       - "mise.toml"
       - ".github/actions/setup-mobile/**"
@@ -62,6 +74,7 @@ env:
   MISE_AUTO_INSTALL: false
 
 jobs:
+  # Pull requests build the default arm64-v8a ABI; the full run builds all four.
   android:
     name: Android
     runs-on: ubuntu-latest
@@ -80,21 +93,20 @@ jobs:
       - name: Lint
         run: just mobile-android-lint-check
 
-      - name: Test
-        run: just mobile-android-test
-
       - name: Build
-        run: just mobile-android-build -Plemma.android.abis=all
+        run: just mobile-android-build ${{ inputs.full && '-Plemma.android.abis=all' || '' }}
 
-  # The host build that generates the UniFFI bindings picks the library
-  # file per operating system, so the tests also run on Windows and macOS.
-  test-platforms:
+  # The host build that generates the UniFFI bindings picks the library file
+  # per operating system, so the full run also tests on Windows and macOS.
+  # The ubuntu-latest leg runs the same test tasks under Kover, which enforces
+  # the coverage gate and uploads to Codecov; the other legs run plain tests.
+  test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.full && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -105,20 +117,34 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Test
+        if: matrix.os != 'ubuntu-latest'
         run: just mobile-android-test
+
+      - name: Coverage
+        id: coverage
+        if: matrix.os == 'ubuntu-latest'
+        run: just mobile-android-cov
+
+      - name: Upload to Codecov
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: mobile/androidApp/build/reports/kover/report.xml
+          flags: mobile
 
   check:
     name: check
     runs-on: ubuntu-latest
     needs:
       - android
-      - test-platforms
+      - test
     if: ${{ always() }}
     steps:
       - name: Verify required jobs
         run: |
           if [ "${{ needs.android.result }}" != "success" ] || \
-             [ "${{ needs.test-platforms.result }}" != "success" ]; then
+             [ "${{ needs.test.result }}" != "success" ]; then
             echo "Mobile CI failed"
             exit 1
           fi

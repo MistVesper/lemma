@@ -6,6 +6,7 @@ mod platform_verifier;
 use std::path::Path;
 
 use lemma_engine::LoopbackServer;
+use lemma_engine::logging::{Console, install};
 use thiserror::Error;
 
 uniffi::setup_scaffolding!();
@@ -43,10 +44,14 @@ impl LemmaEngine {
     /// [`EngineError::Open`] naming the startup step that failed.
     #[uniffi::constructor]
     pub async fn open(data_dir: String) -> Result<Self, EngineError> {
+        install_console();
         LoopbackServer::start(Path::new(&data_dir))
             .await
             .map(|server| Self { server })
-            .map_err(|e| EngineError::Open(e.to_string()))
+            .map_err(|e| {
+                tracing::error!(error = %e, "engine startup failed");
+                EngineError::Open(e.to_string())
+            })
     }
 
     /// Loopback port and bearer token for connecting to this engine.
@@ -67,4 +72,14 @@ impl LemmaEngine {
     pub async fn shutdown(&self) {
         self.server.close().await;
     }
+}
+
+#[cfg(target_os = "android")]
+fn install_console() {
+    install(Console::Logcat);
+}
+
+#[cfg(not(target_os = "android"))]
+fn install_console() {
+    install(Console::Stderr);
 }

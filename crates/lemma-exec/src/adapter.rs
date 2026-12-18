@@ -38,9 +38,11 @@ mod model_adapter;
 mod models;
 mod open_ai_compatible;
 mod open_ai_responses;
+mod redactor;
 mod request;
 mod sse;
 mod sse_frames;
+mod upstream_request;
 mod web;
 mod web_search_tracker;
 

@@ -22,12 +22,15 @@ type ForkMock = (
 const mocks = vi.hoisted(() => ({
     fork: vi.fn<ForkMock>(),
     app: { isPackaged: false, getPath: (name: string) => `/${name}` },
+    appendDesktopLog: vi.fn<(message: string) => void>(),
 }));
 
 vi.mock("electron", () => ({
     app: mocks.app,
     utilityProcess: { fork: mocks.fork },
 }));
+
+vi.mock("./desktop-log", () => ({ appendDesktopLog: mocks.appendDesktopLog }));
 
 const fakeUtility = (): FakeUtility => {
     // oxlint-disable-next-line unicorn/prefer-event-target -- fakes Electron UtilityProcess, an EventEmitter API
@@ -49,6 +52,7 @@ let engine: EngineProcess;
 beforeEach(() => {
     proc = fakeUtility();
     mocks.fork.mockReset().mockReturnValue(proc);
+    mocks.appendDesktopLog.mockReset();
     engine = createEngineProcess();
 });
 
@@ -127,6 +131,7 @@ it("rejects when the engine exits before announcing readiness", async () => {
     await expect(started).rejects.toThrow(
         "engine exited before ready (code 3)",
     );
+    expect(mocks.appendDesktopLog).not.toHaveBeenCalled();
 });
 
 it("refuses a second start while the engine runs", async () => {
@@ -151,6 +156,9 @@ it("notifies the exit listener and clears the endpoint when a ready engine crash
 
     expect(exits).toEqual(["the engine exited with code 9"]);
     expect(supersededExit).not.toHaveBeenCalled();
+    expect(mocks.appendDesktopLog).toHaveBeenCalledWith(
+        "engine exited after ready with code 9",
+    );
     expect(engine.endpoint()).toBeNull();
 });
 
@@ -171,6 +179,7 @@ it("asks the engine to stop and does not report the exit as a crash", async () =
 
     expect(proc.kill).not.toHaveBeenCalled();
     expect(exits).toEqual([]);
+    expect(mocks.appendDesktopLog).not.toHaveBeenCalled();
 });
 
 it("kills the engine when it outlives the 5s stop grace period", async () => {
@@ -184,6 +193,9 @@ it("kills the engine when it outlives the 5s stop grace period", async () => {
     await stopped;
 
     expect(proc.kill).toHaveBeenCalled();
+    expect(mocks.appendDesktopLog).toHaveBeenCalledWith(
+        "engine killed after the 5000ms stop grace period",
+    );
 });
 
 it("returns at once when asked to stop an engine that is not running", async () => {

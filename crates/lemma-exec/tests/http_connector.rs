@@ -433,7 +433,7 @@ async fn a_refused_request_fails_before_streaming() -> Result<(), Box<dyn Error>
 
         assert_eq!(
             result.err().map(|e| e.message),
-            Some("upstream 401: bad key".to_owned()),
+            Some("upstream 401: bad ***".to_owned()),
             "{api_format:?}"
         );
     }

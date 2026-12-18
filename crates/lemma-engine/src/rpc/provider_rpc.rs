@@ -153,7 +153,10 @@ impl<C: Connector> service_stub::ProviderService for ProviderRpc<C> {
         let id = parse_id(request.id)?;
         let error = match self.domain.check(id, request.model).await {
             Ok(()) => String::new(),
-            Err(ProviderError::Check(message)) => message,
+            Err(ProviderError::Check(message)) => {
+                tracing::error!(%message, "provider check failed");
+                message
+            }
             Err(e) => return Err(map_domain(e)),
         };
         Response::ok(CheckProviderResponse {

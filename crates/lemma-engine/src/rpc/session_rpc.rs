@@ -13,6 +13,7 @@ use lemma_proto::lemma::v1::{
 use lemma_store::session::SessionError;
 
 use crate::agent::{Agent, AgentError};
+use crate::rpc::internal_error::internal_error;
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::service_stub;
 use crate::rpc::session_mapping::{message_to_proto, session_to_proto};
@@ -36,7 +37,7 @@ fn map_domain(e: SessionError) -> ConnectError {
         SessionError::DirectoryNotFound(_) => crate::app_error(ErrorReason::DirectoryNotFound),
         e @ (SessionError::InvalidBranchPoint
         | SessionError::Missing(_)
-        | SessionError::Store(_)) => ConnectError::internal(e.to_string()),
+        | SessionError::Store(_)) => internal_error(e.to_string()),
     }
 }
 
@@ -46,7 +47,7 @@ fn map_leaf_error(e: AgentError) -> ConnectError {
         AgentError::SessionNotFound => crate::app_error(ErrorReason::SessionNotFound),
         AgentError::MessageNotFound => crate::app_error(ErrorReason::MessageNotFound),
         AgentError::InvalidBranchPoint => crate::app_error(ErrorReason::InvalidBranchPoint),
-        other => ConnectError::internal(other.to_string()),
+        other => internal_error(other.to_string()),
     }
 }
 

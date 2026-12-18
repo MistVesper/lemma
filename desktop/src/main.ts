@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu } from "electron";
 import started from "electron-squirrel-startup";
 
 import { registerAppScheme, serveApp } from "./app-protocol";
+import { appendDesktopLog } from "./desktop-log";
 import { createEngineProcess } from "./engine";
 import {
     createWindow,
@@ -100,6 +101,7 @@ const startEngine = async (): Promise<void> => {
         await engine.start();
     } catch (err) {
         fatalDetail = err instanceof Error ? err.message : String(err);
+        appendDesktopLog(`engine start failed: ${fatalDetail}`);
     }
 };
 

@@ -169,6 +169,7 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
             match outcome.end {
                 StepEnd::Completed => {}
                 StepEnd::Failed(message) => {
+                    tracing::error!(session_id = %self.session_id, %message, "turn failed");
                     self.finish_turn(
                         SessionEventKind::TurnError {
                             message: message.clone(),
@@ -230,6 +231,7 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
     }
 
     async fn fail_turn(&self, turn: &QueuedTurn<A>, err: &LoopError) {
+        tracing::error!(session_id = %self.session_id, error = %err, "turn failed");
         self.handle
             .close_failed_turn(
                 &self.sessions,

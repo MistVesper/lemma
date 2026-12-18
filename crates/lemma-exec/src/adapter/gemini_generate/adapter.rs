@@ -1,7 +1,7 @@
 use lemma_core::{Adapter, BoxEventStream, Endpoint, ModelError, ModelRequest};
 
 use crate::adapter::http_transport::HttpTransport;
-use crate::adapter::{connection, sse};
+use crate::adapter::{connection, sse, upstream_request};
 
 use super::parser::Parser;
 use super::wire_body;
@@ -33,12 +33,21 @@ impl<T: HttpTransport> Adapter for GeminiGenerate<T> {
         let url = format!("{}{}", connection::base_url(endpoint), path);
         let body = wire_body::serialize_request(&req)?;
         let headers = connection::credential_headers(endpoint);
-        let bytes = self.transport.post_stream(url, headers, body).await?;
-        if streaming {
-            Ok(sse::events_from_sse(bytes, Parser::new(step)))
-        } else {
-            Parser::parse_json(bytes, step).await
-        }
+        upstream_request::post_stream(
+            &self.transport,
+            endpoint,
+            url,
+            headers,
+            body,
+            |bytes| async move {
+                if streaming {
+                    Ok(sse::events_from_sse(bytes, Parser::new(step)))
+                } else {
+                    Parser::parse_json(bytes, step).await
+                }
+            },
+        )
+        .await
     }
 }
 

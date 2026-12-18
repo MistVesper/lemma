@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::adapter::http_transport::{self, HttpTransport};
 use crate::adapter::request::{self, OpenAiMessage};
-use crate::adapter::{connection, sse};
+use crate::adapter::{connection, sse, upstream_request};
 
 use super::parser::Parser;
 
@@ -41,12 +41,21 @@ impl<T: HttpTransport> Adapter for OpenAiCompatible<T> {
         let streaming = req.wire.stream == Some(true);
         let body = build_body(&req)?;
         let headers = connection::credential_headers(endpoint);
-        let bytes = self.transport.post_stream(url, headers, body).await?;
-        if streaming {
-            Ok(sse::events_from_sse(bytes, Parser::default()))
-        } else {
-            Parser::parse_json(bytes).await
-        }
+        upstream_request::post_stream(
+            &self.transport,
+            endpoint,
+            url,
+            headers,
+            body,
+            |bytes| async move {
+                if streaming {
+                    Ok(sse::events_from_sse(bytes, Parser::default()))
+                } else {
+                    Parser::parse_json(bytes).await
+                }
+            },
+        )
+        .await
     }
 }
 

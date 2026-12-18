@@ -22,11 +22,11 @@ Keep presentation state, UI orchestration, and single-client behavior in the cli
 
 | Runtime | Host | Storage | Tools |
 | --- | --- | --- | --- |
-| Daemon | `lemma-daemon` (`127.0.0.1:1025` by default; serves embedded `web/dist`) | `<LEMMA_DATA_DIR>/` (`lemma.lock`, `sessions/`, `lemma.db`, `secrets.json`, `workspaces/`) | bound directory or per-session workspace |
-| Desktop | `lemma-napi` loopback HTTP server in Electron's utility process ([desktop/AGENTS.md](../desktop/AGENTS.md)) | `<userData>/` (`lemma.lock`, `sessions/`, `lemma.db`, `secrets.json`, `workspaces/`) | bound directory or per-session workspace |
-| Android | `lemma-uniffi` loopback HTTP server via OkHttp ([mobile/AGENTS.md](../mobile/AGENTS.md)) | `<filesDir>/` (`lemma.lock`, `sessions/`, `lemma.db`, `secrets.json`, `workspaces/`) | per-session workspace |
+| Daemon | `lemma-daemon` (`127.0.0.1:1025` by default; serves embedded `web/dist`) | `<LEMMA_DATA_DIR>/` (`lemma.lock`, `sessions/`, `lemma.db`, `secrets.json`, `workspaces/`, `logs/`) | bound directory or per-session workspace |
+| Desktop | `lemma-napi` loopback HTTP server in Electron's utility process ([desktop/AGENTS.md](../desktop/AGENTS.md)) | `<userData>/` (`lemma.lock`, `sessions/`, `lemma.db`, `secrets.json`, `workspaces/`, `logs/`) | bound directory or per-session workspace |
+| Android | `lemma-uniffi` loopback HTTP server via OkHttp ([mobile/AGENTS.md](../mobile/AGENTS.md)) | `<filesDir>/` (`lemma.lock`, `sessions/`, `lemma.db`, `secrets.json`, `workspaces/`, `logs/`) | per-session workspace |
 
-All three hosts share one exclusively locked data-directory layout: `lemma.lock` (single-process OS file lock), `sessions/` (append-only `.jsonl` session logs), `lemma.db` (SQLite in WAL mode with foreign keys holding providers, composer drafts deleted with their sessions, and the incrementally synchronized `session_index`), `secrets.json` (generated on first run with `secret_key` for AES-256-GCM sealing), and `workspaces/` (keep `sessions/`, `lemma.db`, and `secrets.json` together in backups).
+All three hosts share one exclusively locked data-directory layout: `lemma.lock` (single-process OS file lock), `sessions/` (append-only `.jsonl` session logs), `lemma.db` (SQLite in WAL mode with foreign keys holding providers, composer drafts deleted with their sessions, and the incrementally synchronized `session_index`), `secrets.json` (generated on first run with `secret_key` for AES-256-GCM sealing), `workspaces/`, and `logs/` (daily `lemma.<date>.log` engine logs opened once the lock is held, `desktop.<date>.log` desktop main-process logs, and `crash.<date>.log` Android crash logs, each kept to its newest seven files); keep `sessions/`, `lemma.db`, and `secrets.json` together in backups.
 
 ## Contracts across the wire
 

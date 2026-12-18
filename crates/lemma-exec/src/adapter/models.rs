@@ -4,6 +4,7 @@ use serde::Deserialize;
 use crate::adapter::connection;
 use crate::adapter::error;
 use crate::adapter::http_transport::HttpTransport;
+use crate::adapter::upstream_request;
 
 #[derive(Deserialize)]
 struct ModelList {
@@ -41,7 +42,7 @@ pub(crate) async fn list_models<T: HttpTransport>(
     };
     let url = format!("{}{}", connection::base_url(&endpoint), path);
     let headers = connection::credential_headers(&endpoint);
-    let body = transport.get_json(url, headers).await?;
+    let body = upstream_request::get_json(transport, &endpoint, url, headers).await?;
     let bad_body = |e: serde_json::Error| error::protocol(format!("bad model list: {e}"));
     match endpoint.api_format {
         ApiFormat::Gemini => {

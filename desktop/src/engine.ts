@@ -2,6 +2,7 @@ import path from "node:path";
 import { app, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 
+import { appendDesktopLog } from "./desktop-log";
 import { addonFile } from "./engine-addon";
 import { isHostEvent } from "./engine-host-protocol";
 import type { HostCommand } from "./engine-host-protocol";
@@ -105,6 +106,9 @@ export function createEngineProcess(): EngineProcess {
                     new Error(`engine exited before ready (code ${code})`),
                 );
                 if (wasReady) {
+                    appendDesktopLog(
+                        `engine exited after ready with code ${code}`,
+                    );
                     exitListener?.(`the engine exited with code ${code}`);
                 }
             });
@@ -127,6 +131,9 @@ export function createEngineProcess(): EngineProcess {
             const outcome = await Promise.race([current.exited, grace.promise]);
             clearTimeout(timer);
             if (outcome === "timeout") {
+                appendDesktopLog(
+                    `engine killed after the ${STOP_GRACE_MS}ms stop grace period`,
+                );
                 current.proc.kill();
             }
         },

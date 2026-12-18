@@ -18,6 +18,7 @@ use crate::agent::{
 use crate::rpc::agent_event::{
     status_to_proto, turn_params_from_proto, watch_frame_to_proto, web_search_mode_from_proto,
 };
+use crate::rpc::internal_error::internal_error;
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::service_stub;
 
@@ -43,7 +44,7 @@ fn map_agent_error(e: AgentError) -> ConnectError {
         AgentError::SessionBusy => crate::app_error(ErrorReason::SessionBusy),
         AgentError::DirectoryNotFound(_) => crate::app_error(ErrorReason::DirectoryNotFound),
         other @ (AgentError::Provider(_) | AgentError::Store(_) | AgentError::Workspace(_)) => {
-            ConnectError::internal(other.to_string())
+            internal_error(other.to_string())
         }
     }
 }

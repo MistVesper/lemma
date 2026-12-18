@@ -1,6 +1,7 @@
 mod agent_event;
 mod agent_rpc;
 mod app_state;
+mod internal_error;
 mod parse_id;
 mod provider_mapping;
 mod provider_rpc;

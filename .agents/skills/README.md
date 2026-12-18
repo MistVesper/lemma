@@ -7,4 +7,4 @@ Skills are reusable workflows and specialized decision standards that an agent l
 - Each skill is a directory `lemma-<topic>/` holding one `SKILL.md`. The `lemma-` prefix separates repository skills from user-level and tool-bundled skills.
 - `SKILL.md` opens with frontmatter: `name` equals the directory name, and `description` states when to load the skill.
 - Material needed only for some tasks, such as an upstream style guide, calibration examples, or a diagnosis workflow, lives under `references/` inside the skill directory and is read on demand.
-- Skills are English only, per the [bilingual contract](../../docs/i18n/README.md#scope-and-exclusions).
+- Skills are English only, per the [bilingual contract](../../docs/pairing/README.md#scope-and-exclusions).

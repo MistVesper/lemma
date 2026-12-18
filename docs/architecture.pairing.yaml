@@ -1,4 +1,4 @@
-# Translation-pairing record for architecture.md (docs/i18n/README.md): one
+# Translation-pairing record for architecture.md (docs/pairing/README.md): one
 # entry per heading section, holding a hash of its English and Chinese text.
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/architecture.md

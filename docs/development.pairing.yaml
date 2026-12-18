@@ -1,4 +1,4 @@
-# Translation-pairing record for development.md (docs/i18n/README.md): one
+# Translation-pairing record for development.md (docs/pairing/README.md): one
 # entry per heading section, holding a hash of its English and Chinese text.
 # After bringing both sides to the same meaning, re-record with:
 #   just docs-pairing docs/development.md
@@ -36,5 +36,5 @@
   en: b2e4573f30177f56
   zh: d33c9f1bd0a2c029
 /development/reference/data-file-formats:
-  en: 4a3209cf7b81db50
-  zh: 84c756ab0b617ad8
+  en: f993903dbd051f02
+  zh: 29616e9ee2d628b9

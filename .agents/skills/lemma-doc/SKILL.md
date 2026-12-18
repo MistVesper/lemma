@@ -5,7 +5,7 @@ description: Use when creating, restructuring, reviewing, auditing, or trimming 
 
 # Lemma documentation and prose
 
-Write enough to preserve the contract, then remove reasoning transcripts, repetition, and decoration. Apply the root and subtree `AGENTS.md` files first, then this workflow. [docs/AGENTS.md](../../../docs/AGENTS.md) owns document structure, the tier taxonomy, writing rules, and the slop checklist; the [bilingual contract](../../../docs/i18n/README.md) owns pairs. This skill provides editorial guidance requiring judgment at each site.
+Write enough to preserve the contract, then remove reasoning transcripts, repetition, and decoration. Apply the root and subtree `AGENTS.md` files first, then this workflow. [docs/AGENTS.md](../../../docs/AGENTS.md) owns document structure, the tier taxonomy, writing rules, and the slop checklist; the [bilingual contract](../../../docs/pairing/README.md) owns pairs. This skill provides editorial guidance requiring judgment at each site.
 
 ## Inputs and exclusions
 

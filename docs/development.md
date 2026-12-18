@@ -82,5 +82,5 @@ Each job installs only the mise tools its `install_args` names: every workflow s
 
 Repository-owned data that a generator or build reads uses YAML or JSON by content; third-party tool configuration uses the format its tool reads.
 
-- **YAML:** hand-written text that needs comments or bilingual prose, such as UI strings in [i18n/](../i18n/README.md), [glossary.yaml](glossary/glossary.yaml), and [translation-pairing records](i18n/README.md) (`foo.pairing.yaml`).
+- **YAML:** hand-written text that needs comments or bilingual prose, such as UI strings in [i18n/](../i18n/README.md), [glossary.yaml](glossary/glossary.yaml), and [translation-pairing records](pairing/README.md) (`foo.pairing.yaml`).
 - **JSON:** structured data bound to a JSON-based standard or parsed by a Rust build, such as [design/tokens.json](../design/tokens.json) (W3C Design Tokens format) and predefined provider presets in [crates/lemma-store/presets/](../crates/lemma-store/presets/) (baked by `crates/lemma-store/build.rs` with `serde_json`).

@@ -1,6 +1,6 @@
 # AGENTS.md — The documentation standard
 
-This file defines document structure, Markdown tiers, and writing rules for Lemma. Use [lemma-doc](../.agents/skills/lemma-doc/SKILL.md) for placement, coverage, editorial judgment, and validation. The [bilingual contract](i18n/README.md) defines how English and Chinese pairs are maintained.
+This file defines document structure, Markdown tiers, and writing rules for Lemma. Use [lemma-doc](../.agents/skills/lemma-doc/SKILL.md) for placement, coverage, editorial judgment, and validation. The [bilingual contract](pairing/README.md) defines how English and Chinese pairs are maintained.
 
 ## Document structure
 
@@ -29,7 +29,7 @@ Each fact has one home: the tier whose job it is; elsewhere, link there.
 
 - **Document current state.** Keep history in commits; prose describes live behavior without change narration or stack positions.
 - **One physical line per paragraph:** use editor soft-wrap; code blocks, tables, and lists keep their formatting.
-- **Pairs update together:** for human-facing Markdown in scope of [docs/i18n/README.md](i18n/README.md#scope-and-exclusions), update the counterpart with [glossary/glossary.yaml](glossary/glossary.yaml) loaded and re-record the pair in the same commit.
+- **Pairs update together:** for human-facing Markdown in scope of [docs/pairing/README.md](pairing/README.md#scope-and-exclusions), update the counterpart with [glossary/glossary.yaml](glossary/glossary.yaml) loaded and re-record the pair in the same commit.
 - **Doc comments state complete contracts.** `//!`, `///`, JSDoc, and KDoc preserve behavior, failure, timing, ownership, and consequences; delete reasoning transcripts, narration, walkthroughs, and code restatement ([lemma-doc](../.agents/skills/lemma-doc/SKILL.md)).
 - **Write directly in an objective technical register:** name the exact check, type, API, operation, behavior, and referent explicitly; use neutral nouns for table headers and category names; omit colloquialisms, personification, metaphor, hyperbole, promotional headings, and "X, not Y" ("是 X，不是 Y") contrastive phrasing.
 - **State preconditions, unknowns, and limitations once:** omit defensive disclaimers and repeated negative qualifiers.

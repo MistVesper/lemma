@@ -28,7 +28,7 @@ just rust-dev
 - [Glossary](docs/glossary/README.md): shared domain terms.
 - [Development](docs/development.md): setup, desktop and Android builds, Windows notes, and environment variables.
 - [Testing](docs/testing.md): test tiers and coverage.
-- [Bilingual documentation](docs/i18n/README.md): English and Chinese document pairs and their check.
+- [Bilingual documentation](docs/pairing/README.md): English and Chinese document pairs and their check.
 - [Design tokens](design/README.md): colors, radii, typography, and motion shared by all clients, and their generated outputs.
 - [Interface strings](i18n/README.md): YAML sources of the clients' UI text and the generated web and Android resources.
 - [AGENTS.md](AGENTS.md): repository layout and engineering conventions.

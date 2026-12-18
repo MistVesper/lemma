@@ -7,7 +7,7 @@
     "workspaces": {
         ".": {
             "entry": [
-                "scripts/*/{verify,gen,translate}-*.ts",
+                "scripts/*/{verify,gen}-*.ts",
                 "scripts/**/*.test.ts"
             ],
             "ignoreBinaries": ["buf", "just"],

@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-Lemma's documentation is maintained in English and Simplified Chinese. This page defines the pairing contract, its check, and its scope, and the translation of GitHub issues and pull requests; [glossary.yaml](../glossary/glossary.yaml) (rendered in [docs/glossary/README.md](../glossary/README.md#terminology)) is the terminology source of truth.
+Lemma's documentation is maintained in English and Simplified Chinese. This page defines the pairing contract, its check, and its scope; [glossary.yaml](../glossary/glossary.yaml) (rendered in [docs/glossary/README.md](../glossary/README.md#terminology)) is the terminology source of truth.
 
 ## The pairing contract
 
@@ -48,11 +48,3 @@ The check compares hashes and heading structure only. A recorded pair can still 
 - All `AGENTS.md` files (root and subtree), which are English-only agent instructions.
 - Everything under `.agents/skills/` (`README.md`, `SKILL.md`, and `references/`), which tools and agents consume verbatim in English.
 - Generated files, including [docs/glossary/README.md](../glossary/README.md) and `docs/glossary/README.zh.md` (generated from [glossary.yaml](../glossary/glossary.yaml) and verified by `just glossary-check`).
-
-## GitHub issues and pull requests
-
-The [Translation workflow](../../.github/workflows/translation.yml) keeps issue and pull request titles, bodies, and comments in both English and Chinese (preserving fenced code blocks, inline code, and URLs, and following the terminology table in [docs/glossary/README.zh.md](../glossary/README.zh.md#术语译法)):
-
-- **Authoring and edits:** items may be written in English, Chinese, or another language; the workflow keeps the title and main body in English and places the Chinese version in a collapsed `🌐 中文` block below a divider. Editing the main English side regenerates both sides and overwrites changes inside the collapsed block; editing only the `🌐 中文` block updates the English side from it.
-- **Triggers:** creating or editing an issue, pull request, or comment translates that item (skipping bot authors). Pull requests opened from forks are translated when a maintainer dispatches `gh workflow run translation.yml`, which syncs all open items.
-- **Configuration:** set the Actions variables `TRANSLATE_BASE_URL` (base URL of an OpenAI-compatible API; the script appends `/chat/completions`) and `TRANSLATE_MODEL`, plus the Actions secret `TRANSLATE_API_KEY`. The workflow always runs `scripts/github-translation/` from the default branch.

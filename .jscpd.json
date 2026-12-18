@@ -23,7 +23,7 @@
     "minLines": 8,
     "deadCode": {
         "entry": [
-            "**/{verify,gen,translate}-*.ts",
+            "**/{verify,gen}-*.ts",
             "**/engine-host.ts",
             "**/preload.ts"
         ]

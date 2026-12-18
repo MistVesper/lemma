@@ -8,10 +8,10 @@
 
 | 层 | Crate | 职责 |
 | --- | --- | --- |
-| 契约 | `lemma-proto`、`lemma-core` | 传输层绑定与错误码辅助；规范消息追踪类型、代数模型参数目录与适配器 trait |
+| 契约 | `lemma-proto`、`lemma-core` | 由 `proto/` 生成的 Protobuf 消息类型（不含 RPC 运行时）；规范消息追踪类型、代数模型参数目录与适配器 trait |
 | 持久化 | `lemma-store` | SQLite 初始化与迁移、只增不改的 JSONL 会话树与索引、含编译期预置的服务商与模型目录，以及 AES-256-GCM API 密钥加密 |
 | 执行 | `lemma-exec` | 厂商线上格式适配器、HTTP 传输、网页搜索与抓取后端，以及可取消的文件、终端与网页搜索与抓取工具执行 |
-| 引擎 | `lemma-engine` | 智能体会话运行（`send_input`、`watch_session`、`watch_session_statuses`、`abort_session`）、内存常驻会话树缓存、steer/follow-up 队列、ConnectRPC 路由与回环服务 |
+| 引擎 | `lemma-engine` | 智能体会话运行（`send_input`、`watch_session`、`watch_session_statuses`、`abort_session`）、内存常驻会话树缓存、steer/follow-up 队列、基于 `lemma-proto` 消息生成的 ConnectRPC 服务接口代码、路由与带错误码的业务错误，以及回环服务 |
 | 宿主 | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 守护进程二进制、Electron Node-API addon 与 Android UniFFI 门面 |
 
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局，在普通、开发、构建与目标平台依赖段中检查单向层依赖与 `lemma-store` 独占 `sqlx`，并检查 SQL 表访问归属（[crates/AGENTS.md](../crates/AGENTS.md)）。

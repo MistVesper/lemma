@@ -21,6 +21,7 @@ use crate::rpc::provider_mapping::{
     capability_catalog_to_proto, map_domain, model_templates_to_proto, models_from_proto,
     param_catalog_to_proto, require_format, to_proto,
 };
+use crate::rpc::service_stub;
 
 #[derive(Debug)]
 pub(crate) struct ProviderRpc<C> {
@@ -35,7 +36,7 @@ impl<C: Connector> ProviderRpc<C> {
 }
 
 #[allow(refining_impl_trait)]
-impl<C: Connector> v1::ProviderService for ProviderRpc<C> {
+impl<C: Connector> service_stub::ProviderService for ProviderRpc<C> {
     async fn list_providers(
         &self,
         _ctx: RequestContext,
@@ -240,6 +241,6 @@ fn web_function_from_proto(
     match function {
         Some(v1::set_web_provider_order_request::Function::Search) => Ok(WebFunction::Search),
         Some(v1::set_web_provider_order_request::Function::Fetch) => Ok(WebFunction::Fetch),
-        _ => Err(lemma_proto::app_error(ErrorReason::ProviderFieldsRequired)),
+        _ => Err(crate::app_error(ErrorReason::ProviderFieldsRequired)),
     }
 }

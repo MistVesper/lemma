@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
 use lemma_core::Connector;
-use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::{
     CreateSessionRequest, CreateSessionResponse, DeleteSessionRequest, DeleteSessionResponse,
     ErrorReason, GetDraftRequest, GetDraftResponse, ListMessagesRequest, ListMessagesResponse,
@@ -15,6 +14,7 @@ use lemma_store::session::SessionError;
 
 use crate::agent::{Agent, AgentError};
 use crate::rpc::parse_id::parse_id;
+use crate::rpc::service_stub;
 use crate::rpc::session_mapping::{message_to_proto, session_to_proto};
 
 pub(crate) struct SessionRpc<C: Connector> {
@@ -30,12 +30,10 @@ impl<C: Connector> SessionRpc<C> {
 
 fn map_domain(e: SessionError) -> ConnectError {
     match e {
-        SessionError::TitleRequired => lemma_proto::app_error(ErrorReason::TitleRequired),
-        SessionError::NotFound => lemma_proto::app_error(ErrorReason::SessionNotFound),
-        SessionError::MessageNotFound => lemma_proto::app_error(ErrorReason::MessageNotFound),
-        SessionError::DirectoryNotFound(_) => {
-            lemma_proto::app_error(ErrorReason::DirectoryNotFound)
-        }
+        SessionError::TitleRequired => crate::app_error(ErrorReason::TitleRequired),
+        SessionError::NotFound => crate::app_error(ErrorReason::SessionNotFound),
+        SessionError::MessageNotFound => crate::app_error(ErrorReason::MessageNotFound),
+        SessionError::DirectoryNotFound(_) => crate::app_error(ErrorReason::DirectoryNotFound),
         e @ (SessionError::InvalidBranchPoint
         | SessionError::Missing(_)
         | SessionError::Store(_)) => ConnectError::internal(e.to_string()),
@@ -44,16 +42,16 @@ fn map_domain(e: SessionError) -> ConnectError {
 
 fn map_leaf_error(e: AgentError) -> ConnectError {
     match e {
-        AgentError::SessionBusy => lemma_proto::app_error(ErrorReason::SessionBusy),
-        AgentError::SessionNotFound => lemma_proto::app_error(ErrorReason::SessionNotFound),
-        AgentError::MessageNotFound => lemma_proto::app_error(ErrorReason::MessageNotFound),
-        AgentError::InvalidBranchPoint => lemma_proto::app_error(ErrorReason::InvalidBranchPoint),
+        AgentError::SessionBusy => crate::app_error(ErrorReason::SessionBusy),
+        AgentError::SessionNotFound => crate::app_error(ErrorReason::SessionNotFound),
+        AgentError::MessageNotFound => crate::app_error(ErrorReason::MessageNotFound),
+        AgentError::InvalidBranchPoint => crate::app_error(ErrorReason::InvalidBranchPoint),
         other => ConnectError::internal(other.to_string()),
     }
 }
 
 #[allow(refining_impl_trait)]
-impl<C: Connector> v1::SessionService for SessionRpc<C> {
+impl<C: Connector> service_stub::SessionService for SessionRpc<C> {
     async fn list_sessions(
         &self,
         _ctx: RequestContext,

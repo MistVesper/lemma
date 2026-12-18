@@ -10,7 +10,7 @@ import {
     checkSqlOwnership,
 } from "./architecture-rules.ts";
 
-void test("checkCrateArchitecture enforces flat layout, layer ordering, sqlx/proto isolation, and workspace lints", () => {
+void test("checkCrateArchitecture enforces flat layout, layer ordering, sqlx isolation, and workspace lints", () => {
     const problems: string[] = [];
     checkCrateArchitecture(
         '[workspace.dependencies]\ntokio = "^1.53"\n',
@@ -20,17 +20,13 @@ void test("checkCrateArchitecture enforces flat layout, layer ordering, sqlx/pro
                 text: '[package]\nname = "lemma-exec"\n[dependencies]\nlemma-engine.workspace = true\nsqlx.workspace = true\n',
             },
             {
-                path: "crates/lemma-core/Cargo.toml",
-                text: '[package]\nname = "lemma-core"\n[dependencies]\nlemma-proto.workspace = true\n[lints]\nworkspace = true\n',
-            },
-            {
                 path: "crates/nested/lemma-unknown/Cargo.toml",
                 text: '[package]\nname = "lemma-unknown"\n[lints]\nworkspace = true\n',
             },
         ],
         problems,
     );
-    assert.equal(problems.length, 7);
+    assert.equal(problems.length, 6);
 });
 
 void test("checkCrateArchitecture applies dependency rules to dev, build, and target sections", () => {
@@ -96,7 +92,7 @@ void test("checkProtoBuildList fails when build.rs lists no proto files", () => 
     const problems: string[] = [];
     checkProtoBuildList([], "crates/lemma-proto/build.rs", "", problems);
     assert.deepEqual(problems, [
-        "crates/lemma-proto/build.rs: connectrpc_build lists no proto files",
+        "crates/lemma-proto/build.rs: lists no proto files",
     ]);
 });
 

@@ -110,11 +110,6 @@ export function checkCrateArchitecture(
                 `${manifest.path}: only lemma-store may depend on sqlx`,
             );
         }
-        if (name === "lemma-core" && deps.includes("lemma-proto")) {
-            problems.push(
-                `${manifest.path}: lemma-core must stay independent of lemma-proto`,
-            );
-        }
         for (const dep of deps) {
             const depLayer = CRATE_LAYERS[dep];
             if (depLayer === undefined) {
@@ -187,12 +182,12 @@ export function checkProtoBuildList(
         ].map((m) => `proto/${m[1]}`),
     );
     if (listed.size === 0) {
-        problems.push(`${buildRsPath}: connectrpc_build lists no proto files`);
+        problems.push(`${buildRsPath}: lists no proto files`);
     }
     for (const file of protoFiles) {
         if (!listed.has(file)) {
             problems.push(
-                `${buildRsPath}: missing ${file} in connectrpc_build file list`,
+                `${buildRsPath}: missing ${file} in the proto file list`,
             );
         }
     }

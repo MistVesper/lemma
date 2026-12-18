@@ -163,7 +163,7 @@ impl TestEngine {
 }
 
 pub(crate) fn assert_reason(reply: &Reply, reason: ErrorReason) {
-    let expected = lemma_proto::app_error(reason);
+    let expected = lemma_engine::app_error(reason);
     let body: Value = serde_json::from_slice(&expected.to_json()).unwrap_or(Value::Null);
     assert_eq!(
         (reply.status, &reply.body),
@@ -196,7 +196,7 @@ pub(crate) enum Frame {
 }
 
 pub(crate) fn assert_stream_reason(end: &Value, reason: ErrorReason) {
-    let expected = lemma_proto::app_error(reason);
+    let expected = lemma_engine::app_error(reason);
     let error: Value = serde_json::from_slice(&expected.to_json()).unwrap_or(Value::Null);
     assert_eq!(end, &json!({ "error": error }), "{reason:?}");
 }

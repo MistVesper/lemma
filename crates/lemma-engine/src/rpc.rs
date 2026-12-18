@@ -5,6 +5,7 @@ mod parse_id;
 mod provider_mapping;
 mod provider_rpc;
 mod router;
+mod service_stub;
 mod session_mapping;
 mod session_rpc;
 

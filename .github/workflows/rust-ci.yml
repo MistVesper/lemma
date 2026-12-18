@@ -2,15 +2,28 @@ name: Rust CI
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full platform matrix
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
   push:
     branches:
       - main
     paths:
       - ".cargo/config.toml"
+      - ".config/nextest.toml"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "rustfmt.toml"
+      - "clippy.toml"
+      - "codecov.yml"
       - "crates/**"
       - "proto/**"
       - "justfile"
@@ -19,10 +32,13 @@ on:
   pull_request:
     paths:
       - ".cargo/config.toml"
+      - ".config/nextest.toml"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "rustfmt.toml"
+      - "clippy.toml"
+      - "codecov.yml"
       - "crates/**"
       - "proto/**"
       - "justfile"
@@ -100,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.full && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -126,6 +142,8 @@ jobs:
       - name: Clippy
         run: just rust-lint-check
 
+  # The ubuntu-latest leg runs the suite under llvm-cov, which enforces the
+  # coverage gate and uploads to Codecov; the other legs run plain nextest.
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -133,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.full && '["ubuntu-latest","ubuntu-24.04-arm","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -154,15 +172,43 @@ jobs:
       - name: Setup mise tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: protobuf cargo:cargo-nextest just mr-boxington
+          install_args: protobuf cargo:cargo-nextest just mr-boxington ${{ matrix.os == 'ubuntu-latest' && 'cargo:cargo-llvm-cov' || '' }}
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
         with:
-          cache-key-suffix: test
+          cache-generation: v2
+          cache-key-suffix: ${{ matrix.os == 'ubuntu-latest' && 'coverage' || 'test' }}
 
       - name: Test
+        if: matrix.os != 'ubuntu-latest'
         run: just rust-test
+
+      - name: Coverage
+        id: coverage
+        if: matrix.os == 'ubuntu-latest'
+        # NEXTEST_PROFILE selects the ci profile, which also writes JUnit
+        # XML for the test-results upload below.
+        run: just rust-cov --lcov --output-path lcov.info --show-missing-lines
+        env:
+          NEXTEST_PROFILE: ci
+
+      - name: Upload to Codecov
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
+          flags: rust
+
+      - name: Upload test results to Codecov
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/nextest/ci/junit.xml
+          flags: rust
+          report_type: test_results
 
   check:
     name: check

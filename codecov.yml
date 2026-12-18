@@ -1,4 +1,3 @@
-
 coverage:
   status:
     project:
@@ -7,19 +6,19 @@ coverage:
         threshold: 1%
     patch: off
 
-flags:
-  rust:
-    paths:
-      - "crates/"
-  web:
-    paths:
-      - "web/"
-  desktop:
-    paths:
-      - "desktop/"
-  packages:
-    paths:
-      - "packages/"
-  mobile:
-    paths:
-      - "mobile/"
+flag_management:
+  default_rules:
+    carryforward: true
+  individual_flags:
+    - name: rust
+      paths:
+        - "crates/"
+    - name: web
+      paths:
+        - "web/"
+    - name: desktop
+      paths:
+        - "desktop/"
+    - name: mobile
+      paths:
+        - "mobile/"

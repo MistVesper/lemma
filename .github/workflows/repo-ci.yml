@@ -1,0 +1,114 @@
+name: Repo CI
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: repo-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MISE_AUTO_INSTALL: false
+
+jobs:
+  # Every check step runs once dependencies install, so one run reports all
+  # failing checks. Source and duplication checks run first, on the clean
+  # checkout; `just deadcode-check` generates the web outputs it inspects.
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+        with:
+          install_args: node buf just
+
+      - name: Cache npm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      - name: Install dependencies
+        id: deps
+        run: npm ci
+
+      - name: Check source files
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just source-check
+
+      - name: Check duplicated code
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just dup-check
+
+      - name: Check unused code
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just deadcode-check
+
+      - name: Lint proto
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just proto-lint-check
+
+      - name: Format-check proto
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just proto-fmt-check
+
+      - name: Build proto
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just proto-build
+
+      - name: Generate design tokens
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just design-gen
+
+      - name: Check brand assets
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just brand-check
+
+      - name: Generate client strings
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just i18n-gen
+
+      - name: Check glossary
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just glossary-check
+
+      - name: Lint docs formatting
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just docs-lint-check
+
+      - name: Check translation pairs
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just docs-pairing-check
+
+      - name: Check repository references
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just docs-refs-check
+
+      - name: Format-check scripts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just scripts-fmt-check
+
+      - name: Type-check scripts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just scripts-type-check
+
+      - name: Lint scripts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just scripts-lint-check
+
+      - name: Test scripts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: just scripts-test

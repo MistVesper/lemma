@@ -294,10 +294,10 @@ class SessionStageTest {
 
         compose.onNodeWithText("openai · gpt-4o").assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy").performClick()
+        compose.onNodeWithContentDescription("Copied").assertIsDisplayed()
         val clipboard =
             RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
         assertEquals("Hello there", clipboard.primaryClip?.getItemAt(0)?.text.toString())
-        compose.onNodeWithContentDescription("Copied").assertIsDisplayed()
         compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithContentDescription("Copy").assertIsDisplayed()
         compose.onNodeWithContentDescription("Regenerate").performClick()
@@ -320,7 +320,6 @@ class SessionStageTest {
         showStage()
 
         send("How?")
-        waitForText("Done.")
 
         val openKotlin = hasText("Open") and hasAnySibling(hasText("kotlin"))
         compose.onNode(openKotlin).performScrollTo().performClick()
@@ -402,7 +401,6 @@ class SessionStageTest {
         compose.onAllNodesWithText(unreachable).assertCountEquals(1)
         compose.onNodeWithText("Retry with gpt-4o").performClick()
 
-        waitForText("Hi")
         compose.onNodeWithText("Hi").assertIsDisplayed()
         compose.onNodeWithText("Retry with gpt-4o").assertDoesNotExist()
         compose.onAllNodesWithText(unreachable).assertCountEquals(0)
@@ -549,10 +547,8 @@ class SessionStageTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         resumed.trySend(sampleWatchFrame(sampleTextDelta(4, 0, " there")))
 
-        compose.waitUntil {
-            compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() &&
-                compose.onAllNodesWithText("Hi there").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Hi there").assertIsDisplayed()
     }
 
     @Test

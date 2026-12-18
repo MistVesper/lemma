@@ -372,6 +372,7 @@ describe("createActiveTurnRunner", () => {
     });
 
     it("watches again after an empty stream while the session still runs a turn, and retries a failed reload like a dropped stream", async () => {
+        vi.useFakeTimers();
         const running = makeHarness();
         running.reloadSnapshot.mockResolvedValueOnce({
             messages: [u1],
@@ -393,7 +394,9 @@ describe("createActiveTurnRunner", () => {
                 ]),
             );
 
-        await running.runner.watch(watchU1);
+        const runningWatch = running.runner.watch(watchU1);
+        await vi.advanceTimersByTimeAsync(500);
+        await runningWatch;
 
         expect(
             running.watchSession.mock.calls.map((call) => call.slice(1, 3)),
@@ -401,18 +404,20 @@ describe("createActiveTurnRunner", () => {
             [0n, 0n],
             [0n, 0n],
         ]);
+        expect(running.reconnectingHistory).toEqual([false, true, false]);
         const reply = running.turns()[0]?.finalReply;
         expect(reply?.status).toBe(MessageStatus.DONE);
         expect(replyText(reply)).toBe("still running");
 
         const gone = makeHarness();
         gone.watchSession.mockReturnValueOnce(frames([]));
-        await gone.runner.watch(watchU1);
+        const goneWatch = gone.runner.watch(watchU1);
+        await vi.advanceTimersByTimeAsync(500);
+        await goneWatch;
         expect(gone.reloadSnapshot).toHaveBeenCalledOnce();
         expect(gone.watchSession).toHaveBeenCalledOnce();
         expect(gone.getSlice()).toMatchObject({ messages: [u1], live: null });
 
-        vi.useFakeTimers();
         const reloadFailed = makeHarness();
         reloadFailed.reloadSnapshot
             .mockRejectedValueOnce(new Error("snap failed"))
@@ -424,7 +429,7 @@ describe("createActiveTurnRunner", () => {
         reloadFailed.watchSession.mockImplementation(() => frames([]));
 
         const watching = reloadFailed.runner.watch(watchU1);
-        await vi.advanceTimersByTimeAsync(500);
+        await vi.advanceTimersByTimeAsync(500 + 1000);
         await watching;
 
         expect(reloadFailed.reloadSnapshot).toHaveBeenCalledTimes(2);
@@ -526,16 +531,20 @@ describe("createActiveTurnRunner", () => {
             status: MessageStatus.ABORTED,
         });
 
-        const exhausted = makeHarness();
-        exhausted.watchSession.mockImplementation(() =>
+        const persistent = makeHarness();
+        persistent.watchSession.mockImplementation(() =>
             frames([], new Error("offline")),
         );
-        const runExhausted = exhausted.runner.watch(watchU1);
-        await vi.advanceTimersByTimeAsync(500 + 1000 + 1500);
-        await runExhausted;
-        expect(exhausted.turns().at(-1)?.finalReply).toMatchObject({
-            status: MessageStatus.ERROR,
-            error: "network error",
+        const runPersistent = persistent.runner.watch(watchU1);
+        await vi.advanceTimersByTimeAsync(500 + 1000 + 2000 + 4000);
+        expect(persistent.watchSession).toHaveBeenCalledTimes(5);
+        expect(persistent.reconnectingHistory.at(-1)).toBe(true);
+        await persistent.runner.abort();
+        await runPersistent;
+        expect(persistent.watchSession).toHaveBeenCalledTimes(5);
+        expect(persistent.turns().at(-1)?.finalReply).toMatchObject({
+            id: "u1:outcome",
+            status: MessageStatus.ABORTED,
         });
 
         const canceledBackoff = makeHarness();
@@ -654,5 +663,27 @@ describe("createActiveTurnRunner", () => {
         await expect(pendingStaleSend).rejects.toThrow("replaced failure");
         await replacement;
         expect(staleRollback).not.toHaveBeenCalled();
+    });
+
+    it("ends the turn with the failure text when the engine refuses the watch", async () => {
+        const refused = makeHarness();
+        refused.watchSession.mockImplementation(() => ({
+            [Symbol.asyncIterator]: () => ({
+                next: () =>
+                    Promise.reject(
+                        new ConnectError("session not found", Code.NotFound),
+                    ),
+            }),
+        }));
+
+        await refused.runner.watch(watchU1);
+
+        expect(refused.watchSession).toHaveBeenCalledOnce();
+        expect(refused.getSlice().live).toBeNull();
+        expect(refused.turns().at(-1)?.finalReply).toMatchObject({
+            id: "u1:outcome",
+            status: MessageStatus.ERROR,
+            error: "network error",
+        });
     });
 });

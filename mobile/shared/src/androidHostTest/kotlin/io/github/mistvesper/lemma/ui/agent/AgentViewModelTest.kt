@@ -903,26 +903,29 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun reconnectingStopsAfterThreeBrokenStreams() = runTest {
+    fun aStreamThatKeepsBreakingReconnectsPastTheThirdResume() = runTest {
         startsAs("q1")
-        api.onWatchSession = { _, afterSeq, _ ->
-            if (afterSeq == 0L) {
-                flow {
-                    emit(sampleWatchFrame(sampleTurnStarted(1, "q1", content = "Hello")))
-                    throw ServiceException(ServiceFailure.Network)
-                }
-            } else {
+        var breaks = 0
+        api.onWatchSession = { _, _, _ ->
+            if (breaks++ < 6) {
                 flow { throw ServiceException(ServiceFailure.Timeout) }
+            } else {
+                flowOf(
+                    sampleWatchFrame(
+                        sampleTurnStarted(1, "q1", content = "Hello"),
+                        sampleTurnDone(2),
+                    )
+                )
             }
         }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
 
-        assertEquals(4, api.calls.count { it.name == "watchSession" })
-        assertEquals(errorText(ServiceFailure.Timeout), viewModel.turnFailure?.error)
-        assertNull(viewModel.error)
+        assertEquals(7, api.calls.count { it.name == "watchSession" })
         assertNull(viewModel.live)
+        assertNull(viewModel.turnFailure)
+        assertNull(viewModel.error)
         assertFalse(viewModel.turnRunning)
     }
 
@@ -943,7 +946,7 @@ class AgentViewModelTest {
                     throw ServiceException(ServiceFailure.Network)
                 }
             } else {
-                flow { throw ServiceException(ServiceFailure.Timeout) }
+                flowOf(sampleWatchFrame(epoch = 0L))
             }
         }
         val viewModel = viewModel()
@@ -966,7 +969,7 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun anEmptyStreamReloadsTheSessionAndAFailingReloadFailsTheTurn() = runTest {
+    fun anEmptyStreamReloadsTheSessionAndAFailingReloadKeepsReconnecting() = runTest {
         api.onWatchSession = { _, _, _ -> flowOf() }
         val settled =
             listOf(sampleMessage("q1", User), sampleMessage("a1", Assistant, parentId = "q1"))
@@ -980,9 +983,64 @@ class AgentViewModelTest {
         assertFalse(viewModel.turnRunning)
 
         api.onListMessages = { throw ServiceException(ServiceFailure.Timeout) }
-        send(viewModel, "Retry")
+        viewModel.changeInput("Retry")
+        viewModel.send(sessions::createSession)
+        advanceTimeBy(5_000)
+
+        assertTrue(viewModel.turnRunning)
+        assertEquals(true, viewModel.live?.reconnecting)
+        assertNull(viewModel.turnFailure)
+
+        api.onListMessages = { sampleMessageTree(settled, leafId = "a1") }
+        advanceUntilIdle()
+
         assertFalse(viewModel.turnRunning)
-        assertEquals(errorText(ServiceFailure.Timeout), viewModel.turnFailure?.error)
+        assertNull(viewModel.turnFailure)
+        assertNull(viewModel.error)
+    }
+
+    @Test
+    fun aSessionThatDisappearsEndsTheTurnWithItsReason() = runTest {
+        startsAs("q1")
+        api.onWatchSession = { _, _, _ ->
+            flow { throw ServiceException(ServiceFailure.SessionNotFound) }
+        }
+        val viewModel = viewModel()
+
+        send(viewModel, "Hello")
+
+        assertEquals(1, api.calls.count { it.name == "watchSession" })
+        assertEquals(errorText(ServiceFailure.SessionNotFound), viewModel.turnFailure?.error)
+        assertNull(viewModel.error)
+        assertNull(viewModel.live)
+        assertFalse(viewModel.turnRunning)
+    }
+
+    @Test
+    fun aSessionThatDisappearsAfterItsTurnEndedKeepsTheOutcome() = runTest {
+        startsAs("q1")
+        api.onWatchSession = { _, _, _ ->
+            flow {
+                emit(
+                    sampleWatchFrame(
+                        sampleTurnStarted(1, "q1", content = "Hello"),
+                        sampleStepStarted(2, "a1", "q1"),
+                        sampleTextDelta(3, 0, "Hi"),
+                        sampleTurnDone(4),
+                    )
+                )
+                throw ServiceException(ServiceFailure.SessionNotFound)
+            }
+        }
+        val viewModel = viewModel()
+
+        send(viewModel, "Hello")
+
+        assertEquals(1, api.calls.count { it.name == "watchSession" })
+        assertEquals(Triple(Assistant, "Hi", Done), viewModel.shown.last())
+        assertNull(viewModel.turnFailure)
+        assertNull(viewModel.error)
+        assertFalse(viewModel.turnRunning)
     }
 
     private fun runningMultiStepTree(): ListMessagesResponse =

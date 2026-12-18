@@ -18,6 +18,8 @@ export interface EngineEndpoint {
 interface Running {
     proc: UtilityProcess;
     exited: Promise<"exited">;
+    ready: boolean;
+    stopping: boolean;
 }
 
 /** Lifecycle controller for the Electron utility process hosting the engine. */
@@ -32,8 +34,9 @@ export interface EngineProcess {
     /** Returns the active loopback endpoint while ready, or `null` otherwise. */
     endpoint(): EngineEndpoint | null;
     /**
-     * Asks the engine to close its database and exit, and kills it when it
-     * outlives the 5s grace period.
+     * Asks the engine to close its database and exit, killing a ready engine
+     * that outlives the 5s grace period. An engine that is still opening is
+     * awaited until the host closes it once the open completes.
      */
     stop(): Promise<void>;
 }
@@ -71,7 +74,13 @@ export function createEngineProcess(): EngineProcess {
                 { serviceName: "Lemma Engine", stdio: "inherit" },
             );
             const exit = Promise.withResolvers<"exited">();
-            running = { proc, exited: exit.promise };
+            const run: Running = {
+                proc,
+                exited: exit.promise,
+                ready: false,
+                stopping: false,
+            };
+            running = run;
             const readiness = Promise.withResolvers<EngineEndpoint>();
             const timer = setTimeout(() => {
                 readiness.reject(
@@ -87,6 +96,7 @@ export function createEngineProcess(): EngineProcess {
                 }
                 clearTimeout(timer);
                 if (message.type === "ready") {
+                    run.ready = true;
                     readiness.resolve({
                         baseUrl: `http://127.0.0.1:${message.port}`,
                         token: message.token,
@@ -114,7 +124,9 @@ export function createEngineProcess(): EngineProcess {
             });
 
             const resolved = await readiness.promise;
-            currentEndpoint = resolved;
+            if (!run.stopping) {
+                currentEndpoint = resolved;
+            }
             return resolved;
         },
         stop: async () => {
@@ -123,7 +135,12 @@ export function createEngineProcess(): EngineProcess {
                 return;
             }
             currentEndpoint = null;
+            current.stopping = true;
             post(current.proc, { type: "stop" });
+            if (!current.ready) {
+                await current.exited;
+                return;
+            }
             const grace = Promise.withResolvers<"timeout">();
             const timer = setTimeout(() => {
                 grace.resolve("timeout");

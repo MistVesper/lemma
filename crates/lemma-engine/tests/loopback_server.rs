@@ -136,6 +136,46 @@ async fn loopback_server_enforces_bearer_auth_host_check_and_desktop_cors()
 }
 
 #[tokio::test]
+async fn unauthorized_desktop_requests_answer_with_the_cors_headers() -> Result<(), Box<dyn Error>>
+{
+    let dir = DataDir::new();
+    let server = LoopbackServer::start(&dir.0).await?;
+    let url = format!("{}{LIST_SESSIONS}", server.base_url());
+    let client = Client::new();
+
+    for authorization in [None, Some(format!("Bearer {}", "0".repeat(64)))] {
+        let mut request = client
+            .post(&url)
+            .header("origin", "app://lemma")
+            .header("content-type", "application/json")
+            .body("{}");
+        if let Some(value) = &authorization {
+            request = request.header("authorization", value);
+        }
+        let rejected = request.send().await?;
+        assert_eq!(rejected.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            rejected
+                .headers()
+                .get("access-control-allow-origin")
+                .and_then(|v| v.to_str().ok()),
+            Some("app://lemma"),
+            "a rejected bearer still answers the desktop origin"
+        );
+        assert_eq!(
+            rejected
+                .headers()
+                .get("access-control-expose-headers")
+                .and_then(|v| v.to_str().ok()),
+            Some("connect-content-encoding, grpc-status, grpc-message")
+        );
+    }
+
+    server.close().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn loopback_server_closes_open_streams_and_releases_data_dir_lock()
 -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();

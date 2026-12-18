@@ -78,6 +78,9 @@ let engineStart: Promise<void> = Promise.resolve();
 
 const loadWhenReady = async (window: BrowserWindow): Promise<void> => {
     await engineStart;
+    if (engineStopping) {
+        return;
+    }
     if (fatalDetail === null) {
         loadApp(window);
     } else {

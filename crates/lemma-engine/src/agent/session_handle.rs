@@ -1,8 +1,9 @@
+mod close_open_turn;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use chrono::Utc;
-use lemma_core::ApiFormat;
 use lemma_store::session::{
     Message as StoredMessage, Session, SessionEntry, SessionError, SessionService, read_parsed_log,
 };
@@ -11,14 +12,14 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::agent::branch_target::BranchTarget;
-use crate::agent::loaded_tree::{LoadedTree, UnclosedTurnAction};
+use crate::agent::loaded_tree::LoadedTree;
 use crate::agent::persist;
-use crate::agent::session_event::SessionEventKind;
 use crate::agent::session_log;
 use crate::agent::session_slot::SessionSlot;
 use crate::agent::session_tree::SessionTree;
 use crate::agent::slot_state::QueuedTurn;
 use crate::agent::tree_guard::{HandleTreeState, TreeGuard};
+use crate::agent::turn_closure::TurnClosure;
 
 /// Single writer of one session: every append to `<id>.jsonl` holds the tree lock
 /// through [`lock_tree`](Self::lock_tree) and goes through [`session_log::append`].
@@ -89,8 +90,15 @@ impl<A> SessionHandle<A> {
                 let parsed = read_parsed_log(&sessions.log_path(self.session_id)).await?;
                 let mut loaded = LoadedTree::from_session(parsed.session(), parsed.messages);
                 if !self.slot.is_running() {
-                    self.close_open_turn_parts(&mut loaded, &mut state.log, sessions, None, false)
-                        .await?;
+                    self.close_open_turn_parts(
+                        &mut loaded,
+                        &mut state.log,
+                        sessions,
+                        None,
+                        false,
+                        &TurnClosure::interrupted(),
+                    )
+                    .await?;
                 }
                 loaded
             }
@@ -107,8 +115,15 @@ impl<A> SessionHandle<A> {
         turn: &QueuedTurn<A>,
     ) -> Result<Arc<StoredMessage>, SessionError> {
         let (tree, log) = self.ensure_loaded(state, sessions).await?;
-        self.close_open_turn_parts(tree, log, sessions, None, false)
-            .await?;
+        self.close_open_turn_parts(
+            tree,
+            log,
+            sessions,
+            None,
+            false,
+            &TurnClosure::interrupted(),
+        )
+        .await?;
         let parent_id = tree.resolve_branch_parent(target)?;
         let id = turn.user_message_id;
         let entry = persist::user(id, self.session_id, parent_id, turn.content.clone());
@@ -131,78 +146,6 @@ impl<A> SessionHandle<A> {
             tree.push_message(entry)
         })
         .await
-    }
-
-    pub(crate) async fn close_open_turn(
-        &self,
-        sessions: &SessionService,
-        turn_meta: Option<(Uuid, &str, ApiFormat)>,
-        emit_events: bool,
-    ) -> Result<(), SessionError> {
-        let mut state = self.lock_tree().await;
-        if state.deleted {
-            return Ok(());
-        }
-        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-        self.close_open_turn_parts(tree, log, sessions, turn_meta, emit_events)
-            .await
-    }
-
-    /// Closes the turn a failed run left open; when that fails too, the next
-    /// [`start_turn`](Self::start_turn) or tree load closes it.
-    pub(crate) async fn close_failed_turn(
-        &self,
-        sessions: &SessionService,
-        turn_meta: (Uuid, &str, ApiFormat),
-    ) {
-        if let Err(err) = self.close_open_turn(sessions, Some(turn_meta), true).await {
-            tracing::warn!(session_id = %self.session_id, error = %err, "failed turn left open");
-        }
-    }
-
-    async fn close_open_turn_parts(
-        &self,
-        tree: &mut LoadedTree,
-        log: &mut Option<File>,
-        sessions: &SessionService,
-        turn_meta: Option<(Uuid, &str, ApiFormat)>,
-        emit_events: bool,
-    ) -> Result<(), SessionError> {
-        let Some(mut current_leaf) = tree.meta.leaf_id else {
-            return Ok(());
-        };
-        let actions = tree.unclosed_actions();
-        for action in actions {
-            let now = Utc::now();
-            let entry = match action {
-                UnclosedTurnAction::AbortedAssistant { parent_id } => {
-                    persist::aborted_assistant(self.session_id, parent_id, turn_meta, now)
-                }
-                UnclosedTurnAction::CancelledToolResult {
-                    tool_call_id,
-                    tool_name,
-                } => persist::cancelled_tool_result(
-                    self.session_id,
-                    current_leaf,
-                    tool_call_id,
-                    tool_name,
-                    now,
-                ),
-            };
-            let record = SessionEntry::from(&entry);
-            let settled = session_log::append(log, sessions, tree, &record, |tree| {
-                tree.push_message(entry)
-            })
-            .await?;
-            current_leaf = settled.id;
-            if emit_events {
-                self.slot.emit_at(
-                    settled.created_at,
-                    SessionEventKind::MessageSettled { message: settled },
-                );
-            }
-        }
-        Ok(())
     }
 
     pub(crate) async fn list_messages(
@@ -316,6 +259,7 @@ mod tests {
     use crate::agent::persist;
     use crate::agent::session_event::{SessionEventKind, TurnOutcome};
     use crate::agent::slot_state::QueuedTurn;
+    use crate::agent::turn_closure::TurnClosure;
 
     use super::SessionHandle;
 
@@ -346,12 +290,16 @@ mod tests {
         assert!(handle.try_evict_idle() > 0, "idle handle evicts tree");
 
         let _ = handle.list_messages(&sessions).await?;
-        handle.close_open_turn(&sessions, None, false).await?;
+        handle
+            .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
+            .await?;
 
         let user = handle
             .append_settled(&sessions, user_msg(session.id))
             .await?;
-        handle.close_open_turn(&sessions, None, true).await?;
+        handle
+            .close_open_turn(&sessions, None, true, &TurnClosure::Aborted)
+            .await?;
 
         let tool_assistant = handle
             .append_settled(
@@ -372,7 +320,9 @@ mod tests {
                 ),
             )
             .await?;
-        handle.close_open_turn(&sessions, None, false).await?;
+        handle
+            .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
+            .await?;
         let tree_after_close = handle.list_messages(&sessions).await?;
         let closed_leaf = tree_after_close.leaf_id.ok_or("missing closed leaf")?;
         assert!(
@@ -448,7 +398,9 @@ mod tests {
             ));
         }
         assert_eq!(handle.try_evict_idle(), 0, "deleted handle skips eviction");
-        handle.close_open_turn(&sessions, None, false).await?;
+        handle
+            .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
+            .await?;
         assert!(matches!(
             handle.rename(&sessions, "After Delete").await,
             Err(SessionError::NotFound)
@@ -472,7 +424,11 @@ mod tests {
 
         handle.lock_tree().await.log = Some(File::open(&log_path).await?);
         handle
-            .close_failed_turn(&sessions, (Uuid::new_v4(), "m", ApiFormat::Anthropic))
+            .close_failed_turn(
+                &sessions,
+                (Uuid::new_v4(), "m", ApiFormat::Anthropic),
+                "store error: append failed",
+            )
             .await;
         let _ = handle.slot.finish_with_terminal(
             SessionEventKind::TurnDone,
@@ -514,14 +470,18 @@ mod tests {
         assert_eq!(
             logged.len(),
             3,
-            "user, aborted reply, and the next user message: {logged:?}"
+            "user, closing reply, and the next user message: {logged:?}"
         );
-        let aborted = &logged[1];
-        assert_eq!(aborted.status, MessageStatus::Aborted);
-        assert_eq!(aborted.parent_id, Some(user.id));
+        let closing = &logged[1];
+        assert_eq!(closing.status, MessageStatus::Error);
+        assert_eq!(
+            closing.error.as_deref(),
+            Some("reply interrupted: the engine stopped before the turn finished")
+        );
+        assert_eq!(closing.parent_id, Some(user.id));
         assert_eq!(
             started.parent_id,
-            Some(aborted.id),
+            Some(closing.id),
             "the next turn continues after the closed turn"
         );
         assert_eq!(*started, logged[2], "the next user message is logged");

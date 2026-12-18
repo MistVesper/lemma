@@ -105,6 +105,7 @@ struct FetchStub {
     name: &'static str,
     title: &'static str,
     fail: bool,
+    validation: bool,
     calls: Arc<Mutex<Vec<String>>>,
 }
 
@@ -119,7 +120,12 @@ impl WebFetchBackend for FetchStub {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(url.clone());
-            if self.fail {
+            if self.fail && self.validation {
+                Err(ToolError::Validation(format!(
+                    "{} rejected the URL",
+                    self.name
+                )))
+            } else if self.fail {
                 Err(ToolError::Execution(format!("{} unavailable", self.name)))
             } else {
                 Ok(json!({
@@ -284,12 +290,14 @@ async fn fetch_falls_back_only_after_an_error_and_formats_titled_and_untitled_pa
             name: "exa",
             title: "",
             fail: true,
+            validation: false,
             calls: Arc::clone(&calls),
         }),
         Box::new(FetchStub {
             name: "native",
             title: "",
             fail: false,
+            validation: false,
             calls: Arc::clone(&calls),
         }),
     ]);
@@ -317,6 +325,7 @@ async fn fetch_falls_back_only_after_an_error_and_formats_titled_and_untitled_pa
         name: "exa",
         title: "Example Title",
         fail: false,
+        validation: false,
         calls: Arc::new(Mutex::new(Vec::new())),
     })]);
     let titled = primary
@@ -340,19 +349,21 @@ async fn fetch_falls_back_only_after_an_error_and_formats_titled_and_untitled_pa
 }
 
 #[tokio::test]
-async fn fetch_returns_the_last_error_and_validates_the_url() {
+async fn fetch_reports_every_failed_backend_with_the_last_error_kind_and_validates_the_url() {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let tool = WebFetchTool::new(vec![
         Box::new(FetchStub {
             name: "native",
             title: "",
             fail: true,
+            validation: false,
             calls: Arc::clone(&calls),
         }),
         Box::new(FetchStub {
             name: "exa",
             title: "",
             fail: true,
+            validation: false,
             calls,
         }),
     ]);
@@ -360,12 +371,44 @@ async fn fetch_returns_the_last_error_and_validates_the_url() {
         .execute(json!({"url": "https://example.com"}), &(), &|_| {})
         .await
         .err()
-        .unwrap_or_else(|| panic!("every failing backend returns the last error"));
-    assert_eq!(
-        error.to_string(),
-        "execution error: exa unavailable",
-        "last backend error"
+        .unwrap_or_else(|| panic!("every failing backend returns an error"));
+    assert!(
+        matches!(error, ToolError::Execution(_)),
+        "execution error kind"
     );
+    let message = error.to_string();
+    assert!(message.contains("native unavailable"), "{message}");
+    assert!(message.contains("exa unavailable"), "{message}");
+
+    let validating = WebFetchTool::new(vec![
+        Box::new(FetchStub {
+            name: "native",
+            title: "",
+            fail: true,
+            validation: false,
+            calls: Arc::new(Mutex::new(Vec::new())),
+        }),
+        Box::new(FetchStub {
+            name: "exa",
+            title: "",
+            fail: true,
+            validation: true,
+            calls: Arc::new(Mutex::new(Vec::new())),
+        }),
+    ]);
+    let error = validating
+        .execute(json!({"url": "https://example.com"}), &(), &|_| {})
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("every failing backend returns an error"));
+    assert!(
+        matches!(error, ToolError::Validation(_)),
+        "validation error kind"
+    );
+    let message = error.to_string();
+    assert!(message.contains("native unavailable"), "{message}");
+    assert!(message.contains("exa rejected the URL"), "{message}");
+
     for args in [json!({}), json!({"url": ""}), json!({"url": 7})] {
         let error = tool
             .execute(args, &(), &|_| {})
@@ -418,6 +461,7 @@ async fn cancelled_web_tools_abort_without_trying_fallback_backends() {
             name: "native",
             title: "t",
             fail: false,
+            validation: false,
             calls: Arc::clone(&fetch_calls),
         })],
         cancel,

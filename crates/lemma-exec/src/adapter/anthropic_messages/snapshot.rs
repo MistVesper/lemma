@@ -32,8 +32,9 @@ pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, Mode
         None => StopReason::Stop,
     };
     let usage = resp.usage.and_then(|u| {
-        (u.input_tokens.is_some() || u.output_tokens.is_some()).then(|| Usage {
-            input: u.input_tokens.unwrap_or(0),
+        let input = u.input();
+        (input.is_some() || u.output_tokens.is_some()).then(|| Usage {
+            input: input.unwrap_or(0),
             output: u.output_tokens.unwrap_or(0),
         })
     });

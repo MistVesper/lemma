@@ -24,6 +24,13 @@ impl Adapter for ScriptedAdapter {
             ],
             "errors-in-stream" => vec![Err(ModelError::new("model overloaded".to_owned()))],
             "closes-early" => Vec::new(),
+            "opens-then-closes" => vec![Ok(StreamEvent::TextStart)],
+            "thinks" => vec![
+                Ok(StreamEvent::ThinkingStart),
+                Ok(StreamEvent::ThinkingDelta {
+                    delta: "hmm".to_owned(),
+                }),
+            ],
             "finishes-empty" => vec![Ok(StreamEvent::Done {
                 stop_reason: StopReason::Stop,
                 usage: None,
@@ -92,6 +99,23 @@ async fn a_model_that_finishes_without_text_passes() {
     assert!(
         check("finishes-empty").await.is_ok(),
         "empty completion should pass"
+    );
+}
+
+#[tokio::test]
+async fn a_model_that_only_thinks_passes() {
+    assert!(
+        check("thinks").await.is_ok(),
+        "a thinking delta counts as answering"
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_opens_a_block_without_answering_fails() {
+    assert_eq!(
+        check_failure("opens-then-closes").await,
+        "stream ended without a response",
+        "a stream without a content delta or completion fails"
     );
 }
 

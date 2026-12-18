@@ -6,9 +6,7 @@ import { agentClient, sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
-
-const MAX_BACKOFF_MS = 5000;
-const BASE_BACKOFF_MS = 500;
+import { reconnectDelayMs } from "@/store/reconnect-delay";
 
 export interface SessionState {
     list: Session[];
@@ -209,29 +207,27 @@ async function runStatusWatch(
     signal: AbortSignal,
     onBatch: (changed: readonly SessionStatus[]) => void,
 ): Promise<void> {
-    const step = async (failures: number): Promise<void> => {
-        let nextFailures = failures;
+    let failures = 0;
+    for (;;) {
         try {
+            // oxlint-disable-next-line no-await-in-loop -- the watch consumes one status stream before it reconnects
             for await (const res of agentClient.watchSessionStatuses(
                 {},
                 { signal },
             )) {
-                nextFailures = 0;
+                failures = 0;
                 onBatch(res.changed);
             }
-            nextFailures += 1;
+            failures += 1;
         } catch {
-            nextFailures += 1;
+            failures += 1;
         }
-        const waited = await abortableDelay(
-            Math.min(BASE_BACKOFF_MS * nextFailures, MAX_BACKOFF_MS),
-            signal,
-        );
-        if (waited) {
-            await step(nextFailures);
+        // oxlint-disable-next-line no-await-in-loop -- the watch waits out the backoff before it reconnects
+        const waited = await abortableDelay(reconnectDelayMs(failures), signal);
+        if (!waited) {
+            return;
         }
-    };
-    await step(0);
+    }
 }
 
 function nonEmpty(value: string | undefined): string | undefined {

@@ -19,13 +19,16 @@ class LemmaApplication : Application() {
         )
     }
 
-    val engineOpener by lazy { AndroidEngineOpener(filesDir.absolutePath) }
+    private val installPlatformVerifier: () -> Unit = { PlatformVerifier.install(this) }
+
+    val engineOpener by lazy {
+        AndroidEngineOpener(filesDir.absolutePath, installPlatformVerifier)
+    }
 
     override fun onCreate() {
         super.onCreate()
         Thread.setDefaultUncaughtExceptionHandler(
             CrashLog(File(filesDir, "logs"), Thread.getDefaultUncaughtExceptionHandler())
         )
-        PlatformVerifier.install(this)
     }
 }

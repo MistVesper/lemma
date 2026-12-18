@@ -2,7 +2,8 @@ use futures::StreamExt;
 use uuid::Uuid;
 
 use lemma_core::{
-    Adapter, Connector, ContentBlock, Message, ModelRequest, TextContent, TurnParams, WebSearchMode,
+    Adapter, Connector, ContentBlock, Message, ModelRequest, StreamEvent, TextContent, TurnParams,
+    WebSearchMode,
 };
 
 use crate::provider::provider_error::ProviderError;
@@ -14,7 +15,7 @@ const CHECK_PROMPT: &str = "ping";
 
 impl<C: Connector> ProviderService<C> {
     /// Sends a one-message generation request for `model` through a stored
-    /// provider and succeeds once the model starts answering.
+    /// provider and succeeds once the model emits a content delta or completes.
     ///
     /// # Errors
     ///
@@ -63,13 +64,17 @@ impl<C: Connector> ProviderService<C> {
             .stream(request)
             .await
             .map_err(|e| ProviderError::Check(e.message))?;
-        match events.next().await {
-            Some(event) => event
-                .map(|_| ())
-                .map_err(|e| ProviderError::Check(e.message)),
-            None => Err(ProviderError::Check(
-                "stream ended without a response".to_owned(),
-            )),
+        while let Some(event) = events.next().await {
+            match event {
+                Err(e) => return Err(ProviderError::Check(e.message)),
+                Ok(StreamEvent::TextDelta { .. })
+                | Ok(StreamEvent::ThinkingDelta { .. })
+                | Ok(StreamEvent::Done { .. }) => return Ok(()),
+                Ok(_) => {}
+            }
         }
+        Err(ProviderError::Check(
+            "stream ended without a response".to_owned(),
+        ))
     }
 }

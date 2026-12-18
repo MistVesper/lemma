@@ -17,6 +17,7 @@ import kotlin.test.assertSame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -98,5 +99,38 @@ class AppViewModelTest {
 
         assertEquals(AppState.Ready(api), viewModel.state)
         assertEquals(2, engineOpener.openCalls)
+    }
+
+    @Test
+    fun anEngineStartThatFailsOutsideServiceFailuresShowsTheFailureScreen() = runTest {
+        engineOpener.onOpen = { throw UnsatisfiedLinkError("lemma_uniffi") }
+        val viewModel = AppViewModel(engineOpener)
+        advanceUntilIdle()
+
+        assertEquals(
+            AppState.Failed(UiText.Resource(Res.string.errors_engine_failed)),
+            viewModel.state,
+        )
+        assertNull(viewModel.readyApi())
+    }
+
+    @Test
+    fun anEngineStartCancelledWithTheViewModelStaysOpening() = runTest {
+        engineOpener.onOpen = { awaitCancellation() }
+        val store = ViewModelStore()
+        val factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    AppViewModel(engineOpener) as T
+            }
+        val viewModel = ViewModelProvider.create(store, factory)[AppViewModel::class]
+        runCurrent()
+
+        store.clear()
+        advanceUntilIdle()
+
+        assertEquals(AppState.Opening, viewModel.state)
+        assertEquals(1, engineOpener.shutdownCalls)
     }
 }

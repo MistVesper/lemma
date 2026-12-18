@@ -10,11 +10,15 @@ import io.github.mistvesper.lemma.client.sampleTextDelta
 import io.github.mistvesper.lemma.client.sampleWatchFrame
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 
@@ -45,6 +49,17 @@ class SessionStreamWatcherTest {
         )
     }
 
+    private fun alwaysBroken(): WatchHandlers =
+        WatchHandlers(
+            open = { afterSeq, epoch ->
+                opened += afterSeq to epoch
+                flow { throw ServiceException(ServiceFailure.Timeout) }
+            },
+            onReconnecting = { reconnecting += it },
+            onBatch = { events -> batches += events.map { it.seq } },
+            onRestart = { true },
+        )
+
     private fun delta(seq: Long) = sampleTextDelta(seq, 0, "x")
 
     private fun broken(vararg frames: WatchSessionResponse): Flow<WatchSessionResponse> = flow {
@@ -54,6 +69,14 @@ class SessionStreamWatcherTest {
 
     private val failed = turnOutcome { error = turnError { message = "boom" } }
     private val aborted = turnOutcome { this.aborted = turnAborted {} }
+
+    @Test
+    fun onlyNetworkTimeoutAndUnspecifiedFailuresReconnect() {
+        assertEquals(
+            listOf(ServiceFailure.Network, ServiceFailure.Timeout, ServiceFailure.Unspecified),
+            ServiceFailure.entries.filter(::reconnectsAfter),
+        )
+    }
 
     @Test
     fun aBrokenStreamResumesAfterItsLastEventInItsEpoch() = runTest {
@@ -78,16 +101,88 @@ class SessionStreamWatcherTest {
     }
 
     @Test
-    fun theWatchFailsAfterThreeResumes() = runTest {
+    fun theWatchReconnectsWhileItIsActive() = runTest {
+        val handlers = alwaysBroken()
+        val watch = launch { watchSessionStream(handlers, resumeBackoffMillis = 10) }
+
+        advanceTimeBy(60_000)
+
+        assertTrue(watch.isActive)
+        assertEquals(15, opened.size)
+        assertEquals(listOf(true), reconnecting)
+
+        watch.cancel()
+    }
+
+    @Test
+    fun networkTimeoutAndUnspecifiedFailuresReconnect() = runTest {
         val outcome =
             watchSessionStream(
-                handlers(broken(), broken(), broken(), broken()),
+                handlers(
+                    flow { throw ServiceException(ServiceFailure.Network) },
+                    flow { throw ServiceException(ServiceFailure.Timeout) },
+                    flow { throw ServiceException(ServiceFailure.Unspecified) },
+                    flowOf(sampleWatchFrame(delta(1), lastOutcome = failed)),
+                ),
                 resumeBackoffMillis = 10,
             )
 
-        assertEquals(WatchOutcome.Failed(ServiceFailure.Timeout), outcome)
+        assertEquals(WatchOutcome.Completed(failed), outcome)
         assertEquals(4, opened.size)
+        assertEquals(70, currentTime)
+    }
+
+    @Test
+    fun aBusinessFailureEndsTheWatchWithoutRetrying() = runTest {
+        val outcome =
+            watchSessionStream(
+                handlers(
+                    flow { throw ServiceException(ServiceFailure.Timeout) },
+                    flow { throw ServiceException(ServiceFailure.SessionNotFound) },
+                    flowOf(sampleWatchFrame(delta(1))),
+                ),
+                resumeBackoffMillis = 10,
+            )
+
+        assertEquals(WatchOutcome.Failed(ServiceFailure.SessionNotFound), outcome)
+        assertEquals(2, opened.size)
         assertEquals(listOf(true, false), reconnecting)
+        assertEquals(10, currentTime)
+    }
+
+    @Test
+    fun anInvalidSessionIdEndsTheWatchWithoutRetrying() = runTest {
+        val outcome =
+            watchSessionStream(
+                handlers(
+                    flow { throw ServiceException(ServiceFailure.IdInvalid) },
+                    flowOf(sampleWatchFrame(delta(1))),
+                ),
+                resumeBackoffMillis = 10,
+            )
+
+        assertEquals(WatchOutcome.Failed(ServiceFailure.IdInvalid), outcome)
+        assertEquals(1, opened.size)
+        assertEquals(emptyList(), reconnecting)
+        assertEquals(0, currentTime)
+    }
+
+    @Test
+    fun theReconnectWaitDoublesPerConsecutiveFailureAndResetsAfterAFrame() = runTest {
+        val outcome =
+            watchSessionStream(
+                handlers(
+                    broken(),
+                    broken(),
+                    broken(sampleWatchFrame(delta(1), epoch = 7)),
+                    broken(),
+                    flowOf(sampleWatchFrame(delta(2), epoch = 7, lastOutcome = failed)),
+                ),
+                resumeBackoffMillis = 10,
+            )
+
+        assertEquals(WatchOutcome.Completed(failed), outcome)
+        assertEquals(listOf(true, false, true, false), reconnecting)
         assertEquals(60, currentTime)
     }
 
@@ -111,6 +206,8 @@ class SessionStreamWatcherTest {
         assertEquals(listOf(0L to 0L, 0L to 0L), opened)
         assertEquals(listOf(listOf(1L, 2L), listOf(1L)), batches)
         assertEquals(1, restarts)
+        assertEquals(emptyList(), reconnecting)
+        assertEquals(0, currentTime)
     }
 
     @Test
@@ -124,20 +221,28 @@ class SessionStreamWatcherTest {
         assertEquals(WatchOutcome.Completed(aborted), outcome)
         assertEquals(1, opened.size)
         assertEquals(1, restarts)
+        assertEquals(0, currentTime)
     }
 
     @Test
-    fun aStreamThatEndsWithoutAnyFrameWatchesAgainWhileATurnRuns() = runTest {
+    fun aStreamThatEndsWithoutAnyFrameCountsAsAFailedAttempt() = runTest {
         val outcome =
             watchSessionStream(
-                handlers(emptyFlow(), flowOf(sampleWatchFrame(delta(1))), running = true),
+                handlers(
+                    emptyFlow(),
+                    emptyFlow(),
+                    flowOf(sampleWatchFrame(delta(1))),
+                    running = true,
+                ),
                 resumeBackoffMillis = 10,
             )
 
         assertEquals(WatchOutcome.Completed(null), outcome)
-        assertEquals(listOf(0L to 0L, 0L to 0L), opened)
+        assertEquals(listOf(0L to 0L, 0L to 0L, 0L to 0L), opened)
         assertEquals(listOf(listOf(1L)), batches)
-        assertEquals(emptyList(), reconnecting)
+        assertEquals(listOf(true, false), reconnecting)
+        assertEquals(2, restarts)
+        assertEquals(30, currentTime)
     }
 
     @Test
@@ -146,5 +251,25 @@ class SessionStreamWatcherTest {
 
         assertEquals(WatchOutcome.Completed(null), outcome)
         assertEquals(1, restarts)
+        assertEquals(listOf(true, false), reconnecting)
+        assertEquals(10, currentTime)
+    }
+
+    @Test
+    fun anErrorOutsideServiceFailuresEndsTheWatch() = runTest {
+        val handlers =
+            WatchHandlers(
+                open = { _, _ -> flow { throw IllegalStateException("broken") } },
+                onReconnecting = { reconnecting += it },
+                onBatch = { events -> batches += events.map { it.seq } },
+                onRestart = { true },
+            )
+
+        assertFailsWith<IllegalStateException> {
+            watchSessionStream(handlers, resumeBackoffMillis = 10)
+        }
+
+        assertEquals(emptyList(), reconnecting)
+        assertEquals(0, currentTime)
     }
 }

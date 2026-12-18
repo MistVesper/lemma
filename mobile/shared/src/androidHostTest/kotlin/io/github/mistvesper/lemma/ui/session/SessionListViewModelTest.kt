@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.russhwolf.settings.MapSettings
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.Session
+import io.github.mistvesper.gen.lemma.v1.WatchSessionStatusesResponse
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.sessionStatus
 import io.github.mistvesper.gen.lemma.v1.turnAborted
@@ -40,11 +41,13 @@ import kotlin.test.assertNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -162,6 +165,18 @@ class SessionListViewModelTest {
         agent.changeInput("Hello")
         agent.send(viewModel::createSession)
         advanceUntilIdle()
+    }
+
+    private fun runningStatusThenFailure(id: String): Flow<WatchSessionStatusesResponse> = flow {
+        emit(
+            watchSessionStatusesResponse {
+                changed += sessionStatus {
+                    sessionId = id
+                    activeMessageId = "q1"
+                }
+            }
+        )
+        throw ServiceException(ServiceFailure.Network)
     }
 
     @Test
@@ -402,5 +417,26 @@ class SessionListViewModelTest {
             1_000L,
             viewModel.sessions.first { it.id == "trip" }.updatedAt.seconds * 1_000L,
         )
+    }
+
+    @Test
+    fun statusStreamRetriesWithAWaitThatDoublesUntilAFrameArrives() = runTest {
+        api.onListSessions = { listOf(trip) }
+        val streams: List<Flow<WatchSessionStatusesResponse>> =
+            listOf(
+                flow { throw ServiceException(ServiceFailure.Network) },
+                flow { throw ServiceException(ServiceFailure.Network) },
+                runningStatusThenFailure("trip"),
+                flow { throw ServiceException(ServiceFailure.Network) },
+                flowOf(watchSessionStatusesResponse {}),
+            )
+        var attempts = 0
+        api.onWatchSessionStatuses = { streams[attempts++] }
+        val viewModel = SessionListViewModel(api, agent(), statusRetryDelayMillis = 100L)
+        advanceUntilIdle()
+
+        assertEquals(5, attempts)
+        assertEquals(Running, viewModel.markerOf(trip))
+        assertEquals(600, currentTime)
     }
 }

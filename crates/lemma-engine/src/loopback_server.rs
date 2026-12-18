@@ -149,7 +149,11 @@ async fn require_bearer_and_cors(
     }
 
     if !has_valid_bearer(&request, &expected_token) {
-        return StatusCode::UNAUTHORIZED.into_response();
+        let mut response = StatusCode::UNAUTHORIZED.into_response();
+        if is_desktop_origin {
+            apply_desktop_cors(response.headers_mut(), false);
+        }
+        return response;
     }
 
     let mut response = next.run(request).await;

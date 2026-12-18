@@ -1246,9 +1246,13 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     assert_eq!(
         recovered.messages.len(),
         2,
-        "close_open_turn appends Aborted assistant on load"
+        "loading closes the open turn with an error reply"
     );
-    assert_eq!(recovered.messages[1].status, MessageStatus::Aborted);
+    assert_eq!(recovered.messages[1].status, MessageStatus::Error);
+    assert_eq!(
+        recovered.messages[1].error.as_deref(),
+        Some("reply interrupted: the engine stopped before the turn finished")
+    );
     assert_eq!(
         agent.resident_tree_count(),
         0,

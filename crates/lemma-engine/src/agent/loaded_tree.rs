@@ -18,8 +18,8 @@ const INDEX_BYTES_PER_MESSAGE: usize = 64;
 /// Synthetic record needed to close a turn left open at the active leaf.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum UnclosedTurnAction {
-    /// Append an empty `status = Aborted` assistant message under a bare user leaf.
-    AbortedAssistant { parent_id: Uuid },
+    /// Append an assistant reply closing a turn left open under a bare user leaf.
+    MissingAssistant { parent_id: Uuid },
     /// Append an error `ToolResult` for an unanswered `ToolCall` on the active assistant step.
     CancelledToolResult {
         tool_call_id: String,
@@ -135,7 +135,7 @@ impl LoadedTree {
             return if has_child {
                 Vec::new()
             } else {
-                vec![UnclosedTurnAction::AbortedAssistant { parent_id: lid }]
+                vec![UnclosedTurnAction::MissingAssistant { parent_id: lid }]
             };
         }
         self.unanswered_tool_calls_from(leaf)
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(
             tree.unclosed_actions().len(),
             1,
-            "user leaf without child needs synthetic abort"
+            "user leaf without child needs a closing reply"
         );
         assert!(matches!(
             tree.validate_turn_boundary(user.id),
@@ -443,7 +443,7 @@ mod tests {
         tree.apply_leaf(Some(user.id), now);
         assert!(
             tree.unclosed_actions().is_empty(),
-            "user leaf with child needs no synthetic abort"
+            "user leaf with child needs no closing reply"
         );
 
         let tool_under_user = tree.push_message(make_msg(

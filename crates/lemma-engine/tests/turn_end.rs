@@ -209,7 +209,14 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
         Some(user.id),
         "the failed turn is closed"
     );
-    assert_eq!(closing.status, MessageStatus::Aborted);
+    assert_eq!(closing.status, MessageStatus::Error);
+    assert!(
+        closing
+            .error
+            .as_deref()
+            .is_some_and(|error| error.starts_with("not found:")),
+        "the failure cause is kept: {closing:?}"
+    );
     assert_eq!(closing.model.as_deref(), Some("m"));
     Ok(())
 }

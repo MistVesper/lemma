@@ -16,6 +16,7 @@ use crate::agent::slot_state::{NextTurn, QueuedTurn};
 use crate::agent::stream::{self, StepEnd};
 use crate::agent::tool_runtime::ToolRuntime;
 use crate::agent::tool_step::ToolsStep;
+use crate::agent::turn_closure::TurnClosure;
 
 #[derive(Debug)]
 pub(crate) struct AgentLoop<E, A> {
@@ -220,6 +221,7 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
                 &self.sessions,
                 Some((turn.provider_id, &turn.model, turn.api_format)),
                 true,
+                &TurnClosure::Aborted,
             )
             .await?;
         self.finish_turn(
@@ -232,13 +234,14 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
 
     async fn fail_turn(&self, turn: &QueuedTurn<A>, err: &LoopError) {
         tracing::error!(session_id = %self.session_id, error = %err, "turn failed");
+        let message = err.to_string();
         self.handle
             .close_failed_turn(
                 &self.sessions,
                 (turn.provider_id, &turn.model, turn.api_format),
+                &message,
             )
             .await;
-        let message = err.to_string();
         self.finish_turn(
             SessionEventKind::TurnError {
                 message: message.clone(),
@@ -397,8 +400,15 @@ mod tests {
         let statuses: Vec<_> = logged.iter().map(|message| message.status).collect();
         assert_eq!(
             statuses,
-            [MessageStatus::Done, MessageStatus::Aborted],
+            [MessageStatus::Done, MessageStatus::Error],
             "the failed turn is closed once the log reopens: {logged:?}"
+        );
+        assert!(
+            logged[1]
+                .error
+                .as_deref()
+                .is_some_and(|error| error.starts_with("store error:")),
+            "the failure cause is kept: {logged:?}"
         );
         let _ = fs::remove_dir_all(&dir);
         Ok(())

@@ -26,6 +26,7 @@ mod tool_retention;
 mod tool_runtime;
 mod tool_step;
 mod tree_guard;
+mod turn_closure;
 mod web_tools;
 
 pub use agent_error::AgentError;

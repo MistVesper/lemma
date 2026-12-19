@@ -1,0 +1,75 @@
+failure:
+  notFound:
+    session:
+      en: "This session no longer exists"
+      zh: "会话不存在"
+    provider:
+      en: "This provider no longer exists"
+      zh: "服务商不存在"
+    message:
+      en: "This message no longer exists"
+      zh: "消息不存在"
+    directory:
+      en: "This directory doesn't exist, choose another one"
+      zh: "该目录不存在，请重新选择"
+  failedPrecondition:
+    sessionBusy:
+      en: "Wait for the current reply to finish"
+      zh: "请等待当前回复结束后再操作"
+    apiKeyRequired:
+      en: "Save an API key before enabling this provider"
+      zh: "请先保存 API 密钥再启用该服务商"
+  unavailable:
+    engineDisconnected:
+      en: "Connection failed, try again"
+      zh: "连接失败，请重试"
+    requestTimeout:
+      en: "The request timed out, try again"
+      zh: "请求超时，请重试"
+  dataLoss:
+    apiKeyUnreadable:
+      en: "The saved API key can't be read, enter it again"
+      zh: "已保存的 API 密钥无法读取，请重新填写"
+  internal:
+    general:
+      en: "Internal error"
+      zh: "程序内部错误"
+  field:
+    providerIdentifier:
+      en: "Provider ID"
+      zh: "服务商 ID"
+    providerBaseUrl:
+      en: "Base URL"
+      zh: "接口地址"
+    modelId:
+      en: "Model ID"
+      zh: "模型 ID"
+    modelParam:
+      en: "Model parameter"
+      zh: "模型参数"
+    sessionTitle:
+      en: "Title"
+      zh: "标题"
+    messageContent:
+      en: "Message"
+      zh: "消息内容"
+    model:
+      en: "Model"
+      zh: "模型"
+  rule:
+    required:
+      params: { field: string }
+      en: "{field} is required"
+      zh: "{field}不能为空"
+    malformed:
+      params: { field: string }
+      en: "{field} is not in a valid format"
+      zh: "{field}格式不正确"
+    outOfRange:
+      params: { field: string }
+      en: "{field} is out of range"
+      zh: "{field}超出允许范围"
+    taken:
+      params: { field: string }
+      en: "{field} is already taken"
+      zh: "{field}已被占用"

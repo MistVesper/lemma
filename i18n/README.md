@@ -38,6 +38,15 @@ provider:
         zh: '路径可以包含 \{model\}。'
 ```
 
+## Failure keys
+
+`i18n/messages/failure.yaml` holds the localized text of `lemma.v1.Failure` (`proto/lemma/v1/errors.proto`), and the generator derives the keys that file must hold from that contract:
+
+- `failure.<kind>.<reason>` for every value of a kind's reason enum: the kind is the `Failure.kind` oneof field name and the reason is the enum value without its enum prefix, both in lowerCamel (`not_found` and `RESOURCE_SESSION` give `failure.notFound.session`). Values ending in `_UNSPECIFIED` and `InvalidArgument.REASON_FIELD` have no key.
+- `failure.field.<field>` for every value of `FieldViolation.Field` and `failure.rule.<rule>` for every value of `FieldViolation.Rule`, in lowerCamel (`RULE_OUT_OF_RANGE` gives `failure.rule.outOfRange`).
+
+Every `failure.rule.*` entry declares exactly the `field` string parameter, which carries the text of `failure.field.<field>`. Generation fails when a key is missing or extra, when a rule entry declares another parameter, or when an entry leaves out a platform.
+
 ## Adding a string
 
 1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms.

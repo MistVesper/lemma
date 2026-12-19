@@ -210,6 +210,15 @@ pub enum ParamSurface {
     Web,
 }
 
+/// Whether a rejected [`ParamSpec`] breaks a value a user edits or the catalog schema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParamViolation {
+    /// Bounds, defaults, or limits a user edits on a mounted parameter.
+    OutOfRange,
+    /// Key, domain variant, or duplicate key no client can produce.
+    Unsupported,
+}
+
 /// Failure validating a model's declared [`ParamSpec`] list against an [`crate::ApiFormat`].
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("invalid model parameter `{key}`: {reason}")]
@@ -218,4 +227,6 @@ pub struct ParamValidationError {
     pub key: String,
     /// Diagnostic reason.
     pub reason: &'static str,
+    /// Whether a user can fix the declaration or the catalog schema rejects it.
+    pub violation: ParamViolation,
 }

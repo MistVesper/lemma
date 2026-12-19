@@ -27,7 +27,7 @@ pub use message::{Message, StopReason};
 pub use model_error::ModelError;
 pub use model_param::{
     ModelCapabilities, ParamDomain, ParamSpec, ParamSurface, ParamValidationError, ParamValue,
-    TurnParams, WebSearchMode,
+    ParamViolation, TurnParams, WebSearchMode,
 };
 pub use model_request::ModelRequest;
 pub use param_catalog::{

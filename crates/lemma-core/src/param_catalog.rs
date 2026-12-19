@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 
 use crate::endpoint::ApiFormat;
-use crate::model_param::{ModelCapabilities, ParamDomain, ParamSpec, ParamValidationError};
+use crate::model_param::{
+    ModelCapabilities, ParamDomain, ParamSpec, ParamValidationError, ParamViolation,
+};
 use crate::param_catalog_data::{PARAM_CATALOG, ParamCatalogEntry, TemplateDomain};
 use crate::param_key::ParamKey;
 
@@ -39,6 +41,7 @@ pub fn validate_and_normalize_params(
             return Err(ParamValidationError {
                 key: spec.key,
                 reason: "unknown parameter key",
+                violation: ParamViolation::Unsupported,
             });
         };
         let Some((cat_idx, entry)) = PARAM_CATALOG
@@ -49,12 +52,14 @@ pub fn validate_and_normalize_params(
             return Err(ParamValidationError {
                 key: spec.key,
                 reason: "parameter is not supported by this API format",
+                violation: ParamViolation::Unsupported,
             });
         };
         if !seen.insert(key) {
             return Err(ParamValidationError {
                 key: spec.key,
                 reason: "duplicate parameter key",
+                violation: ParamViolation::Unsupported,
             });
         }
         let normalized_domain = validate_domain(&spec.key, spec.domain, entry.template)?;
@@ -119,9 +124,15 @@ fn validate_domain(
     domain: ParamDomain,
     template: TemplateDomain,
 ) -> Result<ParamDomain, ParamValidationError> {
-    let err = |reason: &'static str| ParamValidationError {
+    let out_of_range = |reason: &'static str| ParamValidationError {
         key: key.to_owned(),
         reason,
+        violation: ParamViolation::OutOfRange,
+    };
+    let unsupported = |reason: &'static str| ParamValidationError {
+        key: key.to_owned(),
+        reason,
+        violation: ParamViolation::Unsupported,
     };
     match (domain, template) {
         (ParamDomain::Bool { default_value }, TemplateDomain::Bool(_)) => {
@@ -137,7 +148,7 @@ fn validate_domain(
         ) => {
             let effective_min = match (min, hard_min) {
                 (Some(lo), Some(floor)) if lo < floor => {
-                    return Err(err("min is below hard lower bound"));
+                    return Err(out_of_range("min is below hard lower bound"));
                 }
                 (Some(lo), _) => Some(lo),
                 (None, floor) => floor,
@@ -145,12 +156,12 @@ fn validate_domain(
             if let (Some(lo), Some(hi)) = (effective_min, max)
                 && lo > hi
             {
-                return Err(err("min exceeds max"));
+                return Err(out_of_range("min exceeds max"));
             }
             if let Some(def) = default_value
                 && (effective_min.is_some_and(|lo| def < lo) || max.is_some_and(|hi| def > hi))
             {
-                return Err(err("default_value outside int_range bounds"));
+                return Err(out_of_range("default_value outside int_range bounds"));
             }
             Ok(ParamDomain::IntRange {
                 min: effective_min,
@@ -167,12 +178,14 @@ fn validate_domain(
             TemplateDomain::FloatRange { .. },
         ) => {
             if !min.is_finite() || !max.is_finite() || min > max {
-                return Err(err("float_range bounds must be finite with min <= max"));
+                return Err(out_of_range(
+                    "float_range bounds must be finite with min <= max",
+                ));
             }
             if let Some(def) = default_value
                 && (!def.is_finite() || def < min || def > max)
             {
-                return Err(err("default_value outside float_range bounds"));
+                return Err(out_of_range("default_value outside float_range bounds"));
             }
             Ok(ParamDomain::FloatRange {
                 min,
@@ -191,15 +204,15 @@ fn validate_domain(
             },
         ) => {
             if values.is_empty() {
-                return Err(err("enum domain must allow at least one value"));
+                return Err(unsupported("enum domain must allow at least one value"));
             }
             let mut seen = HashSet::with_capacity(values.len());
             for val in &values {
                 if !catalog_values.contains(&val.as_str()) {
-                    return Err(err("enum domain contains unsupported choice"));
+                    return Err(unsupported("enum domain contains unsupported choice"));
                 }
                 if !seen.insert(val.as_str()) {
-                    return Err(err("enum domain contains duplicate choice"));
+                    return Err(unsupported("enum domain contains duplicate choice"));
                 }
             }
             let ordered: Vec<String> = catalog_values
@@ -207,10 +220,12 @@ fn validate_domain(
                 .filter(|choice| seen.contains(*choice))
                 .map(|choice| (*choice).to_owned())
                 .collect();
-            if let Some(ref def) = default_value
+            if let Some(def) = &default_value
                 && !ordered.contains(def)
             {
-                return Err(err("default_value is not among allowed enum choices"));
+                return Err(out_of_range(
+                    "default_value is not among allowed enum choices",
+                ));
             }
             Ok(ParamDomain::Enum {
                 values: ordered,
@@ -219,11 +234,11 @@ fn validate_domain(
         }
         (ParamDomain::StringList { max_items }, TemplateDomain::StringList(_)) => {
             if max_items == 0 || max_items > MAX_STRING_LIST_ITEMS {
-                return Err(err("string_list max_items must be in 1..=64"));
+                return Err(out_of_range("string_list max_items must be in 1..=64"));
             }
             Ok(ParamDomain::StringList { max_items })
         }
-        _ => Err(err(
+        _ => Err(unsupported(
             "parameter domain variant does not match catalog schema",
         )),
     }

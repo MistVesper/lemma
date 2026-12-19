@@ -6,6 +6,7 @@ use lemma_store::db::{self, DbPool};
 use uuid::Uuid;
 
 use lemma_core::{Adapter, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest};
+use lemma_store::crypto::CryptoError;
 use lemma_store::provider::{
     ProviderError, ProviderService, UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
     WebSearchKind,
@@ -449,15 +450,24 @@ async fn web_key_races_and_open_failures_never_return_invalid_backends()
         .await?;
     let listed_corrupted = service(db).list_web().await;
     assert!(
-        matches!(opened, Err(ProviderError::Crypto(_))),
+        matches!(
+            opened,
+            Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
+        ),
         "key open failure: {opened:?}"
     );
     assert!(
-        matches!(listed_rotated, Err(ProviderError::Crypto(_))),
+        matches!(
+            listed_rotated,
+            Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
+        ),
         "list_web with rotated secret: {listed_rotated:?}"
     );
     assert!(
-        matches!(listed_corrupted, Err(ProviderError::Crypto(_))),
+        matches!(
+            listed_corrupted,
+            Err(ProviderError::KeyUnreadable(CryptoError::Encoding))
+        ),
         "list_web with corrupted ciphertext: {listed_corrupted:?}"
     );
     Ok(())

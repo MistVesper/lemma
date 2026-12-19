@@ -21,7 +21,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::ModelRequired`] when `model` is blank,
     /// [`ProviderError::NotFound`] when no such provider exists,
-    /// [`ProviderError::Crypto`] when opening the key fails,
+    /// [`ProviderError::KeyUnreadable`] when opening the key fails,
     /// [`ProviderError::Check`] when the upstream call fails, and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn check(&self, id: Uuid, model: &str) -> Result<(), ProviderError> {

@@ -15,6 +15,7 @@ use crate::provider::provider_model;
 use crate::provider::provider_row::{self, ProviderRow, ProviderSource, ProviderTuple};
 
 use super::create_input::CreateProviderInput;
+use super::input_rules::{valid_base_url, valid_identifier};
 use super::provider_view::ProviderView;
 
 /// Provider domain service over a SQLite pool holding the `providers` and
@@ -49,14 +50,14 @@ impl<C: Connector> ProviderService<C> {
         if plain.is_empty() {
             return Ok(String::new());
         }
-        crypto::seal(&self.key, plain).map_err(ProviderError::Crypto)
+        crypto::seal(&self.key, plain).map_err(ProviderError::Seal)
     }
 
     pub(super) fn open_key(&self, stored: &str) -> Result<String, ProviderError> {
         if stored.is_empty() {
             return Ok(String::new());
         }
-        crypto::open(&self.key, stored).map_err(ProviderError::Crypto)
+        crypto::open(&self.key, stored).map_err(ProviderError::KeyUnreadable)
     }
 
     pub(super) fn view(&self, row: &ProviderRow) -> Result<Option<ProviderView>, ProviderError> {
@@ -90,7 +91,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::Crypto`] when opening a stored key fails and
+    /// [`ProviderError::KeyUnreadable`] when opening a stored key fails and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn list(&self) -> Result<Vec<ProviderView>, ProviderError> {
         let tuples = sqlx::query_as::<_, ProviderTuple>(
@@ -120,22 +121,29 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::IdentifierInvalid`] for a non-ASCII or empty identifier,
-    /// [`ProviderError::FieldsRequired`] for an empty base URL or blank model ID,
-    /// [`ProviderError::BaseUrlInvalid`] for a non-HTTP(S) base URL,
-    /// [`ProviderError::ModelParamsInvalid`] when a model parameter is invalid,
+    /// [`ProviderError::Invalid`] listing every rule the input broke,
+    /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
     /// [`ProviderError::IdentifierTaken`] when the custom identifier is taken,
-    /// [`ProviderError::Crypto`] when sealing fails, and
+    /// [`ProviderError::Seal`] when sealing fails, and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn create(&self, input: CreateProviderInput) -> Result<ProviderView, ProviderError> {
-        let identifier = input.identifier.trim();
+        let mut violations = Vec::new();
+        let identifier = valid_identifier(&input.identifier).unwrap_or_else(|violation| {
+            violations.push(violation);
+            ""
+        });
+        let base_url = valid_base_url(&input.base_url).unwrap_or_else(|violation| {
+            violations.push(violation);
+            ""
+        });
+        let validated = provider_model::validate_models(input.models, input.api_format)?;
+        violations.extend(validated.violations);
+        if !violations.is_empty() {
+            return Err(ProviderError::Invalid(violations));
+        }
+        let models = validated.models;
         let name = input.name.trim();
         let name = if name.is_empty() { identifier } else { name };
-        if identifier.is_empty() || !identifier.chars().all(|c| matches!(c, ' '..='~')) {
-            return Err(ProviderError::IdentifierInvalid);
-        }
-        let base_url = valid_base_url(&input.base_url)?;
-        let models = provider_model::validate_models(input.models, input.api_format)?;
         let sealed = self.seal_key(&input.api_key)?;
         let id = Uuid::new_v4();
         let api_path = input.api_path.trim().to_owned();
@@ -233,19 +241,4 @@ impl<C: Connector> ProviderService<C> {
         .transpose()?
         .ok_or(ProviderError::NotFound)
     }
-}
-
-pub(super) fn valid_base_url(raw: &str) -> Result<&str, ProviderError> {
-    let base_url = raw.trim().trim_end_matches('/');
-    if base_url.is_empty() {
-        return Err(ProviderError::FieldsRequired);
-    }
-    let is_http = base_url
-        .strip_prefix("https://")
-        .or_else(|| base_url.strip_prefix("http://"))
-        .is_some_and(|address| !address.is_empty() && !address.contains(char::is_whitespace));
-    if !is_http {
-        return Err(ProviderError::BaseUrlInvalid);
-    }
-    Ok(base_url)
 }

@@ -1768,6 +1768,7 @@ dependencies = [
  "dunce",
  "futures",
  "lemma-core",
+ "lemma-proto",
  "serde",
  "serde_json",
  "sha2",

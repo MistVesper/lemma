@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, CacheControlWire, ModelCapabilities, PARAM_CATALOG,
-    ParamDomain, ParamKey, ParamSpec, ParamValue, PromptCacheWire, TurnParams, WebSearchMode,
-    find_catalog_entry, resolve_turn_params, unlisted_model_defaults,
+    ParamDomain, ParamKey, ParamSpec, ParamValue, ParamViolation, PromptCacheWire, TurnParams,
+    WebSearchMode, find_catalog_entry, resolve_turn_params, unlisted_model_defaults,
     validate_and_normalize_params,
 };
 
@@ -147,6 +147,48 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
     assert!(
         validate_and_normalize_params(ApiFormat::OpenAiCompatible, vec![dup.clone(), dup]).is_err(),
         "duplicate keys rejected"
+    );
+}
+
+#[test]
+fn a_rejected_parameter_states_whether_a_user_can_fix_it() {
+    let unsupported = validate_and_normalize_params(
+        ApiFormat::OpenAiCompatible,
+        vec![ParamSpec {
+            key: "reasoning_effort".to_owned(),
+            domain: ParamDomain::Enum {
+                values: vec!["bogus".to_owned()],
+                default_value: None,
+            },
+        }],
+    );
+    let out_of_range = validate_and_normalize_params(
+        ApiFormat::OpenAiCompatible,
+        vec![ParamSpec {
+            key: "temperature".to_owned(),
+            domain: ParamDomain::FloatRange {
+                min: 2.0,
+                max: 1.0,
+                default_value: None,
+            },
+        }],
+    );
+
+    let Err(unsupported) = unsupported else {
+        panic!("a choice outside the catalog must be rejected");
+    };
+    let Err(out_of_range) = out_of_range else {
+        panic!("inverted bounds must be rejected");
+    };
+    assert_eq!(
+        unsupported.violation,
+        ParamViolation::Unsupported,
+        "{unsupported:?}"
+    );
+    assert_eq!(
+        out_of_range.violation,
+        ParamViolation::OutOfRange,
+        "{out_of_range:?}"
     );
 }
 

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { FieldViolation_Field } from "@/gen/lemma/v1/errors_pb";
 import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import type { ApiFormat } from "@/gen/lemma/v1/provider_pb";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
@@ -16,7 +17,6 @@ import { ProviderSource } from "../store";
 import type {
     CapabilityCatalogItem,
     Model,
-    ModelTemplate,
     ParamCatalogItem,
     Provider,
     ProviderPatch,
@@ -33,10 +33,14 @@ interface ProviderDetailProps {
     provider: Provider;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
-    modelTemplate: ModelTemplate | undefined;
+    onNewModels: (
+        apiFormat: ApiFormat,
+        baseUrl: string,
+        ids: string[],
+    ) => Promise<Model[]>;
     onSave: (patch: ProviderPatch) => Promise<void>;
     onToggleEnabled: (enabled: boolean) => void;
-    onModelsChange: (models: Model[]) => void;
+    onModelsChange: (models: Model[]) => Promise<void>;
     onFetchModels: () => Promise<string[]>;
     onCheck: (model: string) => Promise<string>;
     onReset: () => Promise<void>;
@@ -54,7 +58,7 @@ export function ProviderDetail({
     provider,
     capabilityCatalog,
     paramCatalog,
-    modelTemplate,
+    onNewModels,
     onSave,
     onToggleEnabled,
     onModelsChange,
@@ -205,7 +209,9 @@ export function ProviderDetail({
                 models={provider.models}
                 capabilityCatalog={capabilityCatalog}
                 paramCatalog={paramCatalog}
-                modelTemplate={modelTemplate}
+                onNewModels={(ids) =>
+                    onNewModels(provider.apiFormat, values.baseUrl, ids)
+                }
                 fetchDisabled={dirty}
                 onChange={onModelsChange}
                 onFetch={onFetchModels}

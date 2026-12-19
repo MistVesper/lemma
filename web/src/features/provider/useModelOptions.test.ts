@@ -11,7 +11,6 @@ import {
 import type { Model, Provider } from "@/gen/lemma/v1/provider_pb";
 import { READY_STATE } from "@/store/loaded-hook";
 
-import { newModel } from "./new-model";
 import { useProviderStore } from "./store";
 import { useModelOptions } from "./useModelOptions";
 
@@ -24,7 +23,6 @@ const rpc = vi.hoisted(() => ({
                 providers: [];
                 capabilityCatalog: [];
                 paramCatalog: [];
-                modelTemplates: [];
             }>
         >(),
 }));
@@ -32,11 +30,7 @@ const rpc = vi.hoisted(() => ({
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
 const model = (id: string, enabled = true): Model =>
-    create(ModelSchema, {
-        ...newModel(id, undefined),
-        name: `Model ${id}`,
-        enabled,
-    });
+    create(ModelSchema, { id, name: `Model ${id}`, enabled });
 
 const provider = (
     patch: Omit<Partial<Provider>, "$typeName" | "$unknown"> = {},
@@ -109,7 +103,6 @@ it("loads the providers on first use", async () => {
         providers: [],
         capabilityCatalog: [],
         paramCatalog: [],
-        modelTemplates: [],
     });
 
     renderHook(() => useModelOptions());

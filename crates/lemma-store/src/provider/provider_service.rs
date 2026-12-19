@@ -2,6 +2,7 @@ mod connection_check;
 mod create_input;
 mod input_rules;
 mod live_connection;
+mod new_models;
 mod predefined;
 mod provider_binding;
 mod provider_view;

@@ -42,6 +42,8 @@ message FieldViolation {
     FIELD_MESSAGE_CONTENT = 6;
     // Model chosen for a message or a connection check.
     FIELD_MODEL = 7;
+    // Context window of the model row at model_index.
+    FIELD_MODEL_CONTEXT_WINDOW = 8;
   }
   enum Rule {
     RULE_UNSPECIFIED = 0;
@@ -53,7 +55,7 @@ message FieldViolation {
   }
   Field field = 1;
   Rule rule = 2;
-  // Zero-based model row; set for FIELD_MODEL_ID and FIELD_MODEL_PARAM.
+  // Zero-based model row; set for FIELD_MODEL_ID, FIELD_MODEL_PARAM, and FIELD_MODEL_CONTEXT_WINDOW.
   optional uint32 model_index = 3;
   // Parameter key such as temperature; set for FIELD_MODEL_PARAM.
   string param_key = 4;
@@ -67,6 +69,8 @@ message NotFound {
     RESOURCE_MESSAGE = 3;
     // Session directory that is missing or no longer an existing absolute directory.
     RESOURCE_DIRECTORY = 4;
+    // Model absent from its provider's model list.
+    RESOURCE_MODEL = 5;
   }
   Resource resource = 1;
 }

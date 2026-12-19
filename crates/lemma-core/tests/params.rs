@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, CacheControlWire, ModelCapabilities, PARAM_CATALOG,
     ParamDomain, ParamKey, ParamSpec, ParamValue, ParamViolation, PromptCacheWire, TurnParams,
-    WebSearchMode, find_catalog_entry, resolve_turn_params, unlisted_model_defaults,
+    WebSearchMode, find_catalog_entry, new_model_defaults, resolve_turn_params,
     validate_and_normalize_params,
 };
 
@@ -395,10 +395,10 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
     );
 
     for fmt in ApiFormat::ALL {
-        let (caps, unlisted_specs) = unlisted_model_defaults(fmt, true);
+        let (caps, default_specs) = new_model_defaults(fmt);
         assert!(caps.tools, "{fmt:?}");
         assert!(
-            validate_and_normalize_params(fmt, unlisted_specs).is_ok(),
+            validate_and_normalize_params(fmt, default_specs).is_ok(),
             "{fmt:?}"
         );
     }

@@ -8,7 +8,6 @@ import {
     IntRangeDomainSchema,
     ModelCapabilitiesSchema,
     ModelSchema,
-    ModelTemplateSchema,
     ParamCatalogItemSchema,
     ParamSpecSchema,
     ProviderSchema,
@@ -17,7 +16,6 @@ import {
 import type {
     CapabilityCatalogItem,
     Model,
-    ModelTemplate,
     ParamCatalogItem,
     Provider,
 } from "@/gen/lemma/v1/provider_pb";
@@ -37,7 +35,6 @@ const rpc = vi.hoisted(() => ({
                 providers: Provider[];
                 capabilityCatalog: CapabilityCatalogItem[];
                 paramCatalog: ParamCatalogItem[];
-                modelTemplates: ModelTemplate[];
             }>
         >(),
     createProvider: vi.fn<(req: object) => Promise<Reply>>(),
@@ -54,6 +51,14 @@ const rpc = vi.hoisted(() => ({
     deleteProvider: vi.fn<(req: { id: string }) => Promise<object>>(),
     fetchModels:
         vi.fn<(req: { id: string }) => Promise<{ models: string[] }>>(),
+    newModels:
+        vi.fn<
+            (req: {
+                apiFormat: ApiFormat;
+                baseUrl: string;
+                ids: string[];
+            }) => Promise<{ models: Model[] }>
+        >(),
     checkProvider:
         vi.fn<
             (req: { id: string; model: string }) => Promise<{ error: string }>
@@ -157,9 +162,6 @@ beforeEach(async () => {
             create(CapabilityCatalogItemSchema, { key: "tools" }),
         ],
         paramCatalog: [create(ParamCatalogItemSchema, { wire: "stream" })],
-        modelTemplates: [
-            create(ModelTemplateSchema, { apiFormat: ApiFormat.OPENAI }),
-        ],
     });
     await state().refresh();
 });
@@ -168,7 +170,6 @@ it("loads custom and predefined providers and catalogs directly as protobuf mess
     expect(state().loadState).toEqual({ status: "ready" });
     expect(state().capabilityCatalog).toHaveLength(1);
     expect(state().paramCatalog).toHaveLength(1);
-    expect(state().modelTemplates).toHaveLength(1);
     expect(
         state().list.map((provider) => [
             provider.id,
@@ -194,7 +195,6 @@ it("captures refresh failures in loadState and recovers on retry", async () => {
         providers: [predefinedProvider()],
         capabilityCatalog: [],
         paramCatalog: [],
-        modelTemplates: [],
     });
     await state().refresh();
     expect(state().loadState.status).toBe("ready");
@@ -284,4 +284,19 @@ it("removes a deleted custom provider and proxies fetchModels and checkProvider"
     await expect(state().checkProvider("o", "m1")).resolves.toBe(
         "401 Unauthorized",
     );
+});
+
+it("asks the engine to build the models a provider is about to list", async () => {
+    rpc.newModels.mockResolvedValue({ models: [opusModel] });
+
+    await expect(
+        state().newModels(ApiFormat.ANTHROPIC, "https://api.example.com", [
+            "claude-opus-5-5",
+        ]),
+    ).resolves.toEqual([opusModel]);
+    expect(rpc.newModels.mock.lastCall?.[0]).toEqual({
+        apiFormat: ApiFormat.ANTHROPIC,
+        baseUrl: "https://api.example.com",
+        ids: ["claude-opus-5-5"],
+    });
 });

@@ -12,6 +12,9 @@ failure:
     directory:
       en: "This directory doesn't exist, choose another one"
       zh: "该目录不存在，请重新选择"
+    model:
+      en: "This model is no longer in its provider's model list, choose another one"
+      zh: "该模型已不在服务商的模型列表中，请重新选择"
   failedPrecondition:
     sessionBusy:
       en: "Wait for the current reply to finish"
@@ -47,6 +50,9 @@ failure:
     modelParam:
       en: "Model parameter"
       zh: "模型参数"
+    modelContextWindow:
+      en: "Context window"
+      zh: "上下文窗口"
     sessionTitle:
       en: "Title"
       zh: "标题"

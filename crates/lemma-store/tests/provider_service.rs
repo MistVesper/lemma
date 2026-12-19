@@ -1,12 +1,14 @@
 //! Provider flows against a migrated database.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, Endpoint,
-    ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue, TurnParams,
-    WebSearchMode,
+    Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, ContextWindowRegistry,
+    Endpoint, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue,
+    RegistryProvider, TurnParams, WebSearchMode,
 };
 use lemma_proto::lemma::v1::FieldViolation;
 use lemma_proto::lemma::v1::field_violation::{Field, Rule};
@@ -16,6 +18,7 @@ use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, ProviderSource,
     ProviderView, UpdateProviderInput,
 };
+use tokio::task;
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -51,6 +54,45 @@ impl Connector for EndpointConnector {
             endpoint.api_key,
         ])
     }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
+    }
+}
+
+#[derive(Debug)]
+struct RegistryConnector {
+    fetches: Arc<AtomicUsize>,
+    registry: Option<ContextWindowRegistry>,
+}
+
+impl Connector for RegistryConnector {
+    type Adapter = BoundEndpoint;
+
+    fn connect(&self, endpoint: Endpoint) -> BoundEndpoint {
+        BoundEndpoint(endpoint)
+    }
+
+    async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
+        Ok(Vec::new())
+    }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        self.fetches.fetch_add(1, Ordering::SeqCst);
+        task::yield_now().await;
+        self.registry
+            .clone()
+            .ok_or_else(|| ModelError::new("models.dev unreachable".to_owned()))
+    }
+}
+
+fn deepseek_registry() -> ContextWindowRegistry {
+    ContextWindowRegistry {
+        providers: vec![RegistryProvider {
+            api_url: "https://api.deepseek.com".to_owned(),
+            context_windows: HashMap::from([("deepseek-chat".to_owned(), 128_000)]),
+        }],
+    }
 }
 
 fn service(db: DbPool) -> ProviderService<EndpointConnector> {
@@ -59,7 +101,7 @@ fn service(db: DbPool) -> ProviderService<EndpointConnector> {
 
 fn models(ids: &[&str]) -> Vec<ProviderModel> {
     ids.iter()
-        .map(|id| ProviderModel::simple(id, ApiFormat::OpenAiCompatible, true))
+        .map(|id| ProviderModel::new(id, ApiFormat::OpenAiCompatible, 128_000))
         .collect()
 }
 
@@ -345,10 +387,10 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
         .update(
             before.id,
             UpdateProviderInput {
-                models: Some(vec![ProviderModel::simple(
+                models: Some(vec![ProviderModel::new(
                     "   ",
                     ApiFormat::OpenAiCompatible,
-                    true,
+                    128_000,
                 )]),
                 ..Default::default()
             },
@@ -365,7 +407,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
                             default_value: Some(true),
                         },
                     }],
-                    ..ProviderModel::simple("m-1", ApiFormat::OpenAiCompatible, true)
+                    ..ProviderModel::new("m-1", ApiFormat::OpenAiCompatible, 128_000)
                 }]),
                 ..Default::default()
             },
@@ -384,7 +426,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
                             default_value: None,
                         },
                     }],
-                    ..ProviderModel::simple("m-1", ApiFormat::OpenAiCompatible, true)
+                    ..ProviderModel::new("m-1", ApiFormat::OpenAiCompatible, 128_000)
                 }]),
                 ..Default::default()
             },
@@ -400,7 +442,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
                     id: "  m-1 ".to_owned(),
                     name: "  ".to_owned(),
                     enabled: true,
-                    context_window: Some(128_000),
+                    context_window: 128_000,
                     vendor: " openai ".to_owned(),
                     release_date: " 2026-05-01 ".to_owned(),
                     capabilities: ModelCapabilities {
@@ -447,6 +489,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
     assert_eq!(normalized.name, "main");
     assert_eq!(normalized.models[0].id, "m-1");
     assert_eq!(normalized.models[0].name, "m-1");
+    assert_eq!(normalized.models[0].context_window, 128_000);
     assert_eq!(normalized.models[0].vendor, "openai");
     assert_eq!(normalized.models[0].release_date, "2026-05-01");
     assert_eq!(normalized.models[0].params.len(), 1);
@@ -760,8 +803,11 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
                 WebSearchMode::Unspecified,
                 &TurnParams::default(),
             )
-            .await?;
-        assert!(unlisted.plan.tool_calling);
+            .await;
+        assert!(
+            matches!(unlisted, Err(ProviderError::ModelNotFound)),
+            "a model {slug} does not list cannot be bound: {unlisted:?}"
+        );
     }
 
     let unlisted_openai = providers
@@ -771,9 +817,11 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
             WebSearchMode::Unspecified,
             &TurnParams::default(),
         )
-        .await?;
-    assert!(unlisted_openai.plan.tool_calling);
-    assert!(unlisted_openai.plan.capabilities.stream_include_usage);
+        .await;
+    assert!(
+        matches!(unlisted_openai, Err(ProviderError::ModelNotFound)),
+        "a model openai-chat does not list cannot be bound: {unlisted_openai:?}"
+    );
     Ok(())
 }
 
@@ -807,7 +855,7 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
     ));
     assert!(matches!(
         providers.check(created.id, " unlisted ").await,
-        Err(ProviderError::Check(_))
+        Err(ProviderError::ModelNotFound)
     ));
     assert!(matches!(
         providers.check(Uuid::new_v4(), "model-a").await,
@@ -917,5 +965,189 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
         providers.reset(retired).await,
         Err(ProviderError::NotFound)
     ));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_model_without_a_context_window_names_its_row() -> Result<(), Box<dyn Error>> {
+    let db = db::in_memory().await?;
+    let providers = service(db);
+
+    let rejected = providers
+        .create(CreateProviderInput {
+            models: vec![
+                ProviderModel::new("m-1", ApiFormat::OpenAiCompatible, 128_000),
+                ProviderModel::new("m-2", ApiFormat::OpenAiCompatible, 0),
+            ],
+            ..new_provider("main")
+        })
+        .await;
+
+    assert_eq!(
+        violations(rejected.err()),
+        vec![violation(
+            Field::ModelContextWindow,
+            Rule::Required,
+            Some(1),
+            ""
+        )]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<(), Box<dyn Error>>
+{
+    let db = db::in_memory().await?;
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let providers = ProviderService::new(
+        db,
+        "test-secret-key",
+        RegistryConnector {
+            fetches: Arc::clone(&fetches),
+            registry: Some(deepseek_registry()),
+        },
+    );
+
+    let built = providers
+        .new_models(
+            ApiFormat::Anthropic,
+            "https://api.deepseek.com/anthropic",
+            &["deepseek-chat".to_owned(), "unknown-model".to_owned()],
+        )
+        .await;
+
+    assert_eq!(
+        built.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+        ["deepseek-chat", "unknown-model"],
+        "one model per requested id, in request order"
+    );
+    assert_eq!(built[0].context_window, 128_000, "models.dev window");
+    assert_eq!(built[1].context_window, 1_000_000, "default window");
+    assert!(
+        built.iter().all(|m| m.enabled
+            && m.name == m.id
+            && m.vendor.is_empty()
+            && m.release_date.is_empty()),
+        "enabled models named after their id: {built:?}"
+    );
+    assert!(
+        built[0].capabilities.tools,
+        "the defaults of the API format"
+    );
+    assert!(
+        built[0].params.iter().any(|p| p.key == "max_tokens"),
+        "the Anthropic defaults mount max_tokens: {:?}",
+        built[0].params
+    );
+    assert_eq!(fetches.load(Ordering::SeqCst), 1, "one registry fetch");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
+-> Result<(), Box<dyn Error>> {
+    let db = db::in_memory().await?;
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let providers = ProviderService::new(
+        db.clone(),
+        "test-secret-key",
+        RegistryConnector {
+            fetches: Arc::clone(&fetches),
+            registry: Some(deepseek_registry()),
+        },
+    );
+    let ids = ["deepseek-chat".to_owned()];
+
+    let first = providers
+        .new_models(
+            ApiFormat::OpenAiCompatible,
+            "https://api.deepseek.com",
+            &ids,
+        )
+        .await;
+    let cached = providers
+        .new_models(
+            ApiFormat::OpenAiCompatible,
+            "https://api.deepseek.com",
+            &ids,
+        )
+        .await;
+    assert_eq!(first[0].context_window, 128_000, "published window");
+    assert_eq!(cached[0].context_window, 128_000, "cached window");
+    assert_eq!(
+        fetches.load(Ordering::SeqCst),
+        1,
+        "the cached registry serves the second call"
+    );
+
+    let offline_fetches = Arc::new(AtomicUsize::new(0));
+    let offline = ProviderService::new(
+        db,
+        "test-secret-key",
+        RegistryConnector {
+            fetches: Arc::clone(&offline_fetches),
+            registry: None,
+        },
+    );
+    let built = offline
+        .new_models(
+            ApiFormat::OpenAiCompatible,
+            "https://api.deepseek.com",
+            &ids,
+        )
+        .await;
+    let retried = offline
+        .new_models(
+            ApiFormat::OpenAiCompatible,
+            "https://api.deepseek.com",
+            &ids,
+        )
+        .await;
+
+    assert_eq!(built[0].context_window, 1_000_000, "default window");
+    assert_eq!(retried[0].context_window, 1_000_000, "default window");
+    assert_eq!(
+        offline_fetches.load(Ordering::SeqCst),
+        2,
+        "a failed fetch is not cached"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn concurrent_new_models_calls_share_one_registry_fetch() -> Result<(), Box<dyn Error>> {
+    let db = db::in_memory().await?;
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let providers = ProviderService::new(
+        db,
+        "test-secret-key",
+        RegistryConnector {
+            fetches: Arc::clone(&fetches),
+            registry: Some(deepseek_registry()),
+        },
+    );
+    let ids = ["deepseek-chat".to_owned()];
+
+    let (first, second) = tokio::join!(
+        providers.new_models(
+            ApiFormat::OpenAiCompatible,
+            "https://api.deepseek.com",
+            &ids
+        ),
+        providers.new_models(
+            ApiFormat::OpenAiCompatible,
+            "https://api.deepseek.com",
+            &ids
+        ),
+    );
+
+    assert_eq!(
+        fetches.load(Ordering::SeqCst),
+        1,
+        "concurrent callers wait on one fetch"
+    );
+    assert_eq!(first[0].context_window, 128_000, "published window");
+    assert_eq!(second[0].context_window, 128_000, "published window");
     Ok(())
 }

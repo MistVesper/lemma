@@ -19,6 +19,9 @@ pub(crate) fn map_domain(e: ProviderError) -> ConnectError {
             failure::failed_precondition(v1::failed_precondition::Reason::ApiKeyRequired)
         }
         ProviderError::ModelRequired => failure::field_violation(Field::Model, Rule::Required),
+        ProviderError::ModelNotFound => {
+            failure::not_found(v1::not_found::Resource::Model, String::new())
+        }
         ProviderError::NotFound => {
             failure::not_found(v1::not_found::Resource::Provider, String::new())
         }

@@ -5,7 +5,7 @@ import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.ModelTemplate
+import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.QueuedInput
@@ -24,8 +24,8 @@ import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.listMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.message
 import io.github.mistvesper.gen.lemma.v1.messageSettled
+import io.github.mistvesper.gen.lemma.v1.model
 import io.github.mistvesper.gen.lemma.v1.modelCapabilities
-import io.github.mistvesper.gen.lemma.v1.modelTemplate
 import io.github.mistvesper.gen.lemma.v1.paramSpec
 import io.github.mistvesper.gen.lemma.v1.provider
 import io.github.mistvesper.gen.lemma.v1.queueUpdated
@@ -46,13 +46,16 @@ import io.github.mistvesper.gen.lemma.v1.watchSessionResponse
 import io.github.mistvesper.gen.lemma.v1.webProvider
 
 /**
- * The OpenAI [ModelTemplate] as the engine lists it: tool calling, usage in streams, and streaming
- * on.
+ * An enabled OpenAI [Model] named and identified by [id], with a context window, usage in streams,
+ * and streaming on; tool calling is on unless [tools] is false.
  */
-val SAMPLE_MODEL_TEMPLATE: ModelTemplate = modelTemplate {
-    apiFormat = ApiFormat.API_FORMAT_OPENAI
+fun sampleModel(id: String, tools: Boolean = true): Model = model {
+    this.id = id
+    name = id
+    enabled = true
+    contextWindow = 1_000_000
     capabilities = modelCapabilities {
-        tools = true
+        this.tools = tools
         streamIncludeUsage = true
     }
     params += paramSpec {
@@ -78,7 +81,7 @@ fun sampleProvider(
     baseUrl = "https://api.example.com/v1"
     apiPath = ""
     this.apiKey = apiKey
-    this.models.addAll(models.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
+    this.models.addAll(models.map { sampleModel(it) })
 }
 
 /** A predefined [Provider] serving Anthropic format with tool-capable [models]. */
@@ -95,7 +98,7 @@ fun samplePredefinedProvider(
     this.enabled = enabled
     apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
     this.apiKey = apiKey
-    this.models.addAll(models.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
+    this.models.addAll(models.map { sampleModel(it) })
 }
 
 /** A Protobuf [WebProvider] sample for tests. */

@@ -4,7 +4,6 @@ use lemma_core::{Connector, Endpoint, TurnParams, WebSearchMode};
 
 use crate::provider::preset;
 use crate::provider::provider_error::ProviderError;
-use crate::provider::provider_model::ProviderModel;
 use crate::provider::provider_row::{ProviderRow, ProviderSource};
 
 use super::provider_binding::ProviderBinding;
@@ -14,12 +13,11 @@ impl<C: Connector> ProviderService<C> {
     /// Binds a provider for one turn, intersecting caller parameters with the
     /// selected model's capabilities and parameter specifications.
     ///
-    /// A model absent from the provider's list falls back to [`ProviderModel::simple`].
-    ///
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when no such provider or its predefined
-    /// catalog entry exists, [`ProviderError::KeyUnreadable`] when opening the key
+    /// catalog entry exists, [`ProviderError::ModelNotFound`] when the provider
+    /// does not list the model, [`ProviderError::KeyUnreadable`] when opening the key
     /// fails, and [`ProviderError::Store`] when the database fails.
     pub async fn bind(
         &self,
@@ -29,13 +27,8 @@ impl<C: Connector> ProviderService<C> {
         turn_params: &TurnParams,
     ) -> Result<ProviderBinding<C::Adapter>, ProviderError> {
         let row = self.find_verified_row(id).await?;
-        let unlisted;
-        let target = match row.models.iter().find(|entry| entry.id == model) {
-            Some(entry) => entry,
-            None => {
-                unlisted = ProviderModel::simple(model, row.api_format, true);
-                &unlisted
-            }
+        let Some(target) = row.models.iter().find(|entry| entry.id == model) else {
+            return Err(ProviderError::ModelNotFound);
         };
         let plan = target.resolve_turn(row.api_format, web_search_mode, turn_params);
         let endpoint = self.endpoint_from_row(&row)?;

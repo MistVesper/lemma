@@ -370,8 +370,8 @@ pub(crate) fn assert_stream_expected(end: &Value, expected: &Expected) {
 use std::sync::Arc;
 
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelCapabilities, ModelError,
-    ModelRequest, ParamDomain, ParamSpec,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint,
+    ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
@@ -427,6 +427,10 @@ impl<A: Adapter + 'static> Connector for SharedConnector<A> {
 
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(Vec::new())
+    }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
     }
 }
 
@@ -518,7 +522,7 @@ pub(crate) async fn setup<A: Adapter + 'static>(
                 id: "m".to_owned(),
                 name: "m".to_owned(),
                 enabled: true,
-                context_window: None,
+                context_window: 128_000,
                 vendor: String::new(),
                 release_date: String::new(),
                 capabilities: ModelCapabilities {

@@ -5,7 +5,9 @@ use std::error::Error;
 use lemma_store::db::{self, DbPool};
 use uuid::Uuid;
 
-use lemma_core::{Adapter, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest};
+use lemma_core::{
+    Adapter, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError, ModelRequest,
+};
 use lemma_store::crypto::CryptoError;
 use lemma_store::provider::{
     ProviderError, ProviderService, UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
@@ -33,6 +35,10 @@ impl Connector for NoConnector {
 
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(Vec::new())
+    }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
     }
 }
 

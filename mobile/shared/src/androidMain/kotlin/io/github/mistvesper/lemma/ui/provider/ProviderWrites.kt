@@ -31,12 +31,13 @@ internal class ProviderWrites(
 
     /**
      * Shows the provider changed by [change] at once and saves it with the request [request] builds
-     * from it, restoring the provider before the change when the update fails.
+     * from it, restoring the provider before the change when the update fails; a [change] that
+     * returns null leaves the provider as it is and saves nothing.
      */
-    fun update(change: (Provider) -> Provider, request: (Provider) -> UpdateProviderRequest) =
+    fun update(change: (Provider) -> Provider?, request: (Provider) -> UpdateProviderRequest) =
         launch {
             val previous = provider()
-            val changed = change(previous)
+            val changed = change(previous) ?: return@launch
             show(changed)
             try {
                 show(api.updateProvider(request(changed)))

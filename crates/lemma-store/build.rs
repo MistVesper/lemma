@@ -37,8 +37,7 @@ struct PresetModel {
     id: String,
     name: String,
     enabled: bool,
-    #[serde(default)]
-    context_window: Option<u32>,
+    context_window: u32,
     #[serde(default)]
     vendor: String,
     #[serde(default)]
@@ -59,7 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("cargo:rerun-if-changed={rel}");
         let raw = fs::read_to_string(&rel)?;
         let preset: PresetFile =
-            serde_json::from_str(&raw).map_err(|e| format!("{rel}: invalid JSON: {e}"))?;
+            serde_json::from_str(&raw).map_err(|e| format!("{rel}: invalid preset: {e}"))?;
         if preset.identifier != *slug {
             return Err(format!("{rel}: identifier `{}` != `{slug}`", preset.identifier).into());
         }
@@ -99,7 +98,7 @@ fn emit_model(
     let c = model.capabilities;
     writeln!(
         out,
-        "        ProviderModel {{ id: {:?}.to_owned(), name: {:?}.to_owned(), enabled: {}, context_window: {:?}, vendor: {:?}.to_owned(), release_date: {:?}.to_owned(), capabilities: ModelCapabilities {{ tools: {}, image_input: {}, audio_input: {}, video_input: {}, file_input: {}, developer_role: {}, stream_include_usage: {}, prompt_cache_key: {}, encrypted_reasoning: {}, deepseek_web_search: {}, glm_web_search: {}, google_search: {}, url_context: {} }}, params: vec![",
+        "        ProviderModel {{ id: {:?}.to_owned(), name: {:?}.to_owned(), enabled: {}, context_window: {}, vendor: {:?}.to_owned(), release_date: {:?}.to_owned(), capabilities: ModelCapabilities {{ tools: {}, image_input: {}, audio_input: {}, video_input: {}, file_input: {}, developer_role: {}, stream_include_usage: {}, prompt_cache_key: {}, encrypted_reasoning: {}, deepseek_web_search: {}, glm_web_search: {}, google_search: {}, url_context: {} }}, params: vec![",
         model.id,
         model.name,
         model.enabled,

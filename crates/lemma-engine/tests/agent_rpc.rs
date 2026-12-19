@@ -305,6 +305,18 @@ async fn setup() -> Result<Setup, Box<dyn Error>> {
             .route("/v1/responses", post(responses_endpoint)),
     )
     .await?;
+    let models: Vec<Value> = ["answer", "tools", "fail", "hang", "wait", "m"]
+        .iter()
+        .map(|id| {
+            json!({
+                "id": id,
+                "enabled": true,
+                "contextWindow": 128000,
+                "capabilities": { "tools": true, "streamIncludeUsage": true },
+                "params": [{ "key": "stream", "flag": { "defaultValue": true } }],
+            })
+        })
+        .collect();
     let provider = engine
         .call(
             CREATE_PROVIDER,
@@ -313,6 +325,7 @@ async fn setup() -> Result<Setup, Box<dyn Error>> {
                 "identifier": "vendor",
                 "baseUrl": format!("{base_url}/v1"),
                 "apiKey": "sk-1",
+                "models": models,
             }),
         )
         .await?;
@@ -970,6 +983,7 @@ async fn a_model_without_tool_calling_sees_no_tools_and_no_earlier_tool_calls()
                     "models": [{
                         "id": "plain",
                         "enabled": true,
+                        "contextWindow": 128000,
                         "capabilities": { "tools": false },
                         "params": [{ "key": "stream", "flag": { "defaultValue": true } }],
                     }],
@@ -1118,6 +1132,11 @@ async fn invalid_requests_carry_their_failures_and_turns_fail_on_bad_workspaces(
             SEND_INPUT,
             send(&session, unknown, "m", "hi"),
             Expected::Failure(not_found_failure(Resource::Provider)),
+        ),
+        (
+            SEND_INPUT,
+            send(&session, &provider, "unlisted", "hi"),
+            Expected::Failure(not_found_failure(Resource::Model)),
         ),
         (
             SEND_INPUT,
@@ -1301,6 +1320,7 @@ async fn algebraic_request_params_and_builtin_web_search_round_trip_across_all_f
                         "id": "search",
                         "name": "Search Model",
                         "enabled": true,
+                        "contextWindow": 128000,
                         "capabilities": {
                             "tools": true,
                             "developerRole": true,
@@ -1396,6 +1416,7 @@ async fn algebraic_request_params_and_builtin_web_search_round_trip_across_all_f
                 "models": [{
                     "id": "gpt-5.4",
                     "enabled": true,
+                    "contextWindow": 128000,
                     "capabilities": { "tools": true, "encryptedReasoning": true },
                     "params": [
                         { "key": "stream", "flag": { "defaultValue": true } },
@@ -1451,6 +1472,7 @@ async fn algebraic_request_params_and_builtin_web_search_round_trip_across_all_f
                 "models": [{
                     "id": "claude-opus-5-5",
                     "enabled": true,
+                    "contextWindow": 128000,
                     "capabilities": { "tools": true },
                     "params": [
                         { "key": "stream", "flag": { "defaultValue": true } },
@@ -1510,6 +1532,7 @@ async fn algebraic_request_params_and_builtin_web_search_round_trip_across_all_f
                 "models": [{
                     "id": "gemini-4-carbon",
                     "enabled": true,
+                    "contextWindow": 128000,
                     "capabilities": { "tools": true, "googleSearch": true, "urlContext": true },
                     "params": [
                         { "key": "stream", "flag": { "defaultValue": false } },

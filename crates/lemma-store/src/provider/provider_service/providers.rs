@@ -1,11 +1,14 @@
 use std::fmt::{self, Debug};
+use std::sync::Arc;
+use std::time::Instant;
 
 use chrono::Utc;
 use sqlx::types::Json;
 use sqlx::{SqliteExecutor, SqlitePool};
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use lemma_core::{ApiFormat, Connector};
+use lemma_core::{ApiFormat, Connector, ContextWindowRegistry};
 
 use crate::crypto;
 use crate::db::DbPool;
@@ -24,6 +27,7 @@ pub struct ProviderService<C> {
     pub(super) db: SqlitePool,
     key: [u8; 32],
     pub(super) connector: C,
+    pub(super) context_windows: Mutex<Option<(Instant, Arc<ContextWindowRegistry>)>>,
 }
 
 impl<C: Debug> Debug for ProviderService<C> {
@@ -43,6 +47,7 @@ impl<C: Connector> ProviderService<C> {
             db: db.0,
             key: crypto::derive_key(secret_key),
             connector,
+            context_windows: Mutex::new(None),
         }
     }
 

@@ -1,7 +1,6 @@
 //! `ProviderService` over Connect on an engine: provider CRUD, baked presets,
-//! `capability_catalog`, `param_catalog`, and `model_templates` responses,
-//! algebraic `ParamSpec` validation across all four API formats, and web
-//! provider ordering.
+//! `capability_catalog` and `param_catalog` responses, algebraic `ParamSpec`
+//! validation across all four API formats, and web provider ordering.
 
 mod common;
 
@@ -87,6 +86,11 @@ fn provider(base_url: &str) -> Value {
                 "key": "stream",
                 "flag": { "defaultValue": true },
             }],
+        }, {
+            "id": "missing",
+            "name": "Missing upstream",
+            "enabled": true,
+            "contextWindow": 128000,
         }],
         "apiPath": "/chat/completions",
         "modelsPath": "/models",
@@ -147,28 +151,6 @@ async fn providers_and_catalogs_round_trip_through_create_list_update_and_delete
             .all(|item| item["reasoning"].is_null()),
         "sampling parameters are not reasoning parameters"
     );
-    let templates = listed.body["modelTemplates"]
-        .as_array()
-        .ok_or("missing modelTemplates")?;
-    let formats: Vec<&Value> = templates.iter().map(|t| &t["apiFormat"]).collect();
-    assert_eq!(
-        formats,
-        [
-            "API_FORMAT_OPENAI",
-            "API_FORMAT_OPENAI_RESPONSES",
-            "API_FORMAT_ANTHROPIC",
-            "API_FORMAT_GEMINI"
-        ]
-    );
-    let anthropic = &templates[2];
-    assert_eq!(anthropic["capabilities"]["tools"], true);
-    assert!(
-        anthropic["params"]
-            .as_array()
-            .is_some_and(|params| params.iter().any(|p| p["key"] == "max_tokens")),
-        "the Anthropic template mounts max_tokens: {anthropic}"
-    );
-
     let updated = engine
         .call(
             UPDATE,
@@ -184,6 +166,7 @@ async fn providers_and_catalogs_round_trip_through_create_list_update_and_delete
                         "id": "m2",
                         "name": "Model 2",
                         "enabled": true,
+                        "contextWindow": 256000,
                         "capabilities": { "tools": true },
                     }],
                 },
@@ -292,6 +275,7 @@ async fn all_param_domains_round_trip_and_invalid_params_report_their_failure()
                 "models": [{
                     "id": "gpt-test",
                     "enabled": true,
+                    "contextWindow": 128000,
                     "capabilities": {
                         "tools": true,
                         "imageInput": true,
@@ -364,8 +348,8 @@ async fn all_param_domains_round_trip_and_invalid_params_report_their_failure()
                     "identifier": "bad-params",
                     "baseUrl": "https://api.example.com/v1",
                     "models": [
-                        { "id": "m", "enabled": true },
-                        { "id": "m2", "enabled": true, "params": [bad_param] },
+                        { "id": "m", "enabled": true, "contextWindow": 128000 },
+                        { "id": "m2", "enabled": true, "contextWindow": 128000, "params": [bad_param] },
                     ],
                 }),
             )
@@ -453,8 +437,8 @@ async fn each_api_format_and_failures_round_trip() -> Result<(), Box<dyn Error>>
                     "identifier": format!("p{index}"),
                     "baseUrl": "https://api.example.com",
                     "models": [
-                        { "id": "m", "enabled": true, "capabilities": { "tools": true } },
-                        { "id": "bare", "enabled": true },
+                        { "id": "m", "enabled": true, "contextWindow": 128000, "capabilities": { "tools": true } },
+                        { "id": "bare", "enabled": true, "contextWindow": 128000 },
                     ],
                 }),
             )
@@ -476,7 +460,7 @@ async fn each_api_format_and_failures_round_trip() -> Result<(), Box<dyn Error>>
                 UPDATE,
                 &json!({
                     "id": id,
-                    "models": { "models": [{ "id": "bare", "enabled": true }] },
+                    "models": { "models": [{ "id": "bare", "enabled": true, "contextWindow": 128000 }] },
                 }),
             )
             .await?;
@@ -566,11 +550,15 @@ async fn each_api_format_and_failures_round_trip() -> Result<(), Box<dyn Error>>
     let missing = engine
         .call(CHECK, &json!({ "id": id, "model": "missing" }))
         .await?;
+    let unlisted = engine
+        .call(CHECK, &json!({ "id": id, "model": "unlisted" }))
+        .await?;
     assert_eq!((answering.status, &answering.body), (200, &json!({})));
     assert_eq!(
         missing.body,
         json!({ "error": "upstream 404: model not found" })
     );
+    assert_failure(&unlisted, &not_found_failure(Resource::Model));
 
     engine.reopen_with_secret_key("rotated").await?;
     let fetched = engine.call(FETCH, &json!({ "id": id })).await?;
@@ -597,9 +585,9 @@ async fn a_provider_input_reports_every_violation_in_one_failure() -> Result<(),
                 "identifier": " ",
                 "baseUrl": " ",
                 "models": [
-                    { "id": " ", "enabled": true },
-                    { "id": "m1", "enabled": true },
-                    { "id": "m1", "enabled": true },
+                    { "id": " ", "enabled": true, "contextWindow": 128000 },
+                    { "id": "m1", "enabled": true, "contextWindow": 0 },
+                    { "id": "m1", "enabled": true, "contextWindow": 128000 },
                 ],
             }),
         )
@@ -611,6 +599,7 @@ async fn a_provider_input_reports_every_violation_in_one_failure() -> Result<(),
             violation(Field::ProviderIdentifier, Rule::Required),
             violation(Field::ProviderBaseUrl, Rule::Required),
             model_violation(Field::ModelId, Rule::Required, 0, ""),
+            model_violation(Field::ModelContextWindow, Rule::Required, 1, ""),
             model_violation(Field::ModelId, Rule::Taken, 2, ""),
         ]),
     );

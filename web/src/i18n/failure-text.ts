@@ -69,6 +69,24 @@ export function fieldViolationTexts(
 }
 
 /**
+ * Localized lines a surface shows beside the controls it draws: one line per
+ * violation that `drawn` marks as belonging to no control on screen, or the
+ * text of a failure without violations.
+ */
+export function surfaceFailureTexts(
+    failure: Failure,
+    drawn: (violation: FieldViolation) => boolean,
+    t: TFunction,
+): string[] {
+    const violations = fieldViolations(failure);
+    const unbound = violations.filter((violation) => !drawn(violation));
+    if (unbound.length > 0) {
+        return unbound.map((violation) => violationText(violation, t));
+    }
+    return violations.length > 0 ? [] : [failureText(failure, t)];
+}
+
+/**
  * Localized lines a form shows beside its inputs: one line per violation that
  * names none of `fields`, the inputs the form shows on screen, or the text of a
  * failure that names no field.
@@ -78,14 +96,25 @@ export function formFailureTexts(
     fields: readonly FieldViolation_Field[],
     t: TFunction,
 ): string[] {
-    const violations = fieldViolations(failure);
-    const unbound = violations.filter(
-        (violation) => !fields.includes(violation.field),
+    return surfaceFailureTexts(
+        failure,
+        (violation) => fields.includes(violation.field),
+        t,
     );
-    if (unbound.length > 0) {
-        return unbound.map((violation) => violationText(violation, t));
-    }
-    return violations.length > 0 ? [] : [failureText(failure, t)];
+}
+
+/**
+ * Localized lines of the violations of `failure` that name model row
+ * `modelIndex`.
+ */
+export function modelRowViolationTexts(
+    failure: Failure,
+    modelIndex: number,
+    t: TFunction,
+): string[] {
+    return fieldViolations(failure)
+        .filter((violation) => violation.modelIndex === modelIndex)
+        .map((violation) => violationText(violation, t));
 }
 
 function fieldViolations(failure: Failure): readonly FieldViolation[] {

@@ -9,9 +9,9 @@ use lemma_proto::lemma::v1::{
     CheckProviderRequest, CheckProviderResponse, CreateProviderRequest, CreateProviderResponse,
     DeleteProviderRequest, DeleteProviderResponse, FetchModelsRequest, FetchModelsResponse,
     ListProvidersRequest, ListProvidersResponse, ListWebProvidersRequest, ListWebProvidersResponse,
-    ResetProviderRequest, ResetProviderResponse, SetWebProviderOrderRequest,
-    SetWebProviderOrderResponse, UpdateProviderRequest, UpdateProviderResponse,
-    UpdateWebProviderRequest, UpdateWebProviderResponse,
+    NewModelsRequest, NewModelsResponse, ResetProviderRequest, ResetProviderResponse,
+    SetWebProviderOrderRequest, SetWebProviderOrderResponse, UpdateProviderRequest,
+    UpdateProviderResponse, UpdateWebProviderRequest, UpdateWebProviderResponse,
 };
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderService, UpdateProviderInput, UpdateWebInput,
@@ -22,8 +22,8 @@ use crate::rpc::failure;
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::provider_failure::map_domain;
 use crate::rpc::provider_mapping::{
-    capability_catalog_to_proto, model_templates_to_proto, models_from_proto,
-    param_catalog_to_proto, require_format, to_proto,
+    capability_catalog_to_proto, models_from_proto, models_to_proto, param_catalog_to_proto,
+    require_format, to_proto,
 };
 use crate::rpc::service_stub;
 
@@ -51,7 +51,6 @@ impl<C: Connector> service_stub::ProviderService for ProviderRpc<C> {
             providers: providers.into_iter().map(to_proto).collect(),
             capability_catalog: capability_catalog_to_proto(),
             param_catalog: param_catalog_to_proto(),
-            model_templates: model_templates_to_proto(),
             ..Default::default()
         })
     }
@@ -145,6 +144,23 @@ impl<C: Connector> service_stub::ProviderService for ProviderRpc<C> {
             .map_err(map_domain)?;
         Response::ok(FetchModelsResponse {
             models,
+            ..Default::default()
+        })
+    }
+
+    async fn new_models(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, NewModelsRequest>,
+    ) -> ServiceResult<NewModelsResponse> {
+        let api_format = require_format(request.api_format.as_known())?;
+        let ids: Vec<String> = request.ids.iter().map(ToString::to_string).collect();
+        let models = self
+            .domain
+            .new_models(api_format, request.base_url, &ids)
+            .await;
+        Response::ok(NewModelsResponse {
+            models: models_to_proto(models),
             ..Default::default()
         })
     }
@@ -251,5 +267,147 @@ fn web_function_from_proto(
         None | Some(v1::set_web_provider_order_request::Function::Unspecified) => {
             Err(failure::internal("unknown web function".to_owned()))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::error::Error;
+    use std::sync::Arc;
+
+    use axum::http::HeaderMap;
+    use buffa::Message;
+    use buffa::bytes::Bytes;
+    use buffa::view::HasMessageView;
+    use connectrpc::{RequestContext, ServiceRequest};
+    use lemma_core::{
+        Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError,
+        ModelRequest, RegistryProvider,
+    };
+    use lemma_proto::lemma::v1;
+    use lemma_store::db;
+    use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
+
+    use super::ProviderRpc;
+    use crate::rpc::service_stub::ProviderService as _;
+
+    #[derive(Debug)]
+    struct StubAdapter;
+
+    impl Adapter for StubAdapter {
+        async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+            Err(ModelError::new("no upstream".to_owned()))
+        }
+    }
+
+    #[derive(Debug)]
+    struct StubConnector;
+
+    impl Connector for StubConnector {
+        type Adapter = StubAdapter;
+
+        fn connect(&self, _endpoint: Endpoint) -> StubAdapter {
+            StubAdapter
+        }
+
+        async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
+            Ok(vec!["stub-model".to_owned()])
+        }
+
+        async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+            Ok(ContextWindowRegistry {
+                providers: vec![RegistryProvider {
+                    api_url: "https://api.anthropic.com".to_owned(),
+                    context_windows: HashMap::from([("claude-a".to_owned(), 123_456)]),
+                }],
+            })
+        }
+    }
+
+    async fn service() -> Result<Arc<ProviderService<StubConnector>>, Box<dyn Error>> {
+        Ok(Arc::new(ProviderService::new(
+            db::in_memory().await?,
+            "test-secret-key",
+            StubConnector,
+        )))
+    }
+
+    #[tokio::test]
+    async fn new_models_carries_the_looked_up_window_and_the_format_defaults()
+    -> Result<(), Box<dyn Error>> {
+        let rpc = ProviderRpc::new(service().await?);
+        let body = Bytes::from(
+            v1::NewModelsRequest {
+                api_format: v1::ApiFormat::Anthropic.into(),
+                base_url: "https://api.anthropic.com".to_owned(),
+                ids: vec!["claude-a".to_owned(), "claude-b".to_owned()],
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        );
+        let view = v1::NewModelsRequest::decode_view(&body)?;
+        let request = ServiceRequest::<v1::NewModelsRequest>::from_parts(&view, &body);
+
+        let models = rpc
+            .new_models(RequestContext::new(HeaderMap::new()), request)
+            .await?
+            .body
+            .models;
+
+        assert_eq!(
+            models
+                .iter()
+                .map(|model| model.id.as_str())
+                .collect::<Vec<_>>(),
+            ["claude-a", "claude-b"],
+            "one model per requested id, in request order"
+        );
+        assert_eq!(models[0].name, "claude-a");
+        assert!(models[0].enabled);
+        assert_eq!(models[0].context_window, 123_456, "models.dev window");
+        assert_eq!(models[1].context_window, 1_000_000, "default window");
+        assert!(
+            models[0]
+                .capabilities
+                .as_option()
+                .is_some_and(|capabilities| capabilities.tools),
+            "the defaults of the API format"
+        );
+        assert!(
+            models[0]
+                .params
+                .iter()
+                .any(|param| param.key == "max_tokens"),
+            "the Anthropic defaults mount max_tokens: {:?}",
+            models[0].params
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_stub_connector_lists_one_model_and_refuses_to_stream() -> Result<(), Box<dyn Error>>
+    {
+        let domain = service().await?;
+        let created = domain
+            .create(CreateProviderInput {
+                api_format: ApiFormat::Anthropic,
+                identifier: "stub".to_owned(),
+                name: "Stub".to_owned(),
+                base_url: "https://api.anthropic.com".to_owned(),
+                api_key: String::new(),
+                api_path: String::new(),
+                models_path: String::new(),
+                models: vec![ProviderModel::new(
+                    "stub-model",
+                    ApiFormat::Anthropic,
+                    1_000,
+                )],
+            })
+            .await?;
+
+        assert_eq!(domain.fetch_models(created.id).await?, ["stub-model"]);
+        assert!(domain.check(created.id, "stub-model").await.is_err());
+        Ok(())
     }
 }

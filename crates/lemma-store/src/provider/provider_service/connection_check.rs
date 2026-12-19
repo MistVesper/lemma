@@ -7,7 +7,6 @@ use lemma_core::{
 };
 
 use crate::provider::provider_error::ProviderError;
-use crate::provider::provider_model::ProviderModel;
 
 use super::providers::ProviderService;
 
@@ -21,6 +20,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::ModelRequired`] when `model` is blank,
     /// [`ProviderError::NotFound`] when no such provider exists,
+    /// [`ProviderError::ModelNotFound`] when the provider does not list the model,
     /// [`ProviderError::KeyUnreadable`] when opening the key fails,
     /// [`ProviderError::Check`] when the upstream call fails, and
     /// [`ProviderError::Store`] when the database fails.
@@ -30,13 +30,8 @@ impl<C: Connector> ProviderService<C> {
             return Err(ProviderError::ModelRequired);
         }
         let row = self.find_verified_row(id).await?;
-        let unlisted;
-        let target = match row.models.iter().find(|entry| entry.id == model) {
-            Some(entry) => entry,
-            None => {
-                unlisted = ProviderModel::simple(model, row.api_format, true);
-                &unlisted
-            }
+        let Some(target) = row.models.iter().find(|entry| entry.id == model) else {
+            return Err(ProviderError::ModelNotFound);
         };
         let plan = target.resolve_turn(
             row.api_format,

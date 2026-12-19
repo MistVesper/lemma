@@ -12,6 +12,8 @@ service ProviderService {
   // Deletes a custom provider.
   rpc DeleteProvider(DeleteProviderRequest) returns (DeleteProviderResponse);
   rpc FetchModels(FetchModelsRequest) returns (FetchModelsResponse);
+  // Builds enabled models for model IDs a provider is about to list, with the default capabilities and parameters of api_format and the context window models.dev publishes.
+  rpc NewModels(NewModelsRequest) returns (NewModelsResponse);
   // Sends a minimal generation request to confirm the provider answers.
   rpc CheckProvider(CheckProviderRequest) returns (CheckProviderResponse);
   rpc ListWebProviders(ListWebProvidersRequest) returns (ListWebProvidersResponse);
@@ -114,18 +116,12 @@ message ParamCatalogItem {
   bool reasoning = 8;
 }
 
-// Capabilities and parameters for a model added to a provider of `api_format`; the engine applies the same defaults to a model ID missing from its provider's list.
-message ModelTemplate {
-  ApiFormat api_format = 1;
-  ModelCapabilities capabilities = 2;
-  repeated ParamSpec params = 3;
-}
-
 message Model {
   string id = 1;
   string name = 2;
   bool enabled = 3;
-  optional uint32 context_window = 4;
+  // Maximum tokens the model accepts; required, so zero is rejected.
+  uint32 context_window = 4;
   string vendor = 5;
   string release_date = 6;
   ModelCapabilities capabilities = 7;
@@ -164,8 +160,6 @@ message ListProvidersResponse {
   repeated Provider providers = 1;
   repeated CapabilityCatalogItem capability_catalog = 2;
   repeated ParamCatalogItem param_catalog = 3;
-  // One template per supported API format.
-  repeated ModelTemplate model_templates = 4;
 }
 
 message CreateProviderRequest {
@@ -218,6 +212,18 @@ message FetchModelsRequest {
 
 message FetchModelsResponse {
   repeated string models = 1;
+}
+
+message NewModelsRequest {
+  // API format and base URL of the provider the models are for; the base URL selects the models.dev provider whose context windows apply.
+  ApiFormat api_format = 1;
+  string base_url = 2;
+  repeated string ids = 3;
+}
+
+message NewModelsResponse {
+  // One model per requested ID, in request order.
+  repeated Model models = 1;
 }
 
 message CheckProviderRequest {

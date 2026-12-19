@@ -2,32 +2,23 @@ import { create } from "@bufbuild/protobuf";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import type { Failure, FieldViolation } from "@/gen/lemma/v1/errors_pb";
 import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
 import type {
     ApiFormat,
     CapabilityCatalogItem,
     Model,
-    ModelTemplate,
     ParamCatalogItem,
 } from "@/gen/lemma/v1/provider_pb";
-import { failureText } from "@/i18n/failure-text";
+import {
+    modelRowViolationTexts,
+    surfaceFailureTexts,
+} from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
-import {
-    Button,
-    CheckIcon,
-    InputGroup,
-    InputGroupAddon,
-    InputGroupButton,
-    InputGroupInput,
-    isImeComposing,
-    SearchInput,
-    SettingsSectionCompact,
-    XIcon,
-} from "@/ui";
+import { Button, SearchInput, SettingsSectionCompact } from "@/ui";
 
-import { newModel } from "../new-model";
+import { AddModelField } from "./AddModelField";
 import { FetchModelsDialog } from "./FetchModelsDialog";
 import { ModelEditDialog } from "./ModelEditDialog";
 import { ModelRow } from "./ModelRow";
@@ -37,37 +28,46 @@ interface ModelListProps {
     models: Model[];
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
-    modelTemplate: ModelTemplate | undefined;
+    onNewModels: (ids: string[]) => Promise<Model[]>;
     fetchDisabled: boolean;
-    onChange: (models: Model[]) => void;
+    onChange: (models: Model[]) => Promise<void>;
     onFetch: () => Promise<string[]>;
 }
 
 /**
  * Editable model list of a provider: search, enable switches, removal, manual
- * additions, and picks from the fetched upstream list, both created from
- * `modelTemplate`.
+ * additions, and picks from the fetched upstream list, both built by the
+ * engine; a failed save shows each violation under the model row it names and
+ * the rest beside the list.
  */
 export function ModelList({
     apiFormat,
     models,
     capabilityCatalog,
     paramCatalog,
-    modelTemplate,
+    onNewModels,
     fetchDisabled,
     onChange,
     onFetch,
 }: ModelListProps) {
     const { t } = useTranslation();
     const [fetching, setFetching] = useState(false);
-    const [fetchFailure, setFetchFailure] = useState<Failure | undefined>(
-        undefined,
-    );
+    const [pending, setPending] = useState(false);
+    const [failure, setFailure] = useState<Failure | undefined>(undefined);
+    const listedIds = models.map((model) => model.id);
+    const [seenIds, setSeenIds] = useState(listedIds);
     const [remote, setRemote] = useState<string[] | null>(null);
-    const [adding, setAdding] = useState(false);
+    const [fieldOpen, setFieldOpen] = useState(false);
     const [draftId, setDraftId] = useState("");
     const [query, setQuery] = useState("");
     const [editingId, setEditingId] = useState<string | null>(null);
+    if (
+        seenIds.length !== listedIds.length ||
+        !seenIds.every((id, index) => id === listedIds[index])
+    ) {
+        setSeenIds(listedIds);
+        setFailure(undefined);
+    }
     const q = query.trim().toLowerCase();
     const visible =
         q === ""
@@ -78,52 +78,111 @@ export function ModelList({
                       model.name.toLowerCase().includes(q),
               );
 
+    const attempt = async (action: () => Promise<void>): Promise<boolean> => {
+        setFailure(undefined);
+        try {
+            await action();
+            return true;
+        } catch (e) {
+            setFailure(toFailure(e));
+            return false;
+        }
+    };
+
     const fetchRemote = async () => {
         setFetching(true);
-        setFetchFailure(undefined);
-        try {
+        await attempt(async () => {
             setRemote(await onFetch());
-        } catch (e) {
-            setFetchFailure(toFailure(e));
-        } finally {
-            setFetching(false);
-        }
+        });
+        setFetching(false);
     };
 
-    const confirmAdd = () => {
-        const id = draftId.trim();
-        setDraftId("");
-        setAdding(false);
-        if (id === "" || models.some((model) => model.id === id)) {
+    const add = async (ids: string[]) => {
+        setPending(true);
+        const added = await attempt(async () => {
+            const created = await onNewModels(ids);
+            const fresh = created.filter(
+                (model) => !models.some((listed) => listed.id === model.id),
+            );
+            if (fresh.length > 0) {
+                await onChange([...models, ...fresh]);
+            }
+        });
+        setPending(false);
+        return added;
+    };
+
+    const confirmAdd = async () => {
+        if (pending) {
             return;
         }
-        onChange([...models, newModel(id, modelTemplate)]);
+        const id = draftId.trim();
+        if (id === "" || models.some((model) => model.id === id)) {
+            setDraftId("");
+            setFieldOpen(false);
+            return;
+        }
+        if (await add([id])) {
+            setDraftId("");
+            setFieldOpen(false);
+        }
     };
 
-    const remove = (id: string) =>
-        onChange(models.filter((model) => model.id !== id));
+    const addPicked = async (picked: string[]) => {
+        await add(picked);
+        setRemote(null);
+    };
 
-    const setEnabled = (id: string, enabled: boolean) =>
-        onChange(
-            models.map((model) =>
-                model.id === id
-                    ? create(ModelSchema, { ...model, enabled })
-                    : model,
+    const remove = (id: string) => {
+        void attempt(() => onChange(models.filter((model) => model.id !== id)));
+    };
+
+    const setEnabled = (id: string, enabled: boolean) => {
+        void attempt(() =>
+            onChange(
+                models.map((model) =>
+                    model.id === id
+                        ? create(ModelSchema, { ...model, enabled })
+                        : model,
+                ),
             ),
         );
+    };
+
+    const underRow = (violation: FieldViolation): boolean => {
+        const model =
+            violation.modelIndex === undefined
+                ? undefined
+                : models[violation.modelIndex];
+        return model !== undefined && visible.includes(model);
+    };
+
+    const lines =
+        failure === undefined ? [] : surfaceFailureTexts(failure, underRow, t);
+
+    const rows = visible.map((model) => ({
+        model,
+        lines:
+            failure === undefined
+                ? []
+                : modelRowViolationTexts(failure, models.indexOf(model), t),
+    }));
+    const detailed = rows.find((row) => row.lines.length > 0);
+    const detail = failure?.detail ?? "";
+    const sectionDetail = detailed === undefined ? detail : "";
 
     return (
         <>
             <SettingsSectionCompact
                 title={t("provider.modelListHint")}
                 error={
-                    fetchFailure === undefined ? undefined : (
+                    failure !== undefined && lines.length > 0 ? (
                         <FailureLines
-                            lines={[failureText(fetchFailure, t)]}
-                            detail={fetchFailure.detail}
+                            lines={lines}
+                            detail={sectionDetail}
                             t={t}
                         />
-                    )
+                    ) : undefined
                 }
                 actions={
                     <>
@@ -141,7 +200,8 @@ export function ModelList({
                             type="button"
                             variant="ghost"
                             size="xs"
-                            onClick={() => setAdding((v) => !v)}
+                            disabled={pending}
+                            onClick={() => setFieldOpen((v) => !v)}
                         >
                             {t("provider.addModel")}
                         </Button>
@@ -157,11 +217,14 @@ export function ModelList({
                         />
                     </div>
                 )}
-                {visible.map((model) => (
+                {rows.map(({ model, lines: rowLines }) => (
                     <ModelRow
                         key={model.id}
                         model={model}
                         paramCatalog={paramCatalog}
+                        lines={rowLines}
+                        detail={model === detailed?.model ? detail : ""}
+                        disabled={pending}
                         onEnabledChange={(enabled) =>
                             setEnabled(model.id, enabled)
                         }
@@ -174,51 +237,21 @@ export function ModelList({
                         {t("provider.noModels")}
                     </p>
                 )}
-                {adding && (
+                {fieldOpen && (
                     <div className="py-2">
-                        <InputGroup>
-                            <InputGroupInput
-                                aria-label={t("provider.addModel")}
-                                value={draftId}
-                                onChange={(e) => setDraftId(e.target.value)}
-                                placeholder={t("provider.modelPlaceholder")}
-                                onKeyDown={(e) => {
-                                    if (isImeComposing(e.nativeEvent)) {
-                                        return;
-                                    }
-                                    if (e.key === "Enter") {
-                                        e.preventDefault();
-                                        confirmAdd();
-                                    } else if (e.key === "Escape") {
-                                        setDraftId("");
-                                        setAdding(false);
-                                    }
-                                }}
-                            />
-                            <InputGroupAddon align="inline-end">
-                                <InputGroupButton
-                                    size="icon-xs"
-                                    aria-label={t("provider.addModel")}
-                                    onClick={confirmAdd}
-                                    disabled={draftId.trim() === ""}
-                                >
-                                    <CheckIcon />
-                                </InputGroupButton>
-                                <InputGroupButton
-                                    size="icon-xs"
-                                    aria-label={t("common.cancel")}
-                                    onClick={() => {
-                                        setDraftId("");
-                                        setAdding(false);
-                                    }}
-                                >
-                                    <XIcon />
-                                </InputGroupButton>
-                            </InputGroupAddon>
-                        </InputGroup>
+                        <AddModelField
+                            value={draftId}
+                            pending={pending}
+                            onChange={setDraftId}
+                            onConfirm={() => void confirmAdd()}
+                            onCancel={() => {
+                                setDraftId("");
+                                setFieldOpen(false);
+                            }}
+                        />
                     </div>
                 )}
-                {models.length === 0 && !adding && (
+                {models.length === 0 && !fieldOpen && (
                     <p className="py-2.5 text-small text-muted-foreground">
                         {t("provider.emptyModels")}
                     </p>
@@ -227,14 +260,9 @@ export function ModelList({
             <FetchModelsDialog
                 remote={remote}
                 existing={models.map((model) => model.id)}
+                pending={pending}
                 onClose={() => setRemote(null)}
-                onAdd={(picked) => {
-                    onChange([
-                        ...models,
-                        ...picked.map((id) => newModel(id, modelTemplate)),
-                    ]);
-                    setRemote(null);
-                }}
+                onAdd={(picked) => void addPicked(picked)}
             />
             <ModelEditDialog
                 model={models.find((model) => model.id === editingId) ?? null}
@@ -243,9 +271,11 @@ export function ModelList({
                 paramCatalog={paramCatalog}
                 onClose={() => setEditingId(null)}
                 onSave={(edited) => {
-                    onChange(
-                        models.map((model) =>
-                            model.id === edited.id ? edited : model,
+                    void attempt(() =>
+                        onChange(
+                            models.map((model) =>
+                                model.id === edited.id ? edited : model,
+                            ),
                         ),
                     );
                     setEditingId(null);

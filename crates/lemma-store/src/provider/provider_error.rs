@@ -22,6 +22,9 @@ pub enum ProviderError {
     /// A connectivity check omitted the model ID.
     #[error("model required")]
     ModelRequired,
+    /// The model is absent from its provider's stored model list.
+    #[error("model not found")]
+    ModelNotFound,
     /// Target provider is absent.
     #[error("provider not found")]
     NotFound,

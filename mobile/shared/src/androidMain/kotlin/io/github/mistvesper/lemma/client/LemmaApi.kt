@@ -1,9 +1,11 @@
 package io.github.mistvesper.lemma.client
 
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.gen.lemma.v1.CreateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.ListProvidersResponse
 import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.SendInputRequest
 import io.github.mistvesper.gen.lemma.v1.SendInputResponse
@@ -60,6 +62,12 @@ interface LemmaApi {
     suspend fun updateProvider(request: UpdateProviderRequest): Provider
 
     suspend fun deleteProvider(id: String)
+
+    /**
+     * Builds enabled models for [ids] with the default capabilities and parameters of [apiFormat]
+     * and the context window the models.dev provider [baseUrl] selects, one per ID in order.
+     */
+    suspend fun newModels(apiFormat: ApiFormat, baseUrl: String, ids: List<String>): List<Model>
 
     /** Fetches the live model list with a stored custom provider's credentials. */
     suspend fun fetchModels(id: String): List<String>

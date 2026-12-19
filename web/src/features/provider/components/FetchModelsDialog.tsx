@@ -18,6 +18,7 @@ interface FetchModelsDialogProps {
     /** Upstream models of the last fetch; `null` keeps the dialog closed. */
     remote: string[] | null;
     existing: string[];
+    pending: boolean;
     onClose: () => void;
     onAdd: (models: string[]) => void;
 }
@@ -29,6 +30,7 @@ interface FetchModelsDialogProps {
 export function FetchModelsDialog({
     remote,
     existing,
+    pending,
     onClose,
     onAdd,
 }: FetchModelsDialogProps) {
@@ -56,6 +58,7 @@ export function FetchModelsDialog({
                     <RemoteModelPicker
                         remote={remote}
                         existing={existing}
+                        pending={pending}
                         onAdd={onAdd}
                     />
                 )}
@@ -67,12 +70,14 @@ export function FetchModelsDialog({
 interface RemoteModelPickerProps {
     remote: string[];
     existing: string[];
+    pending: boolean;
     onAdd: (models: string[]) => void;
 }
 
 function RemoteModelPicker({
     remote,
     existing,
+    pending,
     onAdd,
 }: RemoteModelPickerProps) {
     const { t } = useTranslation();
@@ -83,6 +88,7 @@ function RemoteModelPicker({
     const visible =
         q === "" ? remote : remote.filter((m) => m.toLowerCase().includes(q));
     const selectable = visible.filter((m) => !added.has(m));
+    const submitted = remote.filter((m) => picked.has(m) && !added.has(m));
     const allPicked =
         selectable.length > 0 && selectable.every((m) => picked.has(m));
     const somePicked = selectable.some((m) => picked.has(m));
@@ -167,10 +173,11 @@ function RemoteModelPicker({
                 </DialogClose>
                 <Button
                     type="button"
-                    disabled={picked.size === 0}
-                    onClick={() => onAdd(remote.filter((m) => picked.has(m)))}
+                    loading={pending}
+                    disabled={submitted.length === 0}
+                    onClick={() => onAdd(submitted)}
                 >
-                    {t("provider.addPicked", { count: picked.size })}
+                    {t("provider.addPicked", { count: submitted.length })}
                 </Button>
             </DialogFooter>
         </>

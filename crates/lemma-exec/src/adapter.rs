@@ -4,7 +4,8 @@
 //! translating [`ModelRequest`](lemma_core::ModelRequest) values into
 //! vendor payloads and vendor streams back into `StreamEvent`s.
 //! [`HttpConnector`] implements `lemma_core::Connector`, binding endpoints
-//! to adapters and listing their models over an injectable [`HttpTransport`].
+//! to adapters, listing their models, and reading the models.dev context
+//! window registry over an injectable [`HttpTransport`].
 //!
 //! # Adapter invariants
 //!
@@ -36,6 +37,7 @@ mod http_connector;
 mod http_transport;
 mod model_adapter;
 mod models;
+mod models_dev;
 mod open_ai_compatible;
 mod open_ai_responses;
 mod redactor;

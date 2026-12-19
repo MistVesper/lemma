@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Message as CoreMessage,
-    ModelError, ModelRequest, StopReason, TextContent,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
+    Message as CoreMessage, ModelError, ModelRequest, StopReason, TextContent,
 };
 use lemma_store::db;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
@@ -34,6 +34,9 @@ impl Connector for DummyConnector {
     }
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(Vec::new())
+    }
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
     }
 }
 
@@ -459,10 +462,10 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
             api_key: "sk-original".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::simple(
+            models: vec![ProviderModel::new(
                 "model-a",
                 ApiFormat::OpenAiCompatible,
-                true,
+                128_000,
             )],
         })
         .await?;

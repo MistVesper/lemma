@@ -142,11 +142,11 @@ it("edits the identity fields and falls back to the ID for a blank name", async 
     expect(saved()).toMatchObject({
         name: "Fancy",
         vendor: "",
-        contextWindow: undefined,
+        contextWindow: 0,
     });
 });
 
-it("snaps the context window slider to common sizes or leaves it unset", async () => {
+it("snaps the context window slider to common sizes and never unsets it", async () => {
     const { user, saved } = renderDialog(chatModel({ contextWindow: 131_072 }));
     const slider = screen.getByRole("slider", { name: "Context window" });
 
@@ -156,8 +156,31 @@ it("snaps the context window slider to common sizes or leaves it unset", async (
     fireEvent.keyDown(slider, { key: "Home" });
     await save(user);
 
-    expect(saved()?.contextWindow).toBeUndefined();
-    expect(contextCount().placeholder).toBe("Not set");
+    expect(saved()?.contextWindow).toBe(4096);
+    expect(contextCount().placeholder).toBe("");
+});
+
+it("places a count between stops at the nearest stop", async () => {
+    const { user, saved } = renderDialog(
+        chatModel({ contextWindow: 1_000_000 }),
+    );
+
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Context window" }), {
+        key: "ArrowRight",
+    });
+    await save(user);
+
+    expect(saved()?.contextWindow).toBe(2_097_152);
+});
+
+it("shows an empty count for a model without a context window", async () => {
+    const { user, saved } = renderDialog(chatModel());
+
+    expect(contextCount()).toHaveProperty("value", "");
+    await user.clear(contextCount());
+    await save(user);
+
+    expect(saved()?.contextWindow).toBe(0);
 });
 
 it("keeps an unlisted vendor selectable", () => {

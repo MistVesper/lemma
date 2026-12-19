@@ -5,7 +5,6 @@ import type {
     ApiFormat,
     CapabilityCatalogItem,
     Model,
-    ModelTemplate,
     Provider,
     ParamCatalogItem,
 } from "@/gen/lemma/v1/provider_pb";
@@ -14,13 +13,7 @@ import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
 export { ProviderSource };
-export type {
-    CapabilityCatalogItem,
-    Model,
-    ModelTemplate,
-    ParamCatalogItem,
-    Provider,
-};
+export type { CapabilityCatalogItem, Model, ParamCatalogItem, Provider };
 
 export interface ProviderPatch {
     name?: string;
@@ -46,7 +39,6 @@ export interface ProviderState {
     list: Provider[];
     capabilityCatalog: CapabilityCatalogItem[];
     paramCatalog: ParamCatalogItem[];
-    modelTemplates: ModelTemplate[];
     loadState: LoadState;
     refresh: () => Promise<void>;
     create: (input: NewProvider) => Promise<Provider>;
@@ -54,6 +46,11 @@ export interface ProviderState {
     reset: (id: string) => Promise<void>;
     remove: (id: string) => Promise<void>;
     fetchModels: (id: string) => Promise<string[]>;
+    newModels: (
+        apiFormat: ApiFormat,
+        baseUrl: string,
+        ids: string[],
+    ) => Promise<Model[]>;
     checkProvider: (id: string, model: string) => Promise<string>;
 }
 
@@ -61,7 +58,6 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
     list: [],
     capabilityCatalog: [],
     paramCatalog: [],
-    modelTemplates: [],
     loadState: LOADING_STATE,
 
     refresh: singleFlight(async () => {
@@ -74,7 +70,6 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
                 list: res.providers,
                 capabilityCatalog: res.capabilityCatalog,
                 paramCatalog: res.paramCatalog,
-                modelTemplates: res.modelTemplates,
                 loadState: READY_STATE,
             });
         } catch (error) {
@@ -121,6 +116,11 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
 
     fetchModels: async (id) => {
         const res = await providerClient.fetchModels({ id });
+        return res.models;
+    },
+
+    newModels: async (apiFormat, baseUrl, ids) => {
+        const res = await providerClient.newModels({ apiFormat, baseUrl, ids });
         return res.models;
     },
 

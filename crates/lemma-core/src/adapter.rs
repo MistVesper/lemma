@@ -3,6 +3,7 @@ use std::pin::Pin;
 use crate::StreamEvent;
 use futures::Stream;
 
+use crate::context_window_registry::ContextWindowRegistry;
 use crate::endpoint::Endpoint;
 use crate::model_error::ModelError;
 use crate::model_request::ModelRequest;
@@ -24,7 +25,8 @@ pub trait Adapter: Send + Sync {
     ) -> impl Future<Output = Result<BoxEventStream, ModelError>> + Send;
 }
 
-/// Binds provider endpoints to adapters and lists their models.
+/// Binds provider endpoints to adapters, lists their models, and reads the
+/// context windows models.dev publishes.
 pub trait Connector: Send + Sync + 'static {
     /// Adapter the connector binds endpoints to.
     type Adapter: Adapter + 'static;
@@ -37,4 +39,9 @@ pub trait Connector: Send + Sync + 'static {
         &self,
         endpoint: Endpoint,
     ) -> impl Future<Output = Result<Vec<String>, ModelError>> + Send;
+
+    /// Fetches the context windows models.dev publishes.
+    fn fetch_context_windows(
+        &self,
+    ) -> impl Future<Output = Result<ContextWindowRegistry, ModelError>> + Send;
 }

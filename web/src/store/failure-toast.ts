@@ -18,23 +18,26 @@ export function showFailureToast(cause: unknown, t: TFunction): void {
 
 /**
  * Shows `text`, which names `failure`, as an error toast, offering to copy the
- * failure detail when the failure carries one.
+ * failure detail when the failure carries one; a toast showing the same text
+ * and detail is replaced instead of stacked.
  */
 export function showFailureTextToast(
     failure: Failure,
     text: string,
     t: TFunction,
 ): void {
-    const options =
-        failure.detail === ""
-            ? undefined
-            : {
-                  action: {
-                      label: t("common.copyDetails"),
-                      onClick: () => {
-                          void copyText(failure.detail, t("common.copyFailed"));
-                      },
-                  },
-              };
-    toast.error(text, options);
+    const id = `${text}\n${failure.detail}`;
+    if (failure.detail === "") {
+        toast.error(text, { id });
+        return;
+    }
+    toast.error(text, {
+        id,
+        action: {
+            label: t("common.copyDetails"),
+            onClick: () => {
+                void copyText(failure.detail, t("common.copyFailed"));
+            },
+        },
+    });
 }

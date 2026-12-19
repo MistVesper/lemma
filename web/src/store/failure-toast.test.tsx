@@ -20,14 +20,33 @@ it("shows a failed request with an action that copies its detail", async () => {
     const user = userEvent.setup();
     render(<Toaster />);
 
+    showFailureToast(new ConnectError("db: closed", Code.Internal), t);
+
+    expect(await screen.findByText("Internal error")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Copy details" }));
+
+    expect(await navigator.clipboard.readText()).toBe("db: closed");
+});
+
+it("shows a dropped connection without a copy action", async () => {
+    render(<Toaster />);
+
     showFailureToast(new ConnectError("down", Code.Unavailable), t);
 
     expect(
         await screen.findByText("Connection failed, try again"),
     ).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Copy details" }));
+    expect(screen.queryByRole("button", { name: "Copy details" })).toBeNull();
+});
 
-    expect(await navigator.clipboard.readText()).toBe("down");
+it("keeps one toast for the same failure shown twice", async () => {
+    render(<Toaster />);
+
+    showFailureToast(new ConnectError("down", Code.Unavailable), t);
+    showFailureToast(new ConnectError("down", Code.Unavailable), t);
+
+    await screen.findByText("Connection failed, try again");
+    expect(screen.getAllByText("Connection failed, try again")).toHaveLength(1);
 });
 
 it("shows nothing for a canceled request", () => {

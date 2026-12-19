@@ -66,6 +66,10 @@ export function NewProviderForm({
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<Failure | undefined>(undefined);
     const title = name.trim() === "" ? identifier.trim() : name.trim();
+    const formatItems = API_FORMATS.map((format) => ({
+        value: format,
+        label: t(API_FORMAT_I18N_KEYS[format]),
+    }));
 
     const handleSave = async () => {
         const trimmedIdentifier = identifier.trim();
@@ -169,6 +173,7 @@ export function NewProviderForm({
                     description={t("provider.apiFormatDesc")}
                 >
                     <Select
+                        items={formatItems}
                         value={apiFormat}
                         onValueChange={(value) => {
                             for (const option of API_FORMATS.filter(
@@ -185,12 +190,12 @@ export function NewProviderForm({
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            {API_FORMATS.map((format) => (
+                            {formatItems.map(({ value, label }) => (
                                 <SelectItem
-                                    key={format}
-                                    value={format}
+                                    key={value}
+                                    value={value}
                                 >
-                                    {t(API_FORMAT_I18N_KEYS[format])}
+                                    {label}
                                 </SelectItem>
                             ))}
                         </SelectContent>

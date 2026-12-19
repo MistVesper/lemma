@@ -2,10 +2,12 @@ package io.github.mistvesper.lemma.network
 
 import com.connectrpc.ConnectException
 import com.connectrpc.ResponseMessage
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.gen.lemma.v1.CreateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.ListProvidersResponse
 import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.SendInputRequest
 import io.github.mistvesper.gen.lemma.v1.SendInputResponse
@@ -27,6 +29,7 @@ import io.github.mistvesper.gen.lemma.v1.listMessagesRequest
 import io.github.mistvesper.gen.lemma.v1.listProvidersRequest
 import io.github.mistvesper.gen.lemma.v1.listSessionsRequest
 import io.github.mistvesper.gen.lemma.v1.listWebProvidersRequest
+import io.github.mistvesper.gen.lemma.v1.newModelsRequest
 import io.github.mistvesper.gen.lemma.v1.renameSessionRequest
 import io.github.mistvesper.gen.lemma.v1.setDraftRequest
 import io.github.mistvesper.gen.lemma.v1.setMessageLabelRequest
@@ -138,6 +141,22 @@ class ConnectLemmaApi(private val rpc: LemmaRpcClient) : LemmaApi {
     override suspend fun deleteProvider(id: String) {
         call { rpc.provider.deleteProvider(deleteProviderRequest { this.id = id }, emptyMap()) }
     }
+
+    override suspend fun newModels(
+        apiFormat: ApiFormat,
+        baseUrl: String,
+        ids: List<String>,
+    ): List<Model> = call {
+        rpc.provider.newModels(
+            newModelsRequest {
+                this.apiFormat = apiFormat
+                this.baseUrl = baseUrl
+                this.ids.addAll(ids)
+            },
+            emptyMap(),
+        )
+    }
+        .modelsList
 
     override suspend fun fetchModels(id: String): List<String> = call {
         rpc.provider.fetchModels(fetchModelsRequest { this.id = id }, emptyMap())

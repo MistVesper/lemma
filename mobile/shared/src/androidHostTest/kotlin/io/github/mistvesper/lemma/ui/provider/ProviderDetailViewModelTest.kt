@@ -1,25 +1,25 @@
 package io.github.mistvesper.lemma.ui.provider
 
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.ModelTemplate
+import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.model
 import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
-import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.fieldFailure
-import io.github.mistvesper.lemma.client.newModel
 import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
+import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.client.withTools
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -58,14 +58,8 @@ class ProviderDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(modelTemplate: ModelTemplate? = SAMPLE_MODEL_TEMPLATE) =
-        ProviderDetailViewModel(
-            api,
-            stored,
-            modelTemplate,
-            { changes += it },
-            { deletions += it },
-        )
+    private fun viewModel() =
+        ProviderDetailViewModel(api, stored, { changes += it }, { deletions += it })
 
     @Test
     fun savingSendsOnlyTheChangedConnectionFieldsAndClearsKeys() = runTest {
@@ -236,45 +230,148 @@ class ProviderDetailViewModelTest {
     }
 
     @Test
-    fun modelsAreAddedFirstOnceWithToolCallingAndRemovedAtOnceSerialized() = runTest {
+    fun anAddedModelComesFromTheEngineAndGoesFirst() = runTest {
         var current = stored
         api.onUpdateProvider = { req -> current.applied(req).also { current = it } }
+        val created = sampleModel("o3", tools = false).copy { contextWindow = 4_096 }
+        api.onNewModels = { _, _, ids -> ids.map { created } }
         val viewModel = viewModel()
 
         viewModel.addModel(" o3 ")
         viewModel.addModel("gpt-4o")
         viewModel.addModel(" ")
-        viewModel.removeModel("gpt-4o-mini")
         advanceUntilIdle()
 
-        assertEquals(listOf("o3", "gpt-4o"), viewModel.provider.modelsList.map { it.id })
         assertEquals(
             listOf(
-                Call("updateProvider", modelsPatchRequest("o3", "gpt-4o", "gpt-4o-mini")),
-                Call("updateProvider", modelsPatchRequest("o3", "gpt-4o")),
+                Call(
+                    "newModels",
+                    ApiFormat.API_FORMAT_OPENAI,
+                    "https://api.example.com/v1",
+                    listOf("o3"),
+                ),
+                Call(
+                    "updateProvider",
+                    modelsPatchRequest(
+                        created,
+                        sampleModel("gpt-4o"),
+                        sampleModel("gpt-4o-mini"),
+                    ),
+                ),
             ),
             api.calls,
         )
-        assertTrue(viewModel.provider.modelsList.all { it.capabilities.tools })
+        assertEquals(
+            listOf(created, sampleModel("gpt-4o"), sampleModel("gpt-4o-mini")),
+            viewModel.provider.modelsList,
+        )
     }
 
     @Test
-    fun aProviderFormatWithoutATemplateAddsBareEnabledModels() = runTest {
+    fun aModelAddedTwiceAtOnceIsSavedOnce() = runTest {
         var current = stored
         api.onUpdateProvider = { req -> current.applied(req).also { current = it } }
-        val viewModel = viewModel(modelTemplate = null)
+        val viewModel = viewModel()
 
+        viewModel.addModel("o3")
         viewModel.addModel("o3")
         advanceUntilIdle()
 
         assertEquals(
-            model {
-                id = "o3"
-                name = "o3"
-                enabled = true
-            },
-            viewModel.provider.modelsList.first(),
+            listOf(
+                Call(
+                    "newModels",
+                    ApiFormat.API_FORMAT_OPENAI,
+                    "https://api.example.com/v1",
+                    listOf("o3"),
+                ),
+                Call(
+                    "newModels",
+                    ApiFormat.API_FORMAT_OPENAI,
+                    "https://api.example.com/v1",
+                    listOf("o3"),
+                ),
+                Call(
+                    "updateProvider",
+                    modelsPatchRequest(
+                        sampleModel("o3"),
+                        sampleModel("gpt-4o"),
+                        sampleModel("gpt-4o-mini"),
+                    ),
+                ),
+            ),
+            api.calls,
         )
+        assertEquals(
+            listOf("o3", "gpt-4o", "gpt-4o-mini"),
+            viewModel.provider.modelsList.map { it.id },
+        )
+    }
+
+    @Test
+    fun anAddedModelUsesTheDraftBaseUrl() = runTest {
+        var current = stored
+        api.onUpdateProvider = { req -> current.applied(req).also { current = it } }
+        val viewModel = viewModel()
+
+        viewModel.baseUrl = " https://proxy.example.com/v1 "
+        viewModel.addModel("o3")
+        advanceUntilIdle()
+
+        assertEquals(
+            Call(
+                "newModels",
+                ApiFormat.API_FORMAT_OPENAI,
+                "https://proxy.example.com/v1",
+                listOf("o3"),
+            ),
+            api.calls.first(),
+        )
+    }
+
+    @Test
+    fun aFailureWhileAnotherAddIsPendingSurvivesTheSuccessfulAdd() = runTest {
+        var current = stored
+        api.onUpdateProvider = { req -> current.applied(req).also { current = it } }
+        val gate = CompletableDeferred<Unit>()
+        api.onNewModels = { _, _, ids ->
+            if (ids == listOf("o3")) throw ServiceException(engineDisconnectedFailure())
+            gate.await()
+            ids.map { sampleModel(it) }
+        }
+        val viewModel = viewModel()
+
+        viewModel.addModel("o3")
+        viewModel.addModel("o4")
+        advanceUntilIdle()
+
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(stored.modelsList, viewModel.provider.modelsList)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(
+            listOf("o4", "gpt-4o", "gpt-4o-mini"),
+            viewModel.provider.modelsList.map { it.id },
+        )
+    }
+
+    @Test
+    fun aFailedNewModelsShowsTheNoticeAndSavesNothing() = runTest {
+        api.onNewModels = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = viewModel()
+
+        viewModel.addModel("o3")
+        viewModel.addFetched(listOf("o4"))
+        advanceUntilIdle()
+
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertEquals(stored.modelsList, viewModel.provider.modelsList)
+        assertEquals(emptyList(), changes)
+        assertEquals(2, api.calls.size)
+        assertTrue(api.calls.all { it.name == "newModels" })
     }
 
     @Test
@@ -286,11 +383,7 @@ class ProviderDetailViewModelTest {
         viewModel.setToolCalling("gpt-4o", false)
         advanceUntilIdle()
 
-        val withoutTools = SAMPLE_MODEL_TEMPLATE.copy {
-            capabilities = capabilities.copy { tools = false }
-        }
-        val expected =
-            listOf(newModel("gpt-4o", withoutTools), newModel("gpt-4o-mini", SAMPLE_MODEL_TEMPLATE))
+        val expected = listOf(sampleModel("gpt-4o").withTools(false), sampleModel("gpt-4o-mini"))
         assertEquals(expected, viewModel.provider.modelsList)
         assertEquals(
             listOf(
@@ -355,7 +448,89 @@ class ProviderDetailViewModelTest {
             listOf("gpt-4o", "gpt-4o-mini", "o3"),
             viewModel.provider.modelsList.map { it.id },
         )
-        assertTrue(viewModel.provider.modelsList.last().capabilities.tools)
+        assertEquals(
+            listOf(
+                Call(
+                    "newModels",
+                    ApiFormat.API_FORMAT_OPENAI,
+                    "https://api.example.com/v1",
+                    listOf("o3"),
+                ),
+                Call(
+                    "updateProvider",
+                    modelsPatchRequest(
+                        sampleModel("gpt-4o"),
+                        sampleModel("gpt-4o-mini"),
+                        sampleModel("o3"),
+                    ),
+                ),
+            ),
+            api.calls,
+        )
+    }
+
+    @Test
+    fun pickedFetchedModelsKeepTheOrderTheyWerePickedIn() = runTest {
+        var current = stored
+        api.onUpdateProvider = { req -> current.applied(req).also { current = it } }
+        val viewModel = viewModel()
+
+        viewModel.addFetched(listOf("o3", "o4"))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("gpt-4o", "gpt-4o-mini", "o3", "o4"),
+            viewModel.provider.modelsList.map { it.id },
+        )
+        assertEquals(
+            listOf(
+                Call(
+                    "newModels",
+                    ApiFormat.API_FORMAT_OPENAI,
+                    "https://api.example.com/v1",
+                    listOf("o3", "o4"),
+                ),
+                Call(
+                    "updateProvider",
+                    modelsPatchRequest(
+                        sampleModel("gpt-4o"),
+                        sampleModel("gpt-4o-mini"),
+                        sampleModel("o3"),
+                        sampleModel("o4"),
+                    ),
+                ),
+            ),
+            api.calls,
+        )
+    }
+
+    @Test
+    fun pickingOnlyListedModelsClearsTheNoticeAndAddsNothing() = runTest {
+        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = viewModel()
+
+        viewModel.setEnabled(false)
+        advanceUntilIdle()
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+
+        viewModel.addFetched(listOf("gpt-4o"))
+        advanceUntilIdle()
+
+        assertNull(viewModel.error)
+        assertNull(viewModel.fetched)
+        assertEquals(stored.modelsList, viewModel.provider.modelsList)
+        assertEquals(
+            listOf(
+                Call(
+                    "updateProvider",
+                    updateProviderRequest {
+                        id = "openai"
+                        enabled = false
+                    },
+                )
+            ),
+            api.calls,
+        )
     }
 
     @Test
@@ -548,11 +723,9 @@ class ProviderDetailViewModelTest {
     }
 }
 
-private fun modelsPatchRequest(vararg ids: String) = updateProviderRequest {
+private fun modelsPatchRequest(vararg added: Model) = updateProviderRequest {
     id = "openai"
-    models = providerModelsPatch {
-        models.addAll(ids.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
-    }
+    models = providerModelsPatch { models.addAll(added.toList()) }
 }
 
 private fun Provider.applied(req: UpdateProviderRequest): Provider = copy {

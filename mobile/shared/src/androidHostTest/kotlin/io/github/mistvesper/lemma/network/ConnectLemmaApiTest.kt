@@ -8,25 +8,24 @@ import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.InputDisposition
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
+import io.github.mistvesper.gen.lemma.v1.NewModelsRequest
 import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.SessionEvent
 import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
 import io.github.mistvesper.gen.lemma.v1.WebProvider
-import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.createProviderRequest
+import io.github.mistvesper.gen.lemma.v1.newModelsRequest
+import io.github.mistvesper.gen.lemma.v1.newModelsResponse
 import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
 import io.github.mistvesper.gen.lemma.v1.sendInputRequest
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
-import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
-import io.github.mistvesper.lemma.client.SUPPORTED_API_FORMATS
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.epochMillis
 import io.github.mistvesper.lemma.client.isPredefined
-import io.github.mistvesper.lemma.client.newModel
-import io.github.mistvesper.lemma.client.withTools
+import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.engine.Engine
 import io.github.mistvesper.lemma.ui.agent.activePath
 import java.net.InetAddress
@@ -55,6 +54,8 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Interceptor
+import okio.Buffer
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -127,8 +128,8 @@ class ConnectLemmaApiTest {
                     name = "Renamed"
                     enabled = false
                     models = providerModelsPatch {
-                        models += newModel("answer", SAMPLE_MODEL_TEMPLATE)
-                        models += newModel("hang", SAMPLE_MODEL_TEMPLATE)
+                        models += sampleModel("answer")
+                        models += sampleModel("hang")
                     }
                 }
             )
@@ -157,42 +158,50 @@ class ConnectLemmaApiTest {
     }
 
     @Test
-    fun modelsBuiltFromEveryListedTemplateKeepTheirToolCallingAndParams() = runTest {
-        val api = api()
-        val templates = api.listProviders().modelTemplatesList
-
-        val created = templates.map { template ->
-            val requested =
-                listOf(newModel("tools", template), newModel("plain", template).withTools(false))
-            api.createProvider(
-                vendorRequest().copy {
-                    apiFormat = template.apiFormat
-                    identifier = "vendor-${template.apiFormat.name}"
-                    models.clear()
-                    models.addAll(requested)
+    fun newModelsSendsTheFormatBaseUrlAndIdsAndReturnsTheModels() = runTest {
+        val created = listOf(sampleModel("answer"), sampleModel("hang", tools = false))
+        val server = MockWebServer()
+        try {
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        MockResponse.Builder()
+                            .code(200)
+                            .setHeader("Content-Type", "application/proto")
+                            .body(
+                                Buffer()
+                                    .write(
+                                        newModelsResponse { models.addAll(created) }.toByteArray()
+                                    )
+                            )
+                            .build()
                 }
-            )
-        }
-        val updated = created.map { p ->
-            val flipped = p.modelsList.map { it.withTools(!it.capabilities.tools) }
-            api.updateProvider(
-                updateProviderRequest {
-                    id = p.id
-                    models = providerModelsPatch { models.addAll(flipped) }
-                }
-            )
-        }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            val api =
+                ConnectLemmaApi(
+                    LemmaRpcClient(
+                        "http://127.0.0.1:${server.port}",
+                        Interceptor { chain -> chain.proceed(chain.request()) },
+                    )
+                )
 
-        assertEquals(SUPPORTED_API_FORMATS, templates.map { it.apiFormat })
-        assertEquals(templates.map { it.paramsList }, created.map { it.modelsList[0].paramsList })
-        assertEquals(
-            SUPPORTED_API_FORMATS.map { it to listOf("tools" to true, "plain" to false) },
-            created.map { p -> p.apiFormat to p.modelsList.map { it.id to it.capabilities.tools } },
-        )
-        assertEquals(
-            SUPPORTED_API_FORMATS.map { it to listOf("tools" to false, "plain" to true) },
-            updated.map { p -> p.apiFormat to p.modelsList.map { it.id to it.capabilities.tools } },
-        )
+            val models =
+                api.newModels(ApiFormat.API_FORMAT_ANTHROPIC, vendorUrl, listOf("answer", "hang"))
+            val sent = server.takeRequest()
+
+            assertEquals("/lemma.v1.ProviderService/NewModels", sent.url.encodedPath)
+            assertEquals(
+                newModelsRequest {
+                    apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
+                    baseUrl = vendorUrl
+                    ids.addAll(listOf("answer", "hang"))
+                },
+                NewModelsRequest.parseFrom(sent.body!!.toByteArray()),
+            )
+            assertEquals(created, models)
+        } finally {
+            server.close()
+        }
     }
 
     @Test
@@ -339,7 +348,7 @@ class ConnectLemmaApiTest {
     @Test
     fun fetchesAndChecksModelsAtTheVendor() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("answer"))
+        val provider = api.createProvider(vendorRequest("answer", "broken"))
 
         assertEquals(listOf("answer", "hang"), api.fetchModels(provider.id))
         assertEquals("", api.checkProvider(provider.id, "answer"))
@@ -723,7 +732,7 @@ class ConnectLemmaApiTest {
         name = "Vendor"
         baseUrl = vendorUrl
         apiKey = "sk-1"
-        this.models.addAll(models.map { newModel(it, SAMPLE_MODEL_TEMPLATE) })
+        this.models.addAll(models.map { sampleModel(it) })
     }
 
     private fun answer(request: RecordedRequest): MockResponse {

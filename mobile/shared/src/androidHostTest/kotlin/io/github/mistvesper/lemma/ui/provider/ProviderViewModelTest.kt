@@ -1,9 +1,7 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.lemma.client.FakeLemmaApi
-import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.sampleProvider
@@ -48,7 +46,7 @@ class ProviderViewModelTest {
         viewModel.query = " ope "
 
         assertEquals(
-            ProviderListState.Ready(listOf(openai, claude), listOf(SAMPLE_MODEL_TEMPLATE)),
+            ProviderListState.Ready(listOf(openai, claude)),
             viewModel.state,
         )
         assertEquals(listOf(openai), viewModel.matches)
@@ -68,7 +66,7 @@ class ProviderViewModelTest {
         viewModel.remove("claude")
 
         assertEquals(
-            ProviderListState.Ready(listOf(disabled, gemini), listOf(SAMPLE_MODEL_TEMPLATE)),
+            ProviderListState.Ready(listOf(disabled, gemini)),
             viewModel.state,
         )
         assertEquals(gemini, viewModel.provider("gemini"))
@@ -93,20 +91,11 @@ class ProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            ProviderListState.Ready(listOf(openai), listOf(SAMPLE_MODEL_TEMPLATE)),
+            ProviderListState.Ready(listOf(openai)),
             viewModel.state,
         )
         viewModel.retry()
         advanceUntilIdle()
         assertEquals(2, api.calls.count { it.name == "listProviders" })
-    }
-
-    @Test
-    fun aModelTemplateIsFoundByTheApiFormatOfItsProvider() {
-        val anthropic = SAMPLE_MODEL_TEMPLATE.copy { apiFormat = ApiFormat.API_FORMAT_ANTHROPIC }
-        val ready = ProviderListState.Ready(emptyList(), listOf(SAMPLE_MODEL_TEMPLATE, anthropic))
-
-        assertEquals(anthropic, ready.modelTemplate(ApiFormat.API_FORMAT_ANTHROPIC))
-        assertNull(ready.modelTemplate(ApiFormat.API_FORMAT_GEMINI))
     }
 }

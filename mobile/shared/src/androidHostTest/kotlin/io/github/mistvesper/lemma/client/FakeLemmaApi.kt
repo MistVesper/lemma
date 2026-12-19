@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.client
 
+import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.gen.lemma.v1.CreateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.InputDisposition
@@ -7,6 +8,7 @@ import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.ListProvidersResponse
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
+import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.SendInputRequest
 import io.github.mistvesper.gen.lemma.v1.SendInputResponse
@@ -62,6 +64,9 @@ class FakeLemmaApi : LemmaApi {
         sampleProvider(req.id)
     }
     var onDeleteProvider: suspend (id: String) -> Unit = {}
+    var onNewModels: suspend (ApiFormat, String, List<String>) -> List<Model> = { _, _, ids ->
+        ids.map { sampleModel(it) }
+    }
     var onFetchModels: suspend (id: String) -> List<String> = { emptyList() }
     var onCheckProvider: suspend (id: String, model: String) -> String = { _, _ -> "" }
     var onListWebProviders: suspend () -> List<WebProvider> = { emptyList() }
@@ -151,10 +156,7 @@ class FakeLemmaApi : LemmaApi {
 
     override suspend fun listProviders(): ListProvidersResponse {
         calls += Call("listProviders")
-        return listProvidersResponse {
-            providers.addAll(onListProviders())
-            modelTemplates += SAMPLE_MODEL_TEMPLATE
-        }
+        return listProvidersResponse { providers.addAll(onListProviders()) }
     }
 
     override suspend fun createProvider(request: CreateProviderRequest): Provider {
@@ -170,6 +172,15 @@ class FakeLemmaApi : LemmaApi {
     override suspend fun deleteProvider(id: String) {
         calls += Call("deleteProvider", id)
         onDeleteProvider(id)
+    }
+
+    override suspend fun newModels(
+        apiFormat: ApiFormat,
+        baseUrl: String,
+        ids: List<String>,
+    ): List<Model> {
+        calls += Call("newModels", apiFormat, baseUrl, ids)
+        return onNewModels(apiFormat, baseUrl, ids)
     }
 
     override suspend fun fetchModels(id: String): List<String> {

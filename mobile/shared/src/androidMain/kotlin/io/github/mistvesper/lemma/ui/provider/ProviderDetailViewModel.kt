@@ -7,14 +7,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.Model
-import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.newModel
 import io.github.mistvesper.lemma.client.withTools
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
@@ -26,13 +24,12 @@ import kotlinx.coroutines.launch
 private val INLINE_FIELDS = setOf(FieldViolation.Field.FIELD_PROVIDER_BASE_URL)
 
 /**
- * Edits one custom provider directly over Protobuf [Provider] and [Model] messages, creating added
- * models from [modelTemplate].
+ * Edits one custom provider directly over Protobuf [Provider] and [Model] messages, building the
+ * models it adds with the engine.
  */
 internal class ProviderDetailViewModel(
     private val api: LemmaApi,
     initial: Provider,
-    private val modelTemplate: ModelTemplate?,
     private val onChange: (Provider) -> Unit,
     private val onDelete: (String) -> Unit,
 ) : ViewModel() {
@@ -183,7 +180,8 @@ internal class ProviderDetailViewModel(
     fun addModel(model: String) {
         val id = model.trim()
         if (id.isNotEmpty() && provider.modelsList.none { it.id == id }) {
-            setModels { current -> listOf(newModel(id, modelTemplate)) + current }
+            clearFailure()
+            addNewModels(listOf(id)) { current, added -> added + current }
         }
     }
 
@@ -214,9 +212,10 @@ internal class ProviderDetailViewModel(
 
     fun addFetched(picked: List<String>) {
         fetched = null
-        setModels { current ->
-            val added = picked.filterNot { id -> current.any { it.id == id } }
-            current + added.map { newModel(it, modelTemplate) }
+        clearFailure()
+        val ids = picked.filterNot { id -> provider.modelsList.any { it.id == id } }
+        if (ids.isNotEmpty()) {
+            addNewModels(ids) { current, added -> current + added }
         }
     }
 
@@ -226,13 +225,40 @@ internal class ProviderDetailViewModel(
 
     fun check() = check.run()
 
+    /**
+     * Saves the models the engine builds for [ids] with [place], keeping only those the provider
+     * still lacks by the time the write runs.
+     */
+    private fun addNewModels(ids: List<String>, place: (List<Model>, List<Model>) -> List<Model>) {
+        viewModelScope.launch {
+            val created =
+                try {
+                    api.newModels(provider.apiFormat, baseUrl.trim(), ids)
+                } catch (e: ServiceException) {
+                    error = failureNotice(e.failure)
+                    return@launch
+                }
+            saveModels { current ->
+                place(current, created.filterNot { model -> current.any { it.id == model.id } })
+            }
+        }
+    }
+
     private fun setModels(transform: (List<Model>) -> List<Model>) {
         clearFailure()
+        saveModels(transform)
+    }
+
+    private fun saveModels(transform: (List<Model>) -> List<Model>) {
         writes.update({ previous ->
             val updated = transform(previous.modelsList)
-            previous.copy {
-                models.clear()
-                models.addAll(updated)
+            if (updated == previous.modelsList) {
+                null
+            } else {
+                previous.copy {
+                    models.clear()
+                    models.addAll(updated)
+                }
             }
         }) { changed ->
             updateProviderRequest {

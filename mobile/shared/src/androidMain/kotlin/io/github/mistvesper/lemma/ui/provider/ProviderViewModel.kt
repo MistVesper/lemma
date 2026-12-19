@@ -5,8 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.ApiFormat
-import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
@@ -20,14 +18,8 @@ internal sealed interface ProviderListState {
 
     data class Error(val notice: FailureNotice) : ProviderListState
 
-    /** Loaded [providers] and the [modelTemplates] for models added to them, one per API format. */
-    data class Ready(val providers: List<Provider>, val modelTemplates: List<ModelTemplate>) :
-        ProviderListState {
-        /** The template for models added to a provider of [apiFormat]; null when none is listed. */
-        fun modelTemplate(apiFormat: ApiFormat): ModelTemplate? = modelTemplates.find {
-            it.apiFormat == apiFormat
-        }
-    }
+    /** Loaded [providers]. */
+    data class Ready(val providers: List<Provider>) : ProviderListState
 }
 
 /**
@@ -90,7 +82,7 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
             state =
                 try {
                     val listed = api.listProviders()
-                    ProviderListState.Ready(listed.providersList, listed.modelTemplatesList)
+                    ProviderListState.Ready(listed.providersList)
                 } catch (e: ServiceException) {
                     ProviderListState.Error(failureNotice(e.failure))
                 }

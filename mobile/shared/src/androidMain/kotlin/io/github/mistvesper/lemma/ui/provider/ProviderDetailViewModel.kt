@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
@@ -15,9 +16,14 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.newModel
 import io.github.mistvesper.lemma.client.withTools
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.i18n.fieldText
+import io.github.mistvesper.lemma.i18n.otherText
 import kotlinx.coroutines.launch
+
+private val INLINE_FIELDS = setOf(FieldViolation.Field.FIELD_PROVIDER_BASE_URL)
 
 /**
  * Edits one custom provider directly over Protobuf [Provider] and [Model] messages, creating added
@@ -42,7 +48,11 @@ internal class ProviderDetailViewModel(
     var saving by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<UiText?>(null)
+    var error by mutableStateOf<FailureNotice?>(null)
+        private set
+
+    /** The violation the last save reported for the base URL; null when it reported none. */
+    var baseUrlError by mutableStateOf<UiText?>(null)
         private set
 
     var nameDraft by mutableStateOf<String?>(null)
@@ -50,7 +60,7 @@ internal class ProviderDetailViewModel(
     var renaming by mutableStateOf(false)
         private set
 
-    var nameError by mutableStateOf<UiText?>(null)
+    var nameError by mutableStateOf<FailureNotice?>(null)
         private set
 
     var pickedCheckModel by mutableStateOf<String?>(null)
@@ -67,9 +77,6 @@ internal class ProviderDetailViewModel(
                 baseUrl.trim() != provider.baseUrl ||
                 apiPath.trim() != provider.apiPath
 
-    val baseUrlValid: Boolean
-        get() = isBaseUrlValid(baseUrl)
-
     val nameChanged: Boolean
         get() = draftName()?.let { it != provider.name } ?: false
 
@@ -85,9 +92,9 @@ internal class ProviderDetailViewModel(
         get() = check.result
 
     fun save() {
-        if (!dirty || !baseUrlValid || saving) return
+        if (!dirty || saving) return
         saving = true
-        error = null
+        clearFailure()
         val trimmedKey = apiKey.trim()
         val trimmedUrl = baseUrl.trim()
         val trimmedPath = apiPath.trim()
@@ -103,7 +110,9 @@ internal class ProviderDetailViewModel(
                 check.clear()
                 discardEdits()
             } catch (e: ServiceException) {
-                error = errorText(e.failure)
+                val failure = e.failure
+                baseUrlError = fieldText(failure, FieldViolation.Field.FIELD_PROVIDER_BASE_URL)
+                error = otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
             } finally {
                 saving = false
             }
@@ -114,11 +123,11 @@ internal class ProviderDetailViewModel(
         apiKey = provider.apiKey
         baseUrl = provider.baseUrl
         apiPath = provider.apiPath
-        error = null
+        clearFailure()
     }
 
     fun setEnabled(enabled: Boolean) {
-        error = null
+        clearFailure()
         writes.update({ it.copy { this.enabled = enabled } }) { changed ->
             updateProviderRequest {
                 id = changed.id
@@ -152,7 +161,7 @@ internal class ProviderDetailViewModel(
                 show(saved)
                 nameDraft = null
             } catch (e: ServiceException) {
-                nameError = errorText(e.failure)
+                nameError = failureNotice(e.failure)
             } finally {
                 renaming = false
             }
@@ -160,13 +169,13 @@ internal class ProviderDetailViewModel(
     }
 
     fun delete() {
-        error = null
+        clearFailure()
         writes.launch {
             try {
                 api.deleteProvider(provider.id)
                 onDelete(provider.id)
             } catch (e: ServiceException) {
-                error = errorText(e.failure)
+                error = failureNotice(e.failure)
             }
         }
     }
@@ -191,12 +200,12 @@ internal class ProviderDetailViewModel(
     fun fetchModels() {
         if (dirty || fetching) return
         fetching = true
-        error = null
+        clearFailure()
         viewModelScope.launch {
             try {
                 fetched = api.fetchModels(provider.id)
             } catch (e: ServiceException) {
-                error = errorText(e.failure)
+                error = failureNotice(e.failure)
             } finally {
                 fetching = false
             }
@@ -218,7 +227,7 @@ internal class ProviderDetailViewModel(
     fun check() = check.run()
 
     private fun setModels(transform: (List<Model>) -> List<Model>) {
-        error = null
+        clearFailure()
         writes.update({ previous ->
             val updated = transform(previous.modelsList)
             previous.copy {
@@ -236,6 +245,12 @@ internal class ProviderDetailViewModel(
     private fun show(changed: Provider) {
         provider = changed
         onChange(changed)
+    }
+
+    /** Clears what the last failed write reported, inline under the base URL and at the form. */
+    private fun clearFailure() {
+        error = null
+        baseUrlError = null
     }
 
     private fun draftName(): String? = nameDraft?.let { it.trim().ifEmpty { provider.identifier } }

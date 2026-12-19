@@ -19,7 +19,7 @@ impl<C: Connector> ProviderService<C> {
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when no such provider or its predefined
-    /// catalog entry exists, [`ProviderError::Crypto`] when opening the key
+    /// catalog entry exists, [`ProviderError::KeyUnreadable`] when opening the key
     /// fails, and [`ProviderError::Store`] when the database fails.
     pub async fn bind(
         &self,
@@ -69,7 +69,7 @@ impl<C: Connector> ProviderService<C> {
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when no such provider exists,
-    /// [`ProviderError::Crypto`] when opening the key fails,
+    /// [`ProviderError::KeyUnreadable`] when opening the key fails,
     /// [`ProviderError::Fetch`] when the endpoint request fails, and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn fetch_models(&self, id: Uuid) -> Result<Vec<String>, ProviderError> {

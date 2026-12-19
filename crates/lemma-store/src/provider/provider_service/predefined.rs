@@ -52,7 +52,7 @@ impl<C: Connector> ProviderService<C> {
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when no such predefined provider exists,
-    /// [`ProviderError::Crypto`] when opening the stored key fails, and
+    /// [`ProviderError::KeyUnreadable`] when opening the stored key fails, and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn reset(&self, id: Uuid) -> Result<ProviderView, ProviderError> {
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;

@@ -45,11 +45,6 @@ export function connectionPlaceholders(format: ApiFormat): {
     return CONNECTION_PLACEHOLDERS[knownApiFormat(format)];
 }
 
-/** Whether a base URL names an HTTP or HTTPS endpoint. */
-export function isBaseUrlValid(baseUrl: string): boolean {
-    return /^https?:\/\/\S+$/u.test(baseUrl.trim());
-}
-
 /** The trimmed fields of `values` that differ from `saved`. */
 export function connectionPatch(
     values: ConnectionValues,

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.client.isPredefined
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
@@ -86,11 +87,7 @@ internal fun ProviderListScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = state.error.text(),
-                            style = LemmaTheme.typography.body,
-                            color = LemmaTheme.colors.destructive,
-                        )
+                        FailureNoticeText(state.notice)
                         LemmaButton(
                             text = stringResource(Res.string.common_retry),
                             onClick = viewModel::retry,

@@ -13,3 +13,17 @@ it("shows toasts sent while it is mounted", async () => {
 
     expect(await screen.findByText("Could not save")).toBeDefined();
 });
+
+it("keeps the line breaks of a title that lists several failures", async () => {
+    render(<Toaster />);
+
+    act(() => {
+        toast.error(
+            "Provider ID is required\nBase URL is not in a valid format",
+        );
+    });
+
+    const title = await screen.findByText(/Provider ID is required/u);
+
+    expect(title.className).toContain("whitespace-pre-line");
+});

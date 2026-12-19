@@ -25,7 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.lemma.client.epochMillis
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaConfirmDialog
@@ -51,21 +54,26 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The drawer listing sessions by recency under explicit [state], each with its time or the marker
  * [markerOf] gives it, and the new session and settings buttons; deleting a session asks for
- * confirmation first.
+ * confirmation first, and the rename dialog of [renaming] stays open while the engine rejects the
+ * title.
  */
 @Composable
 internal fun SessionDrawer(
     state: SessionListState,
     currentSessionId: String?,
     markerOf: (Session) -> SessionMarker?,
+    renaming: Session?,
+    renameTitleError: UiText?,
+    renameError: FailureNotice?,
     onRetry: () -> Unit,
     onNewSession: () -> Unit,
     onSelectSession: (Session) -> Unit,
-    onRenameSession: (Session, String) -> Unit,
+    onOpenRename: (Session) -> Unit,
+    onRename: (String) -> Unit,
+    onCloseRename: () -> Unit,
     onDeleteSession: (Session) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    var renaming by remember { mutableStateOf<Session?>(null) }
     var deleting by remember { mutableStateOf<Session?>(null) }
     val timeZone = remember { TimeZone.currentSystemDefault() }
     ModalDrawerSheet(
@@ -96,11 +104,7 @@ internal fun SessionDrawer(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = state.error.text(),
-                                style = LemmaTheme.typography.small,
-                                color = LemmaTheme.colors.destructive,
-                            )
+                            FailureNoticeText(state.notice)
                             LemmaButton(
                                 text = stringResource(Res.string.common_retry),
                                 onClick = onRetry,
@@ -140,7 +144,7 @@ internal fun SessionDrawer(
                                     marker = markerOf(session),
                                     selected = session.id == currentSessionId,
                                     onSelect = { onSelectSession(session) },
-                                    onRename = { renaming = session },
+                                    onRename = { onOpenRename(session) },
                                     onDelete = { deleting = session },
                                 )
                             }
@@ -169,11 +173,10 @@ internal fun SessionDrawer(
     renaming?.let { session ->
         RenameSessionDialog(
             title = session.title,
-            onSave = { title ->
-                renaming = null
-                onRenameSession(session, title)
-            },
-            onDismiss = { renaming = null },
+            titleError = renameTitleError,
+            error = renameError,
+            onSave = onRename,
+            onDismiss = onCloseRename,
         )
     }
     deleting?.let { session ->

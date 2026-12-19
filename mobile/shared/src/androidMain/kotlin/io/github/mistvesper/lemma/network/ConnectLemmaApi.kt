@@ -216,12 +216,12 @@ private suspend fun <T> FlowCollector<T>.emitStream(responses: ReceiveChannel<T>
     try {
         responses.consumeEach { emit(it) }
     } catch (e: ConnectException) {
-        throw e.toServiceException()
+        throw e.toThrowable()
     }
 }
 
 private suspend fun <T> call(request: suspend () -> ResponseMessage<T>): T =
     when (val response = request()) {
         is ResponseMessage.Success -> response.message
-        is ResponseMessage.Failure -> throw response.cause.toServiceException()
+        is ResponseMessage.Failure -> throw response.cause.toThrowable()
     }

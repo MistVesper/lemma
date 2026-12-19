@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.session
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -9,6 +10,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.ui.components.ErrorLine
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaDialog
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import lemma.mobile.shared.generated.resources.Res
@@ -18,10 +23,15 @@ import lemma.mobile.shared.generated.resources.session_rename
 import lemma.mobile.shared.generated.resources.sidebar_new_session
 import org.jetbrains.compose.resources.stringResource
 
-/** The dialog editing a session title, starting from [title]. */
+/**
+ * The dialog editing a session title, starting from [title]; [titleError] is the violation the
+ * engine reported for the title and [error] what it reported apart from the title.
+ */
 @Composable
 internal fun RenameSessionDialog(
     title: String,
+    titleError: UiText?,
+    error: FailureNotice?,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -32,13 +42,16 @@ internal fun RenameSessionDialog(
         confirmLabel = stringResource(Res.string.common_save),
         onConfirm = { onSave(value) },
         onDismiss = onDismiss,
-        confirmEnabled = value.isNotBlank(),
     ) {
         Spacer(modifier = Modifier.height(16.dp))
-        LemmaTextField(
-            value = value,
-            onValueChange = { value = it },
-            placeholder = stringResource(Res.string.sidebar_new_session),
-        )
+        Column {
+            LemmaTextField(
+                value = value,
+                onValueChange = { value = it },
+                placeholder = stringResource(Res.string.sidebar_new_session),
+            )
+            ErrorLine(titleError)
+            FailureNoticeText(error)
+        }
     }
 }

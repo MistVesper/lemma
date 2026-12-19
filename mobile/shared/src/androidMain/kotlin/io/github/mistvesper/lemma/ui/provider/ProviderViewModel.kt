@@ -10,15 +10,15 @@ import io.github.mistvesper.gen.lemma.v1.ModelTemplate
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.launch
 
 /** Explicit load state of the AI provider list. */
 internal sealed interface ProviderListState {
     data object Loading : ProviderListState
 
-    data class Error(val error: UiText) : ProviderListState
+    data class Error(val notice: FailureNotice) : ProviderListState
 
     /** Loaded [providers] and the [modelTemplates] for models added to them, one per API format. */
     data class Ready(val providers: List<Provider>, val modelTemplates: List<ModelTemplate>) :
@@ -92,7 +92,7 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
                     val listed = api.listProviders()
                     ProviderListState.Ready(listed.providersList, listed.modelTemplatesList)
                 } catch (e: ServiceException) {
-                    ProviderListState.Error(errorText(e.failure))
+                    ProviderListState.Error(failureNotice(e.failure))
                 }
         }
     }

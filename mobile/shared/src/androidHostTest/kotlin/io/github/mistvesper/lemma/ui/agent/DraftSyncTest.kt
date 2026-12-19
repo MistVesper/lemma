@@ -1,8 +1,9 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
@@ -17,8 +18,8 @@ class DraftSyncTest {
 
     private val api = FakeLemmaApi()
     private val loaded = mutableListOf<String>()
-    private val loadFailures = mutableListOf<ServiceFailure>()
-    private val saveFailures = mutableListOf<ServiceFailure>()
+    private val loadFailures = mutableListOf<Failure>()
+    private val saveFailures = mutableListOf<Failure>()
 
     private fun TestScope.drafts() =
         DraftSync(
@@ -90,13 +91,13 @@ class DraftSyncTest {
 
     @Test
     fun aFailedReadIsReported() = runTest {
-        api.onGetDraft = { throw ServiceException(ServiceFailure.Network) }
+        api.onGetDraft = { throw ServiceException(engineDisconnectedFailure()) }
         val drafts = drafts()
 
         drafts.open("s1") { loaded += it }
         runCurrent()
 
-        assertEquals(listOf(ServiceFailure.Network), loadFailures)
+        assertEquals(listOf(engineDisconnectedFailure()), loadFailures)
         assertEquals(emptyList(), loaded)
     }
 
@@ -106,7 +107,7 @@ class DraftSyncTest {
         var failing = true
         api.onSetDraft = { _, text ->
             if (text == "slow") gate.await()
-            if (failing) throw ServiceException(ServiceFailure.Network)
+            if (failing) throw ServiceException(engineDisconnectedFailure())
         }
         val drafts = drafts()
 
@@ -124,8 +125,8 @@ class DraftSyncTest {
         drafts.change("s1", "")
         runCurrent()
 
-        assertEquals(listOf(ServiceFailure.Network), reported)
-        assertEquals(listOf(ServiceFailure.Network, ServiceFailure.Network), saveFailures)
+        assertEquals(listOf(engineDisconnectedFailure()), reported)
+        assertEquals(listOf(engineDisconnectedFailure(), engineDisconnectedFailure()), saveFailures)
         assertEquals(
             listOf<Pair<String?, String>>("s1" to "slow", "s1" to "", "s1" to "ok", "s1" to ""),
             api.draftWrites,

@@ -1,7 +1,8 @@
 use connectrpc::ConnectError;
-use lemma_proto::lemma::v1::ErrorReason;
 use uuid::Uuid;
 
+use crate::rpc::failure::internal;
+
 pub(crate) fn parse_id(id: &str) -> Result<Uuid, ConnectError> {
-    Uuid::parse_str(id).map_err(|_| crate::app_error(ErrorReason::IdInvalid))
+    Uuid::parse_str(id).map_err(|e| internal(format!("invalid id `{id}`: {e}")))
 }

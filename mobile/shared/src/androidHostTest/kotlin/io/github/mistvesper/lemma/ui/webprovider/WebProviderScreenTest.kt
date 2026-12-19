@@ -22,7 +22,7 @@ import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.sampleWebProvider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
@@ -160,7 +160,7 @@ class WebProviderScreenTest {
 
     @Test
     fun loadFailureShowsItsReasonAndRetries() {
-        api.onListWebProviders = { throw ServiceException(ServiceFailure.Network) }
+        api.onListWebProviders = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = WebProviderViewModel(api)
         compose.setContent { LemmaTheme { WebProviderScreen(viewModel, onBack = {}) } }
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
@@ -173,7 +173,7 @@ class WebProviderScreenTest {
     @Test
     fun updateFailureShowsItsReason() {
         showScreen()
-        api.onUpdateWebProvider = { throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateWebProvider = { throw ServiceException(engineDisconnectedFailure()) }
         compose.onNodeWithText("Enable Exa").performScrollTo().performClick()
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
     }

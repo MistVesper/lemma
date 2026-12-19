@@ -70,9 +70,7 @@ it("renders SessionDirectoryBadge and handles SessionDirectoryPicker selection a
             name: "Choose another directory…",
         }),
     );
-    expect(
-        await screen.findByText("Something went wrong, please try again"),
-    ).toBeDefined();
+    expect(await screen.findByText("Internal error")).toBeDefined();
 
     rerender(
         <TooltipProvider>

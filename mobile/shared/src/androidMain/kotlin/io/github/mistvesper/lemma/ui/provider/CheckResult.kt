@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.i18n.FailureNotice
 
 /** The state of one connectivity check. */
 internal sealed interface CheckResult {
@@ -8,5 +8,5 @@ internal sealed interface CheckResult {
 
     data object Passed : CheckResult
 
-    data class Failed(val message: UiText) : CheckResult
+    data class Failed(val notice: FailureNotice) : CheckResult
 }

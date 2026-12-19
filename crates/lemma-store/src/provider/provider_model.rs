@@ -1,10 +1,16 @@
+use std::collections::HashSet;
+use std::mem;
+
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ParamSpec, ResolvedTurnPlan, TurnParams, WebSearchMode,
-    resolve_turn_params, unlisted_model_defaults, validate_and_normalize_params,
+    ApiFormat, ModelCapabilities, ParamSpec, ParamViolation, ResolvedTurnPlan, TurnParams,
+    WebSearchMode, resolve_turn_params, unlisted_model_defaults, validate_and_normalize_params,
 };
+use lemma_proto::lemma::v1::FieldViolation;
+use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use serde::{Deserialize, Serialize};
 
 use crate::provider::provider_error::ProviderError;
+use crate::provider::violation::model_violation;
 
 /// One model entry configured on a provider.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -65,24 +71,55 @@ impl ProviderModel {
     }
 }
 
+/// The normalized models of a provider input and the rules their rows broke.
+pub(crate) struct ValidatedModels {
+    /// Every input model in order with trimmed fields; parameters are in catalog
+    /// order, and empty on a row whose parameters are out of range.
+    pub(crate) models: Vec<ProviderModel>,
+    /// One violation per blank or repeated model ID and per out-of-range parameter.
+    pub(crate) violations: Vec<FieldViolation>,
+}
+
+/// Normalizes every model row of a provider input and collects the violations of
+/// all rows; a parameter no client can produce fails the whole input.
 pub(crate) fn validate_models(
     models: Vec<ProviderModel>,
     api_format: ApiFormat,
-) -> Result<Vec<ProviderModel>, ProviderError> {
+) -> Result<ValidatedModels, ProviderError> {
+    let mut violations = Vec::new();
     let mut out = Vec::with_capacity(models.len());
-    for mut model in models {
+    let mut seen: HashSet<String> = HashSet::with_capacity(models.len());
+    for (mut model, index) in models.into_iter().zip(0u32..) {
         model.id = model.id.trim().to_owned();
-        if model.id.is_empty() {
-            return Err(ProviderError::FieldsRequired);
-        }
         model.name = model.name.trim().to_owned();
         if model.name.is_empty() {
             model.name.clone_from(&model.id);
         }
         model.vendor = model.vendor.trim().to_owned();
         model.release_date = model.release_date.trim().to_owned();
-        model.params = validate_and_normalize_params(api_format, model.params)?;
+        if model.id.is_empty() {
+            violations.push(model_violation(Field::ModelId, Rule::Required, index, ""));
+        } else if !seen.insert(model.id.clone()) {
+            violations.push(model_violation(Field::ModelId, Rule::Taken, index, ""));
+        }
+        match validate_and_normalize_params(api_format, mem::take(&mut model.params)) {
+            Ok(params) => model.params = params,
+            Err(error) => match error.violation {
+                ParamViolation::OutOfRange => violations.push(model_violation(
+                    Field::ModelParam,
+                    Rule::OutOfRange,
+                    index,
+                    &error.key,
+                )),
+                ParamViolation::Unsupported => {
+                    return Err(ProviderError::ModelParamsInvalid(error));
+                }
+            },
+        }
         out.push(model);
     }
-    Ok(out)
+    Ok(ValidatedModels {
+        models: out,
+        violations,
+    })
 }

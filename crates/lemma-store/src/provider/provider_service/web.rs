@@ -71,7 +71,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::Crypto`] when opening a stored key fails and
+    /// [`ProviderError::KeyUnreadable`] when opening a stored key fails and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn list_web(&self) -> Result<Vec<WebProviderView>, ProviderError> {
         let mut rows = self.web_rows().await?;
@@ -86,8 +86,9 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::NotFound`] when the provider is absent,
     /// [`ProviderError::KeyRequired`] when enabling a non-native provider
-    /// without a key, [`ProviderError::Crypto`] when sealing or opening a key
-    /// fails, and [`ProviderError::Store`] when the database fails.
+    /// without a key, [`ProviderError::Seal`] when sealing a key fails,
+    /// [`ProviderError::KeyUnreadable`] when opening a stored key fails, and
+    /// [`ProviderError::Store`] when the database fails.
     pub async fn update_web(
         &self,
         id: Uuid,
@@ -148,7 +149,7 @@ impl<C: Connector> ProviderService<C> {
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when the ids are not exactly the
-    /// providers supporting the function, [`ProviderError::Crypto`] when
+    /// providers supporting the function, [`ProviderError::KeyUnreadable`] when
     /// opening a stored key fails, and [`ProviderError::Store`] when the
     /// database fails.
     pub async fn set_web_order(
@@ -195,7 +196,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::Crypto`] when a stored key cannot be opened and
+    /// [`ProviderError::KeyUnreadable`] when a stored key cannot be opened and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn web_search_backends(&self) -> Result<Vec<WebSearchBackend>, ProviderError> {
         let mut rows = self.web_rows().await?;
@@ -224,7 +225,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::Crypto`] when a stored key cannot be opened and
+    /// [`ProviderError::KeyUnreadable`] when a stored key cannot be opened and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn web_fetch_backends(&self) -> Result<Vec<WebBackend>, ProviderError> {
         let mut rows = self.web_rows().await?;

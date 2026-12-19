@@ -1,10 +1,11 @@
 package io.github.mistvesper.lemma.network
 
+import io.github.mistvesper.gen.lemma.v1.Internal
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -38,7 +39,7 @@ class AndroidEngineOpenerTest {
     }
 
     @Test
-    fun anEngineThatCannotOpenFailsUnspecified() = runTest {
+    fun anEngineThatCannotOpenFailsWithAnInternalFailure() = runTest {
         val engineOpener =
             AndroidEngineOpener(
                 dataDir.newFile().path,
@@ -48,7 +49,8 @@ class AndroidEngineOpenerTest {
 
         val failure = assertFailsWith<ServiceException> { engineOpener.open() }
 
-        assertEquals(ServiceFailure.Unspecified, failure.failure)
+        assertEquals(Internal.Reason.REASON_GENERAL, failure.failure.internal.reason)
+        assertTrue(failure.failure.detail.isNotEmpty())
     }
 
     @Test

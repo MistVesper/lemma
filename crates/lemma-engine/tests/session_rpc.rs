@@ -1,12 +1,16 @@
 //! `SessionService` over Connect on an engine: session lifecycle and
-//! the error reasons clients receive.
+//! the failures clients receive.
 mod common;
 
 use std::error::Error;
 use std::fs;
 
-use common::{DataDir, Reply, TestEngine, assert_internal, assert_reason};
-use lemma_proto::lemma::v1::ErrorReason;
+use common::{
+    DataDir, Expected, Reply, TestEngine, assert_expected, assert_failure, assert_internal,
+    directory_failure, field_failure, not_found_failure,
+};
+use lemma_proto::lemma::v1::field_violation::{Field, Rule};
+use lemma_proto::lemma::v1::not_found::Resource;
 use serde_json::{Value, json};
 
 const LIST: &str = "/lemma.v1.SessionService/ListSessions";
@@ -115,97 +119,101 @@ async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
 }
 
 #[tokio::test]
-async fn invalid_requests_carry_their_reasons() -> Result<(), Box<dyn Error>> {
+async fn invalid_requests_carry_their_failures() -> Result<(), Box<dyn Error>> {
     let mut engine = TestEngine::open().await?;
     let id = session_id(&engine.call(CREATE, &json!({})).await?)?;
     let unknown = "00000000-0000-4000-8000-000000000000";
-    let calls: [(&str, Value, ErrorReason); 17] = [
+    let calls: [(&str, Value, Expected); 17] = [
         (
             RENAME,
             json!({ "id": id, "title": " " }),
-            ErrorReason::TitleRequired,
+            Expected::Failure(field_failure(Field::SessionTitle, Rule::Required)),
         ),
         (
             RENAME,
             json!({ "id": "x", "title": "t" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             RENAME,
             json!({ "id": unknown, "title": "t" }),
-            ErrorReason::SessionNotFound,
+            Expected::Failure(not_found_failure(Resource::Session)),
         ),
         (
             MESSAGES,
             json!({ "sessionId": "x" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SET_LEAF,
             json!({ "sessionId": "x" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SET_LEAF,
             json!({ "sessionId": id, "leafId": "x" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SET_LEAF,
             json!({ "sessionId": unknown }),
-            ErrorReason::SessionNotFound,
+            Expected::Failure(not_found_failure(Resource::Session)),
         ),
         (
             SET_LEAF,
             json!({ "sessionId": id, "leafId": unknown }),
-            ErrorReason::MessageNotFound,
+            Expected::Failure(not_found_failure(Resource::Message)),
         ),
         (
             SET_LABEL,
             json!({ "sessionId": "x", "messageId": unknown, "label": "hi" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SET_LABEL,
             json!({ "sessionId": id, "messageId": "x", "label": "hi" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SET_LABEL,
             json!({ "sessionId": id, "messageId": unknown, "label": "hi" }),
-            ErrorReason::MessageNotFound,
+            Expected::Failure(not_found_failure(Resource::Message)),
         ),
         (
             MESSAGES,
             json!({ "sessionId": unknown }),
-            ErrorReason::SessionNotFound,
+            Expected::Failure(not_found_failure(Resource::Session)),
         ),
-        (DELETE, json!({ "id": "x" }), ErrorReason::IdInvalid),
+        (
+            DELETE,
+            json!({ "id": "x" }),
+            Expected::Internal("invalid id `x`"),
+        ),
         (
             GET_DRAFT,
             json!({ "sessionId": "x" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SET_DRAFT,
             json!({ "sessionId": "x", "text": "t" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SET_DRAFT,
             json!({ "sessionId": unknown, "text": "t" }),
-            ErrorReason::SessionNotFound,
+            Expected::Failure(not_found_failure(Resource::Session)),
         ),
         (
             DELETE,
             json!({ "id": unknown }),
-            ErrorReason::SessionNotFound,
+            Expected::Failure(not_found_failure(Resource::Session)),
         ),
     ];
 
-    for (path, body, reason) in calls {
+    for (path, body, expected) in calls {
         let reply = engine.call(path, &body).await?;
-        assert_reason(&reply, reason);
+        assert_expected(&reply, &expected);
     }
     let still_there = engine.call(LIST, &json!({})).await?;
     assert_eq!(
@@ -253,7 +261,10 @@ async fn the_engine_binds_a_session_to_an_existing_directory() -> Result<(), Box
         listed.body["sessions"][0]["directory"], expected,
         "{listed:?}"
     );
-    assert_reason(&rejected, ErrorReason::DirectoryNotFound);
+    assert_failure(
+        &rejected,
+        &directory_failure(&missing.0.display().to_string()),
+    );
     engine.close().await;
     Ok(())
 }

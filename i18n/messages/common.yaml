@@ -27,6 +27,10 @@ common:
     platforms: [web, android]
     en: "Copy code"
     zh: "复制代码"
+  copyDetails:
+    platforms: [web, android]
+    en: "Copy details"
+    zh: "复制详情"
   copyFailed:
     platforms: [web]
     en: "Copy failed"

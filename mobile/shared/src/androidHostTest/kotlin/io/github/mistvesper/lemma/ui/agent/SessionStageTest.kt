@@ -45,9 +45,10 @@ import io.github.mistvesper.gen.lemma.v1.textBlock
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.at
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageSettled
 import io.github.mistvesper.lemma.client.sampleMessageTree
@@ -363,7 +364,7 @@ class SessionStageTest {
 
     @Test
     fun aFailureOutsideATurnShowsAsASnackbarThatGoesAway() {
-        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = showStage()
 
         compose.onNodeWithText(unreachable).assertIsDisplayed()
@@ -375,10 +376,48 @@ class SessionStageTest {
     }
 
     @Test
+    fun aFailureWithADetailOffersToCopyItFromTheSnackbar() {
+        api.onListProviders = {
+            throw ServiceException(engineDisconnectedFailure("connection refused"))
+        }
+        showStage()
+
+        compose.onNodeWithText(unreachable).assertIsDisplayed()
+        compose.onNodeWithText("Copy details").performClick()
+
+        val clipboard =
+            RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+        compose.waitUntil { clipboard.primaryClip != null }
+        assertEquals("connection refused", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+    }
+
+    @Test
+    fun aFailureWithoutADetailOffersNoCopy() {
+        api.onListProviders = { throw ServiceException(generalFailure()) }
+        showStage()
+
+        compose.onNodeWithText("Internal error").assertIsDisplayed()
+        compose.onNodeWithText("Copy details").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedTurnWithADetailOffersToCopyItBesideTheFailure() {
+        api.onSendInput = {
+            throw ServiceException(engineDisconnectedFailure("connection refused"))
+        }
+        showStage()
+
+        send("Hello")
+
+        compose.onNodeWithText(unreachable).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy details").assertIsDisplayed()
+    }
+
+    @Test
     fun aFailedTurnTakesOverTheComposerUntilItIsRetried() {
         api.onSendInput = { _ ->
             if (api.calls.count { it.name == "sendInput" } == 1) {
-                throw ServiceException(ServiceFailure.Network)
+                throw ServiceException(engineDisconnectedFailure())
             }
             sendInputResponse {
                 messageId = "q2"
@@ -533,7 +572,7 @@ class SessionStageTest {
                             sampleTextDelta(3, 0, "Hi"),
                         )
                     )
-                    throw ServiceException(ServiceFailure.Network)
+                    throw ServiceException(engineDisconnectedFailure())
                 }
             } else {
                 resumed.consumeAsFlow()

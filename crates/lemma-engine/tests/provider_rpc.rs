@@ -10,8 +10,14 @@ use std::error::Error;
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
-use common::{TestEngine, assert_internal, assert_reason, serve};
-use lemma_proto::lemma::v1::ErrorReason;
+use common::{
+    Expected, TestEngine, assert_expected, assert_failure, assert_internal, data_loss_failure,
+    field_failure, fields_failure, model_violation, not_found_failure, precondition_failure, serve,
+    violation,
+};
+use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::field_violation::{Field, Rule};
+use lemma_proto::lemma::v1::not_found::Resource;
 use serde_json::{Value, json};
 
 const LIST: &str = "/lemma.v1.ProviderService/ListProviders";
@@ -232,7 +238,10 @@ async fn predefined_providers_customize_and_reset_via_unified_rpcs() -> Result<(
     let without_key = engine
         .call(UPDATE, &json!({ "id": id, "enabled": true }))
         .await?;
-    assert_reason(&without_key, ErrorReason::ProviderKeyRequired);
+    assert_failure(
+        &without_key,
+        &precondition_failure(v1::failed_precondition::Reason::ApiKeyRequired),
+    );
 
     let updated = engine
         .call(
@@ -253,7 +262,7 @@ async fn predefined_providers_customize_and_reset_via_unified_rpcs() -> Result<(
     assert_eq!(fetched.body, json!({ "models": ["m1", "m2"] }));
 
     let deleted = engine.call(DELETE, &json!({ "id": id })).await?;
-    assert_reason(&deleted, ErrorReason::ProviderNotFound);
+    assert_failure(&deleted, &not_found_failure(Resource::Provider));
 
     let reset = engine.call(RESET, &json!({ "id": id })).await?;
     assert_eq!(reset.status, 200);
@@ -269,7 +278,7 @@ async fn predefined_providers_customize_and_reset_via_unified_rpcs() -> Result<(
 }
 
 #[tokio::test]
-async fn all_param_domains_round_trip_and_invalid_params_return_model_params_invalid()
+async fn all_param_domains_round_trip_and_invalid_params_report_their_failure()
 -> Result<(), Box<dyn Error>> {
     let mut engine = TestEngine::open().await?;
 
@@ -324,11 +333,28 @@ async fn all_param_domains_round_trip_and_invalid_params_return_model_params_inv
         "enum choices normalized into canonical catalog order"
     );
 
-    for bad_param in [
-        json!({ "key": "stream" }),
-        json!({ "key": "thinking_level", "choice": { "values": ["HIGH"] } }),
-        json!({ "key": "temperature", "flag": { "defaultValue": true } }),
-        json!({ "key": "temperature", "floatRange": { "min": 2.0, "max": 1.0 } }),
+    for (bad_param, expected) in [
+        (
+            json!({ "key": "stream" }),
+            Expected::Internal("model parameter `stream` has no domain"),
+        ),
+        (
+            json!({ "key": "thinking_level", "choice": { "values": ["HIGH"] } }),
+            Expected::Internal("invalid model parameter `thinking_level`"),
+        ),
+        (
+            json!({ "key": "temperature", "flag": { "defaultValue": true } }),
+            Expected::Internal("invalid model parameter `temperature`"),
+        ),
+        (
+            json!({ "key": "temperature", "floatRange": { "min": 2.0, "max": 1.0 } }),
+            Expected::Failure(fields_failure(vec![model_violation(
+                Field::ModelParam,
+                Rule::OutOfRange,
+                1,
+                "temperature",
+            )])),
+        ),
     ] {
         let rejected = engine
             .call(
@@ -337,15 +363,14 @@ async fn all_param_domains_round_trip_and_invalid_params_return_model_params_inv
                     "apiFormat": "API_FORMAT_OPENAI",
                     "identifier": "bad-params",
                     "baseUrl": "https://api.example.com/v1",
-                    "models": [{
-                        "id": "m",
-                        "enabled": true,
-                        "params": [bad_param],
-                    }],
+                    "models": [
+                        { "id": "m", "enabled": true },
+                        { "id": "m2", "enabled": true, "params": [bad_param] },
+                    ],
                 }),
             )
             .await?;
-        assert_reason(&rejected, ErrorReason::ModelParamsInvalid);
+        assert_expected(&rejected, &expected);
     }
 
     engine.close().await;
@@ -390,7 +415,10 @@ async fn web_providers_round_trip_through_update_and_reorder() -> Result<(), Box
     let cleared = engine
         .call(UPDATE_WEB, &json!({ "id": exa, "apiKey": "" }))
         .await?;
-    assert_reason(&without_key, ErrorReason::ProviderKeyRequired);
+    assert_failure(
+        &without_key,
+        &precondition_failure(v1::failed_precondition::Reason::ApiKeyRequired),
+    );
     assert_eq!(exa_enabled.body["provider"]["apiKey"], "sk-exa");
     assert_eq!(deepseek_enabled.body["provider"]["apiKey"], "sk-deepseek");
     assert_eq!(search_order.status, 200);
@@ -405,7 +433,7 @@ async fn web_providers_round_trip_through_update_and_reorder() -> Result<(), Box
 }
 
 #[tokio::test]
-async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Error>> {
+async fn each_api_format_and_failures_round_trip() -> Result<(), Box<dyn Error>> {
     let mut engine = TestEngine::open().await?;
 
     for (index, kind) in [
@@ -466,41 +494,41 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
     let cases = [
         (
             engine.call(CREATE, &no_kind).await?,
-            ErrorReason::ApiFormatInvalid,
+            Expected::Internal("invalid API format"),
         ),
         (
             engine
                 .call(CREATE, &provider("ftp://api.example.com"))
                 .await?,
-            ErrorReason::ProviderBaseUrlInvalid,
+            Expected::Failure(field_failure(Field::ProviderBaseUrl, Rule::Malformed)),
         ),
         (
             engine.call(RESET, &json!({ "id": unknown })).await?,
-            ErrorReason::ProviderNotFound,
+            Expected::Failure(not_found_failure(Resource::Provider)),
         ),
         (
             engine.call(DELETE, &json!({ "id": unknown })).await?,
-            ErrorReason::ProviderNotFound,
+            Expected::Failure(not_found_failure(Resource::Provider)),
         ),
         (
             engine
                 .call(CHECK, &json!({ "id": unknown, "model": " " }))
                 .await?,
-            ErrorReason::ModelRequired,
+            Expected::Failure(field_failure(Field::Model, Rule::Required)),
         ),
         (
             engine
                 .call(ORDER_WEB, &json!({ "function": "FUNCTION_UNSPECIFIED" }))
                 .await?,
-            ErrorReason::ProviderFieldsRequired,
+            Expected::Internal("unknown web function"),
         ),
         (
             engine.call(CREATE, &blank_identifier).await?,
-            ErrorReason::ProviderIdentifierInvalid,
+            Expected::Failure(field_failure(Field::ProviderIdentifier, Rule::Required)),
         ),
         (
             engine.call(CREATE, &provider(" ")).await?,
-            ErrorReason::ProviderFieldsRequired,
+            Expected::Failure(field_failure(Field::ProviderBaseUrl, Rule::Required)),
         ),
         (
             engine
@@ -509,7 +537,7 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
                     &json!({ "function": "FUNCTION_SEARCH", "ids": ["not-a-uuid"] }),
                 )
                 .await?,
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `not-a-uuid`"),
         ),
         (
             engine
@@ -518,17 +546,20 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
                     &json!({ "id": unknown, "models": { "models": [] } }),
                 )
                 .await?,
-            ErrorReason::ProviderNotFound,
+            Expected::Failure(not_found_failure(Resource::Provider)),
         ),
     ];
-    for (reply, reason) in &cases {
-        assert_reason(reply, *reason);
+    for (reply, expected) in &cases {
+        assert_expected(reply, expected);
     }
 
     let base_url = vendor().await?;
     let id = create(&engine, &provider(&base_url)).await?;
     let taken = engine.call(CREATE, &provider(&base_url)).await?;
-    assert_reason(&taken, ErrorReason::ProviderIdentifierTaken);
+    assert_failure(
+        &taken,
+        &field_failure(Field::ProviderIdentifier, Rule::Taken),
+    );
     let answering = engine
         .call(CHECK, &json!({ "id": id, "model": " m1 " }))
         .await?;
@@ -543,10 +574,46 @@ async fn each_api_format_and_error_reasons_round_trip() -> Result<(), Box<dyn Er
 
     engine.reopen_with_secret_key("rotated").await?;
     let fetched = engine.call(FETCH, &json!({ "id": id })).await?;
-    assert_internal(&fetched, "crypto: decrypt failed");
+    assert_failure(
+        &fetched,
+        &data_loss_failure(v1::data_loss::Reason::ApiKeyUnreadable, "decrypt failed"),
+    );
     engine.close().await;
 
     let closed = engine.call(LIST, &json!({})).await?;
-    assert_internal(&closed, "db: ");
+    assert_internal(&closed, "store: ");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_provider_input_reports_every_violation_in_one_failure() -> Result<(), Box<dyn Error>> {
+    let mut engine = TestEngine::open().await?;
+
+    let rejected = engine
+        .call(
+            CREATE,
+            &json!({
+                "apiFormat": "API_FORMAT_OPENAI",
+                "identifier": " ",
+                "baseUrl": " ",
+                "models": [
+                    { "id": " ", "enabled": true },
+                    { "id": "m1", "enabled": true },
+                    { "id": "m1", "enabled": true },
+                ],
+            }),
+        )
+        .await?;
+
+    assert_failure(
+        &rejected,
+        &fields_failure(vec![
+            violation(Field::ProviderIdentifier, Rule::Required),
+            violation(Field::ProviderBaseUrl, Rule::Required),
+            model_violation(Field::ModelId, Rule::Required, 0, ""),
+            model_violation(Field::ModelId, Rule::Taken, 2, ""),
+        ]),
+    );
+    engine.close().await;
     Ok(())
 }

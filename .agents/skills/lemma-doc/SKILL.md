@@ -45,7 +45,7 @@ Add or restore prose when code, types, and structure do not communicate a requir
 - **Configuration comments** (`justfile`, workflows, Gradle, Vite): explain access limits, non-obvious wiring or load order, and build workarounds. A `justfile` recipe comment is its `just --list` summary.
 - **Model-visible text:** `ToolSpec` descriptions reach model requests; treat wording changes as behavior, note them in the commit body, and verify against a real provider when tool use can shift.
 - **UI strings:** wording is behavior; inspect text, accessible names, tooltips, and placeholders together in [i18n/](../../../i18n/README.md) with [glossary.yaml](../../../docs/glossary/glossary.yaml).
-- **Diagnostics and errors:** name the failing subject, violated rule, and non-obvious fix. Client-visible failures carry an `ErrorReason` translated by clients, with English as fallback.
+- **Diagnostics and errors:** name the failing subject, violated rule, and non-obvious fix. Client-visible failures carry a `Failure` whose reason clients localize, with English as fallback.
 
 ## Auditing docs and chain-of-thought leakage
 

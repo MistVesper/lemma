@@ -6,6 +6,7 @@ mod provider_error;
 mod provider_model;
 mod provider_row;
 mod provider_service;
+mod violation;
 mod web_provider_kind;
 
 pub use provider_error::ProviderError;

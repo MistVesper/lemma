@@ -13,11 +13,12 @@ export function readI18nSources(directory: string): MessageEntry[] {
         .readdirSync(directory)
         .filter((file) => file.endsWith(".yaml"))
         .toSorted();
-    return files.flatMap((file) => {
-        const filePath = path.join(directory, file);
-        const source: unknown = parse(fs.readFileSync(filePath, "utf8"));
-        return readI18nSource(source, filePath);
-    });
+    return files.flatMap((file) => readI18nFile(path.join(directory, file)));
+}
+
+export function readI18nFile(file: string): MessageEntry[] {
+    const source: unknown = parse(fs.readFileSync(file, "utf8"));
+    return readI18nSource(source, file);
 }
 
 export function readI18nSource(source: unknown, file: string): MessageEntry[] {

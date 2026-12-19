@@ -10,8 +10,8 @@ import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.failureNotice
 
 /** Edits the API key and enabled flag of one predefined provider. */
 internal class PredefinedProviderDetailViewModel(
@@ -29,7 +29,7 @@ internal class PredefinedProviderDetailViewModel(
     var saving by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<UiText?>(null)
+    var error by mutableStateOf<FailureNotice?>(null)
         private set
 
     var pickedCheckModel by mutableStateOf<String?>(null)
@@ -69,7 +69,7 @@ internal class PredefinedProviderDetailViewModel(
                 check.clear()
                 discardEdits()
             } catch (e: ServiceException) {
-                error = errorText(e.failure)
+                error = failureNotice(e.failure)
             } finally {
                 saving = false
             }

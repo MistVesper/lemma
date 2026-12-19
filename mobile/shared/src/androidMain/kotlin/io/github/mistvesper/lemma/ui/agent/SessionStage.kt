@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,17 +21,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.gen.lemma.v1.Session
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
+import io.github.mistvesper.lemma.ui.components.plainTextClipEntry
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_reconnecting
 import lemma.mobile.shared.generated.resources.common_app_name
+import lemma.mobile.shared.generated.resources.common_copy_details
 import lemma.mobile.shared.generated.resources.errors_agent_failed
 import lemma.mobile.shared.generated.resources.session_retry_with_model
 import lemma.mobile.shared.generated.resources.session_rewind_banner
@@ -61,15 +69,8 @@ internal fun SessionStage(
     val closeSheet = { sheet = SessionSheet.None }
     val openModelPicker = { sheet = SessionSheet.ModelPicker }
     val openTree = { sheet = SessionSheet.Tree }
-    val error = viewModel.error?.text()
-
     SideEffect(Unit) { viewModel.loadProviders() }
-    LaunchedEffect(error) {
-        if (error != null) {
-            snackbar.showSnackbar(error)
-            viewModel.dismissError()
-        }
-    }
+    FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
     Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
         SessionTopBar(
@@ -198,6 +199,36 @@ internal fun SessionStage(
     }
 }
 
+/**
+ * Shows [notice] in [snackbar] and calls [onDismiss] once the snackbar closes; a failure that
+ * carries a detail offers to copy that detail.
+ */
+@Composable
+private fun FailureSnackbar(
+    notice: FailureNotice?,
+    snackbar: SnackbarHostState,
+    onDismiss: () -> Unit,
+) {
+    val shown = notice?.let { it to it.text.text() }
+    val clipboard = LocalClipboard.current
+    val copyLabel = stringResource(Res.string.common_copy_details)
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(shown) {
+        val current = shown ?: return@LaunchedEffect
+        val action = if (current.first.detail.isEmpty()) null else copyLabel
+        val result =
+            snackbar.showSnackbar(
+                current.second,
+                actionLabel = action,
+                duration = SnackbarDuration.Short,
+            )
+        if (result == SnackbarResult.ActionPerformed) {
+            clipboard.setClipEntry(plainTextClipEntry(current.first.detail))
+        }
+        dismiss()
+    }
+}
+
 @Composable
 private fun ComposerNotice(
     rewinding: Boolean,
@@ -220,9 +251,19 @@ private fun ComposerNotice(
         }
     } else if (failure != null) {
         ComposerDock(
-            message = failure.error?.text() ?: stringResource(Res.string.errors_agent_failed),
+            message =
+                failure.notice?.text?.text() ?: stringResource(Res.string.errors_agent_failed),
             color = LemmaTheme.colors.destructive,
         ) {
+            failure.notice
+                ?.detail
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { detail ->
+                    LemmaCopyButton(
+                        text = detail,
+                        label = stringResource(Res.string.common_copy_details),
+                    )
+                }
             ComposerAction(
                 text = stringResource(Res.string.session_switch_model_retry),
                 primary = false,

@@ -19,13 +19,13 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
 import io.github.mistvesper.gen.lemma.v1.WebProvider
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaPasswordField
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
-import io.github.mistvesper.lemma.ui.components.ProviderErrorText
 import io.github.mistvesper.lemma.ui.components.SaveBar
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.common_retry
@@ -53,7 +53,10 @@ internal fun WebProviderScreen(
 ) {
     Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
         LemmaTopBar(title = stringResource(Res.string.settings_web), onBack = onBack)
-        ProviderErrorText(viewModel.actionError)
+        FailureNoticeText(
+            viewModel.actionError,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         when (val state = viewModel.state) {
             is WebProviderState.Error ->
                 Box(
@@ -64,11 +67,7 @@ internal fun WebProviderScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = state.error.text(),
-                            style = LemmaTheme.typography.body,
-                            color = LemmaTheme.colors.destructive,
-                        )
+                        FailureNoticeText(state.notice)
                         LemmaButton(
                             text = stringResource(Res.string.common_retry),
                             onClick = viewModel::retry,
@@ -192,7 +191,6 @@ private fun WebProviderBackend(
                 SaveBar(
                     message = stringResource(Res.string.provider_unsaved_changes),
                     busy = saving,
-                    saveEnabled = true,
                     onSave = onSaveApiKey,
                     onCancel = onDiscardApiKey,
                     modifier = Modifier.padding(top = 12.dp),

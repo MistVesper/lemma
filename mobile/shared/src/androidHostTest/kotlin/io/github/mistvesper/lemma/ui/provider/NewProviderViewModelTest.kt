@@ -1,15 +1,20 @@
 package io.github.mistvesper.lemma.ui.provider
 
 import io.github.mistvesper.gen.lemma.v1.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.createProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureText
+import io.github.mistvesper.lemma.i18n.fieldText
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -23,8 +28,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import lemma.mobile.shared.generated.resources.Res
-import lemma.mobile.shared.generated.resources.errors_provider_fields_required
-import lemma.mobile.shared.generated.resources.provider_identifier_invalid
+import lemma.mobile.shared.generated.resources.allStringResources
+import org.jetbrains.compose.resources.StringResource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewProviderViewModelTest {
@@ -43,36 +48,6 @@ class NewProviderViewModelTest {
     }
 
     private fun viewModel() = NewProviderViewModel(api) { created += it }
-
-    @Test
-    fun theProviderIdMustBePrintableAscii() = runTest {
-        val viewModel = viewModel()
-        viewModel.baseUrl = "https://api.example.com"
-
-        for (identifier in listOf("", "  ", "我的服务商", "tab\there")) {
-            viewModel.identifier = identifier
-            viewModel.save()
-            assertEquals(UiText.Resource(Res.string.provider_identifier_invalid), viewModel.error)
-        }
-        advanceUntilIdle()
-
-        assertEquals(emptyList(), api.calls)
-    }
-
-    @Test
-    fun theBaseUrlIsRequiredAndMustUseHttp() = runTest {
-        val viewModel = viewModel()
-        viewModel.identifier = "My Proxy_1"
-
-        viewModel.save()
-        assertEquals(UiText.Resource(Res.string.errors_provider_fields_required), viewModel.error)
-        viewModel.baseUrl = "ftp://files.example.com"
-        viewModel.save()
-        advanceUntilIdle()
-
-        assertEquals(true, viewModel.baseUrlInvalid)
-        assertEquals(emptyList(), api.calls)
-    }
 
     @Test
     fun savingSendsTheTrimmedFormAndNamesTheProviderAfterItsId() = runTest {
@@ -125,8 +100,17 @@ class NewProviderViewModelTest {
     }
 
     @Test
-    fun aRejectedProviderStaysOnTheForm() = runTest {
-        api.onCreateProvider = { throw ServiceException(ServiceFailure.ProviderIdentifierTaken) }
+    fun aViolationOfTheIdentifierShowsUnderTheIdentifierField() = runTest {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(
+                        FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
+                        FieldViolation.Rule.RULE_TAKEN,
+                    )
+                )
+            )
+        api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
         viewModel.identifier = "openai"
         viewModel.baseUrl = "https://api.example.com/v1"
@@ -134,8 +118,121 @@ class NewProviderViewModelTest {
         viewModel.save()
         advanceUntilIdle()
 
-        assertEquals(errorText(ServiceFailure.ProviderIdentifierTaken), viewModel.error)
+        assertEquals(failureText(failure), viewModel.identifierError)
+        assertNull(viewModel.baseUrlError)
+        assertNull(viewModel.error)
         assertNull(viewModel.created)
         assertEquals(emptyList(), created)
     }
+
+    @Test
+    fun aViolationOfTheBaseUrlShowsUnderTheBaseUrlField() = runTest {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(
+                        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
+                        FieldViolation.Rule.RULE_MALFORMED,
+                    )
+                )
+            )
+        api.onCreateProvider = { throw ServiceException(failure) }
+        val viewModel = viewModel()
+        viewModel.identifier = "openai"
+        viewModel.baseUrl = "ftp://files.example.com"
+
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(failureText(failure), viewModel.baseUrlError)
+        assertNull(viewModel.identifierError)
+        assertNull(viewModel.error)
+    }
+
+    @Test
+    fun violationsOfOtherFieldsAndOtherFailuresShowAtTheFormLevel() = runTest {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(
+                        FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
+                        FieldViolation.Rule.RULE_REQUIRED,
+                    ),
+                    violation(FieldViolation.Field.FIELD_MODEL_ID, FieldViolation.Rule.RULE_TAKEN),
+                ),
+                detail = "duplicate row",
+            )
+        api.onCreateProvider = { throw ServiceException(failure) }
+        val viewModel = viewModel()
+        viewModel.identifier = "openai"
+        viewModel.baseUrl = "https://api.example.com/v1"
+
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(
+            UiText.Lines(
+                listOf(
+                    UiText.Resource(
+                        resource("failure_rule_taken"),
+                        listOf(UiText.Resource(resource("failure_field_model_id"))),
+                    )
+                )
+            ),
+            viewModel.error?.text,
+        )
+        assertEquals("duplicate row", viewModel.error?.detail)
+        assertEquals(
+            fieldText(failure, FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER),
+            viewModel.identifierError,
+        )
+    }
+
+    @Test
+    fun aFailureTheEngineDidNotNameShowsAtTheFormLevelWithItsDetail() = runTest {
+        val failure = generalFailure("store is locked")
+        api.onCreateProvider = { throw ServiceException(failure) }
+        val viewModel = viewModel()
+        viewModel.identifier = "openai"
+        viewModel.baseUrl = "https://api.example.com/v1"
+
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(FailureNotice(failureText(failure), "store is locked"), viewModel.error)
+        assertNull(viewModel.identifierError)
+        assertNull(viewModel.baseUrlError)
+    }
+
+    @Test
+    fun aSecondSaveClearsTheViolationsOfTheFirst() = runTest {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(
+                        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
+                        FieldViolation.Rule.RULE_REQUIRED,
+                    )
+                )
+            )
+        var failing = true
+        api.onCreateProvider = {
+            if (failing) throw ServiceException(failure) else sampleProvider("openai")
+        }
+        val viewModel = viewModel()
+        viewModel.identifier = "openai"
+
+        viewModel.save()
+        advanceUntilIdle()
+        failing = false
+        viewModel.baseUrl = "https://api.example.com/v1"
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertNull(viewModel.baseUrlError)
+        assertNull(viewModel.error)
+        assertEquals("openai", viewModel.created?.id)
+    }
 }
+
+private fun resource(name: String): StringResource = Res.allStringResources.getValue(name)

@@ -3,10 +3,8 @@ package io.github.mistvesper.lemma.ui.provider
 import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
-class ProviderConnectionTest {
+class ConnectionPlaceholdersTest {
 
     @Test
     fun eachApiFormatHintsItsOwnBaseUrlAndRequestPath() {
@@ -29,18 +27,5 @@ class ProviderConnectionTest {
                 )
                 .map { connectionPlaceholders(it) },
         )
-    }
-
-    @Test
-    fun baseUrlValidationAllowsHttpAndHttpsAndFlagsOnlyNonBlankInvalidValues() {
-        assertFalse(isBaseUrlValid(""))
-        assertFalse(isBaseUrlValid("api.example.com"))
-        assertTrue(isBaseUrlValid(" http://localhost:8080/v1 "))
-        assertTrue(isBaseUrlValid("https://api.example.com"))
-
-        assertFalse(isBaseUrlInvalid(""))
-        assertFalse(isBaseUrlInvalid("   "))
-        assertTrue(isBaseUrlInvalid("ftp://files.example.com"))
-        assertFalse(isBaseUrlInvalid("https://api.example.com"))
     }
 }

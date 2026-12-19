@@ -2,7 +2,9 @@ package io.github.mistvesper.lemma.ui.session
 
 import androidx.lifecycle.SavedStateHandle
 import com.russhwolf.settings.MapSettings
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.MessageRole
+import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.gen.lemma.v1.WatchSessionStatusesResponse
 import io.github.mistvesper.gen.lemma.v1.copy
@@ -15,8 +17,10 @@ import io.github.mistvesper.gen.lemma.v1.watchSessionStatusesResponse
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageTree
 import io.github.mistvesper.lemma.client.sampleProvider
@@ -27,8 +31,10 @@ import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
+import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.data.SettingsRepository
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.i18n.failureText
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.ui.session.SessionMarker.Failed
 import io.github.mistvesper.lemma.ui.session.SessionMarker.Finished
@@ -95,11 +101,14 @@ class SessionListViewModelTest {
 
     @Test
     fun sessionsLoadWhenTheViewModelStartsAndRecoverFromError() = runTest {
-        api.onListSessions = { throw ServiceException(ServiceFailure.Network) }
+        api.onListSessions = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = SessionListViewModel(api, agent(), statusRetryDelayMillis = 1L)
         assertEquals(SessionListState.Loading, viewModel.state)
         advanceUntilIdle()
-        assertEquals(SessionListState.Error(errorText(ServiceFailure.Network)), viewModel.state)
+        assertEquals(
+            SessionListState.Error(failureNotice(engineDisconnectedFailure())),
+            viewModel.state,
+        )
         assertEquals(emptyList(), viewModel.sessions)
 
         api.onListSessions = { listOf(trip) }
@@ -114,14 +123,17 @@ class SessionListViewModelTest {
     }
 
     @Test
-    fun renamingTrimsTheTitleAndSkipsBlankOrUnchangedOnes() = runTest {
+    fun renamingTrimsTheTitleAndKeepsTheDialogOpenOnAViolation() = runTest {
         api.onListSessions = { listOf(trip, work) }
         val agent = agent()
         val viewModel = viewModel(agent)
 
-        viewModel.renameSession(trip, "  Paris  ")
-        viewModel.renameSession(work, "   ")
-        viewModel.renameSession(work, "Work")
+        viewModel.renameSession("Paris")
+        advanceUntilIdle()
+        assertEquals(emptyList(), api.calls.filter { it.name == "renameSession" })
+
+        viewModel.openRename(trip)
+        viewModel.renameSession("  Paris  ")
         advanceUntilIdle()
 
         assertEquals(
@@ -129,12 +141,52 @@ class SessionListViewModelTest {
             api.calls.filter { it.name == "renameSession" },
         )
         assertEquals(listOf("Paris", "Work"), viewModel.sessions.map { it.title })
+        assertNull(viewModel.renaming)
 
-        api.onRenameSession = { _, _ -> throw ServiceException(ServiceFailure.SessionNotFound) }
-        viewModel.renameSession(work, "Office")
+        val violation =
+            fieldFailure(
+                listOf(
+                    violation(
+                        FieldViolation.Field.FIELD_SESSION_TITLE,
+                        FieldViolation.Rule.RULE_REQUIRED,
+                    )
+                )
+            )
+        api.onRenameSession = { _, _ -> throw ServiceException(violation) }
+        viewModel.openRename(work)
+        viewModel.renameSession("   ")
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.SessionNotFound), agent.error)
+
+        assertEquals(
+            listOf(Call("renameSession", "trip", "Paris"), Call("renameSession", "work", "")),
+            api.calls.filter { it.name == "renameSession" },
+        )
+        assertEquals(work, viewModel.renaming)
+        assertEquals(failureText(violation), viewModel.renameTitleError)
+        assertNull(viewModel.renameError)
         assertEquals(listOf("Paris", "Work"), viewModel.sessions.map { it.title })
+    }
+
+    @Test
+    fun aRenameTheEngineRefusedForAnotherReasonKeepsTheDialogOpenWithItsDetail() = runTest {
+        api.onListSessions = { listOf(trip, work) }
+        val agent = agent()
+        val viewModel = viewModel(agent)
+        val gone = notFoundFailure(NotFound.Resource.RESOURCE_SESSION, "no such session")
+        api.onRenameSession = { _, _ -> throw ServiceException(gone) }
+
+        viewModel.openRename(trip)
+        viewModel.renameSession("Paris")
+        advanceUntilIdle()
+
+        assertEquals(trip, viewModel.renaming)
+        assertNull(viewModel.renameTitleError)
+        assertEquals(failureNotice(gone), viewModel.renameError)
+
+        viewModel.closeRename()
+
+        assertNull(viewModel.renaming)
+        assertNull(viewModel.renameError)
     }
 
     @Test
@@ -147,10 +199,10 @@ class SessionListViewModelTest {
         val viewModel = viewModel(agent)
         open(agent, trip)
 
-        api.onDeleteSession = { throw ServiceException(ServiceFailure.Network) }
+        api.onDeleteSession = { throw ServiceException(engineDisconnectedFailure()) }
         viewModel.deleteSession(trip)
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Network), agent.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), agent.error)
         assertEquals(trip, viewModel.currentSession)
 
         api.onDeleteSession = {}
@@ -176,7 +228,7 @@ class SessionListViewModelTest {
                 }
             }
         )
-        throw ServiceException(ServiceFailure.Network)
+        throw ServiceException(engineDisconnectedFailure())
     }
 
     @Test
@@ -279,7 +331,7 @@ class SessionListViewModelTest {
         send(agent, viewModel)
         assertNull(viewModel.markerOf(trip))
 
-        api.onSendInput = { throw ServiceException(ServiceFailure.Network) }
+        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
         send(agent, viewModel)
         assertEquals(Failed, viewModel.markerOf(trip))
 
@@ -309,13 +361,13 @@ class SessionListViewModelTest {
     }
 
     @Test
-    fun statusStreamUpdatesMarkersAndRetriesAfterServiceFailure() = runTest {
+    fun statusStreamUpdatesMarkersAndRetriesAfterAFailure() = runTest {
         api.onListSessions = { listOf(trip, work) }
         var attempts = 0
         api.onWatchSessionStatuses = {
             attempts++
             if (attempts == 1) {
-                flow { throw ServiceException(ServiceFailure.Network) }
+                flow { throw ServiceException(engineDisconnectedFailure()) }
             } else {
                 flowOf(
                     watchSessionStatusesResponse {},
@@ -424,10 +476,10 @@ class SessionListViewModelTest {
         api.onListSessions = { listOf(trip) }
         val streams: List<Flow<WatchSessionStatusesResponse>> =
             listOf(
-                flow { throw ServiceException(ServiceFailure.Network) },
-                flow { throw ServiceException(ServiceFailure.Network) },
+                flow { throw ServiceException(engineDisconnectedFailure()) },
+                flow { throw ServiceException(engineDisconnectedFailure()) },
                 runningStatusThenFailure("trip"),
-                flow { throw ServiceException(ServiceFailure.Network) },
+                flow { throw ServiceException(engineDisconnectedFailure()) },
                 flowOf(watchSessionStatusesResponse {}),
             )
         var attempts = 0

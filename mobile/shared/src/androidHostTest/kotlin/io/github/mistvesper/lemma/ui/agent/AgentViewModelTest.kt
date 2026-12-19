@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.ui.agent
 
 import androidx.lifecycle.SavedStateHandle
 import com.russhwolf.settings.MapSettings
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.InputDisposition
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
@@ -11,6 +12,7 @@ import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_USER as User
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
 import io.github.mistvesper.gen.lemma.v1.MessageStatus.MESSAGE_STATUS_DONE as Done
 import io.github.mistvesper.gen.lemma.v1.MessageStatus.MESSAGE_STATUS_UNSPECIFIED as Streaming
+import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.SendInputRequest
 import io.github.mistvesper.gen.lemma.v1.Session
@@ -25,9 +27,12 @@ import io.github.mistvesper.gen.lemma.v1.turnOutcome
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.at
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.notFoundFailure
+import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageSettled
 import io.github.mistvesper.lemma.client.sampleMessageTree
@@ -45,11 +50,14 @@ import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
+import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.client.withText
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.i18n.failureText
 import io.github.mistvesper.lemma.ui.session.SessionListViewModel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -78,7 +86,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import lemma.mobile.shared.generated.resources.Res
-import lemma.mobile.shared.generated.resources.errors_model_required
 import lemma.mobile.shared.generated.resources.session_draft_save_failed
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -216,16 +223,25 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun sendingWithoutAModelAsksForOne() = runTest {
+    fun sendingWithoutAModelShowsTheViolationTheEngineReports() = runTest {
+        val missingModel =
+            fieldFailure(
+                listOf(
+                    violation(FieldViolation.Field.FIELD_MODEL, FieldViolation.Rule.RULE_REQUIRED)
+                )
+            )
         api.onListProviders = { emptyList() }
+        api.onSendInput = { throw ServiceException(missingModel) }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
 
-        assertEquals(UiText.Resource(Res.string.errors_model_required), viewModel.error)
-        assertEquals("Hello", viewModel.input)
-        assertEquals(emptyList(), viewModel.messages)
-        assertEquals(listOf(Call("listSessions"), Call("listProviders")), api.calls)
+        assertEquals(failureNotice(missingModel), viewModel.turnFailure?.notice)
+        assertNull(viewModel.error)
+        assertEquals("", viewModel.input)
+        val request = sendRequests().single()
+        assertEquals("", request.providerId)
+        assertEquals("", request.model)
     }
 
     @Test
@@ -445,20 +461,28 @@ class AgentViewModelTest {
         viewModel.steer()
         assertEquals("   ", viewModel.input)
 
-        api.onSendInput = { throw ServiceException(ServiceFailure.Network) }
+        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
         viewModel.changeInput("Failing steer")
         viewModel.steer()
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
         viewModel.dismissError()
 
         api.onListProviders = { emptyList() }
         viewModel.loadProviders()
         advanceUntilIdle()
+        val missingModel =
+            fieldFailure(
+                listOf(
+                    violation(FieldViolation.Field.FIELD_MODEL, FieldViolation.Rule.RULE_REQUIRED)
+                )
+            )
+        api.onSendInput = { throw ServiceException(missingModel) }
         viewModel.changeInput("No model")
         viewModel.steer()
-        assertEquals(UiText.Resource(Res.string.errors_model_required), viewModel.error)
-        assertEquals("No model", viewModel.input)
+        advanceUntilIdle()
+        assertEquals(failureNotice(missingModel), viewModel.error)
+        assertEquals("", viewModel.input)
 
         frames.send(sampleWatchFrame(sampleTurnDone(2)))
         frames.close()
@@ -594,14 +618,19 @@ class AgentViewModelTest {
                 awaitCancellation()
             }
         }
-        api.onAbortSession = { throw ServiceException(ServiceFailure.SessionNotFound) }
+        api.onAbortSession = {
+            throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_SESSION))
+        }
         val viewModel = viewModel()
         send(viewModel, "Hello")
 
         viewModel.stop()
         advanceUntilIdle()
 
-        assertEquals(errorText(ServiceFailure.SessionNotFound), viewModel.error)
+        assertEquals(
+            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)),
+            viewModel.error,
+        )
     }
 
     @Test
@@ -625,7 +654,7 @@ class AgentViewModelTest {
             reply.status to reply.error,
         )
         assertEquals(
-            TurnFailure("q1:outcome", UiText.Raw("upstream returned 500"), ""),
+            TurnFailure("q1:outcome", FailureNotice(UiText.Raw("upstream returned 500"), ""), ""),
             viewModel.turnFailure,
         )
         assertFalse(viewModel.turnRunning)
@@ -633,14 +662,14 @@ class AgentViewModelTest {
 
     @Test
     fun aTurnThatFailsBeforeItStartsDocksItsFailureAndIsRetriedAsANewRootBranch() = runTest {
-        api.onSendInput = { throw ServiceException(ServiceFailure.Network) }
+        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
 
         assertEquals(MessageStatus.MESSAGE_STATUS_ERROR, viewModel.messages.last().status)
         assertEquals(
-            TurnFailure("local-0:outcome", errorText(ServiceFailure.Network), ""),
+            TurnFailure("local-0:outcome", failureNotice(engineDisconnectedFailure()), ""),
             viewModel.turnFailure,
         )
         assertNull(viewModel.error)
@@ -691,7 +720,7 @@ class AgentViewModelTest {
         val viewModel = viewModel()
         open(viewModel, trip)
         assertEquals(
-            TurnFailure("a2", UiText.Raw("upstream returned 500"), "gpt-4o"),
+            TurnFailure("a2", FailureNotice(UiText.Raw("upstream returned 500"), ""), "gpt-4o"),
             viewModel.turnFailure,
         )
 
@@ -721,14 +750,14 @@ class AgentViewModelTest {
                 leafId = "a1",
             )
         }
-        api.onSendInput = { throw ServiceException(ServiceFailure.Network) }
+        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
         open(viewModel, trip)
         assertEquals(TurnFailure("a1", null, "gpt-4o"), viewModel.turnFailure)
 
         send(viewModel, "Again")
         assertEquals(
-            TurnFailure("local-0:outcome", errorText(ServiceFailure.Network), ""),
+            TurnFailure("local-0:outcome", failureNotice(engineDisconnectedFailure()), ""),
             viewModel.turnFailure,
         )
 
@@ -764,7 +793,7 @@ class AgentViewModelTest {
                             epoch = 7L,
                         )
                     )
-                    throw ServiceException(ServiceFailure.Network)
+                    throw ServiceException(engineDisconnectedFailure())
                 }
             } else {
                 resumed.consumeAsFlow()
@@ -853,7 +882,10 @@ class AgentViewModelTest {
             listOf("a3", MessageStatus.MESSAGE_STATUS_ERROR, "tail-fail"),
             listOf(failed.id, failed.status, failed.error),
         )
-        assertEquals(TurnFailure("a3", UiText.Raw("tail-fail"), "gpt-4o"), viewModel.turnFailure)
+        assertEquals(
+            TurnFailure("a3", FailureNotice(UiText.Raw("tail-fail"), ""), "gpt-4o"),
+            viewModel.turnFailure,
+        )
     }
 
     @Test
@@ -908,7 +940,7 @@ class AgentViewModelTest {
         var breaks = 0
         api.onWatchSession = { _, _, _ ->
             if (breaks++ < 6) {
-                flow { throw ServiceException(ServiceFailure.Timeout) }
+                flow { throw ServiceException(requestTimeoutFailure()) }
             } else {
                 flowOf(
                     sampleWatchFrame(
@@ -943,7 +975,7 @@ class AgentViewModelTest {
                             sampleTurnDone(4),
                         )
                     )
-                    throw ServiceException(ServiceFailure.Network)
+                    throw ServiceException(engineDisconnectedFailure())
                 }
             } else {
                 flowOf(sampleWatchFrame(epoch = 0L))
@@ -982,7 +1014,7 @@ class AgentViewModelTest {
         assertNull(viewModel.error)
         assertFalse(viewModel.turnRunning)
 
-        api.onListMessages = { throw ServiceException(ServiceFailure.Timeout) }
+        api.onListMessages = { throw ServiceException(requestTimeoutFailure()) }
         viewModel.changeInput("Retry")
         viewModel.send(sessions::createSession)
         advanceTimeBy(5_000)
@@ -1003,14 +1035,17 @@ class AgentViewModelTest {
     fun aSessionThatDisappearsEndsTheTurnWithItsReason() = runTest {
         startsAs("q1")
         api.onWatchSession = { _, _, _ ->
-            flow { throw ServiceException(ServiceFailure.SessionNotFound) }
+            flow { throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)) }
         }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
 
         assertEquals(1, api.calls.count { it.name == "watchSession" })
-        assertEquals(errorText(ServiceFailure.SessionNotFound), viewModel.turnFailure?.error)
+        assertEquals(
+            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)),
+            viewModel.turnFailure?.notice,
+        )
         assertNull(viewModel.error)
         assertNull(viewModel.live)
         assertFalse(viewModel.turnRunning)
@@ -1029,7 +1064,7 @@ class AgentViewModelTest {
                         sampleTurnDone(4),
                     )
                 )
-                throw ServiceException(ServiceFailure.SessionNotFound)
+                throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_SESSION))
             }
         }
         val viewModel = viewModel()
@@ -1185,18 +1220,20 @@ class AgentViewModelTest {
     @Test
     fun aFailingDraftLoadShowsItsReasonAndLeavesTheInputEmpty() = runTest {
         api.drafts[null] = "unreachable"
-        api.onGetDraft = { throw ServiceException(ServiceFailure.Network) }
+        api.onGetDraft = { throw ServiceException(engineDisconnectedFailure()) }
 
         val viewModel = viewModel()
 
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
         assertEquals("", viewModel.input)
     }
 
     @Test
     fun aFailingDraftSaveShowsItsReasonOnceUntilASaveSucceeds() = runTest {
         var failing = true
-        api.onSetDraft = { _, _ -> if (failing) throw ServiceException(ServiceFailure.Network) }
+        api.onSetDraft = { _, _ ->
+            if (failing) throw ServiceException(engineDisconnectedFailure())
+        }
         val viewModel = viewModel()
 
         viewModel.changeInput("a")
@@ -1214,9 +1251,12 @@ class AgentViewModelTest {
         advanceUntilIdle()
 
         val failed =
-            UiText.Resource(
-                Res.string.session_draft_save_failed,
-                listOf(errorText(ServiceFailure.Network)),
+            FailureNotice(
+                UiText.Resource(
+                    Res.string.session_draft_save_failed,
+                    listOf(failureText(engineDisconnectedFailure())),
+                ),
+                engineDisconnectedFailure().detail,
             )
         assertEquals(failed, first)
         assertNull(repeated)
@@ -1350,27 +1390,37 @@ class AgentViewModelTest {
     fun failedCallsShowTheirReason() = runTest {
         val viewModel = viewModel()
 
-        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         viewModel.loadProviders()
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
         viewModel.dismissError()
         assertNull(viewModel.error)
 
-        api.onListSessions = { throw ServiceException(ServiceFailure.Timeout) }
+        api.onListSessions = { throw ServiceException(requestTimeoutFailure()) }
         sessions.refreshSessions()
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Timeout), viewModel.error)
+        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
 
-        api.onCreateSession = { throw ServiceException(ServiceFailure.SessionNotFound) }
+        api.onCreateSession = {
+            throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_SESSION))
+        }
         send(viewModel, "Hello")
-        assertEquals(errorText(ServiceFailure.SessionNotFound), viewModel.error)
+        assertEquals(
+            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)),
+            viewModel.error,
+        )
         assertEquals("Hello", viewModel.input)
         assertFalse(viewModel.turnRunning)
 
-        api.onListMessages = { throw ServiceException(ServiceFailure.SessionNotFound) }
+        api.onListMessages = {
+            throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_SESSION))
+        }
         open(viewModel, trip)
-        assertEquals(errorText(ServiceFailure.SessionNotFound), viewModel.error)
+        assertEquals(
+            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)),
+            viewModel.error,
+        )
     }
 
     @Test
@@ -1562,11 +1612,16 @@ class AgentViewModelTest {
             viewModel.buildSessionTree()?.rows?.map { it.id },
         )
 
-        api.onSetSessionLeaf = { _, _ -> throw ServiceException(ServiceFailure.SessionNotFound) }
+        api.onSetSessionLeaf = { _, _ ->
+            throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_SESSION))
+        }
         viewModel.switchLeaf("a3")
         advanceUntilIdle()
 
-        assertEquals(errorText(ServiceFailure.SessionNotFound), viewModel.error)
+        assertEquals(
+            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)),
+            viewModel.error,
+        )
         assertEquals(listOf("q1", "a1", "q2", "a2"), viewModel.shownIds)
     }
 
@@ -1673,11 +1728,11 @@ class AgentViewModelTest {
         assertEquals(Call("setMessageLabel", "trip", "q2", ""), api.calls.last())
         assertNull(viewModel.buildSessionTree()?.rows?.single { it.id == "q2" }?.label)
 
-        api.onSetMessageLabel = { _, _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onSetMessageLabel = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         viewModel.labelMessage("q2", "Plan")
         advanceUntilIdle()
 
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
     }
 
     @Test

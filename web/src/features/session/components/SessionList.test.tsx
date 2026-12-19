@@ -7,6 +7,12 @@ import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { WatchSessionStatusesResponse } from "@/gen/lemma/v1/agent_pb";
+import {
+    FailureSchema,
+    FieldViolation_Field,
+    FieldViolation_Rule,
+    InvalidArgument_Reason,
+} from "@/gen/lemma/v1/errors_pb";
 import { SessionSchema } from "@/gen/lemma/v1/session_pb";
 import type { Session } from "@/gen/lemma/v1/session_pb";
 import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
@@ -173,6 +179,7 @@ it("renders error state when initial load fails and recovers on Retry", async ()
     expect(
         await screen.findByText("Connection failed, try again"),
     ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Trip plans")).toBeDefined();
 });
@@ -347,24 +354,46 @@ it("keeps the title when unchanged title submits", async () => {
     expect(rpc.renameSession).not.toHaveBeenCalled();
 });
 
-it("disables save when rename input is blank", async () => {
+it("submits a blank title and shows the engine violation inline", async () => {
     const user = userEvent.setup();
+    rpc.renameSession.mockRejectedValue(
+        new ConnectError("title required", Code.InvalidArgument, undefined, [
+            {
+                desc: FailureSchema,
+                value: {
+                    kind: {
+                        case: "invalidArgument",
+                        value: {
+                            reason: InvalidArgument_Reason.FIELD,
+                            fields: [
+                                {
+                                    field: FieldViolation_Field.SESSION_TITLE,
+                                    rule: FieldViolation_Rule.REQUIRED,
+                                },
+                            ],
+                        },
+                    },
+                    detail: "title must not be blank",
+                },
+            },
+        ]),
+    );
     renderList();
 
     const input = await startRename(user, "Budget");
     await user.clear(input);
-    await user.type(input, "   ");
-    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
-        "disabled",
-        true,
-    );
-    await user.type(input, "{Escape}");
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Budget")).toBeDefined();
-    expect(rpc.renameSession).not.toHaveBeenCalled();
+    expect(rpc.renameSession).toHaveBeenCalledWith({ id: "c3", title: "" });
+    expect(await screen.findByText("Title is required")).toBeDefined();
+    expect(screen.getByRole("textbox", { name: "Rename" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Copy details" }));
+    expect(await navigator.clipboard.readText()).toBe(
+        "title must not be blank",
+    );
 });
 
-it("reports a failed rename", async () => {
+it("reports a failed rename and keeps the dialog open", async () => {
     const user = userEvent.setup();
     rpc.renameSession.mockRejectedValue(
         new ConnectError("down", Code.Unavailable),
@@ -377,6 +406,21 @@ it("reports a failed rename", async () => {
     expect(
         await screen.findByText("Connection failed, try again"),
     ).toBeDefined();
+    expect(screen.getByRole("textbox", { name: "Rename" })).toBeDefined();
+});
+
+it("shows nothing when a rename was canceled", async () => {
+    const user = userEvent.setup();
+    rpc.renameSession.mockRejectedValue(
+        new ConnectError("canceled", Code.Canceled),
+    );
+    renderList();
+
+    const input = await startRename(user, "Budget");
+    await user.type(input, "!{Enter}");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Rename" })).toBeDefined();
 });
 
 it("deletes a session once, only after confirmation", async () => {
@@ -418,4 +462,39 @@ it("deletes a session once, only after confirmation", async () => {
     });
     expect(rpc.deleteSession).toHaveBeenCalledOnce();
     expect(rpc.deleteSession).toHaveBeenCalledWith({ id: "c4" });
+});
+
+it("reports a failed delete and keeps the session", async () => {
+    const user = userEvent.setup();
+    rpc.deleteSession.mockRejectedValue(
+        new ConnectError("down", Code.Unavailable),
+    );
+    renderList();
+
+    await openActions(user, "Old notes");
+    await user.click(
+        await screen.findByRole("menuitem", { name: "Delete permanently" }),
+    );
+    const confirm = await screen.findByRole("button", {
+        name: "Delete permanently",
+    });
+    const exit = new Animation(
+        new KeyframeEffect(document.body, [{ opacity: 1 }, { opacity: 0 }], {
+            duration: 60_000,
+        }),
+    );
+    exit.play();
+    const animations = vi
+        .spyOn(Element.prototype, "getAnimations")
+        .mockReturnValue([exit]);
+    await user.dblClick(confirm);
+    exit.finish();
+    animations.mockRestore();
+
+    expect(
+        (await screen.findAllByText("Connection failed, try again")).length,
+    ).toBeGreaterThan(0);
+    expect(rpc.deleteSession).toHaveBeenCalledOnce();
+    expect(rpc.deleteSession).toHaveBeenCalledWith({ id: "c4" });
+    expect(screen.getByText("Old notes")).toBeDefined();
 });

@@ -7,11 +7,12 @@ import {
 import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
 import { i18n } from "@/i18n";
-import { errorText } from "@/i18n/error-text";
+import { failureText } from "@/i18n/failure-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
+import { toFailure } from "@/rpc/errors";
+import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
 import { LOADING_STATE } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
-import { toast } from "@/ui";
 
 import { createActiveTurnRunner } from "./active-turn";
 import { createDraftSync } from "./draft-sync";
@@ -86,11 +87,16 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         save: (sessionKey, text) =>
             sessionClient.setDraft({ ...draftSession(sessionKey), text }),
         onSaveFailed: (error) => {
-            toast.error(
-                i18n.t("session.draftSaveFailed", {
-                    reason: errorText(error, i18n.t),
-                }),
-            );
+            const failure = toFailure(error);
+            if (failure !== undefined) {
+                showFailureTextToast(
+                    failure,
+                    i18n.t("session.draftSaveFailed", {
+                        reason: failureText(failure, i18n.t),
+                    }),
+                    i18n.t,
+                );
+            }
         },
     });
     api.subscribe((state, previous) => {
@@ -118,7 +124,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
             return parseMessageList(res);
         },
-        failedText: (cause) => errorText(cause, i18n.t),
+        failedText: (failure) => failureText(failure, i18n.t),
         onUserMessageStarted: setSessionActiveTurn,
         onTurnOutcome: (sessionId, status) => {
             if (status === "aborted") {
@@ -172,7 +178,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
                         : {},
                 );
             } catch (error) {
-                toast.error(errorText(error, i18n.t));
+                showFailureToast(error, i18n.t);
             }
         },
         flushDrafts: draftSync.flush,

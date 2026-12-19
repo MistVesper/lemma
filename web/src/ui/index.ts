@@ -19,6 +19,7 @@ export {
     SettingsSectionCompact,
 } from "./composites/SettingsSection";
 export { Wordmark } from "./composites/Wordmark";
+export { copyText, useCopyText } from "./composites/useCopyText";
 export { useFollowScroll } from "./composites/useFollowScroll";
 export {
     CheckIcon,
@@ -89,6 +90,7 @@ export {
     EmptyHeader,
     EmptyTitle,
 } from "./primitives/empty";
+export { FieldError } from "./primitives/field";
 export { Input } from "./primitives/input";
 export {
     InputGroup,

@@ -1,4 +1,5 @@
 use lemma_core::ParamValidationError;
+use lemma_proto::lemma::v1::FieldViolation;
 use thiserror::Error;
 
 use crate::crypto::CryptoError;
@@ -6,19 +7,13 @@ use crate::crypto::CryptoError;
 /// Errors surfaced by the provider domain.
 #[derive(Debug, Error)]
 pub enum ProviderError {
-    /// A required field was empty after trimming.
-    #[error("provider fields required")]
-    FieldsRequired,
-    /// The identifier is empty or contains characters outside printable ASCII (0x20–0x7E).
-    #[error("provider identifier invalid")]
-    IdentifierInvalid,
+    /// One or more input fields broke a rule; every violation is listed in form order.
+    #[error("invalid provider input")]
+    Invalid(Vec<FieldViolation>),
     /// The identifier is already used by another custom provider.
     #[error("provider identifier taken")]
     IdentifierTaken,
-    /// The base URL does not start with `http://` or `https://` or contains whitespace.
-    #[error("provider base url invalid")]
-    BaseUrlInvalid,
-    /// One or more model parameters violated the format's parameter catalog schema.
+    /// A model parameter no client can produce violated the format's parameter catalog schema.
     #[error("{0}")]
     ModelParamsInvalid(#[from] ParamValidationError),
     /// Enabling a key-authenticated provider requires a saved API key.
@@ -30,9 +25,12 @@ pub enum ProviderError {
     /// Target provider is absent.
     #[error("provider not found")]
     NotFound,
-    /// Sealing or opening a stored API key failed.
+    /// A stored API key can no longer be opened; the user must enter it again.
+    #[error("{0}")]
+    KeyUnreadable(CryptoError),
+    /// Sealing an API key failed.
     #[error("crypto: {0}")]
-    Crypto(CryptoError),
+    Seal(CryptoError),
     /// The database failed.
     #[error("store: {0}")]
     Store(String),

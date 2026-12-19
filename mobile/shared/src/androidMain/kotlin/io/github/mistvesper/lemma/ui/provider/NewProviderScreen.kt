@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.client.SUPPORTED_API_FORMATS
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
@@ -64,6 +64,7 @@ internal fun NewProviderScreen(
             LemmaField(
                 label = stringResource(Res.string.provider_identifier),
                 description = stringResource(Res.string.provider_identifier_hint),
+                error = viewModel.identifierError?.text(),
             ) {
                 LemmaTextField(
                     value = viewModel.identifier,
@@ -87,21 +88,15 @@ internal fun NewProviderScreen(
                 onApiKeyChange = { viewModel.apiKey = it },
                 baseUrl = viewModel.baseUrl,
                 onBaseUrlChange = { viewModel.baseUrl = it },
+                baseUrlError = viewModel.baseUrlError?.text(),
                 apiPath = viewModel.apiPath,
                 onApiPathChange = { viewModel.apiPath = it },
             )
-            viewModel.error?.let { error ->
-                Text(
-                    text = error.text(),
-                    style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.destructive,
-                )
-            }
+            FailureNoticeText(viewModel.error)
         }
         SaveBar(
             message = stringResource(Res.string.provider_new_provider_hint),
             busy = viewModel.saving,
-            saveEnabled = !viewModel.baseUrlInvalid,
             onSave = viewModel::save,
             onCancel = onBack,
         )

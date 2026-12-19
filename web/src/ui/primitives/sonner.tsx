@@ -30,6 +30,7 @@ function Toaster(props: ToasterProps) {
                 classNames: {
                     toast: "inset-x-0! mx-auto! w-fit! max-w-full! justify-center rounded-lg! border! bg-surface! p-1! text-center font-sans text-body! text-foreground! shadow-overlay!",
                     content: "flex-none!",
+                    title: "whitespace-pre-line!",
                 },
             }}
             {...props}

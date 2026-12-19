@@ -602,9 +602,7 @@ it("toggles tree with Ctrl+K, switches branches, rewinds, restores, and labels n
         screen.getByRole("textbox", { name: "Label…" }),
         "important{Enter}",
     );
-    expect(
-        await screen.findByText("Something went wrong, please try again"),
-    ).toBeDefined();
+    expect(await screen.findByText("Internal error")).toBeDefined();
 
     rpc.setSessionLeaf.mockRejectedValueOnce(new Error("leaf failed"));
     await user.click(screen.getByRole("button", { name: /First reply/u }));
@@ -698,9 +696,7 @@ it("retries failed turns with or without selected model and handles retry errors
 
     rpc.sendInput.mockRejectedValueOnce(new Error("retry boom"));
     await user.click(screen.getByRole("button", { name: "Retry with m1" }));
-    expect(
-        await screen.findByText("Something went wrong, please try again"),
-    ).toBeDefined();
+    expect(await screen.findByText("Internal error")).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Retry with m1" }));
     await waitFor(() => {
@@ -870,9 +866,7 @@ it("isolates unsent drafts per sessionId, trims on send, and closes stale panes 
     });
     await user.type(composer(), "trigger error");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(
-        await screen.findByText("Something went wrong, please try again"),
-    ).toBeDefined();
+    expect(await screen.findByText("Internal error")).toBeDefined();
 });
 
 it("ignores Ctrl+K inside composer and regenerates settled turns on sibling branch", async () => {

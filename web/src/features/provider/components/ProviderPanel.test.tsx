@@ -1,9 +1,15 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import {
+    FailureSchema,
+    FieldViolation_Field,
+    FieldViolation_Rule,
+    InvalidArgument_Reason,
+} from "@/gen/lemma/v1/errors_pb";
 import {
     ApiFormat,
     BoolDomainSchema,
@@ -448,17 +454,14 @@ it("saves edited connection settings, or discards them", async () => {
 
     await user.clear(baseUrl);
     await user.type(baseUrl, "api.example.com");
-    expect(
-        screen.getByText("Must start with http:// or https://."),
-    ).toBeDefined();
-    expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(baseUrl.getAttribute("aria-invalid")).toBe("false");
     expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
         "disabled",
-        true,
+        false,
     );
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(baseUrl).toHaveProperty("value", "https://api.example.com");
-    expect(baseUrl.getAttribute("aria-invalid")).toBe("false");
     expect(screen.queryByText("You have unsaved changes.")).toBeNull();
 
     await user.click(
@@ -487,6 +490,67 @@ it("saves edited connection settings, or discards them", async () => {
     );
 });
 
+it("shows a base URL violation under the field when saving fails", async () => {
+    const user = userEvent.setup();
+    rpc.updateProvider.mockRejectedValueOnce(
+        new ConnectError("invalid", Code.InvalidArgument, undefined, [
+            {
+                desc: FailureSchema,
+                value: {
+                    kind: {
+                        case: "invalidArgument",
+                        value: {
+                            reason: InvalidArgument_Reason.FIELD,
+                            fields: [
+                                {
+                                    field: FieldViolation_Field.PROVIDER_BASE_URL,
+                                    rule: FieldViolation_Rule.MALFORMED,
+                                },
+                            ],
+                        },
+                    },
+                    detail: "base URL must be http(s)",
+                },
+            },
+        ]),
+    );
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+
+    const baseUrl = screen.getByLabelText("Base URL");
+    await user.clear(baseUrl);
+    await user.type(baseUrl, "api.example.com");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(
+        await screen.findByText("Base URL is not in a valid format"),
+    ).toBeDefined();
+    expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+});
+
+it("shows nothing when saving the connection was canceled", async () => {
+    const user = userEvent.setup();
+    rpc.updateProvider.mockRejectedValueOnce(
+        new ConnectError("canceled", Code.Canceled),
+    );
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+
+    await user.type(screen.getByLabelText("API key"), "sk-new");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => {
+        expect(rpc.updateProvider).toHaveBeenCalled();
+    });
+    const tick = Promise.withResolvers<number>();
+    setTimeout(() => tick.resolve(0), 0);
+    await tick.promise;
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+});
+
 it("keeps edits and shows the error when saving fails", async () => {
     const user = userEvent.setup();
     rpc.updateProvider.mockRejectedValue(offline());
@@ -496,7 +560,9 @@ it("keeps edits and shows the error when saving fails", async () => {
     await user.type(screen.getByLabelText("API key"), "sk-new");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE_TEXT);
+    expect(
+        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
+    ).toBeDefined();
     expect(screen.getByText("You have unsaved changes.")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -568,7 +634,9 @@ it("shows a failed delete on the provider page", async () => {
         }),
     );
 
-    expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE_TEXT);
+    expect(
+        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
+    ).toBeDefined();
     expect(screen.getByRole("heading", { name: "Acme" })).toBeDefined();
 });
 
@@ -642,7 +710,9 @@ it("resets a modified predefined provider after confirming, discarding unsaved e
     await user.click(
         screen.getByRole("button", { name: "Click again to reset" }),
     );
-    expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE_TEXT);
+    expect(
+        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
+    ).toBeDefined();
     expect(screen.getByText("You have unsaved changes.")).toBeDefined();
 
     await user.click(
@@ -693,7 +763,9 @@ it("saves a predefined key, enables the provider, and checks its models", async 
     await user.type(screen.getByLabelText("API key"), " sk-new ");
     rpc.updateProvider.mockRejectedValueOnce(offline());
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE_TEXT);
+    expect(
+        within(await screen.findByRole("alert")).getByText(OFFLINE_TEXT),
+    ).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => {
         expect(screen.queryByText("You have unsaved changes.")).toBeNull();

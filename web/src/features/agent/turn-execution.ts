@@ -160,7 +160,7 @@ export async function executeActiveTurn(
                 }
             },
             onAborted: () => close("aborted", ""),
-            onFailed: (cause) => close("error", ports.failedText(cause)),
+            onFailed: (failure) => close("error", ports.failedText(failure)),
             onReconnecting: (reconnecting) => {
                 state = { ...state, live: { ...state.live, reconnecting } };
                 commitNow();

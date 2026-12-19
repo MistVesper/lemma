@@ -8,6 +8,8 @@ use lemma_core::{
     ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue, TurnParams,
     WebSearchMode,
 };
+use lemma_proto::lemma::v1::FieldViolation;
+use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_store::crypto::CryptoError;
 use lemma_store::db::{self, DbPool};
 use lemma_store::provider::{
@@ -59,6 +61,28 @@ fn models(ids: &[&str]) -> Vec<ProviderModel> {
     ids.iter()
         .map(|id| ProviderModel::simple(id, ApiFormat::OpenAiCompatible, true))
         .collect()
+}
+
+fn violation(
+    field: Field,
+    rule: Rule,
+    model_index: Option<u32>,
+    param_key: &str,
+) -> FieldViolation {
+    FieldViolation {
+        field: field.into(),
+        rule: rule.into(),
+        model_index,
+        param_key: param_key.to_owned(),
+        ..Default::default()
+    }
+}
+
+fn violations(error: Option<ProviderError>) -> Vec<FieldViolation> {
+    let Some(ProviderError::Invalid(violations)) = error else {
+        panic!("not an invalid provider input");
+    };
+    violations
 }
 
 fn custom_views(views: &[ProviderView]) -> Vec<&ProviderView> {
@@ -244,7 +268,11 @@ async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn
                 ..new_provider("bad")
             })
             .await;
-        assert!(matches!(res, Err(ProviderError::BaseUrlInvalid)));
+        assert_eq!(
+            violations(res.err()),
+            vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")],
+            "base URL {bad_url}"
+        );
     }
     let plain = providers
         .create(CreateProviderInput {
@@ -255,11 +283,30 @@ async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn
         })
         .await?;
 
-    assert!(matches!(blank, Err(ProviderError::IdentifierInvalid)));
-    assert!(matches!(non_ascii, Err(ProviderError::IdentifierInvalid)));
-    assert!(matches!(control, Err(ProviderError::IdentifierInvalid)));
-    assert!(matches!(delete, Err(ProviderError::IdentifierInvalid)));
-    assert!(matches!(no_base_url, Err(ProviderError::FieldsRequired)));
+    assert_eq!(
+        violations(blank.err()),
+        vec![violation(
+            Field::ProviderIdentifier,
+            Rule::Required,
+            None,
+            ""
+        )]
+    );
+    for malformed in [non_ascii, control, delete] {
+        assert_eq!(
+            violations(malformed.err()),
+            vec![violation(
+                Field::ProviderIdentifier,
+                Rule::Malformed,
+                None,
+                ""
+            )]
+        );
+    }
+    assert_eq!(
+        violations(no_base_url.err()),
+        vec![violation(Field::ProviderBaseUrl, Rule::Required, None, "")]
+    );
     assert_eq!(
         (plain.identifier.as_str(), plain.name.as_str()),
         ("my provider~", "my provider~")
@@ -372,17 +419,31 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
         )
         .await?;
 
-    assert!(matches!(invalid, Err(ProviderError::BaseUrlInvalid)));
-    assert!(matches!(empty, Err(ProviderError::FieldsRequired)));
-    assert!(matches!(blank_model, Err(ProviderError::FieldsRequired)));
+    assert_eq!(
+        violations(invalid.err()),
+        vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")]
+    );
+    assert_eq!(
+        violations(empty.err()),
+        vec![violation(Field::ProviderBaseUrl, Rule::Required, None, "")]
+    );
+    assert_eq!(
+        violations(blank_model.err()),
+        vec![violation(Field::ModelId, Rule::Required, Some(0), "")]
+    );
     assert!(matches!(
         foreign_param,
         Err(ProviderError::ModelParamsInvalid(_))
     ));
-    assert!(matches!(
-        nan_param,
-        Err(ProviderError::ModelParamsInvalid(_))
-    ));
+    assert_eq!(
+        violations(nan_param.err()),
+        vec![violation(
+            Field::ModelParam,
+            Rule::OutOfRange,
+            Some(0),
+            "temperature"
+        )]
+    );
     assert_eq!(normalized.name, "main");
     assert_eq!(normalized.models[0].id, "m-1");
     assert_eq!(normalized.models[0].name, "m-1");
@@ -435,6 +496,21 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
         )
         .await;
     assert!(matches!(no_key, Err(ProviderError::KeyRequired)));
+
+    let no_key_bad_url = providers
+        .update(
+            ds.id,
+            UpdateProviderInput {
+                enabled: Some(true),
+                base_url: Some("ftp://files.example.com".to_owned()),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert_eq!(
+        violations(no_key_bad_url.err()),
+        vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")]
+    );
 
     let customized = providers
         .update(
@@ -748,11 +824,11 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
                 &TurnParams::default()
             )
             .await,
-        Err(ProviderError::Crypto(CryptoError::Decrypt))
+        Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
     ));
     assert!(matches!(
         rotated.list().await,
-        Err(ProviderError::Crypto(CryptoError::Decrypt))
+        Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
     ));
 
     sqlx::query("UPDATE providers SET api_format = 'bogus' WHERE id = ?")

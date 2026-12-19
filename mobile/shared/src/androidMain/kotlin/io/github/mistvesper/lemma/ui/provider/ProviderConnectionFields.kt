@@ -20,10 +20,12 @@ import lemma.mobile.shared.generated.resources.provider_api_path_desc
 import lemma.mobile.shared.generated.resources.provider_api_path_desc_gemini
 import lemma.mobile.shared.generated.resources.provider_base_url
 import lemma.mobile.shared.generated.resources.provider_base_url_desc
-import lemma.mobile.shared.generated.resources.provider_base_url_invalid
 import org.jetbrains.compose.resources.stringResource
 
-/** The API key, base URL, and request path fields of a provider of [apiFormat]. */
+/**
+ * The API key, base URL, and request path fields of a provider of [apiFormat]; [baseUrlError] is
+ * the violation the engine reported for the base URL.
+ */
 @Composable
 internal fun ProviderConnectionFields(
     apiFormat: ApiFormat,
@@ -31,6 +33,7 @@ internal fun ProviderConnectionFields(
     onApiKeyChange: (String) -> Unit,
     baseUrl: String,
     onBaseUrlChange: (String) -> Unit,
+    baseUrlError: String?,
     apiPath: String,
     onApiPathChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -50,12 +53,7 @@ internal fun ProviderConnectionFields(
         LemmaField(
             label = stringResource(Res.string.provider_base_url),
             description = stringResource(Res.string.provider_base_url_desc),
-            error =
-                if (isBaseUrlInvalid(baseUrl)) {
-                    stringResource(Res.string.provider_base_url_invalid)
-                } else {
-                    null
-                },
+            error = baseUrlError,
         ) {
             LemmaTextField(
                 value = baseUrl,

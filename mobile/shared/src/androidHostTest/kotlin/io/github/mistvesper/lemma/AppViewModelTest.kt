@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import io.github.mistvesper.lemma.client.FakeEngineOpener
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.i18n.UiText
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -81,7 +81,7 @@ class AppViewModelTest {
     fun aFailedEngineStartCanBeRetried() = runTest {
         var fail = true
         engineOpener.onOpen = {
-            if (fail) throw ServiceException(ServiceFailure.Unspecified)
+            if (fail) throw ServiceException(generalFailure())
             api
         }
         val viewModel = AppViewModel(engineOpener)
@@ -102,7 +102,7 @@ class AppViewModelTest {
     }
 
     @Test
-    fun anEngineStartThatFailsOutsideServiceFailuresShowsTheFailureScreen() = runTest {
+    fun anEngineStartThatFailsOutsideServiceCallsShowsTheFailureScreen() = runTest {
         engineOpener.onOpen = { throw UnsatisfiedLinkError("lemma_uniffi") }
         val viewModel = AppViewModel(engineOpener)
         advanceUntilIdle()

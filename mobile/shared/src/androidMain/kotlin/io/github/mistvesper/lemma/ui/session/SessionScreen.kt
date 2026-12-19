@@ -53,6 +53,9 @@ internal fun SessionScreen(
                 state = sessions.state,
                 currentSessionId = openSessionId,
                 markerOf = sessions::markerOf,
+                renaming = sessions.renaming,
+                renameTitleError = sessions.renameTitleError,
+                renameError = sessions.renameError,
                 onRetry = sessions::refreshSessions,
                 onNewSession = {
                     scope.launch { drawerState.close() }
@@ -62,7 +65,9 @@ internal fun SessionScreen(
                     scope.launch { drawerState.close() }
                     sessions.selectSession(session)
                 },
-                onRenameSession = sessions::renameSession,
+                onOpenRename = sessions::openRename,
+                onRename = sessions::renameSession,
+                onCloseRename = sessions::closeRename,
                 onDeleteSession = sessions::deleteSession,
                 onOpenSettings = {
                     scope.launch { drawerState.close() }

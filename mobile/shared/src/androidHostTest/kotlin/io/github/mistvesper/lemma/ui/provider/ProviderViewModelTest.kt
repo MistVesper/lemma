@@ -5,9 +5,9 @@ import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.sampleProvider
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -77,12 +77,15 @@ class ProviderViewModelTest {
 
     @Test
     fun aFailedLoadShowsItsReasonAndRetriesOnRequest() = runTest {
-        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
 
         val viewModel = ProviderViewModel(api)
         advanceUntilIdle()
 
-        assertEquals(ProviderListState.Error(errorText(ServiceFailure.Network)), viewModel.state)
+        assertEquals(
+            ProviderListState.Error(failureNotice(engineDisconnectedFailure())),
+            viewModel.state,
+        )
         assertEquals(emptyList(), viewModel.providers)
 
         api.onListProviders = { listOf(openai) }

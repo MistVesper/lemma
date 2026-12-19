@@ -4,6 +4,23 @@ import { toast } from "sonner";
 const COPIED_MS = 1500;
 
 /**
+ * Copies `text` to the clipboard; a rejected copy shows `failedLabel` as an
+ * error toast and answers false.
+ */
+export async function copyText(
+    text: string,
+    failedLabel: string,
+): Promise<boolean> {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        toast.error(failedLabel);
+        return false;
+    }
+}
+
+/**
  * Copies text to the clipboard; `copied` stays true for 1.5 s after a
  * successful copy, and a rejected copy shows `failedLabel` as an error toast.
  */
@@ -23,12 +40,11 @@ export function useCopyText(failedLabel: string): {
 
     const copy = useCallback(
         (text: string) => {
-            void navigator.clipboard.writeText(text).then(
-                () => setCopied(true),
-                () => {
-                    toast.error(failedLabel);
-                },
-            );
+            void (async () => {
+                if (await copyText(text, failedLabel)) {
+                    setCopied(true);
+                }
+            })();
         },
         [failedLabel],
     );

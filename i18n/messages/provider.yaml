@@ -72,10 +72,6 @@ provider:
     platforms: [web, android]
     en: "API endpoint in the form the vendor's official SDK takes."
     zh: "API 接口地址，按厂商官方 SDK 的写法填写。"
-  baseUrlInvalid:
-    platforms: [web, android]
-    en: "Must start with http:// or https://."
-    zh: "必须以 http:// 或 https:// 开头"
   basicFeatures:
     platforms: [web]
     en: "Basic features"
@@ -319,10 +315,6 @@ provider:
     platforms: [web, android]
     en: "Serves as the unique identifier of this provider; cannot be changed after creation."
     zh: "作为服务商唯一标识符，创建后将无法修改。"
-  identifierInvalid:
-    platforms: [web, android]
-    en: "Provider ID must be non-empty and contain only ASCII characters."
-    zh: "服务商 ID 不能为空，且仅限 ASCII 字符。"
   identifierPlaceholder:
     platforms: [web, android]
     en: "e.g. open-ai"

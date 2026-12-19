@@ -45,7 +45,6 @@ internal fun ProviderDetailScreen(
         error = viewModel.error,
         dirty = viewModel.dirty,
         saving = viewModel.saving,
-        saveEnabled = viewModel.baseUrlValid,
         onSave = viewModel::save,
         onDiscard = viewModel::discardEdits,
         onBack = onBack,
@@ -97,6 +96,7 @@ internal fun ProviderDetailScreen(
             onApiKeyChange = { viewModel.apiKey = it },
             baseUrl = viewModel.baseUrl,
             onBaseUrlChange = { viewModel.baseUrl = it },
+            baseUrlError = viewModel.baseUrlError?.text(),
             apiPath = viewModel.apiPath,
             onApiPathChange = { viewModel.apiPath = it },
         )
@@ -104,7 +104,7 @@ internal fun ProviderDetailScreen(
             models = provider.modelsList.map { it.id },
             model = viewModel.checkModel,
             result = viewModel.checkResult,
-            enabled = !viewModel.dirty && viewModel.baseUrlValid,
+            enabled = !viewModel.dirty,
             onPickModel = { viewModel.pickedCheckModel = it },
             onCheck = viewModel::check,
         )
@@ -124,7 +124,7 @@ internal fun ProviderDetailScreen(
             identifier = provider.identifier,
             name = name,
             onNameChange = { viewModel.nameDraft = it },
-            error = viewModel.nameError?.text(),
+            error = viewModel.nameError,
             saveEnabled = viewModel.nameChanged && !viewModel.renaming,
             onSave = viewModel::saveName,
             onDismiss = viewModel::closeSettings,

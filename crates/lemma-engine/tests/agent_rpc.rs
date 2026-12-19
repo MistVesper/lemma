@@ -15,10 +15,14 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use common::{
-    DataDir, Frame, Frames, Reply, TestEngine, assert_reason, assert_stream_reason, serve,
+    DataDir, Expected, Frame, Frames, Reply, TestEngine, assert_expected, assert_failure,
+    assert_internal, assert_stream_expected, data_loss_failure, directory_failure, field_failure,
+    not_found_failure, precondition_failure, serve,
 };
 use futures::{StreamExt, stream};
-use lemma_proto::lemma::v1::ErrorReason;
+use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::field_violation::{Field, Rule};
+use lemma_proto::lemma::v1::not_found::Resource;
 use lemma_store::db;
 use lemma_store::fault::{self, Table};
 use serde_json::{Value, json};
@@ -764,9 +768,10 @@ async fn watch_session_resumes_by_after_seq_and_epoch_queues_inputs_and_aborts()
     assert!(by_role(&streaming, "MESSAGE_ROLE_ASSISTANT").is_empty());
     assert_eq!(streaming_tree["activeMessageId"], message_id);
     assert_eq!(sessions.body["sessions"][0]["activeMessageId"], message_id);
-    assert_reason(&busy_leaf, ErrorReason::SessionBusy);
-    assert_reason(&busy_send, ErrorReason::SessionBusy);
-    assert_reason(&busy_branch, ErrorReason::SessionBusy);
+    let busy = precondition_failure(v1::failed_precondition::Reason::SessionBusy);
+    assert_failure(&busy_leaf, &busy);
+    assert_failure(&busy_send, &busy);
+    assert_failure(&busy_branch, &busy);
     assert_eq!(aborted.status, 200);
     assert_eq!(
         labels(&rest),
@@ -986,6 +991,7 @@ async fn a_turn_fails_before_it_starts_once_the_bound_directory_is_gone()
     let mut setup = setup().await?;
     let dir = DataDir::new();
     fs::create_dir_all(&dir.0)?;
+    let bound = dunce::canonicalize(&dir.0)?.to_string_lossy().into_owned();
     let session = setup
         .engine
         .call(CREATE_SESSION, &json!({ "directory": dir.0 }))
@@ -1005,7 +1011,7 @@ async fn a_turn_fails_before_it_starts_once_the_bound_directory_is_gone()
         )
         .await?;
 
-    assert_reason(&reply, ErrorReason::DirectoryNotFound);
+    assert_failure(&reply, &directory_failure(&bound));
     setup.engine.close().await;
     Ok(())
 }
@@ -1069,7 +1075,7 @@ async fn a_database_failure_during_a_turn_leaves_it_and_its_follow_up_running()
 }
 
 #[tokio::test]
-async fn invalid_requests_carry_their_reasons_and_turns_fail_on_bad_workspaces()
+async fn invalid_requests_carry_their_failures_and_turns_fail_on_bad_workspaces()
 -> Result<(), Box<dyn Error>> {
     let mut setup = setup().await?;
     let unknown = "00000000-0000-4000-8000-000000000000";
@@ -1086,32 +1092,32 @@ async fn invalid_requests_carry_their_reasons_and_turns_fail_on_bad_workspaces()
         (
             SEND_INPUT,
             send("x", &provider, "m", "hi"),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SEND_INPUT,
             send(&session, "x", "m", "hi"),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SEND_INPUT,
             send(&session, &provider, "m", " "),
-            ErrorReason::ContentRequired,
+            Expected::Failure(field_failure(Field::MessageContent, Rule::Required)),
         ),
         (
             SEND_INPUT,
             send(&session, &provider, " ", "hi"),
-            ErrorReason::ModelRequired,
+            Expected::Failure(field_failure(Field::Model, Rule::Required)),
         ),
         (
             SEND_INPUT,
             send(unknown, &provider, "m", "hi"),
-            ErrorReason::SessionNotFound,
+            Expected::Failure(not_found_failure(Resource::Session)),
         ),
         (
             SEND_INPUT,
             send(&session, unknown, "m", "hi"),
-            ErrorReason::ProviderNotFound,
+            Expected::Failure(not_found_failure(Resource::Provider)),
         ),
         (
             SEND_INPUT,
@@ -1122,7 +1128,7 @@ async fn invalid_requests_carry_their_reasons_and_turns_fail_on_bad_workspaces()
                 "content": "hi",
                 "parentMessageId": "x",
             }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
         (
             SEND_INPUT,
@@ -1133,31 +1139,34 @@ async fn invalid_requests_carry_their_reasons_and_turns_fail_on_bad_workspaces()
                 "content": "hi",
                 "parentMessageId": unknown,
             }),
-            ErrorReason::MessageNotFound,
+            Expected::Failure(not_found_failure(Resource::Message)),
         ),
         (
             ABORT_SESSION,
             json!({ "sessionId": "x" }),
-            ErrorReason::IdInvalid,
+            Expected::Internal("invalid id `x`"),
         ),
     ];
 
-    for (path, body, reason) in unary_cases {
+    for (path, body, expected) in unary_cases {
         let reply = setup.engine.call(path, &body).await?;
-        assert_reason(&reply, reason);
+        assert_expected(&reply, &expected);
     }
 
-    for (body, reason) in [
-        (json!({ "sessionId": "x" }), ErrorReason::IdInvalid),
+    for (body, expected) in [
+        (
+            json!({ "sessionId": "x" }),
+            Expected::Internal("invalid id `x`"),
+        ),
         (
             json!({ "sessionId": unknown }),
-            ErrorReason::SessionNotFound,
+            Expected::Failure(not_found_failure(Resource::Session)),
         ),
     ] {
         let mut frames = setup.engine.stream(WATCH_SESSION, &body).await?;
         let (events, end) = setup.engine.finish(&mut frames).await?;
         assert!(events.is_empty());
-        assert_stream_reason(&end, reason);
+        assert_stream_expected(&end, &expected);
     }
 
     let unknown_abort = setup
@@ -1170,10 +1179,13 @@ async fn invalid_requests_carry_their_reasons_and_turns_fail_on_bad_workspaces()
     fs::remove_dir_all(&workspaces)?;
     fs::write(&workspaces, "not a directory")?;
     let without_workspace = setup.send_input("answer", "hi").await?;
-    assert_eq!(without_workspace.status, 500);
+    assert_internal(&without_workspace, "create workspace");
     setup.engine.reopen_with_secret_key("rotated").await?;
     let with_rotated_key = setup.send_input("answer", "hi").await?;
-    assert_eq!(with_rotated_key.status, 500);
+    assert_failure(
+        &with_rotated_key,
+        &data_loss_failure(v1::data_loss::Reason::ApiKeyUnreadable, "decrypt failed"),
+    );
 
     setup.engine.close().await;
     Ok(())
@@ -1263,12 +1275,12 @@ async fn branching_labels_and_leaf_updates_operate_on_the_message_tree()
             }),
         )
         .await?;
-    assert_reason(&bad_leaf, ErrorReason::InvalidBranchPoint);
+    assert_internal(&bad_leaf, "invalid branch point");
 
     let bad_branch = setup
         .send_branch("answer", "bad", false, Some(&user1_id))
         .await?;
-    assert_reason(&bad_branch, ErrorReason::InvalidBranchPoint);
+    assert_internal(&bad_branch, "invalid branch point");
 
     setup.engine.close().await;
     Ok(())

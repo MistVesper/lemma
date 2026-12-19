@@ -1686,6 +1686,7 @@ name = "lemma-engine"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "buffa",
  "buffa-codegen",
  "buffa-types",
@@ -1768,6 +1769,7 @@ dependencies = [
  "dunce",
  "futures",
  "lemma-core",
+ "lemma-proto",
  "serde",
  "serde_json",
  "sha2",

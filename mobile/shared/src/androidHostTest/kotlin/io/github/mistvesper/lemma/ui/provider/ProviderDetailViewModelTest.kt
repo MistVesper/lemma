@@ -1,6 +1,8 @@
 package io.github.mistvesper.lemma.ui.provider
 
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.ModelTemplate
+import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.copy
@@ -11,11 +13,17 @@ import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.newModel
+import io.github.mistvesper.lemma.client.notFoundFailure
+import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.i18n.failureText
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -112,7 +120,17 @@ class ProviderDetailViewModelTest {
     }
 
     @Test
-    fun aBaseUrlWithoutAnHttpSchemeCannotBeSaved() = runTest {
+    fun aViolationOfTheBaseUrlShowsUnderTheBaseUrlField() = runTest {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(
+                        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
+                        FieldViolation.Rule.RULE_MALFORMED,
+                    )
+                )
+            )
+        api.onUpdateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
 
         viewModel.baseUrl = "api.example.com"
@@ -120,8 +138,39 @@ class ProviderDetailViewModelTest {
         advanceUntilIdle()
 
         assertTrue(viewModel.dirty)
-        assertFalse(viewModel.baseUrlValid)
-        assertEquals(emptyList(), api.calls)
+        assertEquals(failureText(failure), viewModel.baseUrlError)
+        assertNull(viewModel.error)
+        assertEquals(1, api.calls.size)
+    }
+
+    @Test
+    fun aLaterActionClearsTheInlineViolation() = runTest {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(
+                        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
+                        FieldViolation.Rule.RULE_MALFORMED,
+                    )
+                )
+            )
+        var failing = true
+        api.onUpdateProvider = { req ->
+            if (failing) throw ServiceException(failure) else stored.applied(req)
+        }
+        val viewModel = viewModel()
+        viewModel.baseUrl = "api.example.com"
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(failureText(failure), viewModel.baseUrlError)
+
+        failing = false
+        viewModel.setEnabled(false)
+        advanceUntilIdle()
+
+        assertNull(viewModel.baseUrlError)
+        assertNull(viewModel.error)
+        assertFalse(viewModel.provider.enabled)
     }
 
     @Test
@@ -142,7 +191,7 @@ class ProviderDetailViewModelTest {
         val gate = CompletableDeferred<Unit>()
         api.onUpdateProvider = {
             gate.await()
-            throw ServiceException(ServiceFailure.Network)
+            throw ServiceException(engineDisconnectedFailure())
         }
         val viewModel = viewModel()
 
@@ -153,7 +202,7 @@ class ProviderDetailViewModelTest {
         advanceUntilIdle()
 
         assertTrue(viewModel.provider.enabled)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
         assertEquals(listOf(false, true), changes.map { it.enabled })
 
         api.onUpdateProvider = { req -> stored.applied(req) }
@@ -169,7 +218,7 @@ class ProviderDetailViewModelTest {
         api.onUpdateProvider = { req ->
             if (req.hasEnabled()) {
                 toggleGate.await()
-                throw ServiceException(ServiceFailure.Network)
+                throw ServiceException(engineDisconnectedFailure())
             }
             current.applied(req).also { current = it }
         }
@@ -259,14 +308,14 @@ class ProviderDetailViewModelTest {
 
     @Test
     fun aRejectedToolCallingChangeRestoresTheModels() = runTest {
-        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
 
         viewModel.setToolCalling("gpt-4o", false)
         advanceUntilIdle()
 
         assertTrue(viewModel.provider.modelsList.all { it.capabilities.tools })
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
     }
 
     @Test
@@ -328,7 +377,10 @@ class ProviderDetailViewModelTest {
         viewModel.discardEdits()
         viewModel.check()
         advanceUntilIdle()
-        assertEquals(CheckResult.Failed(UiText.Raw("upstream 401")), viewModel.checkResult)
+        assertEquals(
+            CheckResult.Failed(FailureNotice(UiText.Raw("upstream 401"), "")),
+            viewModel.checkResult,
+        )
         assertEquals(Call("checkProvider", "openai", "gpt-4o-mini"), api.calls.last())
 
         viewModel.apiKey = "sk-rotated"
@@ -360,13 +412,18 @@ class ProviderDetailViewModelTest {
 
     @Test
     fun deletingReportsTheProviderOnlyOnceTheServiceDeletesIt() = runTest {
-        api.onDeleteProvider = { throw ServiceException(ServiceFailure.ProviderNotFound) }
+        api.onDeleteProvider = {
+            throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_PROVIDER))
+        }
         val viewModel = viewModel()
 
         viewModel.delete()
         advanceUntilIdle()
         assertEquals(emptyList(), deletions)
-        assertEquals(errorText(ServiceFailure.ProviderNotFound), viewModel.error)
+        assertEquals(
+            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_PROVIDER)),
+            viewModel.error,
+        )
 
         api.onDeleteProvider = {}
         viewModel.delete()
@@ -394,32 +451,35 @@ class ProviderDetailViewModelTest {
 
     @Test
     fun failedRequestsShowTheirReason() = runTest {
-        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Network) }
-        api.onFetchModels = { throw ServiceException(ServiceFailure.Timeout) }
-        api.onCheckProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
+        api.onFetchModels = { throw ServiceException(requestTimeoutFailure()) }
+        api.onCheckProvider = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
 
         viewModel.baseUrl = "https://proxy.example.com/v1"
         viewModel.save()
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
         assertTrue(viewModel.dirty)
 
         viewModel.discardEdits()
         viewModel.fetchModels()
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Timeout), viewModel.error)
+        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
         assertNull(viewModel.fetched)
 
         viewModel.check()
         advanceUntilIdle()
-        assertEquals(CheckResult.Failed(errorText(ServiceFailure.Network)), viewModel.checkResult)
+        assertEquals(
+            CheckResult.Failed(failureNotice(engineDisconnectedFailure())),
+            viewModel.checkResult,
+        )
 
         viewModel.openSettings()
         viewModel.nameDraft = "Work"
         viewModel.saveName()
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Network), viewModel.nameError)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.nameError)
         assertEquals("Work", viewModel.nameDraft)
     }
 
@@ -481,7 +541,10 @@ class ProviderDetailViewModelTest {
 
         second.complete("upstream 401")
         advanceUntilIdle()
-        assertEquals(CheckResult.Failed(UiText.Raw("upstream 401")), viewModel.checkResult)
+        assertEquals(
+            CheckResult.Failed(FailureNotice(UiText.Raw("upstream 401"), "")),
+            viewModel.checkResult,
+        )
     }
 }
 

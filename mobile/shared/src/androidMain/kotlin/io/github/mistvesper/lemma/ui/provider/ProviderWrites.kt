@@ -4,8 +4,8 @@ import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -20,7 +20,7 @@ internal class ProviderWrites(
     private val scope: CoroutineScope,
     private val provider: () -> Provider,
     private val show: (Provider) -> Unit,
-    private val onFailure: (UiText) -> Unit,
+    private val onFailure: (FailureNotice) -> Unit,
 ) {
     private val mutex = Mutex()
 
@@ -42,7 +42,7 @@ internal class ProviderWrites(
                 show(api.updateProvider(request(changed)))
             } catch (e: ServiceException) {
                 show(previous)
-                onFailure(errorText(e.failure))
+                onFailure(failureNotice(e.failure))
             }
         }
 }

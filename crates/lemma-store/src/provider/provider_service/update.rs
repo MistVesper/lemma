@@ -8,8 +8,9 @@ use crate::provider::provider_error::ProviderError;
 use crate::provider::provider_model;
 use crate::provider::provider_row::{ProviderSettingsTuple, ProviderSource};
 
+use super::input_rules::valid_base_url;
 use super::provider_view::ProviderView;
-use super::providers::{ProviderService, valid_base_url};
+use super::providers::ProviderService;
 use super::update_input::UpdateProviderInput;
 
 impl<C: Connector> ProviderService<C> {
@@ -18,13 +19,13 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::FieldsRequired`] for an empty base URL or blank model ID,
-    /// [`ProviderError::BaseUrlInvalid`] for a non-HTTP(S) base URL,
-    /// [`ProviderError::ModelParamsInvalid`] when a model parameter is invalid,
+    /// [`ProviderError::Invalid`] listing every rule the input broke,
+    /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
     /// [`ProviderError::NotFound`] when no such provider exists,
     /// [`ProviderError::KeyRequired`] when enabling a predefined provider
-    /// without a key, [`ProviderError::Crypto`] when sealing or opening a key
-    /// fails, and [`ProviderError::Store`] when the database fails.
+    /// without a key, [`ProviderError::Seal`] when sealing a key fails,
+    /// [`ProviderError::KeyUnreadable`] when opening a stored key fails, and
+    /// [`ProviderError::Store`] when the database fails.
     pub async fn update(
         &self,
         id: Uuid,
@@ -32,6 +33,24 @@ impl<C: Connector> ProviderService<C> {
     ) -> Result<ProviderView, ProviderError> {
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let current = Self::find_row_with(&mut *tx, id).await?;
+        let mut violations = Vec::new();
+        let base_url = input.base_url.as_deref().map(|raw| {
+            valid_base_url(raw).unwrap_or_else(|violation| {
+                violations.push(violation);
+                ""
+            })
+        });
+        let models = match input.models {
+            Some(list) => {
+                let validated = provider_model::validate_models(list, current.api_format)?;
+                violations.extend(validated.violations);
+                Some(Json(validated.models))
+            }
+            None => None,
+        };
+        if !violations.is_empty() {
+            return Err(ProviderError::Invalid(violations));
+        }
         let fallback_name = match current.source {
             ProviderSource::Custom => current.identifier.as_str(),
             ProviderSource::Predefined => {
@@ -62,7 +81,6 @@ impl<C: Connector> ProviderService<C> {
                 trimmed.to_owned()
             }
         });
-        let base_url = input.base_url.as_deref().map(valid_base_url).transpose()?;
         let api_key = match input.api_key.as_deref() {
             Some(key) => Some(self.seal_key(key)?),
             None => None,
@@ -74,10 +92,6 @@ impl<C: Connector> ProviderService<C> {
         };
         let api_path = input.api_path.map(|s| s.trim().to_owned());
         let models_path = input.models_path.map(|s| s.trim().to_owned());
-        let models = input
-            .models
-            .map(|list| provider_model::validate_models(list, current.api_format).map(Json))
-            .transpose()?;
         let settings = sqlx::query_as::<_, ProviderSettingsTuple>(
             "UPDATE providers
              SET name = COALESCE(?, name),

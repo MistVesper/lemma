@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
+import { failureText } from "@/i18n/failure-text";
+import { toFailure } from "@/rpc/errors";
+import { FailureLines } from "@/store/failure-notice";
 import {
     Button,
     CheckIcon,
@@ -20,7 +22,7 @@ import type { ApiFormat } from "../api-format";
 type CheckResult =
     | { status: "checking" }
     | { status: "passed" }
-    | { status: "failed"; message: string };
+    | { status: "failed"; message: string; detail: string };
 
 type CheckStatus = CheckResult["status"] | "idle";
 
@@ -96,22 +98,33 @@ export function ConnectionCheck({
     const check = async (checked: string) => {
         const snapshot = { ...target, model: checked };
         setResult({ snapshot, status: "checking" });
-        let next: CheckResult;
+        let next: CheckResult | null;
         try {
             const message = await onCheck(checked);
             next =
                 message === ""
                     ? { status: "passed" }
-                    : { status: "failed", message };
+                    : { status: "failed", message, detail: "" };
         } catch (e) {
-            next = { status: "failed", message: errorText(e, t) };
+            const failure = toFailure(e);
+            next =
+                failure === undefined
+                    ? null
+                    : {
+                          status: "failed",
+                          message: failureText(failure, t),
+                          detail: failure.detail,
+                      };
         }
         setResult((r) => {
             if (r === null || !matchesSnapshot(r.snapshot, target, checked)) {
                 return r;
             }
+            if (next === null) {
+                return null;
+            }
             if (next.status === "failed") {
-                return { snapshot, status: "failed", message: next.message };
+                return { snapshot, ...next };
             }
             return { snapshot, status: next.status };
         });
@@ -126,7 +139,15 @@ export function ConnectionCheck({
                     ? t("provider.checkPassed")
                     : t("provider.checkDesc")
             }
-            error={current?.status === "failed" ? current.message : undefined}
+            error={
+                current?.status === "failed" ? (
+                    <FailureLines
+                        lines={[current.message]}
+                        detail={current.detail}
+                        t={t}
+                    />
+                ) : undefined
+            }
         >
             <Select
                 value={model ?? null}

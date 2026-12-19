@@ -24,7 +24,6 @@ import org.jetbrains.compose.resources.stringResource
 internal fun SaveBar(
     message: String,
     busy: Boolean,
-    saveEnabled: Boolean,
     onSave: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
@@ -52,7 +51,7 @@ internal fun SaveBar(
                 text =
                     stringResource(if (busy) Res.string.common_saving else Res.string.common_save),
                 onClick = onSave,
-                enabled = !busy && saveEnabled,
+                enabled = !busy,
             )
         }
     }

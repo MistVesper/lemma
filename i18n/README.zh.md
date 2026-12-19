@@ -38,6 +38,15 @@ provider:
         zh: '路径可以包含 \{model\}。'
 ```
 
+## 失败文案键
+
+`i18n/messages/failure.yaml` 存放 `lemma.v1.Failure`（`proto/lemma/v1/errors.proto`）的本地化文案，生成器从该契约推导出该文件必须包含的键：
+
+- `failure.<kind>.<reason>`：每个种类的原因枚举的每个取值对应一个键；种类取自 `Failure.kind` oneof 的字段名，原因取自去掉枚举前缀的枚举值名，二者均为 lowerCamel（`not_found` 与 `RESOURCE_SESSION` 得到 `failure.notFound.session`）。以 `_UNSPECIFIED` 结尾的取值与 `InvalidArgument.REASON_FIELD` 不生成键。
+- `failure.field.<field>`：`FieldViolation.Field` 的每个取值对应一个键；`failure.rule.<rule>`：`FieldViolation.Rule` 的每个取值对应一个键，均为 lowerCamel（`RULE_OUT_OF_RANGE` 得到 `failure.rule.outOfRange`）。
+
+每个 `failure.rule.*` 条目必须且只能声明 `field` 字符串参数，其值为 `failure.field.<field>` 的文案。键缺失或多余、规则条目声明了其他参数、条目缺少平台时，生成失败。
+
 ## 新增文案
 
 1. 在对应命名空间文件与嵌套键下添加包含 `en` 与 `zh` 的条目，按需声明 `params`、`platforms` 或 `plural`。

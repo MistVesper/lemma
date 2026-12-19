@@ -27,6 +27,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
@@ -34,9 +35,12 @@ import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.provider
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -144,7 +148,7 @@ class ProviderPagesTest {
     fun theSettingsDialogRenamesTheProviderOnceTheServiceAccepts() {
         openStoredProvider("gpt-4o")
         val update = api.onUpdateProvider
-        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
 
         compose.onNodeWithContentDescription("More actions").performClick()
         compose.onNodeWithText("Provider settings").performClick()
@@ -210,7 +214,7 @@ class ProviderPagesTest {
 
     @Test
     fun theCheckUsesThePickedModelAndFailedRequestsShowTheirReason() {
-        api.onCheckProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onCheckProvider = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         openStoredProvider("gpt-4o", "o3")
         val failure = "Connection failed, try again"
 
@@ -223,7 +227,7 @@ class ProviderPagesTest {
         compose.onNodeWithText(failure).assertExists()
         assertEquals("o3", api.calls.last().args[1])
 
-        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Timeout) }
+        api.onUpdateProvider = { throw ServiceException(requestTimeoutFailure()) }
         compose
             .onNode(hasText("https://api.example.com/v1") and hasSetTextAction())
             .performScrollTo()
@@ -231,7 +235,7 @@ class ProviderPagesTest {
         compose.onNodeWithText("Check").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Fetch model list").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Save").performClick()
-        compose.onNodeWithText("The request timed out, please try again").assertExists()
+        compose.onNodeWithText("The request timed out, try again").assertExists()
     }
 
     @Test
@@ -286,7 +290,7 @@ class ProviderPagesTest {
 
     @Test
     fun aFailedListShowsItsReasonAndRetries() {
-        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         showProviders()
 
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
@@ -312,15 +316,30 @@ class ProviderPagesTest {
 
     @Test
     fun aProviderPageLeavesWhenTheListFailsToLoad() {
-        api.onListProviders = { throw ServiceException(ServiceFailure.Network) }
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         showProviders()
         compose.runOnUiThread { navController.navigate(ProviderDetailRoute("gone")) }
         compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
     }
 
     @Test
-    fun theNewProviderFormShowsAnInvalidAddressGeminiPathHintAndARejection() {
-        api.onCreateProvider = { throw ServiceException(ServiceFailure.ProviderIdentifierTaken) }
+    fun theNewProviderFormShowsTheGeminiPathHintAndTheViolationsTheEngineReports() {
+        api.onCreateProvider = {
+            throw ServiceException(
+                fieldFailure(
+                    listOf(
+                        violation(
+                            FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
+                            FieldViolation.Rule.RULE_TAKEN,
+                        ),
+                        violation(
+                            FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
+                            FieldViolation.Rule.RULE_MALFORMED,
+                        ),
+                    )
+                )
+            )
+        }
         showProviders()
 
         compose.onNodeWithContentDescription("New provider").performClick()
@@ -334,11 +353,10 @@ class ProviderPagesTest {
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performScrollTo().performTextInput("openai")
         fields[3].performScrollTo().performTextInput("api.example.com")
-        compose.onNodeWithText("Must start with http:// or https://.").assertExists()
-        fields[3].performScrollTo().performTextReplacement("https://api.example.com/v1")
         compose.onNodeWithText("Save").performClick()
 
-        compose.onNodeWithText("This provider ID is already taken").assertExists()
+        compose.onNodeWithText("Provider ID is already taken").assertExists()
+        compose.onNodeWithText("Base URL is not in a valid format").assertExists()
     }
 }
 

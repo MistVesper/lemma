@@ -13,8 +13,9 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.data.ModelSelection
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -33,7 +34,7 @@ internal class OpenSession(
     parent: CoroutineScope,
     private val defaultDispatcher: CoroutineDispatcher,
     private val onTurn: (TurnState) -> Unit,
-    private val onError: (UiText) -> Unit,
+    private val onError: (FailureNotice) -> Unit,
     private val resumeBackoffMillis: Long,
     private val commitIntervalMillis: Long,
 ) {
@@ -66,10 +67,10 @@ internal class OpenSession(
     /** The failed reply that ended the last closed turn, or null when that turn did not fail. */
     fun turnFailure(): TurnFailure? {
         val failed = conversation.failedStep ?: return null
-        val error =
-            if (failed.error.isNotEmpty()) UiText.Raw(failed.error)
-            else failure?.takeIf { it.messageId == failed.id }?.text
-        return TurnFailure(failed.id, error, failed.model)
+        val notice =
+            if (failed.error.isNotEmpty()) FailureNotice(UiText.Raw(failed.error), "")
+            else failure?.takeIf { it.messageId == failed.id }?.notice
+        return TurnFailure(failed.id, notice, failed.model)
     }
 
     /** Loads the session, passing its active path newest first to [onLoaded], then any run. */
@@ -82,7 +83,7 @@ internal class OpenSession(
                 onLoaded(conversation.path.asReversed())
                 if (loaded.hasActiveMessageId()) watch()
             } catch (e: ServiceException) {
-                onError(errorText(e.failure))
+                onError(failureNotice(e.failure))
             }
         }
     }
@@ -92,7 +93,7 @@ internal class OpenSession(
      * pending rewind's parent or the active leaf; queues it as a follow-up when the load finds a
      * run.
      */
-    fun send(text: String, selection: ModelSelection, parentId: String?) {
+    fun send(text: String, selection: ModelSelection?, parentId: String?) {
         val requestParentId = parentId ?: rewind?.let { it.parentId.orEmpty() }
         rewind = null
         val pendingLoad = loadJob?.takeIf { it.isActive }
@@ -108,7 +109,7 @@ internal class OpenSession(
     }
 
     /** Sends the question of the turn holding [messageId] again as a sibling of that question. */
-    fun regenerate(messageId: String, selection: ModelSelection) {
+    fun regenerate(messageId: String, selection: ModelSelection?) {
         val question =
             conversation.path
                 .takeWhile { it.id != messageId }
@@ -116,7 +117,7 @@ internal class OpenSession(
         send(question.content, selection, question.parentIdOrNull.orEmpty())
     }
 
-    fun enqueue(text: String, selection: ModelSelection, delivery: InputDelivery) {
+    fun enqueue(text: String, selection: ModelSelection?, delivery: InputDelivery) {
         scope.launch { enqueueInput(text, selection, delivery) }
     }
 
@@ -161,7 +162,7 @@ internal class OpenSession(
 
     fun close() = scope.cancel()
 
-    private fun startTurn(text: String, selection: ModelSelection, requestParentId: String?) {
+    private fun startTurn(text: String, selection: ModelSelection?, requestParentId: String?) {
         val parentId = if (requestParentId == null) leafId else requestParentId.ifEmpty { null }
         val user = userMessage("local-${localIds++}", parentId, text, epochTimestamp(nowMillis()))
         val request =
@@ -177,14 +178,14 @@ internal class OpenSession(
 
     private suspend fun enqueueInput(
         text: String,
-        selection: ModelSelection,
+        selection: ModelSelection?,
         delivery: InputDelivery,
     ) {
         val sent =
             try {
                 api.sendInput(buildSendInputRequest(id, text, selection, delivery, null))
             } catch (e: ServiceException) {
-                onError(errorText(e.failure))
+                onError(failureNotice(e.failure))
                 return
             }
         if (sent.disposition == InputDisposition.INPUT_DISPOSITION_STARTED) {
@@ -209,7 +210,7 @@ internal class OpenSession(
                     commitIntervalMillis = commitIntervalMillis,
                     onTurn = onTurn,
                     onCommit = ::commit,
-                    onFailed = { messageId, text -> failure = LocalFailure(messageId, text) },
+                    onFailed = { messageId, notice -> failure = LocalFailure(messageId, notice) },
                     onFinish = ::finish,
                 ),
                 initial,
@@ -236,7 +237,7 @@ internal class OpenSession(
             try {
                 block()
             } catch (e: ServiceException) {
-                onError(errorText(e.failure))
+                onError(failureNotice(e.failure))
             }
         }
     }
@@ -247,7 +248,7 @@ internal class OpenSession(
         val previousDraft: String,
     )
 
-    private class LocalFailure(val messageId: String, val text: UiText)
+    private class LocalFailure(val messageId: String, val notice: FailureNotice)
 }
 
 private fun List<Message>.withLabel(messageId: String, saved: Message): List<Message> = map {

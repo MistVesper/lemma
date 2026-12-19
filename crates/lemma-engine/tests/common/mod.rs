@@ -8,9 +8,13 @@ use std::path::{Path, PathBuf};
 use axum::Router;
 use axum::body::{Body, BodyDataStream, to_bytes};
 use axum::http::Request;
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+use buffa::Message;
 use futures::StreamExt;
 use lemma_engine::Engine;
-use lemma_proto::lemma::v1::ErrorReason;
+use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::failure::Kind;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tower::ServiceExt;
@@ -162,23 +166,148 @@ impl TestEngine {
     }
 }
 
-pub(crate) fn assert_reason(reply: &Reply, reason: ErrorReason) {
-    let expected = lemma_engine::app_error(reason);
-    let body: Value = serde_json::from_slice(&expected.to_json()).unwrap_or(Value::Null);
-    assert_eq!(
-        (reply.status, &reply.body),
-        (expected.http_status().as_u16(), &body),
-        "{reason:?}"
-    );
+/// The `lemma.v1.Failure` detail every engine error carries.
+pub(crate) fn failure_of(body: &Value) -> v1::Failure {
+    let Some(detail) = body["details"].as_array().and_then(|details| {
+        details
+            .iter()
+            .find(|detail| detail["type"] == "lemma.v1.Failure")
+    }) else {
+        panic!("no lemma.v1.Failure detail in {body}");
+    };
+    let Some(encoded) = detail["value"].as_str() else {
+        panic!("no detail value in {body}");
+    };
+    let Ok(bytes) = STANDARD_NO_PAD
+        .decode(encoded)
+        .or_else(|_| STANDARD.decode(encoded))
+    else {
+        panic!("detail value is not base64 in {body}");
+    };
+    let Ok(failure) = v1::Failure::decode_from_slice(&bytes) else {
+        panic!("detail value is not a lemma.v1.Failure in {body}");
+    };
+    failure
 }
 
-pub(crate) fn assert_internal(reply: &Reply, message_prefix: &str) {
+pub(crate) fn field_failure(
+    field: v1::field_violation::Field,
+    rule: v1::field_violation::Rule,
+) -> v1::Failure {
+    fields_failure(vec![violation(field, rule)])
+}
+
+pub(crate) fn violation(
+    field: v1::field_violation::Field,
+    rule: v1::field_violation::Rule,
+) -> v1::FieldViolation {
+    v1::FieldViolation {
+        field: field.into(),
+        rule: rule.into(),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn model_violation(
+    field: v1::field_violation::Field,
+    rule: v1::field_violation::Rule,
+    model_index: u32,
+    param_key: &str,
+) -> v1::FieldViolation {
+    v1::FieldViolation {
+        field: field.into(),
+        rule: rule.into(),
+        model_index: Some(model_index),
+        param_key: param_key.to_owned(),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn fields_failure(violations: Vec<v1::FieldViolation>) -> v1::Failure {
+    v1::Failure {
+        kind: Some(Kind::InvalidArgument(Box::new(v1::InvalidArgument {
+            reason: v1::invalid_argument::Reason::Field.into(),
+            fields: violations,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn not_found_failure(resource: v1::not_found::Resource) -> v1::Failure {
+    v1::Failure {
+        kind: Some(Kind::NotFound(Box::new(v1::NotFound {
+            resource: resource.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn directory_failure(directory: &str) -> v1::Failure {
+    v1::Failure {
+        detail: directory.to_owned(),
+        kind: Some(Kind::NotFound(Box::new(v1::NotFound {
+            resource: v1::not_found::Resource::Directory.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn precondition_failure(reason: v1::failed_precondition::Reason) -> v1::Failure {
+    v1::Failure {
+        kind: Some(Kind::FailedPrecondition(Box::new(v1::FailedPrecondition {
+            reason: reason.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn data_loss_failure(reason: v1::data_loss::Reason, detail: &str) -> v1::Failure {
+    v1::Failure {
+        detail: detail.to_owned(),
+        kind: Some(Kind::DataLoss(Box::new(v1::DataLoss {
+            reason: reason.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn code_of(failure: &v1::Failure) -> &'static str {
+    match failure.kind {
+        Some(Kind::InvalidArgument(_)) => "invalid_argument",
+        Some(Kind::NotFound(_)) => "not_found",
+        Some(Kind::FailedPrecondition(_)) => "failed_precondition",
+        Some(Kind::Unavailable(_)) => "unavailable",
+        Some(Kind::DataLoss(_)) => "data_loss",
+        Some(Kind::Internal(_)) => "internal",
+        None => panic!("failure without a kind: {failure:?}"),
+    }
+}
+
+pub(crate) fn assert_failure(reply: &Reply, expected: &v1::Failure) {
+    let actual = failure_of(&reply.body);
+    assert_eq!(&actual, expected, "failure of {reply:?}");
+    assert_eq!(reply.body["code"], code_of(expected), "code of {reply:?}");
+}
+
+pub(crate) fn assert_internal(reply: &Reply, detail_prefix: &str) {
+    let failure = failure_of(&reply.body);
     assert_eq!(reply.status, 500, "internal status of {reply:?}");
     assert_eq!(reply.body["code"], "internal", "internal code of {reply:?}");
     assert!(
-        reply.body["message"]
-            .as_str()
-            .is_some_and(|message| message.starts_with(message_prefix)),
+        matches!(failure.kind, Some(Kind::Internal(_))),
+        "kind of {failure:?}"
+    );
+    assert!(
+        failure.detail.starts_with(detail_prefix),
+        "detail of {failure:?}"
+    );
+    assert_eq!(
+        reply.body["message"], failure.detail,
         "message of {reply:?}"
     );
 }
@@ -195,10 +324,46 @@ pub(crate) enum Frame {
     End(Value),
 }
 
-pub(crate) fn assert_stream_reason(end: &Value, reason: ErrorReason) {
-    let expected = lemma_engine::app_error(reason);
-    let error: Value = serde_json::from_slice(&expected.to_json()).unwrap_or(Value::Null);
-    assert_eq!(end, &json!({ "error": error }), "{reason:?}");
+pub(crate) fn assert_stream_failure(end: &Value, expected: &v1::Failure) {
+    let Some(error) = end.get("error") else {
+        panic!("no error in end frame {end}");
+    };
+    let actual = failure_of(error);
+    assert_eq!(&actual, expected, "failure of {end}");
+    assert_eq!(error["code"], code_of(expected), "code of {end}");
+}
+
+/// What a rejected call returns: one exact failure, or an internal failure
+/// whose detail starts with the given prefix.
+#[derive(Debug)]
+pub(crate) enum Expected {
+    Failure(v1::Failure),
+    Internal(&'static str),
+}
+
+pub(crate) fn assert_expected(reply: &Reply, expected: &Expected) {
+    match expected {
+        Expected::Failure(failure) => assert_failure(reply, failure),
+        Expected::Internal(prefix) => assert_internal(reply, prefix),
+    }
+}
+
+pub(crate) fn assert_stream_expected(end: &Value, expected: &Expected) {
+    match expected {
+        Expected::Failure(failure) => assert_stream_failure(end, failure),
+        Expected::Internal(prefix) => {
+            let Some(error) = end.get("error") else {
+                panic!("no error in end frame {end}");
+            };
+            let failure = failure_of(error);
+            assert_eq!(error["code"], "internal", "code of {end}");
+            assert!(
+                matches!(failure.kind, Some(Kind::Internal(_))),
+                "kind of {failure:?}"
+            );
+            assert!(failure.detail.starts_with(prefix), "detail of {failure:?}");
+        }
+    }
 }
 
 // --- Agent test helpers ---

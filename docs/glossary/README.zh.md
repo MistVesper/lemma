@@ -50,7 +50,7 @@
 | --- | --- | --- | --- |
 | **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/lemma-engine/src/engine.rs` |
 | **回环服务** | loopback server | `lemma-engine` 中的 `LoopbackServer`：监听于 `127.0.0.1:<port>`、带回环 `Host` 校验与每次启动生成的 256 位 Bearer 凭据鉴权的 `Engine` 服务（桌面端与 Android 使用）。 | `crates/lemma-engine/src/loopback_server.rs` |
-| **错误原因** | error reason | `errors.proto` 中封闭枚举 `ErrorReason` 的取值，作为 `ErrorInfo` 详情附加用于本地化业务错误；基础设施失败不带此项（内部错误）。 | `proto/lemma/v1/errors.proto` |
+| **失败** | failure | `errors.proto` 中的 `Failure` 消息，作为引擎每个错误的唯一详情；其种类等于 Connect 错误码，其原因选择本地化文案，`detail` 存放原始英文诊断信息。 | `proto/lemma/v1/errors.proto` |
 
 ## 术语译法
 

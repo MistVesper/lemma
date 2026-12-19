@@ -1,8 +1,15 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+
+import {
+    FailureSchema,
+    FieldViolation_Field,
+    FieldViolation_Rule,
+    InvalidArgument_Reason,
+} from "@/gen/lemma/v1/errors_pb";
 
 import { ApiFormat } from "../api-format";
 import { NewProviderForm } from "./NewProviderForm";
@@ -104,38 +111,55 @@ it("creates a Gemini provider with its own name and custom paths", async () => {
     });
 });
 
-it.each([
-    [
-        "an empty ID",
-        {},
-        "Provider ID must be non-empty and contain only ASCII characters.",
-    ],
-    [
-        "a non-ASCII ID",
-        { "Provider ID": "供应商" },
-        "Provider ID must be non-empty and contain only ASCII characters.",
-    ],
-    ["no base URL", { "Provider ID": "corp" }, "Base URL is required"],
-])("refuses to save with %s", async (_case, fields, message) => {
+it("shows the violations of a refused save under the inputs they name", async () => {
     const user = userEvent.setup();
-    const { onSave } = renderForm();
+    renderForm(
+        vi.fn<(data: NewProviderData) => Promise<void>>(() =>
+            Promise.reject(
+                new ConnectError("invalid", Code.InvalidArgument, undefined, [
+                    {
+                        desc: FailureSchema,
+                        value: {
+                            kind: {
+                                case: "invalidArgument",
+                                value: {
+                                    reason: InvalidArgument_Reason.FIELD,
+                                    fields: [
+                                        {
+                                            field: FieldViolation_Field.PROVIDER_IDENTIFIER,
+                                            rule: FieldViolation_Rule.REQUIRED,
+                                        },
+                                        {
+                                            field: FieldViolation_Field.PROVIDER_BASE_URL,
+                                            rule: FieldViolation_Rule.MALFORMED,
+                                        },
+                                        {
+                                            field: FieldViolation_Field.MODEL_ID,
+                                            rule: FieldViolation_Rule.TAKEN,
+                                        },
+                                    ],
+                                },
+                            },
+                            detail: "identifier blank",
+                        },
+                    },
+                ]),
+            ),
+        ),
+    );
 
-    await fill(user, fields);
+    await fill(user, { "Provider ID": "corp" });
     await save(user);
 
-    expect(screen.getByRole("alert").textContent).toBe(message);
-    expect(onSave).not.toHaveBeenCalled();
-});
-
-it("blocks saving a malformed base URL", async () => {
-    const user = userEvent.setup();
-    renderForm();
-
-    await fill(user, { "Base URL": "api.corp.dev" });
-
+    expect(await screen.findByText("Provider ID is required")).toBeDefined();
+    expect(screen.getByText("Base URL is not in a valid format")).toBeDefined();
+    expect(screen.getByText("Model ID is already taken")).toBeDefined();
     expect(
-        screen.getByRole("button", { name: "Save and create" }),
-    ).toHaveProperty("disabled", true);
+        screen.getByLabelText("Provider ID").getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(
+        screen.getAllByRole("button", { name: "Copy details" }),
+    ).toHaveLength(3);
 });
 
 it("shows why the provider could not be created", async () => {
@@ -149,9 +173,36 @@ it("shows why the provider could not be created", async () => {
     await fill(user, { "Provider ID": "corp", "Base URL": "https://a.dev" });
     await save(user);
 
-    expect((await screen.findByRole("alert")).textContent).toBe(
-        "Connection failed, try again",
+    const alert = await screen.findByRole("alert");
+    expect(
+        within(alert).getByText("Connection failed, try again"),
+    ).toBeDefined();
+    expect(
+        within(alert).getByRole("button", { name: "Copy details" }),
+    ).toBeDefined();
+    expect(
+        screen.getByRole("button", { name: "Save and create" }),
+    ).toHaveProperty("disabled", false);
+});
+
+it("shows nothing when saving was canceled", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn<(data: NewProviderData) => Promise<void>>(() =>
+        Promise.reject(new ConnectError("canceled", Code.Canceled)),
     );
+    renderForm(onSave);
+
+    await fill(user, { "Provider ID": "corp", "Base URL": "https://a.dev" });
+    await save(user);
+
+    await vi.waitFor(() => {
+        expect(onSave).toHaveBeenCalled();
+    });
+    const tick = Promise.withResolvers<number>();
+    setTimeout(() => tick.resolve(0), 0);
+    await tick.promise;
+
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(
         screen.getByRole("button", { name: "Save and create" }),
     ).toHaveProperty("disabled", false);

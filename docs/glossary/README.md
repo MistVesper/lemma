@@ -50,7 +50,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 | --- | --- | --- | --- |
 | **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one exclusively locked data directory (`lemma.lock`, `lemma.db`, `sessions/`, `secrets.json`, `workspaces/`). | `crates/lemma-engine/src/engine.rs` |
 | **loopback server** | 回环服务 | `LoopbackServer` in `lemma-engine`: an `Engine` served on `127.0.0.1:<port>` behind loopback `Host` verification and a per-launch 256-bit Bearer token (used by desktop and Android). | `crates/lemma-engine/src/loopback_server.rs` |
-| **error reason** | 错误原因 | A closed `ErrorReason` value in `errors.proto` attached as an `ErrorInfo` detail for localized business errors; infrastructure failures omit it (internal errors). | `proto/lemma/v1/errors.proto` |
+| **failure** | 失败 | A `Failure` message in `errors.proto` attached as the single detail of every engine error; its kind equals the Connect code, its reason selects the localized text, and its `detail` carries the raw English diagnostic. | `proto/lemma/v1/errors.proto` |
 
 ## Terminology
 

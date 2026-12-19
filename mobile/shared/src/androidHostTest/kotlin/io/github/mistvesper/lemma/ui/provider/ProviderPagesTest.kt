@@ -37,6 +37,7 @@ import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
@@ -214,9 +215,9 @@ class ProviderPagesTest {
 
     @Test
     fun theCheckUsesThePickedModelAndFailedRequestsShowTheirReason() {
-        api.onCheckProvider = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
+        api.onCheckProvider = { _, _ -> throw ServiceException(generalFailure("upstream: 502")) }
         openStoredProvider("gpt-4o", "o3")
-        val failure = "Connection failed, try again"
+        val failure = "Internal error"
 
         compose
             .onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
@@ -225,6 +226,7 @@ class ProviderPagesTest {
         compose.onNode(hasText("o3") and hasAnyAncestor(isPopup())).performClick()
         compose.onNodeWithText("Check").performClick()
         compose.onNodeWithText(failure).assertExists()
+        compose.onNodeWithContentDescription("Copy details").assertExists()
         assertEquals("o3", api.calls.last().args[1])
 
         api.onUpdateProvider = { throw ServiceException(requestTimeoutFailure()) }

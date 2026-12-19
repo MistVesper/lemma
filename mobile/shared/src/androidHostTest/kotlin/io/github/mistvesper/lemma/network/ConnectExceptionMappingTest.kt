@@ -34,30 +34,21 @@ class ConnectExceptionMappingTest {
     fun anUnavailableErrorWithoutADetailIsTheEngineBeingDisconnected() {
         val thrown = ConnectException(Code.UNAVAILABLE, "connection refused").toThrowable()
 
-        assertEquals(
-            engineDisconnectedFailure("connection refused"),
-            assertIs<ServiceException>(thrown).failure,
-        )
+        assertEquals(engineDisconnectedFailure(), assertIs<ServiceException>(thrown).failure)
     }
 
     @Test
     fun anIoFailureIsTheEngineBeingDisconnected() {
         val thrown = ConnectException(Code.UNKNOWN, "unknown", IOException("offline")).toThrowable()
 
-        assertEquals(
-            engineDisconnectedFailure("offline"),
-            assertIs<ServiceException>(thrown).failure,
-        )
+        assertEquals(engineDisconnectedFailure(), assertIs<ServiceException>(thrown).failure)
     }
 
     @Test
     fun aDeadlineExceededErrorIsARequestTimeout() {
         val thrown = ConnectException(Code.DEADLINE_EXCEEDED, "too slow").toThrowable()
 
-        assertEquals(
-            requestTimeoutFailure("too slow"),
-            assertIs<ServiceException>(thrown).failure,
-        )
+        assertEquals(requestTimeoutFailure(), assertIs<ServiceException>(thrown).failure)
     }
 
     @Test
@@ -66,10 +57,7 @@ class ConnectExceptionMappingTest {
             ConnectException(Code.DEADLINE_EXCEEDED, "timeout", IOException("timeout"))
                 .toThrowable()
 
-        assertEquals(
-            requestTimeoutFailure("timeout"),
-            assertIs<ServiceException>(thrown).failure,
-        )
+        assertEquals(requestTimeoutFailure(), assertIs<ServiceException>(thrown).failure)
     }
 
     @Test
@@ -85,18 +73,16 @@ class ConnectExceptionMappingTest {
     }
 
     @Test
-    fun aDetailWithoutAMessageFallsBackToTheConnectMessage() {
-        val fromCause = ConnectException(Code.UNKNOWN, "unknown", IOException()).toThrowable()
-        val fromError = ConnectException(Code.UNAVAILABLE).toThrowable()
+    fun anInternalFailureTakesItsDetailFromTheCauseThenFromTheConnectMessage() {
+        val fromCause =
+            ConnectException(Code.UNKNOWN, "unknown", IllegalStateException("boom")).toThrowable()
+        val fromMessage =
+            ConnectException(Code.UNKNOWN, "unknown", IllegalStateException()).toThrowable()
+        val fromNothing = ConnectException(Code.INTERNAL_ERROR).toThrowable()
 
-        assertEquals(
-            engineDisconnectedFailure("unknown"),
-            assertIs<ServiceException>(fromCause).failure,
-        )
-        assertEquals(
-            engineDisconnectedFailure(""),
-            assertIs<ServiceException>(fromError).failure,
-        )
+        assertEquals(generalFailure("boom"), assertIs<ServiceException>(fromCause).failure)
+        assertEquals(generalFailure("unknown"), assertIs<ServiceException>(fromMessage).failure)
+        assertEquals(generalFailure(""), assertIs<ServiceException>(fromNothing).failure)
     }
 
     @Test

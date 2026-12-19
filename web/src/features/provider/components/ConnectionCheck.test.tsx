@@ -57,16 +57,16 @@ it("shows a request failure as the check result", async () => {
         <ConnectionCheck
             {...props({
                 onCheck: () =>
-                    Promise.reject(new ConnectError("down", Code.Unavailable)),
+                    Promise.reject(
+                        new ConnectError("db: closed", Code.Internal),
+                    ),
             })}
         />,
     );
 
     await user.click(checkButton());
 
-    expect(
-        await screen.findByText("Connection failed, try again"),
-    ).toBeDefined();
+    expect(await screen.findByText("Internal error")).toBeDefined();
     expect(screen.getByRole("button", { name: "Copy details" })).toBeDefined();
 });
 

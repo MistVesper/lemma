@@ -13,9 +13,9 @@ internal fun internalFailure(detail: String): Failure =
         .setDetail(detail)
         .build()
 
-/** The failure of a request the engine never answered, for the client-only [reason]. */
-internal fun unavailableFailure(reason: Unavailable.Reason, detail: String): Failure =
-    Failure.newBuilder()
-        .setUnavailable(Unavailable.newBuilder().setReason(reason))
-        .setDetail(detail)
-        .build()
+/**
+ * The failure of a request the engine never answered, for the client-only [reason]; it has no
+ * detail.
+ */
+internal fun unavailableFailure(reason: Unavailable.Reason): Failure =
+    Failure.newBuilder().setUnavailable(Unavailable.newBuilder().setReason(reason)).build()

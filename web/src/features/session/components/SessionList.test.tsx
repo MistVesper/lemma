@@ -179,7 +179,7 @@ it("renders error state when initial load fails and recovers on Retry", async ()
     expect(
         await screen.findByText("Connection failed, try again"),
     ).toBeDefined();
-    expect(screen.getByRole("button", { name: "Copy details" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Copy details" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Trip plans")).toBeDefined();
 });

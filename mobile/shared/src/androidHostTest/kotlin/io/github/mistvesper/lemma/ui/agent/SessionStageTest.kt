@@ -377,39 +377,35 @@ class SessionStageTest {
 
     @Test
     fun aFailureWithADetailOffersToCopyItFromTheSnackbar() {
-        api.onListProviders = {
-            throw ServiceException(engineDisconnectedFailure("connection refused"))
-        }
+        api.onListProviders = { throw ServiceException(generalFailure("db: closed")) }
         showStage()
 
-        compose.onNodeWithText(unreachable).assertIsDisplayed()
+        compose.onNodeWithText("Internal error").assertIsDisplayed()
         compose.onNodeWithText("Copy details").performClick()
 
         val clipboard =
             RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
         compose.waitUntil { clipboard.primaryClip != null }
-        assertEquals("connection refused", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+        assertEquals("db: closed", clipboard.primaryClip?.getItemAt(0)?.text.toString())
     }
 
     @Test
     fun aFailureWithoutADetailOffersNoCopy() {
-        api.onListProviders = { throw ServiceException(generalFailure()) }
+        api.onListProviders = { throw ServiceException(engineDisconnectedFailure()) }
         showStage()
 
-        compose.onNodeWithText("Internal error").assertIsDisplayed()
+        compose.onNodeWithText(unreachable).assertIsDisplayed()
         compose.onNodeWithText("Copy details").assertDoesNotExist()
     }
 
     @Test
     fun aFailedTurnWithADetailOffersToCopyItBesideTheFailure() {
-        api.onSendInput = {
-            throw ServiceException(engineDisconnectedFailure("connection refused"))
-        }
+        api.onSendInput = { throw ServiceException(generalFailure("db: closed")) }
         showStage()
 
         send("Hello")
 
-        compose.onNodeWithText(unreachable).assertIsDisplayed()
+        compose.onNodeWithText("Internal error").assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy details").assertIsDisplayed()
     }
 

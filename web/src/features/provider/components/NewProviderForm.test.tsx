@@ -82,8 +82,11 @@ it("creates a Gemini provider with its own name and custom paths", async () => {
     const user = userEvent.setup();
     const { onSave } = renderForm();
 
-    await user.click(screen.getByRole("combobox"));
+    const format = screen.getByRole("combobox", { name: "API format" });
+    expect(format.textContent).toBe("OpenAI");
+    await user.click(format);
     await user.click(await screen.findByRole("option", { name: "Gemini" }));
+    expect(format.textContent).toBe("Gemini");
     await user.click(
         screen.getByRole("button", { name: "Custom endpoint paths" }),
     );

@@ -57,7 +57,7 @@ it("reads an unavailable code as a dropped connection", () => {
             case: "unavailable",
             value: { reason: Unavailable_Reason.ENGINE_DISCONNECTED },
         },
-        detail: "offline",
+        detail: "",
     });
 });
 
@@ -77,7 +77,7 @@ it("reads an unknown code caused by a failed fetch as a dropped connection", () 
             case: "unavailable",
             value: { reason: Unavailable_Reason.ENGINE_DISCONNECTED },
         },
-        detail: "Failed to fetch",
+        detail: "",
     });
 });
 
@@ -98,7 +98,7 @@ it("reads a deadline as a request timeout", () => {
             case: "unavailable",
             value: { reason: Unavailable_Reason.REQUEST_TIMEOUT },
         },
-        detail: "too slow",
+        detail: "",
     });
 });
 

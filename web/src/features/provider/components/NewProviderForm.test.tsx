@@ -169,7 +169,7 @@ it("shows why the provider could not be created", async () => {
     const user = userEvent.setup();
     renderForm(
         vi.fn<(data: NewProviderData) => Promise<void>>(() =>
-            Promise.reject(new ConnectError("down", Code.Unavailable)),
+            Promise.reject(new ConnectError("db: closed", Code.Internal)),
         ),
     );
 
@@ -177,9 +177,7 @@ it("shows why the provider could not be created", async () => {
     await save(user);
 
     const alert = await screen.findByRole("alert");
-    expect(
-        within(alert).getByText("Connection failed, try again"),
-    ).toBeDefined();
+    expect(within(alert).getByText("Internal error")).toBeDefined();
     expect(
         within(alert).getByRole("button", { name: "Copy details" }),
     ).toBeDefined();

@@ -10,7 +10,7 @@ import type { Failure } from "@/gen/lemma/v1/errors_pb";
 
 /**
  * The failure a request answered with, or undefined when the request was
- * canceled.
+ * canceled; a failure the client infers from the transport carries no detail.
  */
 export function toFailure(cause: unknown): Failure | undefined {
     if (cause instanceof ConnectError) {
@@ -22,22 +22,13 @@ export function toFailure(cause: unknown): Failure | undefined {
             return undefined;
         }
         if (cause.code === Code.Unavailable) {
-            return unavailableFailure(
-                Unavailable_Reason.ENGINE_DISCONNECTED,
-                cause.rawMessage,
-            );
+            return unavailableFailure(Unavailable_Reason.ENGINE_DISCONNECTED);
         }
         if (cause.code === Code.Unknown && cause.cause instanceof TypeError) {
-            return unavailableFailure(
-                Unavailable_Reason.ENGINE_DISCONNECTED,
-                cause.rawMessage,
-            );
+            return unavailableFailure(Unavailable_Reason.ENGINE_DISCONNECTED);
         }
         if (cause.code === Code.DeadlineExceeded) {
-            return unavailableFailure(
-                Unavailable_Reason.REQUEST_TIMEOUT,
-                cause.rawMessage,
-            );
+            return unavailableFailure(Unavailable_Reason.REQUEST_TIMEOUT);
         }
         return internalFailure(cause.rawMessage);
     }
@@ -46,13 +37,9 @@ export function toFailure(cause: unknown): Failure | undefined {
     );
 }
 
-function unavailableFailure(
-    reason: Unavailable_Reason,
-    detail: string,
-): Failure {
+function unavailableFailure(reason: Unavailable_Reason): Failure {
     return create(FailureSchema, {
         kind: { case: "unavailable", value: { reason } },
-        detail,
     });
 }
 

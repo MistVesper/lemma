@@ -45,22 +45,22 @@ fun dataLossFailure(reason: DataLoss.Reason, detail: String = ""): Failure =
         .setDetail(detail)
         .build()
 
-/** The failure of a request that never reached the engine. */
-fun engineDisconnectedFailure(detail: String = "offline"): Failure =
+/**
+ * The failure of a request that never reached the engine; the client infers it without a detail.
+ */
+fun engineDisconnectedFailure(): Failure =
     Failure.newBuilder()
         .setUnavailable(
             Unavailable.newBuilder().setReason(Unavailable.Reason.REASON_ENGINE_DISCONNECTED)
         )
-        .setDetail(detail)
         .build()
 
-/** The failure of a request that exceeded the client deadline. */
-fun requestTimeoutFailure(detail: String = "timed out"): Failure =
+/** The failure of a request that exceeded the client deadline; it carries no detail. */
+fun requestTimeoutFailure(): Failure =
     Failure.newBuilder()
         .setUnavailable(
             Unavailable.newBuilder().setReason(Unavailable.Reason.REASON_REQUEST_TIMEOUT)
         )
-        .setDetail(detail)
         .build()
 
 /** The failure of a call that ended for a reason the engine did not name. */

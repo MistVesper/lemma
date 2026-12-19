@@ -28,9 +28,11 @@ function Toaster(props: ToasterProps) {
             }}
             toastOptions={{
                 classNames: {
-                    toast: "inset-x-0! mx-auto! w-fit! max-w-full! justify-center rounded-lg! border! bg-surface! p-1! text-center font-sans text-body! text-foreground! shadow-overlay!",
+                    toast: "inset-x-0! mx-auto! w-fit! max-w-full! justify-center gap-2! rounded-lg! border! bg-surface! py-1.5! pr-3! pl-3! text-center font-sans text-body! text-foreground! shadow-overlay! has-[[data-button]]:pr-1.5!",
                     content: "flex-none!",
                     title: "whitespace-pre-line!",
+                    actionButton:
+                        "ml-1! h-6! rounded-sm! bg-transparent! px-2! text-caption! font-medium! text-muted-foreground! transition-colors hover:bg-accent! hover:text-foreground!",
                 },
             }}
             {...props}

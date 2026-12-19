@@ -27,9 +27,9 @@ private fun ConnectException.toFailure(): Failure =
     unpackedDetails(Failure::class).firstOrNull()
         ?: when {
             code == Code.DEADLINE_EXCEEDED ->
-                unavailableFailure(Unavailable.Reason.REASON_REQUEST_TIMEOUT, rawDetail())
+                unavailableFailure(Unavailable.Reason.REASON_REQUEST_TIMEOUT)
             code == Code.UNAVAILABLE || exception is IOException ->
-                unavailableFailure(Unavailable.Reason.REASON_ENGINE_DISCONNECTED, rawDetail())
+                unavailableFailure(Unavailable.Reason.REASON_ENGINE_DISCONNECTED)
             else -> internalFailure(rawDetail())
         }
 

@@ -13,15 +13,15 @@ it("shows the failure text and copies its detail", async () => {
     const user = userEvent.setup();
     render(
         <FailureNotice
-            cause={new ConnectError("down", Code.Unavailable)}
+            cause={new ConnectError("db: closed", Code.Internal)}
             t={t}
         />,
     );
 
-    expect(screen.getByText("Connection failed, try again")).toBeDefined();
+    expect(screen.getByText("Internal error")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Copy details" }));
 
-    expect(await navigator.clipboard.readText()).toBe("down");
+    expect(await navigator.clipboard.readText()).toBe("db: closed");
     expect(await screen.findByRole("button", { name: "Copied" })).toBeDefined();
 });
 

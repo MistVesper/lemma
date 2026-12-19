@@ -5,7 +5,8 @@ use std::error::Error;
 use futures::stream;
 
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, ModelError, ModelRequest,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError,
+    ModelRequest,
 };
 use lemma_core::{StopReason, StreamEvent};
 use lemma_store::db;
@@ -53,7 +54,21 @@ impl Connector for ScriptedConnector {
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(vec![])
     }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
+    }
 }
+
+const LISTED_MODELS: [&str; 7] = [
+    "answers",
+    "errors-in-stream",
+    "closes-early",
+    "opens-then-closes",
+    "thinks",
+    "finishes-empty",
+    "missing",
+];
 
 async fn check(model: &str) -> Result<(), ProviderError> {
     let Ok(db) = db::in_memory().await else {
@@ -69,11 +84,10 @@ async fn check(model: &str) -> Result<(), ProviderError> {
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::simple(
-                "answers",
-                ApiFormat::OpenAiCompatible,
-                true,
-            )],
+            models: LISTED_MODELS
+                .iter()
+                .map(|id| ProviderModel::new(id, ApiFormat::OpenAiCompatible, 128_000))
+                .collect(),
         })
         .await?;
     service.check(created.id, model).await
@@ -152,6 +166,17 @@ async fn a_blank_model_fails_before_connecting() -> Result<(), Box<dyn Error>> {
     assert!(
         matches!(result, Err(ProviderError::ModelRequired)),
         "blank model must require model: {result:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_model_the_provider_does_not_list_fails_before_connecting() -> Result<(), Box<dyn Error>>
+{
+    let result = check("unlisted").await;
+    assert!(
+        matches!(result, Err(ProviderError::ModelNotFound)),
+        "an unlisted model must not be checked: {result:?}"
     );
     Ok(())
 }

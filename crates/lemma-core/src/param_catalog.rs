@@ -76,14 +76,11 @@ pub fn validate_and_normalize_params(
     Ok(indexed.into_iter().map(|(_, spec)| spec).collect())
 }
 
-/// Basic capabilities and parameter specs used for a model ID not listed on a provider.
+/// Basic capabilities and parameter specs of a model a client adds to a provider.
 #[must_use]
-pub fn unlisted_model_defaults(
-    api_format: ApiFormat,
-    tools: bool,
-) -> (ModelCapabilities, Vec<ParamSpec>) {
+pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<ParamSpec>) {
     let mut capabilities = ModelCapabilities {
-        tools,
+        tools: true,
         ..Default::default()
     };
     let stream_on = ParamSpec {

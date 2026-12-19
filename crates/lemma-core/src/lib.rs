@@ -2,6 +2,7 @@
 
 mod adapter;
 mod content_block;
+mod context_window_registry;
 mod endpoint;
 mod message;
 mod model_error;
@@ -22,6 +23,7 @@ pub use adapter::{Adapter, BoxEventStream, Connector};
 pub use content_block::{
     ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
 };
+pub use context_window_registry::{ContextWindowRegistry, RegistryProvider};
 pub use endpoint::{ApiFormat, Endpoint};
 pub use message::{Message, StopReason};
 pub use model_error::ModelError;
@@ -30,9 +32,7 @@ pub use model_param::{
     ParamViolation, TurnParams, WebSearchMode,
 };
 pub use model_request::ModelRequest;
-pub use param_catalog::{
-    find_catalog_entry, unlisted_model_defaults, validate_and_normalize_params,
-};
+pub use param_catalog::{find_catalog_entry, new_model_defaults, validate_and_normalize_params};
 pub use param_catalog_data::{
     CAPABILITY_CATALOG, CapabilityCatalogEntry, PARAM_CATALOG, ParamCatalogEntry, TemplateDomain,
 };

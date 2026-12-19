@@ -4,7 +4,7 @@ use buffa::MessageField;
 use connectrpc::ConnectError;
 use lemma_core::{
     ApiFormat, CAPABILITY_CATALOG, CapabilityCatalogEntry, ModelCapabilities, PARAM_CATALOG,
-    ParamCatalogEntry, ParamDomain, ParamSpec, ParamSurface, unlisted_model_defaults,
+    ParamCatalogEntry, ParamDomain, ParamSpec, ParamSurface,
 };
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::Provider;
@@ -189,7 +189,7 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
         .collect()
 }
 
-fn models_to_proto(models: Vec<ProviderModel>) -> Vec<v1::Model> {
+pub(crate) fn models_to_proto(models: Vec<ProviderModel>) -> Vec<v1::Model> {
     models
         .into_iter()
         .map(|model| v1::Model {
@@ -235,21 +235,6 @@ pub(crate) fn param_catalog_to_proto() -> Vec<v1::ParamCatalogItem> {
             vendors: entry.vendors.iter().map(|s| (*s).to_owned()).collect(),
             reasoning: entry.key.is_reasoning(),
             ..Default::default()
-        })
-        .collect()
-}
-
-pub(crate) fn model_templates_to_proto() -> Vec<v1::ModelTemplate> {
-    ApiFormat::ALL
-        .into_iter()
-        .map(|api_format| {
-            let (capabilities, params) = unlisted_model_defaults(api_format, true);
-            v1::ModelTemplate {
-                api_format: format_to_proto(api_format).into(),
-                capabilities: MessageField::some(capabilities_to_proto(capabilities)),
-                params: params.into_iter().map(param_spec_to_proto).collect(),
-                ..Default::default()
-            }
         })
         .collect()
 }

@@ -15,9 +15,9 @@ use std::time::Duration;
 use chrono::Utc;
 use futures::{StreamExt, stream};
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Message,
-    ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, StopReason, StreamEvent,
-    TextContent, ToolCall,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
+    Message, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, StopReason,
+    StreamEvent, TextContent, ToolCall,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
@@ -94,6 +94,10 @@ impl Connector for RecordingConnector {
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(vec![])
     }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
+    }
 }
 
 #[derive(Debug)]
@@ -123,6 +127,10 @@ impl Connector for StalledConnector {
 
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(vec![])
+    }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
     }
 }
 
@@ -168,7 +176,7 @@ impl Setup {
                     id: "model-a".to_owned(),
                     name: "model-a".to_owned(),
                     enabled: true,
-                    context_window: None,
+                    context_window: 128_000,
                     vendor: String::new(),
                     release_date: String::new(),
                     capabilities: ModelCapabilities {
@@ -514,7 +522,11 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_cleans_up_o
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: Vec::new(),
+            models: vec![ProviderModel::new(
+                "model-a",
+                ApiFormat::OpenAiCompatible,
+                128_000,
+            )],
         })
         .await?
         .id;
@@ -598,7 +610,11 @@ async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: Vec::new(),
+            models: vec![ProviderModel::new(
+                "model-a",
+                ApiFormat::OpenAiCompatible,
+                128_000,
+            )],
         })
         .await?
         .id;
@@ -690,7 +706,11 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: Vec::new(),
+            models: vec![ProviderModel::new(
+                "model-a",
+                ApiFormat::OpenAiCompatible,
+                128_000,
+            )],
         })
         .await?
         .id;
@@ -865,6 +885,10 @@ impl Connector for SteerConnector {
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(vec![])
     }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
+    }
 }
 
 #[derive(Debug)]
@@ -904,10 +928,10 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::simple(
+            models: vec![ProviderModel::new(
                 "m",
                 ApiFormat::OpenAiCompatible,
-                true,
+                128_000,
             )],
         })
         .await?
@@ -1185,6 +1209,10 @@ impl Connector for BurstConnector {
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(vec![])
     }
+
+    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+        Err(ModelError::new("models.dev unreachable".to_owned()))
+    }
 }
 
 #[tokio::test]
@@ -1203,10 +1231,10 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::simple(
+            models: vec![ProviderModel::new(
                 "m",
                 ApiFormat::OpenAiCompatible,
-                false,
+                128_000,
             )],
         })
         .await?

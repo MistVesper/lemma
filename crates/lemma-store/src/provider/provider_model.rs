@@ -3,7 +3,7 @@ use std::mem;
 
 use lemma_core::{
     ApiFormat, ModelCapabilities, ParamSpec, ParamViolation, ResolvedTurnPlan, TurnParams,
-    WebSearchMode, resolve_turn_params, unlisted_model_defaults, validate_and_normalize_params,
+    WebSearchMode, new_model_defaults, resolve_turn_params, validate_and_normalize_params,
 };
 use lemma_proto::lemma::v1::FieldViolation;
 use lemma_proto::lemma::v1::field_violation::{Field, Rule};
@@ -21,9 +21,8 @@ pub struct ProviderModel {
     pub name: String,
     /// Whether this model is active in model pickers.
     pub enabled: bool,
-    /// Maximum context window in tokens, when declared.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context_window: Option<u32>,
+    /// Maximum context window in tokens.
+    pub context_window: u32,
     /// Vendor brand identifier for icon rendering, when declared.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub vendor: String,
@@ -39,15 +38,16 @@ pub struct ProviderModel {
 }
 
 impl ProviderModel {
-    /// Builds an enabled model with basic streaming and tool-calling defaults for `api_format`.
+    /// Builds an enabled model with the default capabilities and parameter specs of
+    /// `api_format` and a context window of `context_window` tokens.
     #[must_use]
-    pub fn simple(id: &str, api_format: ApiFormat, tools: bool) -> Self {
-        let (capabilities, params) = unlisted_model_defaults(api_format, tools);
+    pub fn new(id: &str, api_format: ApiFormat, context_window: u32) -> Self {
+        let (capabilities, params) = new_model_defaults(api_format);
         Self {
             id: id.to_owned(),
             name: id.to_owned(),
             enabled: true,
-            context_window: None,
+            context_window,
             vendor: String::new(),
             release_date: String::new(),
             capabilities,
@@ -76,7 +76,8 @@ pub(crate) struct ValidatedModels {
     /// Every input model in order with trimmed fields; parameters are in catalog
     /// order, and empty on a row whose parameters are out of range.
     pub(crate) models: Vec<ProviderModel>,
-    /// One violation per blank or repeated model ID and per out-of-range parameter.
+    /// One violation per blank or repeated model ID, per missing context window,
+    /// and per out-of-range parameter.
     pub(crate) violations: Vec<FieldViolation>,
 }
 
@@ -101,6 +102,14 @@ pub(crate) fn validate_models(
             violations.push(model_violation(Field::ModelId, Rule::Required, index, ""));
         } else if !seen.insert(model.id.clone()) {
             violations.push(model_violation(Field::ModelId, Rule::Taken, index, ""));
+        }
+        if model.context_window == 0 {
+            violations.push(model_violation(
+                Field::ModelContextWindow,
+                Rule::Required,
+                index,
+                "",
+            ));
         }
         match validate_and_normalize_params(api_format, mem::take(&mut model.params)) {
             Ok(params) => model.params = params,

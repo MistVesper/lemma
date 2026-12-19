@@ -48,7 +48,7 @@ What the absence does is the contract; that the field is optional is already in 
 
 **Over-trimmed:** "Maps errors to messages."
 
-**Balanced:** "Translates the `ErrorReason` detail when one is present, then falls back by Connect code for network, timeout, and authentication failures, and to the unspecified message otherwise."
+**Balanced:** "Translates the `Failure` detail when one is present, then falls back by Connect code for network and timeout failures, and to the internal-error text otherwise."
 
 Keep the precedence and the fallback; let the table show its own entries.
 

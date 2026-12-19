@@ -1,3 +1,5 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use buffa::MessageField;
 use connectrpc::ConnectError;
 use lemma_core::{
@@ -5,11 +7,11 @@ use lemma_core::{
     ParamCatalogEntry, ParamDomain, ParamSpec, ParamSurface, unlisted_model_defaults,
 };
 use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::Provider;
 use lemma_proto::lemma::v1::param_spec::{Domain, DomainView};
-use lemma_proto::lemma::v1::{ErrorReason, Provider};
-use lemma_store::provider::{ProviderError, ProviderModel, ProviderSource, ProviderView};
+use lemma_store::provider::{ProviderModel, ProviderSource, ProviderView};
 
-use crate::rpc::internal_error::internal_error;
+use crate::rpc::failure;
 
 pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
     match format {
@@ -17,7 +19,7 @@ pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
         v1::ApiFormat::OpenaiResponses => Some(ApiFormat::OpenAiResponses),
         v1::ApiFormat::Anthropic => Some(ApiFormat::Anthropic),
         v1::ApiFormat::Gemini => Some(ApiFormat::Gemini),
-        _ => None,
+        v1::ApiFormat::Unspecified => None,
     }
 }
 
@@ -166,7 +168,10 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
             let mut params = Vec::with_capacity(model.params.len());
             for raw in &model.params {
                 let Some(spec) = param_spec_from_proto(raw) else {
-                    return Err(crate::app_error(ErrorReason::ModelParamsInvalid));
+                    return Err(failure::internal(format!(
+                        "model parameter `{}` has no domain",
+                        raw.key
+                    )));
                 };
                 params.push(spec);
             }
@@ -272,26 +277,8 @@ pub(crate) fn to_proto(view: ProviderView) -> Provider {
     }
 }
 
-pub(crate) fn map_domain(e: ProviderError) -> ConnectError {
-    use ErrorReason as R;
-    match e {
-        ProviderError::FieldsRequired => crate::app_error(R::ProviderFieldsRequired),
-        ProviderError::KeyRequired => crate::app_error(R::ProviderKeyRequired),
-        ProviderError::ModelRequired => crate::app_error(R::ModelRequired),
-        ProviderError::IdentifierInvalid => crate::app_error(R::ProviderIdentifierInvalid),
-        ProviderError::IdentifierTaken => crate::app_error(R::ProviderIdentifierTaken),
-        ProviderError::BaseUrlInvalid => crate::app_error(R::ProviderBaseUrlInvalid),
-        ProviderError::ModelParamsInvalid(_) => crate::app_error(R::ModelParamsInvalid),
-        ProviderError::NotFound => crate::app_error(R::ProviderNotFound),
-        ProviderError::Store(m) => internal_error(format!("db: {m}")),
-        e @ (ProviderError::Crypto(_) | ProviderError::Fetch(_) | ProviderError::Check(_)) => {
-            internal_error(e.to_string())
-        }
-    }
-}
-
 pub(crate) fn require_format(format: Option<v1::ApiFormat>) -> Result<ApiFormat, ConnectError> {
     format
         .and_then(format_from_proto)
-        .ok_or_else(|| crate::app_error(ErrorReason::ApiFormatInvalid))
+        .ok_or_else(|| failure::internal("invalid API format".to_owned()))
 }

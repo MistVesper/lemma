@@ -36,6 +36,7 @@ buffa-codegen.workspace = true
 connectrpc-codegen.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 dunce.workspace = true
 lemma-store = { workspace = true, features = ["test-util"] }
 reqwest.workspace = true

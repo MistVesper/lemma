@@ -1,19 +1,24 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::path::Path;
 use std::sync::Arc;
 
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
 use lemma_core::Connector;
+use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_proto::lemma::v1::{
     CreateSessionRequest, CreateSessionResponse, DeleteSessionRequest, DeleteSessionResponse,
-    ErrorReason, GetDraftRequest, GetDraftResponse, ListMessagesRequest, ListMessagesResponse,
+    GetDraftRequest, GetDraftResponse, ListMessagesRequest, ListMessagesResponse,
     ListSessionsRequest, ListSessionsResponse, RenameSessionRequest, RenameSessionResponse,
     SetDraftRequest, SetDraftResponse, SetMessageLabelRequest, SetMessageLabelResponse,
     SetSessionLeafRequest, SetSessionLeafResponse,
 };
 use lemma_store::session::SessionError;
 
-use crate::agent::{Agent, AgentError};
-use crate::rpc::internal_error::internal_error;
+use crate::agent::Agent;
+use crate::rpc::agent_rpc::map_agent_error;
+use crate::rpc::failure;
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::service_stub;
 use crate::rpc::session_mapping::{message_to_proto, session_to_proto};
@@ -31,23 +36,21 @@ impl<C: Connector> SessionRpc<C> {
 
 fn map_domain(e: SessionError) -> ConnectError {
     match e {
-        SessionError::TitleRequired => crate::app_error(ErrorReason::TitleRequired),
-        SessionError::NotFound => crate::app_error(ErrorReason::SessionNotFound),
-        SessionError::MessageNotFound => crate::app_error(ErrorReason::MessageNotFound),
-        SessionError::DirectoryNotFound(_) => crate::app_error(ErrorReason::DirectoryNotFound),
-        e @ (SessionError::InvalidBranchPoint
-        | SessionError::Missing(_)
-        | SessionError::Store(_)) => internal_error(e.to_string()),
-    }
-}
-
-fn map_leaf_error(e: AgentError) -> ConnectError {
-    match e {
-        AgentError::SessionBusy => crate::app_error(ErrorReason::SessionBusy),
-        AgentError::SessionNotFound => crate::app_error(ErrorReason::SessionNotFound),
-        AgentError::MessageNotFound => crate::app_error(ErrorReason::MessageNotFound),
-        AgentError::InvalidBranchPoint => crate::app_error(ErrorReason::InvalidBranchPoint),
-        other => internal_error(other.to_string()),
+        SessionError::TitleRequired => {
+            failure::field_violation(Field::SessionTitle, Rule::Required)
+        }
+        SessionError::NotFound => {
+            failure::not_found(v1::not_found::Resource::Session, String::new())
+        }
+        SessionError::MessageNotFound => {
+            failure::not_found(v1::not_found::Resource::Message, String::new())
+        }
+        SessionError::DirectoryNotFound(directory) => {
+            failure::not_found(v1::not_found::Resource::Directory, directory)
+        }
+        SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
+            failure::internal(e.to_string())
+        }
     }
 }
 
@@ -138,7 +141,7 @@ impl<C: Connector> service_stub::SessionService for SessionRpc<C> {
             .agent
             .set_session_leaf(session_id, leaf_id)
             .await
-            .map_err(map_leaf_error)?;
+            .map_err(map_agent_error)?;
         Response::ok(SetSessionLeafResponse {
             session: session_to_proto(&c, None).into(),
             ..Default::default()
@@ -197,38 +200,5 @@ impl<C: Connector> service_stub::SessionService for SessionRpc<C> {
             .await
             .map_err(map_domain)?;
         Response::ok(SetDraftResponse::default())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use connectrpc::ErrorCode;
-
-    use crate::agent::AgentError;
-
-    use super::map_leaf_error;
-
-    #[test]
-    fn map_leaf_error_maps_all_variants() {
-        assert_eq!(
-            map_leaf_error(AgentError::SessionBusy).code,
-            ErrorCode::FailedPrecondition
-        );
-        assert_eq!(
-            map_leaf_error(AgentError::SessionNotFound).code,
-            ErrorCode::NotFound
-        );
-        assert_eq!(
-            map_leaf_error(AgentError::MessageNotFound).code,
-            ErrorCode::NotFound
-        );
-        assert_eq!(
-            map_leaf_error(AgentError::InvalidBranchPoint).code,
-            ErrorCode::InvalidArgument
-        );
-        assert_eq!(
-            map_leaf_error(AgentError::Store("boom".to_owned())).code,
-            ErrorCode::Internal
-        );
     }
 }

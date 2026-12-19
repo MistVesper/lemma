@@ -1,3 +1,5 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::sync::Arc;
 
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
@@ -5,20 +7,22 @@ use lemma_core::Connector;
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::{
     CheckProviderRequest, CheckProviderResponse, CreateProviderRequest, CreateProviderResponse,
-    DeleteProviderRequest, DeleteProviderResponse, ErrorReason, FetchModelsRequest,
-    FetchModelsResponse, ListProvidersRequest, ListProvidersResponse, ListWebProvidersRequest,
-    ListWebProvidersResponse, ResetProviderRequest, ResetProviderResponse,
-    SetWebProviderOrderRequest, SetWebProviderOrderResponse, UpdateProviderRequest,
-    UpdateProviderResponse, UpdateWebProviderRequest, UpdateWebProviderResponse,
+    DeleteProviderRequest, DeleteProviderResponse, FetchModelsRequest, FetchModelsResponse,
+    ListProvidersRequest, ListProvidersResponse, ListWebProvidersRequest, ListWebProvidersResponse,
+    ResetProviderRequest, ResetProviderResponse, SetWebProviderOrderRequest,
+    SetWebProviderOrderResponse, UpdateProviderRequest, UpdateProviderResponse,
+    UpdateWebProviderRequest, UpdateWebProviderResponse,
 };
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderService, UpdateProviderInput, UpdateWebInput,
     WebFunction, WebProviderKind, WebProviderView,
 };
 
+use crate::rpc::failure;
 use crate::rpc::parse_id::parse_id;
+use crate::rpc::provider_failure::map_domain;
 use crate::rpc::provider_mapping::{
-    capability_catalog_to_proto, map_domain, model_templates_to_proto, models_from_proto,
+    capability_catalog_to_proto, model_templates_to_proto, models_from_proto,
     param_catalog_to_proto, require_format, to_proto,
 };
 use crate::rpc::service_stub;
@@ -244,6 +248,8 @@ fn web_function_from_proto(
     match function {
         Some(v1::set_web_provider_order_request::Function::Search) => Ok(WebFunction::Search),
         Some(v1::set_web_provider_order_request::Function::Fetch) => Ok(WebFunction::Fetch),
-        _ => Err(crate::app_error(ErrorReason::ProviderFieldsRequired)),
+        None | Some(v1::set_web_provider_order_request::Function::Unspecified) => {
+            Err(failure::internal("unknown web function".to_owned()))
+        }
     }
 }

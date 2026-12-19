@@ -1,3 +1,5 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::sync::Arc;
 
 use connectrpc::{
@@ -6,9 +8,10 @@ use connectrpc::{
 use futures::StreamExt;
 use lemma_core::Connector;
 use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_proto::lemma::v1::send_input_request::BranchView;
 use lemma_proto::lemma::v1::{
-    AbortSessionRequest, AbortSessionResponse, ErrorReason, SendInputResponse, WatchSessionRequest,
+    AbortSessionRequest, AbortSessionResponse, SendInputResponse, WatchSessionRequest,
     WatchSessionResponse, WatchSessionStatusesRequest, WatchSessionStatusesResponse,
 };
 
@@ -18,8 +21,9 @@ use crate::agent::{
 use crate::rpc::agent_event::{
     status_to_proto, turn_params_from_proto, watch_frame_to_proto, web_search_mode_from_proto,
 };
-use crate::rpc::internal_error::internal_error;
+use crate::rpc::failure;
 use crate::rpc::parse_id::parse_id;
+use crate::rpc::provider_failure::map_domain;
 use crate::rpc::service_stub;
 
 pub(crate) struct AgentRpc<C: Connector> {
@@ -33,18 +37,30 @@ impl<C: Connector> AgentRpc<C> {
     }
 }
 
-fn map_agent_error(e: AgentError) -> ConnectError {
+pub(crate) fn map_agent_error(e: AgentError) -> ConnectError {
     match e {
-        AgentError::ContentRequired => crate::app_error(ErrorReason::ContentRequired),
-        AgentError::ModelRequired => crate::app_error(ErrorReason::ModelRequired),
-        AgentError::ProviderNotFound => crate::app_error(ErrorReason::ProviderNotFound),
-        AgentError::SessionNotFound => crate::app_error(ErrorReason::SessionNotFound),
-        AgentError::MessageNotFound => crate::app_error(ErrorReason::MessageNotFound),
-        AgentError::InvalidBranchPoint => crate::app_error(ErrorReason::InvalidBranchPoint),
-        AgentError::SessionBusy => crate::app_error(ErrorReason::SessionBusy),
-        AgentError::DirectoryNotFound(_) => crate::app_error(ErrorReason::DirectoryNotFound),
-        other @ (AgentError::Provider(_) | AgentError::Store(_) | AgentError::Workspace(_)) => {
-            internal_error(other.to_string())
+        AgentError::ContentRequired => {
+            failure::field_violation(Field::MessageContent, Rule::Required)
+        }
+        AgentError::ModelRequired => failure::field_violation(Field::Model, Rule::Required),
+        AgentError::ProviderNotFound => {
+            failure::not_found(v1::not_found::Resource::Provider, String::new())
+        }
+        AgentError::Provider(error) => map_domain(error),
+        AgentError::SessionNotFound => {
+            failure::not_found(v1::not_found::Resource::Session, String::new())
+        }
+        AgentError::MessageNotFound => {
+            failure::not_found(v1::not_found::Resource::Message, String::new())
+        }
+        AgentError::InvalidBranchPoint | AgentError::Store(_) | AgentError::Workspace(_) => {
+            failure::internal(e.to_string())
+        }
+        AgentError::SessionBusy => {
+            failure::failed_precondition(v1::failed_precondition::Reason::SessionBusy)
+        }
+        AgentError::DirectoryNotFound(directory) => {
+            failure::not_found(v1::not_found::Resource::Directory, directory)
         }
     }
 }

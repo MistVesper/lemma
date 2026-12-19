@@ -13,7 +13,7 @@ import com.russhwolf.settings.MapSettings
 import io.github.mistvesper.lemma.client.FakeEngineOpener
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.data.LanguagePreference
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.data.ThemePreference
@@ -81,7 +81,7 @@ class AppTest {
         val engineOpener =
             FakeEngineOpener(client).apply {
                 onOpen = {
-                    if (fail) throw ServiceException(ServiceFailure.Unspecified)
+                    if (fail) throw ServiceException(generalFailure())
                     client
                 }
             }

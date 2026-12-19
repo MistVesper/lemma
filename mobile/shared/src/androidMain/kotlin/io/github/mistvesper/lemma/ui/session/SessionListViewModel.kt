@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.gen.lemma.v1.SessionStatus
 import io.github.mistvesper.gen.lemma.v1.TurnOutcome
@@ -12,8 +13,11 @@ import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.reconnectDelayMillis
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.i18n.fieldText
+import io.github.mistvesper.lemma.i18n.otherText
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.ui.agent.SessionTurn
 import io.github.mistvesper.lemma.ui.agent.TurnState
@@ -22,11 +26,13 @@ import kotlinx.coroutines.launch
 
 private const val DEFAULT_STATUS_RETRY_MILLIS = 500L
 
+private val INLINE_FIELDS = setOf(FieldViolation.Field.FIELD_SESSION_TITLE)
+
 /** Explicit load state of the session drawer list. */
 internal sealed interface SessionListState {
     data object Loading : SessionListState
 
-    data class Error(val error: UiText) : SessionListState
+    data class Error(val notice: FailureNotice) : SessionListState
 
     data class Ready(val sessions: List<Session>) : SessionListState
 }
@@ -45,6 +51,18 @@ internal class SessionListViewModel(
     private var failed by mutableStateOf(emptySet<String>())
 
     var state by mutableStateOf<SessionListState>(SessionListState.Loading)
+        private set
+
+    /** The session whose title the rename dialog edits; null while no dialog is open. */
+    var renaming by mutableStateOf<Session?>(null)
+        private set
+
+    /** The violation the last rename reported for the title; null when it reported none. */
+    var renameTitleError by mutableStateOf<UiText?>(null)
+        private set
+
+    /** What the last rename reported apart from the title. */
+    var renameError by mutableStateOf<FailureNotice?>(null)
         private set
 
     val sessions: List<Session>
@@ -73,11 +91,11 @@ internal class SessionListViewModel(
                 state = SessionListState.Ready(loaded)
                 running = loaded.filter { it.hasActiveMessageId() }.map { it.id }.toSet()
             } catch (e: ServiceException) {
-                val err = errorText(e.failure)
+                val notice = failureNotice(e.failure)
                 if (state is SessionListState.Ready) {
-                    agent.showError(err)
+                    agent.showError(notice)
                 } else {
-                    state = SessionListState.Error(err)
+                    state = SessionListState.Error(notice)
                 }
             }
         }
@@ -104,16 +122,36 @@ internal class SessionListViewModel(
             state = SessionListState.Ready(listOf(created) + sessions)
         }
 
-    /** Renames [session] to the trimmed [title]; a blank or unchanged title keeps the name. */
-    fun renameSession(session: Session, title: String) {
-        val trimmed = title.trim()
-        if (trimmed.isEmpty() || trimmed == session.title) return
+    /** Opens the rename dialog of [session]. */
+    fun openRename(session: Session) {
+        renaming = session
+        renameTitleError = null
+        renameError = null
+    }
+
+    /** Closes the rename dialog without renaming. */
+    fun closeRename() {
+        renaming = null
+        renameTitleError = null
+        renameError = null
+    }
+
+    /**
+     * Renames the session the dialog edits to the trimmed [title]; the engine checks the title, so
+     * a violation keeps the dialog open.
+     */
+    fun renameSession(title: String) {
+        val session = renaming ?: return
         viewModelScope.launch {
             try {
-                val renamed = api.renameSession(session.id, trimmed)
+                val renamed = api.renameSession(session.id, title.trim())
                 updateReady { list -> list.map { if (it.id == renamed.id) renamed else it } }
+                closeRename()
             } catch (e: ServiceException) {
-                agent.showError(errorText(e.failure))
+                val failure = e.failure
+                renameTitleError = fieldText(failure, FieldViolation.Field.FIELD_SESSION_TITLE)
+                renameError =
+                    otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
             }
         }
     }
@@ -129,7 +167,7 @@ internal class SessionListViewModel(
                 failed -= session.id
                 agent.closeSession(session.id)
             } catch (e: ServiceException) {
-                agent.showError(errorText(e.failure))
+                agent.showError(failureNotice(e.failure))
             }
         }
     }

@@ -11,8 +11,8 @@ import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 internal sealed interface WebProviderState {
     data object Loading : WebProviderState
 
-    data class Error(val error: UiText) : WebProviderState
+    data class Error(val notice: FailureNotice) : WebProviderState
 
     data class Ready(val providers: List<WebProvider>) : WebProviderState
 }
@@ -33,7 +33,7 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
     var state by mutableStateOf<WebProviderState>(WebProviderState.Loading)
         private set
 
-    var actionError by mutableStateOf<UiText?>(null)
+    var actionError by mutableStateOf<FailureNotice?>(null)
         private set
 
     private var apiKeys by mutableStateOf<Map<String, String>>(emptyMap())
@@ -93,7 +93,7 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
                 store(saved)
                 apiKeys = apiKeys - id
             } catch (e: ServiceException) {
-                actionError = errorText(e.failure)
+                actionError = failureNotice(e.failure)
             } finally {
                 saving = saving - id
             }
@@ -124,7 +124,7 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
                     store(saved)
                 } catch (e: ServiceException) {
                     store(current)
-                    actionError = errorText(e.failure)
+                    actionError = failureNotice(e.failure)
                 }
             }
         }
@@ -148,7 +148,7 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
                 try {
                     state = WebProviderState.Ready(api.setWebProviderOrder(function, ids))
                 } catch (e: ServiceException) {
-                    actionError = errorText(e.failure)
+                    actionError = failureNotice(e.failure)
                 }
             }
         }
@@ -161,7 +161,7 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
                 try {
                     WebProviderState.Ready(api.listWebProviders())
                 } catch (e: ServiceException) {
-                    WebProviderState.Error(errorText(e.failure))
+                    WebProviderState.Error(failureNotice(e.failure))
                 }
         }
     }

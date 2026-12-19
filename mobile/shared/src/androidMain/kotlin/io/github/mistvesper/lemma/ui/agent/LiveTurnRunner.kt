@@ -13,8 +13,8 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.data.ModelSelection
-import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -40,7 +40,7 @@ internal data class LiveTurnHost(
     val commitIntervalMillis: Long,
     val onTurn: (TurnState) -> Unit,
     val onCommit: (WatchState) -> Unit,
-    val onFailed: (messageId: String, error: UiText) -> Unit,
+    val onFailed: (messageId: String, notice: FailureNotice) -> Unit,
     val onFinish: (WatchState) -> Unit,
 )
 
@@ -98,7 +98,7 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
             try {
                 host.api.sendInput(pending.request)
             } catch (e: ServiceException) {
-                fail(errorText(e.failure))
+                fail(failureNotice(e.failure))
                 return false
             }
         val user = pending.user.copy { id = sent.messageId }
@@ -124,7 +124,7 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
             }
         when (watched) {
             is WatchOutcome.Completed -> end(watched.lastOutcome)
-            is WatchOutcome.Failed -> fail(errorText(watched.failure))
+            is WatchOutcome.Failed -> fail(failureNotice(watched.failure))
         }
     }
 
@@ -173,9 +173,9 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
         }
     }
 
-    private fun fail(error: UiText) {
+    private fun fail(notice: FailureNotice) {
         close(TurnState.Failed, MessageStatus.MESSAGE_STATUS_ERROR, "")?.let {
-            host.onFailed(it, error)
+            host.onFailed(it, notice)
         }
     }
 
@@ -203,14 +203,16 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
 internal fun buildSendInputRequest(
     sessionId: String,
     content: String,
-    selection: ModelSelection,
+    selection: ModelSelection?,
     delivery: InputDelivery,
     requestParentId: String?,
 ): SendInputRequest = sendInputRequest {
     this.sessionId = sessionId
     this.content = content
-    providerId = selection.providerId
-    model = selection.model
+    selection?.let {
+        providerId = it.providerId
+        model = it.model
+    }
     this.delivery = delivery
     if (requestParentId != null) {
         if (requestParentId.isEmpty()) fromRoot = true else parentMessageId = requestParentId

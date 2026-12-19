@@ -24,7 +24,6 @@ internal fun PredefinedProviderDetailScreen(
         error = viewModel.error,
         dirty = viewModel.dirty,
         saving = viewModel.saving,
-        saveEnabled = true,
         onSave = viewModel::save,
         onDiscard = viewModel::discardEdits,
         onBack = onBack,

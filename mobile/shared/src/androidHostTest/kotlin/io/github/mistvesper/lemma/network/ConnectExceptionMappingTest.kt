@@ -4,73 +4,113 @@ import com.connectrpc.Code
 import com.connectrpc.ConnectErrorDetail
 import com.connectrpc.ConnectException
 import com.connectrpc.extensions.GoogleJavaLiteProtobufStrategy
-import io.github.mistvesper.gen.lemma.v1.ErrorInfo
-import io.github.mistvesper.gen.lemma.v1.ErrorReason
-import io.github.mistvesper.gen.lemma.v1.errorInfo
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.gen.lemma.v1.Failure
+import io.github.mistvesper.gen.lemma.v1.NotFound
+import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.client.generalFailure
+import io.github.mistvesper.lemma.client.notFoundFailure
+import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlinx.coroutines.CancellationException
 import okio.ByteString.Companion.toByteString
 
 class ConnectExceptionMappingTest {
 
     @Test
-    fun everyErrorReasonFailsWithTheFailureOfItsName() {
-        val reasons = ErrorReason.entries - ErrorReason.UNRECOGNIZED
+    fun aFailureDetailIsTheFailureOfTheCall() {
+        val attached = notFoundFailure(NotFound.Resource.RESOURCE_SESSION, "gone")
+
+        val thrown =
+            ConnectException(Code.NOT_FOUND, "no session").withFailureDetail(attached).toThrowable()
+
+        assertEquals(attached, assertIs<ServiceException>(thrown).failure)
+    }
+
+    @Test
+    fun anUnavailableErrorWithoutADetailIsTheEngineBeingDisconnected() {
+        val thrown = ConnectException(Code.UNAVAILABLE, "connection refused").toThrowable()
 
         assertEquals(
-            reasons.map { it.name.removePrefix("ERROR_REASON_").pascalCase() },
-            reasons.map { failure(Code.UNKNOWN, errorInfo { reason = it }).name },
+            engineDisconnectedFailure("connection refused"),
+            assertIs<ServiceException>(thrown).failure,
         )
     }
 
     @Test
-    fun theCodeDecidesTheFailureWithoutAReason() {
-        val codes =
-            listOf(
-                Code.UNAVAILABLE,
-                Code.DEADLINE_EXCEEDED,
-                Code.INTERNAL_ERROR,
-            )
+    fun anIoFailureIsTheEngineBeingDisconnected() {
+        val thrown = ConnectException(Code.UNKNOWN, "unknown", IOException("offline")).toThrowable()
 
         assertEquals(
-            listOf(
-                ServiceFailure.Network,
-                ServiceFailure.Timeout,
-                ServiceFailure.Unspecified,
-            ),
-            codes.map { failure(it, info = null) },
+            engineDisconnectedFailure("offline"),
+            assertIs<ServiceException>(thrown).failure,
         )
     }
 
     @Test
-    fun anUnknownFailureIsANetworkFailureOnlyForAnIoException() {
-        val offline = ConnectException(Code.UNKNOWN, "offline", IOException("offline"))
-        val broken = ConnectException(Code.UNKNOWN, "broken", IllegalStateException("broken"))
+    fun aDeadlineExceededErrorIsARequestTimeout() {
+        val thrown = ConnectException(Code.DEADLINE_EXCEEDED, "too slow").toThrowable()
 
-        assertEquals(ServiceFailure.Network, offline.toServiceException().failure)
-        assertEquals(ServiceFailure.Unspecified, broken.toServiceException().failure)
+        assertEquals(
+            requestTimeoutFailure("too slow"),
+            assertIs<ServiceException>(thrown).failure,
+        )
     }
 
     @Test
-    fun anUnknownReasonFallsBackToTheCode() {
-        val info = errorInfo { reasonValue = 999 }
+    fun aDeadlineExceededErrorThatCarriesAnIoCauseIsStillARequestTimeout() {
+        val thrown =
+            ConnectException(Code.DEADLINE_EXCEEDED, "timeout", IOException("timeout"))
+                .toThrowable()
 
-        assertEquals(ServiceFailure.Network, failure(Code.UNAVAILABLE, info))
+        assertEquals(
+            requestTimeoutFailure("timeout"),
+            assertIs<ServiceException>(thrown).failure,
+        )
+    }
+
+    @Test
+    fun everyOtherErrorIsAnInternalFailureWithItsRawMessage() {
+        val codes = listOf(Code.UNKNOWN, Code.INTERNAL_ERROR, Code.INVALID_ARGUMENT, Code.NOT_FOUND)
+
+        assertEquals(
+            codes.map { generalFailure("failed") },
+            codes.map { code ->
+                assertIs<ServiceException>(ConnectException(code, "failed").toThrowable()).failure
+            },
+        )
+    }
+
+    @Test
+    fun aDetailWithoutAMessageFallsBackToTheConnectMessage() {
+        val fromCause = ConnectException(Code.UNKNOWN, "unknown", IOException()).toThrowable()
+        val fromError = ConnectException(Code.UNAVAILABLE).toThrowable()
+
+        assertEquals(
+            engineDisconnectedFailure("unknown"),
+            assertIs<ServiceException>(fromCause).failure,
+        )
+        assertEquals(
+            engineDisconnectedFailure(""),
+            assertIs<ServiceException>(fromError).failure,
+        )
+    }
+
+    @Test
+    fun aCancelledCallCarriesNoFailure() {
+        val canceled = ConnectException(Code.CANCELED, "stream canceled")
+        val aborted = ConnectException(Code.UNKNOWN, "aborted", CancellationException("aborted"))
+
+        assertIs<CancellationException>(canceled.toThrowable())
+        assertIs<CancellationException>(aborted.toThrowable())
     }
 }
 
-private fun failure(code: Code, info: ErrorInfo?): ServiceFailure {
-    val details =
-        listOfNotNull(info).map {
-            ConnectErrorDetail("lemma.v1.ErrorInfo", it.toByteArray().toByteString())
-        }
-    return ConnectException(code, "failed")
-        .withErrorDetails(GoogleJavaLiteProtobufStrategy().errorDetailParser(), details)
-        .toServiceException()
-        .failure
-}
-
-private fun String.pascalCase(): String =
-    lowercase().split('_').joinToString("") { it.replaceFirstChar(Char::uppercase) }
+private fun ConnectException.withFailureDetail(failure: Failure): ConnectException =
+    withErrorDetails(
+        GoogleJavaLiteProtobufStrategy().errorDetailParser(),
+        listOf(ConnectErrorDetail("lemma.v1.Failure", failure.toByteArray().toByteString())),
+    )

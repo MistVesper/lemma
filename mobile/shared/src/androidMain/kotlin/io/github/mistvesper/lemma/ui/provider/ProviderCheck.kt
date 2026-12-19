@@ -6,8 +6,9 @@ import androidx.compose.runtime.setValue
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -46,9 +47,9 @@ internal class ProviderCheck(
                 try {
                     val failure = api.checkProvider(provider().id, targetModel)
                     if (failure.isEmpty()) CheckResult.Passed
-                    else CheckResult.Failed(UiText.Raw(failure))
+                    else CheckResult.Failed(FailureNotice(UiText.Raw(failure), ""))
                 } catch (e: ServiceException) {
-                    CheckResult.Failed(errorText(e.failure))
+                    CheckResult.Failed(failureNotice(e.failure))
                 }
             if (checked == pending) checked = key to outcome
         }

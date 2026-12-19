@@ -1,10 +1,10 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.SessionEvent
 import io.github.mistvesper.gen.lemma.v1.TurnOutcome
 import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.reconnectDelayMillis
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +18,7 @@ internal sealed interface WatchOutcome {
     data class Completed(val lastOutcome: TurnOutcome?) : WatchOutcome
 
     /** The stream failed for [failure], which reconnecting cannot recover from. */
-    data class Failed(val failure: ServiceFailure) : WatchOutcome
+    data class Failed(val failure: Failure) : WatchOutcome
 }
 
 /**
@@ -46,13 +46,12 @@ internal suspend fun watchSessionStream(
 ): WatchOutcome = StreamCursor(handlers, resumeBackoffMillis).run()
 
 /**
- * Whether a stream that failed for [failure] recovers by reconnecting; the rest are business
- * failures that end the watch.
+ * Whether a stream that failed for [failure] recovers by reconnecting; the rest are failures the
+ * engine answered, which end the watch.
  */
-internal fun reconnectsAfter(failure: ServiceFailure): Boolean =
-    failure == ServiceFailure.Network ||
-        failure == ServiceFailure.Timeout ||
-        failure == ServiceFailure.Unspecified
+internal fun reconnectsAfter(failure: Failure): Boolean =
+    failure.kindCase == Failure.KindCase.UNAVAILABLE ||
+        failure.kindCase == Failure.KindCase.INTERNAL
 
 /** How one stream attempt ended. */
 private enum class Attempt {

@@ -8,9 +8,9 @@ import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.sampleWebProvider
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -67,11 +67,14 @@ class WebProviderViewModelTest {
 
     @Test
     fun aFailedLoadShowsItsReasonAndRetriesOnRequest() = runTest {
-        api.onListWebProviders = { throw ServiceException(ServiceFailure.Network) }
+        api.onListWebProviders = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
         advanceUntilIdle()
 
-        assertEquals(WebProviderState.Error(errorText(ServiceFailure.Network)), viewModel.state)
+        assertEquals(
+            WebProviderState.Error(failureNotice(engineDisconnectedFailure())),
+            viewModel.state,
+        )
         assertTrue(viewModel.providers.isEmpty())
 
         api.onListWebProviders = { stored.toList() }
@@ -164,7 +167,7 @@ class WebProviderViewModelTest {
 
     @Test
     fun aFailedKeySaveKeepsTheDraftAndCanBeDiscarded() = runTest {
-        api.onUpdateWebProvider = { throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateWebProvider = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
         advanceUntilIdle()
         viewModel.setApiKey("deepseek", "sk-new")
@@ -172,7 +175,7 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals("sk-new", viewModel.apiKey("deepseek"))
-        assertEquals(errorText(ServiceFailure.Network), viewModel.actionError)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.actionError)
         assertFalse(viewModel.isSaving("deepseek"))
         viewModel.discardApiKey("deepseek")
         assertFalse(viewModel.hasUnsavedKey("deepseek"))
@@ -229,7 +232,7 @@ class WebProviderViewModelTest {
         val gate = CompletableDeferred<Unit>()
         api.onUpdateWebProvider = {
             gate.await()
-            throw ServiceException(ServiceFailure.Network)
+            throw ServiceException(engineDisconnectedFailure())
         }
         val viewModel = viewModel()
         advanceUntilIdle()
@@ -241,7 +244,7 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.providers.single { it.id == "exa" }.enabled)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.actionError)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.actionError)
     }
 
     @Test
@@ -298,7 +301,7 @@ class WebProviderViewModelTest {
 
     @Test
     fun aFailedMoveShowsItsReasonWithoutChangingTheOrder() = runTest {
-        api.onSetWebProviderOrder = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onSetWebProviderOrder = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
         advanceUntilIdle()
         val before = viewModel.providers
@@ -307,7 +310,7 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
 
         assertEquals(before, viewModel.providers)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.actionError)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.actionError)
     }
 }
 

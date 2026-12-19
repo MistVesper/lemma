@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenu
@@ -43,7 +45,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The connectivity check: a choice among [models] and the check action, which [enabled] gates
- * besides an empty model list and a running check.
+ * besides an empty model list and a running check, with the failure of the last check below it.
  */
 @Composable
 internal fun ConnectionCheck(
@@ -56,76 +58,80 @@ internal fun ConnectionCheck(
     modifier: Modifier = Modifier,
 ) {
     var picking by remember { mutableStateOf(false) }
-    LemmaField(
-        label = stringResource(Res.string.provider_check),
-        description =
-            stringResource(
-                if (result == CheckResult.Passed) Res.string.provider_check_passed
-                else Res.string.provider_check_desc
-            ),
-        error = (result as? CheckResult.Failed)?.message?.text(),
-        modifier = modifier,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(modifier = modifier) {
+        LemmaField(
+            label = stringResource(Res.string.provider_check),
+            description =
+                stringResource(
+                    if (result == CheckResult.Passed) Res.string.provider_check_passed
+                    else Res.string.provider_check_desc
+                ),
         ) {
-            Box(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .clip(LemmaTheme.shapes.md)
-                            .background(LemmaTheme.colors.surface)
-                            .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
-                            .clickable(enabled = models.isNotEmpty(), role = Role.DropdownList) {
-                                picking = true
-                            }
-                            .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = model ?: stringResource(Res.string.provider_check_no_models),
-                        style = LemmaTheme.typography.body,
-                        color =
-                            if (model == null) LemmaTheme.colors.subtleForeground
-                            else LemmaTheme.colors.foreground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        painter = painterResource(Res.drawable.icon_chevron_down),
-                        contentDescription = null,
-                        tint = LemmaTheme.colors.subtleForeground,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                LemmaDropdownMenu(expanded = picking, onDismiss = { picking = false }) {
-                    models.forEach { option ->
-                        LemmaDropdownMenuItem(
-                            title = option,
-                            onClick = {
-                                picking = false
-                                onPickModel(option)
-                            },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clip(LemmaTheme.shapes.md)
+                                .background(LemmaTheme.colors.surface)
+                                .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
+                                .clickable(
+                                    enabled = models.isNotEmpty(),
+                                    role = Role.DropdownList,
+                                ) {
+                                    picking = true
+                                }
+                                .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = model ?: stringResource(Res.string.provider_check_no_models),
+                            style = LemmaTheme.typography.body,
+                            color =
+                                if (model == null) LemmaTheme.colors.subtleForeground
+                                else LemmaTheme.colors.foreground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            painter = painterResource(Res.drawable.icon_chevron_down),
+                            contentDescription = null,
+                            tint = LemmaTheme.colors.subtleForeground,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
+                    LemmaDropdownMenu(expanded = picking, onDismiss = { picking = false }) {
+                        models.forEach { option ->
+                            LemmaDropdownMenuItem(
+                                title = option,
+                                onClick = {
+                                    picking = false
+                                    onPickModel(option)
+                                },
+                            )
+                        }
+                    }
                 }
+                LemmaButton(
+                    text = stringResource(Res.string.provider_check_action),
+                    onClick = onCheck,
+                    variant = LemmaButtonVariant.Secondary,
+                    enabled = enabled && model != null && result != CheckResult.Checking,
+                    icon =
+                        when (result) {
+                            CheckResult.Passed -> Res.drawable.icon_check
+                            is CheckResult.Failed -> Res.drawable.icon_x
+                            CheckResult.Checking,
+                            null -> null
+                        },
+                )
             }
-            LemmaButton(
-                text = stringResource(Res.string.provider_check_action),
-                onClick = onCheck,
-                variant = LemmaButtonVariant.Secondary,
-                enabled = enabled && model != null && result != CheckResult.Checking,
-                icon =
-                    when (result) {
-                        CheckResult.Passed -> Res.drawable.icon_check
-                        is CheckResult.Failed -> Res.drawable.icon_x
-                        CheckResult.Checking,
-                        null -> null
-                    },
-            )
         }
+        FailureNoticeText((result as? CheckResult.Failed)?.notice)
     }
 }

@@ -24,4 +24,9 @@ sealed interface UiText {
     data class Raw(val text: String) : UiText {
         @Composable override fun text(): String = text
     }
+
+    /** One line per entry of [lines]. */
+    data class Lines(val lines: List<UiText>) : UiText {
+        @Composable override fun text(): String = lines.map { it.text() }.joinToString("\n")
+    }
 }

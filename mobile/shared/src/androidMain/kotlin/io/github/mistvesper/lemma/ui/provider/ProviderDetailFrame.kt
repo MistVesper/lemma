@@ -19,10 +19,10 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
-import io.github.mistvesper.lemma.ui.components.ProviderErrorText
 import io.github.mistvesper.lemma.ui.components.SaveBar
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.provider_unsaved_changes
@@ -36,10 +36,9 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun ProviderDetailFrame(
     title: String,
-    error: UiText?,
+    error: FailureNotice?,
     dirty: Boolean,
     saving: Boolean,
-    saveEnabled: Boolean,
     onSave: () -> Unit,
     onDiscard: () -> Unit,
     onBack: () -> Unit,
@@ -61,7 +60,7 @@ internal fun ProviderDetailFrame(
             onBack = { if (dirty) confirmingDiscard = true else onBack() },
             actions = actions,
         )
-        ProviderErrorText(error)
+        FailureNoticeText(error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         Column(
             modifier =
                 Modifier.weight(1f)
@@ -74,7 +73,6 @@ internal fun ProviderDetailFrame(
             SaveBar(
                 message = stringResource(Res.string.provider_unsaved_changes),
                 busy = saving,
-                saveEnabled = saveEnabled,
                 onSave = onSave,
                 onCancel = onDiscard,
             )

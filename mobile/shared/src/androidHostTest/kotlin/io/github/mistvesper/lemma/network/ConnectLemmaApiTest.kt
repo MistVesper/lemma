@@ -2,10 +2,13 @@ package io.github.mistvesper.lemma.network
 
 import io.github.mistvesper.gen.lemma.v1.ApiFormat
 import io.github.mistvesper.gen.lemma.v1.ContentBlock
+import io.github.mistvesper.gen.lemma.v1.FailedPrecondition
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.InputDisposition
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
+import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.SessionEvent
@@ -20,7 +23,6 @@ import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.SAMPLE_MODEL_TEMPLATE
 import io.github.mistvesper.lemma.client.SUPPORTED_API_FORMATS
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.client.epochMillis
 import io.github.mistvesper.lemma.client.isPredefined
 import io.github.mistvesper.lemma.client.newModel
@@ -107,7 +109,10 @@ class ConnectLemmaApiTest {
         assertEquals("half a thought" to "next session", stored)
         assertEquals("", api.getDraft(null))
         assertEquals("", api.getDraft(session.id))
-        assertEquals(ServiceFailure.SessionNotFound, late.failure)
+        assertEquals(
+            Failure.KindCase.NOT_FOUND to NotFound.Resource.RESOURCE_SESSION,
+            late.failure.kindCase to late.failure.notFound.resource,
+        )
     }
 
     @Test
@@ -145,7 +150,10 @@ class ConnectLemmaApiTest {
         assertEquals(listOf(updated), listed.customOnly())
         assertEquals(emptyList(), api.listProviders().providersList.customOnly())
         val missing = assertFailsWith<ServiceException> { api.deleteProvider(created.id) }
-        assertEquals(ServiceFailure.ProviderNotFound, missing.failure)
+        assertEquals(
+            Failure.KindCase.NOT_FOUND to NotFound.Resource.RESOURCE_PROVIDER,
+            missing.failure.kindCase to missing.failure.notFound.resource,
+        )
     }
 
     @Test
@@ -213,7 +221,11 @@ class ConnectLemmaApiTest {
                     }
                 )
             }
-        assertEquals(ServiceFailure.ProviderKeyRequired, rejected.failure)
+        assertEquals(
+            Failure.KindCase.FAILED_PRECONDITION to
+                FailedPrecondition.Reason.REASON_API_KEY_REQUIRED,
+            rejected.failure.kindCase to rejected.failure.failedPrecondition.reason,
+        )
 
         val keyed =
             api.updateProvider(
@@ -256,7 +268,11 @@ class ConnectLemmaApiTest {
                     }
                 )
             }
-        assertEquals(ServiceFailure.ProviderKeyRequired, rejected.failure)
+        assertEquals(
+            Failure.KindCase.FAILED_PRECONDITION to
+                FailedPrecondition.Reason.REASON_API_KEY_REQUIRED,
+            rejected.failure.kindCase to rejected.failure.failedPrecondition.reason,
+        )
 
         val enabledExa =
             api.updateWebProvider(
@@ -514,7 +530,10 @@ class ConnectLemmaApiTest {
             assertFailsWith<ServiceException> {
                 send("hang", "busy", InputDelivery.INPUT_DELIVERY_START)
             }
-        assertEquals(ServiceFailure.SessionBusy, busy.failure)
+        assertEquals(
+            Failure.KindCase.FAILED_PRECONDITION to FailedPrecondition.Reason.REASON_SESSION_BUSY,
+            busy.failure.kindCase to busy.failure.failedPrecondition.reason,
+        )
 
         val follow = send("answer", "follow", InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
         val steer = send("answer", "steer", InputDelivery.INPUT_DELIVERY_STEER)
@@ -576,10 +595,16 @@ class ConnectLemmaApiTest {
         assertEquals(listOf(renamed), listed)
         assertEquals(emptyList(), api.listSessions())
         val missing = assertFailsWith<ServiceException> { api.listMessages(session.id) }
-        assertEquals(ServiceFailure.SessionNotFound, missing.failure)
+        assertEquals(
+            Failure.KindCase.NOT_FOUND to NotFound.Resource.RESOURCE_SESSION,
+            missing.failure.kindCase to missing.failure.notFound.resource,
+        )
         val missingWatch =
             assertFailsWith<ServiceException> { api.watchSession(session.id).toList() }
-        assertEquals(ServiceFailure.SessionNotFound, missingWatch.failure)
+        assertEquals(
+            Failure.KindCase.NOT_FOUND to NotFound.Resource.RESOURCE_SESSION,
+            missingWatch.failure.kindCase to missingWatch.failure.notFound.resource,
+        )
     }
 
     @Test

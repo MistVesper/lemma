@@ -1,8 +1,8 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -25,8 +25,8 @@ internal const val DRAFT_SAVE_DELAY_MILLIS = 300L
 internal class DraftSync(
     private val api: LemmaApi,
     private val scope: CoroutineScope,
-    private val onLoadFailed: (ServiceFailure) -> Unit,
-    private val onSaveFailed: (ServiceFailure) -> Unit,
+    private val onLoadFailed: (Failure) -> Unit,
+    private val onSaveFailed: (Failure) -> Unit,
 ) {
     private val waiting = mutableMapOf<String?, Pair<String, Job>>()
     private val stored = mutableMapOf<String?, String>()

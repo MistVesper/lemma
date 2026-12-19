@@ -4,7 +4,6 @@ import android.util.Log
 import io.github.mistvesper.lemma.client.EngineOpener
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
 import io.github.mistvesper.lemma.engine.Engine
 import io.github.mistvesper.lemma.uniffi.EngineException
 import kotlinx.coroutines.CancellationException
@@ -53,7 +52,7 @@ class AndroidEngineOpener(
             ?: try {
                     Engine.open(dataDir)
                 } catch (e: EngineException) {
-                    throw ServiceException(ServiceFailure.Unspecified, e)
+                    throw ServiceException(internalFailure(e.toString()), e)
                 }
                 .also { engine = it }
     }

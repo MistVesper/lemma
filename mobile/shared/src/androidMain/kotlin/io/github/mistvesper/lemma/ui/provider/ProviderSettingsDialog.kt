@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaDialog
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
@@ -25,7 +27,7 @@ internal fun ProviderSettingsDialog(
     identifier: String,
     name: String,
     onNameChange: (String) -> Unit,
-    error: String?,
+    error: FailureNotice?,
     saveEnabled: Boolean,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
@@ -49,7 +51,6 @@ internal fun ProviderSettingsDialog(
         LemmaField(
             label = stringResource(Res.string.provider_name),
             description = stringResource(Res.string.provider_name_desc),
-            error = error,
         ) {
             LemmaTextField(
                 value = name,
@@ -57,5 +58,6 @@ internal fun ProviderSettingsDialog(
                 placeholder = stringResource(Res.string.provider_name_placeholder),
             )
         }
+        FailureNoticeText(error)
     }
 }

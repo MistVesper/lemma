@@ -6,10 +6,12 @@ import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -124,7 +126,7 @@ class PredefinedProviderDetailViewModelTest {
 
     @Test
     fun rejectedImmediateChangesRevert() = runTest {
-        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel =
             viewModel(
                 stored.copy {
@@ -136,7 +138,7 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.setEnabled(false)
         advanceUntilIdle()
         assertTrue(viewModel.provider.enabled)
-        assertEquals(errorText(ServiceFailure.Network), viewModel.error)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
     }
 
     @Test
@@ -155,19 +157,22 @@ class PredefinedProviderDetailViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(Call("checkProvider", "deepseek", "deepseek-v4-pro")), api.calls)
-        assertEquals(CheckResult.Failed(UiText.Raw("upstream 401")), viewModel.checkResult)
+        assertEquals(
+            CheckResult.Failed(FailureNotice(UiText.Raw("upstream 401"), "")),
+            viewModel.checkResult,
+        )
     }
 
     @Test
     fun failedSaveAndCheckShowTheirReasons() = runTest {
-        api.onUpdateProvider = { throw ServiceException(ServiceFailure.Timeout) }
-        api.onCheckProvider = { _, _ -> throw ServiceException(ServiceFailure.Network) }
+        api.onUpdateProvider = { throw ServiceException(requestTimeoutFailure()) }
+        api.onCheckProvider = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
 
         viewModel.apiKey = "sk-draft"
         viewModel.save()
         advanceUntilIdle()
-        assertEquals(errorText(ServiceFailure.Timeout), viewModel.error)
+        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
         assertTrue(viewModel.dirty)
 
         viewModel.check()
@@ -178,7 +183,10 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.discardEdits()
         viewModel.check()
         advanceUntilIdle()
-        assertEquals(CheckResult.Failed(errorText(ServiceFailure.Network)), viewModel.checkResult)
+        assertEquals(
+            CheckResult.Failed(failureNotice(engineDisconnectedFailure())),
+            viewModel.checkResult,
+        )
     }
 
     @Test

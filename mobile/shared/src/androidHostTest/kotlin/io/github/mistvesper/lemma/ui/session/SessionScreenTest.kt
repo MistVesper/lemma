@@ -21,6 +21,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import com.russhwolf.settings.MapSettings
+import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
@@ -30,7 +31,8 @@ import io.github.mistvesper.gen.lemma.v1.toolCallBlock
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.ServiceFailure
+import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageTree
 import io.github.mistvesper.lemma.client.sampleProvider
@@ -39,6 +41,7 @@ import io.github.mistvesper.lemma.client.sampleStepStarted
 import io.github.mistvesper.lemma.client.sampleTextDelta
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
+import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.client.withText
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -132,6 +135,32 @@ class SessionScreenTest {
     }
 
     @Test
+    fun aRenameTheEngineRejectsKeepsTheDialogOpenWithTheViolation() {
+        api.onRenameSession = { _, _ ->
+            throw ServiceException(
+                fieldFailure(
+                    listOf(
+                        violation(
+                            FieldViolation.Field.FIELD_SESSION_TITLE,
+                            FieldViolation.Rule.RULE_REQUIRED,
+                        )
+                    )
+                )
+            )
+        }
+        showSession()
+
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onAllNodesWithContentDescription("More actions")[0].performClick()
+        compose.onNodeWithText("Rename").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Trip")).performTextReplacement("")
+        compose.onNodeWithText("Save").performClick()
+
+        compose.onNodeWithText("Title is required").assertIsDisplayed()
+        compose.onNodeWithText("Rename").assertIsDisplayed()
+    }
+
+    @Test
     fun theDrawerShowsLoadingAndRetryOnLoadFailure() {
         val deferred = CompletableDeferred<List<Session>>()
         api.onListSessions = { deferred.await() }
@@ -139,7 +168,7 @@ class SessionScreenTest {
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
-        deferred.completeExceptionally(ServiceException(ServiceFailure.Network))
+        deferred.completeExceptionally(ServiceException(engineDisconnectedFailure()))
         waitForText("Connection failed, try again")
 
         api.onListSessions = { listOf(sampleSession("trip", "Trip")) }

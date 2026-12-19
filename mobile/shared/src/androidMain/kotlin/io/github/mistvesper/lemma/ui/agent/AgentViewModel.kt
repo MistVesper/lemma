@@ -14,8 +14,10 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
-import io.github.mistvesper.lemma.i18n.errorText
+import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.i18n.failureText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -24,7 +26,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
-import lemma.mobile.shared.generated.resources.errors_model_required
 import lemma.mobile.shared.generated.resources.session_draft_save_failed
 
 private const val KEY_OPEN_SESSION = "open_session"
@@ -49,9 +50,16 @@ internal class AgentViewModel(
         DraftSync(
             api,
             viewModelScope,
-            onLoadFailed = { error = errorText(it) },
+            onLoadFailed = { error = failureNotice(it) },
             onSaveFailed = {
-                error = UiText.Resource(Res.string.session_draft_save_failed, listOf(errorText(it)))
+                error =
+                    FailureNotice(
+                        UiText.Resource(
+                            Res.string.session_draft_save_failed,
+                            listOf(failureText(it)),
+                        ),
+                        it.detail,
+                    )
             },
         )
     private val _turns = MutableSharedFlow<SessionTurn>(extraBufferCapacity = Channel.UNLIMITED)
@@ -70,7 +78,7 @@ internal class AgentViewModel(
     var selection by mutableStateOf<ModelSelection?>(null)
         private set
 
-    var error by mutableStateOf<UiText?>(null)
+    var error by mutableStateOf<FailureNotice?>(null)
         private set
 
     /** The entries along the active path: the closed turns, then the running one. */
@@ -128,7 +136,7 @@ internal class AgentViewModel(
                         ?: selection?.takeIf { it.isOffered(loaded) }
                         ?: defaultSelection(loaded, settings.getModelSelection())
             } catch (e: ServiceException) {
-                error = errorText(e.failure)
+                error = failureNotice(e.failure)
             }
         }
     }
@@ -147,8 +155,8 @@ internal class AgentViewModel(
         if (openSession?.id == sessionId) close()
     }
 
-    fun showError(error: UiText) {
-        this.error = error
+    fun showError(notice: FailureNotice) {
+        error = notice
     }
 
     fun changeInput(value: String) {
@@ -169,13 +177,12 @@ internal class AgentViewModel(
     fun send(createSession: suspend () -> Session) {
         val text = input.trim()
         if (text.isEmpty() || startingTurn) return
-        val model = modelOrAsk() ?: return
         openSession?.let { session ->
             clearInput(session.id)
             if (session.turnRunning) {
-                session.enqueue(text, model, InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
+                session.enqueue(text, selection, InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
             } else {
-                session.send(text, model, null)
+                session.send(text, selection, null)
             }
             return
         }
@@ -184,9 +191,9 @@ internal class AgentViewModel(
             try {
                 val session = createSession()
                 clearInput(null)
-                show(session.id).send(text, model, null)
+                show(session.id).send(text, selection, null)
             } catch (e: ServiceException) {
-                error = errorText(e.failure)
+                error = failureNotice(e.failure)
             } finally {
                 startingTurn = false
             }
@@ -197,9 +204,8 @@ internal class AgentViewModel(
         val session = openSession?.takeIf { it.turnRunning } ?: return
         val text = input.trim()
         if (text.isEmpty()) return
-        val model = modelOrAsk() ?: return
         clearInput(session.id)
-        session.enqueue(text, model, InputDelivery.INPUT_DELIVERY_STEER)
+        session.enqueue(text, selection, InputDelivery.INPUT_DELIVERY_STEER)
     }
 
     fun stop() {
@@ -208,8 +214,7 @@ internal class AgentViewModel(
 
     fun regenerate(messageId: String) {
         if (turnRunning) return
-        val model = selection ?: return
-        openSession?.regenerate(messageId, model)
+        openSession?.regenerate(messageId, selection)
     }
 
     fun retry() {
@@ -235,10 +240,6 @@ internal class AgentViewModel(
 
     fun dismissError() {
         error = null
-    }
-
-    private fun modelOrAsk(): ModelSelection? = selection.also {
-        if (it == null) error = UiText.Resource(Res.string.errors_model_required)
     }
 
     private fun open(sessionId: String) {

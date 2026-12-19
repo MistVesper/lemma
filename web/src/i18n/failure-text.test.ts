@@ -20,6 +20,8 @@ import {
     failureText,
     fieldViolationTexts,
     formFailureTexts,
+    modelRowViolationTexts,
+    surfaceFailureTexts,
 } from "./failure-text";
 import { i18n } from "./index";
 
@@ -29,6 +31,7 @@ const invalidArgument = (
     fields: readonly {
         field: FieldViolation_Field;
         rule: FieldViolation_Rule;
+        modelIndex?: number | undefined;
     }[],
 ): Failure =>
     create(FailureSchema, {
@@ -253,5 +256,70 @@ it("lists the lines a form shows beside its inputs", () => {
     ]);
     expect(formFailureTexts(sessionGone, [], t)).toEqual([
         "This session no longer exists",
+    ]);
+});
+
+it("lists the violations that name one model row", () => {
+    const failure = invalidArgument([
+        {
+            field: FieldViolation_Field.MODEL_ID,
+            rule: FieldViolation_Rule.TAKEN,
+            modelIndex: 0,
+        },
+        {
+            field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
+            rule: FieldViolation_Rule.REQUIRED,
+            modelIndex: 1,
+        },
+        {
+            field: FieldViolation_Field.PROVIDER_BASE_URL,
+            rule: FieldViolation_Rule.MALFORMED,
+        },
+    ]);
+
+    expect(modelRowViolationTexts(failure, 0, t)).toEqual([
+        "Model ID is already taken",
+    ]);
+    expect(modelRowViolationTexts(failure, 1, t)).toEqual([
+        "Context window is required",
+    ]);
+    expect(modelRowViolationTexts(failure, 2, t)).toEqual([]);
+    expect(modelRowViolationTexts(sessionGone, 0, t)).toEqual([]);
+});
+
+it("lists the lines a surface shows beside the controls it draws", () => {
+    const failure = invalidArgument([
+        {
+            field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
+            rule: FieldViolation_Rule.REQUIRED,
+            modelIndex: 0,
+        },
+        {
+            field: FieldViolation_Field.MODEL_ID,
+            rule: FieldViolation_Rule.TAKEN,
+            modelIndex: 1,
+        },
+        {
+            field: FieldViolation_Field.PROVIDER_BASE_URL,
+            rule: FieldViolation_Rule.MALFORMED,
+        },
+    ]);
+
+    expect(surfaceFailureTexts(failure, () => true, t)).toEqual([]);
+    expect(
+        surfaceFailureTexts(
+            failure,
+            (violation) => violation.modelIndex === 0,
+            t,
+        ),
+    ).toEqual([
+        "Model ID is already taken",
+        "Base URL is not in a valid format",
+    ]);
+    expect(surfaceFailureTexts(sessionGone, () => true, t)).toEqual([
+        "This session no longer exists",
+    ]);
+    expect(surfaceFailureTexts(invalidArgument([]), () => true, t)).toEqual([
+        "Internal error",
     ]);
 });

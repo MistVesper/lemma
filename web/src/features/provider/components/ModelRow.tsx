@@ -2,9 +2,11 @@ import type { ParseKeys } from "i18next";
 import type { ComponentType, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FailureLines } from "@/store/failure-notice";
 import {
     ClapperboardIcon,
     EyeIcon,
+    FieldError,
     FileTextIcon,
     GlobeIcon,
     HammerIcon,
@@ -51,6 +53,9 @@ const CAPABILITY_LABELS: Record<ModelCapability, ParseKeys> = {
 interface ModelRowProps {
     model: Model;
     paramCatalog: readonly ParamCatalogItem[];
+    lines: readonly string[];
+    detail: string;
+    disabled: boolean;
     onEnabledChange: (enabled: boolean) => void;
     onEdit: () => void;
     onRemove: () => void;
@@ -58,71 +63,94 @@ interface ModelRowProps {
 
 /**
  * One model of a provider: brand mark, name and id, capability badges, context
- * window, edit and removal on hover, and its enabled switch.
+ * window, edit and removal on hover, and its enabled switch; `lines` are the
+ * violations a failed save names for this row, `disabled` locks its controls.
  */
 export function ModelRow({
     model,
     paramCatalog,
+    lines,
+    detail,
+    disabled,
     onEnabledChange,
     onEdit,
     onRemove,
 }: ModelRowProps) {
     const { t } = useTranslation();
     return (
-        <SettingsRow
-            label={
-                <span className="flex min-w-0 items-center gap-2.5">
-                    <ModelBrandIcon
-                        brand={modelBrand(model)}
-                        fallback={model.name}
-                    />
-                    <span className="flex min-w-0 flex-col gap-1">
-                        <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate">{model.name}</span>
-                            <code className="truncate rounded-sm bg-muted px-1.5 py-0.5 font-mono text-caption font-normal text-muted-foreground">
-                                {model.id}
-                            </code>
-                        </span>
-                        <span className="flex items-center gap-1.5 font-normal text-muted-foreground empty:hidden">
-                            {modelCapabilities(model, paramCatalog).map(
-                                (capability) => (
-                                    <CapabilityIcon
-                                        key={capability}
-                                        capability={capability}
-                                    />
-                                ),
-                            )}
-                            {model.contextWindow !== undefined && (
-                                <span
-                                    aria-label={t("provider.contextWindow")}
-                                    className="rounded-sm bg-muted px-1.5 font-mono text-caption tabular-nums"
-                                >
-                                    {formatContextWindow(model.contextWindow)}
-                                </span>
-                            )}
+        <fieldset
+            aria-label={model.id}
+            className="min-w-0"
+        >
+            <SettingsRow
+                label={
+                    <span className="flex min-w-0 items-center gap-2.5">
+                        <ModelBrandIcon
+                            brand={modelBrand(model)}
+                            fallback={model.name}
+                        />
+                        <span className="flex min-w-0 flex-col gap-1">
+                            <span className="flex min-w-0 items-center gap-2">
+                                <span className="truncate">{model.name}</span>
+                                <code className="truncate rounded-sm bg-muted px-1.5 py-0.5 font-mono text-caption font-normal text-muted-foreground">
+                                    {model.id}
+                                </code>
+                            </span>
+                            <span className="flex items-center gap-1.5 font-normal text-muted-foreground empty:hidden">
+                                {modelCapabilities(model, paramCatalog).map(
+                                    (capability) => (
+                                        <CapabilityIcon
+                                            key={capability}
+                                            capability={capability}
+                                        />
+                                    ),
+                                )}
+                                {model.contextWindow > 0 && (
+                                    <span
+                                        aria-label={t("provider.contextWindow")}
+                                        className="rounded-sm bg-muted px-1.5 font-mono text-caption tabular-nums"
+                                    >
+                                        {formatContextWindow(
+                                            model.contextWindow,
+                                        )}
+                                    </span>
+                                )}
+                            </span>
                         </span>
                     </span>
+                }
+            >
+                <span className="flex items-center">
+                    <RowAction
+                        label={t("provider.editModel")}
+                        icon={<PencilIcon size={14} />}
+                        disabled={disabled}
+                        onClick={onEdit}
+                    />
+                    <RowAction
+                        label={t("provider.removeModel")}
+                        icon={<Trash2Icon size={14} />}
+                        disabled={disabled}
+                        onClick={onRemove}
+                    />
                 </span>
-            }
-        >
-            <span className="flex items-center">
-                <RowAction
-                    label={t("provider.editModel")}
-                    icon={<PencilIcon size={14} />}
-                    onClick={onEdit}
+                <Switch
+                    checked={model.enabled}
+                    disabled={disabled}
+                    onCheckedChange={onEnabledChange}
+                    aria-label={`${model.id} ${t("provider.enableModel")}`}
                 />
-                <RowAction
-                    label={t("provider.removeModel")}
-                    icon={<Trash2Icon size={14} />}
-                    onClick={onRemove}
-                />
-            </span>
-            <Switch
-                checked={model.enabled}
-                onCheckedChange={onEnabledChange}
-                aria-label={`${model.id} ${t("provider.enableModel")}`}
-            />
-        </SettingsRow>
+            </SettingsRow>
+            {lines.length > 0 && (
+                <FieldError>
+                    <FailureLines
+                        lines={lines}
+                        detail={detail}
+                        t={t}
+                    />
+                </FieldError>
+            )}
+        </fieldset>
     );
 }
 
@@ -146,10 +174,12 @@ function CapabilityIcon({ capability }: { capability: ModelCapability }) {
 function RowAction({
     label,
     icon,
+    disabled,
     onClick,
 }: {
     label: string;
     icon: ReactNode;
+    disabled: boolean;
     onClick: () => void;
 }) {
     return (
@@ -159,6 +189,7 @@ function RowAction({
                     <button
                         type="button"
                         aria-label={label}
+                        disabled={disabled}
                         onClick={onClick}
                         className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-subtle-foreground opacity-100 transition-opacity duration-fast outline-none hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60 pointer-fine:opacity-0 pointer-fine:group-hover/settings-row:opacity-100"
                     />

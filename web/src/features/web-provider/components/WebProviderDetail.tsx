@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
-import { Button, PasswordInput, SettingsField, Switch, toast } from "@/ui";
+import { showFailureToast } from "@/store/failure-toast";
+import { Button, PasswordInput, SettingsField, Switch } from "@/ui";
 
 import { WebProviderKind } from "../store";
 import type { WebProvider, WebProviderPatch } from "../store";
@@ -54,7 +54,7 @@ export function WebProviderDetail({
                 setDraftKey(nextDraft);
             }
         } catch (e) {
-            toast.error(errorText(e, t));
+            showFailureToast(e, t);
         } finally {
             setPending(null);
         }

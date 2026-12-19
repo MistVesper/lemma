@@ -1,7 +1,8 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
+import { FailureNotice } from "@/store/failure-notice";
+import { showFailureToast } from "@/store/failure-toast";
 import {
     Button,
     Empty,
@@ -10,7 +11,6 @@ import {
     SettingsPage,
     SettingsSection,
     Skeleton,
-    toast,
 } from "@/ui";
 
 import { isWebProviderActive, WebProviderKind } from "../store";
@@ -34,7 +34,7 @@ export function WebProviderPanel() {
         try {
             await store.setOrder(fn, ids);
         } catch (e) {
-            toast.error(errorText(e, t));
+            showFailureToast(e, t);
         }
     };
 
@@ -53,7 +53,10 @@ export function WebProviderPanel() {
             {store.loadState.status === "error" && (
                 <Empty>
                     <EmptyDescription>
-                        {errorText(store.loadState.error, t)}
+                        <FailureNotice
+                            cause={store.loadState.error}
+                            t={t}
+                        />
                     </EmptyDescription>
                     <EmptyContent>
                         <Button

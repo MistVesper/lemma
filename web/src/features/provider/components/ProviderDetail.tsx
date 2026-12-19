@@ -2,11 +2,15 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
+import { FieldViolation_Field } from "@/gen/lemma/v1/errors_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
+import { toFailure } from "@/rpc/errors";
+import { failureLinesNode } from "@/store/failure-lines-node";
 import { Input, SettingsField, SettingsSectionCompact } from "@/ui";
 
 import { API_FORMAT_I18N_KEYS, knownApiFormat } from "../api-format";
-import { connectionPatch, isBaseUrlValid } from "../connection";
+import { connectionPatch } from "../connection";
 import type { ConnectionValues } from "../connection";
 import { ProviderSource } from "../store";
 import type {
@@ -39,6 +43,8 @@ interface ProviderDetailProps {
     onDelete: () => Promise<void>;
 }
 
+const ON_SCREEN_FIELDS = [FieldViolation_Field.PROVIDER_BASE_URL] as const;
+
 /**
  * Settings canvas of one predefined or custom provider: connection fields,
  * model list, diagnostics, preset reset while modified, and custom deletion.
@@ -70,7 +76,7 @@ export function ProviderDetail({
     const [draft, setDraft] = useState<ConnectionValues | null>(null);
     const [nameDraft, setNameDraft] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [failure, setFailure] = useState<Failure | undefined>(undefined);
 
     const values = draft ?? saved;
     const name = nameDraft ?? provider.name;
@@ -89,12 +95,12 @@ export function ProviderDetail({
     };
 
     const run = async (action: () => Promise<void>) => {
-        setError(null);
+        setFailure(undefined);
         try {
             await action();
             discardDrafts();
         } catch (e) {
-            setError(errorText(e, t));
+            setFailure(toFailure(e));
         }
     };
 
@@ -103,6 +109,19 @@ export function ProviderDetail({
         await run(() => onSave(patch));
         setBusy(false);
     };
+
+    const baseUrlLines =
+        failure === undefined
+            ? []
+            : fieldViolationTexts(
+                  failure,
+                  FieldViolation_Field.PROVIDER_BASE_URL,
+                  t,
+              );
+    const formLines =
+        failure === undefined
+            ? []
+            : formFailureTexts(failure, ON_SCREEN_FIELDS, t);
 
     return (
         <ProviderHeader
@@ -129,17 +148,16 @@ export function ProviderDetail({
             }
         >
             <SettingsSectionCompact
-                error={error}
+                error={failureLinesNode(failure, formLines, t)}
                 footer={
                     dirty && (
                         <SaveBar
                             message={t("provider.unsavedChanges")}
                             busy={busy}
-                            saveDisabled={!isBaseUrlValid(values.baseUrl)}
                             onSave={() => void save()}
                             onCancel={() => {
                                 discardDrafts();
-                                setError(null);
+                                setFailure(undefined);
                             }}
                         />
                     )
@@ -178,6 +196,7 @@ export function ProviderDetail({
                     apiKeyDescription={
                         missingKey ? t("provider.enableNeedsKey") : undefined
                     }
+                    baseUrlError={failureLinesNode(failure, baseUrlLines, t)}
                     onChange={setDraft}
                 />
             </SettingsSectionCompact>

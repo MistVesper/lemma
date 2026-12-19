@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { Message } from "@/gen/lemma/v1/session_pb";
-import { errorText } from "@/i18n/error-text";
+import { FailureNotice } from "@/store/failure-notice";
 import type { LoadState } from "@/store/loaded-hook";
 import { Button, Empty, EmptyContent, EmptyDescription, Skeleton } from "@/ui";
 
@@ -54,7 +54,10 @@ export function ActiveSessionStageBody({
         return (
             <Empty>
                 <EmptyDescription>
-                    {errorText(loadState.error, t)}
+                    <FailureNotice
+                        cause={loadState.error}
+                        t={t}
+                    />
                 </EmptyDescription>
                 <EmptyContent>
                     <Button

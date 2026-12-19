@@ -202,3 +202,21 @@ it("reports a failed draft load and a failed draft save with their reasons", asy
         ),
     ).toBeDefined();
 });
+
+it("shows nothing when a draft save was canceled", async () => {
+    const user = userEvent.setup();
+    rpc.setDraft.mockRejectedValue(new ConnectError("canceled", Code.Canceled));
+    const { rerender } = renderComposer({ sessionKey: "first" });
+
+    await user.type(screen.getByRole("textbox"), "lost");
+    rerender({ sessionKey: "next" });
+
+    await waitFor(() => {
+        expect(rpc.setDraft).toHaveBeenCalled();
+    });
+    const tick = Promise.withResolvers<number>();
+    setTimeout(() => tick.resolve(0), 0);
+    await tick.promise;
+
+    expect(screen.queryByText(/Draft not saved/u)).toBeNull();
+});

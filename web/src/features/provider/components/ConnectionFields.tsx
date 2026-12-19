@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -13,7 +14,7 @@ import {
 } from "@/ui";
 
 import { ApiFormat } from "../api-format";
-import { connectionPlaceholders, isBaseUrlValid } from "../connection";
+import { connectionPlaceholders } from "../connection";
 import type { ConnectionValues } from "../connection";
 import { ApiKeyField } from "./ApiKeyField";
 
@@ -21,6 +22,7 @@ interface ConnectionFieldsProps {
     apiFormat: ApiFormat;
     values: ConnectionValues;
     apiKeyDescription: string | undefined;
+    baseUrlError: ReactNode | undefined;
     onChange: (values: ConnectionValues) => void;
 }
 
@@ -29,6 +31,7 @@ export function ConnectionFields({
     apiFormat,
     values,
     apiKeyDescription,
+    baseUrlError,
     onChange,
 }: ConnectionFieldsProps) {
     const { t } = useTranslation();
@@ -39,8 +42,7 @@ export function ConnectionFields({
         values.apiPath !== "" || values.modelsPath !== "",
     );
     const placeholders = connectionPlaceholders(apiFormat);
-    const baseUrlInvalid =
-        values.baseUrl.trim() !== "" && !isBaseUrlValid(values.baseUrl);
+    const baseUrlViolated = baseUrlError !== undefined && baseUrlError !== null;
 
     return (
         <>
@@ -53,9 +55,7 @@ export function ConnectionFields({
                 label={t("provider.baseUrl")}
                 htmlFor={baseUrlId}
                 description={t("provider.baseUrlDesc")}
-                error={
-                    baseUrlInvalid ? t("provider.baseUrlInvalid") : undefined
-                }
+                error={baseUrlError}
             >
                 <Input
                     id={baseUrlId}
@@ -64,7 +64,7 @@ export function ConnectionFields({
                         onChange({ ...values, baseUrl: e.target.value })
                     }
                     placeholder={placeholders.baseUrl}
-                    aria-invalid={baseUrlInvalid}
+                    aria-invalid={baseUrlViolated}
                 />
             </SettingsField>
             <div className="py-2">

@@ -17,6 +17,7 @@ import type {
     TurnOutcome,
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
+import { FailureSchema } from "@/gen/lemma/v1/errors_pb";
 import {
     MessageRole,
     MessageSchema,
@@ -671,7 +672,19 @@ describe("createActiveTurnRunner", () => {
             [Symbol.asyncIterator]: () => ({
                 next: () =>
                     Promise.reject(
-                        new ConnectError("session not found", Code.NotFound),
+                        new ConnectError(
+                            "session not found",
+                            Code.NotFound,
+                            undefined,
+                            [
+                                {
+                                    desc: FailureSchema,
+                                    value: {
+                                        kind: { case: "notFound", value: {} },
+                                    },
+                                },
+                            ],
+                        ),
                     ),
             }),
         }));

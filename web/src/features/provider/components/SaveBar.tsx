@@ -5,19 +5,12 @@ import { Button } from "@/ui";
 interface SaveBarProps {
     message: string;
     busy: boolean;
-    saveDisabled: boolean;
     onSave: () => void;
     onCancel: () => void;
 }
 
 /** Bar under a form with pending changes, holding its cancel and save actions. */
-export function SaveBar({
-    message,
-    busy,
-    saveDisabled,
-    onSave,
-    onCancel,
-}: SaveBarProps) {
+export function SaveBar({ message, busy, onSave, onCancel }: SaveBarProps) {
     const { t } = useTranslation();
 
     return (
@@ -34,7 +27,7 @@ export function SaveBar({
                 </Button>
                 <Button
                     type="button"
-                    disabled={busy || saveDisabled}
+                    disabled={busy}
                     onClick={onSave}
                 >
                     {t("common.save")}

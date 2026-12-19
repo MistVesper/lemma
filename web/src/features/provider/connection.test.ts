@@ -1,16 +1,6 @@
 import { expect, it } from "vitest";
 
-import { connectionPatch, isBaseUrlValid } from "./connection";
-
-it.each([
-    ["https://api.example.com/v1", true],
-    ["  http://localhost:8080  ", true],
-    ["ftp://api.example.com", false],
-    ["api.example.com", false],
-    ["https://", false],
-])("judges %j as a base URL", (url, valid) => {
-    expect(isBaseUrlValid(url)).toBe(valid);
-});
+import { connectionPatch } from "./connection";
 
 it("patches only trimmed fields that differ from saved", () => {
     const saved = {

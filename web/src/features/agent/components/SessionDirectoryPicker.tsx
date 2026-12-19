@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
-import { AnchoredPicker, PickerTrigger, toast } from "@/ui";
+import { showFailureToast } from "@/store/failure-toast";
+import { AnchoredPicker, PickerTrigger } from "@/ui";
 import type { AnchoredPickerItem } from "@/ui";
 
 import { lastPathSegment } from "../tool-output";
@@ -77,7 +77,7 @@ export function SessionDirectoryPicker({
                                   onSelectDirectory?.(picked);
                               }
                           } catch (error) {
-                              toast.error(errorText(error, t));
+                              showFailureToast(error, t);
                           }
                       })();
                   },

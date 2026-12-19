@@ -245,6 +245,25 @@ it("shows why the model list could not be fetched", async () => {
     ).toBeDefined();
 });
 
+it("shows nothing when fetching the model list was canceled", async () => {
+    const user = userEvent.setup();
+    const onFetch = vi.fn<() => Promise<string[]>>(() =>
+        Promise.reject(new ConnectError("canceled", Code.Canceled)),
+    );
+    renderList([], onFetch);
+
+    await user.click(screen.getByRole("button", { name: "Fetch model list" }));
+
+    await vi.waitFor(() => {
+        expect(onFetch).toHaveBeenCalled();
+    });
+    const tick = Promise.withResolvers<number>();
+    setTimeout(() => tick.resolve(0), 0);
+    await tick.promise;
+
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("fetches once at a time and adds picked models enabled", async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<string[]>();

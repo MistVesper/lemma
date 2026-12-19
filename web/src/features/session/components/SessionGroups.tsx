@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Session } from "@/gen/lemma/v1/session_pb";
-import { errorText } from "@/i18n/error-text";
+import { FailureNotice } from "@/store/failure-notice";
 import {
     Button,
     SidebarGroup,
@@ -119,7 +119,12 @@ export function SessionGroups({
     if (loadState.status === "error") {
         return (
             <div className="flex flex-col items-start gap-2.5 px-4 pt-6 text-small text-muted-foreground">
-                <p>{errorText(loadState.error, t)}</p>
+                <p>
+                    <FailureNotice
+                        cause={loadState.error}
+                        t={t}
+                    />
+                </p>
                 <Button
                     type="button"
                     variant="outline"

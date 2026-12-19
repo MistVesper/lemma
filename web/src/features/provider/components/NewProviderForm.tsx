@@ -2,7 +2,11 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
+import { FieldViolation_Field } from "@/gen/lemma/v1/errors_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
+import { toFailure } from "@/rpc/errors";
+import { failureLinesNode } from "@/store/failure-lines-node";
 import {
     Button,
     Input,
@@ -18,7 +22,6 @@ import {
 
 import { API_FORMAT_I18N_KEYS, API_FORMATS, ApiFormat } from "../api-format";
 import type { KnownApiFormat } from "../api-format";
-import { isBaseUrlValid } from "../connection";
 import type { ConnectionValues } from "../connection";
 import { ConnectionFields } from "./ConnectionFields";
 
@@ -33,6 +36,11 @@ interface NewProviderFormProps {
     onSave: (data: NewProviderData) => Promise<void>;
     onCancel: () => void;
 }
+
+const ON_SCREEN_FIELDS = [
+    FieldViolation_Field.PROVIDER_IDENTIFIER,
+    FieldViolation_Field.PROVIDER_BASE_URL,
+] as const;
 
 /** Blank custom provider page; saving creates the provider. */
 export function NewProviderForm({
@@ -56,21 +64,13 @@ export function NewProviderForm({
         modelsPath: "",
     });
     const [busy, setBusy] = useState(false);
-    const [failed, setFailed] = useState<string | null>(null);
+    const [failure, setFailure] = useState<Failure | undefined>(undefined);
     const title = name.trim() === "" ? identifier.trim() : name.trim();
 
     const handleSave = async () => {
         const trimmedIdentifier = identifier.trim();
-        if (!/^[\u0020-\u007E]+$/u.test(trimmedIdentifier)) {
-            setFailed(t("provider.identifierInvalid"));
-            return;
-        }
-        if (connection.baseUrl.trim() === "") {
-            setFailed(t("errors.providerFieldsRequired"));
-            return;
-        }
         setBusy(true);
-        setFailed(null);
+        setFailure(undefined);
         try {
             await onSave({
                 apiFormat,
@@ -82,11 +82,32 @@ export function NewProviderForm({
                 modelsPath: connection.modelsPath.trim(),
             });
         } catch (e) {
-            setFailed(errorText(e, t));
+            setFailure(toFailure(e));
         } finally {
             setBusy(false);
         }
     };
+
+    const identifierLines =
+        failure === undefined
+            ? []
+            : fieldViolationTexts(
+                  failure,
+                  FieldViolation_Field.PROVIDER_IDENTIFIER,
+                  t,
+              );
+    const baseUrlLines =
+        failure === undefined
+            ? []
+            : fieldViolationTexts(
+                  failure,
+                  FieldViolation_Field.PROVIDER_BASE_URL,
+                  t,
+              );
+    const formLines =
+        failure === undefined
+            ? []
+            : formFailureTexts(failure, ON_SCREEN_FIELDS, t);
 
     return (
         <SettingsPage
@@ -95,16 +116,12 @@ export function NewProviderForm({
             badge={t("provider.newProviderHint")}
         >
             <SettingsSectionCompact
-                error={failed}
+                error={failureLinesNode(failure, formLines, t)}
                 footer={
                     <div className="flex items-center gap-2.5 pt-2">
                         <Button
                             type="button"
-                            disabled={
-                                busy ||
-                                (connection.baseUrl.trim() !== "" &&
-                                    !isBaseUrlValid(connection.baseUrl))
-                            }
+                            disabled={busy}
                             onClick={() => void handleSave()}
                         >
                             {t("provider.createAction")}
@@ -136,13 +153,14 @@ export function NewProviderForm({
                     label={t("provider.identifier")}
                     htmlFor={identifierId}
                     description={t("provider.identifierHint")}
+                    error={failureLinesNode(failure, identifierLines, t)}
                 >
                     <Input
                         id={identifierId}
                         value={identifier}
                         onChange={(e) => setIdentifier(e.target.value)}
                         placeholder={t("provider.identifierPlaceholder")}
-                        required
+                        aria-invalid={identifierLines.length > 0}
                     />
                 </SettingsField>
                 <SettingsField
@@ -182,6 +200,7 @@ export function NewProviderForm({
                     apiFormat={apiFormat}
                     values={connection}
                     apiKeyDescription={undefined}
+                    baseUrlError={failureLinesNode(failure, baseUrlLines, t)}
                     onChange={setConnection}
                 />
             </SettingsSectionCompact>

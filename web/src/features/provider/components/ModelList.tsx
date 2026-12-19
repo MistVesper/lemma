@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
 import type {
     ApiFormat,
@@ -10,7 +11,9 @@ import type {
     ModelTemplate,
     ParamCatalogItem,
 } from "@/gen/lemma/v1/provider_pb";
-import { errorText } from "@/i18n/error-text";
+import { failureText } from "@/i18n/failure-text";
+import { toFailure } from "@/rpc/errors";
+import { FailureLines } from "@/store/failure-notice";
 import {
     Button,
     CheckIcon,
@@ -57,7 +60,9 @@ export function ModelList({
 }: ModelListProps) {
     const { t } = useTranslation();
     const [fetching, setFetching] = useState(false);
-    const [fetchError, setFetchError] = useState<string | null>(null);
+    const [fetchFailure, setFetchFailure] = useState<Failure | undefined>(
+        undefined,
+    );
     const [remote, setRemote] = useState<string[] | null>(null);
     const [adding, setAdding] = useState(false);
     const [draftId, setDraftId] = useState("");
@@ -75,11 +80,11 @@ export function ModelList({
 
     const fetchRemote = async () => {
         setFetching(true);
-        setFetchError(null);
+        setFetchFailure(undefined);
         try {
             setRemote(await onFetch());
         } catch (e) {
-            setFetchError(errorText(e, t));
+            setFetchFailure(toFailure(e));
         } finally {
             setFetching(false);
         }
@@ -111,7 +116,15 @@ export function ModelList({
         <>
             <SettingsSectionCompact
                 title={t("provider.modelListHint")}
-                error={fetchError}
+                error={
+                    fetchFailure === undefined ? undefined : (
+                        <FailureLines
+                            lines={[failureText(fetchFailure, t)]}
+                            detail={fetchFailure.detail}
+                            t={t}
+                        />
+                    )
+                }
                 actions={
                     <>
                         <Button

@@ -1,8 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FieldViolation_Field } from "@/gen/lemma/v1/errors_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import type { Session } from "@/gen/lemma/v1/session_pb";
-import { errorText } from "@/i18n/error-text";
+import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
+import { toFailure } from "@/rpc/errors";
+import { FailureLines } from "@/store/failure-notice";
+import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -19,8 +24,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    FieldError,
     Input,
-    toast,
 } from "@/ui";
 
 import { useSessionStore } from "../store";
@@ -47,11 +52,44 @@ function RenameSessionDialog({
 }: {
     session: Session;
     onClose: () => void;
-    onConfirm: (id: string, title: string) => void;
+    onConfirm: (id: string, title: string) => Promise<void>;
 }) {
     const { t } = useTranslation();
     const [title, setTitle] = useState(session.title);
+    const [failure, setFailure] = useState<Failure | undefined>(undefined);
     const trimmed = title.trim();
+    const titleLines =
+        failure === undefined
+            ? []
+            : fieldViolationTexts(
+                  failure,
+                  FieldViolation_Field.SESSION_TITLE,
+                  t,
+              );
+
+    const submit = async () => {
+        if (trimmed === session.title) {
+            onClose();
+            return;
+        }
+        try {
+            await onConfirm(session.id, trimmed);
+            onClose();
+        } catch (cause) {
+            const next = toFailure(cause);
+            setFailure(next);
+            if (next !== undefined) {
+                const unbound = formFailureTexts(
+                    next,
+                    [FieldViolation_Field.SESSION_TITLE],
+                    t,
+                );
+                if (unbound.length > 0) {
+                    showFailureTextToast(next, unbound.join("\n"), t);
+                }
+            }
+        }
+    };
 
     return (
         <Dialog
@@ -63,10 +101,7 @@ function RenameSessionDialog({
                     className="flex flex-col gap-4"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        if (trimmed !== session.title) {
-                            onConfirm(session.id, trimmed);
-                        }
-                        onClose();
+                        void submit();
                     }}
                 >
                     <DialogHeader>
@@ -77,7 +112,17 @@ function RenameSessionDialog({
                         aria-label={t("session.rename")}
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
+                        aria-invalid={titleLines.length > 0}
                     />
+                    {failure !== undefined && titleLines.length > 0 && (
+                        <FieldError>
+                            <FailureLines
+                                lines={titleLines}
+                                detail={failure.detail}
+                                t={t}
+                            />
+                        </FieldError>
+                    )}
                     <DialogFooter>
                         <DialogClose
                             render={
@@ -89,12 +134,7 @@ function RenameSessionDialog({
                         >
                             {t("common.cancel")}
                         </DialogClose>
-                        <Button
-                            type="submit"
-                            disabled={trimmed === ""}
-                        >
-                            {t("common.save")}
-                        </Button>
+                        <Button type="submit">{t("common.save")}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
@@ -122,7 +162,7 @@ export function SessionList({
         try {
             await action();
         } catch (e) {
-            toast.error(errorText(e, t));
+            showFailureToast(e, t);
         }
     };
 
@@ -143,9 +183,7 @@ export function SessionList({
                     session={pendingRename}
                     onClose={() => setPendingRename(null)}
                     onConfirm={(id, title) =>
-                        void runAction(() =>
-                            useSessionStore.getState().rename(id, title),
-                        )
+                        useSessionStore.getState().rename(id, title)
                     }
                 />
             )}

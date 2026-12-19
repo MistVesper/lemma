@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ModelProviderGroup, ParamCatalogItem } from "@/features/provider";
-import { errorText } from "@/i18n/error-text";
-import { toast, Wordmark } from "@/ui";
+import { showFailureToast } from "@/store/failure-toast";
+import { Wordmark } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { useModelSelection } from "../useModelSelection";
@@ -57,7 +57,7 @@ export function NewSessionStage({
                           onSessionCreated?.(sessionId);
                           await turn;
                       } catch (error) {
-                          toast.error(errorText(error, t));
+                          showFailureToast(error, t);
                       } finally {
                           setCreating(false);
                       }

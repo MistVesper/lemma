@@ -10,8 +10,8 @@ import { useTranslation } from "react-i18next";
 
 import type { ModelProviderGroup, ParamCatalogItem } from "@/features/provider";
 import type { Message } from "@/gen/lemma/v1/session_pb";
-import { errorText } from "@/i18n/error-text";
-import { PickerTrigger, toast } from "@/ui";
+import { showFailureToast } from "@/store/failure-toast";
+import { PickerTrigger } from "@/ui";
 
 import {
     resolveComposerDock,
@@ -88,9 +88,7 @@ export function ActiveSessionView({
 
     const runAction = useCallback(
         (promise: Promise<void>) => {
-            void promise.catch((error: unknown) =>
-                toast.error(errorText(error, t)),
-            );
+            void promise.catch((error: unknown) => showFailureToast(error, t));
         },
         [t],
     );

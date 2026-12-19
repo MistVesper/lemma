@@ -14,7 +14,7 @@ import {
     WebSearchMode,
 } from "@/gen/lemma/v1/agent_pb";
 import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
-import { ErrorInfoSchema, ErrorReason } from "@/gen/lemma/v1/errors_pb";
+import { FailureSchema, NotFound_Resource } from "@/gen/lemma/v1/errors_pb";
 import {
     ListMessagesResponseSchema,
     MessageRole,
@@ -720,9 +720,15 @@ describe("send, steer, followUp, and startNewSession", () => {
                             undefined,
                             [
                                 {
-                                    desc: ErrorInfoSchema,
+                                    desc: FailureSchema,
                                     value: {
-                                        reason: ErrorReason.SESSION_NOT_FOUND,
+                                        kind: {
+                                            case: "notFound",
+                                            value: {
+                                                resource:
+                                                    NotFound_Resource.SESSION,
+                                            },
+                                        },
                                     },
                                 },
                             ],
@@ -737,7 +743,7 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(state().live).toBeNull();
         expect(conversation().settledTurns.at(-1)?.finalReply).toMatchObject({
             status: MessageStatus.ERROR,
-            error: "Session not found",
+            error: "This session no longer exists",
         });
     });
 

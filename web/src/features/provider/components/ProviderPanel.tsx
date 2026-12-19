@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/i18n/error-text";
+import { FailureNotice } from "@/store/failure-notice";
+import { showFailureToast } from "@/store/failure-toast";
 import type { LoadState } from "@/store/loaded-hook";
 import {
     Button,
@@ -11,7 +12,6 @@ import {
     EmptyHeader,
     EmptyTitle,
     SettingsPage,
-    toast,
 } from "@/ui";
 
 import type { Provider } from "../store";
@@ -84,7 +84,7 @@ export function ProviderPanel() {
         try {
             await update();
         } catch (e) {
-            toast.error(errorText(e, t));
+            showFailureToast(e, t);
         }
     };
 
@@ -146,7 +146,10 @@ export function ProviderPanel() {
             {view.kind === "error" && (
                 <Empty>
                     <EmptyDescription>
-                        {errorText(view.error, t)}
+                        <FailureNotice
+                            cause={view.error}
+                            t={t}
+                        />
                     </EmptyDescription>
                     <EmptyContent>
                         <Button

@@ -67,6 +67,24 @@ it("shows a request failure as the check result", async () => {
     expect(
         await screen.findByText("Connection failed, try again"),
     ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeDefined();
+});
+
+it("shows no result when the check was canceled", async () => {
+    const user = userEvent.setup();
+    render(
+        <ConnectionCheck
+            {...props({
+                onCheck: () =>
+                    Promise.reject(new ConnectError("canceled", Code.Canceled)),
+            })}
+        />,
+    );
+
+    await user.click(checkButton());
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(checkButton()).toHaveProperty("disabled", false);
 });
 
 it("drops a result once the connection settings change", async () => {

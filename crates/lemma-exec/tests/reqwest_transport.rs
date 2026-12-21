@@ -85,13 +85,14 @@ async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<
     );
     let base = serve(router).await?;
 
-    let mut stream = ReqwestTransport::with_stream_idle_timeout(Duration::from_millis(80))
-        .post_stream(
-            format!("{base}/stall"),
-            Vec::new(),
-            Bytes::from_static(b"{}"),
-        )
-        .await?;
+    let mut stream =
+        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))
+            .post_stream(
+                format!("{base}/stall"),
+                Vec::new(),
+                Bytes::from_static(b"{}"),
+            )
+            .await?;
     let first = stream.next().await.ok_or("missing first chunk")??;
     assert_eq!(&first[..], b"first");
     let second = stream.next().await.ok_or("missing timeout error")?;
@@ -116,13 +117,14 @@ async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout
 -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/silent", post(pending::<()>))).await?;
 
-    let result = ReqwestTransport::with_stream_idle_timeout(Duration::from_millis(80))
-        .post_stream(
-            format!("{base}/silent"),
-            Vec::new(),
-            Bytes::from_static(b"{}"),
-        )
-        .await;
+    let result =
+        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))
+            .post_stream(
+                format!("{base}/silent"),
+                Vec::new(),
+                Bytes::from_static(b"{}"),
+            )
+            .await;
 
     let Err(error) = result else {
         return Err("a silent upstream streamed".into());
@@ -316,6 +318,71 @@ async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> 
         "{}",
         error.failure.detail
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_get_whose_answer_never_arrives_fails_as_a_provider_timeout() -> Result<(), Box<dyn Error>>
+{
+    let base = serve(Router::new().route("/models", get(pending::<()>))).await?;
+
+    let result =
+        ReqwestTransport::with_timeouts(Duration::from_secs(10), Duration::from_millis(80))
+            .get_json(format!("{base}/models"), Vec::new())
+            .await;
+
+    let Err(error) = result else {
+        return Err("a silent upstream answered".into());
+    };
+    assert_eq!(
+        classified(error)?.failure.kind,
+        failure::unavailable(unavailable::Reason::ProviderTimeout, String::new()).kind,
+        "GET timeout classification"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_get_whose_json_body_is_cut_off_fails_as_an_interrupted_reply()
+-> Result<(), Box<dyn Error>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await?;
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            let mut chunk = [0; 1024];
+            let read = socket.read(&mut chunk).await?;
+            if read == 0 {
+                break;
+            }
+            request.extend_from_slice(&chunk[..read]);
+        }
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 64\r\n\r\n{\"data\"")
+            .await?;
+        socket.shutdown().await
+    });
+
+    let result = ReqwestTransport::new()
+        .get_json(format!("http://{address}/models"), Vec::new())
+        .await;
+
+    let Err(error) = result else {
+        return Err("a cut-off body parsed".into());
+    };
+    let error = classified(error)?;
+    assert_eq!(
+        error.failure.kind,
+        failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()).kind,
+        "cut-off GET body classification"
+    );
+    assert!(
+        error.failure.detail.starts_with("read response body: "),
+        "{}",
+        error.failure.detail
+    );
+    server.await??;
     Ok(())
 }
 

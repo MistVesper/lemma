@@ -4,8 +4,9 @@ mod common;
 
 use std::error::Error;
 
-use lemma_core::Connector;
+use lemma_core::{Connector, failure};
 use lemma_exec::adapter::HttpConnector;
+use lemma_proto::lemma::v1::unavailable;
 use serde_json::json;
 
 use crate::common::ScriptedTransport;
@@ -206,6 +207,26 @@ async fn a_body_that_is_not_the_registry_fails_the_fetch() {
             error.failure.detail.contains("bad models.dev registry"),
             "unexpected error for {body}: {}",
             error.failure.detail
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_failed_download_is_an_upstream_failure() {
+    let refused = HttpConnector::new(ScriptedTransport::upstream(503, "down"));
+    let oversized = connector(&"x".repeat(32 * 1024 * 1024 + 1)).0;
+
+    for (connector, detail) in [
+        (refused, "upstream 503: down"),
+        (oversized, "response exceeds 33554432-byte limit"),
+    ] {
+        let Err(error) = connector.fetch_context_windows().await else {
+            panic!("{detail} must fail the fetch");
+        };
+
+        assert_eq!(
+            error.failure,
+            failure::unavailable(unavailable::Reason::ProviderFailure, detail.to_owned()),
         );
     }
 }

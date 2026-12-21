@@ -7,6 +7,7 @@ use std::time::Duration;
 use axum::Router;
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
 use lemma_store::db::{self, DbOpenError, DbPool};
+use lemma_store::json_file;
 use tokio::time;
 
 use crate::agent::Agent;
@@ -112,8 +113,9 @@ fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {
     let path = data_dir.join("secrets.json");
     match fs::read_to_string(&path) {
         Ok(raw) => serde_json::from_str(&raw).map_err(EngineOpenError::SecretsJson),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => create_secrets(data_dir, &path)
-            .map_err(|e| EngineOpenError::Secrets(format!("create {}: {e}", path.display()))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            create_secrets(&path).map_err(|e| EngineOpenError::Secrets(e.to_string()))
+        }
         Err(e) => Err(EngineOpenError::Secrets(format!(
             "read {}: {e}",
             path.display()
@@ -121,25 +123,13 @@ fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {
     }
 }
 
-fn create_secrets(data_dir: &Path, path: &Path) -> io::Result<Secrets> {
-    #[cfg(unix)]
-    use std::os::unix::fs::OpenOptionsExt;
-
+fn create_secrets(path: &Path) -> io::Result<Secrets> {
     use rand::RngExt;
 
     let secrets = Secrets {
         secret_key: hex::encode(rand::rng().random::<[u8; 32]>()),
     };
-    fs::create_dir_all(data_dir)?;
-    let staged = path.with_extension("json.tmp");
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    options.mode(0o600);
-    let mut file = options.open(&staged)?;
-    serde_json::to_writer(&mut file, &secrets)?;
-    file.sync_all()?;
-    fs::rename(&staged, path)?;
+    json_file::write(path, &secrets)?;
     Ok(secrets)
 }
 

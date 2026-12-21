@@ -35,6 +35,10 @@ common:
     platforms: [web]
     en: "Copy failed"
     zh: "复制失败"
+  hideDetails:
+    platforms: [web, android]
+    en: "Hide details"
+    zh: "收起详情"
   delete:
     platforms: [android]
     en: "Delete"
@@ -59,6 +63,10 @@ common:
     platforms: [android]
     en: "Saving…"
     zh: "保存中…"
+  showDetails:
+    platforms: [web, android]
+    en: "Show details"
+    zh: "展开详情"
   settings:
     platforms: [web, android]
     en: "Settings"

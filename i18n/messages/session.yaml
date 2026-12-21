@@ -165,6 +165,14 @@ session:
     platforms: [web, android]
     en: "Switch model"
     zh: "切换模型"
+  contentFiltered:
+    platforms: [web, android]
+    en: "The provider's content policy stopped this reply"
+    zh: "回复被服务商的内容策略拦截"
+  openProviderSettings:
+    platforms: [web, android]
+    en: "Open provider settings"
+    zh: "去设置"
   scrollToBottom:
     platforms: [web, android]
     en: "Scroll to latest"

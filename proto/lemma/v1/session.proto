@@ -3,6 +3,7 @@ syntax = "proto3";
 package lemma.v1;
 
 import "google/protobuf/timestamp.proto";
+import "lemma/v1/errors.proto";
 
 service SessionService {
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
@@ -106,11 +107,13 @@ message Message {
   string model = 6;
   MessageStatus status = 7;
   google.protobuf.Timestamp created_at = 8;
-  // Error description populated when status is set to error.
-  string error = 9;
+  // Why the reply failed; set only when status is MESSAGE_STATUS_ERROR.
+  Failure failure = 9;
   ToolResult tool_result = 10;
   // User-assigned branch label; absent when the message has none.
   optional string label = 11;
+  // The provider's content policy ended this assistant reply early.
+  bool content_filtered = 12;
 }
 
 message ListSessionsRequest {}

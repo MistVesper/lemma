@@ -1,4 +1,11 @@
 failure:
+  invalidArgument:
+    contextLimit:
+      en: "The conversation is longer than the model's context window, start a new session or switch models"
+      zh: "会话内容超出模型的上下文上限，请新建会话或切换模型"
+    providerRejected:
+      en: "The provider rejected the request, see the details"
+      zh: "服务商拒绝了请求，请查看详情"
   notFound:
     session:
       en: "This session no longer exists"
@@ -13,8 +20,8 @@ failure:
       en: "This directory doesn't exist, choose another one"
       zh: "该目录不存在，请重新选择"
     model:
-      en: "This model is no longer in its provider's model list, choose another one"
-      zh: "该模型已不在服务商的模型列表中，请重新选择"
+      en: "This model can't be found, choose another one"
+      zh: "找不到该模型，请选择其他模型"
   failedPrecondition:
     sessionBusy:
       en: "Wait for the current reply to finish"
@@ -22,6 +29,27 @@ failure:
     apiKeyRequired:
       en: "Save an API key before enabling this provider"
       zh: "请先保存 API 密钥再启用该服务商"
+    endpointMismatch:
+      en: "The provider's answer doesn't match its API format, check the base URL and model ID"
+      zh: "服务商的响应与 API 格式不符，请检查接口地址和模型 ID"
+  unauthenticated:
+    apiKeyInvalid:
+      en: "The API key is invalid, update it in the provider settings"
+      zh: "API 密钥无效，请在服务商设置中更新"
+  permissionDenied:
+    providerDenied:
+      en: "The provider denied access, check the account's permissions, region, or billing"
+      zh: "服务商拒绝访问，请检查账户权限、地区或计费设置"
+  resourceExhausted:
+    rateLimited:
+      en: "The provider is limiting requests, try again later"
+      zh: "服务商限流，请稍后重试"
+    quotaExhausted:
+      en: "The provider's quota is used up, top up or switch models"
+      zh: "服务商额度已用完，请充值或切换模型"
+    rateOrQuota:
+      en: "The provider is limiting requests or the quota is used up, try again later or switch models"
+      zh: "服务商限流或额度不足，请稍后重试或切换模型"
   unavailable:
     engineDisconnected:
       en: "Connection failed, try again"
@@ -29,6 +57,18 @@ failure:
     requestTimeout:
       en: "The request timed out, try again"
       zh: "请求超时，请重试"
+    providerUnreachable:
+      en: "Can't reach the provider, check the network, proxy, and base URL"
+      zh: "连不上服务商，请检查网络、代理服务器和接口地址"
+    providerFailure:
+      en: "The provider failed or is overloaded, try again or switch models"
+      zh: "服务商故障或过载，请重试或切换模型"
+    providerTimeout:
+      en: "The provider didn't answer in time, try again"
+      zh: "服务商响应超时，请重试"
+    replyInterrupted:
+      en: "The reply was interrupted, try again"
+      zh: "回复中断，请重试"
   dataLoss:
     apiKeyUnreadable:
       en: "The saved API key can't be read, enter it again"

@@ -114,6 +114,7 @@ Bilingual translation and UI wording rules shared across documentation and clien
 | predefined provider | 预置服务商 | 预定义、内置服务商、内置 provider、预定义 provider | |
 | primitive | 原语 | | Base UI primitive |
 | provider | 服务商 | 供应商、提供商 | |
+| proxy | 代理服务器 | | Network proxy between Lemma and a provider |
 | secret key | 主密钥 | 加密密钥 | `secret_key` in `secrets.json` |
 | session | 会话 | 对话 | |
 | shell | 终端 | | Shell execution tool (currently named `bash` in code) |

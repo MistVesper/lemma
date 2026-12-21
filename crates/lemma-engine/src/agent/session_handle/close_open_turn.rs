@@ -21,13 +21,14 @@ impl<A> SessionHandle<A> {
         emit_events: bool,
         closure: &TurnClosure,
     ) -> Result<(), SessionError> {
-        let mut state = self.lock_tree().await;
-        if state.deleted {
-            return Ok(());
-        }
-        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-        self.close_open_turn_parts(tree, log, sessions, turn_meta, emit_events, closure)
-            .await
+        self.close_turn(
+            sessions,
+            turn_meta,
+            emit_events,
+            closure,
+            LoadedTree::unclosed_actions,
+        )
+        .await
     }
 
     /// Records `failure` on the turn a failed run left open, appending the failed reply even
@@ -42,27 +43,44 @@ impl<A> SessionHandle<A> {
         let closure = TurnClosure::Failed {
             failure: failure.clone(),
         };
-        let appended = async {
-            let mut state = self.lock_tree().await;
-            if state.deleted {
-                return Ok(());
-            }
-            let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-            let actions = tree.failed_turn_actions();
-            self.append_closing_records(
-                tree,
-                log,
+        let closed = self
+            .close_turn(
                 sessions,
                 Some(turn_meta),
                 true,
                 &closure,
-                actions,
+                LoadedTree::failed_turn_actions,
             )
-            .await
-        };
-        if let Err(err) = appended.await {
+            .await;
+        if let Err(err) = closed {
             tracing::warn!(session_id = %self.session_id, error = %err, "failed turn left open");
         }
+    }
+
+    async fn close_turn(
+        &self,
+        sessions: &SessionService,
+        turn_meta: Option<(Uuid, &str, ApiFormat)>,
+        emit_events: bool,
+        closure: &TurnClosure,
+        actions_of: fn(&LoadedTree) -> Vec<UnclosedTurnAction>,
+    ) -> Result<(), SessionError> {
+        let mut state = self.lock_tree().await;
+        if state.deleted {
+            return Ok(());
+        }
+        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
+        let actions = actions_of(tree);
+        self.append_closing_records(
+            tree,
+            log,
+            sessions,
+            turn_meta,
+            emit_events,
+            closure,
+            actions,
+        )
+        .await
     }
 
     pub(super) async fn close_open_turn_parts(

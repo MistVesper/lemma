@@ -504,10 +504,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
     assert_eq!(normalized.models[0].vendor, "openai");
     assert_eq!(normalized.models[0].release_date, "2026-05-01");
     assert_eq!(normalized.models[0].params.len(), 1);
-    assert_eq!(
-        providers.api_format(before.id).await?,
-        ApiFormat::OpenAiCompatible
-    );
+    assert_eq!(normalized.api_format, ApiFormat::OpenAiCompatible);
     Ok(())
 }
 
@@ -930,10 +927,6 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
     ));
     assert!(matches!(
         providers.reset(created.id).await,
-        Err(ProviderError::Store(_))
-    ));
-    assert!(matches!(
-        providers.api_format(created.id).await,
         Err(ProviderError::Store(_))
     ));
     Ok(())

@@ -188,3 +188,66 @@ impl ContentBlock {
         !matches!(self, Self::Thinking(t) if t.thinking.is_empty())
     }
 }
+
+/// UTF-8 bytes of every string and JSON payload `block` owns, excluding the block itself.
+#[must_use]
+pub fn block_payload_bytes(block: &ContentBlock) -> usize {
+    match block {
+        ContentBlock::Text(text) => text.text.len(),
+        ContentBlock::Thinking(thinking) => {
+            thinking.thinking.len() + thinking.replay.as_ref().map_or(0, thinking_replay_bytes)
+        }
+        ContentBlock::ToolCall(call) => {
+            call.id.len()
+                + call.name.len()
+                + object_payload_bytes(&call.arguments)
+                + call.invalid_arguments.as_ref().map_or(0, String::len)
+                + call.replay.as_ref().map_or(0, tool_call_replay_bytes)
+        }
+        ContentBlock::WebSearch(search) => {
+            search.id.len()
+                + search.query.len()
+                + search
+                    .sources
+                    .iter()
+                    .map(|source| source.title.len() + source.url.len() + source.snippet.len())
+                    .sum::<usize>()
+        }
+    }
+}
+
+/// UTF-8 bytes of every string and JSON payload `value` owns, excluding the value itself.
+#[must_use]
+pub fn json_payload_bytes(value: &Value) -> usize {
+    match value {
+        Value::String(text) => text.len(),
+        Value::Array(items) => items.iter().map(json_payload_bytes).sum(),
+        Value::Object(map) => object_payload_bytes(map),
+        Value::Null | Value::Bool(_) | Value::Number(_) => 0,
+    }
+}
+
+fn object_payload_bytes(map: &Map<String, Value>) -> usize {
+    map.iter()
+        .map(|(key, value)| key.len() + json_payload_bytes(value))
+        .sum()
+}
+
+fn thinking_replay_bytes(replay: &ThinkingReplay) -> usize {
+    match replay {
+        ThinkingReplay::Anthropic { signature } => signature.len(),
+        ThinkingReplay::AnthropicRedacted { data } => data.len(),
+        ThinkingReplay::OpenAiResponses {
+            id,
+            encrypted_content,
+        } => id.len() + encrypted_content.as_ref().map_or(0, String::len),
+        ThinkingReplay::Gemini { thought_signature } => thought_signature.len(),
+    }
+}
+
+fn tool_call_replay_bytes(replay: &ToolCallReplay) -> usize {
+    match replay {
+        ToolCallReplay::OpenAiResponses { item_id } => item_id.len(),
+        ToolCallReplay::Gemini { thought_signature } => thought_signature.len(),
+    }
+}

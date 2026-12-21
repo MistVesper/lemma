@@ -16,6 +16,8 @@ pub enum StopReason {
     ToolUse,
     /// The request was cancelled.
     Aborted,
+    /// The provider's content policy ended the response early.
+    ContentFilter,
 }
 
 /// One message in the canonical trace.

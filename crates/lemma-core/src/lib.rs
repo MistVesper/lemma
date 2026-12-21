@@ -4,6 +4,7 @@ mod adapter;
 mod content_block;
 mod context_window_registry;
 mod endpoint;
+pub mod failure;
 mod message;
 mod model_error;
 mod model_param;
@@ -22,6 +23,7 @@ mod usage;
 pub use adapter::{Adapter, BoxEventStream, Connector};
 pub use content_block::{
     ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
+    block_payload_bytes, json_payload_bytes,
 };
 pub use context_window_registry::{ContextWindowRegistry, RegistryProvider};
 pub use endpoint::{ApiFormat, Endpoint};

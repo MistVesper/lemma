@@ -30,7 +30,7 @@
 
 ## 传输层契约
 
-- **传输契约与错误分类**：`proto/lemma/v1`（[proto/AGENTS.md](../proto/AGENTS.md)）定义服务接口、`ParamSpec` 模型参数元数据以及结构化消息 `Failure`（`errors.proto`），每个错误都将其作为唯一详情附加：其种类等于 Connect 错误码，其原因选择本地化文案，其 `detail` 存放原始英文诊断信息；内部错误携带 `Internal.REASON_GENERAL` 并附该诊断信息。
+- **传输契约与错误分类**：`proto/lemma/v1`（[proto/AGENTS.md](../proto/AGENTS.md)）定义服务接口、`ParamSpec` 模型参数元数据以及结构化消息 `Failure`（`errors.proto`），每个错误都将其作为唯一详情附加：其种类等于 Connect 错误码，其原因选择本地化文案，其 `detail` 存放原始英文诊断信息，经脱敏并截断至 8 KiB；内部错误携带 `Internal.REASON_GENERAL` 并附该诊断信息。`lemma-exec` 依据 HTTP 状态码与各格式的协议错误字段把每个服务商失败归类为 `Failure`；失败的轮次把同一个 `Failure` 存入其回复消息并以它结束 `TurnError`，连接检查与模型拉取则将它作为 RPC 错误返回。
 - **会话输入与事件流**：`AgentService.SendInput` 同步校验请求并启动会话运行（返回前已将用户消息追加到会话日志），或排入 `steer` / `follow-up` 输入；`AgentService.WatchSession` 按 `(epoch, after_seq)` 游标合并推送带序号的 `SessionEvent` 批次（游标过期时置 `reset` 并传递终止性 `TurnOutcome` / `turn_error`）；`AgentService.WatchSessionStatuses` 实时推送跨会话的状态变更。
 - **传输通道**：全部宿主上的 ConnectRPC 处理器均通过本地回环 HTTP 提供服务：`lemma-daemon` 提供无鉴权回环访问，仅响应 `Host` 为 `localhost`、`.localhost` 子域名或回环 IP 地址的请求以防 DNS 重绑定；`lemma-napi` 与 `lemma-uniffi` 在 `127.0.0.1:<port>` 启动 `LoopbackServer`，同时校验回环 `Host` 与每次启动生成的 256 位 Bearer 凭据。
 

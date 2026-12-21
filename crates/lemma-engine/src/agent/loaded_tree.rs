@@ -122,37 +122,17 @@ impl LoadedTree {
     /// Actions that close a turn the log left open at the active leaf: the tool results its
     /// unanswered calls never produced, then the reply the turn still owes.
     pub(crate) fn unclosed_actions(&self) -> Vec<UnclosedTurnAction> {
-        let Some(leaf) = self.active_leaf() else {
-            return Vec::new();
-        };
-        if matches!(leaf.body, CoreMessage::User { .. }) {
-            let has_child = self
-                .children
-                .get(&Some(leaf.id))
-                .is_some_and(|kids| !kids.is_empty());
-            return if has_child {
-                Vec::new()
-            } else {
-                vec![UnclosedTurnAction::ClosingAssistant]
-            };
+        match self.active_leaf() {
+            Some(leaf) if self.owes_reply(leaf) => self.closing_actions(leaf),
+            _ => Vec::new(),
         }
-        if !self.owes_reply(leaf) {
-            return Vec::new();
-        }
-        let mut actions = self.cancelled_results(leaf);
-        actions.push(UnclosedTurnAction::ClosingAssistant);
-        actions
     }
 
     /// Actions that record a failed turn at the active leaf: the tool results its unanswered
     /// calls never produced, then the failed reply the turn owes.
     pub(crate) fn failed_turn_actions(&self) -> Vec<UnclosedTurnAction> {
-        let Some(leaf) = self.active_leaf() else {
-            return Vec::new();
-        };
-        let mut actions = self.cancelled_results(leaf);
-        actions.push(UnclosedTurnAction::ClosingAssistant);
-        actions
+        self.active_leaf()
+            .map_or_else(Vec::new, |leaf| self.closing_actions(leaf))
     }
 
     pub(crate) fn push_message(&mut self, msg: StoredMessage) -> Arc<StoredMessage> {
@@ -213,26 +193,30 @@ impl LoadedTree {
     /// Whether the turn `leaf` belongs to still owes the assistant reply that follows it.
     fn owes_reply(&self, leaf: &StoredMessage) -> bool {
         match &leaf.body {
+            CoreMessage::User { .. } => self
+                .children
+                .get(&Some(leaf.id))
+                .is_none_or(|kids| kids.is_empty()),
             CoreMessage::Assistant { .. } => {
                 asked_for_tools(leaf) && !self.unanswered_tool_calls_from(leaf).is_empty()
             }
             CoreMessage::ToolResult { .. } => self.step_of(leaf).is_some_and(asked_for_tools),
-            CoreMessage::User { .. } => false,
         }
     }
 
-    /// The assistant step whose tool calls `leaf` answers.
-    fn step_of(&self, leaf: &StoredMessage) -> Option<&StoredMessage> {
-        let mut cursor = leaf.parent_id;
-        while let Some(id) = cursor {
-            let node = self.messages[*self.index_by_id.get(&id)?].as_ref();
-            match node.body {
-                CoreMessage::Assistant { .. } => return Some(node),
-                CoreMessage::ToolResult { .. } => cursor = node.parent_id,
-                CoreMessage::User { .. } => return None,
-            }
+    /// The message the run of tool results ending at `leaf` follows.
+    fn step_of<'tree>(&'tree self, leaf: &'tree StoredMessage) -> Option<&'tree StoredMessage> {
+        let mut node = leaf;
+        while matches!(node.body, CoreMessage::ToolResult { .. }) {
+            node = self.messages[*self.index_by_id.get(&node.parent_id?)?].as_ref();
         }
-        None
+        Some(node)
+    }
+
+    fn closing_actions(&self, leaf: &StoredMessage) -> Vec<UnclosedTurnAction> {
+        let mut actions = self.cancelled_results(leaf);
+        actions.push(UnclosedTurnAction::ClosingAssistant);
+        actions
     }
 
     fn unanswered_tool_calls_from(&self, start: &StoredMessage) -> Vec<(String, String)> {

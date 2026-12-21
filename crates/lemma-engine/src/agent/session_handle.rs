@@ -607,11 +607,12 @@ mod tests {
         let logged = read_parsed_log(&sessions.log_path(session.id))
             .await?
             .messages;
-        let [_, _, _, failed] = logged.as_slice() else {
-            return Err(
-                format!("expected the failed reply after the tool result: {logged:?}").into(),
-            );
-        };
+        assert_eq!(
+            logged.len(),
+            4,
+            "the failed reply follows the tool result: {logged:?}"
+        );
+        let failed = &logged[3];
         assert_eq!(failed.parent_id, Some(result.id), "{failed:?}");
         assert_eq!(failed.status, MessageStatus::Error, "{failed:?}");
         assert_eq!(failed.failure, Some(failure), "{failed:?}");
@@ -633,9 +634,12 @@ mod tests {
         let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
         let messages = reloaded.list_messages(&sessions).await?.messages;
 
-        let [_, _, _, closing] = messages.as_slice() else {
-            return Err(format!("the open turn owes a reply: {messages:?}").into());
-        };
+        assert_eq!(
+            messages.len(),
+            4,
+            "the open turn owes a reply: {messages:?}"
+        );
+        let closing = &messages[3];
         assert_eq!(closing.parent_id, Some(result.id), "{closing:?}");
         assert_eq!(closing.status, MessageStatus::Error, "{closing:?}");
         assert_eq!(
@@ -671,9 +675,8 @@ mod tests {
         let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
         let messages = reloaded.list_messages(&sessions).await?.messages;
 
-        let [_, _, _, aborted] = messages.as_slice() else {
-            return Err(format!("the abort closes the turn: {messages:?}").into());
-        };
+        assert_eq!(messages.len(), 4, "the abort closes the turn: {messages:?}");
+        let aborted = &messages[3];
         assert_eq!(aborted.status, MessageStatus::Aborted, "{aborted:?}");
         assert_eq!(aborted.failure, None, "{aborted:?}");
         let _ = fs::remove_dir_all(&dir);

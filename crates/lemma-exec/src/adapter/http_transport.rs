@@ -81,31 +81,32 @@ pub trait HttpTransport: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<Bytes, TransportError>> + Send;
 }
 
-/// Default transport backed by reqwest with a 15-second connect timeout and,
-/// for POST streams, a 15-minute idle timeout on the wait for the response
-/// headers and for each body chunk.
+/// Default transport backed by reqwest with a 15-second connect timeout, a 10-second total
+/// timeout on GETs, and, for POST streams, a 15-minute idle timeout on the wait for the
+/// response headers and for each body chunk.
 #[derive(Debug, Clone)]
 pub struct ReqwestTransport {
     client: Client,
     stream_idle_timeout: Duration,
+    get_timeout: Duration,
 }
 
 impl Default for ReqwestTransport {
     fn default() -> Self {
-        Self::with_stream_idle_timeout(STREAM_IDLE_TIMEOUT)
+        Self::with_timeouts(STREAM_IDLE_TIMEOUT, GET_TIMEOUT)
     }
 }
 
 impl ReqwestTransport {
-    /// Creates the transport with production connect and stream-idle timeouts.
+    /// Creates the transport with production connect, stream-idle, and GET timeouts.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Creates the transport with a custom stream idle timeout.
+    /// Creates the transport with a custom stream idle timeout and GET timeout.
     #[must_use]
-    pub fn with_stream_idle_timeout(stream_idle_timeout: Duration) -> Self {
+    pub fn with_timeouts(stream_idle_timeout: Duration, get_timeout: Duration) -> Self {
         let client = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .build()
@@ -113,6 +114,7 @@ impl ReqwestTransport {
         Self {
             client,
             stream_idle_timeout,
+            get_timeout,
         }
     }
 }
@@ -152,14 +154,6 @@ async fn error_body(resp: Response) -> Result<String, TransportError> {
 
 fn read_failure(cause: &reqwest::Error) -> TransportError {
     TransportError::Classified(error::interrupted(format!("read response body: {cause}")))
-}
-
-fn json_failure(cause: &reqwest::Error) -> TransportError {
-    TransportError::Classified(if cause.is_decode() {
-        error::endpoint_mismatch(format!("bad json: {cause}"))
-    } else {
-        error::interrupted(format!("read response body: {cause}"))
-    })
 }
 
 fn with_headers(mut req: RequestBuilder, headers: Vec<(String, String)>) -> RequestBuilder {
@@ -205,12 +199,15 @@ impl HttpTransport for ReqwestTransport {
         url: String,
         headers: Vec<(String, String)>,
     ) -> Result<Value, TransportError> {
-        let req = with_headers(self.client.get(&url).timeout(GET_TIMEOUT), headers);
-        send(req)
+        let req = with_headers(self.client.get(&url).timeout(self.get_timeout), headers);
+        let body = send(req)
             .await?
-            .json()
+            .bytes()
             .await
-            .map_err(|cause| json_failure(&cause))
+            .map_err(|cause| read_failure(&cause))?;
+        serde_json::from_slice(&body).map_err(|cause| {
+            TransportError::Classified(error::endpoint_mismatch(format!("bad json: {cause}")))
+        })
     }
 
     async fn get_bytes(
@@ -219,7 +216,7 @@ impl HttpTransport for ReqwestTransport {
         headers: Vec<(String, String)>,
         max_bytes: usize,
     ) -> Result<Bytes, TransportError> {
-        let req = with_headers(self.client.get(&url).timeout(GET_TIMEOUT), headers);
+        let req = with_headers(self.client.get(&url).timeout(self.get_timeout), headers);
         let resp = send(req).await?;
         if let Some(len) = resp.content_length()
             && len > u64::try_from(max_bytes).unwrap_or(u64::MAX)
@@ -288,18 +285,14 @@ mod tests {
     #[test]
     fn serialize_body_reports_serialization_errors() {
         assert!(serialize_body(&ToggleSerialize(false)).is_ok());
-        let Err(error) = serialize_body(&ToggleSerialize(true)) else {
-            panic!("a failing serializer must fail");
-        };
-        assert_eq!(
-            error.failure.kind,
-            failure::internal(String::new()).kind,
-            "serialization failure classification"
-        );
+        let failed = serialize_body(&ToggleSerialize(true));
         assert!(
-            error.failure.detail.contains("serialize request: boom"),
-            "expected serialize error, got {}",
-            error.failure.detail
+            matches!(
+                &failed,
+                Err(error) if error.failure.kind == failure::internal(String::new()).kind
+                    && error.failure.detail.contains("serialize request: boom")
+            ),
+            "a failing serializer fails as internal with its cause: {failed:?}"
         );
     }
 }

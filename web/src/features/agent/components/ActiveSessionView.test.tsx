@@ -829,6 +829,31 @@ it("shows a failure line under every failed reply and offers the actions of the 
     expect(onOpenProvider).toHaveBeenCalledExactlyOnceWith("p1");
 });
 
+it("offers no actions for a failed turn whose failure maps to none", async () => {
+    rpc.listMessages.mockResolvedValue(
+        history(
+            [
+                protoMessage("u1", "user", "Hello"),
+                protoMessage("a1", "assistant", "", {
+                    parentId: "u1",
+                    status: MessageStatus.ERROR,
+                    failure: create(FailureSchema, {
+                        kind: { case: "internal", value: {} },
+                        detail: "db: closed",
+                    }),
+                }),
+            ],
+            "a1",
+        ),
+    );
+
+    renderActive();
+
+    expect(await screen.findByText("Internal error")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Switch model" })).toBeNull();
+});
+
 it("renders streaming step, queued count, steer, follow-up, abort error toast, and reconnect indicators", async () => {
     const user = userEvent.setup();
     renderActive();

@@ -1,10 +1,8 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
-import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
 
 /** One immutable entry of the message list: a question, or the reply that answers it. */
 @Immutable
@@ -42,17 +40,9 @@ internal sealed interface MessageEntry {
         val pending: Boolean
             get() = open && finalReply?.blocksList.isNullOrEmpty()
 
-        /** How the closed reply ended, or null while it runs or holds no step. */
-        val outcome: MessageStatus?
-            get() = if (open) null else finalReply?.status
-
-        /** Why the closed reply failed; the unset failure while it did not. */
-        val failure: Failure
-            get() = finalReply?.failure ?: Failure.getDefaultInstance()
-
-        /** Whether the provider's content policy ended this reply early. */
-        val contentFiltered: Boolean
-            get() = finalReply?.contentFiltered == true
+        /** The final step of the closed reply, or null while it runs or holds no step. */
+        val closedReply: Message?
+            get() = if (open) null else finalReply
 
         override val key: String
             get() = if (questionId == null) items.first().id else "$questionId:reply"

@@ -21,6 +21,8 @@ import {
 import type { Provider, WebProvider } from "@/gen/lemma/v1/provider_pb";
 import {
     ListMessagesResponseSchema,
+    MessageRole,
+    MessageStatus,
     SessionSchema,
 } from "@/gen/lemma/v1/session_pb";
 import type { Session } from "@/gen/lemma/v1/session_pb";
@@ -444,6 +446,57 @@ it("opens provider settings from the empty model picker", async () => {
     await user.click(screen.getByRole("link", { name: "Back to sessions" }));
     await atPath("/");
     expect(window.location.pathname).toBe("/");
+});
+
+it("opens the provider of a failed reply from its failure actions", async () => {
+    const user = userEvent.setup();
+    rpc.listProviders.mockResolvedValue({
+        capabilityCatalog: [],
+        paramCatalog: [],
+        providers: ["Acme", "Beta"].map((name) =>
+            create(ProviderSchema, {
+                id: name.toLowerCase(),
+                source: ProviderSource.CUSTOM,
+                enabled: true,
+                apiFormat: ApiFormat.OPENAI,
+                name,
+            }),
+        ),
+    });
+    rpc.listMessages.mockResolvedValue(
+        create(ListMessagesResponseSchema, {
+            messages: [
+                {
+                    id: "u1",
+                    role: MessageRole.USER,
+                    status: MessageStatus.DONE,
+                    blocks: [{ kind: { case: "text", value: { text: "Hi" } } }],
+                },
+                {
+                    id: "a1",
+                    parentId: "u1",
+                    role: MessageRole.ASSISTANT,
+                    status: MessageStatus.ERROR,
+                    providerId: "beta",
+                    model: "m1",
+                    failure: {
+                        kind: { case: "unauthenticated", value: {} },
+                        detail: "upstream 401",
+                    },
+                },
+            ],
+            leafId: "a1",
+        }),
+    );
+    await start("/sessions/c1");
+
+    await user.click(
+        await screen.findByRole("button", { name: "Open provider settings" }),
+    );
+
+    await atPath("/settings/providers");
+    expect(window.location.search).toBe("?provider=beta");
+    expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
 });
 
 it.each(["/settings", "/settings/unknown", "/settings/Providers"])(

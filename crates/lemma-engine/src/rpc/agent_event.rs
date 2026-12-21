@@ -256,17 +256,27 @@ mod tests {
 
         let response = watch_frame_to_proto(frame);
 
-        let Some(session_event::Kind::TurnError(event)) = &response.events[0].kind else {
-            panic!("the event is a turn error: {:?}", response.events[0]);
-        };
-        assert_eq!(event.failure.as_option(), Some(&classified));
-        let Some(outcome) = response.last_outcome.as_option() else {
-            panic!("the frame carries an outcome: {response:?}");
-        };
-        let Some(turn_outcome::Kind::Error(error)) = &outcome.kind else {
-            panic!("the outcome is an error: {outcome:?}");
-        };
-        assert_eq!(error.failure.as_option(), Some(&classified));
+        assert!(
+            matches!(
+                &response.events[0].kind,
+                Some(session_event::Kind::TurnError(event))
+                    if event.failure.as_option() == Some(&classified)
+            ),
+            "the event is a turn error with its failure: {:?}",
+            response.events[0]
+        );
+        let outcome = response
+            .last_outcome
+            .as_option()
+            .and_then(|outcome| outcome.kind.as_ref());
+        assert!(
+            matches!(
+                outcome,
+                Some(turn_outcome::Kind::Error(error))
+                    if error.failure.as_option() == Some(&classified)
+            ),
+            "the outcome is an error with its failure: {response:?}"
+        );
     }
 
     #[test]

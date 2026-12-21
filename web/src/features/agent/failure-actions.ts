@@ -46,48 +46,23 @@ export function failureActions(
 function invalidArgumentActions(
     reason: InvalidArgument_Reason,
 ): readonly FailureAction[] {
-    switch (reason) {
-        case InvalidArgument_Reason.CONTEXT_LIMIT:
-            return ["newSession", "switchModel"];
-        case InvalidArgument_Reason.UNSPECIFIED:
-        case InvalidArgument_Reason.FIELD:
-        case InvalidArgument_Reason.PROVIDER_REJECTED:
-            return [];
-        default:
-            return unknownActions(reason);
-    }
+    return reason === InvalidArgument_Reason.CONTEXT_LIMIT
+        ? ["newSession", "switchModel"]
+        : [];
 }
 
 function notFoundActions(
     resource: NotFound_Resource,
 ): readonly FailureAction[] {
-    switch (resource) {
-        case NotFound_Resource.MODEL:
-            return ["switchModel"];
-        case NotFound_Resource.UNSPECIFIED:
-        case NotFound_Resource.SESSION:
-        case NotFound_Resource.PROVIDER:
-        case NotFound_Resource.MESSAGE:
-        case NotFound_Resource.DIRECTORY:
-            return [];
-        default:
-            return unknownActions(resource);
-    }
+    return resource === NotFound_Resource.MODEL ? ["switchModel"] : [];
 }
 
 function failedPreconditionActions(
     reason: FailedPrecondition_Reason,
 ): readonly FailureAction[] {
-    switch (reason) {
-        case FailedPrecondition_Reason.ENDPOINT_MISMATCH:
-            return ["openProviderSettings"];
-        case FailedPrecondition_Reason.UNSPECIFIED:
-        case FailedPrecondition_Reason.SESSION_BUSY:
-        case FailedPrecondition_Reason.API_KEY_REQUIRED:
-            return [];
-        default:
-            return unknownActions(reason);
-    }
+    return reason === FailedPrecondition_Reason.ENDPOINT_MISMATCH
+        ? ["openProviderSettings"]
+        : [];
 }
 
 function resourceExhaustedActions(
@@ -99,10 +74,8 @@ function resourceExhaustedActions(
             return ["retry"];
         case ResourceExhausted_Reason.QUOTA_EXHAUSTED:
             return ["switchModel"];
-        case ResourceExhausted_Reason.UNSPECIFIED:
-            return [];
         default:
-            return unknownActions(reason);
+            return [];
     }
 }
 
@@ -117,16 +90,7 @@ function unavailableActions(
         case Unavailable_Reason.PROVIDER_TIMEOUT:
         case Unavailable_Reason.REPLY_INTERRUPTED:
             return ["retry"];
-        case Unavailable_Reason.UNSPECIFIED:
-        case Unavailable_Reason.ENGINE_DISCONNECTED:
-        case Unavailable_Reason.REQUEST_TIMEOUT:
-            return [];
         default:
-            return unknownActions(reason);
+            return [];
     }
-}
-
-/** The actions of a value no member of its enum names: none. */
-function unknownActions(_value: never): readonly FailureAction[] {
-    return [];
 }

@@ -273,6 +273,13 @@ fn rows() -> Vec<Row> {
             expected: rate_or_quota(),
         },
         Row {
+            name: "D03 gemini API_KEY_INVALID inside an array of chunks",
+            format: ApiFormat::Gemini,
+            status: 400,
+            body: r#"[{"error":{"code":400,"message":"API key not valid","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}]"#,
+            expected: api_key(),
+        },
+        Row {
             name: "D08 other 400",
             format: ApiFormat::OpenAiCompatible,
             status: 400,

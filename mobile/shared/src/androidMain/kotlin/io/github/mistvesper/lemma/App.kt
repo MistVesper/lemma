@@ -118,13 +118,7 @@ private fun NavGraphBuilder.appRoutes(
                 createSession = sessions::createSession,
                 onOpenDrawer = openDrawer,
                 onManageProviders = { navController.navigate(ProviderGraph) },
-                onOpenProvider = { id ->
-                    if (id.isEmpty()) {
-                        navController.navigate(ProviderGraph)
-                    } else {
-                        navController.navigate(ProviderDetailRoute(id))
-                    }
-                },
+                onOpenProvider = { id -> navController.navigate(ProviderDetailRoute(id)) },
             )
         }
     }

@@ -132,7 +132,7 @@ internal fun Message.withToolOutput(delta: String): Message =
 internal fun Message.withStatus(status: MessageStatus, failure: Failure?, at: Timestamp?): Message {
     val blocks = blocksList.closingThinking(at, keepIndex = -1)
     val unchanged = blocks.indices.all { blocks[it] === blocksList[it] }
-    val sameFailure = if (failure == null) !hasFailure() else failure == this.failure
+    val sameFailure = (failure ?: Failure.getDefaultInstance()) == this.failure
     if (this.status == status && sameFailure && unchanged) return this
     return copy {
         this.status = status

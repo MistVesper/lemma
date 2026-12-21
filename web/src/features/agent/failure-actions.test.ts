@@ -189,6 +189,10 @@ it("offers none for a failure no row names", () => {
             case: "internal",
             value: { reason: Internal_Reason.GENERAL },
         }),
+        failure({
+            case: "resourceExhausted",
+            value: { reason: ResourceExhausted_Reason.UNSPECIFIED },
+        }),
         failure({ case: "resourceExhausted", value: unknownReason }),
         create(FailureSchema, {}),
     ];

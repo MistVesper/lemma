@@ -5,9 +5,21 @@ import { expect, it } from "vitest";
 
 import { i18n } from "@/i18n";
 
-import { FailureLines, FailureNotice } from "./failure-notice";
+import { FailureLine, FailureLines, FailureNotice } from "./failure-notice";
 
 const t = i18n.t;
+
+it("reads an absent failure as the general internal text without a detail", () => {
+    render(
+        <FailureLine
+            failure={undefined}
+            t={t}
+        />,
+    );
+
+    expect(screen.getByText("Internal error")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull();
+});
 
 it("shows the failure text and copies its detail", async () => {
     const user = userEvent.setup();

@@ -13,6 +13,8 @@ use lemma_store::session::{
 };
 use uuid::Uuid;
 
+use crate::rpc::failure_mapping;
+
 pub(crate) fn session_to_proto(c: &DomainSession, active_message_id: Option<Uuid>) -> Session {
     Session {
         id: c.id.to_string(),
@@ -51,7 +53,11 @@ pub(crate) fn message_to_proto(m: &DomainMessage) -> Message {
         }
         .into(),
         created_at: Timestamp::from(m.created_at).into(),
-        failure: m.failure.clone().into(),
+        failure: m
+            .failure
+            .as_ref()
+            .map(failure_mapping::failure_to_proto)
+            .into(),
         content_filtered: matches!(
             core_msg,
             CoreMessage::Assistant {
@@ -136,11 +142,13 @@ pub(crate) fn web_source_to_proto(source: &CoreWebSearchSource) -> WebSearchSour
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use lemma_core::failure;
-    use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent};
-    use lemma_proto::lemma::v1;
+    use lemma_core::{
+        ContentBlock, Failure, FailureReason, Message as CoreMessage, StopReason, TextContent,
+    };
     use lemma_store::session::{Message as DomainMessage, MessageStatus as DomainMessageStatus};
     use uuid::Uuid;
+
+    use crate::rpc::failure_mapping;
 
     use super::message_to_proto;
 
@@ -172,8 +180,8 @@ mod tests {
 
     #[test]
     fn a_failed_reply_carries_its_failure_and_a_settled_one_carries_none() {
-        let classified = failure::resource_exhausted(
-            v1::resource_exhausted::Reason::QuotaExhausted,
+        let classified = Failure::new(
+            FailureReason::QuotaExhausted,
             "upstream 429: insufficient_quota".to_owned(),
         );
         let mut failed = stored(assistant(StopReason::Stop), DomainMessageStatus::Error);
@@ -181,7 +189,7 @@ mod tests {
 
         assert_eq!(
             message_to_proto(&failed).failure.as_option(),
-            Some(&classified),
+            Some(&failure_mapping::failure_to_proto(&classified)),
             "the stored failure travels unchanged"
         );
         assert_eq!(

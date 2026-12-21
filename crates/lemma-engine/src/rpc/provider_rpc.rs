@@ -274,10 +274,9 @@ mod tests {
     use buffa::bytes::Bytes;
     use buffa::view::HasMessageView;
     use connectrpc::{RequestContext, ServiceRequest};
-    use lemma_core::failure;
     use lemma_core::{
-        Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError,
-        ModelRequest, RegistryProvider,
+        Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
+        FailureReason, ModelError, ModelRequest, RegistryProvider,
     };
     use lemma_proto::lemma::v1;
     use lemma_store::db;
@@ -291,8 +290,8 @@ mod tests {
 
     impl Adapter for StubAdapter {
         async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-            Err(ModelError::new(failure::unavailable(
-                v1::unavailable::Reason::ProviderUnreachable,
+            Err(ModelError::new(Failure::new(
+                FailureReason::ProviderUnreachable,
                 "no upstream".to_owned(),
             )))
         }

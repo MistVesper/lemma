@@ -1,7 +1,6 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
-use lemma_core::failure::internal;
-use lemma_proto::lemma::v1::Failure;
+use lemma_core::{Failure, FailureReason};
 use lemma_store::session::SessionError;
 use thiserror::Error;
 
@@ -17,7 +16,9 @@ impl LoopError {
     /// The failure this loop error surfaces as; no user can fix a session store or tree fault.
     pub(crate) fn failure(&self) -> Failure {
         match self {
-            Self::Store(_) | Self::NotFound(_) => internal(self.to_string()),
+            Self::Store(_) | Self::NotFound(_) => {
+                Failure::new(FailureReason::Internal, self.to_string())
+            }
         }
     }
 }

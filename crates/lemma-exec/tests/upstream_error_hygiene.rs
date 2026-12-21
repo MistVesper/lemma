@@ -7,9 +7,8 @@ use std::error::Error;
 
 use bytes::Bytes;
 use futures::{StreamExt, stream};
-use lemma_core::{Adapter, ApiFormat, Connector, Endpoint, ModelError, failure};
+use lemma_core::{Adapter, ApiFormat, Connector, Endpoint, Failure, FailureReason, ModelError};
 use lemma_exec::adapter::{ByteStream, HttpConnector, HttpTransport, TransportError};
-use lemma_proto::lemma::v1::unavailable;
 use serde_json::Value;
 
 use crate::common::ask;
@@ -98,8 +97,8 @@ impl HttpTransport for BodyTransport {
 }
 
 fn refusal(detail: &str) -> ModelError {
-    ModelError::new(failure::unavailable(
-        unavailable::Reason::ProviderUnreachable,
+    ModelError::new(Failure::new(
+        FailureReason::ProviderUnreachable,
         detail.to_owned(),
     ))
 }

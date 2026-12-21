@@ -169,8 +169,7 @@ pub(crate) fn tool_result(
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use lemma_core::ApiFormat;
-    use lemma_core::failure::internal;
+    use lemma_core::{ApiFormat, Failure, FailureReason};
     use lemma_store::session::MessageStatus;
     use uuid::Uuid;
 
@@ -194,7 +193,7 @@ mod tests {
         assert_eq!(with_meta.status, MessageStatus::Aborted);
         assert_eq!(with_meta.failure, None);
 
-        let failure = internal("store: disk full".to_owned());
+        let failure = Failure::new(FailureReason::Internal, "store: disk full".to_owned());
         let without_meta = closing_assistant(
             Uuid::new_v4(),
             Uuid::new_v4(),

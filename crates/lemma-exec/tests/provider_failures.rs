@@ -4,12 +4,8 @@ mod common;
 
 use std::error::Error;
 
-use lemma_core::{Adapter, ApiFormat, Connector, StopReason, StreamEvent, failure};
+use lemma_core::{Adapter, ApiFormat, Connector, Failure, FailureReason, StopReason, StreamEvent};
 use lemma_exec::adapter::HttpConnector;
-use lemma_proto::lemma::v1::{
-    Failure, failed_precondition, invalid_argument, not_found, permission_denied,
-    resource_exhausted, unauthenticated, unavailable,
-};
 use serde_json::json;
 
 use crate::common::{ScriptedTransport, ask, collect, collect_outcomes, endpoint};
@@ -30,55 +26,55 @@ struct Frame {
 }
 
 fn api_key() -> Failure {
-    failure::unauthenticated(unauthenticated::Reason::ApiKeyInvalid, String::new())
+    Failure::new(FailureReason::ApiKeyInvalid, String::new())
 }
 
 fn denied() -> Failure {
-    failure::permission_denied(permission_denied::Reason::ProviderDenied, String::new())
+    Failure::new(FailureReason::ProviderDenied, String::new())
 }
 
 fn model() -> Failure {
-    failure::not_found(not_found::Resource::Model, String::new())
+    Failure::new(FailureReason::ModelNotFound, String::new())
 }
 
 fn mismatch() -> Failure {
-    failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new())
+    Failure::new(FailureReason::EndpointMismatch, String::new())
 }
 
 fn context_limit() -> Failure {
-    failure::invalid_argument(invalid_argument::Reason::ContextLimit, String::new())
+    Failure::new(FailureReason::ContextLimit, String::new())
 }
 
 fn rejected() -> Failure {
-    failure::invalid_argument(invalid_argument::Reason::ProviderRejected, String::new())
+    Failure::new(FailureReason::ProviderRejected, String::new())
 }
 
 fn quota() -> Failure {
-    failure::resource_exhausted(resource_exhausted::Reason::QuotaExhausted, String::new())
+    Failure::new(FailureReason::QuotaExhausted, String::new())
 }
 
 fn rate_limited() -> Failure {
-    failure::resource_exhausted(resource_exhausted::Reason::RateLimited, String::new())
+    Failure::new(FailureReason::RateLimited, String::new())
 }
 
 fn rate_or_quota() -> Failure {
-    failure::resource_exhausted(resource_exhausted::Reason::RateOrQuota, String::new())
+    Failure::new(FailureReason::RateOrQuota, String::new())
 }
 
 fn provider_timeout() -> Failure {
-    failure::unavailable(unavailable::Reason::ProviderTimeout, String::new())
+    Failure::new(FailureReason::ProviderTimeout, String::new())
 }
 
 fn provider_failure() -> Failure {
-    failure::unavailable(unavailable::Reason::ProviderFailure, String::new())
+    Failure::new(FailureReason::ProviderFailure, String::new())
 }
 
 fn interrupted() -> Failure {
-    failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new())
+    Failure::new(FailureReason::ReplyInterrupted, String::new())
 }
 
 fn internal() -> Failure {
-    failure::internal(String::new())
+    Failure::new(FailureReason::Internal, String::new())
 }
 
 fn rows() -> Vec<Row> {
@@ -556,7 +552,7 @@ async fn a_non_2xx_answer_lands_in_the_row_of_its_status_and_fields() -> Result<
             return Err(format!("{} streamed", row.name).into());
         };
         assert_eq!(
-            error.failure.kind, row.expected.kind,
+            error.failure.reason, row.expected.reason,
             "{}: {}",
             row.name, error.failure.detail
         );
@@ -575,7 +571,7 @@ async fn a_mid_stream_error_event_lands_in_the_row_of_its_fields() -> Result<(),
             return Err(format!("{} ended normally", frame.name).into());
         };
         assert_eq!(
-            error.failure.kind, frame.expected.kind,
+            error.failure.reason, frame.expected.reason,
             "{}: {}",
             frame.name, error.failure.detail
         );
@@ -613,8 +609,8 @@ async fn a_stream_without_its_terminal_event_is_interrupted_after_its_events()
             return Err(format!("{format:?} ended normally").into());
         };
         assert_eq!(
-            error.failure.kind,
-            interrupted().kind,
+            error.failure.reason,
+            interrupted().reason,
             "{format:?}: {}",
             error.failure.detail
         );
@@ -641,8 +637,8 @@ async fn a_stream_without_any_recognizable_event_is_an_endpoint_mismatch()
                 return Err(format!("{format:?} accepted {body}").into());
             };
             assert_eq!(
-                error.failure.kind,
-                mismatch().kind,
+                error.failure.reason,
+                mismatch().reason,
                 "{format:?} {body}: {}",
                 error.failure.detail
             );
@@ -673,8 +669,8 @@ async fn a_non_streamed_body_that_does_not_parse_is_an_endpoint_mismatch()
             return Err(format!("{format:?} accepted {body}").into());
         };
         assert_eq!(
-            error.failure.kind,
-            mismatch().kind,
+            error.failure.reason,
+            mismatch().reason,
             "{format:?} {body}: {}",
             error.failure.detail
         );
@@ -695,8 +691,8 @@ async fn a_model_list_that_does_not_parse_is_an_endpoint_mismatch() -> Result<()
             return Err(format!("{format:?} accepted an unknown list").into());
         };
         assert_eq!(
-            error.failure.kind,
-            mismatch().kind,
+            error.failure.reason,
+            mismatch().reason,
             "{format:?}: {}",
             error.failure.detail
         );
@@ -723,8 +719,8 @@ async fn an_event_over_the_size_limit_and_a_step_over_the_tool_call_limit_are_in
         return Err("an oversized event was accepted".into());
     };
     assert_eq!(
-        error.failure.kind,
-        internal().kind,
+        error.failure.reason,
+        internal().reason,
         "oversized event: {}",
         error.failure.detail
     );
@@ -747,8 +743,8 @@ async fn an_event_over_the_size_limit_and_a_step_over_the_tool_call_limit_are_in
         return Err("a step over the tool call limit was accepted".into());
     };
     assert_eq!(
-        error.failure.kind,
-        internal().kind,
+        error.failure.reason,
+        internal().reason,
         "tool call limit: {}",
         error.failure.detail
     );
@@ -948,8 +944,8 @@ async fn a_transport_failure_reaches_the_caller_with_its_classification()
         .find_map(Result::err)
         .ok_or("the stream carried no failure")?;
     assert_eq!(
-        error.failure.kind,
-        interrupted().kind,
+        error.failure.reason,
+        interrupted().reason,
         "body read failure: {}",
         error.failure.detail
     );

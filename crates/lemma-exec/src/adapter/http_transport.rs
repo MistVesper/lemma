@@ -264,7 +264,7 @@ pub(crate) async fn collect_bytes(mut stream: ByteStream) -> Result<Vec<u8>, Mod
 
 #[cfg(test)]
 mod tests {
-    use lemma_core::failure;
+    use lemma_core::FailureReason;
     use serde::ser::Error as SerError;
     use serde::{Serialize, Serializer};
 
@@ -289,7 +289,7 @@ mod tests {
         assert!(
             matches!(
                 &failed,
-                Err(error) if error.failure.kind == failure::internal(String::new()).kind
+                Err(error) if error.failure.reason == FailureReason::Internal
                     && error.failure.detail.contains("serialize request: boom")
             ),
             "a failing serializer fails as internal with its cause: {failed:?}"

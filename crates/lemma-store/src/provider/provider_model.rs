@@ -2,15 +2,13 @@ use std::collections::HashSet;
 use std::mem;
 
 use lemma_core::{
-    ApiFormat, ModelCapabilities, ParamSpec, ParamViolation, ResolvedTurnPlan, TurnParams,
-    WebSearchMode, new_model_defaults, resolve_turn_params, validate_and_normalize_params,
+    ApiFormat, Field, FieldRule, FieldViolation, ModelCapabilities, ParamSpec, ParamViolation,
+    ResolvedTurnPlan, TurnParams, WebSearchMode, new_model_defaults, resolve_turn_params,
+    validate_and_normalize_params,
 };
-use lemma_proto::lemma::v1::FieldViolation;
-use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use serde::{Deserialize, Serialize};
 
 use crate::provider::provider_error::ProviderError;
-use crate::provider::violation::model_violation;
 
 /// One model entry configured on a provider.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -90,7 +88,7 @@ pub(crate) fn validate_models(
     let mut violations = Vec::new();
     let mut out = Vec::with_capacity(models.len());
     let mut seen: HashSet<String> = HashSet::with_capacity(models.len());
-    for (mut model, index) in models.into_iter().zip(0u32..) {
+    for (mut model, model_index) in models.into_iter().zip(0u32..) {
         model.id = model.id.trim().to_owned();
         model.name = model.name.trim().to_owned();
         if model.name.is_empty() {
@@ -99,26 +97,31 @@ pub(crate) fn validate_models(
         model.vendor = model.vendor.trim().to_owned();
         model.release_date = model.release_date.trim().to_owned();
         if model.id.is_empty() {
-            violations.push(model_violation(Field::ModelId, Rule::Required, index, ""));
+            violations.push(FieldViolation::new(
+                Field::ModelId { model_index },
+                FieldRule::Required,
+            ));
         } else if !seen.insert(model.id.clone()) {
-            violations.push(model_violation(Field::ModelId, Rule::Taken, index, ""));
+            violations.push(FieldViolation::new(
+                Field::ModelId { model_index },
+                FieldRule::Taken,
+            ));
         }
         if model.context_window == 0 {
-            violations.push(model_violation(
-                Field::ModelContextWindow,
-                Rule::Required,
-                index,
-                "",
+            violations.push(FieldViolation::new(
+                Field::ModelContextWindow { model_index },
+                FieldRule::Required,
             ));
         }
         match validate_and_normalize_params(api_format, mem::take(&mut model.params)) {
             Ok(params) => model.params = params,
             Err(error) => match error.violation {
-                ParamViolation::OutOfRange => violations.push(model_violation(
-                    Field::ModelParam,
-                    Rule::OutOfRange,
-                    index,
-                    &error.key,
+                ParamViolation::OutOfRange => violations.push(FieldViolation::new(
+                    Field::ModelParam {
+                        model_index,
+                        param_key: error.key,
+                    },
+                    FieldRule::OutOfRange,
                 )),
                 ParamViolation::Unsupported => {
                     return Err(ProviderError::ModelParamsInvalid(error));

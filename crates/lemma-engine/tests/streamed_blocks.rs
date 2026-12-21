@@ -9,20 +9,18 @@ use futures::stream;
 use lemma_store::db::{self, DbPool};
 use serde_json::json;
 
-use lemma_core::failure;
-use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
+use lemma_core::{Adapter, BoxEventStream, Failure, FailureReason, ModelError, ModelRequest};
 use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
     WebSearchContent, WebSearchSource,
 };
 use lemma_engine::agent::{SessionEvent, SessionEventKind};
-use lemma_proto::lemma::v1;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 use crate::common::{logged_messages, setup};
 
 #[derive(Debug)]
-struct Scripted(Vec<Result<StreamEvent, v1::Failure>>);
+struct Scripted(Vec<Result<StreamEvent, Failure>>);
 
 impl Adapter for Scripted {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
@@ -52,7 +50,7 @@ impl Adapter for Steps {
 
 async fn answer(
     db: &DbPool,
-    events: Vec<Result<StreamEvent, v1::Failure>>,
+    events: Vec<Result<StreamEvent, Failure>>,
 ) -> Result<(Vec<SessionEvent>, StoredMessage), Box<dyn Error>> {
     let env = setup(db, Scripted(events), false).await?;
     let turn_events = env.run(env.request()).await?;
@@ -227,8 +225,8 @@ async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result
 async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Result<(), Box<dyn Error>>
 {
     let db = db::in_memory().await?;
-    let interrupted = failure::unavailable(
-        v1::unavailable::Reason::ReplyInterrupted,
+    let interrupted = Failure::new(
+        FailureReason::ReplyInterrupted,
         "connection reset".to_owned(),
     );
     let events = vec![

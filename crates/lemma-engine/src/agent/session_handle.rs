@@ -242,13 +242,11 @@ mod tests {
     use std::{env, fs};
 
     use chrono::Utc;
-    use lemma_core::failure::{internal, unavailable};
     use lemma_core::{
-        ApiFormat, ContentBlock, Message as CoreMessage, ModelCapabilities, ResolvedTurnPlan,
-        StepParams, StopReason, ToolCall,
+        ApiFormat, ContentBlock, Failure, FailureReason, Message as CoreMessage, ModelCapabilities,
+        ResolvedTurnPlan, StepParams, StopReason, ToolCall,
     };
     use lemma_exec::tool::CancelToken;
-    use lemma_proto::lemma::v1;
     use lemma_store::db;
     use lemma_store::session::{
         Message as StoredMessage, MessageStatus, SessionError, SessionService, read_parsed_log,
@@ -478,7 +476,10 @@ mod tests {
             .close_failed_turn(
                 &sessions,
                 (Uuid::new_v4(), "m", ApiFormat::Anthropic),
-                &internal("store error: append failed".to_owned()),
+                &Failure::new(
+                    FailureReason::Internal,
+                    "store error: append failed".to_owned(),
+                ),
             )
             .await;
         let _ = handle.slot.finish_with_terminal(
@@ -528,8 +529,8 @@ mod tests {
         assert_eq!(closing.status, MessageStatus::Error);
         assert_eq!(
             closing.failure,
-            Some(unavailable(
-                v1::unavailable::Reason::ReplyInterrupted,
+            Some(Failure::new(
+                FailureReason::ReplyInterrupted,
                 "the engine stopped before the turn finished".to_owned()
             )),
             "an interrupted turn is closed as an interrupted reply"
@@ -595,7 +596,7 @@ mod tests {
             )
             .await?;
 
-        let failure = internal("store error: disk full".to_owned());
+        let failure = Failure::new(FailureReason::Internal, "store error: disk full".to_owned());
         handle
             .close_failed_turn(
                 &sessions,
@@ -644,8 +645,8 @@ mod tests {
         assert_eq!(closing.status, MessageStatus::Error, "{closing:?}");
         assert_eq!(
             closing.failure,
-            Some(unavailable(
-                v1::unavailable::Reason::ReplyInterrupted,
+            Some(Failure::new(
+                FailureReason::ReplyInterrupted,
                 "the engine stopped before the turn finished".to_owned()
             )),
             "loading an interrupted turn closes it as an interrupted reply: {closing:?}"

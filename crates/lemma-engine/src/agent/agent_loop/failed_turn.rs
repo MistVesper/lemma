@@ -1,7 +1,6 @@
 use chrono::Utc;
-use lemma_core::Adapter;
+use lemma_core::{Adapter, Failure};
 use lemma_exec::tool::ExecEnv;
-use lemma_proto::lemma::v1::Failure;
 
 use crate::agent::loop_error::LoopError;
 use crate::agent::session_event::{SessionEventKind, TurnOutcome};

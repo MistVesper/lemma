@@ -6,9 +6,8 @@ use connectrpc::{
     ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
 };
 use futures::StreamExt;
-use lemma_core::Connector;
+use lemma_core::{Connector, FailureReason, Field, FieldRule};
 use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_proto::lemma::v1::send_input_request::BranchView;
 use lemma_proto::lemma::v1::{
     AbortSessionRequest, AbortSessionResponse, SendInputResponse, WatchSessionRequest,
@@ -40,27 +39,29 @@ impl<C: Connector> AgentRpc<C> {
 pub(crate) fn map_agent_error(e: AgentError) -> ConnectError {
     match e {
         AgentError::ContentRequired => {
-            connect_error::field_violation(Field::MessageContent, Rule::Required)
+            connect_error::field_violation(Field::MessageContent, FieldRule::Required)
         }
-        AgentError::ModelRequired => connect_error::field_violation(Field::Model, Rule::Required),
+        AgentError::ModelRequired => {
+            connect_error::field_violation(Field::Model, FieldRule::Required)
+        }
         AgentError::ProviderNotFound => {
-            connect_error::not_found(v1::not_found::Resource::Provider, String::new())
+            connect_error::rejected(FailureReason::ProviderNotFound, String::new())
         }
         AgentError::Provider(error) => map_domain(error),
         AgentError::SessionNotFound => {
-            connect_error::not_found(v1::not_found::Resource::Session, String::new())
+            connect_error::rejected(FailureReason::SessionNotFound, String::new())
         }
         AgentError::MessageNotFound => {
-            connect_error::not_found(v1::not_found::Resource::Message, String::new())
+            connect_error::rejected(FailureReason::MessageNotFound, String::new())
         }
         AgentError::InvalidBranchPoint | AgentError::Store(_) | AgentError::Workspace(_) => {
             connect_error::internal(e.to_string())
         }
         AgentError::SessionBusy => {
-            connect_error::failed_precondition(v1::failed_precondition::Reason::SessionBusy)
+            connect_error::rejected(FailureReason::SessionBusy, String::new())
         }
         AgentError::DirectoryNotFound(directory) => {
-            connect_error::not_found(v1::not_found::Resource::Directory, directory)
+            connect_error::rejected(FailureReason::DirectoryNotFound, directory)
         }
     }
 }

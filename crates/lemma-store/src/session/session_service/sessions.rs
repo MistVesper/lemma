@@ -86,7 +86,7 @@ impl SessionService {
             updated_at: now,
         };
         let header = SessionEntry::Header {
-            version: 1,
+            version: 2,
             id,
             directory,
             created_at: now,

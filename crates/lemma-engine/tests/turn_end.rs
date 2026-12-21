@@ -13,11 +13,9 @@ use serde_json::json;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use lemma_core::failure;
-use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
+use lemma_core::{Adapter, BoxEventStream, Failure, FailureReason, ModelError, ModelRequest};
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
 use lemma_engine::agent::{InputDelivery, SendInputRequest, SessionEventKind};
-use lemma_proto::lemma::v1;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 use crate::common::{append_logged, logged_messages, setup};
@@ -52,8 +50,8 @@ struct Refuses;
 
 impl Adapter for Refuses {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new(failure::resource_exhausted(
-            v1::resource_exhausted::Reason::RateLimited,
+        Err(ModelError::new(Failure::new(
+            FailureReason::RateLimited,
             "HTTP 429: rate limited".to_owned(),
         )))
     }
@@ -133,8 +131,8 @@ async fn a_refused_model_call_ends_the_turn_with_the_model_message() -> Result<(
 
     let events = env.run(env.request()).await?;
 
-    let rate_limited = failure::resource_exhausted(
-        v1::resource_exhausted::Reason::RateLimited,
+    let rate_limited = Failure::new(
+        FailureReason::RateLimited,
         "HTTP 429: rate limited".to_owned(),
     );
     assert!(
@@ -249,8 +247,8 @@ impl Adapter for FailsAfterGate {
         })
         .chain(stream::once(async move {
             gate.notified().await;
-            Err(ModelError::new(failure::unavailable(
-                v1::unavailable::Reason::ReplyInterrupted,
+            Err(ModelError::new(Failure::new(
+                FailureReason::ReplyInterrupted,
                 "stream failed".to_owned(),
             )))
         }));

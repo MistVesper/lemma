@@ -11,11 +11,10 @@ use futures::stream;
 use serde_json::json;
 
 use lemma_core::{
-    Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent, ToolCall, Usage,
+    Adapter, BoxEventStream, Failure, FailureReason, ModelError, ModelRequest, StopReason,
+    StreamEvent, ToolCall, Usage,
 };
 use lemma_engine::agent::SessionEventKind;
-use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::failure::Kind;
 use lemma_store::db;
 use lemma_store::session::MessageStatus;
 
@@ -77,12 +76,8 @@ impl Adapter for TextOnly {
     }
 }
 
-fn is_context_limit(failure: &v1::Failure) -> bool {
-    matches!(
-        &failure.kind,
-        Some(Kind::InvalidArgument(value))
-            if value.reason == v1::invalid_argument::Reason::ContextLimit
-    )
+fn is_context_limit(failure: &Failure) -> bool {
+    failure.reason == FailureReason::ContextLimit
 }
 
 #[tokio::test]

@@ -7,14 +7,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bytes::Bytes;
 use futures::stream;
-use lemma_core::{ModelError, failure};
+use lemma_core::{Failure, FailureReason, ModelError};
 use lemma_exec::adapter::{
     ByteStream, DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend, TransportError,
 };
 use lemma_exec::tool::{
     CancelToken, Tool, ToolError, WebFetchBackend, WebSearchBackend, WebSearchTool,
 };
-use lemma_proto::lemma::v1::unavailable;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -35,8 +34,8 @@ struct ScriptedTransport {
 }
 
 fn upstream(detail: &str) -> ModelError {
-    ModelError::new(failure::unavailable(
-        unavailable::Reason::ProviderFailure,
+    ModelError::new(Failure::new(
+        FailureReason::ProviderFailure,
         detail.to_owned(),
     ))
 }
@@ -85,10 +84,7 @@ impl HttpTransport for ScriptedTransport {
             .map_err(TransportError::Classified)?;
         let chunks = chunks.into_iter().map(|chunk| {
             chunk.map(Bytes::from).map_err(|detail| {
-                ModelError::new(failure::unavailable(
-                    unavailable::Reason::ReplyInterrupted,
-                    detail,
-                ))
+                ModelError::new(Failure::new(FailureReason::ReplyInterrupted, detail))
             })
         });
         Ok(Box::pin(stream::iter(chunks)))

@@ -9,12 +9,11 @@ use std::error::Error;
 use futures::StreamExt;
 use lemma_core::{
     Adapter, ApiFormat, BuiltinWebSearchWire, CacheControlWire, Connector, ContentBlock, Endpoint,
-    ModelCapabilities, ModelRequest, PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent,
-    ThinkingReplay, ToolCall, ToolCallReplay, ToolSpec, Usage, WebSearchContent, WebSearchSource,
-    failure,
+    Failure, FailureReason, ModelCapabilities, ModelRequest, PromptCacheWire, ResolvedWireParams,
+    StopReason, StreamEvent, ThinkingReplay, ToolCall, ToolCallReplay, ToolSpec, Usage,
+    WebSearchContent, WebSearchSource,
 };
 use lemma_exec::adapter::HttpConnector;
-use lemma_proto::lemma::v1::{failed_precondition, unauthenticated, unavailable};
 use serde_json::json;
 
 use crate::common::{
@@ -356,7 +355,7 @@ async fn an_anthropic_error_event_fails_the_stream_with_its_message() -> Result<
     };
     assert_classified(
         &error,
-        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+        &Failure::new(FailureReason::ProviderFailure, String::new()),
     );
     assert!(
         error.failure.detail.contains("Overloaded"),
@@ -423,10 +422,7 @@ async fn a_malformed_payload_fails_the_stream() -> Result<(), Box<dyn Error>> {
         };
         assert_classified(
             &error,
-            &failure::failed_precondition(
-                failed_precondition::Reason::EndpointMismatch,
-                String::new(),
-            ),
+            &Failure::new(FailureReason::EndpointMismatch, String::new()),
         );
         assert!(
             error.failure.detail.starts_with(expected),
@@ -454,7 +450,7 @@ async fn a_refused_request_fails_before_streaming() -> Result<(), Box<dyn Error>
         };
         assert_classified(
             &error,
-            &failure::unauthenticated(unauthenticated::Reason::ApiKeyInvalid, String::new()),
+            &Failure::new(FailureReason::ApiKeyInvalid, String::new()),
         );
         assert_eq!(
             error.failure.detail, "upstream 401: bad ***",
@@ -569,10 +565,7 @@ async fn a_model_list_in_another_format_is_rejected() -> Result<(), Box<dyn Erro
         };
         assert_classified(
             &error,
-            &failure::failed_precondition(
-                failed_precondition::Reason::EndpointMismatch,
-                String::new(),
-            ),
+            &Failure::new(FailureReason::EndpointMismatch, String::new()),
         );
         assert!(
             error.failure.detail.starts_with("bad model list: "),
@@ -1038,7 +1031,7 @@ async fn gemini_reports_a_stream_left_inside_a_thought_as_interrupted() -> Resul
     );
     assert_classified(
         &error,
-        &failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()),
+        &Failure::new(FailureReason::ReplyInterrupted, String::new()),
     );
     assert!(
         error.failure.detail.contains("finishReason"),
@@ -1304,7 +1297,7 @@ async fn openai_responses_maps_incomplete_and_error_events() -> Result<(), Box<d
     };
     assert_classified(
         &error,
-        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+        &Failure::new(FailureReason::ProviderFailure, String::new()),
     );
     assert!(
         error.failure.detail.contains("quota exceeded"),

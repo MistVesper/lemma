@@ -1,10 +1,9 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use futures::StreamExt;
-use lemma_core::failure::internal;
 use lemma_core::{
-    Adapter, Connector, ContentBlock, Message, ModelRequest, StreamEvent, TextContent, TurnParams,
-    WebSearchMode,
+    Adapter, Connector, ContentBlock, Failure, FailureReason, Message, ModelRequest, StreamEvent,
+    TextContent, TurnParams, WebSearchMode,
 };
 use uuid::Uuid;
 
@@ -81,7 +80,8 @@ impl<C: Connector> ProviderService<C> {
                 ) => {}
             }
         }
-        Err(ProviderError::Check(internal(
+        Err(ProviderError::Check(Failure::new(
+            FailureReason::Internal,
             "connection check: the adapter stream ended without a reply or an error".to_owned(),
         )))
     }

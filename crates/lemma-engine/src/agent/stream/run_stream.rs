@@ -1,9 +1,8 @@
 use chrono::{DateTime, Utc};
 
-use lemma_core::StopReason;
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
+use lemma_core::{Failure, StopReason};
 use lemma_exec::tool::CancelToken;
-use lemma_proto::lemma::v1::Failure;
 
 use crate::agent::session_event::SessionEventKind;
 

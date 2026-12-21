@@ -5,12 +5,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bytes::Bytes;
 use futures::{StreamExt, stream};
 use lemma_core::{
-    Adapter, ApiFormat, Connector, ContentBlock, Endpoint, Message, ModelCapabilities, ModelError,
-    ModelRequest, ResolvedWireParams, StopReason, StreamEvent, TextContent, ThinkingContent,
-    ThinkingReplay, ToolCall, ToolSpec, Usage, failure,
+    Adapter, ApiFormat, Connector, ContentBlock, Endpoint, Failure, FailureReason, Message,
+    ModelCapabilities, ModelError, ModelRequest, ResolvedWireParams, StopReason, StreamEvent,
+    TextContent, ThinkingContent, ThinkingReplay, ToolCall, ToolSpec, Usage,
 };
 use lemma_exec::adapter::{ByteStream, HttpConnector, HttpTransport, TransportError};
-use lemma_proto::lemma::v1::{Failure, unavailable};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -93,10 +92,7 @@ impl HttpTransport for ScriptedTransport {
         }
         let chunks = self.chunks.clone().into_iter().map(|chunk| {
             chunk.map(Bytes::from).map_err(|detail| {
-                ModelError::new(failure::unavailable(
-                    unavailable::Reason::ReplyInterrupted,
-                    detail,
-                ))
+                ModelError::new(Failure::new(FailureReason::ReplyInterrupted, detail))
             })
         });
         Ok(Box::pin(stream::iter(chunks)))
@@ -133,12 +129,10 @@ impl HttpTransport for ScriptedTransport {
             return Err(error);
         }
         if self.text.len() > max_bytes {
-            return Err(TransportError::Classified(ModelError::new(
-                failure::unavailable(
-                    unavailable::Reason::ProviderFailure,
-                    format!("response exceeds {max_bytes}-byte limit"),
-                ),
-            )));
+            return Err(TransportError::Classified(ModelError::new(Failure::new(
+                FailureReason::ProviderFailure,
+                format!("response exceeds {max_bytes}-byte limit"),
+            ))));
         }
         Ok(Bytes::from(self.text.clone()))
     }
@@ -182,10 +176,10 @@ fn refusal() -> TransportError {
     }
 }
 
-/// Asserts the kind and reason of `error` against `expected`, whose detail is ignored.
+/// Asserts the reason of `error` against `expected`, whose detail is ignored.
 pub(crate) fn assert_classified(error: &ModelError, expected: &Failure) {
     assert_eq!(
-        error.failure.kind, expected.kind,
+        error.failure.reason, expected.reason,
         "classification of {:?}",
         error.failure.detail
     );

@@ -1,5 +1,4 @@
-use lemma_core::ParamValidationError;
-use lemma_proto::lemma::v1::{Failure, FieldViolation};
+use lemma_core::{Failure, FieldViolation, ParamValidationError};
 use thiserror::Error;
 
 use crate::crypto::CryptoError;

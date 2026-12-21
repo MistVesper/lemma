@@ -287,13 +287,11 @@ mod tests {
     use std::{env, fs};
 
     use futures::stream;
-    use lemma_core::failure::internal;
     use lemma_core::{
-        Adapter, ApiFormat, BoxEventStream, ModelCapabilities, ModelError, ModelRequest,
-        ResolvedTurnPlan, StepParams, StopReason, StreamEvent,
+        Adapter, ApiFormat, BoxEventStream, FailureReason, ModelCapabilities, ModelError,
+        ModelRequest, ResolvedTurnPlan, StepParams, StopReason, StreamEvent,
     };
     use lemma_exec::tool::{CancelToken, LocalExecEnv, ToolRegistry};
-    use lemma_proto::lemma::v1::failure::Kind;
     use lemma_store::db;
     use lemma_store::session::{MessageStatus, SessionService, read_parsed_log};
     use tokio::fs::File;
@@ -388,7 +386,7 @@ mod tests {
             matches!(
                 &terminal,
                 Some(SessionEventKind::TurnError { failure })
-                    if matches!(failure.kind, Some(Kind::Internal(_)))
+                    if failure.reason == FailureReason::Internal
             ),
             "{terminal:?}"
         );
@@ -399,10 +397,10 @@ mod tests {
             [MessageStatus::Done, MessageStatus::Error],
             "the failed turn is closed once the log reopens: {logged:?}"
         );
-        let logged_failure = logged[1].failure.clone().unwrap_or_default();
+        let logged_failure = logged[1].failure.clone().ok_or("no failure")?;
         assert_eq!(
-            logged_failure.kind,
-            internal(String::new()).kind,
+            logged_failure.reason,
+            FailureReason::Internal,
             "the failure is internal: {logged:?}"
         );
         assert!(

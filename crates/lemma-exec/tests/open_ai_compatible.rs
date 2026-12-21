@@ -6,11 +6,10 @@ mod common;
 use std::error::Error;
 
 use lemma_core::{
-    ApiFormat, BuiltinWebSearchWire, ContentBlock, ModelRequest, PromptCacheWire,
-    ResolvedWireParams, StopReason, StreamEvent, ToolCall, Usage, WebSearchContent,
-    WebSearchSource, failure,
+    ApiFormat, BuiltinWebSearchWire, ContentBlock, Failure, FailureReason, ModelRequest,
+    PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent, ToolCall, Usage,
+    WebSearchContent, WebSearchSource,
 };
-use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::json;
 
 use crate::common::{
@@ -173,7 +172,7 @@ async fn openai_chat_json_reports_the_finish_reason_of_a_choice_without_a_messag
     };
     assert_classified(
         &error,
-        &failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new()),
+        &Failure::new(FailureReason::EndpointMismatch, String::new()),
     );
     Ok(())
 }
@@ -184,20 +183,17 @@ async fn openai_chat_json_rejects_a_malformed_body_and_surfaces_an_error_object(
     for (body, expected, prefix) in [
         (
             r#"{"choices":["#,
-            failure::failed_precondition(
-                failed_precondition::Reason::EndpointMismatch,
-                String::new(),
-            ),
+            Failure::new(FailureReason::EndpointMismatch, String::new()),
             "bad completion json: ",
         ),
         (
             r#"{"error":{"message":"model not found"}}"#,
-            failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+            Failure::new(FailureReason::ProviderFailure, String::new()),
             "upstream error: ",
         ),
         (
             r#"{"error":{}}"#,
-            failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+            Failure::new(FailureReason::ProviderFailure, String::new()),
             "upstream error: ",
         ),
     ] {

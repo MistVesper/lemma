@@ -14,18 +14,16 @@ use std::time::Duration;
 
 use chrono::Utc;
 use futures::{StreamExt, stream};
-use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Message, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, StopReason,
-    StreamEvent, TextContent, ToolCall,
+    Failure, FailureReason, Message, ModelCapabilities, ModelError, ModelRequest, ParamDomain,
+    ParamSpec, StopReason, StreamEvent, TextContent, ToolCall,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
     SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, TurnParams, WebSearchMode,
 };
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
-use lemma_proto::lemma::v1;
 use lemma_store::db::{self, DbPool};
 use lemma_store::fault::{self, Table};
 use lemma_store::provider::{
@@ -98,8 +96,8 @@ impl Connector for RecordingConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -135,8 +133,8 @@ impl Connector for StalledConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -511,7 +509,7 @@ async fn send_input_and_watch_validate_inputs_missing_entities_broken_stores_and
 }
 
 #[tokio::test]
-async fn watch_session_replays_by_after_seq_terminates_when_idle_and_cleans_up_on_remove()
+async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_deleted_session()
 -> Result<(), Box<dyn Error>> {
     let workspaces = TempDir::new("live")?;
     let db = db::in_memory().await?;
@@ -897,8 +895,8 @@ impl Connector for SteerConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -1224,8 +1222,8 @@ impl Connector for BurstConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -1295,8 +1293,8 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     assert_eq!(recovered.messages[1].status, MessageStatus::Error);
     assert_eq!(
         recovered.messages[1].failure,
-        Some(failure::unavailable(
-            v1::unavailable::Reason::ReplyInterrupted,
+        Some(Failure::new(
+            FailureReason::ReplyInterrupted,
             "the engine stopped before the turn finished".to_owned()
         )),
         "a reply the engine interrupted is closed as an interrupted reply"

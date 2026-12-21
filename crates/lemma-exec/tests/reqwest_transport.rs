@@ -11,9 +11,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use bytes::Bytes;
 use futures::{StreamExt, stream};
-use lemma_core::{ModelError, failure};
+use lemma_core::{FailureReason, ModelError};
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport, TransportError};
-use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -100,8 +99,8 @@ async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<
         return Err("stalled stream did not time out".into());
     };
     assert_eq!(
-        err.failure.kind,
-        failure::unavailable(unavailable::Reason::ProviderTimeout, String::new()).kind,
+        err.failure.reason,
+        FailureReason::ProviderTimeout,
         "idle timeout classification"
     );
     assert!(
@@ -131,8 +130,8 @@ async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.kind,
-        failure::unavailable(unavailable::Reason::ProviderTimeout, String::new()).kind,
+        error.failure.reason,
+        FailureReason::ProviderTimeout,
         "header timeout classification"
     );
     assert!(
@@ -196,8 +195,8 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.kind,
-        failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()).kind,
+        error.failure.reason,
+        FailureReason::ReplyInterrupted,
         "interrupted body classification"
     );
     assert!(
@@ -308,9 +307,8 @@ async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> 
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.kind,
-        failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new())
-            .kind,
+        error.failure.reason,
+        FailureReason::EndpointMismatch,
         "unparsable body classification"
     );
     assert!(
@@ -335,8 +333,8 @@ async fn a_get_whose_answer_never_arrives_fails_as_a_provider_timeout() -> Resul
         return Err("a silent upstream answered".into());
     };
     assert_eq!(
-        classified(error)?.failure.kind,
-        failure::unavailable(unavailable::Reason::ProviderTimeout, String::new()).kind,
+        classified(error)?.failure.reason,
+        FailureReason::ProviderTimeout,
         "GET timeout classification"
     );
     Ok(())
@@ -373,8 +371,8 @@ async fn a_get_whose_json_body_is_cut_off_fails_as_an_interrupted_reply()
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.kind,
-        failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()).kind,
+        error.failure.reason,
+        FailureReason::ReplyInterrupted,
         "cut-off GET body classification"
     );
     assert!(
@@ -405,8 +403,8 @@ async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dy
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.kind,
-        failure::unavailable(unavailable::Reason::ProviderUnreachable, String::new()).kind,
+        error.failure.reason,
+        FailureReason::ProviderUnreachable,
         "unreachable classification"
     );
     assert!(
@@ -446,8 +444,7 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
         }
     }
     assert!(
-        saw_err.is_some_and(|e| e.failure.kind
-            == failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()).kind
+        saw_err.is_some_and(|e| e.failure.reason == FailureReason::ReplyInterrupted
             && e.failure.detail.starts_with("read response body: ")),
         "truncated stream reported as an interrupted reply"
     );

@@ -60,8 +60,7 @@ fn truncate(message: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use lemma_core::ModelError;
-    use lemma_core::failure;
+    use lemma_core::{Failure, FailureReason, ModelError};
 
     use super::{MAX_MESSAGE_BYTES, Redactor, truncate, url_userinfo};
 
@@ -105,7 +104,10 @@ mod tests {
         let redactor = Redactor::new("https://user:secret@api.example.com/v1", "sk-live-1");
         let message = "transport: error sending request for url (https://user:secret@api.example.com/v1): key sk-live-1 rejected";
 
-        let error = redactor.apply(&ModelError::new(failure::internal(message.to_owned())));
+        let error = redactor.apply(&ModelError::new(Failure::new(
+            FailureReason::Internal,
+            message.to_owned(),
+        )));
 
         assert_eq!(
             error.failure.detail,
@@ -118,7 +120,8 @@ mod tests {
     fn apply_keeps_a_message_without_secrets_unchanged() {
         let redactor = Redactor::new("https://api.example.com/v1", "");
 
-        let error = redactor.apply(&ModelError::new(failure::internal(
+        let error = redactor.apply(&ModelError::new(Failure::new(
+            FailureReason::Internal,
             "upstream 500: boom".to_owned(),
         )));
 

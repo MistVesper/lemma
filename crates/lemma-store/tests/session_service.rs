@@ -8,12 +8,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeDelta, Utc};
-use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Message as CoreMessage, ModelError, ModelRequest, StopReason, TextContent,
+    Failure, FailureReason, Field, FieldRule, FieldViolation, Message as CoreMessage, ModelError,
+    ModelRequest, StopReason, TextContent,
 };
-use lemma_proto::lemma::v1;
 use lemma_store::db;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
@@ -25,7 +24,10 @@ use uuid::Uuid;
 struct DummyAdapter;
 impl Adapter for DummyAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new(failure::internal("unused".to_owned())))
+        Err(ModelError::new(Failure::new(
+            FailureReason::Internal,
+            "unused".to_owned(),
+        )))
     }
 }
 struct DummyConnector;
@@ -38,8 +40,8 @@ impl Connector for DummyConnector {
         Ok(Vec::new())
     }
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -383,8 +385,8 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     let m1 = assistant_entry(session.id, Some(m0.id), "a1", None, at(10));
     let mut m2 = assistant_entry(session.id, Some(m0.id), "a2", None, at(20));
     m2.status = MessageStatus::Error;
-    m2.failure = Some(failure::unavailable(
-        v1::unavailable::Reason::ReplyInterrupted,
+    m2.failure = Some(Failure::new(
+        FailureReason::ReplyInterrupted,
         "upstream closed".to_owned(),
     ));
     let m3 = tool_result_entry(session.id, Some(m1.id), "c1", "bash", at(25));
@@ -424,8 +426,8 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     assert_eq!(parsed.messages[2].status, MessageStatus::Error);
     assert_eq!(
         parsed.messages[2].failure,
-        Some(failure::unavailable(
-            v1::unavailable::Reason::ReplyInterrupted,
+        Some(Failure::new(
+            FailureReason::ReplyInterrupted,
             "upstream closed".to_owned()
         )),
         "a failed reply keeps its failure"
@@ -434,47 +436,41 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
 }
 
 #[tokio::test]
-async fn a_stored_failure_round_trips_every_kind_reason_and_detail() -> Result<(), Box<dyn Error>> {
+async fn a_stored_failure_round_trips_its_reason_and_detail() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let db = db::in_memory().await?;
     let sessions = SessionService::new(db, &data.0);
     let session = sessions.create(None).await?;
 
     let failures = [
-        failure::invalid_argument(
-            v1::invalid_argument::Reason::ContextLimit,
+        Failure::new(
+            FailureReason::ContextLimit,
             "estimated 200000 tokens over a 128000 window".to_owned(),
         ),
-        failure::not_found(v1::not_found::Resource::Model, String::new()),
-        failure::failed_precondition(
-            v1::failed_precondition::Reason::EndpointMismatch,
+        Failure::new(FailureReason::ModelNotFound, String::new()),
+        Failure::new(
+            FailureReason::EndpointMismatch,
             "upstream answered HTML".to_owned(),
         ),
-        failure::unauthenticated(
-            v1::unauthenticated::Reason::ApiKeyInvalid,
-            "upstream 401".to_owned(),
-        ),
-        failure::permission_denied(v1::permission_denied::Reason::ProviderDenied, String::new()),
-        failure::resource_exhausted(
-            v1::resource_exhausted::Reason::RateLimited,
-            "upstream 429".to_owned(),
-        ),
-        failure::unavailable(
-            v1::unavailable::Reason::ProviderFailure,
-            "upstream 503".to_owned(),
-        ),
-        failure::data_loss(
-            v1::data_loss::Reason::ApiKeyUnreadable,
+        Failure::new(FailureReason::ApiKeyInvalid, "upstream 401".to_owned()),
+        Failure::new(FailureReason::ProviderDenied, String::new()),
+        Failure::new(FailureReason::RateLimited, "upstream 429".to_owned()),
+        Failure::new(FailureReason::ProviderFailure, "upstream 503".to_owned()),
+        Failure::new(
+            FailureReason::ApiKeyUnreadable,
             "crypto: decrypt failed".to_owned(),
         ),
-        failure::internal("unexpected None".to_owned()),
-        failure::invalid_fields(vec![v1::FieldViolation {
-            field: v1::field_violation::Field::ModelParam.into(),
-            rule: v1::field_violation::Rule::OutOfRange.into(),
-            model_index: Some(2),
-            param_key: "temperature".to_owned(),
-            ..Default::default()
-        }]),
+        Failure::new(FailureReason::Internal, "unexpected None".to_owned()),
+        Failure::new(
+            FailureReason::InvalidFields(vec![FieldViolation::new(
+                Field::ModelParam {
+                    model_index: 2,
+                    param_key: "temperature".to_owned(),
+                },
+                FieldRule::OutOfRange,
+            )]),
+            String::new(),
+        ),
     ];
 
     for (index, failure) in failures.iter().enumerate() {
@@ -485,10 +481,10 @@ async fn a_stored_failure_round_trips_every_kind_reason_and_detail() -> Result<(
     }
 
     let parsed = read_parsed_log(&sessions.log_path(session.id)).await?;
-    let replayed: Vec<Option<v1::Failure>> =
+    let replayed: Vec<Option<Failure>> =
         parsed.messages.iter().map(|m| m.failure.clone()).collect();
-    let expected: Vec<Option<v1::Failure>> = failures.into_iter().map(Some).collect();
-    assert_eq!(replayed, expected, "every failure kind survives the log");
+    let expected: Vec<Option<Failure>> = failures.into_iter().map(Some).collect();
+    assert_eq!(replayed, expected, "every failure survives the log");
     Ok(())
 }
 
@@ -651,7 +647,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
 
     let bogus_format = with_msg.replace("\"anthropic\"", "\"bogus\"");
     let duplicate_header = format!("{header_line}{header_line}");
-    let wrong_version = header_line.replace("\"version\":1", "\"version\":2");
+    let wrong_version = header_line.replace("\"version\":2", "\"version\":1");
     for (case, content) in [
         ("empty log", ""),
         ("invalid json", "not-json\n"),

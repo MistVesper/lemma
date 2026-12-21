@@ -1,6 +1,5 @@
 use chrono::Utc;
-use lemma_core::ApiFormat;
-use lemma_proto::lemma::v1::Failure;
+use lemma_core::{ApiFormat, Failure};
 use lemma_store::session::{SessionEntry, SessionError, SessionService};
 use tokio::fs::File;
 use uuid::Uuid;

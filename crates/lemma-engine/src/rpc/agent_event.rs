@@ -16,6 +16,7 @@ use crate::agent::{
     QueueDelivery, QueuedInput as DomainQueuedInput, SessionEvent as DomainSessionEvent,
     SessionEventKind, SessionStatusSnapshot, TurnOutcome as DomainTurnOutcome, WatchFrame,
 };
+use crate::rpc::failure_mapping;
 use crate::rpc::session_mapping::{message_to_proto, web_source_to_proto};
 
 pub(crate) fn web_search_mode_from_proto(mode: Option<v1::WebSearchMode>) -> WebSearchMode {
@@ -73,7 +74,7 @@ fn turn_outcome_to_proto(outcome: DomainTurnOutcome) -> TurnOutcome {
         DomainTurnOutcome::Done => turn_outcome::Kind::Done(Box::default()),
         DomainTurnOutcome::Aborted => turn_outcome::Kind::Aborted(Box::default()),
         DomainTurnOutcome::Error { failure } => turn_outcome::Kind::Error(Box::new(TurnError {
-            failure: failure.into(),
+            failure: failure_mapping::failure_to_proto(&failure).into(),
             ..Default::default()
         })),
     };
@@ -187,7 +188,7 @@ fn session_event(ev: DomainSessionEvent) -> SessionEvent {
         SessionEventKind::TurnAborted => session_event::Kind::TurnAborted(Box::default()),
         SessionEventKind::TurnError { failure } => {
             session_event::Kind::TurnError(Box::new(TurnError {
-                failure: failure.into(),
+                failure: failure_mapping::failure_to_proto(&failure).into(),
                 ..Default::default()
             }))
         }
@@ -220,25 +221,23 @@ mod tests {
     use std::error::Error;
 
     use buffa::{Message, MessageView};
-    use lemma_core::{TurnParams, WebSearchMode};
+    use lemma_core::{Failure, FailureReason, TurnParams, WebSearchMode};
     use lemma_proto::lemma::v1::{
         self, ParamValue, RequestParams, RequestParamsView, StringList, param_value,
     };
 
     use chrono::Utc;
-    use lemma_core::failure;
     use lemma_proto::lemma::v1::{session_event, turn_outcome};
 
     use crate::agent::{SessionEvent, SessionEventKind, TurnOutcome, WatchFrame};
+
+    use crate::rpc::failure_mapping;
 
     use super::{turn_params_from_proto, watch_frame_to_proto, web_search_mode_from_proto};
 
     #[test]
     fn a_failed_turn_travels_with_its_failure_in_events_and_outcomes() {
-        let classified = failure::unavailable(
-            v1::unavailable::Reason::ProviderFailure,
-            "upstream 503".to_owned(),
-        );
+        let classified = Failure::new(FailureReason::ProviderFailure, "upstream 503".to_owned());
         let frame = WatchFrame {
             events: vec![SessionEvent {
                 seq: 1,
@@ -260,7 +259,7 @@ mod tests {
             matches!(
                 &response.events[0].kind,
                 Some(session_event::Kind::TurnError(event))
-                    if event.failure.as_option() == Some(&classified)
+                    if event.failure.as_option() == Some(&failure_mapping::failure_to_proto(&classified))
             ),
             "the event is a turn error with its failure: {:?}",
             response.events[0]
@@ -273,7 +272,7 @@ mod tests {
             matches!(
                 outcome,
                 Some(turn_outcome::Kind::Error(error))
-                    if error.failure.as_option() == Some(&classified)
+                    if error.failure.as_option() == Some(&failure_mapping::failure_to_proto(&classified))
             ),
             "the outcome is an error with its failure: {response:?}"
         );

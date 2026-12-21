@@ -5,11 +5,10 @@ use std::error::Error;
 use lemma_store::db::{self, DbPool};
 use uuid::Uuid;
 
-use lemma_core::failure;
 use lemma_core::{
-    Adapter, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError, ModelRequest,
+    Adapter, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure, FailureReason,
+    ModelError, ModelRequest,
 };
-use lemma_proto::lemma::v1;
 use lemma_store::crypto::CryptoError;
 use lemma_store::provider::{
     ProviderError, ProviderService, UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
@@ -21,7 +20,10 @@ struct NoAdapter;
 
 impl Adapter for NoAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new(failure::internal("no model".to_owned())))
+        Err(ModelError::new(Failure::new(
+            FailureReason::Internal,
+            "no model".to_owned(),
+        )))
     }
 }
 
@@ -40,8 +42,8 @@ impl Connector for NoConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }

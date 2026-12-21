@@ -4,9 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
-use lemma_core::Connector;
-use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::field_violation::{Field, Rule};
+use lemma_core::{Connector, FailureReason, Field, FieldRule};
 use lemma_proto::lemma::v1::{
     CreateSessionRequest, CreateSessionResponse, DeleteSessionRequest, DeleteSessionResponse,
     GetDraftRequest, GetDraftResponse, ListMessagesRequest, ListMessagesResponse,
@@ -37,16 +35,16 @@ impl<C: Connector> SessionRpc<C> {
 fn map_domain(e: SessionError) -> ConnectError {
     match e {
         SessionError::TitleRequired => {
-            connect_error::field_violation(Field::SessionTitle, Rule::Required)
+            connect_error::field_violation(Field::SessionTitle, FieldRule::Required)
         }
         SessionError::NotFound => {
-            connect_error::not_found(v1::not_found::Resource::Session, String::new())
+            connect_error::rejected(FailureReason::SessionNotFound, String::new())
         }
         SessionError::MessageNotFound => {
-            connect_error::not_found(v1::not_found::Resource::Message, String::new())
+            connect_error::rejected(FailureReason::MessageNotFound, String::new())
         }
         SessionError::DirectoryNotFound(directory) => {
-            connect_error::not_found(v1::not_found::Resource::Directory, directory)
+            connect_error::rejected(FailureReason::DirectoryNotFound, directory)
         }
         SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
             connect_error::internal(e.to_string())

@@ -6,11 +6,10 @@ mod common;
 use std::error::Error;
 
 use lemma_core::{
-    ApiFormat, BuiltinWebSearchWire, CacheControlWire, ContentBlock, Message, ModelRequest,
-    ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay, ToolSpec, Usage, WebSearchContent,
-    WebSearchSource, failure,
+    ApiFormat, BuiltinWebSearchWire, CacheControlWire, ContentBlock, Failure, FailureReason,
+    Message, ModelRequest, ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay, ToolSpec,
+    Usage, WebSearchContent, WebSearchSource,
 };
-use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::json;
 
 use crate::common::{
@@ -192,7 +191,7 @@ async fn anthropic_json_rejects_a_malformed_body_and_reports_an_error_payload()
     };
     assert_classified(
         &error,
-        &failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new()),
+        &Failure::new(FailureReason::EndpointMismatch, String::new()),
     );
     assert!(
         error.failure.detail.starts_with("bad anthropic json: "),
@@ -215,7 +214,7 @@ async fn anthropic_json_rejects_a_malformed_body_and_reports_an_error_payload()
     };
     assert_classified(
         &error,
-        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+        &Failure::new(FailureReason::ProviderFailure, String::new()),
     );
     assert!(
         error.failure.detail.contains("Overloaded"),

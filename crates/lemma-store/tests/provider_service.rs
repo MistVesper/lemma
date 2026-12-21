@@ -5,15 +5,12 @@ use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, ContextWindowRegistry,
-    Endpoint, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue,
-    RegistryProvider, TurnParams, WebSearchMode,
+    Endpoint, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
+    ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams,
+    WebSearchMode,
 };
-use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::FieldViolation;
-use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_store::crypto::CryptoError;
 use lemma_store::db::{self, DbPool};
 use lemma_store::provider::{
@@ -28,8 +25,8 @@ struct BoundEndpoint(Endpoint);
 
 impl Adapter for BoundEndpoint {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             format!("refused at {} with {}", self.0.base_url, self.0.api_key),
         )))
     }
@@ -47,8 +44,8 @@ impl Connector for EndpointConnector {
 
     async fn list_models(&self, endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         if endpoint.base_url.contains("unreachable") {
-            return Err(ModelError::new(failure::unavailable(
-                v1::unavailable::Reason::ProviderUnreachable,
+            return Err(ModelError::new(Failure::new(
+                FailureReason::ProviderUnreachable,
                 "connection refused".to_owned(),
             )));
         }
@@ -61,8 +58,8 @@ impl Connector for EndpointConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -89,8 +86,8 @@ impl Connector for RegistryConnector {
         self.fetches.fetch_add(1, Ordering::SeqCst);
         task::yield_now().await;
         self.registry.clone().ok_or_else(|| {
-            ModelError::new(failure::unavailable(
-                v1::unavailable::Reason::ProviderUnreachable,
+            ModelError::new(Failure::new(
+                FailureReason::ProviderUnreachable,
                 "models.dev unreachable".to_owned(),
             ))
         })
@@ -114,21 +111,6 @@ fn models(ids: &[&str]) -> Vec<ProviderModel> {
     ids.iter()
         .map(|id| ProviderModel::new(id, ApiFormat::OpenAiCompatible, 128_000))
         .collect()
-}
-
-fn violation(
-    field: Field,
-    rule: Rule,
-    model_index: Option<u32>,
-    param_key: &str,
-) -> FieldViolation {
-    FieldViolation {
-        field: field.into(),
-        rule: rule.into(),
-        model_index,
-        param_key: param_key.to_owned(),
-        ..Default::default()
-    }
 }
 
 fn violations(error: Option<ProviderError>) -> Vec<FieldViolation> {
@@ -323,7 +305,10 @@ async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn
             .await;
         assert_eq!(
             violations(res.err()),
-            vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")],
+            vec![FieldViolation::new(
+                Field::ProviderBaseUrl,
+                FieldRule::Malformed
+            )],
             "base URL {bad_url}"
         );
     }
@@ -338,27 +323,26 @@ async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn
 
     assert_eq!(
         violations(blank.err()),
-        vec![violation(
+        vec![FieldViolation::new(
             Field::ProviderIdentifier,
-            Rule::Required,
-            None,
-            ""
+            FieldRule::Required
         )]
     );
     for malformed in [non_ascii, control, delete] {
         assert_eq!(
             violations(malformed.err()),
-            vec![violation(
+            vec![FieldViolation::new(
                 Field::ProviderIdentifier,
-                Rule::Malformed,
-                None,
-                ""
+                FieldRule::Malformed
             )]
         );
     }
     assert_eq!(
         violations(no_base_url.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Required, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Required
+        )]
     );
     assert_eq!(
         (plain.identifier.as_str(), plain.name.as_str()),
@@ -474,15 +458,24 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
 
     assert_eq!(
         violations(invalid.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Malformed
+        )]
     );
     assert_eq!(
         violations(empty.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Required, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Required
+        )]
     );
     assert_eq!(
         violations(blank_model.err()),
-        vec![violation(Field::ModelId, Rule::Required, Some(0), "")]
+        vec![FieldViolation::new(
+            Field::ModelId { model_index: 0 },
+            FieldRule::Required
+        )]
     );
     assert!(matches!(
         foreign_param,
@@ -490,11 +483,12 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
     ));
     assert_eq!(
         violations(nan_param.err()),
-        vec![violation(
-            Field::ModelParam,
-            Rule::OutOfRange,
-            Some(0),
-            "temperature"
+        vec![FieldViolation::new(
+            Field::ModelParam {
+                model_index: 0,
+                param_key: "temperature".to_owned()
+            },
+            FieldRule::OutOfRange
         )]
     );
     assert_eq!(normalized.name, "main");
@@ -560,7 +554,10 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
         .await;
     assert_eq!(
         violations(no_key_bad_url.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Malformed
+        )]
     );
 
     let customized = providers
@@ -855,8 +852,8 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
     };
     assert_eq!(
         classified,
-        failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Failure::new(
+            FailureReason::ProviderUnreachable,
             "connection refused".to_owned()
         ),
         "the model list keeps the adapter's classification"
@@ -997,11 +994,9 @@ async fn a_model_without_a_context_window_names_its_row() -> Result<(), Box<dyn 
 
     assert_eq!(
         violations(rejected.err()),
-        vec![violation(
-            Field::ModelContextWindow,
-            Rule::Required,
-            Some(1),
-            ""
+        vec![FieldViolation::new(
+            Field::ModelContextWindow { model_index: 1 },
+            FieldRule::Required
         )]
     );
     Ok(())

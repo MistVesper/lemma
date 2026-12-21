@@ -35,6 +35,7 @@ impl<C: Connector> ProviderService<C> {
         Ok(ProviderBinding {
             adapter: self.connector.connect(endpoint),
             api_format: row.api_format,
+            context_window: target.context_window,
             plan,
         })
     }
@@ -63,7 +64,8 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::NotFound`] when no such provider exists,
     /// [`ProviderError::KeyUnreadable`] when opening the key fails,
-    /// [`ProviderError::Fetch`] when the endpoint request fails, and
+    /// [`ProviderError::Fetch`] carrying the adapter's failure when the endpoint
+    /// request fails, and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn fetch_models(&self, id: Uuid) -> Result<Vec<String>, ProviderError> {
         let row = self.find_verified_row(id).await?;
@@ -71,6 +73,6 @@ impl<C: Connector> ProviderService<C> {
         self.connector
             .list_models(endpoint)
             .await
-            .map_err(|e| ProviderError::Fetch(e.message))
+            .map_err(|e| ProviderError::Fetch(e.failure))
     }
 }

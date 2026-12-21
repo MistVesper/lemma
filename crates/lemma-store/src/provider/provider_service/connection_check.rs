@@ -1,10 +1,12 @@
-use futures::StreamExt;
-use uuid::Uuid;
+#![deny(clippy::wildcard_enum_match_arm)]
 
+use futures::StreamExt;
+use lemma_core::failure::internal;
 use lemma_core::{
     Adapter, Connector, ContentBlock, Message, ModelRequest, StreamEvent, TextContent, TurnParams,
     WebSearchMode,
 };
+use uuid::Uuid;
 
 use crate::provider::provider_error::ProviderError;
 
@@ -14,7 +16,8 @@ const CHECK_PROMPT: &str = "ping";
 
 impl<C: Connector> ProviderService<C> {
     /// Sends a one-message generation request for `model` through a stored
-    /// provider and succeeds once the model emits a content delta or completes.
+    /// provider and succeeds once the model emits a text delta or finishes
+    /// its reply.
     ///
     /// # Errors
     ///
@@ -22,7 +25,8 @@ impl<C: Connector> ProviderService<C> {
     /// [`ProviderError::NotFound`] when no such provider exists,
     /// [`ProviderError::ModelNotFound`] when the provider does not list the model,
     /// [`ProviderError::KeyUnreadable`] when opening the key fails,
-    /// [`ProviderError::Check`] when the upstream call fails, and
+    /// [`ProviderError::Check`] carrying the adapter's failure when the upstream
+    /// call fails or the stream breaks the adapter contract, and
     /// [`ProviderError::Store`] when the database fails.
     pub async fn check(&self, id: Uuid, model: &str) -> Result<(), ProviderError> {
         let model = model.trim();
@@ -58,18 +62,27 @@ impl<C: Connector> ProviderService<C> {
             .connect(endpoint)
             .stream(request)
             .await
-            .map_err(|e| ProviderError::Check(e.message))?;
+            .map_err(|e| ProviderError::Check(e.failure))?;
         while let Some(event) = events.next().await {
             match event {
-                Err(e) => return Err(ProviderError::Check(e.message)),
-                Ok(StreamEvent::TextDelta { .. })
-                | Ok(StreamEvent::ThinkingDelta { .. })
-                | Ok(StreamEvent::Done { .. }) => return Ok(()),
-                Ok(_) => {}
+                Err(e) => return Err(ProviderError::Check(e.failure)),
+                Ok(StreamEvent::TextDelta { .. } | StreamEvent::Done { .. }) => return Ok(()),
+                Ok(
+                    StreamEvent::TextStart
+                    | StreamEvent::TextEnd
+                    | StreamEvent::ThinkingStart
+                    | StreamEvent::ThinkingDelta { .. }
+                    | StreamEvent::ThinkingEnd { .. }
+                    | StreamEvent::ToolCallStart { .. }
+                    | StreamEvent::ToolCallDelta { .. }
+                    | StreamEvent::ToolCallEnd { .. }
+                    | StreamEvent::WebSearchStart { .. }
+                    | StreamEvent::WebSearchEnd { .. },
+                ) => {}
             }
         }
-        Err(ProviderError::Check(
-            "stream ended without a response".to_owned(),
-        ))
+        Err(ProviderError::Check(internal(
+            "connection check: the adapter stream ended without a reply or an error".to_owned(),
+        )))
     }
 }

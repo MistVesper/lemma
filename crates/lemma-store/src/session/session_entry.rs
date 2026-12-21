@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{ApiFormat, Message as CoreMessage};
+use lemma_proto::lemma::v1::Failure;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -43,9 +44,9 @@ pub enum SessionEntry {
         body: Box<CoreMessage>,
         /// Settled status.
         status: MessageStatus,
-        /// Error message when `status == Error`.
+        /// Failure that ended the message, set when `status == Error`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        error: Option<String>,
+        failure: Option<Failure>,
         /// Provider UUID for assistant messages.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         provider_id: Option<Uuid>,
@@ -119,7 +120,7 @@ impl From<&Message> for SessionEntry {
             parent_id: message.parent_id,
             body: Box::new(message.body.clone()),
             status: message.status,
-            error: message.error.clone(),
+            failure: message.failure.clone(),
             provider_id: message.provider_id,
             model: message.model.clone(),
             api_format: message.api_format.map(|format| format.as_str().to_owned()),
@@ -178,7 +179,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 parent_id,
                 body,
                 status,
-                error,
+                failure,
                 provider_id,
                 model,
                 api_format,
@@ -204,7 +205,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                     parent_id,
                     body: *body,
                     status,
-                    error,
+                    failure,
                     provider_id,
                     model,
                     api_format,

@@ -2,27 +2,28 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lemma_core::WebSearchSource;
+use lemma_proto::lemma::v1::Failure;
 use lemma_store::session::Message as StoredMessage;
 use uuid::Uuid;
 
 use crate::agent::send_input::QueuedInput;
 
 /// Terminal outcome recorded when a session run finishes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TurnOutcome {
     /// Active run completed cleanly.
     Done,
     /// Active run was cancelled.
     Aborted,
-    /// Active run failed with an error message.
+    /// Active run failed.
     Error {
-        /// Error description.
-        message: String,
+        /// Failure that ended the run.
+        failure: Failure,
     },
 }
 
 /// Global sidebar status snapshot for one session.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SessionStatusSnapshot {
     /// Session UUID.
     pub session_id: Uuid,
@@ -152,7 +153,7 @@ pub enum SessionEventKind {
     TurnAborted,
     /// The active session run failed.
     TurnError {
-        /// Error description.
-        message: String,
+        /// Failure that ended the run.
+        failure: Failure,
     },
 }

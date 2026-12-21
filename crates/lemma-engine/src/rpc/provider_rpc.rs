@@ -14,11 +14,11 @@ use lemma_proto::lemma::v1::{
     UpdateProviderResponse, UpdateWebProviderRequest, UpdateWebProviderResponse,
 };
 use lemma_store::provider::{
-    CreateProviderInput, ProviderError, ProviderService, UpdateProviderInput, UpdateWebInput,
-    WebFunction, WebProviderKind, WebProviderView,
+    CreateProviderInput, ProviderService, UpdateProviderInput, UpdateWebInput, WebFunction,
+    WebProviderKind, WebProviderView,
 };
 
-use crate::rpc::failure;
+use crate::rpc::connect_error;
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::provider_failure::map_domain;
 use crate::rpc::provider_mapping::{
@@ -171,18 +171,11 @@ impl<C: Connector> service_stub::ProviderService for ProviderRpc<C> {
         request: ServiceRequest<'_, CheckProviderRequest>,
     ) -> ServiceResult<CheckProviderResponse> {
         let id = parse_id(request.id)?;
-        let error = match self.domain.check(id, request.model).await {
-            Ok(()) => String::new(),
-            Err(ProviderError::Check(message)) => {
-                tracing::error!(%message, "provider check failed");
-                message
-            }
-            Err(e) => return Err(map_domain(e)),
-        };
-        Response::ok(CheckProviderResponse {
-            error,
-            ..Default::default()
-        })
+        self.domain
+            .check(id, request.model)
+            .await
+            .map_err(map_domain)?;
+        Response::ok(CheckProviderResponse::default())
     }
 
     async fn list_web_providers(
@@ -265,7 +258,7 @@ fn web_function_from_proto(
         Some(v1::set_web_provider_order_request::Function::Search) => Ok(WebFunction::Search),
         Some(v1::set_web_provider_order_request::Function::Fetch) => Ok(WebFunction::Fetch),
         None | Some(v1::set_web_provider_order_request::Function::Unspecified) => {
-            Err(failure::internal("unknown web function".to_owned()))
+            Err(connect_error::internal("unknown web function".to_owned()))
         }
     }
 }
@@ -281,6 +274,7 @@ mod tests {
     use buffa::bytes::Bytes;
     use buffa::view::HasMessageView;
     use connectrpc::{RequestContext, ServiceRequest};
+    use lemma_core::failure;
     use lemma_core::{
         Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError,
         ModelRequest, RegistryProvider,
@@ -297,7 +291,10 @@ mod tests {
 
     impl Adapter for StubAdapter {
         async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-            Err(ModelError::new("no upstream".to_owned()))
+            Err(ModelError::new(failure::unavailable(
+                v1::unavailable::Reason::ProviderUnreachable,
+                "no upstream".to_owned(),
+            )))
         }
     }
 

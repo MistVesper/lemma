@@ -20,6 +20,8 @@ pub(crate) struct QueuedTurn<A> {
     pub(crate) delivery: QueueDelivery,
     pub(crate) adapter: A,
     pub(crate) api_format: ApiFormat,
+    /// Context window in tokens of the bound model.
+    pub(crate) context_window: u32,
     pub(crate) plan: Box<ResolvedTurnPlan>,
 }
 

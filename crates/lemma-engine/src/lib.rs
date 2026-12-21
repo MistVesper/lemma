@@ -3,6 +3,7 @@
 pub mod agent;
 mod engine;
 mod engine_open_error;
+mod failure_log;
 pub mod logging;
 mod loopback_host;
 mod loopback_server;

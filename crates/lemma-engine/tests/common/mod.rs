@@ -281,6 +281,9 @@ fn code_of(failure: &v1::Failure) -> &'static str {
         Some(Kind::InvalidArgument(_)) => "invalid_argument",
         Some(Kind::NotFound(_)) => "not_found",
         Some(Kind::FailedPrecondition(_)) => "failed_precondition",
+        Some(Kind::Unauthenticated(_)) => "unauthenticated",
+        Some(Kind::PermissionDenied(_)) => "permission_denied",
+        Some(Kind::ResourceExhausted(_)) => "resource_exhausted",
         Some(Kind::Unavailable(_)) => "unavailable",
         Some(Kind::DataLoss(_)) => "data_loss",
         Some(Kind::Internal(_)) => "internal",
@@ -369,6 +372,7 @@ pub(crate) fn assert_stream_expected(end: &Value, expected: &Expected) {
 // --- Agent test helpers ---
 use std::sync::Arc;
 
+use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint,
     ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec,
@@ -430,7 +434,10 @@ impl<A: Adapter + 'static> Connector for SharedConnector<A> {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
@@ -501,6 +508,15 @@ pub(crate) async fn setup<A: Adapter + 'static>(
     adapter: A,
     tool_calling: bool,
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
+    setup_with_window(db, adapter, tool_calling, 128_000).await
+}
+
+pub(crate) async fn setup_with_window<A: Adapter + 'static>(
+    db: &DbPool,
+    adapter: A,
+    tool_calling: bool,
+    context_window: u32,
+) -> Result<TestEnv<A>, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
     let sessions = SessionService::new(db.clone(), &data_dir.0);
     let session_id = sessions.create(None).await?.id;
@@ -522,7 +538,7 @@ pub(crate) async fn setup<A: Adapter + 'static>(
                 id: "m".to_owned(),
                 name: "m".to_owned(),
                 enabled: true,
-                context_window: 128_000,
+                context_window,
                 vendor: String::new(),
                 release_date: String::new(),
                 capabilities: ModelCapabilities {

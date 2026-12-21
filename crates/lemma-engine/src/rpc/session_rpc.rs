@@ -18,7 +18,7 @@ use lemma_store::session::SessionError;
 
 use crate::agent::Agent;
 use crate::rpc::agent_rpc::map_agent_error;
-use crate::rpc::failure;
+use crate::rpc::connect_error;
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::service_stub;
 use crate::rpc::session_mapping::{message_to_proto, session_to_proto};
@@ -37,19 +37,19 @@ impl<C: Connector> SessionRpc<C> {
 fn map_domain(e: SessionError) -> ConnectError {
     match e {
         SessionError::TitleRequired => {
-            failure::field_violation(Field::SessionTitle, Rule::Required)
+            connect_error::field_violation(Field::SessionTitle, Rule::Required)
         }
         SessionError::NotFound => {
-            failure::not_found(v1::not_found::Resource::Session, String::new())
+            connect_error::not_found(v1::not_found::Resource::Session, String::new())
         }
         SessionError::MessageNotFound => {
-            failure::not_found(v1::not_found::Resource::Message, String::new())
+            connect_error::not_found(v1::not_found::Resource::Message, String::new())
         }
         SessionError::DirectoryNotFound(directory) => {
-            failure::not_found(v1::not_found::Resource::Directory, directory)
+            connect_error::not_found(v1::not_found::Resource::Directory, directory)
         }
         SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
-            failure::internal(e.to_string())
+            connect_error::internal(e.to_string())
         }
     }
 }

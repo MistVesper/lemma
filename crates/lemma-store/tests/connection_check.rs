@@ -4,11 +4,13 @@ use std::error::Error;
 
 use futures::stream;
 
+use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError,
     ModelRequest,
 };
 use lemma_core::{StopReason, StreamEvent};
+use lemma_proto::lemma::v1;
 use lemma_store::db;
 use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
 
@@ -23,10 +25,23 @@ impl Adapter for ScriptedAdapter {
                     delta: "pong".to_owned(),
                 }),
             ],
-            "errors-in-stream" => vec![Err(ModelError::new("model overloaded".to_owned()))],
+            "errors-in-stream" => vec![Err(ModelError::new(failure::unavailable(
+                v1::unavailable::Reason::ProviderFailure,
+                "model overloaded".to_owned(),
+            )))],
             "closes-early" => Vec::new(),
             "opens-then-closes" => vec![Ok(StreamEvent::TextStart)],
             "thinks" => vec![
+                Ok(StreamEvent::ThinkingStart),
+                Ok(StreamEvent::ThinkingDelta {
+                    delta: "hmm".to_owned(),
+                }),
+                Ok(StreamEvent::Done {
+                    stop_reason: StopReason::Stop,
+                    usage: None,
+                }),
+            ],
+            "thinks-then-closes" => vec![
                 Ok(StreamEvent::ThinkingStart),
                 Ok(StreamEvent::ThinkingDelta {
                     delta: "hmm".to_owned(),
@@ -36,7 +51,12 @@ impl Adapter for ScriptedAdapter {
                 stop_reason: StopReason::Stop,
                 usage: None,
             })],
-            _ => return Err(ModelError::new("HTTP 404: model not found".to_owned())),
+            _ => {
+                return Err(ModelError::new(failure::not_found(
+                    v1::not_found::Resource::Model,
+                    "HTTP 404: model not found".to_owned(),
+                )));
+            }
         };
         Ok(Box::pin(stream::iter(events)))
     }
@@ -56,16 +76,20 @@ impl Connector for ScriptedConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
-const LISTED_MODELS: [&str; 7] = [
+const LISTED_MODELS: [&str; 8] = [
     "answers",
     "errors-in-stream",
     "closes-early",
     "opens-then-closes",
     "thinks",
+    "thinks-then-closes",
     "finishes-empty",
     "missing",
 ];
@@ -93,9 +117,9 @@ async fn check(model: &str) -> Result<(), ProviderError> {
     service.check(created.id, model).await
 }
 
-async fn check_failure(model: &str) -> String {
+async fn check_failure(model: &str) -> v1::Failure {
     match check(model).await {
-        Err(ProviderError::Check(message)) => message,
+        Err(ProviderError::Check(classified)) => classified,
         other => panic!("expected a check failure for {model}, got {other:?}"),
     }
 }
@@ -117,46 +141,67 @@ async fn a_model_that_finishes_without_text_passes() {
 }
 
 #[tokio::test]
-async fn a_model_that_only_thinks_passes() {
+async fn a_model_that_only_thinks_and_finishes_passes() {
     assert!(
         check("thinks").await.is_ok(),
-        "a thinking delta counts as answering"
+        "a thinking-only reply that ends normally passes"
     );
 }
 
 #[tokio::test]
-async fn a_stream_that_opens_a_block_without_answering_fails() {
+async fn a_model_that_only_thinks_without_finishing_breaks_the_stream_contract() {
+    assert_eq!(
+        check_failure("thinks-then-closes").await,
+        failure::internal(
+            "connection check: the adapter stream ended without a reply or an error".to_owned()
+        ),
+        "a thinking-only reply that never finishes breaks the adapter contract"
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_opens_a_block_without_answering_breaks_the_stream_contract() {
     assert_eq!(
         check_failure("opens-then-closes").await,
-        "stream ended without a response",
-        "a stream without a content delta or completion fails"
+        failure::internal(
+            "connection check: the adapter stream ended without a reply or an error".to_owned()
+        ),
+        "a stream without a content delta or completion breaks the adapter contract"
     );
 }
 
 #[tokio::test]
-async fn a_rejected_request_fails_with_the_upstream_message() {
+async fn a_rejected_request_fails_with_the_upstream_classification() {
     assert_eq!(
         check_failure("missing").await,
-        "HTTP 404: model not found",
-        "rejected model error message"
+        failure::not_found(
+            v1::not_found::Resource::Model,
+            "HTTP 404: model not found".to_owned()
+        ),
+        "rejected model failure"
     );
 }
 
 #[tokio::test]
-async fn a_stream_error_fails_with_its_message() {
+async fn a_stream_error_fails_with_its_classification() {
     assert_eq!(
         check_failure("errors-in-stream").await,
-        "model overloaded",
-        "stream error message"
+        failure::unavailable(
+            v1::unavailable::Reason::ProviderFailure,
+            "model overloaded".to_owned()
+        ),
+        "stream error failure"
     );
 }
 
 #[tokio::test]
-async fn a_stream_that_closes_before_answering_fails() {
+async fn a_stream_that_closes_before_answering_breaks_the_stream_contract() {
     assert_eq!(
         check_failure("closes-early").await,
-        "stream ended without a response",
-        "early stream close message"
+        failure::internal(
+            "connection check: the adapter stream ended without a reply or an error".to_owned()
+        ),
+        "a stream that ends without any event breaks the adapter contract"
     );
 }
 

@@ -145,6 +145,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             delivery: queue_delivery.unwrap_or(QueueDelivery::FollowUp),
             adapter: binding.adapter,
             api_format: binding.api_format,
+            context_window: binding.context_window,
             plan: Box::new(binding.plan),
         };
         let initial = match queue_delivery {

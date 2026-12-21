@@ -5,11 +5,13 @@ use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, ContextWindowRegistry,
     Endpoint, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue,
     RegistryProvider, TurnParams, WebSearchMode,
 };
+use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::FieldViolation;
 use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_store::crypto::CryptoError;
@@ -26,9 +28,9 @@ struct BoundEndpoint(Endpoint);
 
 impl Adapter for BoundEndpoint {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new(format!(
-            "refused at {} with {}",
-            self.0.base_url, self.0.api_key
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            format!("refused at {} with {}", self.0.base_url, self.0.api_key),
         )))
     }
 }
@@ -45,7 +47,10 @@ impl Connector for EndpointConnector {
 
     async fn list_models(&self, endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         if endpoint.base_url.contains("unreachable") {
-            return Err(ModelError::new("connection refused".to_owned()));
+            return Err(ModelError::new(failure::unavailable(
+                v1::unavailable::Reason::ProviderUnreachable,
+                "connection refused".to_owned(),
+            )));
         }
         Ok(vec![
             endpoint.api_format.as_str().to_owned(),
@@ -56,7 +61,10 @@ impl Connector for EndpointConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
@@ -80,9 +88,12 @@ impl Connector for RegistryConnector {
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
         self.fetches.fetch_add(1, Ordering::SeqCst);
         task::yield_now().await;
-        self.registry
-            .clone()
-            .ok_or_else(|| ModelError::new("models.dev unreachable".to_owned()))
+        self.registry.clone().ok_or_else(|| {
+            ModelError::new(failure::unavailable(
+                v1::unavailable::Reason::ProviderUnreachable,
+                "models.dev unreachable".to_owned(),
+            ))
+        })
     }
 }
 
@@ -841,10 +852,18 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
         format!("{providers:?}").starts_with("ProviderService")
             && !format!("{providers:?}").contains("test-secret-key")
     );
-    assert!(matches!(
-        providers.fetch_models(down.id).await,
-        Err(ProviderError::Fetch(_))
-    ));
+    let fetched = providers.fetch_models(down.id).await;
+    let Err(ProviderError::Fetch(classified)) = fetched else {
+        panic!("an unreachable endpoint fails the model list: {fetched:?}");
+    };
+    assert_eq!(
+        classified,
+        failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "connection refused".to_owned()
+        ),
+        "the model list keeps the adapter's classification"
+    );
     assert!(matches!(
         providers.fetch_models(Uuid::new_v4()).await,
         Err(ProviderError::NotFound)

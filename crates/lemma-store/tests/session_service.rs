@@ -8,10 +8,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
     Message as CoreMessage, ModelError, ModelRequest, StopReason, TextContent,
 };
+use lemma_proto::lemma::v1;
 use lemma_store::db;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
@@ -23,7 +25,7 @@ use uuid::Uuid;
 struct DummyAdapter;
 impl Adapter for DummyAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new("unused".to_owned()))
+        Err(ModelError::new(failure::internal("unused".to_owned())))
     }
 }
 struct DummyConnector;
@@ -36,7 +38,10 @@ impl Connector for DummyConnector {
         Ok(Vec::new())
     }
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
@@ -76,7 +81,7 @@ fn entry(
             })],
         },
         status: MessageStatus::Done,
-        error: None,
+        failure: None,
         provider_id: None,
         model: None,
         api_format: None,
@@ -378,7 +383,10 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     let m1 = assistant_entry(session.id, Some(m0.id), "a1", None, at(10));
     let mut m2 = assistant_entry(session.id, Some(m0.id), "a2", None, at(20));
     m2.status = MessageStatus::Error;
-    m2.error = Some("upstream closed".to_owned());
+    m2.failure = Some(failure::unavailable(
+        v1::unavailable::Reason::ReplyInterrupted,
+        "upstream closed".to_owned(),
+    ));
     let m3 = tool_result_entry(session.id, Some(m1.id), "c1", "bash", at(25));
     append_messages(&sessions, &[&m0, &m1, &m2, &m3]).await?;
     for record in [
@@ -414,7 +422,73 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     assert_eq!(parsed.messages[2].role(), "assistant");
     assert_eq!(parsed.messages[3].role(), "tool");
     assert_eq!(parsed.messages[2].status, MessageStatus::Error);
-    assert_eq!(parsed.messages[2].error.as_deref(), Some("upstream closed"));
+    assert_eq!(
+        parsed.messages[2].failure,
+        Some(failure::unavailable(
+            v1::unavailable::Reason::ReplyInterrupted,
+            "upstream closed".to_owned()
+        )),
+        "a failed reply keeps its failure"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stored_failure_round_trips_every_kind_reason_and_detail() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let db = db::in_memory().await?;
+    let sessions = SessionService::new(db, &data.0);
+    let session = sessions.create(None).await?;
+
+    let failures = [
+        failure::invalid_argument(
+            v1::invalid_argument::Reason::ContextLimit,
+            "estimated 200000 tokens over a 128000 window".to_owned(),
+        ),
+        failure::not_found(v1::not_found::Resource::Model, String::new()),
+        failure::failed_precondition(
+            v1::failed_precondition::Reason::EndpointMismatch,
+            "upstream answered HTML".to_owned(),
+        ),
+        failure::unauthenticated(
+            v1::unauthenticated::Reason::ApiKeyInvalid,
+            "upstream 401".to_owned(),
+        ),
+        failure::permission_denied(v1::permission_denied::Reason::ProviderDenied, String::new()),
+        failure::resource_exhausted(
+            v1::resource_exhausted::Reason::RateLimited,
+            "upstream 429".to_owned(),
+        ),
+        failure::unavailable(
+            v1::unavailable::Reason::ProviderFailure,
+            "upstream 503".to_owned(),
+        ),
+        failure::data_loss(
+            v1::data_loss::Reason::ApiKeyUnreadable,
+            "crypto: decrypt failed".to_owned(),
+        ),
+        failure::internal("unexpected None".to_owned()),
+        failure::invalid_fields(vec![v1::FieldViolation {
+            field: v1::field_violation::Field::ModelParam.into(),
+            rule: v1::field_violation::Rule::OutOfRange.into(),
+            model_index: Some(2),
+            param_key: "temperature".to_owned(),
+            ..Default::default()
+        }]),
+    ];
+
+    for (index, failure) in failures.iter().enumerate() {
+        let mut message = assistant_entry(session.id, None, "reply", None, at(index as i64));
+        message.status = MessageStatus::Error;
+        message.failure = Some(failure.clone());
+        append_messages(&sessions, &[&message]).await?;
+    }
+
+    let parsed = read_parsed_log(&sessions.log_path(session.id)).await?;
+    let replayed: Vec<Option<v1::Failure>> =
+        parsed.messages.iter().map(|m| m.failure.clone()).collect();
+    let expected: Vec<Option<v1::Failure>> = failures.into_iter().map(Some).collect();
+    assert_eq!(replayed, expected, "every failure kind survives the log");
     Ok(())
 }
 

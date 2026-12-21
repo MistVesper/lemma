@@ -21,7 +21,7 @@ use crate::agent::{
 use crate::rpc::agent_event::{
     status_to_proto, turn_params_from_proto, watch_frame_to_proto, web_search_mode_from_proto,
 };
-use crate::rpc::failure;
+use crate::rpc::connect_error;
 use crate::rpc::parse_id::parse_id;
 use crate::rpc::provider_failure::map_domain;
 use crate::rpc::service_stub;
@@ -40,27 +40,27 @@ impl<C: Connector> AgentRpc<C> {
 pub(crate) fn map_agent_error(e: AgentError) -> ConnectError {
     match e {
         AgentError::ContentRequired => {
-            failure::field_violation(Field::MessageContent, Rule::Required)
+            connect_error::field_violation(Field::MessageContent, Rule::Required)
         }
-        AgentError::ModelRequired => failure::field_violation(Field::Model, Rule::Required),
+        AgentError::ModelRequired => connect_error::field_violation(Field::Model, Rule::Required),
         AgentError::ProviderNotFound => {
-            failure::not_found(v1::not_found::Resource::Provider, String::new())
+            connect_error::not_found(v1::not_found::Resource::Provider, String::new())
         }
         AgentError::Provider(error) => map_domain(error),
         AgentError::SessionNotFound => {
-            failure::not_found(v1::not_found::Resource::Session, String::new())
+            connect_error::not_found(v1::not_found::Resource::Session, String::new())
         }
         AgentError::MessageNotFound => {
-            failure::not_found(v1::not_found::Resource::Message, String::new())
+            connect_error::not_found(v1::not_found::Resource::Message, String::new())
         }
         AgentError::InvalidBranchPoint | AgentError::Store(_) | AgentError::Workspace(_) => {
-            failure::internal(e.to_string())
+            connect_error::internal(e.to_string())
         }
         AgentError::SessionBusy => {
-            failure::failed_precondition(v1::failed_precondition::Reason::SessionBusy)
+            connect_error::failed_precondition(v1::failed_precondition::Reason::SessionBusy)
         }
         AgentError::DirectoryNotFound(directory) => {
-            failure::not_found(v1::not_found::Resource::Directory, directory)
+            connect_error::not_found(v1::not_found::Resource::Directory, directory)
         }
     }
 }

@@ -1,5 +1,5 @@
 use lemma_core::ParamValidationError;
-use lemma_proto::lemma::v1::FieldViolation;
+use lemma_proto::lemma::v1::{Failure, FieldViolation};
 use thiserror::Error;
 
 use crate::crypto::CryptoError;
@@ -37,12 +37,12 @@ pub enum ProviderError {
     /// The database failed.
     #[error("store: {0}")]
     Store(String),
-    /// Fetching the live model list failed.
-    #[error("fetch models: {0}")]
-    Fetch(String),
-    /// A connectivity check reached no answer from the model.
-    #[error("check: {0}")]
-    Check(String),
+    /// Fetching the live model list failed as the adapter classified it.
+    #[error("fetch models: {}", .0.detail)]
+    Fetch(Failure),
+    /// A connectivity check reached no usable answer from the model.
+    #[error("check: {}", .0.detail)]
+    Check(Failure),
 }
 
 impl From<sqlx::Error> for ProviderError {

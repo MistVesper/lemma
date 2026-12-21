@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use futures::{StreamExt, stream};
+use lemma_core::failure;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
     Message, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, StopReason,
@@ -24,6 +25,7 @@ use lemma_engine::agent::{
     SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, TurnParams, WebSearchMode,
 };
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
+use lemma_proto::lemma::v1;
 use lemma_store::db::{self, DbPool};
 use lemma_store::fault::{self, Table};
 use lemma_store::provider::{
@@ -96,7 +98,10 @@ impl Connector for RecordingConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
@@ -130,7 +135,10 @@ impl Connector for StalledConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
@@ -887,7 +895,10 @@ impl Connector for SteerConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
@@ -1211,7 +1222,10 @@ impl Connector for BurstConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new("models.dev unreachable".to_owned()))
+        Err(ModelError::new(failure::unavailable(
+            v1::unavailable::Reason::ProviderUnreachable,
+            "models.dev unreachable".to_owned(),
+        )))
     }
 }
 
@@ -1251,7 +1265,7 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
             })],
         },
         status: MessageStatus::Done,
-        error: None,
+        failure: None,
         provider_id: None,
         model: None,
         api_format: None,
@@ -1278,8 +1292,12 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     );
     assert_eq!(recovered.messages[1].status, MessageStatus::Error);
     assert_eq!(
-        recovered.messages[1].error.as_deref(),
-        Some("reply interrupted: the engine stopped before the turn finished")
+        recovered.messages[1].failure,
+        Some(failure::unavailable(
+            v1::unavailable::Reason::ReplyInterrupted,
+            "the engine stopped before the turn finished".to_owned()
+        )),
+        "a reply the engine interrupted is closed as an interrupted reply"
     );
     assert_eq!(
         agent.resident_tree_count(),

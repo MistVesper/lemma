@@ -13,9 +13,11 @@ use serde_json::json;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
+use lemma_core::failure;
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
 use lemma_engine::agent::{InputDelivery, SendInputRequest, SessionEventKind};
+use lemma_proto::lemma::v1;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 use crate::common::{append_logged, logged_messages, setup};
@@ -50,7 +52,10 @@ struct Refuses;
 
 impl Adapter for Refuses {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new("HTTP 429: rate limited".to_owned()))
+        Err(ModelError::new(failure::resource_exhausted(
+            v1::resource_exhausted::Reason::RateLimited,
+            "HTTP 429: rate limited".to_owned(),
+        )))
     }
 }
 
@@ -128,15 +133,24 @@ async fn a_refused_model_call_ends_the_turn_with_the_model_message() -> Result<(
 
     let events = env.run(env.request()).await?;
 
+    let rate_limited = failure::resource_exhausted(
+        v1::resource_exhausted::Reason::RateLimited,
+        "HTTP 429: rate limited".to_owned(),
+    );
     assert!(
         matches!(
             events.last().map(|ev| &ev.kind),
-            Some(SessionEventKind::TurnError { message }) if message.contains("HTTP 429: rate limited")
+            Some(SessionEventKind::TurnError { failure }) if *failure == rate_limited
         ),
         "{events:?}"
     );
     let messages = logged_messages(&env.sessions, env.session_id).await?;
     assert_eq!(messages[1].status, MessageStatus::Error, "{messages:?}");
+    assert_eq!(
+        messages[1].failure,
+        Some(rate_limited),
+        "the stored reply keeps the provider's classification: {messages:?}"
+    );
     Ok(())
 }
 
@@ -179,7 +193,7 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
             usage: None,
         },
         status: MessageStatus::Done,
-        error: None,
+        failure: None,
         provider_id: None,
         model: None,
         api_format: None,
@@ -193,8 +207,9 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
     assert!(
         matches!(
             events.last().map(|ev| &ev.kind),
-            Some(SessionEventKind::TurnError { message })
-                if message.starts_with("not found:") && message.contains(&missing.to_string())
+            Some(SessionEventKind::TurnError { failure })
+                if failure.detail.starts_with("not found:")
+                    && failure.detail.contains(&missing.to_string())
         ),
         "{events:?}"
     );
@@ -212,9 +227,9 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
     assert_eq!(closing.status, MessageStatus::Error);
     assert!(
         closing
-            .error
-            .as_deref()
-            .is_some_and(|error| error.starts_with("not found:")),
+            .failure
+            .as_ref()
+            .is_some_and(|failure| failure.detail.starts_with("not found:")),
         "the failure cause is kept: {closing:?}"
     );
     assert_eq!(closing.model.as_deref(), Some("m"));
@@ -234,7 +249,10 @@ impl Adapter for FailsAfterGate {
         })
         .chain(stream::once(async move {
             gate.notified().await;
-            Err(ModelError::new("stream failed".to_owned()))
+            Err(ModelError::new(failure::unavailable(
+                v1::unavailable::Reason::ReplyInterrupted,
+                "stream failed".to_owned(),
+            )))
         }));
         Ok(Box::pin(s))
     }
@@ -274,7 +292,8 @@ async fn a_failing_stream_clears_pending_follow_up_queue_before_turn_error()
     assert!(
         matches!(
             events.last().map(|ev| &ev.kind),
-            Some(SessionEventKind::TurnError { message }) if message == "stream failed"
+            Some(SessionEventKind::TurnError { failure })
+                if failure.detail == "stream failed"
         ),
         "terminal event is TurnError: {events:?}"
     );

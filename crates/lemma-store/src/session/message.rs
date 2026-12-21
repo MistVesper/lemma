@@ -3,8 +3,7 @@ use lemma_core::{
     ApiFormat, ContentBlock, Message as CoreMessage, WebSearchSource, block_payload_bytes,
     json_payload_bytes,
 };
-use lemma_proto::lemma::v1::failure::Kind;
-use lemma_proto::lemma::v1::{Failure, FieldViolation};
+use lemma_proto::lemma::v1::Failure;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -81,7 +80,10 @@ impl Message {
             CoreMessage::User { .. } | CoreMessage::Assistant { .. } => 0,
         };
         let blocks: usize = self.body.content().iter().map(block_bytes).sum();
-        let failure = self.failure.as_ref().map_or(0, failure_bytes);
+        let failure = self
+            .failure
+            .as_ref()
+            .map_or(0, |failure| failure.detail.len());
         size_of::<Self>() + metadata + tool_result + blocks + failure
     }
 }
@@ -92,29 +94,6 @@ fn block_bytes(block: &ContentBlock) -> usize {
         ContentBlock::Text(_) | ContentBlock::Thinking(_) | ContentBlock::ToolCall(_) => 0,
     };
     size_of::<ContentBlock>() + sources + block_payload_bytes(block)
-}
-
-fn failure_bytes(failure: &Failure) -> usize {
-    let kind = match &failure.kind {
-        Some(Kind::InvalidArgument(value)) => {
-            size_of_val(value.as_ref())
-                + value
-                    .fields
-                    .iter()
-                    .map(|violation| size_of::<FieldViolation>() + violation.param_key.len())
-                    .sum::<usize>()
-        }
-        Some(Kind::NotFound(value)) => size_of_val(value.as_ref()),
-        Some(Kind::FailedPrecondition(value)) => size_of_val(value.as_ref()),
-        Some(Kind::Unauthenticated(value)) => size_of_val(value.as_ref()),
-        Some(Kind::PermissionDenied(value)) => size_of_val(value.as_ref()),
-        Some(Kind::ResourceExhausted(value)) => size_of_val(value.as_ref()),
-        Some(Kind::Unavailable(value)) => size_of_val(value.as_ref()),
-        Some(Kind::DataLoss(value)) => size_of_val(value.as_ref()),
-        Some(Kind::Internal(value)) => size_of_val(value.as_ref()),
-        None => 0,
-    };
-    kind + failure.detail.len()
 }
 
 #[cfg(test)]

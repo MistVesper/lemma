@@ -206,16 +206,13 @@ mod tests {
             None,
             "exactly at the window fits"
         );
-        let Some(failure) = over_context(&req, 999) else {
-            panic!("one token over the window fails");
-        };
         assert_eq!(
-            failure,
-            invalid_argument(
+            over_context(&req, 999),
+            Some(invalid_argument(
                 v1::invalid_argument::Reason::ContextLimit,
                 "estimated 1000 tokens exceed the model's 999-token context window".to_owned()
-            ),
-            "the failure names the estimate and the window"
+            )),
+            "one token over the window fails, naming the estimate and the window"
         );
     }
 

@@ -188,6 +188,16 @@ mod tests {
                 "decrypt failed",
             ),
             (internal("boom".to_owned()), ErrorCode::Internal, "boom"),
+            (
+                data_loss(v1::data_loss::Reason::ApiKeyUnreadable, String::new()),
+                ErrorCode::DataLoss,
+                "data loss: REASON_API_KEY_UNREADABLE",
+            ),
+            (
+                internal(String::new()),
+                ErrorCode::Internal,
+                "internal: REASON_GENERAL",
+            ),
         ];
 
         for (error, code, message) in cases {

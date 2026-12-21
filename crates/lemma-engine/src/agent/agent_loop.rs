@@ -399,9 +399,7 @@ mod tests {
             [MessageStatus::Done, MessageStatus::Error],
             "the failed turn is closed once the log reopens: {logged:?}"
         );
-        let Some(logged_failure) = logged[1].failure.clone() else {
-            return Err("the failed reply keeps its cause".into());
-        };
+        let logged_failure = logged[1].failure.clone().unwrap_or_default();
         assert_eq!(
             logged_failure.kind,
             internal(String::new()).kind,

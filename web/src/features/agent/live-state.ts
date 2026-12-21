@@ -1,6 +1,7 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 
 import type { QueuedInput } from "@/gen/lemma/v1/agent_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import { MessageRole, MessageStatus } from "@/gen/lemma/v1/session_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
 
@@ -62,7 +63,7 @@ export function openLive(unsettled: readonly Message[]): LiveState {
 export function closeTurn(
     state: WatchState,
     outcome: TurnOutcomeKind,
-    error: string,
+    failure: Failure | undefined,
     at: Timestamp | undefined,
 ): WatchState {
     if (!state.live.turnOpen) {
@@ -81,7 +82,7 @@ export function closeTurn(
                           message.role === MessageRole.USER
                               ? MessageStatus.DONE
                               : status,
-                          "",
+                          undefined,
                           at,
                       ),
                   ),
@@ -99,7 +100,7 @@ export function closeTurn(
         return { messages, leafId, live };
     }
     if (leaf.role === MessageRole.ASSISTANT) {
-        const marked = withStatus(leaf, status, error, at);
+        const marked = withStatus(leaf, status, failure, at);
         return {
             messages:
                 marked === leaf ? messages : messages.with(leafIndex, marked),
@@ -107,6 +108,6 @@ export function closeTurn(
             live,
         };
     }
-    const closing = outcomeMessage(leaf.id, status, error, at);
+    const closing = outcomeMessage(leaf.id, status, failure, at);
     return { messages: [...messages, closing], leafId: closing.id, live };
 }

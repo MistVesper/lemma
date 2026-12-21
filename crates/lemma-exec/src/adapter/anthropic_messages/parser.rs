@@ -1,6 +1,6 @@
 use std::mem;
 
-use lemma_core::{ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage};
+use lemma_core::{ApiFormat, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage};
 
 use crate::adapter::error;
 use crate::adapter::sse::SseParser;
@@ -14,6 +14,8 @@ pub(super) struct Parser {
     stop: StopReason,
     block: Block,
     searches: ServerSearches,
+    saw_event: bool,
+    saw_terminal: bool,
 }
 
 impl Default for Parser {
@@ -24,6 +26,8 @@ impl Default for Parser {
             stop: StopReason::Stop,
             block: Block::None,
             searches: ServerSearches::default(),
+            saw_event: false,
+            saw_terminal: false,
         }
     }
 }
@@ -188,8 +192,9 @@ impl Parser {
 
 impl SseParser for Parser {
     fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
-        let event: Event =
-            serde_json::from_str(data).map_err(|e| error::protocol(format!("bad event: {e}")))?;
+        let event: Event = serde_json::from_str(data)
+            .map_err(|e| error::endpoint_mismatch(format!("bad event: {e}")))?;
+        self.saw_event = true;
         match event.kind.as_str() {
             "content_block_start" => Ok(event
                 .content_block
@@ -212,6 +217,7 @@ impl SseParser for Parser {
                 Ok(Vec::new())
             }
             "message_stop" => {
+                self.saw_terminal = true;
                 let mut out = self.block_stop();
                 self.searches.flush(&mut out);
                 out.push(StreamEvent::Done {
@@ -220,10 +226,7 @@ impl SseParser for Parser {
                 });
                 Ok(out)
             }
-            "error" => Err(error::protocol(format!(
-                "anthropic error: {}",
-                event.error.map_or_default(|e| e.message)
-            ))),
+            "error" => Err(error::classify(ApiFormat::Anthropic, None, data)),
             _ => Ok(Vec::new()),
         }
     }
@@ -236,5 +239,17 @@ impl SseParser for Parser {
         let mut out = self.block_stop();
         self.searches.flush(&mut out);
         out
+    }
+
+    fn saw_event(&self) -> bool {
+        self.saw_event
+    }
+
+    fn saw_terminal(&self) -> bool {
+        self.saw_terminal
+    }
+
+    fn terminal_event(&self) -> &'static str {
+        "message_stop"
     }
 }

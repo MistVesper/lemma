@@ -15,6 +15,7 @@ import io.github.mistvesper.gen.lemma.v1.webSearchFinished
 import io.github.mistvesper.gen.lemma.v1.webSearchStarted
 import io.github.mistvesper.lemma.client.at
 import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.sampleMessageSettled
 import io.github.mistvesper.lemma.client.sampleQueueUpdated
 import io.github.mistvesper.lemma.client.sampleStepStarted
@@ -212,10 +213,10 @@ class SessionEventReducerTest {
                 open.after(it).messages.last().status
             },
         )
-        val failed = open.after(sampleTurnError(1, "boom"))
+        val failed = open.after(sampleTurnError(1, generalFailure("boom")))
         assertEquals(
-            listOf("a1", MessageStatus.MESSAGE_STATUS_ERROR, "boom"),
-            failed.messages.last().let { listOf(it.id, it.status, it.error) },
+            listOf("a1", MessageStatus.MESSAGE_STATUS_ERROR, generalFailure("boom")),
+            failed.messages.last().let { listOf(it.id, it.status, it.failure) },
         )
     }
 

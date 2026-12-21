@@ -1,6 +1,4 @@
-use std::mem;
-
-use lemma_core::{BoxEventStream, ModelError, StreamEvent};
+use lemma_core::{ApiFormat, BoxEventStream, ModelError, StreamEvent};
 
 use crate::adapter::error;
 use crate::adapter::http_transport::{self, ByteStream};
@@ -12,14 +10,17 @@ use super::parser::Parser;
 pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
     let raw = http_transport::collect_bytes(bytes).await?;
     let mut resp: ResponseSnapshot = serde_json::from_slice(&raw)
-        .map_err(|e| error::protocol(format!("bad responses json: {e}")))?;
+        .map_err(|e| error::endpoint_mismatch(format!("bad responses json: {e}")))?;
     if resp.status.as_deref() == Some("failed") || resp.error.is_some() {
-        let msg = resp.error.and_then(|e| e.message).unwrap_or_default();
-        return Err(error::protocol(format!("openai responses error: {msg}")));
+        return Err(error::classify_bytes(ApiFormat::OpenAiResponses, &raw));
     }
+    let output = resp
+        .output
+        .take()
+        .ok_or_else(|| error::endpoint_mismatch("bad responses json: missing output".to_owned()))?;
     let mut parser = Parser::default();
     let mut events = Vec::new();
-    for (idx, item) in mem::take(&mut resp.output).into_iter().enumerate() {
+    for (idx, item) in output.into_iter().enumerate() {
         let idx_u32 = u32::try_from(idx).ok();
         match item.kind.as_str() {
             "reasoning" => {

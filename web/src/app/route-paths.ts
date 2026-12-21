@@ -1,12 +1,17 @@
 /** The final path segment of each settings page. */
 export type SettingsSegment = "appearance" | "providers" | "web";
 
+/** Search parameter of the provider settings page naming the provider it opens. */
+export const PROVIDER_PARAM = "provider";
+
 /** URL paths of the app's routes. */
 export const paths = {
     home: "/",
     settings: "/settings",
     session: (id: string) => `/sessions/${id}`,
     settingsPage: (segment: SettingsSegment) => `/settings/${segment}`,
+    providerSettings: (providerId: string) =>
+        `/settings/providers?${new URLSearchParams({ [PROVIDER_PARAM]: providerId }).toString()}`,
 };
 
 /** Path of the active session `id`, or home when `id` is `null`. */

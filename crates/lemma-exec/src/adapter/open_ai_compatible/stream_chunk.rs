@@ -1,5 +1,6 @@
 use lemma_core::StopReason;
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 #[derive(Deserialize)]
 pub(super) struct StreamChunk {
@@ -8,12 +9,8 @@ pub(super) struct StreamChunk {
     pub(super) usage: Option<RawUsage>,
     #[serde(default)]
     pub(super) web_search: Vec<RawGlmWebSearch>,
-    pub(super) error: Option<ChunkError>,
-}
-
-#[derive(Deserialize)]
-pub(super) struct ChunkError {
-    pub(super) message: Option<String>,
+    /// An error object; the failure classification reads its fields from the raw answer.
+    pub(super) error: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +78,7 @@ pub(super) fn map_finish_reason(reason: &str) -> StopReason {
     match reason {
         "length" => StopReason::Length,
         "tool_calls" => StopReason::ToolUse,
+        "content_filter" => StopReason::ContentFilter,
         _ => StopReason::Stop,
     }
 }

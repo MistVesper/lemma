@@ -222,7 +222,7 @@ it("applies live WatchSessionStatuses batches across viewing and background sess
         create(SessionStatusSchema, {
             sessionId: "unknown",
             lastOutcome: create(TurnOutcomeSchema, {
-                kind: { case: "error", value: { message: "boom" } },
+                kind: { case: "error", value: {} },
             }),
         }),
         create(SessionStatusSchema, {
@@ -265,7 +265,7 @@ it("applies live WatchSessionStatuses batches across viewing and background sess
         create(SessionStatusSchema, {
             sessionId: "c2",
             lastOutcome: create(TurnOutcomeSchema, {
-                kind: { case: "error", value: { message: "failed" } },
+                kind: { case: "error", value: {} },
             }),
         }),
     ]);

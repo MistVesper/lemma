@@ -25,6 +25,56 @@ it("shows the failure text and copies its detail", async () => {
     expect(await screen.findByRole("button", { name: "Copied" })).toBeDefined();
 });
 
+it("keeps the detail hidden until its toggle opens it", async () => {
+    const user = userEvent.setup();
+    render(
+        <FailureNotice
+            cause={new ConnectError("db: closed", Code.Internal)}
+            t={t}
+        />,
+    );
+
+    expect(screen.queryByText("db: closed")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+
+    expect(screen.getByText("db: closed")).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Hide details" }));
+
+    expect(screen.queryByText("db: closed")).toBeNull();
+});
+
+it("collapses a detail once another failure replaces it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+        <FailureLines
+            lines={["Internal error"]}
+            detail="db: closed"
+            t={t}
+        />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByText("db: closed")).toBeDefined();
+
+    rerender(
+        <FailureLines
+            lines={["Internal error"]}
+            detail="db: locked"
+            t={t}
+        />,
+    );
+
+    expect(screen.queryByText("db: locked")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show details" })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+
+    expect(screen.getByText("db: locked")).toBeDefined();
+    expect(screen.queryByText("db: closed")).toBeNull();
+});
+
 it("shows nothing for a canceled request", () => {
     const { container } = render(
         <FailureNotice

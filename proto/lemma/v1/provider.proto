@@ -231,10 +231,8 @@ message CheckProviderRequest {
   string model = 2;
 }
 
-message CheckProviderResponse {
-  // Upstream failure message; empty when the model answered.
-  string error = 1;
-}
+// A failed check returns the classified Failure as the RPC error.
+message CheckProviderResponse {}
 
 message WebProvider {
   enum Kind {

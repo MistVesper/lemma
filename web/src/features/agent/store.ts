@@ -124,7 +124,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
             return parseMessageList(res);
         },
-        failedText: (failure) => failureText(failure, i18n.t),
         onUserMessageStarted: setSessionActiveTurn,
         onTurnOutcome: (sessionId, status) => {
             if (status === "aborted") {

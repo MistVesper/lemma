@@ -1,10 +1,11 @@
 use chrono::{DateTime, Utc};
 use lemma_core::{
-    ApiFormat, ContentBlock, Message as CoreMessage, ThinkingReplay, ToolCallReplay,
-    WebSearchSource,
+    ApiFormat, ContentBlock, Message as CoreMessage, WebSearchSource, block_payload_bytes,
+    json_payload_bytes,
 };
+use lemma_proto::lemma::v1::failure::Kind;
+use lemma_proto::lemma::v1::{Failure, FieldViolation};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 use uuid::Uuid;
 
 /// One settled message node in a session's tree.
@@ -20,8 +21,8 @@ pub struct Message {
     pub body: CoreMessage,
     /// Settled lifecycle status.
     pub status: MessageStatus,
-    /// Failure reason when `status` is [`MessageStatus::Error`].
-    pub error: Option<String>,
+    /// Failure that ended the message, set when `status` is [`MessageStatus::Error`].
+    pub failure: Option<Failure>,
     /// Provider id used to generate this message, when applicable.
     pub provider_id: Option<Uuid>,
     /// Model id used to generate this message, when applicable.
@@ -61,7 +62,7 @@ impl Message {
     /// string and JSON payload the message owns.
     #[must_use]
     pub fn approx_bytes(&self) -> usize {
-        let metadata: usize = [&self.error, &self.model, &self.label]
+        let metadata: usize = [&self.model, &self.label]
             .into_iter()
             .flatten()
             .map(String::len)
@@ -72,73 +73,48 @@ impl Message {
                 tool_name,
                 details,
                 ..
-            } => tool_call_id.len() + tool_name.len() + details.as_ref().map_or(0, json_bytes),
+            } => {
+                tool_call_id.len()
+                    + tool_name.len()
+                    + details.as_ref().map_or(0, json_payload_bytes)
+            }
             CoreMessage::User { .. } | CoreMessage::Assistant { .. } => 0,
         };
         let blocks: usize = self.body.content().iter().map(block_bytes).sum();
-        size_of::<Self>() + metadata + tool_result + blocks
+        let failure = self.failure.as_ref().map_or(0, failure_bytes);
+        size_of::<Self>() + metadata + tool_result + blocks + failure
     }
 }
 
 fn block_bytes(block: &ContentBlock) -> usize {
-    let owned = match block {
-        ContentBlock::Text(text) => text.text.len(),
-        ContentBlock::Thinking(thinking) => {
-            thinking.thinking.len() + thinking.replay.as_ref().map_or(0, thinking_replay_bytes)
-        }
-        ContentBlock::ToolCall(call) => {
-            call.id.len()
-                + call.name.len()
-                + object_bytes(&call.arguments)
-                + call.invalid_arguments.as_ref().map_or(0, String::len)
-                + call.replay.as_ref().map_or(0, tool_call_replay_bytes)
-        }
-        ContentBlock::WebSearch(search) => {
-            search.id.len()
-                + search.query.len()
-                + search.sources.iter().map(source_bytes).sum::<usize>()
-        }
+    let sources = match block {
+        ContentBlock::WebSearch(search) => search.sources.len() * size_of::<WebSearchSource>(),
+        ContentBlock::Text(_) | ContentBlock::Thinking(_) | ContentBlock::ToolCall(_) => 0,
     };
-    size_of::<ContentBlock>() + owned
+    size_of::<ContentBlock>() + sources + block_payload_bytes(block)
 }
 
-fn thinking_replay_bytes(replay: &ThinkingReplay) -> usize {
-    match replay {
-        ThinkingReplay::Anthropic { signature } => signature.len(),
-        ThinkingReplay::AnthropicRedacted { data } => data.len(),
-        ThinkingReplay::OpenAiResponses {
-            id,
-            encrypted_content,
-        } => id.len() + encrypted_content.as_ref().map_or(0, String::len),
-        ThinkingReplay::Gemini { thought_signature } => thought_signature.len(),
-    }
-}
-
-fn tool_call_replay_bytes(replay: &ToolCallReplay) -> usize {
-    match replay {
-        ToolCallReplay::OpenAiResponses { item_id } => item_id.len(),
-        ToolCallReplay::Gemini { thought_signature } => thought_signature.len(),
-    }
-}
-
-fn source_bytes(source: &WebSearchSource) -> usize {
-    size_of::<WebSearchSource>() + source.title.len() + source.url.len() + source.snippet.len()
-}
-
-fn json_bytes(value: &Value) -> usize {
-    let owned = match value {
-        Value::String(text) => text.len(),
-        Value::Array(items) => items.iter().map(json_bytes).sum(),
-        Value::Object(map) => object_bytes(map),
-        Value::Null | Value::Bool(_) | Value::Number(_) => 0,
+fn failure_bytes(failure: &Failure) -> usize {
+    let kind = match &failure.kind {
+        Some(Kind::InvalidArgument(value)) => {
+            size_of_val(value.as_ref())
+                + value
+                    .fields
+                    .iter()
+                    .map(|violation| size_of::<FieldViolation>() + violation.param_key.len())
+                    .sum::<usize>()
+        }
+        Some(Kind::NotFound(value)) => size_of_val(value.as_ref()),
+        Some(Kind::FailedPrecondition(value)) => size_of_val(value.as_ref()),
+        Some(Kind::Unauthenticated(value)) => size_of_val(value.as_ref()),
+        Some(Kind::PermissionDenied(value)) => size_of_val(value.as_ref()),
+        Some(Kind::ResourceExhausted(value)) => size_of_val(value.as_ref()),
+        Some(Kind::Unavailable(value)) => size_of_val(value.as_ref()),
+        Some(Kind::DataLoss(value)) => size_of_val(value.as_ref()),
+        Some(Kind::Internal(value)) => size_of_val(value.as_ref()),
+        None => 0,
     };
-    size_of::<Value>() + owned
-}
-
-fn object_bytes(map: &Map<String, Value>) -> usize {
-    map.iter()
-        .map(|(key, value)| key.len() + json_bytes(value))
-        .sum()
+    kind + failure.detail.len()
 }
 
 #[cfg(test)]
@@ -160,7 +136,7 @@ mod tests {
             parent_id: None,
             body,
             status: MessageStatus::Done,
-            error: None,
+            failure: None,
             provider_id: None,
             model: None,
             api_format: None,

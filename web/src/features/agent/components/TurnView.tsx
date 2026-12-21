@@ -2,6 +2,7 @@ import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Message } from "@/gen/lemma/v1/session_pb";
+import { FailureLine } from "@/store/failure-notice";
 import { Button, cn, formatClockTime, formatDuration, Markdown } from "@/ui";
 
 import { replyState } from "../conversation";
@@ -150,6 +151,19 @@ export const TurnView = memo(function TurnView({
                         }
                     />
                 </div>
+            )}
+            {state === "error" && (
+                <div className="mt-1.5 text-small text-destructive">
+                    <FailureLine
+                        failure={reply?.failure}
+                        t={t}
+                    />
+                </div>
+            )}
+            {reply?.contentFiltered === true && (
+                <p className="mt-1.5 text-small text-subtle-foreground">
+                    {t("session.contentFiltered")}
+                </p>
             )}
             {showAborted && (
                 <p className="mt-1.5 text-small text-subtle-foreground">

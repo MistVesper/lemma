@@ -229,15 +229,18 @@ it("renders SessionRightPane localized verbs, code/web/output bodies, and Compos
     rerender(
         <ComposerDock
             state={{
-                kind: "error",
-                error: "",
+                kind: "failure",
+                actions: ["retry", "switchModel"],
                 retryModel: "m1",
                 onRetry: vi.fn<() => void>(),
                 onSwitchModel: vi.fn<() => void>(),
+                onOpenProviderSettings: vi.fn<() => void>(),
+                onNewSession: vi.fn<() => void>(),
             }}
         />,
     );
-    expect(screen.getByText("The model request failed")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Retry with m1" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Switch model" })).toBeDefined();
 });
 
 it("renders web hits that share a URL without a duplicate key warning", () => {

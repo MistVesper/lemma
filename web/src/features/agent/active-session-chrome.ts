@@ -3,11 +3,12 @@ import type { TFunction } from "i18next";
 import type { ComposerDockState } from "./components/ComposerDock";
 import { replyState } from "./conversation";
 import type { ConversationTurn } from "./conversation";
+import { failureActions } from "./failure-actions";
 import type { LiveState } from "./live-state";
 import { epochMs, messageText } from "./message-text";
 import type { ModelSelection } from "./useModelSelection";
 
-/** Resolves the top composer dock state for rewind or failed-turn retry. */
+/** Resolves the top composer dock state for rewind or failed-turn recovery. */
 export function resolveComposerDock(input: {
     streaming: boolean;
     hasRewind: boolean;
@@ -20,6 +21,8 @@ export function resolveComposerDock(input: {
         parentId: string,
     ) => void;
     onSwitchModel: () => void;
+    onOpenProviderSettings: (providerId: string) => void;
+    onNewSession: () => void;
 }): ComposerDockState | undefined {
     if (input.hasRewind) {
         return { kind: "rewind", onRestore: input.onRestore };
@@ -34,9 +37,13 @@ export function resolveComposerDock(input: {
     ) {
         return;
     }
+    const actions = failureActions(lastReply.failure);
+    if (actions.length === 0) {
+        return;
+    }
     return {
-        kind: "error",
-        error: lastReply.error,
+        kind: "failure",
+        actions,
         retryModel: input.model?.model ?? lastReply.model,
         onRetry: () =>
             input.onRetry(
@@ -48,6 +55,9 @@ export function resolveComposerDock(input: {
                 lastTurn.userMessage.parentId ?? "",
             ),
         onSwitchModel: input.onSwitchModel,
+        onOpenProviderSettings: () =>
+            input.onOpenProviderSettings(lastReply.providerId),
+        onNewSession: input.onNewSession,
     };
 }
 

@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.Message
@@ -13,8 +14,6 @@ import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.data.ModelSelection
-import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -27,9 +26,8 @@ import kotlinx.coroutines.withContext
 internal const val STREAM_COMMIT_INTERVAL_MS = 16L
 
 /**
- * What a [LiveTurnRunner] reads and calls; [onCommit] writes a run's state to the open session,
- * [onFailed] reports the local failure that ended the reply at a message, and [onFinish] hands back
- * the final state once the watch ends. Every callback runs on [scope].
+ * What a [LiveTurnRunner] reads and calls; [onCommit] writes a run's state to the open session and
+ * [onFinish] hands back the final state once the watch ends. Every callback runs on [scope].
  */
 internal data class LiveTurnHost(
     val api: LemmaApi,
@@ -40,7 +38,6 @@ internal data class LiveTurnHost(
     val commitIntervalMillis: Long,
     val onTurn: (TurnState) -> Unit,
     val onCommit: (WatchState) -> Unit,
-    val onFailed: (messageId: String, notice: FailureNotice) -> Unit,
     val onFinish: (WatchState) -> Unit,
 )
 
@@ -98,7 +95,7 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
             try {
                 host.api.sendInput(pending.request)
             } catch (e: ServiceException) {
-                fail(failureNotice(e.failure))
+                fail(e.failure)
                 return false
             }
         val user = pending.user.copy { id = sent.messageId }
@@ -124,7 +121,7 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
             }
         when (watched) {
             is WatchOutcome.Completed -> end(watched.lastOutcome)
-            is WatchOutcome.Failed -> fail(failureNotice(watched.failure))
+            is WatchOutcome.Failed -> fail(watched.failure)
         }
     }
 
@@ -154,7 +151,7 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
 
     private fun end(lastOutcome: TurnOutcome?) {
         if (lastOutcome == null) {
-            close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, "")
+            close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, null)
             return
         }
         val kind: TurnOutcome.KindCase = lastOutcome.kindCase
@@ -163,32 +160,29 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
                 close(
                     TurnState.Failed,
                     MessageStatus.MESSAGE_STATUS_ERROR,
-                    lastOutcome.error.message,
+                    lastOutcome.error.failure,
                 )
             TurnOutcome.KindCase.ABORTED ->
-                close(TurnState.Aborted, MessageStatus.MESSAGE_STATUS_ABORTED, "")
+                close(TurnState.Aborted, MessageStatus.MESSAGE_STATUS_ABORTED, null)
             TurnOutcome.KindCase.DONE,
             TurnOutcome.KindCase.KIND_NOT_SET ->
-                close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, "")
+                close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, null)
         }
     }
 
-    private fun fail(notice: FailureNotice) {
-        close(TurnState.Failed, MessageStatus.MESSAGE_STATUS_ERROR, "")?.let {
-            host.onFailed(it, notice)
-        }
+    private fun fail(failure: Failure) {
+        close(TurnState.Failed, MessageStatus.MESSAGE_STATUS_ERROR, failure)
     }
 
-    /** Ends the open turn with [status]; the leaf it ends at, or null when no turn is open. */
-    private fun close(turnState: TurnState, status: MessageStatus, error: String): String? {
+    /** Ends the open turn with [status] and, when it failed, [failure]. */
+    private fun close(turnState: TurnState, status: MessageStatus, failure: Failure?) {
         val closed =
             synchronized(lock) {
-                if (!state.live.turnOpen) return null
-                closeTurn(state, status, error, epochTimestamp(nowMillis())).also { state = it }
+                if (!state.live.turnOpen) return
+                closeTurn(state, status, failure, epochTimestamp(nowMillis())).also { state = it }
             }
         endWith(turnState)
         commits.trySend(Commit(closed, immediate = true))
-        return closed.leafId
     }
 
     private fun endWith(turnState: TurnState) {

@@ -43,7 +43,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
                 segment: "providers",
                 titleKey: "settings.aiProviders",
                 loadPage: async () =>
-                    (await import("@/features/provider")).ProviderPanel,
+                    (await import("./ProvidersPage")).ProvidersPage,
             },
             {
                 segment: "web",

@@ -1,7 +1,9 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import type { TFunction } from "i18next";
 
-import { MessageRole } from "@/gen/lemma/v1/session_pb";
+import { MessageRole, MessageStatus } from "@/gen/lemma/v1/session_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
+import { failureText } from "@/i18n/failure-text";
 import { formatClockTime } from "@/ui";
 
 import { resolveActivePath } from "./conversation";
@@ -37,6 +39,7 @@ interface BuildContext {
     childrenByParent: ReadonlyMap<string | undefined, Message[]>;
     activeAncestors: ReadonlySet<string>;
     visited: Set<string>;
+    t: TFunction;
 }
 
 /**
@@ -65,11 +68,12 @@ export function countSessionPaths(allMessages: readonly Message[]): number {
 
 /**
  * Builds the collapsed, active-first, rail-annotated rows of the session branch
- * tree.
+ * tree; a failed reply without text shows its localized failure text.
  */
 export function buildSessionTree(
     allMessages: readonly Message[],
     activeLeafId: string | undefined,
+    t: TFunction,
 ): { rows: SessionTreeRow[]; pathCount: number } {
     if (allMessages.length === 0) {
         return { rows: [], pathCount: 0 };
@@ -77,7 +81,7 @@ export function buildSessionTree(
     const activeAncestors = new Set(
         resolveActivePath(allMessages, [], activeLeafId).map((item) => item.id),
     );
-    const roots = buildCollapsedRoots(allMessages, activeAncestors);
+    const roots = buildCollapsedRoots(allMessages, activeAncestors, t);
     const pathCount = countLeaves(roots);
     const rows: SessionTreeRow[] = [];
 
@@ -133,6 +137,7 @@ export function buildSessionTree(
 function buildCollapsedRoots(
     allMessages: readonly Message[],
     activeAncestors: ReadonlySet<string>,
+    t: TFunction,
 ): TreeNode[] {
     const byId = new Map(allMessages.map((item) => [item.id, item]));
     const childrenByParent = new Map<string | undefined, Message[]>();
@@ -149,6 +154,7 @@ function buildCollapsedRoots(
         childrenByParent,
         activeAncestors,
         visited: new Set(),
+        t,
     };
     return buildChildren(undefined, ctx);
 }
@@ -208,8 +214,7 @@ function buildLogicalNode(rawItem: Message, ctx: BuildContext): TreeNode {
         (item) =>
             item.role === MessageRole.ASSISTANT && messageText(item) !== "",
     );
-    const text =
-        answer === undefined ? lastAssistant.error : messageText(answer);
+    const text = nodeText(answer, lastAssistant, ctx.t);
     const model = lastAssistant.model === "" ? undefined : lastAssistant.model;
     return {
         id: tail.id,
@@ -221,6 +226,20 @@ function buildLogicalNode(rawItem: Message, ctx: BuildContext): TreeNode {
         isLeaf: children.length === 0,
         children,
     };
+}
+
+function nodeText(
+    answer: Message | undefined,
+    lastAssistant: Message,
+    t: TFunction,
+): string {
+    if (answer !== undefined) {
+        return messageText(answer);
+    }
+    if (lastAssistant.status !== MessageStatus.ERROR) {
+        return "";
+    }
+    return failureText(lastAssistant.failure, t);
 }
 
 function clockTime(value: Timestamp | undefined): string | undefined {

@@ -4,12 +4,16 @@ package lemma.v1;
 
 // A user-facing failure. The kind equals the Connect code the failure travels with; the kind's
 // reason selects the localized text (key rule in i18n/README.md), and detail holds the raw cause.
-// RPC failures attach it as a Connect error detail; clients build the client-only reasons themselves.
+// RPC failures attach it as a Connect error detail, and failed replies and turns carry it in
+// Message.failure and TurnError.failure; clients build the client-only reasons themselves.
 message Failure {
   oneof kind {
     InvalidArgument invalid_argument = 1;
     NotFound not_found = 2;
     FailedPrecondition failed_precondition = 3;
+    Unauthenticated unauthenticated = 4;
+    PermissionDenied permission_denied = 5;
+    ResourceExhausted resource_exhausted = 6;
     Unavailable unavailable = 7;
     DataLoss data_loss = 8;
     Internal internal = 9;
@@ -23,6 +27,10 @@ message InvalidArgument {
     REASON_UNSPECIFIED = 0;
     // One or more request fields broke a rule; every violation is listed in fields.
     REASON_FIELD = 1;
+    // The conversation plus the next request exceeds the model's context window.
+    REASON_CONTEXT_LIMIT = 2;
+    // The provider rejected the request without a more specific reason; detail holds its answer.
+    REASON_PROVIDER_REJECTED = 3;
   }
   Reason reason = 1;
   // Every violation of the request, in form order; set only for REASON_FIELD.
@@ -69,7 +77,7 @@ message NotFound {
     RESOURCE_MESSAGE = 3;
     // Session directory that is missing or no longer an existing absolute directory.
     RESOURCE_DIRECTORY = 4;
-    // Model absent from its provider's model list.
+    // Model absent from its provider's model list, or unknown to the provider itself.
     RESOURCE_MODEL = 5;
   }
   Resource resource = 1;
@@ -82,6 +90,39 @@ message FailedPrecondition {
     REASON_SESSION_BUSY = 1;
     // Enabling a predefined provider or a keyed web provider requires a saved API key.
     REASON_API_KEY_REQUIRED = 2;
+    // The provider's answer does not match its API format: wrong base URL, format, or model ID.
+    REASON_ENDPOINT_MISMATCH = 3;
+  }
+  Reason reason = 1;
+}
+
+message Unauthenticated {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // The provider rejected the API key.
+    REASON_API_KEY_INVALID = 1;
+  }
+  Reason reason = 1;
+}
+
+message PermissionDenied {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // The provider refused access: account permissions, region, or billing.
+    REASON_PROVIDER_DENIED = 1;
+  }
+  Reason reason = 1;
+}
+
+message ResourceExhausted {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // The provider throttled requests; retrying later succeeds.
+    REASON_RATE_LIMITED = 1;
+    // The account's credit, quota, or spend limit is used up.
+    REASON_QUOTA_EXHAUSTED = 2;
+    // The provider throttled requests without saying whether a rate or a quota ran out.
+    REASON_RATE_OR_QUOTA = 3;
   }
   Reason reason = 1;
 }
@@ -93,6 +134,14 @@ message Unavailable {
     REASON_ENGINE_DISCONNECTED = 1;
     // Client-only: the request exceeded the client's deadline.
     REASON_REQUEST_TIMEOUT = 2;
+    // The provider could not be reached: DNS, refused connection, TLS, or proxy.
+    REASON_PROVIDER_UNREACHABLE = 3;
+    // The provider reported an internal failure or overload.
+    REASON_PROVIDER_FAILURE = 4;
+    // The provider did not answer in time.
+    REASON_PROVIDER_TIMEOUT = 5;
+    // The reply stopped before its end: a dropped stream, a missing end event, or an engine restart.
+    REASON_REPLY_INTERRUPTED = 6;
   }
   Reason reason = 1;
 }

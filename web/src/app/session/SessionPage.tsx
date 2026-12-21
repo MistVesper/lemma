@@ -5,6 +5,7 @@ import { useModelOptions } from "@/features/provider";
 import type { SessionDirectoryState } from "@/features/session";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
+import { useStartSession } from "./useStartSession";
 
 /**
  * Routes between `NewSessionStage` on home and `ActiveSessionView` on
@@ -15,11 +16,13 @@ export function SessionPage() {
     const activeId = useParams().id ?? null;
     const directoryState = useOutletContext<SessionDirectoryState>();
     const { options, providers, paramCatalog } = useModelOptions();
+    const startSession = useStartSession();
 
-    const openProviders = () => {
+    const openSettings = (path: string) => {
         rememberSessionPath(sessionPath(activeId));
-        void navigate(paths.settingsPage("providers"));
+        void navigate(path);
     };
+    const openProviders = () => openSettings(paths.settingsPage("providers"));
 
     if (activeId === null) {
         return (
@@ -50,6 +53,10 @@ export function SessionPage() {
             providers={providers}
             paramCatalog={paramCatalog}
             onOpenProviders={openProviders}
+            onOpenProvider={(providerId) =>
+                openSettings(paths.providerSettings(providerId))
+            }
+            onNewSession={startSession}
         />
     );
 }

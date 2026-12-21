@@ -59,7 +59,7 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
         parent_id,
         body,
         status: MessageStatus::Done,
-        error: None,
+        failure: None,
         provider_id: None,
         model: None,
         api_format: None,
@@ -188,7 +188,20 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
     );
     assert_eq!(recorded.messages[2].visible_text(), "hello", "new user");
     let stored = logged_messages(&env.sessions, env.session_id).await?;
-    assert_eq!(stored.len(), 7, "stored history remains unchanged");
+    assert_eq!(
+        stored.len(),
+        8,
+        "the open turn at the tool result is closed as interrupted before the new turn"
+    );
+    assert_eq!(stored[5].status, MessageStatus::Error, "{:?}", stored[5]);
+    assert!(
+        stored[5]
+            .failure
+            .as_ref()
+            .is_some_and(|failure| failure.detail.contains("engine stopped")),
+        "{:?}",
+        stored[5]
+    );
     assert_eq!(
         stored[1].body.tool_calls().count(),
         1,
@@ -199,6 +212,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         1,
         "empty projection remains stored"
     );
-    assert_eq!(stored[6].api_format, Some(ApiFormat::OpenAiCompatible));
+    assert_eq!(stored[7].api_format, Some(ApiFormat::OpenAiCompatible));
     Ok(())
 }

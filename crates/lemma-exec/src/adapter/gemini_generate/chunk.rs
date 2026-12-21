@@ -1,5 +1,6 @@
 use lemma_core::{StopReason, Usage};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
 #[derive(Deserialize)]
@@ -8,13 +9,16 @@ pub(super) struct Chunk {
     pub(super) candidates: Vec<Candidate>,
     #[serde(rename = "usageMetadata")]
     pub(super) usage: Option<UsageMeta>,
-    pub(super) error: Option<GeminiError>,
+    #[serde(rename = "promptFeedback")]
+    pub(super) prompt_feedback: Option<PromptFeedback>,
+    /// An error object; the failure classification reads its fields from the raw answer.
+    pub(super) error: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct GeminiError {
-    #[serde(default)]
-    pub(super) message: String,
+pub(super) struct PromptFeedback {
+    #[serde(rename = "blockReason")]
+    pub(super) block_reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -111,6 +115,9 @@ impl From<UsageMeta> for Usage {
 pub(super) fn map_finish_reason(reason: &str) -> StopReason {
     match reason {
         "MAX_TOKENS" => StopReason::Length,
+        "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" | "IMAGE_SAFETY" => {
+            StopReason::ContentFilter
+        }
         _ => StopReason::Stop,
     }
 }

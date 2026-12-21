@@ -72,8 +72,8 @@ fn turn_outcome_to_proto(outcome: DomainTurnOutcome) -> TurnOutcome {
     let kind = match outcome {
         DomainTurnOutcome::Done => turn_outcome::Kind::Done(Box::default()),
         DomainTurnOutcome::Aborted => turn_outcome::Kind::Aborted(Box::default()),
-        DomainTurnOutcome::Error { message } => turn_outcome::Kind::Error(Box::new(TurnError {
-            message,
+        DomainTurnOutcome::Error { failure } => turn_outcome::Kind::Error(Box::new(TurnError {
+            failure: failure.into(),
             ..Default::default()
         })),
     };
@@ -185,9 +185,9 @@ fn session_event(ev: DomainSessionEvent) -> SessionEvent {
         }
         SessionEventKind::TurnDone => session_event::Kind::TurnDone(Box::default()),
         SessionEventKind::TurnAborted => session_event::Kind::TurnAborted(Box::default()),
-        SessionEventKind::TurnError { message } => {
+        SessionEventKind::TurnError { failure } => {
             session_event::Kind::TurnError(Box::new(TurnError {
-                message,
+                failure: failure.into(),
                 ..Default::default()
             }))
         }
@@ -225,7 +225,49 @@ mod tests {
         self, ParamValue, RequestParams, RequestParamsView, StringList, param_value,
     };
 
-    use super::{turn_params_from_proto, web_search_mode_from_proto};
+    use chrono::Utc;
+    use lemma_core::failure;
+    use lemma_proto::lemma::v1::{session_event, turn_outcome};
+
+    use crate::agent::{SessionEvent, SessionEventKind, TurnOutcome, WatchFrame};
+
+    use super::{turn_params_from_proto, watch_frame_to_proto, web_search_mode_from_proto};
+
+    #[test]
+    fn a_failed_turn_travels_with_its_failure_in_events_and_outcomes() {
+        let classified = failure::unavailable(
+            v1::unavailable::Reason::ProviderFailure,
+            "upstream 503".to_owned(),
+        );
+        let frame = WatchFrame {
+            events: vec![SessionEvent {
+                seq: 1,
+                occurred_at: Utc::now(),
+                kind: SessionEventKind::TurnError {
+                    failure: classified.clone(),
+                },
+            }],
+            epoch: 1,
+            reset: false,
+            last_outcome: Some(TurnOutcome::Error {
+                failure: classified.clone(),
+            }),
+        };
+
+        let response = watch_frame_to_proto(frame);
+
+        let Some(session_event::Kind::TurnError(event)) = &response.events[0].kind else {
+            panic!("the event is a turn error: {:?}", response.events[0]);
+        };
+        assert_eq!(event.failure.as_option(), Some(&classified));
+        let Some(outcome) = response.last_outcome.as_option() else {
+            panic!("the frame carries an outcome: {response:?}");
+        };
+        let Some(turn_outcome::Kind::Error(error)) = &outcome.kind else {
+            panic!("the outcome is an error: {outcome:?}");
+        };
+        assert_eq!(error.failure.as_option(), Some(&classified));
+    }
 
     #[test]
     fn proto_mapping_covers_web_modes_and_all_param_values() -> Result<(), Box<dyn Error>> {

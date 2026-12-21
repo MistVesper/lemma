@@ -11,10 +11,11 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use common::{
     Expected, TestEngine, assert_expected, assert_failure, assert_internal, data_loss_failure,
-    field_failure, fields_failure, model_violation, not_found_failure, precondition_failure, serve,
-    violation,
+    failure_of, field_failure, fields_failure, model_violation, not_found_failure,
+    precondition_failure, serve, violation,
 };
 use lemma_proto::lemma::v1;
+use lemma_proto::lemma::v1::failure::Kind;
 use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_proto::lemma::v1::not_found::Resource;
 use serde_json::{Value, json};
@@ -554,9 +555,13 @@ async fn each_api_format_and_failures_round_trip() -> Result<(), Box<dyn Error>>
         .call(CHECK, &json!({ "id": id, "model": "unlisted" }))
         .await?;
     assert_eq!((answering.status, &answering.body), (200, &json!({})));
-    assert_eq!(
-        missing.body,
-        json!({ "error": "upstream 404: model not found" })
+    assert_eq!(missing.body["code"], "failed_precondition", "{missing:?}");
+    assert!(
+        matches!(
+            failure_of(&missing.body).kind,
+            Some(Kind::FailedPrecondition(_))
+        ),
+        "a failed check returns its classified failure as the RPC error: {missing:?}"
     );
     assert_failure(&unlisted, &not_found_failure(Resource::Model));
 

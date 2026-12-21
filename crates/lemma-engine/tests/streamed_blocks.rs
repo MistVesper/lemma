@@ -9,18 +9,20 @@ use futures::stream;
 use lemma_store::db::{self, DbPool};
 use serde_json::json;
 
+use lemma_core::failure;
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
     WebSearchContent, WebSearchSource,
 };
 use lemma_engine::agent::{SessionEvent, SessionEventKind};
+use lemma_proto::lemma::v1;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 use crate::common::{logged_messages, setup};
 
 #[derive(Debug)]
-struct Scripted(Vec<Result<StreamEvent, String>>);
+struct Scripted(Vec<Result<StreamEvent, v1::Failure>>);
 
 impl Adapter for Scripted {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
@@ -50,7 +52,7 @@ impl Adapter for Steps {
 
 async fn answer(
     db: &DbPool,
-    events: Vec<Result<StreamEvent, String>>,
+    events: Vec<Result<StreamEvent, v1::Failure>>,
 ) -> Result<(Vec<SessionEvent>, StoredMessage), Box<dyn Error>> {
     let env = setup(db, Scripted(events), false).await?;
     let turn_events = env.run(env.request()).await?;
@@ -225,9 +227,13 @@ async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result
 async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Result<(), Box<dyn Error>>
 {
     let db = db::in_memory().await?;
+    let interrupted = failure::unavailable(
+        v1::unavailable::Reason::ReplyInterrupted,
+        "connection reset".to_owned(),
+    );
     let events = vec![
         Ok(StreamEvent::TextDelta { delta: "Hi".into() }),
-        Err("connection reset".to_owned()),
+        Err(interrupted.clone()),
     ];
 
     let (turn_events, answer) = answer(&db, events).await?;
@@ -235,12 +241,12 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
     assert!(
         matches!(
             turn_events.last().map(|ev| &ev.kind),
-            Some(SessionEventKind::TurnError { message }) if message == "connection reset"
+            Some(SessionEventKind::TurnError { failure }) if *failure == interrupted
         ),
         "{turn_events:?}"
     );
     assert_eq!(answer.status, MessageStatus::Error, "status");
-    assert_eq!(answer.error.as_deref(), Some("connection reset"), "error");
+    assert_eq!(answer.failure, Some(interrupted), "failure");
     assert_eq!(answer.body.content(), [text("Hi")], "partial answer");
     Ok(())
 }

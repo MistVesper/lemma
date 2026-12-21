@@ -1,17 +1,18 @@
+use lemma_proto::lemma::v1::Failure;
 use thiserror::Error;
 
-/// Any model call failure, reduced to a message.
-#[derive(Debug, Error)]
-#[error("{message}")]
+/// Any model call failure, classified into the user-facing [`Failure`] it surfaces as.
+#[derive(Debug, Clone, PartialEq, Error)]
+#[error("{}", failure.detail)]
 pub struct ModelError {
-    /// Human-readable failure description.
-    pub message: String,
+    /// Kind, reason, and English diagnostic of the failure.
+    pub failure: Failure,
 }
 
 impl ModelError {
-    /// Creates an error carrying `message`.
+    /// Creates an error carrying `failure`.
     #[must_use]
-    pub fn new(message: String) -> Self {
-        Self { message }
+    pub fn new(failure: Failure) -> Self {
+        Self { failure }
     }
 }

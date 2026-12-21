@@ -496,7 +496,7 @@ fn label(event: &Value) -> String {
     if let Some(error) = event.get("turnError") {
         return format!(
             "turnError:{}",
-            error["message"].as_str().unwrap_or_default()
+            error["failure"]["detail"].as_str().unwrap_or_default()
         );
     }
     ["turnStarted", "stepStarted", "turnDone", "turnAborted"]
@@ -658,20 +658,43 @@ async fn a_failing_model_ends_the_turn_with_turn_error() -> Result<(), Box<dyn E
     let (_, events, _) = setup.send_and_watch("fail").await?;
     let messages = setup.messages().await?;
 
+    let labels = labels(&events);
+    let [
+        turn_started,
+        user_settled,
+        step_started,
+        assistant_settled,
+        turn_error,
+    ] = labels.as_slice()
+    else {
+        return Err(format!("the turn ends in a turn error: {labels:?}").into());
+    };
     assert_eq!(
-        labels(&events),
+        [turn_started, user_settled, step_started, assistant_settled],
         [
             "turnStarted",
             "settled:MESSAGE_ROLE_USER",
             "stepStarted",
-            "settled:MESSAGE_ROLE_ASSISTANT",
-            "turnError:upstream 500: boom"
+            "settled:MESSAGE_ROLE_ASSISTANT"
         ]
     );
+    assert!(
+        turn_error.starts_with("turnError:") && turn_error.contains("boom"),
+        "the turn error carries the upstream failure: {labels:?}"
+    );
     let assistant = by_role(&messages, "MESSAGE_ROLE_ASSISTANT");
+    let failure = &assistant[0]["failure"];
+    assert_eq!(assistant[0]["status"], json!("MESSAGE_STATUS_ERROR"));
     assert_eq!(
-        (&assistant[0]["status"], &assistant[0]["error"]),
-        (&json!("MESSAGE_STATUS_ERROR"), &json!("upstream 500: boom"))
+        failure["unavailable"]["reason"],
+        json!("REASON_PROVIDER_FAILURE"),
+        "an upstream 500 is a provider failure: {failure}"
+    );
+    assert!(
+        failure["detail"]
+            .as_str()
+            .is_some_and(|detail| detail.contains("boom")),
+        "the failure keeps the upstream answer: {failure}"
     );
     setup.engine.close().await;
     Ok(())
@@ -922,11 +945,16 @@ async fn aborting_while_a_tool_runs_settles_cancelled_siblings_and_calls_the_mod
         [
             r#"toolSettled:"w1":false"#,
             r#"toolSettled:"w2":true"#,
+            "settled:MESSAGE_ROLE_ASSISTANT",
             "turnAborted"
         ]
     );
     assert_eq!(end, json!({}));
-    assert_eq!(by_role(&messages, "MESSAGE_ROLE_ASSISTANT").len(), 1);
+    assert_eq!(
+        by_role(&messages, "MESSAGE_ROLE_ASSISTANT").len(),
+        2,
+        "the aborted turn closes with an aborted reply: {messages:?}"
+    );
     let answered: Vec<&Value> = by_role(&messages, "MESSAGE_ROLE_TOOL")
         .into_iter()
         .map(|m| &m["toolResult"]["toolCallId"])

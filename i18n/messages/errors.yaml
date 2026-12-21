@@ -1,8 +1,4 @@
 errors:
-  agentFailed:
-    platforms: [web, android]
-    en: "The model request failed"
-    zh: "模型请求失败"
   engineFailed:
     platforms: [android]
     en: "The engine could not start."

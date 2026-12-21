@@ -84,9 +84,7 @@ const rpc = vi.hoisted(() => ({
             }) => Promise<{ models: Model[] }>
         >(),
     checkProvider:
-        vi.fn<
-            (req: { id: string; model: string }) => Promise<{ error: string }>
-        >(),
+        vi.fn<(req: { id: string; model: string }) => Promise<object>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
@@ -166,11 +164,11 @@ const predefinedProvider = ({
         ],
     });
 
-const renderPanel = () =>
+const renderPanel = (initialSelectedId: string | null = null) =>
     render(
         <TooltipProvider>
             <Toaster />
-            <ProviderPanel />
+            <ProviderPanel initialSelectedId={initialSelectedId} />
         </TooltipProvider>,
     );
 
@@ -257,6 +255,17 @@ it("loads the providers and opens the first one", async () => {
             .getByRole("button", { name: /^Acme/u })
             .getAttribute("aria-pressed"),
     ).toBe("true");
+});
+
+it("opens the provider it is asked for and falls back to the first one", async () => {
+    const first = renderPanel("beta");
+
+    expect(await screen.findByRole("heading", { name: "Beta" })).toBeDefined();
+    first.unmount();
+
+    renderPanel("deleted");
+
+    expect(await screen.findByRole("heading", { name: "Acme" })).toBeDefined();
 });
 
 it("shows an empty page without providers and creates from it", async () => {
@@ -399,7 +408,7 @@ it("fetches upstream models for the open provider", async () => {
 
 it("checks the saved connection and disables Check and Fetch while dirty", async () => {
     const user = userEvent.setup();
-    rpc.checkProvider.mockResolvedValue({ error: "" });
+    rpc.checkProvider.mockResolvedValue({});
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });
 
@@ -755,7 +764,7 @@ it("saves a predefined key, enables the provider, and checks its models", async 
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.checkProvider.mockResolvedValue({ error: "" });
+    rpc.checkProvider.mockResolvedValue({});
     renderPanel();
     await screen.findByRole("heading", { name: "DeepSeek" });
     expect(check()).toHaveProperty("disabled", true);

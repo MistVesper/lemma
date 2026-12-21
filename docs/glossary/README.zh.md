@@ -114,6 +114,7 @@
 | predefined provider | 预置服务商 | 预定义、内置服务商、内置 provider、预定义 provider | |
 | primitive | 原语 | | Base UI 原语 |
 | provider | 服务商 | 供应商、提供商 | |
+| proxy | 代理服务器 | | Lemma 与服务商之间的网络代理服务器 |
 | secret key | 主密钥 | 加密密钥 | `secrets.json` 中的 `secret_key` |
 | session | 会话 | 对话 | |
 | shell | 终端 | | 命令执行工具（当前代码工具名为 `bash`） |

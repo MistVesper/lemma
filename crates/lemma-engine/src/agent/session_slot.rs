@@ -255,6 +255,7 @@ mod tests {
             delivery,
             adapter: (),
             api_format: ApiFormat::OpenAiCompatible,
+            context_window: 128_000,
             plan: Box::new(ResolvedTurnPlan {
                 tool_calling: false,
                 thinking_enabled: false,

@@ -69,15 +69,16 @@ pub(crate) async fn fetch_context_windows<T: HttpTransport>(
     )];
     let body = transport
         .get_bytes(REGISTRY_URL.to_owned(), headers, MAX_REGISTRY_BYTES)
-        .await?;
+        .await
+        .map_err(error::upstream_transport)?;
     let Registry(entries) = serde_json::from_slice(&body)
-        .map_err(|e| error::protocol(format!("bad models.dev registry: {e}")))?;
+        .map_err(|e| error::upstream_failure(format!("bad models.dev registry: {e}")))?;
     let providers: Vec<RegistryProvider> = entries
         .into_iter()
         .filter_map(|(id, slot)| provider(&id, slot))
         .collect();
     if providers.is_empty() {
-        return Err(error::protocol(
+        return Err(error::upstream_failure(
             "models.dev registry has no usable provider".to_owned(),
         ));
     }

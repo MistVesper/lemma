@@ -73,7 +73,7 @@ interface LemmaApi {
     suspend fun fetchModels(id: String): List<String>
 
     /** Sends a test request for [model] through the stored provider [id]. */
-    suspend fun checkProvider(id: String, model: String): String
+    suspend fun checkProvider(id: String, model: String)
 
     suspend fun listWebProviders(): List<WebProvider>
 

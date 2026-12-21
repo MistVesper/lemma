@@ -19,10 +19,15 @@
 //!   until a blank line, a lone complete JSON line also ends its event, and a
 //!   pending line plus event over 64 MiB fails the stream. Block start and end
 //!   events pass through only when the provider reports them, and nothing
-//!   after `Done` is read. If the upstream body closes without a terminal
-//!   chunk, the shared SSE layer emits a final `Done` from what was observed.
-//! - **No retries:** adapters never retry failed requests; every transport,
-//!   non-2xx upstream, or parse failure surfaces as `ModelError`.
+//!   after `Done` is read. Every stream ends with exactly one `Done` or one
+//!   `Err`: a stream that closes without the format's terminal event ends
+//!   with an interrupted reply after its partial events, and a stream that
+//!   carried no event of the format at all ends with an endpoint mismatch.
+//! - **Failure classification:** every transport, non-2xx, mid-stream, or
+//!   parse failure surfaces as a `ModelError` carrying the `lemma.v1.Failure`
+//!   its protocol fields and status select, with the diagnostic masked and
+//!   truncated to 8 KiB.
+//! - **No retries:** adapters never retry failed requests.
 //! - **History timestamps and web backends:** outgoing
 //!   [`ModelRequest`](lemma_core::ModelRequest) payloads omit persisted
 //!   thinking and tool-call `started_at`/`finished_at` timestamps;
@@ -32,6 +37,7 @@
 mod anthropic_messages;
 mod connection;
 mod error;
+mod error_fields;
 mod gemini_generate;
 mod http_connector;
 mod http_transport;
@@ -49,6 +55,6 @@ mod web;
 mod web_search_tracker;
 
 pub use http_connector::HttpConnector;
-pub use http_transport::{ByteStream, HttpTransport, ReqwestTransport};
+pub use http_transport::{ByteStream, HttpTransport, ReqwestTransport, TransportError};
 pub use model_adapter::ModelAdapter;
 pub use web::{DeepSeekWebBackend, ExaWebBackend, NativeWebBackend};

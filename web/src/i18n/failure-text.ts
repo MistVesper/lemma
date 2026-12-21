@@ -8,6 +8,9 @@ import {
     Internal_Reason,
     InvalidArgument_Reason,
     NotFound_Resource,
+    PermissionDenied_Reason,
+    ResourceExhausted_Reason,
+    Unauthenticated_Reason,
     Unavailable_Reason,
 } from "@/gen/lemma/v1/errors_pb";
 import type { Failure, FieldViolation } from "@/gen/lemma/v1/errors_pb";
@@ -48,9 +51,12 @@ const FIELD_KEYS: ReadonlySet<string> = new Set(
 
 /**
  * Localized text of `failure`: one line per field violation, or the text of its
- * kind and reason.
+ * kind and reason; an absent failure reads as the general internal text.
  */
-export function failureText(failure: Failure, t: TFunction): string {
+export function failureText(
+    failure: Failure | undefined,
+    t: TFunction,
+): string {
     const lines = fieldViolations(failure).map((violation) =>
         violationText(violation, t),
     );
@@ -117,16 +123,21 @@ export function modelRowViolationTexts(
         .map((violation) => violationText(violation, t));
 }
 
-function fieldViolations(failure: Failure): readonly FieldViolation[] {
-    const kind = failure.kind;
-    return kind.case === "invalidArgument" &&
+function fieldViolations(
+    failure: Failure | undefined,
+): readonly FieldViolation[] {
+    const kind = failure?.kind;
+    return kind?.case === "invalidArgument" &&
         kind.value.reason === InvalidArgument_Reason.FIELD
         ? kind.value.fields
         : [];
 }
 
-function kindTextKey(failure: Failure): FailureKey {
-    const kind = failure.kind;
+function kindTextKey(failure: Failure | undefined): FailureKey {
+    const kind = failure?.kind;
+    if (kind === undefined) {
+        return GENERAL_KEY;
+    }
     const reason = reasonName(kind);
     if (kind.case === undefined || reason === undefined) {
         return GENERAL_KEY;
@@ -157,6 +168,12 @@ function reasonName(kind: Failure["kind"]): string | undefined {
             return enumName(NotFound_Resource, kind.value.resource);
         case "failedPrecondition":
             return enumName(FailedPrecondition_Reason, kind.value.reason);
+        case "unauthenticated":
+            return enumName(Unauthenticated_Reason, kind.value.reason);
+        case "permissionDenied":
+            return enumName(PermissionDenied_Reason, kind.value.reason);
+        case "resourceExhausted":
+            return enumName(ResourceExhausted_Reason, kind.value.reason);
         case "unavailable":
             return enumName(Unavailable_Reason, kind.value.reason);
         case "dataLoss":

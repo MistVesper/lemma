@@ -2,14 +2,19 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
+import { FailureSchema, Unavailable_Reason } from "@/gen/lemma/v1/errors_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import {
     MessageRole,
     MessageSchema,
     MessageStatus,
 } from "@/gen/lemma/v1/session_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
+import { i18n } from "@/i18n";
 
 import { buildSessionTree, countSessionPaths } from "./session-tree";
+
+const t = i18n.t;
 
 const ROLES = {
     user: MessageRole.USER,
@@ -25,21 +30,24 @@ const msg = (
         content?: string;
         createdAtMs?: number;
         label?: string;
-        error?: string;
+        failure?: Failure;
         model?: string;
     } = {},
 ): Message =>
     create(MessageSchema, {
         id,
         role: ROLES[role],
-        status: MessageStatus.DONE,
+        status:
+            patch.failure === undefined
+                ? MessageStatus.DONE
+                : MessageStatus.ERROR,
         providerId: role === "assistant" ? "p1" : "",
         model: patch.model ?? (role === "assistant" ? "m1" : ""),
         blocks:
             patch.content === undefined || patch.content === ""
                 ? []
                 : [{ kind: { case: "text", value: { text: patch.content } } }],
-        error: patch.error ?? "",
+        ...(patch.failure === undefined ? {} : { failure: patch.failure }),
         ...(patch.parentId === undefined ? {} : { parentId: patch.parentId }),
         ...(patch.label === undefined ? {} : { label: patch.label }),
         ...(patch.createdAtMs === undefined
@@ -47,10 +55,18 @@ const msg = (
             : { createdAt: timestampFromMs(patch.createdAtMs) }),
     });
 
+const timedOut = create(FailureSchema, {
+    kind: {
+        case: "unavailable",
+        value: { reason: Unavailable_Reason.PROVIDER_TIMEOUT },
+    },
+    detail: "upstream 504",
+});
+
 describe("buildSessionTree", () => {
     it("returns empty tree for empty messages", () => {
         expect(countSessionPaths([])).toBe(0);
-        expect(buildSessionTree([], undefined)).toEqual({
+        expect(buildSessionTree([], undefined, t)).toEqual({
             rows: [],
             pathCount: 0,
         });
@@ -70,7 +86,7 @@ describe("buildSessionTree", () => {
             }),
         ];
 
-        const tree = buildSessionTree(messages, "a2");
+        const tree = buildSessionTree(messages, "a2", t);
 
         expect(tree.pathCount).toBe(1);
         expect(tree.rows).toEqual([
@@ -106,7 +122,7 @@ describe("buildSessionTree", () => {
             msg("a1", "assistant", { parentId: "u1", content: "reply 1" }),
             msg("t1", "tool", { parentId: "a1", content: "tool out" }),
             msg("u2a", "user", { parentId: "t1", content: "branch off" }),
-            msg("a2a", "assistant", { parentId: "u2a", error: "failed" }),
+            msg("a2a", "assistant", { parentId: "u2a", failure: timedOut }),
             msg("u2c", "user", { parentId: "t1", content: "branch off 2" }),
             msg("u2b", "user", { parentId: "t1", content: "branch active" }),
             msg("a2b", "assistant", {
@@ -115,7 +131,7 @@ describe("buildSessionTree", () => {
             }),
         ];
 
-        const tree = buildSessionTree(messages, "a2b");
+        const tree = buildSessionTree(messages, "a2b", t);
 
         expect(tree.pathCount).toBe(4);
         expect(countSessionPaths(messages)).toBe(4);
@@ -181,14 +197,29 @@ describe("buildSessionTree", () => {
             }),
             msg("t1", "tool", { parentId: "a1", content: "" }),
         ];
-        const tree = buildSessionTree(messages, "t1");
+        const tree = buildSessionTree(messages, "t1", t);
         expect(tree.rows.map((r) => [r.id, r.title, r.meta])).toEqual([
             ["d1", "dangling", undefined],
             ["t1", "", "09:04"],
         ]);
 
         const orphanTool = [msg("t0", "tool", { content: "orphan" })];
-        const orphanTree = buildSessionTree(orphanTool, undefined);
+        const orphanTree = buildSessionTree(orphanTool, undefined, t);
         expect(orphanTree.rows[0]?.id).toBe("t0");
+    });
+
+    it("titles a failed reply without text with its localized failure text", () => {
+        const messages = [
+            msg("u1", "user", { content: "ask" }),
+            msg("a1", "assistant", { parentId: "u1", failure: timedOut }),
+        ];
+
+        const tree = buildSessionTree(messages, "a1", t);
+
+        expect(tree.rows.at(-1)).toMatchObject({
+            id: "a1",
+            kind: "answer",
+            title: t("failure.unavailable.providerTimeout"),
+        });
     });
 });

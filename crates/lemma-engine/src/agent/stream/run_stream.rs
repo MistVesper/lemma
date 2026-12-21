@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use lemma_core::StopReason;
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_exec::tool::CancelToken;
+use lemma_proto::lemma::v1::Failure;
 
 use crate::agent::session_event::SessionEventKind;
 
@@ -25,13 +26,13 @@ pub(crate) async fn run_stream<A: Adapter, O: Fn(DateTime<Utc>, SessionEventKind
         ended_at: None,
     };
     let streamed = async {
-        let stream = adapter.stream(req).await.map_err(|e| e.message)?;
+        let stream = adapter.stream(req).await.map_err(|e| e.failure)?;
         drain(&mut acc, stream, observer).await
     };
     let end = tokio::select! {
         result = streamed => match result {
             Ok(()) => StepEnd::Completed,
-            Err(message) => StepEnd::Failed(message),
+            Err(failure) => StepEnd::Failed(failure),
         },
         () = cancel.cancelled() => StepEnd::Aborted,
     };
@@ -65,11 +66,11 @@ async fn drain<O: Fn(DateTime<Utc>, SessionEventKind)>(
     acc: &mut Accumulator,
     mut stream: BoxEventStream,
     observer: &O,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     use futures::StreamExt;
 
     while let Some(event) = stream.next().await {
-        if let Some((at, kind)) = acc.apply(event.map_err(|e: ModelError| e.message)?) {
+        if let Some((at, kind)) = acc.apply(event.map_err(|e: ModelError| e.failure)?) {
             observer(at, kind);
         }
     }

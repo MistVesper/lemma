@@ -44,6 +44,8 @@ export interface ActiveSessionViewProps {
     providers: ModelProviderGroup[];
     paramCatalog: readonly ParamCatalogItem[];
     onOpenProviders: () => void;
+    onOpenProvider: (providerId: string) => void;
+    onNewSession: () => void;
 }
 
 /**
@@ -58,6 +60,8 @@ export function ActiveSessionView({
     providers,
     paramCatalog,
     onOpenProviders,
+    onOpenProvider,
+    onNewSession,
 }: ActiveSessionViewProps) {
     const { t } = useTranslation();
     const drawerId = useId();
@@ -173,6 +177,8 @@ export function ActiveSessionView({
         onRestore: () => session.cancelRewind(),
         onRetry: sendBranch,
         onSwitchModel: () => setModelPickerOpen(true),
+        onOpenProviderSettings: onOpenProvider,
+        onNewSession,
     });
 
     return (

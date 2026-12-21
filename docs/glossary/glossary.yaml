@@ -345,6 +345,11 @@ terminology:
       - en: provider
         zh: 服务商
         forbid_zh: ["供应商", "提供商"]
+      - en: proxy
+        zh: 代理服务器
+        note:
+          en: "Network proxy between Lemma and a provider"
+          zh: "Lemma 与服务商之间的网络代理服务器"
       - en: secret key
         zh: 主密钥
         forbid_zh: ["加密密钥"]

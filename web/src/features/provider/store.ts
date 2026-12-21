@@ -51,7 +51,7 @@ export interface ProviderState {
         baseUrl: string,
         ids: string[],
     ) => Promise<Model[]>;
-    checkProvider: (id: string, model: string) => Promise<string>;
+    checkProvider: (id: string, model: string) => Promise<void>;
 }
 
 export const useProviderStore = create<ProviderState>()((set, get) => ({
@@ -125,8 +125,7 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
     },
 
     checkProvider: async (id, model) => {
-        const res = await providerClient.checkProvider({ id, model });
-        return res.error;
+        await providerClient.checkProvider({ id, model });
     },
 }));
 

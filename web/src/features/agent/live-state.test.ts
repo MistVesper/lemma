@@ -3,6 +3,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
+import { FailureSchema, Unavailable_Reason } from "@/gen/lemma/v1/errors_pb";
 import {
     MessageRole,
     MessageSchema,
@@ -17,6 +18,12 @@ const AT = timestampFromMs(5000);
 
 const message = (init: MessageInitShape<typeof MessageSchema>): Message =>
     create(MessageSchema, init);
+
+const unavailable = (reason: Unavailable_Reason, detail: string) =>
+    create(FailureSchema, {
+        kind: { case: "unavailable", value: { reason } },
+        detail,
+    });
 
 const u1 = message({
     id: "u1",
@@ -52,7 +59,7 @@ describe("closeTurn", () => {
         const closed = closeTurn(
             watching([u1], "a1", [streaming]),
             "aborted",
-            "",
+            undefined,
             AT,
         );
 
@@ -81,24 +88,28 @@ describe("closeTurn", () => {
             status: MessageStatus.ABORTED,
         });
         const messages = [u1, aborted];
+        const failure = unavailable(
+            Unavailable_Reason.PROVIDER_FAILURE,
+            "boom",
+        );
 
         const failed = closeTurn(
             watching([u1, done], "a1"),
             "error",
-            "boom",
+            failure,
             AT,
         );
         const unchanged = closeTurn(
             watching(messages, "a1"),
             "aborted",
-            "",
+            undefined,
             AT,
         );
 
         expect(failed.messages[1]).toMatchObject({
             status: MessageStatus.ERROR,
-            error: "boom",
         });
+        expect(failed.messages[1]?.failure).toBe(failure);
         expect(failed.messages[0]).toBe(u1);
         expect(unchanged.messages).toBe(messages);
     });
@@ -111,24 +122,30 @@ describe("closeTurn", () => {
             role: MessageRole.TOOL,
             toolResult: { toolCallId: "c1" },
         });
+        const failure = unavailable(
+            Unavailable_Reason.ENGINE_DISCONNECTED,
+            "offline",
+        );
 
         const unsent = closeTurn(
             watching([], "local", [local]),
             "error",
-            "offline",
+            failure,
             AT,
         );
         const cancelled = closeTurn(
             watching([u1], "tool-call:c1", [running]),
             "aborted",
-            "",
+            undefined,
             AT,
         );
 
-        expect(unsent.messages.map((m) => [m.id, m.status, m.error])).toEqual([
-            ["local", MessageStatus.DONE, ""],
-            ["local:outcome", MessageStatus.ERROR, "offline"],
-        ]);
+        expect(unsent.messages.map((m) => [m.id, m.status, m.failure])).toEqual(
+            [
+                ["local", MessageStatus.DONE, undefined],
+                ["local:outcome", MessageStatus.ERROR, failure],
+            ],
+        );
         expect(unsent.messages[1]).toMatchObject({
             parentId: "local",
             role: MessageRole.ASSISTANT,
@@ -143,12 +160,24 @@ describe("closeTurn", () => {
 
     it("closes a done turn as is, a turn without a known leaf, and nothing twice", () => {
         const state = watching([u1], "u1");
-        const done = closeTurn(state, "done", "", AT);
-        const leafless = closeTurn(watching([], undefined), "aborted", "", AT);
+        const done = closeTurn(state, "done", undefined, AT);
+        const leafless = closeTurn(
+            watching([], undefined),
+            "aborted",
+            undefined,
+            AT,
+        );
 
         expect(done.messages).toBe(state.messages);
         expect(done.live.turnOpen).toBe(false);
         expect(leafless.messages).toEqual([]);
-        expect(closeTurn(done, "error", "late", AT)).toBe(done);
+        expect(
+            closeTurn(
+                done,
+                "error",
+                unavailable(Unavailable_Reason.PROVIDER_FAILURE, "late"),
+                AT,
+            ),
+        ).toBe(done);
     });
 });

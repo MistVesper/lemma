@@ -1,5 +1,6 @@
 use chrono::Utc;
 use lemma_core::ApiFormat;
+use lemma_proto::lemma::v1::Failure;
 use lemma_store::session::{SessionEntry, SessionError, SessionService};
 use tokio::fs::File;
 use uuid::Uuid;
@@ -29,21 +30,37 @@ impl<A> SessionHandle<A> {
             .await
     }
 
-    /// Closes the turn a failed run left open; when that fails too, the next
+    /// Records `failure` on the turn a failed run left open, appending the failed reply even
+    /// when the turn's own records never reached the log; when that fails too, the next
     /// [`start_turn`](SessionHandle::start_turn) or tree load closes it.
     pub(crate) async fn close_failed_turn(
         &self,
         sessions: &SessionService,
         turn_meta: (Uuid, &str, ApiFormat),
-        error: &str,
+        failure: &Failure,
     ) {
         let closure = TurnClosure::Failed {
-            error: error.to_owned(),
+            failure: failure.clone(),
         };
-        if let Err(err) = self
-            .close_open_turn(sessions, Some(turn_meta), true, &closure)
+        let appended = async {
+            let mut state = self.lock_tree().await;
+            if state.deleted {
+                return Ok(());
+            }
+            let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
+            let actions = tree.failed_turn_actions();
+            self.append_closing_records(
+                tree,
+                log,
+                sessions,
+                Some(turn_meta),
+                true,
+                &closure,
+                actions,
+            )
             .await
-        {
+        };
+        if let Err(err) = appended.await {
             tracing::warn!(session_id = %self.session_id, error = %err, "failed turn left open");
         }
     }
@@ -57,16 +74,46 @@ impl<A> SessionHandle<A> {
         emit_events: bool,
         closure: &TurnClosure,
     ) -> Result<(), SessionError> {
+        let actions = tree.unclosed_actions();
+        self.append_closing_records(
+            tree,
+            log,
+            sessions,
+            turn_meta,
+            emit_events,
+            closure,
+            actions,
+        )
+        .await
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "appends one closing record per action under the handle's own tree and log"
+    )]
+    async fn append_closing_records(
+        &self,
+        tree: &mut LoadedTree,
+        log: &mut Option<File>,
+        sessions: &SessionService,
+        turn_meta: Option<(Uuid, &str, ApiFormat)>,
+        emit_events: bool,
+        closure: &TurnClosure,
+        actions: Vec<UnclosedTurnAction>,
+    ) -> Result<(), SessionError> {
         let Some(mut current_leaf) = tree.meta.leaf_id else {
             return Ok(());
         };
-        let actions = tree.unclosed_actions();
         for action in actions {
             let now = Utc::now();
             let entry = match action {
-                UnclosedTurnAction::MissingAssistant { parent_id } => {
-                    persist::closing_assistant(self.session_id, parent_id, turn_meta, now, closure)
-                }
+                UnclosedTurnAction::ClosingAssistant => persist::closing_assistant(
+                    self.session_id,
+                    current_leaf,
+                    turn_meta,
+                    now,
+                    closure,
+                ),
                 UnclosedTurnAction::CancelledToolResult {
                     tool_call_id,
                     tool_name,

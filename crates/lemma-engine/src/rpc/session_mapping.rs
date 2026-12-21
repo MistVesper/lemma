@@ -1,7 +1,7 @@
 use buffa::MessageField;
 use buffa_types::google::protobuf::Timestamp;
 use lemma_core::{
-    ContentBlock as CoreContentBlock, Message as CoreMessage,
+    ContentBlock as CoreContentBlock, Message as CoreMessage, StopReason,
     WebSearchSource as CoreWebSearchSource,
 };
 use lemma_proto::lemma::v1::{
@@ -51,7 +51,14 @@ pub(crate) fn message_to_proto(m: &DomainMessage) -> Message {
         }
         .into(),
         created_at: Timestamp::from(m.created_at).into(),
-        error: m.error.clone().unwrap_or_default(),
+        failure: m.failure.clone().into(),
+        content_filtered: matches!(
+            core_msg,
+            CoreMessage::Assistant {
+                stop_reason: StopReason::ContentFilter,
+                ..
+            }
+        ),
         tool_result: match core_msg {
             CoreMessage::ToolResult {
                 tool_call_id,
@@ -123,5 +130,98 @@ pub(crate) fn web_source_to_proto(source: &CoreWebSearchSource) -> WebSearchSour
         url: source.url.clone(),
         snippet: source.snippet.clone(),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use lemma_core::failure;
+    use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent};
+    use lemma_proto::lemma::v1;
+    use lemma_store::session::{Message as DomainMessage, MessageStatus as DomainMessageStatus};
+    use uuid::Uuid;
+
+    use super::message_to_proto;
+
+    fn stored(body: CoreMessage, status: DomainMessageStatus) -> DomainMessage {
+        DomainMessage {
+            id: Uuid::new_v4(),
+            session_id: Uuid::new_v4(),
+            parent_id: None,
+            body,
+            status,
+            failure: None,
+            provider_id: None,
+            model: None,
+            api_format: None,
+            label: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    fn assistant(stop_reason: StopReason) -> CoreMessage {
+        CoreMessage::Assistant {
+            content: vec![ContentBlock::Text(TextContent {
+                text: "reply".to_owned(),
+            })],
+            stop_reason,
+            usage: None,
+        }
+    }
+
+    #[test]
+    fn a_failed_reply_carries_its_failure_and_a_settled_one_carries_none() {
+        let classified = failure::resource_exhausted(
+            v1::resource_exhausted::Reason::QuotaExhausted,
+            "upstream 429: insufficient_quota".to_owned(),
+        );
+        let mut failed = stored(assistant(StopReason::Stop), DomainMessageStatus::Error);
+        failed.failure = Some(classified.clone());
+
+        assert_eq!(
+            message_to_proto(&failed).failure.as_option(),
+            Some(&classified),
+            "the stored failure travels unchanged"
+        );
+        assert_eq!(
+            message_to_proto(&stored(
+                assistant(StopReason::Stop),
+                DomainMessageStatus::Done
+            ))
+            .failure
+            .as_option(),
+            None,
+            "a settled reply carries no failure"
+        );
+    }
+
+    #[test]
+    fn a_filtered_reply_is_marked_and_other_replies_are_not() {
+        assert!(
+            message_to_proto(&stored(
+                assistant(StopReason::ContentFilter),
+                DomainMessageStatus::Done
+            ))
+            .content_filtered,
+            "a content-filtered reply says so"
+        );
+        for stop_reason in [StopReason::Stop, StopReason::Length, StopReason::ToolUse] {
+            assert!(
+                !message_to_proto(&stored(assistant(stop_reason), DomainMessageStatus::Done))
+                    .content_filtered,
+                "{stop_reason:?} is not filtered"
+            );
+        }
+        assert!(
+            !message_to_proto(&stored(
+                CoreMessage::User {
+                    content: Vec::new()
+                },
+                DomainMessageStatus::Done
+            ))
+            .content_filtered,
+            "a user message is not filtered"
+        );
     }
 }

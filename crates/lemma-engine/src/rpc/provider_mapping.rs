@@ -11,7 +11,7 @@ use lemma_proto::lemma::v1::Provider;
 use lemma_proto::lemma::v1::param_spec::{Domain, DomainView};
 use lemma_store::provider::{ProviderModel, ProviderSource, ProviderView};
 
-use crate::rpc::failure;
+use crate::rpc::connect_error;
 
 pub(crate) fn format_from_proto(format: v1::ApiFormat) -> Option<ApiFormat> {
     match format {
@@ -168,7 +168,7 @@ pub(crate) fn models_from_proto<'model: 'request, 'request>(
             let mut params = Vec::with_capacity(model.params.len());
             for raw in &model.params {
                 let Some(spec) = param_spec_from_proto(raw) else {
-                    return Err(failure::internal(format!(
+                    return Err(connect_error::internal(format!(
                         "model parameter `{}` has no domain",
                         raw.key
                     )));
@@ -265,5 +265,5 @@ pub(crate) fn to_proto(view: ProviderView) -> Provider {
 pub(crate) fn require_format(format: Option<v1::ApiFormat>) -> Result<ApiFormat, ConnectError> {
     format
         .and_then(format_from_proto)
-        .ok_or_else(|| failure::internal("invalid API format".to_owned()))
+        .ok_or_else(|| connect_error::internal("invalid API format".to_owned()))
 }

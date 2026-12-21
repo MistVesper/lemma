@@ -7,6 +7,8 @@ pub struct ProviderBinding<A> {
     pub adapter: A,
     /// API format the turn uses and records on assistant messages.
     pub api_format: ApiFormat,
+    /// Context window in tokens of the selected model.
+    pub context_window: u32,
     /// Validated turn execution plan and per-step wire parameter factory.
     pub plan: ResolvedTurnPlan,
 }

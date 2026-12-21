@@ -53,7 +53,7 @@ fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMes
         parent_id,
         body,
         status: MessageStatus::Done,
-        error: None,
+        failure: None,
         provider_id: None,
         model: None,
         api_format: None,

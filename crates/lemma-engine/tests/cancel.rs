@@ -178,12 +178,18 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
     let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
     assert_eq!(
         roles,
-        ["user", "assistant", "tool", "tool"],
-        "sibling call-2 receives synthetic cancelled ToolResult without executing"
+        ["user", "assistant", "tool", "tool", "assistant"],
+        "sibling call-2 receives synthetic cancelled ToolResult and the turn closes as aborted"
     );
     assert_eq!(messages[3].body.visible_text(), "Cancelled.");
+    assert_eq!(
+        messages[4].status,
+        MessageStatus::Aborted,
+        "{:?}",
+        messages[4]
+    );
     let session = env.sessions.find(env.session_id).await?;
-    assert_eq!(session.and_then(|c| c.leaf_id), Some(messages[3].id));
+    assert_eq!(session.and_then(|c| c.leaf_id), Some(messages[4].id));
 
     let next_events = env
         .run(SendInputRequest {

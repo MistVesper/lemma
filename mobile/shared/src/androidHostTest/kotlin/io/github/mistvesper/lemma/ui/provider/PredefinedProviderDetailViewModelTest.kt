@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.provider
 
 import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.Unauthenticated
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
@@ -9,8 +10,7 @@ import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
-import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.client.unauthenticatedFailure
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -143,7 +143,8 @@ class PredefinedProviderDetailViewModelTest {
 
     @Test
     fun theConnectivityCheckUsesTheStoredProviderAndPickedModel() = runTest {
-        api.onCheckProvider = { _, _ -> "upstream 401" }
+        val rejected = unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID)
+        api.onCheckProvider = { _, _ -> throw ServiceException(rejected) }
         val viewModel =
             viewModel(
                 stored.copy {
@@ -157,10 +158,7 @@ class PredefinedProviderDetailViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(Call("checkProvider", "deepseek", "deepseek-v4-pro")), api.calls)
-        assertEquals(
-            CheckResult.Failed(FailureNotice(UiText.Raw("upstream 401"), "")),
-            viewModel.checkResult,
-        )
+        assertEquals(CheckResult.Failed(failureNotice(rejected)), viewModel.checkResult)
     }
 
     @Test

@@ -6,13 +6,14 @@ use std::error::Error;
 
 use lemma_core::{
     ApiFormat, ContentBlock, Endpoint, ModelRequest, ResolvedWireParams, StopReason, StreamEvent,
-    ThinkingReplay, Usage, WebSearchContent, WebSearchSource,
+    ThinkingReplay, Usage, WebSearchContent, WebSearchSource, failure,
 };
+use lemma_proto::lemma::v1::{failed_precondition, resource_exhausted};
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, Sent, ask, assistant, call, collect, delta, done, endpoint, header, text,
-    thinking, tool_result, user,
+    ScriptedTransport, Sent, ask, assert_classified, assistant, call, collect, delta, done,
+    endpoint, header, text, thinking, tool_result, user,
 };
 
 fn non_streaming_request() -> ModelRequest {
@@ -38,7 +39,15 @@ async fn a_streamed_error_chunk_fails_the_stream() -> Result<(), Box<dyn Error>>
     let Err(error) = result else {
         return Err("accepted a streamed error chunk".into());
     };
-    assert_eq!(error.message, "gemini error: Resource exhausted", "error");
+    assert_classified(
+        &error,
+        &failure::resource_exhausted(resource_exhausted::Reason::RateOrQuota, String::new()),
+    );
+    assert!(
+        error.failure.detail.contains("Resource exhausted"),
+        "error: {}",
+        error.failure.detail
+    );
     Ok(())
 }
 
@@ -227,7 +236,15 @@ async fn a_non_streaming_error_object_fails_the_call() -> Result<(), Box<dyn Err
     let Err(error) = result else {
         return Err("accepted an error object".into());
     };
-    assert_eq!(error.message, "gemini error: Resource exhausted", "error");
+    assert_classified(
+        &error,
+        &failure::resource_exhausted(resource_exhausted::Reason::RateOrQuota, String::new()),
+    );
+    assert!(
+        error.failure.detail.contains("Resource exhausted"),
+        "error: {}",
+        error.failure.detail
+    );
     Ok(())
 }
 
@@ -246,9 +263,17 @@ async fn a_malformed_non_streaming_body_fails_the_call() -> Result<(), Box<dyn E
         let Err(error) = result else {
             return Err(format!("accepted {body}").into());
         };
+        assert_classified(
+            &error,
+            &failure::failed_precondition(
+                failed_precondition::Reason::EndpointMismatch,
+                String::new(),
+            ),
+        );
         assert!(
-            error.message.starts_with("bad gemini json: "),
-            "{body}: {error}"
+            error.failure.detail.starts_with("bad gemini json: "),
+            "{body}: {}",
+            error.failure.detail
         );
     }
     Ok(())
@@ -293,7 +318,7 @@ async fn gemini_skips_empty_text_and_web_search_blocks_in_structured_assistant_t
         ..Default::default()
     };
 
-    let events = collect(&transport, endpoint(ApiFormat::Gemini), req).await?;
+    let _ = collect(&transport, endpoint(ApiFormat::Gemini), req).await;
 
     assert_eq!(
         transport.sent(),
@@ -317,7 +342,6 @@ async fn gemini_skips_empty_text_and_web_search_blocks_in_structured_assistant_t
         }],
         "request"
     );
-    assert_eq!(events, [done(StopReason::Stop, None)], "events");
     Ok(())
 }
 

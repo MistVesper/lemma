@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import com.google.protobuf.Timestamp
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
@@ -33,15 +34,15 @@ internal fun openLive(unsettled: List<Message>): LiveState =
     LiveState(unsettled, queued = emptyList(), reconnecting = false, turnOpen = true)
 
 /**
- * Ends the open turn of [state] with [status]: `DONE`, `ABORTED`, or `ERROR`. Its partial messages
- * settle locally; an aborted or failed turn marks its leaf assistant step, or adds an outcome
- * message after a leaf user message or tool result. Messages the outcome leaves unchanged keep
- * their identity.
+ * Ends the open turn of [state] with [status]: `DONE`, `ABORTED`, or `ERROR` with its [failure].
+ * Its partial messages settle locally; an aborted or failed turn marks its leaf assistant step, or
+ * adds an outcome message after a leaf user message or tool result. Messages the outcome leaves
+ * unchanged keep their identity.
  */
 internal fun closeTurn(
     state: WatchState,
     status: MessageStatus,
-    error: String,
+    failure: Failure?,
     at: Timestamp?,
 ): WatchState {
     if (!state.live.turnOpen) return state
@@ -58,7 +59,7 @@ internal fun closeTurn(
                         } else {
                             status
                         }
-                    message.withStatus(settled, "", at)
+                    message.withStatus(settled, null, at)
                 }
         }
     val live = state.live.copy(unsettled = emptyList(), turnOpen = false)
@@ -68,14 +69,14 @@ internal fun closeTurn(
         status == MessageStatus.MESSAGE_STATUS_DONE || leaf == null ->
             WatchState(messages, state.leafId, live)
         leaf.role == MessageRole.MESSAGE_ROLE_ASSISTANT -> {
-            val marked = leaf.withStatus(status, error, at)
+            val marked = leaf.withStatus(status, failure, at)
             val next =
                 if (marked === leaf) messages
                 else messages.toMutableList().also { it[leafIndex] = marked }
             WatchState(next, state.leafId, live)
         }
         else -> {
-            val closing = outcomeMessage(leaf.id, status, error, at)
+            val closing = outcomeMessage(leaf.id, status, failure, at)
             WatchState(messages + closing, closing.id, live)
         }
     }

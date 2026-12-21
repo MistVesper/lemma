@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::adapter::http_transport::HttpTransport;
+use crate::adapter::redactor::Redactor;
 use crate::adapter::web::post_json::post_json;
 
 /// DeepSeek search and fetch over the DeepSeek tools API.
@@ -63,9 +64,12 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
 
     fn search<'exec>(&'exec self, args: Value, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
+            let url = format!("{}/v1/tools/search", self.base_url);
+            let redactor = Redactor::new(&url, &self.api_key);
             let response = post_json(
                 &self.transport,
-                format!("{}/v1/tools/search", self.base_url),
+                url,
+                &redactor,
                 self.headers(),
                 &args,
                 cancel,
@@ -73,7 +77,9 @@ impl<T: HttpTransport + Debug> WebSearchBackend for DeepSeekWebBackend<T> {
             .await?;
             let response: DeepSeekSearchResponse =
                 serde_json::from_value(response).map_err(|error| {
-                    ToolError::Execution(format!("bad DeepSeek search response: {error}"))
+                    ToolError::Execution(
+                        redactor.apply_text(&format!("bad DeepSeek search response: {error}")),
+                    )
                 })?;
             let results = response
                 .results
@@ -112,9 +118,12 @@ impl<T: HttpTransport + Debug> WebFetchBackend for DeepSeekWebBackend<T> {
     fn fetch<'exec>(&'exec self, url: String, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             let body = json!({"url": &url});
+            let endpoint = format!("{}/v1/tools/fetch", self.base_url);
+            let redactor = Redactor::new(&endpoint, &self.api_key);
             let response = post_json(
                 &self.transport,
-                format!("{}/v1/tools/fetch", self.base_url),
+                endpoint,
+                &redactor,
                 self.headers(),
                 &body,
                 cancel,
@@ -122,7 +131,9 @@ impl<T: HttpTransport + Debug> WebFetchBackend for DeepSeekWebBackend<T> {
             .await?;
             let response: DeepSeekFetchResponse =
                 serde_json::from_value(response).map_err(|error| {
-                    ToolError::Execution(format!("bad DeepSeek fetch response: {error}"))
+                    ToolError::Execution(
+                        redactor.apply_text(&format!("bad DeepSeek fetch response: {error}")),
+                    )
                 })?;
             Ok(json!({
                 "provider": "deepseek",

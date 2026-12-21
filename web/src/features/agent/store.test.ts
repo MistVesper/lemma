@@ -708,7 +708,7 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(replyText(conversation().settledTurns.at(-1))).toBe("Hello");
     });
 
-    it("ends the turn with the refusal text when the engine refuses the watch", async () => {
+    it("ends the turn with the engine's failure when it refuses the watch", async () => {
         rpc.watchSession.mockClear();
         rpc.watchSession.mockImplementation(() => ({
             [Symbol.asyncIterator]: () => ({
@@ -743,7 +743,14 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(state().live).toBeNull();
         expect(conversation().settledTurns.at(-1)?.finalReply).toMatchObject({
             status: MessageStatus.ERROR,
-            error: "This session no longer exists",
+        });
+        expect(
+            conversation().settledTurns.at(-1)?.finalReply?.failure,
+        ).toMatchObject({
+            kind: {
+                case: "notFound",
+                value: { resource: NotFound_Resource.SESSION },
+            },
         });
     });
 

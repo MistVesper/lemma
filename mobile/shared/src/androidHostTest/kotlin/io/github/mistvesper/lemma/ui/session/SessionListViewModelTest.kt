@@ -20,6 +20,7 @@ import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageTree
@@ -312,7 +313,7 @@ class SessionListViewModelTest {
             flowOf(
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q1", content = "Hello"),
-                    sampleTurnError(2, "boom"),
+                    sampleTurnError(2, generalFailure("boom")),
                 )
             )
         }
@@ -385,7 +386,9 @@ class SessionListViewModelTest {
                         }
                         changed += sessionStatus {
                             sessionId = "work"
-                            lastOutcome = turnOutcome { error = turnError { message = "boom" } }
+                            lastOutcome = turnOutcome {
+                                error = turnError { failure = generalFailure("boom") }
+                            }
                         }
                         changed += sessionStatus {
                             sessionId = "other"

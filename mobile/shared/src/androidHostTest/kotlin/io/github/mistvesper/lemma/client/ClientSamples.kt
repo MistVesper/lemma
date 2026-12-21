@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.gen.lemma.v1.ApiFormat
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
@@ -328,8 +329,8 @@ fun sampleTurnAborted(seq: Long, at: Long? = null): SessionEvent = sessionEvent 
     turnAborted = turnAborted {}
 }
 
-fun sampleTurnError(seq: Long, message: String, at: Long? = null): SessionEvent = sessionEvent {
+fun sampleTurnError(seq: Long, failure: Failure, at: Long? = null): SessionEvent = sessionEvent {
     this.seq = seq
     if (at != null) occurredAt = epochTimestamp(at)
-    turnError = turnError { this.message = message }
+    turnError = turnError { this.failure = failure }
 }

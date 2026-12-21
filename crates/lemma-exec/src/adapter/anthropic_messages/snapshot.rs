@@ -1,5 +1,5 @@
 use lemma_core::{
-    BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage,
+    ApiFormat, BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage,
 };
 use serde_json::Value;
 
@@ -14,15 +14,17 @@ use super::web_search::ServerSearches;
 pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
     let raw = http_transport::collect_bytes(bytes).await?;
     let resp: MessageResponse = serde_json::from_slice(&raw)
-        .map_err(|e| error::protocol(format!("bad anthropic json: {e}")))?;
+        .map_err(|e| error::endpoint_mismatch(format!("bad anthropic json: {e}")))?;
     if resp.kind == "error" || resp.error.is_some() {
-        let msg = resp.error.map_or_default(|e| e.message);
-        return Err(error::protocol(format!("anthropic error: {msg}")));
+        return Err(error::classify_bytes(ApiFormat::Anthropic, &raw));
     }
+    let content = resp.content.ok_or_else(|| {
+        error::endpoint_mismatch("bad anthropic json: missing content".to_owned())
+    })?;
     let mut events = Vec::new();
     let mut searches = ServerSearches::default();
     let mut called_tool = false;
-    for block in resp.content {
+    for block in content {
         emit_snapshot_block(block, &mut searches, &mut called_tool, &mut events);
     }
     searches.flush(&mut events);

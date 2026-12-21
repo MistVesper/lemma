@@ -5,6 +5,7 @@
 mod agent_error;
 mod agent_loop;
 mod branch_target;
+mod context_limit;
 mod history;
 mod loaded_tree;
 mod loop_error;

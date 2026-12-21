@@ -1,10 +1,10 @@
 use chrono::{DateTime, Utc};
-
 use lemma_core::{ContentBlock, StopReason, Usage};
+use lemma_proto::lemma::v1::Failure;
 
 pub(crate) enum StepEnd {
     Completed,
-    Failed(String),
+    Failed(Failure),
     Aborted,
 }
 

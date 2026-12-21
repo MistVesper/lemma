@@ -11,7 +11,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use bytes::Bytes;
 use futures::{StreamExt, stream};
-use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
+use lemma_core::{ModelError, failure};
+use lemma_exec::adapter::{HttpTransport, ReqwestTransport, TransportError};
+use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -21,6 +23,16 @@ async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
     let address = listener.local_addr()?;
     tokio::spawn(async move { axum::serve(listener, router).await });
     Ok(format!("http://{address}"))
+}
+
+/// The failure a transport classified itself, or the status it left to the API format.
+fn classified(error: TransportError) -> Result<ModelError, Box<dyn Error>> {
+    match error {
+        TransportError::Classified(error) => Ok(error),
+        TransportError::Status { status, body } => {
+            Err(format!("unexpected status {status}: {body}").into())
+        }
+    }
 }
 
 async fn echo_stream(headers: HeaderMap, body: String) -> (StatusCode, String) {
@@ -86,9 +98,15 @@ async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<
     let Err(err) = second else {
         return Err("stalled stream did not time out".into());
     };
+    assert_eq!(
+        err.failure.kind,
+        failure::unavailable(unavailable::Reason::ProviderTimeout, String::new()).kind,
+        "idle timeout classification"
+    );
     assert!(
-        err.message.contains("stream idle timeout"),
-        "expected idle timeout, got {err}"
+        err.failure.detail.contains("stream idle timeout"),
+        "expected idle timeout, got {}",
+        err.failure.detail
     );
     Ok(())
 }
@@ -109,9 +127,16 @@ async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout
     let Err(error) = result else {
         return Err("a silent upstream streamed".into());
     };
+    let error = classified(error)?;
+    assert_eq!(
+        error.failure.kind,
+        failure::unavailable(unavailable::Reason::ProviderTimeout, String::new()).kind,
+        "header timeout classification"
+    );
     assert!(
-        error.message.contains("stream idle timeout"),
-        "expected idle timeout, got {error}"
+        error.failure.detail.contains("stream idle timeout"),
+        "expected idle timeout, got {}",
+        error.failure.detail
     );
     Ok(())
 }
@@ -131,7 +156,7 @@ async fn an_error_status_fails_with_the_status_and_body() -> Result<(), Box<dyn 
     let Err(error) = result else {
         return Err("a rejected request streamed".into());
     };
-    assert_eq!(error.message, "upstream 401: missing key", "error");
+    assert_eq!(error.to_string(), "upstream 401: missing key", "error");
     Ok(())
 }
 
@@ -167,11 +192,16 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
     let Err(error) = result else {
         return Err("a cut-off error body streamed".into());
     };
+    let error = classified(error)?;
+    assert_eq!(
+        error.failure.kind,
+        failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()).kind,
+        "interrupted body classification"
+    );
     assert!(
-        error
-            .message
-            .starts_with("transport: error decoding response body"),
-        "{error}"
+        error.failure.detail.starts_with("read response body: "),
+        "{}",
+        error.failure.detail
     );
     server.await??;
     Ok(())
@@ -197,7 +227,7 @@ async fn an_error_body_is_read_up_to_64_kib() -> Result<(), Box<dyn Error>> {
         return Err("a rejected request streamed".into());
     };
     assert_eq!(
-        error.message,
+        error.to_string(),
         format!("upstream 500: {}", "x".repeat(64 * 1024)),
         "error"
     );
@@ -254,7 +284,12 @@ async fn a_get_bytes_returns_bounded_bodies_and_rejects_oversized_responses()
     let Err(err) = too_large else {
         return Err("oversized response was not rejected".into());
     };
-    assert!(err.message.contains("exceeds 4-byte limit"), "{err}");
+    let err = classified(err)?;
+    assert!(
+        err.failure.detail.contains("exceeds 4-byte limit"),
+        "{}",
+        err.failure.detail
+    );
     Ok(())
 }
 
@@ -269,7 +304,18 @@ async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> 
     let Err(error) = result else {
         return Err("an HTML body parsed as JSON".into());
     };
-    assert!(error.message.starts_with("transport: "), "{error}");
+    let error = classified(error)?;
+    assert_eq!(
+        error.failure.kind,
+        failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new())
+            .kind,
+        "unparsable body classification"
+    );
+    assert!(
+        error.failure.detail.starts_with("bad json: "),
+        "{}",
+        error.failure.detail
+    );
     Ok(())
 }
 
@@ -290,7 +336,17 @@ async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dy
     let Err(error) = result else {
         return Err("a closed port accepted the request".into());
     };
-    assert!(error.message.starts_with("transport: "), "{error}");
+    let error = classified(error)?;
+    assert_eq!(
+        error.failure.kind,
+        failure::unavailable(unavailable::Reason::ProviderUnreachable, String::new()).kind,
+        "unreachable classification"
+    );
+    assert!(
+        error.failure.detail.starts_with("transport: "),
+        "{}",
+        error.failure.detail
+    );
     Ok(())
 }
 
@@ -323,8 +379,10 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
         }
     }
     assert!(
-        saw_err.is_some_and(|e| e.message.starts_with("transport: ")),
-        "truncated stream reported as transport error"
+        saw_err.is_some_and(|e| e.failure.kind
+            == failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()).kind
+            && e.failure.detail.starts_with("read response body: ")),
+        "truncated stream reported as an interrupted reply"
     );
 
     let chunked_router = Router::new().route(
@@ -343,7 +401,8 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
     assert!(
         oversized
             .err()
-            .is_some_and(|e| e.message.contains("exceeds 5-byte limit")),
+            .and_then(|e| classified(e).ok())
+            .is_some_and(|e| e.failure.detail.contains("exceeds 5-byte limit")),
         "chunked body past max_bytes rejected"
     );
     Ok(())

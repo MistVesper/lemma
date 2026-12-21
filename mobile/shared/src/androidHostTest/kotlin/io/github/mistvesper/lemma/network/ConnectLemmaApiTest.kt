@@ -14,6 +14,7 @@ import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.ProviderSource
 import io.github.mistvesper.gen.lemma.v1.SessionEvent
 import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
+import io.github.mistvesper.gen.lemma.v1.Unavailable
 import io.github.mistvesper.gen.lemma.v1.WebProvider
 import io.github.mistvesper.gen.lemma.v1.createProviderRequest
 import io.github.mistvesper.gen.lemma.v1.newModelsRequest
@@ -351,8 +352,14 @@ class ConnectLemmaApiTest {
         val provider = api.createProvider(vendorRequest("answer", "broken"))
 
         assertEquals(listOf("answer", "hang"), api.fetchModels(provider.id))
-        assertEquals("", api.checkProvider(provider.id, "answer"))
-        assertEquals("upstream 500: boom", api.checkProvider(provider.id, "broken"))
+        api.checkProvider(provider.id, "answer")
+        val rejected =
+            assertFailsWith<ServiceException> { api.checkProvider(provider.id, "broken") }
+
+        assertEquals(
+            Failure.KindCase.UNAVAILABLE to Unavailable.Reason.REASON_PROVIDER_FAILURE,
+            rejected.failure.kindCase to rejected.failure.unavailable.reason,
+        )
     }
 
     @Test
@@ -657,7 +664,10 @@ class ConnectLemmaApiTest {
 
         val last = events.last()
         assertEquals(SessionEvent.KindCase.TURN_ERROR, last.kindCase)
-        assertEquals("upstream 500: boom", last.turnError.message)
+        assertEquals(
+            Failure.KindCase.UNAVAILABLE to Unavailable.Reason.REASON_PROVIDER_FAILURE,
+            last.turnError.failure.kindCase to last.turnError.failure.unavailable.reason,
+        )
     }
 
     @Test

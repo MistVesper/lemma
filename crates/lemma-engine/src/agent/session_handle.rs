@@ -238,14 +238,17 @@ impl<A> SessionHandle<A> {
 #[cfg(test)]
 mod tests {
     use std::error::Error;
+    use std::sync::Arc;
     use std::{env, fs};
 
     use chrono::Utc;
+    use lemma_core::failure::{internal, unavailable};
     use lemma_core::{
         ApiFormat, ContentBlock, Message as CoreMessage, ModelCapabilities, ResolvedTurnPlan,
         StepParams, StopReason, ToolCall,
     };
     use lemma_exec::tool::CancelToken;
+    use lemma_proto::lemma::v1;
     use lemma_store::db;
     use lemma_store::session::{
         Message as StoredMessage, MessageStatus, SessionError, SessionService, read_parsed_log,
@@ -265,6 +268,54 @@ mod tests {
 
     fn user_msg(session_id: Uuid) -> StoredMessage {
         persist::user(Uuid::new_v4(), session_id, None, "hi".to_owned())
+    }
+
+    async fn tool_result_leaf(
+        handle: &SessionHandle<()>,
+        sessions: &SessionService,
+        session_id: Uuid,
+    ) -> Result<Arc<StoredMessage>, Box<dyn Error>> {
+        let user = handle
+            .append_settled(sessions, user_msg(session_id))
+            .await?;
+        let step = handle
+            .append_settled(
+                sessions,
+                persist::settled(
+                    Uuid::new_v4(),
+                    session_id,
+                    Some(user.id),
+                    CoreMessage::Assistant {
+                        content: vec![ContentBlock::ToolCall(ToolCall::new(
+                            "c1",
+                            "bash",
+                            Map::new(),
+                        ))],
+                        stop_reason: StopReason::ToolUse,
+                        usage: None,
+                    },
+                ),
+            )
+            .await?;
+        Ok(handle
+            .append_settled(
+                sessions,
+                persist::settled(
+                    Uuid::new_v4(),
+                    session_id,
+                    Some(step.id),
+                    CoreMessage::ToolResult {
+                        tool_call_id: "c1".to_owned(),
+                        tool_name: "bash".to_owned(),
+                        content: Vec::new(),
+                        is_error: false,
+                        details: None,
+                        started_at: None,
+                        finished_at: None,
+                    },
+                ),
+            )
+            .await?)
     }
 
     #[tokio::test]
@@ -427,7 +478,7 @@ mod tests {
             .close_failed_turn(
                 &sessions,
                 (Uuid::new_v4(), "m", ApiFormat::Anthropic),
-                "store error: append failed",
+                &internal("store error: append failed".to_owned()),
             )
             .await;
         let _ = handle.slot.finish_with_terminal(
@@ -450,6 +501,7 @@ mod tests {
             delivery: QueueDelivery::FollowUp,
             adapter: (),
             api_format: ApiFormat::Anthropic,
+            context_window: 128_000,
             plan: Box::new(ResolvedTurnPlan {
                 tool_calling: false,
                 thinking_enabled: false,
@@ -475,8 +527,12 @@ mod tests {
         let closing = &logged[1];
         assert_eq!(closing.status, MessageStatus::Error);
         assert_eq!(
-            closing.error.as_deref(),
-            Some("reply interrupted: the engine stopped before the turn finished")
+            closing.failure,
+            Some(unavailable(
+                v1::unavailable::Reason::ReplyInterrupted,
+                "the engine stopped before the turn finished".to_owned()
+            )),
+            "an interrupted turn is closed as an interrupted reply"
         );
         assert_eq!(closing.parent_id, Some(user.id));
         assert_eq!(
@@ -485,6 +541,141 @@ mod tests {
             "the next turn continues after the closed turn"
         );
         assert_eq!(*started, logged[2], "the next user message is logged");
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_failed_turn_after_a_tool_result_still_records_its_failure()
+    -> Result<(), Box<dyn Error>> {
+        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
+        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let session = sessions.create(None).await?;
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
+        let user = handle
+            .append_settled(&sessions, user_msg(session.id))
+            .await?;
+        let step = handle
+            .append_settled(
+                &sessions,
+                persist::settled(
+                    Uuid::new_v4(),
+                    session.id,
+                    Some(user.id),
+                    CoreMessage::Assistant {
+                        content: vec![ContentBlock::ToolCall(ToolCall::new(
+                            "c1",
+                            "bash",
+                            Map::new(),
+                        ))],
+                        stop_reason: StopReason::ToolUse,
+                        usage: None,
+                    },
+                ),
+            )
+            .await?;
+        let result = handle
+            .append_settled(
+                &sessions,
+                persist::settled(
+                    Uuid::new_v4(),
+                    session.id,
+                    Some(step.id),
+                    CoreMessage::ToolResult {
+                        tool_call_id: "c1".to_owned(),
+                        tool_name: "bash".to_owned(),
+                        content: Vec::new(),
+                        is_error: false,
+                        details: None,
+                        started_at: None,
+                        finished_at: None,
+                    },
+                ),
+            )
+            .await?;
+
+        let failure = internal("store error: disk full".to_owned());
+        handle
+            .close_failed_turn(
+                &sessions,
+                (Uuid::new_v4(), "m", ApiFormat::Anthropic),
+                &failure,
+            )
+            .await;
+
+        let logged = read_parsed_log(&sessions.log_path(session.id))
+            .await?
+            .messages;
+        let [_, _, _, failed] = logged.as_slice() else {
+            return Err(
+                format!("expected the failed reply after the tool result: {logged:?}").into(),
+            );
+        };
+        assert_eq!(failed.parent_id, Some(result.id), "{failed:?}");
+        assert_eq!(failed.status, MessageStatus::Error, "{failed:?}");
+        assert_eq!(failed.failure, Some(failure), "{failed:?}");
+        assert!(failed.body.content().is_empty(), "{failed:?}");
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_turn_at_a_tool_result_is_closed_on_load() -> Result<(), Box<dyn Error>>
+    {
+        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
+        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let session = sessions.create(None).await?;
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let result = tool_result_leaf(&handle, &sessions, session.id).await?;
+        drop(handle);
+
+        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let messages = reloaded.list_messages(&sessions).await?.messages;
+
+        let [_, _, _, closing] = messages.as_slice() else {
+            return Err(format!("the open turn owes a reply: {messages:?}").into());
+        };
+        assert_eq!(closing.parent_id, Some(result.id), "{closing:?}");
+        assert_eq!(closing.status, MessageStatus::Error, "{closing:?}");
+        assert_eq!(
+            closing.failure,
+            Some(unavailable(
+                v1::unavailable::Reason::ReplyInterrupted,
+                "the engine stopped before the turn finished".to_owned()
+            )),
+            "loading an interrupted turn closes it as an interrupted reply: {closing:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_aborted_turn_after_tool_results_stays_closed_on_load() -> Result<(), Box<dyn Error>>
+    {
+        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
+        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let session = sessions.create(None).await?;
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        tool_result_leaf(&handle, &sessions, session.id).await?;
+        handle
+            .close_open_turn(
+                &sessions,
+                Some((Uuid::new_v4(), "m", ApiFormat::Anthropic)),
+                true,
+                &TurnClosure::Aborted,
+            )
+            .await?;
+        drop(handle);
+
+        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let messages = reloaded.list_messages(&sessions).await?.messages;
+
+        let [_, _, _, aborted] = messages.as_slice() else {
+            return Err(format!("the abort closes the turn: {messages:?}").into());
+        };
+        assert_eq!(aborted.status, MessageStatus::Aborted, "{aborted:?}");
+        assert_eq!(aborted.failure, None, "{aborted:?}");
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

@@ -1,10 +1,22 @@
 import type { TFunction } from "i18next";
+import { useState } from "react";
 
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import { failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import { Button, useCopyText } from "@/ui";
+import {
+    Button,
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+    useCopyText,
+} from "@/ui";
 
-/** `lines` beside a button that copies `detail` when the failure carries one. */
+/**
+ * `lines` beside a toggle that expands `detail` and a button that copies it; a
+ * failure that carries no detail shows its lines alone. The toggle belongs to
+ * the detail it opened, so another detail starts collapsed.
+ */
 export function FailureLines({
     lines,
     detail,
@@ -15,21 +27,77 @@ export function FailureLines({
     t: TFunction;
 }) {
     const { copied, copy } = useCopyText(t("common.copyFailed"));
+    const [openDetail, setOpenDetail] = useState<string | null>(null);
+    const open = openDetail === detail;
+    const detailText = (
+        <pre
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be focusable so keyboard users can scroll the detail
+            tabIndex={0}
+            className="mt-1 max-h-40 overflow-auto rounded-sm bg-muted p-2 font-mono text-caption wrap-break-word whitespace-pre-wrap text-muted-foreground"
+        >
+            {detail}
+        </pre>
+    );
 
     return (
-        <span className="flex flex-wrap items-center gap-x-2">
-            <span className="whitespace-pre-line">{lines.join("\n")}</span>
+        <Collapsible
+            open={open}
+            onOpenChange={(next) => setOpenDetail(next ? detail : null)}
+        >
+            <span className="flex flex-wrap items-center gap-x-2">
+                <span className="whitespace-pre-line">{lines.join("\n")}</span>
+                {detail !== "" && (
+                    <>
+                        <CollapsibleTrigger
+                            render={
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    size="xs"
+                                />
+                            }
+                        >
+                            {open
+                                ? t("common.hideDetails")
+                                : t("common.showDetails")}
+                        </CollapsibleTrigger>
+                        <Button
+                            type="button"
+                            variant="link"
+                            size="xs"
+                            onClick={() => copy(detail)}
+                        >
+                            {copied
+                                ? t("common.copied")
+                                : t("common.copyDetails")}
+                        </Button>
+                    </>
+                )}
+            </span>
             {detail !== "" && (
-                <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    onClick={() => copy(detail)}
-                >
-                    {copied ? t("common.copied") : t("common.copyDetails")}
-                </Button>
+                <CollapsibleContent>{detailText}</CollapsibleContent>
             )}
-        </span>
+        </Collapsible>
+    );
+}
+
+/**
+ * One line of localized text for `failure` with its collapsible, copyable
+ * detail; an absent failure reads as the general internal text.
+ */
+export function FailureLine({
+    failure,
+    t,
+}: {
+    failure: Failure | undefined;
+    t: TFunction;
+}) {
+    return (
+        <FailureLines
+            lines={[failureText(failure, t)]}
+            detail={failure?.detail ?? ""}
+            t={t}
+        />
     );
 }
 
@@ -40,9 +108,8 @@ export function FailureNotice({ cause, t }: { cause: unknown; t: TFunction }) {
         return null;
     }
     return (
-        <FailureLines
-            lines={[failureText(failure, t)]}
-            detail={failure.detail}
+        <FailureLine
+            failure={failure}
             t={t}
         />
     );

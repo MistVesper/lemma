@@ -18,27 +18,29 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
 /**
- * A notice atop the composer, such as a failed turn or a rewind: its [message] in [color],
- * announced when it appears, above the [actions] that resolve it.
+ * A notice atop the composer, such as a rewind banner or the actions that resolve a failed turn:
+ * its [message] in [color] when it has one, announced when it appears, above the [actions].
  */
 @Composable
 internal fun ComposerDock(
-    message: String,
-    color: Color,
+    message: String?,
+    color: Color = LemmaTheme.colors.mutedForeground,
     actions: @Composable RowScope.() -> Unit,
 ) {
     ComposerSection {
-        Text(
-            text = message,
-            style = LemmaTheme.typography.small,
-            color = color,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .padding(start = 14.dp, end = 14.dp, top = 8.dp),
-        )
+        message?.let {
+            Text(
+                text = it,
+                style = LemmaTheme.typography.small,
+                color = color,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .padding(start = 14.dp, end = 14.dp, top = 8.dp),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),

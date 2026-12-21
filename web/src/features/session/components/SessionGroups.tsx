@@ -119,12 +119,12 @@ export function SessionGroups({
     if (loadState.status === "error") {
         return (
             <div className="flex flex-col items-start gap-2.5 px-4 pt-6 text-small text-muted-foreground">
-                <p>
+                <div>
                     <FailureNotice
                         cause={loadState.error}
                         t={t}
                     />
-                </p>
+                </div>
                 <Button
                     type="button"
                     variant="outline"

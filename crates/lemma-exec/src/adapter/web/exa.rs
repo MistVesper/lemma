@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::adapter::http_transport::HttpTransport;
+use crate::adapter::redactor::Redactor;
 use crate::adapter::web::post_json::post_json;
 
 /// Exa search and fetch over the Exa HTTP API.
@@ -77,9 +78,12 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
             body.entry("type").or_insert_with(|| json!("auto"));
             body.entry("contents")
                 .or_insert_with(|| json!({"highlights": true}));
+            let url = format!("{}/search", self.base_url);
+            let redactor = Redactor::new(&url, &self.api_key);
             let response = post_json(
                 &self.transport,
-                format!("{}/search", self.base_url),
+                url,
+                &redactor,
                 self.headers(),
                 &body,
                 cancel,
@@ -87,7 +91,9 @@ impl<T: HttpTransport + Debug> WebSearchBackend for ExaWebBackend<T> {
             .await?;
             let response: ExaSearchResponse =
                 serde_json::from_value(response).map_err(|error| {
-                    ToolError::Execution(format!("bad Exa search response: {error}"))
+                    ToolError::Execution(
+                        redactor.apply_text(&format!("bad Exa search response: {error}")),
+                    )
                 })?;
             let results = response
                 .results
@@ -126,33 +132,37 @@ impl<T: HttpTransport + Debug> WebFetchBackend for ExaWebBackend<T> {
     fn fetch<'exec>(&'exec self, url: String, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
             let body = json!({"ids": [&url], "text": {}});
+            let endpoint = format!("{}/contents", self.base_url);
+            let redactor = Redactor::new(&endpoint, &self.api_key);
             let response = post_json(
                 &self.transport,
-                format!("{}/contents", self.base_url),
+                endpoint,
+                &redactor,
                 self.headers(),
                 &body,
                 cancel,
             )
             .await?;
             let response: ExaFetchResponse = serde_json::from_value(response).map_err(|error| {
-                ToolError::Execution(format!("bad Exa fetch response: {error}"))
+                ToolError::Execution(
+                    redactor.apply_text(&format!("bad Exa fetch response: {error}")),
+                )
             })?;
             if let Some(status) = response
                 .statuses
                 .iter()
                 .find(|status| status.status != "success")
             {
-                return Err(ToolError::Execution(format!(
+                return Err(ToolError::Execution(redactor.apply_text(&format!(
                     "Exa fetch failed: {}",
                     status.error.clone().unwrap_or_else(|| json!(status.status))
-                )));
+                ))));
             }
-            let result =
-                response.results.into_iter().next().ok_or_else(|| {
-                    ToolError::Execution("Exa fetch returned no result".to_owned())
-                })?;
+            let result = response.results.into_iter().next().ok_or_else(|| {
+                ToolError::Execution(redactor.apply_text("Exa fetch returned no result"))
+            })?;
             let content = result.text.filter(|text| !text.is_empty()).ok_or_else(|| {
-                ToolError::Execution("Exa fetch returned empty content".to_owned())
+                ToolError::Execution(redactor.apply_text("Exa fetch returned empty content"))
             })?;
             Ok(json!({
                 "provider": "exa",

@@ -1,3 +1,5 @@
+mod failed_turn;
+
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -6,6 +8,7 @@ use lemma_exec::tool::{CancelToken, ExecEnv};
 use lemma_store::session::{Message as StoredMessage, SessionService};
 use uuid::Uuid;
 
+use crate::agent::context_limit;
 use crate::agent::history;
 use crate::agent::loop_error::LoopError;
 use crate::agent::persist;
@@ -17,6 +20,7 @@ use crate::agent::stream::{self, StepEnd};
 use crate::agent::tool_runtime::ToolRuntime;
 use crate::agent::tool_step::ToolsStep;
 use crate::agent::turn_closure::TurnClosure;
+use crate::failure_log;
 
 #[derive(Debug)]
 pub(crate) struct AgentLoop<E, A> {
@@ -115,6 +119,17 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
                 turn.plan.tool_calling,
                 turn.plan.thinking_enabled,
             );
+            let req = turn.model_request(
+                self.session_id,
+                step,
+                &self.system_prompt,
+                messages,
+                self.tools.specs(turn.plan.tool_calling, turn.web_tools()),
+            );
+            if let Some(failure) = context_limit::over_context(&req, turn.context_window) {
+                self.fail_step(turn, failure).await;
+                return Ok(None);
+            }
             let assistant_id = Uuid::new_v4();
             let assistant_at = Utc::now();
             slot.emit_at(
@@ -125,13 +140,6 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
                     provider_id: turn.provider_id,
                     model: turn.model.clone(),
                 },
-            );
-            let req = turn.model_request(
-                self.session_id,
-                step,
-                &self.system_prompt,
-                messages,
-                self.tools.specs(turn.plan.tool_calling, turn.web_tools()),
             );
             let mut outcome = stream::run_stream(
                 &turn.adapter,
@@ -169,13 +177,13 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
 
             match outcome.end {
                 StepEnd::Completed => {}
-                StepEnd::Failed(message) => {
-                    tracing::error!(session_id = %self.session_id, %message, "turn failed");
+                StepEnd::Failed(failure) => {
+                    failure_log::log_turn(self.session_id, &failure);
                     self.finish_turn(
                         SessionEventKind::TurnError {
-                            message: message.clone(),
+                            failure: failure.clone(),
                         },
-                        TurnOutcome::Error { message },
+                        TurnOutcome::Error { failure },
                         outcome.ended_at,
                     );
                     return Ok(None);
@@ -232,25 +240,6 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
         Ok(())
     }
 
-    async fn fail_turn(&self, turn: &QueuedTurn<A>, err: &LoopError) {
-        tracing::error!(session_id = %self.session_id, error = %err, "turn failed");
-        let message = err.to_string();
-        self.handle
-            .close_failed_turn(
-                &self.sessions,
-                (turn.provider_id, &turn.model, turn.api_format),
-                &message,
-            )
-            .await;
-        self.finish_turn(
-            SessionEventKind::TurnError {
-                message: message.clone(),
-            },
-            TurnOutcome::Error { message },
-            Utc::now(),
-        );
-    }
-
     fn finish_turn(&self, terminal: SessionEventKind, outcome: TurnOutcome, at: DateTime<Utc>) {
         let retention_gen = self
             .handle
@@ -298,11 +287,13 @@ mod tests {
     use std::{env, fs};
 
     use futures::stream;
+    use lemma_core::failure::internal;
     use lemma_core::{
         Adapter, ApiFormat, BoxEventStream, ModelCapabilities, ModelError, ModelRequest,
         ResolvedTurnPlan, StepParams, StopReason, StreamEvent,
     };
     use lemma_exec::tool::{CancelToken, LocalExecEnv, ToolRegistry};
+    use lemma_proto::lemma::v1::failure::Kind;
     use lemma_store::db;
     use lemma_store::session::{MessageStatus, SessionService, read_parsed_log};
     use tokio::fs::File;
@@ -352,6 +343,7 @@ mod tests {
             delivery: QueueDelivery::FollowUp,
             adapter: TextAdapter,
             api_format: ApiFormat::Anthropic,
+            context_window: 128_000,
             plan: Box::new(ResolvedTurnPlan {
                 tool_calling: false,
                 thinking_enabled: false,
@@ -393,7 +385,11 @@ mod tests {
             .last()
             .map(|event| event.kind.clone());
         assert!(
-            matches!(&terminal, Some(SessionEventKind::TurnError { message }) if message.starts_with("store error:")),
+            matches!(
+                &terminal,
+                Some(SessionEventKind::TurnError { failure })
+                    if matches!(failure.kind, Some(Kind::Internal(_)))
+            ),
             "{terminal:?}"
         );
         let logged = read_parsed_log(&log_path).await?.messages;
@@ -403,11 +399,16 @@ mod tests {
             [MessageStatus::Done, MessageStatus::Error],
             "the failed turn is closed once the log reopens: {logged:?}"
         );
+        let Some(logged_failure) = logged[1].failure.clone() else {
+            return Err("the failed reply keeps its cause".into());
+        };
+        assert_eq!(
+            logged_failure.kind,
+            internal(String::new()).kind,
+            "the failure is internal: {logged:?}"
+        );
         assert!(
-            logged[1]
-                .error
-                .as_deref()
-                .is_some_and(|error| error.starts_with("store error:")),
+            logged_failure.detail.starts_with("store error:"),
             "the failure cause is kept: {logged:?}"
         );
         let _ = fs::remove_dir_all(&dir);

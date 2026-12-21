@@ -163,16 +163,17 @@ class ConnectLemmaApi(private val rpc: LemmaRpcClient) : LemmaApi {
     }
         .modelsList
 
-    override suspend fun checkProvider(id: String, model: String): String = call {
-        rpc.provider.checkProvider(
-            checkProviderRequest {
-                this.id = id
-                this.model = model
-            },
-            emptyMap(),
-        )
+    override suspend fun checkProvider(id: String, model: String) {
+        call {
+            rpc.provider.checkProvider(
+                checkProviderRequest {
+                    this.id = id
+                    this.model = model
+                },
+                emptyMap(),
+            )
+        }
     }
-        .error
 
     override suspend fun listWebProviders(): List<WebProvider> = call {
         rpc.provider.listWebProviders(listWebProvidersRequest {}, emptyMap())

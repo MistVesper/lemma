@@ -1,4 +1,4 @@
-use lemma_core::{ModelError, StopReason, StreamEvent, ThinkingReplay, Usage};
+use lemma_core::{ApiFormat, ModelError, StopReason, StreamEvent, ThinkingReplay, Usage};
 
 use crate::adapter::error;
 use crate::adapter::sse::SseParser;
@@ -13,6 +13,8 @@ pub(super) struct Parser {
     reasoning_streamed: bool,
     tools: ToolSlots,
     searches: SearchTracker,
+    saw_event: bool,
+    saw_terminal: bool,
 }
 
 impl Default for Parser {
@@ -23,6 +25,8 @@ impl Default for Parser {
             reasoning_streamed: false,
             tools: ToolSlots::default(),
             searches: SearchTracker::default(),
+            saw_event: false,
+            saw_terminal: false,
         }
     }
 }
@@ -85,8 +89,9 @@ impl Parser {
         snapshot: Option<ResponseSnapshot>,
     ) -> Vec<StreamEvent> {
         let mut incomplete_max_tokens = kind == "response.incomplete";
+        let mut content_filtered = false;
         if let Some(resp) = snapshot {
-            for item in resp.output {
+            for item in resp.output.into_iter().flatten() {
                 for part in item.content {
                     for ann in part.annotations {
                         self.searches.add_annotation(ann);
@@ -102,6 +107,7 @@ impl Parser {
             if incomplete_max_tokens || resp.status.as_deref() == Some("incomplete") {
                 let reason = resp.incomplete_details.and_then(|d| d.reason);
                 incomplete_max_tokens = reason.as_deref().is_none_or(|r| r == "max_output_tokens");
+                content_filtered = reason.as_deref() == Some("content_filter");
             }
         }
         let mut out = Vec::new();
@@ -109,6 +115,8 @@ impl Parser {
         self.searches.flush(&mut out);
         self.stop = if self.tools.called_tool {
             StopReason::ToolUse
+        } else if content_filtered {
+            StopReason::ContentFilter
         } else if incomplete_max_tokens {
             StopReason::Length
         } else {
@@ -127,8 +135,9 @@ impl SseParser for Parser {
         if data == "[DONE]" {
             return Ok(Vec::new());
         }
-        let event: Event =
-            serde_json::from_str(data).map_err(|e| error::protocol(format!("bad event: {e}")))?;
+        let event: Event = serde_json::from_str(data)
+            .map_err(|e| error::endpoint_mismatch(format!("bad event: {e}")))?;
+        self.saw_event = true;
         match event.kind.as_str() {
             "response.output_item.added" => match event.item {
                 Some(item) => self.item_added(event.output_index, item),
@@ -168,16 +177,11 @@ impl SseParser for Parser {
                 None => Ok(Vec::new()),
             },
             "response.completed" | "response.incomplete" => {
+                self.saw_terminal = true;
                 Ok(self.finish_response(&event.kind, event.response))
             }
             "response.failed" | "error" => {
-                let msg = event
-                    .error
-                    .and_then(|e| e.message)
-                    .or_else(|| event.response.and_then(|r| r.error).and_then(|e| e.message))
-                    .or(event.message)
-                    .unwrap_or_default();
-                Err(error::protocol(format!("openai responses error: {msg}")))
+                Err(error::classify(ApiFormat::OpenAiResponses, None, data))
             }
             _ => Ok(Vec::new()),
         }
@@ -200,5 +204,17 @@ impl SseParser for Parser {
         self.tools.end_pending(&mut events);
         self.searches.flush(&mut events);
         events
+    }
+
+    fn saw_event(&self) -> bool {
+        self.saw_event
+    }
+
+    fn saw_terminal(&self) -> bool {
+        self.saw_terminal
+    }
+
+    fn terminal_event(&self) -> &'static str {
+        "response.completed"
     }
 }

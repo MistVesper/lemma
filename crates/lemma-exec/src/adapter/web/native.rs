@@ -4,6 +4,7 @@ use scraper::{Html, Node, Selector};
 use serde_json::json;
 
 use crate::adapter::http_transport::HttpTransport;
+use crate::adapter::redactor::Redactor;
 use crate::tool::{BoxWebFuture, CancelToken, ToolError, WebFetchBackend};
 
 const MAX_HTML_BYTES: usize = 4 * 1024 * 1024;
@@ -29,11 +30,12 @@ impl<T: HttpTransport + Debug> WebFetchBackend for NativeWebBackend<T> {
 
     fn fetch<'exec>(&'exec self, url: String, cancel: &'exec CancelToken) -> BoxWebFuture<'exec> {
         Box::pin(async move {
+            let redactor = Redactor::new(&url, "");
             let raw = tokio::select! {
                 biased;
                 () = cancel.cancelled() => return Err(ToolError::Execution("aborted".to_owned())),
                 res = self.transport.get_bytes(url.clone(), Vec::new(), MAX_HTML_BYTES) => {
-                    res.map_err(|error| ToolError::Execution(error.to_string()))?
+                    res.map_err(|error| ToolError::Execution(redactor.apply_text(&error.to_string())))?
                 }
             };
             let html = String::from_utf8_lossy(&raw);

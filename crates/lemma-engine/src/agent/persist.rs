@@ -37,7 +37,7 @@ pub(crate) fn settled(
         parent_id,
         body: message,
         status: MessageStatus::Done,
-        error: None,
+        failure: None,
         model: None,
         provider_id: None,
         api_format: None,
@@ -60,9 +60,9 @@ pub(crate) fn assistant(
     created_at: DateTime<Utc>,
     outcome: &StepOutcome,
 ) -> StoredMessage {
-    let (status, error) = match &outcome.end {
+    let (status, failure) = match &outcome.end {
         StepEnd::Completed => (MessageStatus::Done, None),
-        StepEnd::Failed(message) => (MessageStatus::Error, Some(message.clone())),
+        StepEnd::Failed(failure) => (MessageStatus::Error, Some(failure.clone())),
         StepEnd::Aborted => (MessageStatus::Aborted, None),
     };
     StoredMessage {
@@ -75,7 +75,7 @@ pub(crate) fn assistant(
             usage: outcome.usage,
         },
         status,
-        error,
+        failure,
         model: Some(model.to_owned()),
         provider_id: Some(provider_id),
         api_format: Some(api_format),
@@ -95,11 +95,13 @@ pub(crate) fn closing_assistant(
         Some((pid, m, fmt)) => (Some(pid), Some(m.to_owned()), Some(fmt)),
         None => (None, None, None),
     };
-    let (status, error, stop_reason) = match closure {
+    let (status, failure, stop_reason) = match closure {
         TurnClosure::Aborted => (MessageStatus::Aborted, None, StopReason::Aborted),
-        TurnClosure::Failed { error } => {
-            (MessageStatus::Error, Some(error.clone()), StopReason::Stop)
-        }
+        TurnClosure::Failed { failure } => (
+            MessageStatus::Error,
+            Some(failure.clone()),
+            StopReason::Stop,
+        ),
     };
     StoredMessage {
         id: Uuid::new_v4(),
@@ -111,7 +113,7 @@ pub(crate) fn closing_assistant(
             usage: None,
         },
         status,
-        error,
+        failure,
         model,
         provider_id,
         api_format,
@@ -168,6 +170,7 @@ pub(crate) fn tool_result(
 mod tests {
     use chrono::Utc;
     use lemma_core::ApiFormat;
+    use lemma_core::failure::internal;
     use lemma_store::session::MessageStatus;
     use uuid::Uuid;
 
@@ -189,22 +192,20 @@ mod tests {
         assert_eq!(with_meta.model.as_deref(), Some("gpt-5"));
         assert_eq!(with_meta.api_format, Some(ApiFormat::OpenAiResponses));
         assert_eq!(with_meta.status, MessageStatus::Aborted);
-        assert_eq!(with_meta.error, None);
+        assert_eq!(with_meta.failure, None);
 
+        let failure = internal("store: disk full".to_owned());
         let without_meta = closing_assistant(
             Uuid::new_v4(),
             Uuid::new_v4(),
             None,
             Utc::now(),
             &TurnClosure::Failed {
-                error: "store error: disk full".to_owned(),
+                failure: failure.clone(),
             },
         );
         assert_eq!(without_meta.provider_id, None);
         assert_eq!(without_meta.status, MessageStatus::Error);
-        assert_eq!(
-            without_meta.error.as_deref(),
-            Some("store error: disk full")
-        );
+        assert_eq!(without_meta.failure, Some(failure));
     }
 }

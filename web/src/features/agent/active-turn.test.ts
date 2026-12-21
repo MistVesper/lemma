@@ -17,7 +17,11 @@ import type {
     TurnOutcome,
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
-import { FailureSchema } from "@/gen/lemma/v1/errors_pb";
+import {
+    FailureSchema,
+    ResourceExhausted_Reason,
+} from "@/gen/lemma/v1/errors_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import {
     MessageRole,
     MessageSchema,
@@ -96,11 +100,11 @@ const settledEvent = (seq: bigint, message: Message) =>
 const ended = (seq: bigint, kind: "turnDone" | "turnAborted") =>
     event(seq, { case: kind, value: {} });
 
-const outcome = (kind: "done" | "aborted" | "error", message = "") =>
+const outcome = (kind: "done" | "aborted" | "error", failure?: Failure) =>
     create(TurnOutcomeSchema, {
         kind:
             kind === "error"
-                ? { case: "error", value: { message } }
+                ? { case: "error", value: { failure } }
                 : { case: kind, value: {} },
     });
 
@@ -119,6 +123,22 @@ const settled = (
     });
 
 const u1 = settled("u1", MessageRole.USER, "q");
+
+const quotaExhausted = create(FailureSchema, {
+    kind: {
+        case: "resourceExhausted",
+        value: { reason: ResourceExhausted_Reason.QUOTA_EXHAUSTED },
+    },
+    detail: "upstream 429: quota",
+});
+
+const rateLimited = create(FailureSchema, {
+    kind: {
+        case: "resourceExhausted",
+        value: { reason: ResourceExhausted_Reason.RATE_LIMITED },
+    },
+    detail: "upstream 429: rate",
+});
 
 function makeHarness() {
     let slice: {
@@ -155,7 +175,6 @@ function makeHarness() {
         watchSession,
         abortSession,
         reloadSnapshot,
-        failedText: () => "network error",
     });
 
     return {
@@ -357,19 +376,19 @@ describe("createActiveTurnRunner", () => {
         expect(settledReset.turns()[0]?.finalReply).toBe(fromDb);
 
         const [failed, aborted] = await Promise.all([
-            replyAfterOutcome(outcome("error", "quota exceeded")),
+            replyAfterOutcome(outcome("error", quotaExhausted)),
             replyAfterOutcome(outcome("aborted")),
         ]);
         expect(failed).toMatchObject({
             id: "u1:outcome",
             status: MessageStatus.ERROR,
-            error: "quota exceeded",
         });
+        expect(failed?.failure).toBe(quotaExhausted);
         expect(aborted).toMatchObject({
             id: "u1:outcome",
             status: MessageStatus.ABORTED,
-            error: "",
         });
+        expect(aborted?.failure).toBeUndefined();
     });
 
     it("watches again after an empty stream while the session still runs a turn, and retries a failed reload like a dropped stream", async () => {
@@ -609,7 +628,7 @@ describe("createActiveTurnRunner", () => {
                     turnStarted(7n, "u2", "a1"),
                     event(8n, {
                         case: "turnError",
-                        value: { message: "rate limited" },
+                        value: { failure: rateLimited },
                     }),
                 ]),
             ]),
@@ -623,8 +642,8 @@ describe("createActiveTurnRunner", () => {
         expect(multi.turns()[1]?.finalReply).toMatchObject({
             id: "u2:outcome",
             status: MessageStatus.ERROR,
-            error: "rate limited",
         });
+        expect(multi.turns()[1]?.finalReply?.failure).toBe(rateLimited);
 
         const abortedEvt = makeHarness();
         abortedEvt.watchSession.mockReturnValueOnce(
@@ -666,8 +685,12 @@ describe("createActiveTurnRunner", () => {
         expect(staleRollback).not.toHaveBeenCalled();
     });
 
-    it("ends the turn with the failure text when the engine refuses the watch", async () => {
+    it("ends the turn with the engine's failure when it refuses the watch", async () => {
         const refused = makeHarness();
+        const sessionGone = create(FailureSchema, {
+            kind: { case: "notFound", value: {} },
+            detail: "session not found",
+        });
         refused.watchSession.mockImplementation(() => ({
             [Symbol.asyncIterator]: () => ({
                 next: () =>
@@ -676,14 +699,7 @@ describe("createActiveTurnRunner", () => {
                             "session not found",
                             Code.NotFound,
                             undefined,
-                            [
-                                {
-                                    desc: FailureSchema,
-                                    value: {
-                                        kind: { case: "notFound", value: {} },
-                                    },
-                                },
-                            ],
+                            [{ desc: FailureSchema, value: sessionGone }],
                         ),
                     ),
             }),
@@ -696,7 +712,10 @@ describe("createActiveTurnRunner", () => {
         expect(refused.turns().at(-1)?.finalReply).toMatchObject({
             id: "u1:outcome",
             status: MessageStatus.ERROR,
-            error: "network error",
+        });
+        expect(refused.turns().at(-1)?.finalReply?.failure).toMatchObject({
+            kind: { case: "notFound" },
+            detail: "session not found",
         });
     });
 });

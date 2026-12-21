@@ -181,10 +181,11 @@ async fn a_registry_without_a_usable_provider_fails_the_fetch() {
 
         assert!(
             error
-                .message
+                .failure
+                .detail
                 .contains("models.dev registry has no usable provider"),
             "unexpected error for {body}: {}",
-            error.message
+            error.failure.detail
         );
     }
 }
@@ -202,9 +203,9 @@ async fn a_body_that_is_not_the_registry_fails_the_fetch() {
         };
 
         assert!(
-            error.message.contains("bad models.dev registry"),
+            error.failure.detail.contains("bad models.dev registry"),
             "unexpected error for {body}: {}",
-            error.message
+            error.failure.detail
         );
     }
 }

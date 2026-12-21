@@ -1,6 +1,7 @@
 import { timestampNow } from "@bufbuild/protobuf/wkt";
 
 import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
 
 import type { ActiveTurnPorts } from "./active-turn";
@@ -53,9 +54,9 @@ export async function executeActiveTurn(
         batcher.cancel();
         commit();
     };
-    const close = (kind: TurnOutcomeKind, error: string) => {
+    const close = (kind: TurnOutcomeKind, failure: Failure | undefined) => {
         outcome = kind;
-        state = closeTurn(state, kind, error, timestampNow());
+        state = closeTurn(state, kind, failure, timestampNow());
         commitNow();
     };
     const finish = () => {
@@ -90,7 +91,7 @@ export async function executeActiveTurn(
                 }
                 throw cause;
             }
-            close("aborted", "");
+            close("aborted", undefined);
             finish();
             return;
         }
@@ -150,17 +151,17 @@ export async function executeActiveTurn(
                 const last = lastOutcome?.kind;
                 switch (last?.case) {
                     case "error":
-                        close("error", last.value.message);
+                        close("error", last.value.failure);
                         break;
                     case "aborted":
-                        close("aborted", "");
+                        close("aborted", undefined);
                         break;
                     default:
-                        close("done", "");
+                        close("done", undefined);
                 }
             },
-            onAborted: () => close("aborted", ""),
-            onFailed: (failure) => close("error", ports.failedText(failure)),
+            onAborted: () => close("aborted", undefined),
+            onFailed: (failure) => close("error", failure),
             onReconnecting: (reconnecting) => {
                 state = { ...state, live: { ...state.live, reconnecting } };
                 commitNow();

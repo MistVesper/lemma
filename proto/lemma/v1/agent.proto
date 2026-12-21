@@ -3,6 +3,7 @@ syntax = "proto3";
 package lemma.v1;
 
 import "google/protobuf/timestamp.proto";
+import "lemma/v1/errors.proto";
 import "lemma/v1/session.proto";
 
 service AgentService {
@@ -135,7 +136,7 @@ message TurnDone {}
 message TurnAborted {}
 
 message TurnError {
-  string message = 1;
+  Failure failure = 1;
 }
 
 message TurnOutcome {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import type { Message } from "@/gen/lemma/v1/session_pb";
 import { isShortcutIgnored } from "@/ui";
@@ -42,6 +43,7 @@ export function useSessionRightPane(
     treeLeafId: string | undefined,
 ): SessionRightPaneController {
     const [pane, setPane] = useState<RightPaneState>({ mode: "closed" });
+    const { t } = useTranslation();
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -69,8 +71,8 @@ export function useSessionRightPane(
 
     const tree = useMemo(
         () =>
-            isTreeOpen ? buildSessionTree(messages, treeLeafId) : EMPTY_TREE,
-        [isTreeOpen, messages, treeLeafId],
+            isTreeOpen ? buildSessionTree(messages, treeLeafId, t) : EMPTY_TREE,
+        [isTreeOpen, messages, treeLeafId, t],
     );
 
     const inspectedStep = useMemo((): TurnStep | null => {

@@ -48,15 +48,23 @@ function resolvePanelView(
     return { kind: "detail", provider: selected };
 }
 
-export function ProviderPanel() {
+/**
+ * Provider settings with `initialSelectedId` open first, or the first provider
+ * when absent.
+ */
+export function ProviderPanel({
+    initialSelectedId,
+}: {
+    initialSelectedId: string | null;
+}) {
     const { t } = useTranslation();
     const store = useProviders();
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState(initialSelectedId);
     const [creating, setCreating] = useState(false);
 
-    const ready = store.loadState.status === "ready";
-    const effectiveSelectedId =
-        selectedId ?? (ready ? (store.list[0]?.id ?? null) : null);
+    const effectiveSelectedId = store.list.some((p) => p.id === selectedId)
+        ? selectedId
+        : (store.list[0]?.id ?? null);
     const selected =
         store.list.find((p) => p.id === effectiveSelectedId) ?? null;
     const view = resolvePanelView(creating, store.loadState, selected);

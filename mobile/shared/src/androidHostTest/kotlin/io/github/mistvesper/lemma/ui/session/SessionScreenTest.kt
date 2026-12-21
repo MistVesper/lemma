@@ -96,6 +96,7 @@ class SessionScreenTest {
                         createSession = sessions::createSession,
                         onOpenDrawer = openDrawer,
                         onManageProviders = {},
+                        onOpenProvider = {},
                     )
                 }
             }

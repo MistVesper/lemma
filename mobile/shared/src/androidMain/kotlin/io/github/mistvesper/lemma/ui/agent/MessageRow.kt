@@ -43,10 +43,16 @@ internal sealed interface MessageRow {
             get() = "$messageId:${chunk.index}"
     }
 
-    /** How [reply] ended: its stop notice, its failure line, or its actions once it is done. */
+    /**
+     * How [reply] ended, read from its [closed] final step: its stop notice, its failure line, or
+     * its actions once it is done.
+     */
     @Immutable
-    data class Outcome(val reply: MessageEntry.Reply, override val startsEntry: Boolean) :
-        MessageRow {
+    data class Outcome(
+        val reply: MessageEntry.Reply,
+        val closed: Message,
+        override val startsEntry: Boolean,
+    ) : MessageRow {
         override val key
             get() = "${reply.key}:outcome"
     }
@@ -61,6 +67,6 @@ internal fun replyRows(reply: MessageEntry.Reply): List<MessageRow> {
             rows += MessageRow.Text(step.id, chunk, rows.isEmpty())
         }
     }
-    if (reply.outcome != null) rows += MessageRow.Outcome(reply, rows.isEmpty())
+    reply.closedReply?.let { rows += MessageRow.Outcome(reply, it, rows.isEmpty()) }
     return rows
 }

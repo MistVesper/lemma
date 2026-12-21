@@ -74,9 +74,8 @@ internal fun ReplyOutcome(
     onRegenerate: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val reply = row.reply
-    val outcome = reply.outcome
-    when (outcome) {
+    val closed = row.closed
+    when (closed.status) {
         MessageStatus.MESSAGE_STATUS_ABORTED ->
             Text(
                 text = stringResource(Res.string.agent_aborted_notice),
@@ -85,17 +84,17 @@ internal fun ReplyOutcome(
                 modifier = modifier,
             )
         MessageStatus.MESSAGE_STATUS_ERROR ->
-            FailureNoticeText(failureNotice(reply.failure), modifier)
+            FailureNoticeText(failureNotice(closed.failure), modifier)
         else ->
             Column(modifier = modifier) {
-                if (reply.contentFiltered) {
+                if (closed.contentFiltered) {
                     Text(
                         text = stringResource(Res.string.session_content_filtered),
                         style = LemmaTheme.typography.small,
                         color = LemmaTheme.colors.subtleForeground,
                     )
                 }
-                MessageActions(reply.finalReply?.content.orEmpty(), source, onRegenerate)
+                MessageActions(closed.content, source, onRegenerate)
             }
     }
 }

@@ -189,11 +189,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         self.runs.active_message_id(session_id)
     }
 
-    /// Removes retained run state for `session_id`.
-    pub fn remove_session(&self, session_id: Uuid) {
-        self.runs.remove(session_id);
-    }
-
     /// Number of session trees currently cached in memory.
     #[must_use]
     pub fn resident_tree_count(&self) -> usize {

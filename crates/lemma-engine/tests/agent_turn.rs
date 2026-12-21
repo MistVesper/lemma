@@ -592,9 +592,11 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_cleans_up_o
         .await;
     assert!(caught_up.is_empty());
 
-    agent.remove_session(session_id);
-    let removed_watch: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
-    assert!(removed_watch.is_empty());
+    agent.delete_session(session_id).await?;
+    assert!(matches!(
+        agent.watch_session(session_id, 0).await.err(),
+        Some(AgentError::SessionNotFound)
+    ));
     Ok(())
 }
 

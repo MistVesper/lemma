@@ -7,13 +7,14 @@ use std::error::Error;
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, ContentBlock, ModelRequest, PromptCacheWire,
     ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay, ToolCall, ToolCallReplay, Usage,
-    WebSearchContent, WebSearchSource,
+    WebSearchContent, WebSearchSource, failure,
 };
+use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assistant, call, collect, delta, done, endpoint, text, thinking,
-    tool_result, user,
+    ScriptedTransport, assert_classified, assistant, call, collect, collect_outcomes, delta, done,
+    endpoint, text, thinking, tool_result, user,
 };
 
 fn sse(lines: &[&str]) -> String {
@@ -183,10 +184,14 @@ async fn openai_responses_rejects_a_malformed_or_failed_json_response() -> Resul
     let Err(error) = malformed_result else {
         return Err("accepted a malformed json body".into());
     };
+    assert_classified(
+        &error,
+        &failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new()),
+    );
     assert!(
-        error.message.starts_with("bad responses json: "),
+        error.failure.detail.starts_with("bad responses json: "),
         "malformed json body: {}",
-        error.message
+        error.failure.detail
     );
 
     let failed =
@@ -199,10 +204,17 @@ async fn openai_responses_rejects_a_malformed_or_failed_json_response() -> Resul
     )
     .await;
 
-    assert_eq!(
-        failed_result.map_err(|e| e.message),
-        Err("openai responses error: quota exceeded".to_owned()),
-        "failed json body"
+    let Err(error) = failed_result else {
+        return Err("accepted a failed json body".into());
+    };
+    assert_classified(
+        &error,
+        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+    );
+    assert!(
+        error.failure.detail.contains("quota exceeded"),
+        "failed json body: {}",
+        error.failure.detail
     );
     Ok(())
 }
@@ -434,24 +446,27 @@ async fn openai_responses_closes_a_pending_tool_call_when_the_stream_ends()
         "[DONE]",
     ]));
 
-    let events = collect(
+    let mut outcomes = collect_outcomes(
         &transport,
         endpoint(ApiFormat::OpenAiResponses),
         streaming_request(),
     )
     .await?;
 
+    let Some(Err(error)) = outcomes.pop() else {
+        return Err("a stream without a terminal event ended normally".into());
+    };
     assert_eq!(
-        events,
+        outcomes,
         [
-            StreamEvent::ToolCallStart {
+            Ok(StreamEvent::ToolCallStart {
                 id: "call_1".to_owned(),
                 name: "read_file".to_owned(),
-            },
-            StreamEvent::ToolCallDelta {
+            }),
+            Ok(StreamEvent::ToolCallDelta {
                 delta: r#"{"path":"a.txt"}"#.to_owned(),
-            },
-            StreamEvent::ToolCallEnd {
+            }),
+            Ok(StreamEvent::ToolCallEnd {
                 call: ToolCall::from_value(
                     "call_1",
                     "read_file",
@@ -460,10 +475,13 @@ async fn openai_responses_closes_a_pending_tool_call_when_the_stream_ends()
                         item_id: "fc_1".to_owned(),
                     }),
                 ),
-            },
-            done(StopReason::ToolUse, None),
+            }),
         ],
-        "tool call closed at the end of the stream"
+        "tool call closed before the failure"
+    );
+    assert_classified(
+        &error,
+        &failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()),
     );
     Ok(())
 }
@@ -528,15 +546,9 @@ async fn openai_responses_ends_a_stream_whose_terminal_event_has_no_response()
 #[tokio::test]
 async fn openai_responses_reports_stream_errors_from_either_payload_shape()
 -> Result<(), Box<dyn Error>> {
-    for (payload, expected) in [
-        (
-            r#"{"type":"error","error":{"message":"rate limit reached"}}"#,
-            "openai responses error: rate limit reached",
-        ),
-        (
-            r#"{"type":"error","message":"stream disconnected"}"#,
-            "openai responses error: stream disconnected",
-        ),
+    for payload in [
+        r#"{"type":"error","error":{"message":"rate limit reached"}}"#,
+        r#"{"type":"error","message":"stream disconnected"}"#,
     ] {
         let transport = ScriptedTransport::streaming(&sse(&[payload]));
 
@@ -547,10 +559,17 @@ async fn openai_responses_reports_stream_errors_from_either_payload_shape()
         )
         .await;
 
-        assert_eq!(
-            result.map_err(|e| e.message),
-            Err(expected.to_owned()),
-            "{payload}"
+        let Err(error) = result else {
+            return Err(format!("accepted {payload}").into());
+        };
+        assert_classified(
+            &error,
+            &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+        );
+        assert!(
+            error.failure.detail.contains(payload),
+            "{payload}: {}",
+            error.failure.detail
         );
     }
     Ok(())
@@ -678,30 +697,36 @@ async fn openai_responses_ends_a_search_that_never_completes() -> Result<(), Box
         "[DONE]",
     ]));
 
-    let events = collect(
+    let mut outcomes = collect_outcomes(
         &transport,
         endpoint(ApiFormat::OpenAiResponses),
         streaming_request(),
     )
     .await?;
 
+    let Some(Err(error)) = outcomes.pop() else {
+        return Err("a stream without a terminal event ended normally".into());
+    };
     assert_eq!(
-        events,
+        outcomes,
         [
-            StreamEvent::WebSearchStart {
+            Ok(StreamEvent::WebSearchStart {
                 id: "ws_1".to_owned(),
                 query: "rust async".to_owned(),
-            },
-            StreamEvent::WebSearchEnd {
+            }),
+            Ok(StreamEvent::WebSearchEnd {
                 search: WebSearchContent {
                     id: "ws_1".to_owned(),
                     query: "rust async".to_owned(),
                     sources: Vec::new(),
                 },
-            },
-            done(StopReason::Stop, None),
+            }),
         ],
-        "search closed at the end of the stream"
+        "search closed before the failure"
+    );
+    assert_classified(
+        &error,
+        &failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()),
     );
     Ok(())
 }
@@ -893,7 +918,7 @@ async fn openai_responses_handles_empty_sse_frames_missing_items_snapshot_items_
     assert!(
         overflow
             .err()
-            .is_some_and(|e| e.message.contains("exceed 128")),
+            .is_some_and(|e| e.failure.detail.contains("exceed 128")),
         "tool call cap enforced"
     );
     Ok(())

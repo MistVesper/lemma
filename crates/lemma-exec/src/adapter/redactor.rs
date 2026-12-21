@@ -4,7 +4,7 @@ const MASK: &str = "***";
 const MAX_MESSAGE_BYTES: usize = 8192;
 
 /// Hides one request's API key and the `user:password@` userinfo of its URL in
-/// every error message the request produces, and keeps each message within
+/// every diagnostic the request produces, and keeps each diagnostic within
 /// 8192 bytes at a UTF-8 character boundary.
 #[derive(Debug, Clone)]
 pub(crate) struct Redactor {
@@ -21,7 +21,13 @@ impl Redactor {
     }
 
     pub(crate) fn apply(&self, error: &ModelError) -> ModelError {
-        ModelError::new(truncate(&self.mask(&error.message)))
+        let mut failure = error.failure.clone();
+        failure.detail = self.apply_text(&failure.detail);
+        ModelError::new(failure)
+    }
+
+    pub(crate) fn apply_text(&self, message: &str) -> String {
+        truncate(&self.mask(message))
     }
 
     fn mask(&self, message: &str) -> String {
@@ -55,6 +61,7 @@ fn truncate(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use lemma_core::ModelError;
+    use lemma_core::failure;
 
     use super::{MAX_MESSAGE_BYTES, Redactor, truncate, url_userinfo};
 
@@ -98,10 +105,10 @@ mod tests {
         let redactor = Redactor::new("https://user:secret@api.example.com/v1", "sk-live-1");
         let message = "transport: error sending request for url (https://user:secret@api.example.com/v1): key sk-live-1 rejected";
 
-        let error = redactor.apply(&ModelError::new(message.to_owned()));
+        let error = redactor.apply(&ModelError::new(failure::internal(message.to_owned())));
 
         assert_eq!(
-            error.message,
+            error.failure.detail,
             "transport: error sending request for url (https://***@api.example.com/v1): key *** rejected",
             "masked message"
         );
@@ -111,8 +118,13 @@ mod tests {
     fn apply_keeps_a_message_without_secrets_unchanged() {
         let redactor = Redactor::new("https://api.example.com/v1", "");
 
-        let error = redactor.apply(&ModelError::new("upstream 500: boom".to_owned()));
+        let error = redactor.apply(&ModelError::new(failure::internal(
+            "upstream 500: boom".to_owned(),
+        )));
 
-        assert_eq!(error.message, "upstream 500: boom", "unmasked message");
+        assert_eq!(
+            error.failure.detail, "upstream 500: boom",
+            "unmasked message"
+        );
     }
 }

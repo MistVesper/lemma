@@ -1,10 +1,9 @@
-use std::future::Future;
-
 use bytes::Bytes;
 use futures::StreamExt;
 use lemma_core::{BoxEventStream, Endpoint, ModelError};
 use serde_json::Value;
 
+use crate::adapter::error;
 use crate::adapter::http_transport::{ByteStream, HttpTransport};
 use crate::adapter::redactor::Redactor;
 
@@ -28,7 +27,7 @@ where
     let stream = transport
         .post_stream(url, headers, body)
         .await
-        .map_err(|e| redactor.apply(&e))?;
+        .map_err(|e| redactor.apply(&error::transport(endpoint.api_format, e)))?;
     let body_redactor = redactor.clone();
     let bytes: ByteStream =
         Box::pin(stream.map(move |item| item.map_err(|e| body_redactor.apply(&e))));
@@ -50,5 +49,5 @@ pub(crate) async fn get_json<T: HttpTransport>(
     transport
         .get_json(url, headers)
         .await
-        .map_err(|e| redactor.apply(&e))
+        .map_err(|e| redactor.apply(&error::transport(endpoint.api_format, e)))
 }

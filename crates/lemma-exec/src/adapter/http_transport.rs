@@ -14,6 +14,24 @@ use crate::adapter::error;
 /// Raw response body as a zero-copy byte stream.
 pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, ModelError>> + Send>>;
 
+/// A failed HTTP exchange: a failure the transport classified, or a non-2xx answer whose status
+/// and body the API format of the caller classifies.
+#[derive(Debug, thiserror::Error)]
+pub enum TransportError {
+    /// The provider was unreachable, timed out, its body failed to read, or its answer was not
+    /// JSON; no API format decides these.
+    #[error("{0}")]
+    Classified(ModelError),
+    /// The provider answered with `status` and `body`.
+    #[error("upstream {status}: {body}")]
+    Status {
+        /// HTTP status of the answer.
+        status: u16,
+        /// Answer body, read up to the error-body cap.
+        body: String,
+    },
+}
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const GET_TIMEOUT: Duration = Duration::from_secs(10);
@@ -26,41 +44,41 @@ pub trait HttpTransport: Clone + Send + Sync + 'static {
     ///
     /// # Errors
     ///
-    /// [`ModelError`] when the request fails or the status is not 2xx; the
-    /// error carries the response body.
+    /// [`TransportError`] when the request fails or the status is not 2xx; a
+    /// [`TransportError::Status`] carries the response body.
     fn post_stream(
         &self,
         url: String,
         headers: Vec<(String, String)>,
         body: Bytes,
-    ) -> impl Future<Output = Result<ByteStream, ModelError>> + Send;
+    ) -> impl Future<Output = Result<ByteStream, TransportError>> + Send;
 
     /// Sends a GET and parses the response body as JSON, within a 10-second
     /// limit.
     ///
     /// # Errors
     ///
-    /// [`ModelError`] when the request fails or times out, the status is not
+    /// [`TransportError`] when the request fails or times out, the status is not
     /// 2xx, or the body is not JSON.
     fn get_json(
         &self,
         url: String,
         headers: Vec<(String, String)>,
-    ) -> impl Future<Output = Result<Value, ModelError>> + Send;
+    ) -> impl Future<Output = Result<Value, TransportError>> + Send;
 
     /// Sends a GET and streams up to `max_bytes` of the response body, within a
     /// 10-second limit.
     ///
     /// # Errors
     ///
-    /// [`ModelError`] when the request fails or times out, the status is not
+    /// [`TransportError`] when the request fails or times out, the status is not
     /// 2xx, or the response exceeds `max_bytes`.
     fn get_bytes(
         &self,
         url: String,
         headers: Vec<(String, String)>,
         max_bytes: usize,
-    ) -> impl Future<Output = Result<Bytes, ModelError>> + Send;
+    ) -> impl Future<Output = Result<Bytes, TransportError>> + Send;
 }
 
 /// Default transport backed by reqwest with a 15-second connect timeout and,
@@ -99,27 +117,49 @@ impl ReqwestTransport {
     }
 }
 
-async fn send(req: RequestBuilder) -> Result<Response, ModelError> {
-    let resp = req.send().await.map_err(error::transport)?;
+async fn send(req: RequestBuilder) -> Result<Response, TransportError> {
+    let resp = req.send().await.map_err(send_failure)?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let text = error_body(resp).await?;
-        return Err(error::http(status.as_u16(), &text));
+        let status = resp.status().as_u16();
+        let body = error_body(resp).await?;
+        return Err(TransportError::Status { status, body });
     }
     Ok(resp)
 }
 
-async fn error_body(resp: Response) -> Result<String, ModelError> {
+/// The request never produced a response: a timeout is the provider's, every other cause is the
+/// network between Lemma and the provider.
+fn send_failure(cause: reqwest::Error) -> TransportError {
+    TransportError::Classified(if cause.is_timeout() {
+        error::timeout(cause)
+    } else {
+        error::unreachable(cause)
+    })
+}
+
+async fn error_body(resp: Response) -> Result<String, TransportError> {
     let mut stream = resp.bytes_stream();
     let mut body = Vec::new();
     while body.len() < MAX_ERROR_BODY_BYTES {
         let Some(chunk) = stream.next().await else {
             break;
         };
-        body.extend_from_slice(&chunk.map_err(error::transport)?);
+        body.extend_from_slice(&chunk.map_err(|cause| read_failure(&cause))?);
     }
     body.truncate(MAX_ERROR_BODY_BYTES);
     Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+fn read_failure(cause: &reqwest::Error) -> TransportError {
+    TransportError::Classified(error::interrupted(format!("read response body: {cause}")))
+}
+
+fn json_failure(cause: &reqwest::Error) -> TransportError {
+    TransportError::Classified(if cause.is_decode() {
+        error::endpoint_mismatch(format!("bad json: {cause}"))
+    } else {
+        error::interrupted(format!("read response body: {cause}"))
+    })
 }
 
 fn with_headers(mut req: RequestBuilder, headers: Vec<(String, String)>) -> RequestBuilder {
@@ -135,7 +175,7 @@ impl HttpTransport for ReqwestTransport {
         url: String,
         headers: Vec<(String, String)>,
         body: Bytes,
-    ) -> Result<ByteStream, ModelError> {
+    ) -> Result<ByteStream, TransportError> {
         let req = with_headers(
             self.client
                 .post(&url)
@@ -146,11 +186,13 @@ impl HttpTransport for ReqwestTransport {
         let idle = self.stream_idle_timeout;
         let resp = time::timeout(idle, send(req))
             .await
-            .map_err(|_| idle_timeout(idle))??;
+            .map_err(|_| TransportError::Classified(idle_timeout(idle)))??;
         let timed = stream::try_unfold(resp.bytes_stream(), move |mut s| async move {
             match time::timeout(idle, s.next()).await {
                 Ok(Some(Ok(chunk))) => Ok(Some((chunk, s))),
-                Ok(Some(Err(err))) => Err(error::transport(err)),
+                Ok(Some(Err(cause))) => {
+                    Err(error::interrupted(format!("read response body: {cause}")))
+                }
                 Ok(None) => Ok(None),
                 Err(_) => Err(idle_timeout(idle)),
             }
@@ -162,9 +204,13 @@ impl HttpTransport for ReqwestTransport {
         &self,
         url: String,
         headers: Vec<(String, String)>,
-    ) -> Result<Value, ModelError> {
+    ) -> Result<Value, TransportError> {
         let req = with_headers(self.client.get(&url).timeout(GET_TIMEOUT), headers);
-        send(req).await?.json().await.map_err(error::transport)
+        send(req)
+            .await?
+            .json()
+            .await
+            .map_err(|cause| json_failure(&cause))
     }
 
     async fn get_bytes(
@@ -172,23 +218,23 @@ impl HttpTransport for ReqwestTransport {
         url: String,
         headers: Vec<(String, String)>,
         max_bytes: usize,
-    ) -> Result<Bytes, ModelError> {
+    ) -> Result<Bytes, TransportError> {
         let req = with_headers(self.client.get(&url).timeout(GET_TIMEOUT), headers);
         let resp = send(req).await?;
         if let Some(len) = resp.content_length()
             && len > u64::try_from(max_bytes).unwrap_or(u64::MAX)
         {
-            return Err(ModelError::new(format!(
-                "response size {len} exceeds {max_bytes}-byte limit"
+            return Err(TransportError::Classified(error::upstream_failure(
+                format!("response size {len} exceeds {max_bytes}-byte limit"),
             )));
         }
         let mut stream = resp.bytes_stream();
         let mut out = Vec::new();
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(error::transport)?;
+            let chunk = chunk.map_err(|cause| read_failure(&cause))?;
             if out.len().saturating_add(chunk.len()) > max_bytes {
-                return Err(ModelError::new(format!(
-                    "response exceeds {max_bytes}-byte limit"
+                return Err(TransportError::Classified(error::upstream_failure(
+                    format!("response exceeds {max_bytes}-byte limit"),
                 )));
             }
             out.extend_from_slice(&chunk);
@@ -198,7 +244,7 @@ impl HttpTransport for ReqwestTransport {
 }
 
 fn idle_timeout(idle: Duration) -> ModelError {
-    error::transport(format!(
+    error::timeout(format!(
         "stream idle timeout after {} seconds",
         idle.as_secs()
     ))
@@ -207,7 +253,7 @@ fn idle_timeout(idle: Duration) -> ModelError {
 pub(crate) fn serialize_body<S: Serialize>(payload: &S) -> Result<Bytes, ModelError> {
     let mut buf = Vec::with_capacity(512);
     serde_json::to_writer(&mut buf, payload)
-        .map_err(|e| error::protocol(format!("serialize request: {e}")))?;
+        .map_err(|e| error::internal(format!("serialize request: {e}")))?;
     Ok(Bytes::from(buf))
 }
 
@@ -221,6 +267,7 @@ pub(crate) async fn collect_bytes(mut stream: ByteStream) -> Result<Vec<u8>, Mod
 
 #[cfg(test)]
 mod tests {
+    use lemma_core::failure;
     use serde::ser::Error as SerError;
     use serde::{Serialize, Serializer};
 
@@ -241,11 +288,18 @@ mod tests {
     #[test]
     fn serialize_body_reports_serialization_errors() {
         assert!(serialize_body(&ToggleSerialize(false)).is_ok());
-        let res = serialize_body(&ToggleSerialize(true));
+        let Err(error) = serialize_body(&ToggleSerialize(true)) else {
+            panic!("a failing serializer must fail");
+        };
+        assert_eq!(
+            error.failure.kind,
+            failure::internal(String::new()).kind,
+            "serialization failure classification"
+        );
         assert!(
-            res.err()
-                .is_some_and(|e| e.message.contains("serialize request: boom")),
-            "expected serialize error"
+            error.failure.detail.contains("serialize request: boom"),
+            "expected serialize error, got {}",
+            error.failure.detail
         );
     }
 }

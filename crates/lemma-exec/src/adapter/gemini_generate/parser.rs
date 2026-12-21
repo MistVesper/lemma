@@ -1,6 +1,6 @@
 use lemma_core::{
-    BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, ToolCallReplay,
-    Usage,
+    ApiFormat, BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall,
+    ToolCallReplay, Usage,
 };
 use uuid::Uuid;
 
@@ -18,6 +18,8 @@ pub(super) struct Parser {
     next_call: u32,
     called_tool: bool,
     grounding: GroundingCollector,
+    saw_event: bool,
+    saw_terminal: bool,
 }
 
 impl Parser {
@@ -29,6 +31,8 @@ impl Parser {
             next_call: 0,
             called_tool: false,
             grounding: GroundingCollector::default(),
+            saw_event: false,
+            saw_terminal: false,
         }
     }
 
@@ -42,18 +46,25 @@ impl Parser {
             .copied()
             .find(|b| !b.is_ascii_whitespace())
             .unwrap_or_default();
+        let bad_body =
+            |e: serde_json::Error| error::endpoint_mismatch(format!("bad gemini json: {e}"));
         let chunks: Vec<Chunk> = if first_byte == b'[' {
-            serde_json::from_slice(&raw)
-                .map_err(|e| error::protocol(format!("bad gemini json: {e}")))?
+            serde_json::from_slice(&raw).map_err(bad_body)?
         } else {
-            let single: Chunk = serde_json::from_slice(&raw)
-                .map_err(|e| error::protocol(format!("bad gemini json: {e}")))?;
-            vec![single]
+            vec![serde_json::from_slice(&raw).map_err(bad_body)?]
         };
+        if chunks.iter().any(|chunk| chunk.error.is_some()) {
+            return Err(error::classify_bytes(ApiFormat::Gemini, &raw));
+        }
         let mut parser = Self::new(step);
         let mut events = Vec::new();
         for chunk in chunks {
-            events.extend(parser.parse_chunk(chunk)?);
+            events.extend(parser.parse_chunk(chunk));
+        }
+        if !parser.saw_event {
+            return Err(error::endpoint_mismatch(
+                "bad gemini json: missing candidates".to_owned(),
+            ));
         }
         let usage = parser.on_eof();
         let stop_reason = parser.on_stop_reason();
@@ -108,13 +119,17 @@ impl Parser {
         }
     }
 
-    fn parse_chunk(&mut self, chunk: Chunk) -> Result<Vec<StreamEvent>, ModelError> {
-        if let Some(err) = chunk.error {
-            return Err(error::protocol(format!("gemini error: {}", err.message)));
-        }
+    fn parse_chunk(&mut self, chunk: Chunk) -> Vec<StreamEvent> {
+        self.saw_event |= !chunk.candidates.is_empty()
+            || chunk.usage.is_some()
+            || chunk.prompt_feedback.is_some();
         if let Some(u) = chunk.usage {
             self.usage = Some(u);
         }
+        let blocked = chunk
+            .prompt_feedback
+            .and_then(|feedback| feedback.block_reason)
+            .is_some();
         let mut finish = None;
         let mut parts = Vec::new();
         if let Some(cand) = chunk.candidates.into_iter().next() {
@@ -133,7 +148,12 @@ impl Parser {
         for part in parts {
             self.part_events(part, &mut events);
         }
-        if let Some(reason) = finish.as_deref() {
+        if blocked {
+            self.saw_terminal = true;
+            self.grounding.flush(&mut events);
+            self.stop = StopReason::ContentFilter;
+        } else if let Some(reason) = finish.as_deref() {
+            self.saw_terminal = true;
             self.grounding.flush(&mut events);
             self.stop = if self.called_tool {
                 StopReason::ToolUse
@@ -141,15 +161,18 @@ impl Parser {
                 chunk::map_finish_reason(reason)
             };
         }
-        Ok(events)
+        events
     }
 }
 
 impl SseParser for Parser {
     fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
-        let chunk: Chunk =
-            serde_json::from_str(data).map_err(|e| error::protocol(format!("bad chunk: {e}")))?;
-        self.parse_chunk(chunk)
+        let chunk: Chunk = serde_json::from_str(data)
+            .map_err(|e| error::endpoint_mismatch(format!("bad chunk: {e}")))?;
+        if chunk.error.is_some() {
+            return Err(error::classify(ApiFormat::Gemini, None, data));
+        }
+        Ok(self.parse_chunk(chunk))
     }
 
     fn on_eof(&mut self) -> Option<Usage> {
@@ -168,5 +191,17 @@ impl SseParser for Parser {
         } else {
             self.stop
         }
+    }
+
+    fn saw_event(&self) -> bool {
+        self.saw_event
+    }
+
+    fn saw_terminal(&self) -> bool {
+        self.saw_terminal
+    }
+
+    fn terminal_event(&self) -> &'static str {
+        "a candidate finishReason"
     }
 }

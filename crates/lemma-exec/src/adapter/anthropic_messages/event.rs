@@ -1,5 +1,6 @@
 use lemma_core::StopReason;
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
 #[derive(Deserialize)]
@@ -10,7 +11,6 @@ pub(super) struct Event {
     pub(super) content_block: Option<ContentBlockStart>,
     pub(super) usage: Option<RawUsage>,
     pub(super) message: Option<MessageStart>,
-    pub(super) error: Option<ApiError>,
 }
 
 #[derive(Deserialize)]
@@ -67,25 +67,21 @@ pub(super) struct MessageStart {
 }
 
 #[derive(Deserialize)]
-pub(super) struct ApiError {
-    pub(super) message: String,
-}
-
-#[derive(Deserialize)]
 pub(super) struct MessageResponse {
     #[serde(rename = "type", default)]
     pub(super) kind: String,
-    #[serde(default)]
-    pub(super) content: Vec<ContentBlockStart>,
+    pub(super) content: Option<Vec<ContentBlockStart>>,
     pub(super) stop_reason: Option<String>,
     pub(super) usage: Option<RawUsage>,
-    pub(super) error: Option<ApiError>,
+    /// An error object; the failure classification reads its fields from the raw answer.
+    pub(super) error: Option<IgnoredAny>,
 }
 
 pub(super) fn map_stop_reason(reason: &str) -> StopReason {
     match reason {
         "max_tokens" => StopReason::Length,
         "tool_use" => StopReason::ToolUse,
+        "refusal" => StopReason::ContentFilter,
         _ => StopReason::Stop,
     }
 }

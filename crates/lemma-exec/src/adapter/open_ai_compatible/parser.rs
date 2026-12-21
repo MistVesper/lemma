@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use lemma_core::{BoxEventStream, ModelError, StopReason, StreamEvent, ToolCall, Usage};
+use lemma_core::{ApiFormat, BoxEventStream, ModelError, StopReason, StreamEvent, ToolCall, Usage};
 
 use crate::adapter::error;
 use crate::adapter::http_transport::{self, ByteStream};
@@ -18,6 +18,8 @@ pub(super) struct Parser {
     stop: StopReason,
     tools: BTreeMap<u32, ToolAcc>,
     citations: WebSearchTracker,
+    saw_event: bool,
+    saw_terminal: bool,
 }
 
 impl Default for Parser {
@@ -27,6 +29,8 @@ impl Default for Parser {
             stop: StopReason::Stop,
             tools: BTreeMap::new(),
             citations: WebSearchTracker::default(),
+            saw_event: false,
+            saw_terminal: false,
         }
     }
 }
@@ -44,7 +48,15 @@ impl Parser {
     pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
         let raw = http_transport::collect_bytes(bytes).await?;
         let mut chunk: StreamChunk = serde_json::from_slice(&raw)
-            .map_err(|e| error::protocol(format!("bad completion json: {e}")))?;
+            .map_err(|e| error::endpoint_mismatch(format!("bad completion json: {e}")))?;
+        if chunk.error.is_some() {
+            return Err(error::classify_bytes(ApiFormat::OpenAiCompatible, &raw));
+        }
+        if chunk.choices.is_empty() {
+            return Err(error::endpoint_mismatch(
+                "bad completion json: missing choices".to_owned(),
+            ));
+        }
         for choice in &mut chunk.choices {
             if let Some(delta) = &mut choice.delta {
                 for (pos, call) in delta.tool_calls.iter_mut().enumerate() {
@@ -127,7 +139,7 @@ impl Parser {
             }
             let index = call.index.unwrap_or(0);
             if !self.tools.contains_key(&index) && self.tools.len() >= MAX_TOOL_CALLS_PER_STEP {
-                return Err(error::protocol(format!(
+                return Err(error::internal(format!(
                     "tool calls exceed {MAX_TOOL_CALLS_PER_STEP} per step"
                 )));
             }
@@ -169,10 +181,6 @@ impl Parser {
         chunk: StreamChunk,
         complete_tools: bool,
     ) -> Result<Vec<StreamEvent>, ModelError> {
-        if let Some(err) = chunk.error {
-            let msg = err.message.unwrap_or_default();
-            return Err(error::protocol(format!("openai chat error: {msg}")));
-        }
         let mut events = Vec::new();
         if let Some(usage) = chunk.usage {
             self.usage = Some(usage);
@@ -199,6 +207,7 @@ impl Parser {
             self.tool_events(delta.tool_calls, complete_tools, &mut events)?;
         }
         if let Some(reason) = finish_reason.as_deref() {
+            self.saw_terminal = true;
             self.stop = stream_chunk::map_finish_reason(reason);
             if reason == "tool_calls" {
                 self.end_pending_tools(&mut events);
@@ -211,6 +220,8 @@ impl Parser {
 impl SseParser for Parser {
     fn parse_line(&mut self, data: &str) -> Result<Vec<StreamEvent>, ModelError> {
         if data == "[DONE]" {
+            self.saw_event = true;
+            self.saw_terminal = true;
             let mut events = Vec::new();
             if self.stop == StopReason::Stop && self.has_started_tools() {
                 self.stop = StopReason::ToolUse;
@@ -223,8 +234,13 @@ impl SseParser for Parser {
             });
             return Ok(events);
         }
-        let chunk: StreamChunk =
-            serde_json::from_str(data).map_err(|e| error::protocol(format!("bad chunk: {e}")))?;
+        let chunk: StreamChunk = serde_json::from_str(data)
+            .map_err(|e| error::endpoint_mismatch(format!("bad chunk: {e}")))?;
+        if chunk.error.is_some() {
+            return Err(error::classify(ApiFormat::OpenAiCompatible, None, data));
+        }
+        self.saw_event |=
+            !chunk.choices.is_empty() || chunk.usage.is_some() || !chunk.web_search.is_empty();
         self.parse_chunk(chunk, false)
     }
 
@@ -245,5 +261,17 @@ impl SseParser for Parser {
         self.end_pending_tools(&mut events);
         self.citations.flush_synthetic("web_search_0", &mut events);
         events
+    }
+
+    fn saw_event(&self) -> bool {
+        self.saw_event
+    }
+
+    fn saw_terminal(&self) -> bool {
+        self.saw_terminal
+    }
+
+    fn terminal_event(&self) -> &'static str {
+        "[DONE] or a finish_reason"
     }
 }

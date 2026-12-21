@@ -43,7 +43,7 @@ pub(crate) async fn list_models<T: HttpTransport>(
     let url = format!("{}{}", connection::base_url(&endpoint), path);
     let headers = connection::credential_headers(&endpoint);
     let body = upstream_request::get_json(transport, &endpoint, url, headers).await?;
-    let bad_body = |e: serde_json::Error| error::protocol(format!("bad model list: {e}"));
+    let bad_body = |e: serde_json::Error| error::endpoint_mismatch(format!("bad model list: {e}"));
     match endpoint.api_format {
         ApiFormat::Gemini => {
             let list: GeminiModelList = serde_json::from_value(body).map_err(bad_body)?;

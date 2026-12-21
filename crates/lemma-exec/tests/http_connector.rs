@@ -11,13 +11,15 @@ use lemma_core::{
     Adapter, ApiFormat, BuiltinWebSearchWire, CacheControlWire, Connector, ContentBlock, Endpoint,
     ModelCapabilities, ModelRequest, PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent,
     ThinkingReplay, ToolCall, ToolCallReplay, ToolSpec, Usage, WebSearchContent, WebSearchSource,
+    failure,
 };
 use lemma_exec::adapter::HttpConnector;
+use lemma_proto::lemma::v1::{failed_precondition, unauthenticated, unavailable};
 use serde_json::json;
 
 use crate::common::{
-    RefusingTransport, ScriptedTransport, Sent, ask, assistant, call, collect, delta, done,
-    endpoint, header, history, text, thinking, tool_result, user,
+    RefusingTransport, ScriptedTransport, Sent, ask, assert_classified, assistant, call, collect,
+    collect_outcomes, delta, done, endpoint, header, history, text, thinking, tool_result, user,
 };
 
 #[tokio::test]
@@ -125,7 +127,7 @@ async fn anthropic_replays_signed_thinking_and_tool_blocks() -> Result<(), Box<d
 async fn gemini_sends_function_calls_and_responses() -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming("");
 
-    let events = collect(&transport, endpoint(ApiFormat::Gemini), history()).await?;
+    let _ = collect(&transport, endpoint(ApiFormat::Gemini), history()).await;
 
     assert_eq!(
         transport.sent(),
@@ -160,7 +162,6 @@ async fn gemini_sends_function_calls_and_responses() -> Result<(), Box<dyn Error
         }],
         "request"
     );
-    assert_eq!(events, [done(StopReason::Stop, None)], "events");
     Ok(())
 }
 
@@ -201,7 +202,7 @@ async fn base_url_and_api_path_override_the_vendor_defaults() -> Result<(), Box<
             ..endpoint(api_format)
         };
 
-        collect(&transport, endpoint, ask()).await?;
+        let _ = collect(&transport, endpoint, ask()).await;
 
         let sent = transport.sent();
         assert_eq!(
@@ -231,6 +232,7 @@ async fn openai_ends_a_stream_without_a_done_chunk_with_done() -> Result<(), Box
         "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0}]}}]}\n\n",
         "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,",
         "\"function\":{\"arguments\":\"\\\"ls\\\"}\"}}]}}]}\n\n",
+        "data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":4}}",
     );
     let transport = ScriptedTransport::streaming(sse);
@@ -296,6 +298,7 @@ async fn anthropic_ignores_unknown_and_empty_stream_parts() -> Result<(), Box<dy
         r#"{"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"ls\"}"}}"#,
         r#"{"type":"content_block_stop","index":3}"#,
         r#"{"type":"message_delta","delta":{}}"#,
+        r#"{"type":"message_stop"}"#,
     ];
     let sse: String = lines
         .iter()
@@ -348,10 +351,17 @@ async fn an_anthropic_error_event_fails_the_stream_with_its_message() -> Result<
 
     let result = collect(&transport, endpoint(ApiFormat::Anthropic), ask()).await;
 
-    assert_eq!(
-        result.map_err(|e| e.to_string()),
-        Err("anthropic error: Overloaded".to_owned()),
-        "stream result"
+    let Err(error) = result else {
+        return Err("the stream carried no failure".into());
+    };
+    assert_classified(
+        &error,
+        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+    );
+    assert!(
+        error.failure.detail.contains("Overloaded"),
+        "detail keeps the provider's answer: {}",
+        error.failure.detail
     );
     Ok(())
 }
@@ -411,9 +421,17 @@ async fn a_malformed_payload_fails_the_stream() -> Result<(), Box<dyn Error>> {
         let Err(error) = result else {
             return Err(format!("{api_format:?} accepted a malformed payload").into());
         };
+        assert_classified(
+            &error,
+            &failure::failed_precondition(
+                failed_precondition::Reason::EndpointMismatch,
+                String::new(),
+            ),
+        );
         assert!(
-            error.message.starts_with(expected),
-            "{api_format:?}: {error}"
+            error.failure.detail.starts_with(expected),
+            "{api_format:?}: {}",
+            error.failure.detail
         );
     }
     Ok(())
@@ -431,9 +449,15 @@ async fn a_refused_request_fails_before_streaming() -> Result<(), Box<dyn Error>
 
         let result = adapter.stream(ask()).await;
 
+        let Some(error) = result.err() else {
+            return Err(format!("{api_format:?} streamed a refused request").into());
+        };
+        assert_classified(
+            &error,
+            &failure::unauthenticated(unauthenticated::Reason::ApiKeyInvalid, String::new()),
+        );
         assert_eq!(
-            result.err().map(|e| e.message),
-            Some("upstream 401: bad ***".to_owned()),
+            error.failure.detail, "upstream 401: bad ***",
             "{api_format:?}"
         );
     }
@@ -455,7 +479,7 @@ async fn a_transport_failure_mid_stream_fails_the_stream() -> Result<(), Box<dyn
 
     let outcomes: Vec<Result<StreamEvent, String>> = events
         .into_iter()
-        .map(|e| e.map_err(|e| e.message))
+        .map(|e| e.map_err(|e| e.failure.detail))
         .collect();
     assert_eq!(
         outcomes,
@@ -543,9 +567,17 @@ async fn a_model_list_in_another_format_is_rejected() -> Result<(), Box<dyn Erro
         let Err(error) = result else {
             return Err(format!("{api_format:?} accepted an unknown list format").into());
         };
+        assert_classified(
+            &error,
+            &failure::failed_precondition(
+                failed_precondition::Reason::EndpointMismatch,
+                String::new(),
+            ),
+        );
         assert!(
-            error.message.starts_with("bad model list: "),
-            "{api_format:?}: {error}"
+            error.failure.detail.starts_with("bad model list: "),
+            "{api_format:?}: {}",
+            error.failure.detail
         );
     }
     Ok(())
@@ -887,6 +919,7 @@ async fn openai_reasoning_after_text_streams_as_thinking_deltas() -> Result<(), 
     let transport = ScriptedTransport::streaming(concat!(
         "data: {\"choices\":[{\"delta\":{\"content\":\"A\"}}]}\n\n",
         "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"B\"}}]}\n\n",
+        "data: [DONE]\n\n",
     ));
 
     let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
@@ -985,22 +1018,32 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"thoughtSigna
 }
 
 #[tokio::test]
-async fn gemini_ends_a_stream_left_inside_a_thought_with_done() -> Result<(), Box<dyn Error>> {
+async fn gemini_reports_a_stream_left_inside_a_thought_as_interrupted() -> Result<(), Box<dyn Error>>
+{
     let transport = ScriptedTransport::streaming(
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hm\",\"thought\":true}]}}]}\n\n",
     );
 
-    let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+    let mut outcomes = collect_outcomes(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
 
+    let Some(Err(error)) = outcomes.pop() else {
+        return Err("a stream without a finish reason ended normally".into());
+    };
     assert_eq!(
-        events,
-        [
-            StreamEvent::ThinkingDelta {
-                delta: "hm".to_owned()
-            },
-            done(StopReason::Stop, None),
-        ],
-        "events"
+        outcomes,
+        [Ok(StreamEvent::ThinkingDelta {
+            delta: "hm".to_owned()
+        })],
+        "events before the failure"
+    );
+    assert_classified(
+        &error,
+        &failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()),
+    );
+    assert!(
+        error.failure.detail.contains("finishReason"),
+        "names the terminal event: {}",
+        error.failure.detail
     );
     Ok(())
 }
@@ -1256,10 +1299,17 @@ async fn openai_responses_maps_incomplete_and_error_events() -> Result<(), Box<d
         "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"quota exceeded\"}}}\n\n",
     );
     let err = collect(&failed, endpoint(ApiFormat::OpenAiResponses), ask()).await;
-    assert_eq!(
-        err.map_err(|e| e.to_string()),
-        Err("openai responses error: quota exceeded".to_owned()),
-        "failed"
+    let Err(error) = err else {
+        return Err("the failed event was accepted".into());
+    };
+    assert_classified(
+        &error,
+        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+    );
+    assert!(
+        error.failure.detail.contains("quota exceeded"),
+        "detail keeps the provider's answer: {}",
+        error.failure.detail
     );
     Ok(())
 }
@@ -1419,7 +1469,7 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
         },
         ..Default::default()
     };
-    collect(&replay_tx, endpoint(ApiFormat::Gemini), req).await?;
+    let _ = collect(&replay_tx, endpoint(ApiFormat::Gemini), req).await;
     let sent = replay_tx.sent();
     assert_eq!(
         sent[0].body.as_ref().ok_or("missing body")?["contents"][1],

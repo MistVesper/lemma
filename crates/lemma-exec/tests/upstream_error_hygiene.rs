@@ -1,4 +1,4 @@
-//! Upstream error messages reaching an adapter hide the request's API key and
+//! Upstream error details reaching an adapter hide the request's API key and
 //! URL userinfo and stay within 8192 bytes.
 
 mod common;
@@ -7,8 +7,9 @@ use std::error::Error;
 
 use bytes::Bytes;
 use futures::{StreamExt, stream};
-use lemma_core::{Adapter, ApiFormat, Connector, Endpoint, ModelError};
-use lemma_exec::adapter::{ByteStream, HttpConnector, HttpTransport};
+use lemma_core::{Adapter, ApiFormat, Connector, Endpoint, ModelError, failure};
+use lemma_exec::adapter::{ByteStream, HttpConnector, HttpTransport, TransportError};
+use lemma_proto::lemma::v1::unavailable;
 use serde_json::Value;
 
 use crate::common::ask;
@@ -23,6 +24,7 @@ const ECHOED: &str = "Incorrect API key provided: sk-live-1 for \
     https://user:secret@api.example.com/v1/chat/completions";
 const MASKED_ECHO: &str =
     "Incorrect API key provided: *** for https://***@api.example.com/v1/chat/completions";
+const ERROR_PREFIX: &str = "upstream error: {\"error\":{\"message\":\"";
 
 #[derive(Clone)]
 struct FailingTransport {
@@ -36,20 +38,19 @@ impl HttpTransport for FailingTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _body: Bytes,
-    ) -> Result<ByteStream, ModelError> {
+    ) -> Result<ByteStream, TransportError> {
         if self.mid_stream {
-            let message = self.message.clone();
-            return Ok(Box::pin(stream::iter(vec![Err(ModelError::new(message))])));
+            return Ok(Box::pin(stream::iter(vec![Err(refusal(&self.message))])));
         }
-        Err(ModelError::new(self.message.clone()))
+        Err(TransportError::Classified(refusal(&self.message)))
     }
 
     async fn get_json(
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-    ) -> Result<Value, ModelError> {
-        Err(ModelError::new(self.message.clone()))
+    ) -> Result<Value, TransportError> {
+        Err(TransportError::Classified(refusal(&self.message)))
     }
 
     async fn get_bytes(
@@ -57,8 +58,8 @@ impl HttpTransport for FailingTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _max_bytes: usize,
-    ) -> Result<Bytes, ModelError> {
-        Err(ModelError::new(self.message.clone()))
+    ) -> Result<Bytes, TransportError> {
+        Err(TransportError::Classified(refusal(&self.message)))
     }
 }
 
@@ -73,7 +74,7 @@ impl HttpTransport for BodyTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _body: Bytes,
-    ) -> Result<ByteStream, ModelError> {
+    ) -> Result<ByteStream, TransportError> {
         let body = Bytes::from(self.body.clone());
         Ok(Box::pin(stream::iter(vec![Ok(body)])))
     }
@@ -82,8 +83,8 @@ impl HttpTransport for BodyTransport {
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-    ) -> Result<Value, ModelError> {
-        Err(ModelError::new("no model listing".to_owned()))
+    ) -> Result<Value, TransportError> {
+        Err(TransportError::Classified(refusal("no model listing")))
     }
 
     async fn get_bytes(
@@ -91,9 +92,16 @@ impl HttpTransport for BodyTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _max_bytes: usize,
-    ) -> Result<Bytes, ModelError> {
-        Err(ModelError::new("no page".to_owned()))
+    ) -> Result<Bytes, TransportError> {
+        Err(TransportError::Classified(refusal("no page")))
     }
+}
+
+fn refusal(detail: &str) -> ModelError {
+    ModelError::new(failure::unavailable(
+        unavailable::Reason::ProviderUnreachable,
+        detail.to_owned(),
+    ))
 }
 
 fn endpoint() -> Endpoint {
@@ -134,7 +142,7 @@ async fn a_refused_request_hides_the_key_and_the_url_userinfo() -> Result<(), Bo
         .err()
         .ok_or("the request succeeded")?;
 
-    assert_eq!(error.message, MASKED_REFUSAL, "masked refusal");
+    assert_eq!(error.failure.detail, MASKED_REFUSAL, "masked refusal");
     Ok(())
 }
 
@@ -146,7 +154,10 @@ async fn a_transport_failure_mid_stream_hides_the_key_and_the_url_userinfo()
     let events: Vec<Result<_, ModelError>> = adapter.stream(ask()).await?.collect().await;
 
     let failure = stream_failure(events)?;
-    assert_eq!(failure.message, MASKED_REFUSAL, "masked stream failure");
+    assert_eq!(
+        failure.failure.detail, MASKED_REFUSAL,
+        "masked stream failure"
+    );
     Ok(())
 }
 
@@ -160,7 +171,10 @@ async fn a_failed_model_listing_hides_the_key_and_the_url_userinfo() -> Result<(
         .err()
         .ok_or("the listing succeeded")?;
 
-    assert_eq!(error.message, MASKED_REFUSAL, "masked listing failure");
+    assert_eq!(
+        error.failure.detail, MASKED_REFUSAL,
+        "masked listing failure"
+    );
     Ok(())
 }
 
@@ -176,8 +190,8 @@ async fn an_error_event_of_a_streamed_answer_hides_the_key_and_the_url_userinfo(
 
     let failure = stream_failure(events)?;
     assert_eq!(
-        failure.message,
-        format!("openai chat error: {MASKED_ECHO}"),
+        failure.failure.detail,
+        format!("{ERROR_PREFIX}{MASKED_ECHO}\"}}}}"),
         "masked in-stream error"
     );
     Ok(())
@@ -200,8 +214,8 @@ async fn an_error_body_of_a_snapshot_answer_hides_the_key_and_the_url_userinfo()
         .ok_or("the request succeeded")?;
 
     assert_eq!(
-        error.message,
-        format!("openai chat error: {MASKED_ECHO}"),
+        error.failure.detail,
+        format!("{ERROR_PREFIX}{MASKED_ECHO}\"}}}}"),
         "masked snapshot error"
     );
     Ok(())
@@ -216,11 +230,19 @@ async fn an_oversized_error_message_ends_at_a_character_boundary() -> Result<(),
 
     let events: Vec<Result<_, ModelError>> = adapter.stream(ask()).await?.collect().await;
 
-    let failure = stream_failure(events)?;
-    assert_eq!(
-        failure.message,
-        format!("openai chat error: {}", "€".repeat(2724)),
-        "longest whole-character prefix within 8192 bytes"
+    let detail = stream_failure(events)?.failure.detail;
+    assert!(
+        detail.starts_with(ERROR_PREFIX),
+        "keeps the diagnostic prefix: {detail}"
+    );
+    assert!(
+        detail.len() <= 8192 && detail.len() > 8189,
+        "longest prefix within 8192 bytes: {}",
+        detail.len()
+    );
+    assert!(
+        detail[ERROR_PREFIX.len()..].chars().all(|c| c == '€'),
+        "whole characters"
     );
     Ok(())
 }

@@ -4,6 +4,7 @@ use futures::StreamExt;
 use lemma_core::ModelError;
 use serde::de::IgnoredAny;
 
+use crate::adapter::error;
 use crate::adapter::http_transport::ByteStream;
 
 /// Bytes one pending line plus the event payload may buffer before the stream fails; the
@@ -61,7 +62,7 @@ impl SseFrames {
                 return Ok(self.dispatch());
             }
             if self.buf.len() + self.data.len() > MAX_EVENT_BYTES {
-                return Err(ModelError::new(format!(
+                return Err(error::internal(format!(
                     "sse event exceeds {} MiB",
                     MAX_EVENT_BYTES >> 20
                 )));
@@ -185,7 +186,7 @@ mod tests {
         let result = frames(vec![line]).await;
 
         assert_eq!(
-            result.err().map(|err| err.message),
+            result.err().map(|err| err.failure.detail),
             Some("sse event exceeds 64 MiB".to_owned()),
             "error"
         );

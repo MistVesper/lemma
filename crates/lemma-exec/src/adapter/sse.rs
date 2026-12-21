@@ -1,6 +1,7 @@
 use futures::stream;
 use lemma_core::{BoxEventStream, ModelError, StopReason, StreamEvent, Usage};
 
+use crate::adapter::error;
 use crate::adapter::http_transport::ByteStream;
 use crate::adapter::sse_frames::SseFrames;
 
@@ -10,13 +11,30 @@ pub(crate) trait SseParser: Send + 'static {
     /// Flushes pending state when the stream reaches EOF directly;
     /// extracts token usage from APIs providing usage metrics on the last chunk.
     fn on_eof(&mut self) -> Option<Usage>;
-    /// Events emitted at stream closure, ahead of the synthesized `Done`.
+    /// Events emitted at stream closure, ahead of the `Done` a terminal event without one
+    /// earns, or ahead of the failure a stream without a terminal event ends with.
     fn flush(&mut self) -> Vec<StreamEvent>;
-    /// Stop reason reported for the EOF-synthesized `Done`; APIs with a
-    /// terminal event leave the default.
+    /// Stop reason reported for the `Done` the stream layer emits at EOF; APIs with a
+    /// terminal event of their own leave the default.
     fn on_stop_reason(&self) -> StopReason {
         StopReason::Stop
     }
+    /// Whether the stream carried an event the API format defines; a stream that carried
+    /// none ends as an endpoint mismatch.
+    fn saw_event(&self) -> bool;
+    /// Whether the API format's terminal event arrived; a stream that ended without it ends
+    /// as an interrupted reply.
+    fn saw_terminal(&self) -> bool;
+    /// The terminal event a stream of this format ends with, named in the failure of a stream
+    /// that ended without it.
+    fn terminal_event(&self) -> &'static str;
+}
+
+/// How the stream ended: still reading, after its `Done`, or after the failure that replaces it.
+enum Tail {
+    Read,
+    Finished,
+    Failed(ModelError),
 }
 
 pub(crate) fn events_from_sse(bytes: ByteStream, parser: impl SseParser) -> BoxEventStream {
@@ -29,15 +47,17 @@ fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEv
             SseFrames::new(bytes),
             parser,
             Vec::<StreamEvent>::new().into_iter(),
-            false,
+            Tail::Read,
         ),
-        |(mut frames, mut parser, mut pending, mut done)| async move {
+        |(mut frames, mut parser, mut pending, mut tail)| async move {
             loop {
                 if let Some(event) = pending.next() {
-                    return Ok(Some((event, (frames, parser, pending, done))));
+                    return Ok(Some((event, (frames, parser, pending, tail))));
                 }
-                if done {
-                    return Ok(None);
+                match tail {
+                    Tail::Finished => return Ok(None),
+                    Tail::Failed(error) => return Err(error),
+                    Tail::Read => {}
                 }
                 let events = match frames.next_frame().await? {
                     Some(data) => {
@@ -45,19 +65,35 @@ fn events_from_boxed_sse(bytes: ByteStream, parser: Box<dyn SseParser>) -> BoxEv
                         if trimmed.is_empty() {
                             continue;
                         }
-                        parser.parse_line(trimmed)?
+                        let events = parser.parse_line(trimmed)?;
+                        if events
+                            .iter()
+                            .any(|event| matches!(event, StreamEvent::Done { .. }))
+                        {
+                            tail = Tail::Finished;
+                        }
+                        events
                     }
                     None => {
                         let usage = parser.on_eof();
                         let stop_reason = parser.on_stop_reason();
                         let mut events = parser.flush();
-                        events.push(StreamEvent::Done { stop_reason, usage });
+                        tail = if parser.saw_terminal() {
+                            events.push(StreamEvent::Done { stop_reason, usage });
+                            Tail::Finished
+                        } else if parser.saw_event() {
+                            Tail::Failed(error::interrupted(format!(
+                                "stream ended before {}",
+                                parser.terminal_event()
+                            )))
+                        } else {
+                            Tail::Failed(error::endpoint_mismatch(
+                                "stream carried no event of the API format".to_owned(),
+                            ))
+                        };
                         events
                     }
                 };
-                done = events
-                    .iter()
-                    .any(|event| matches!(event, StreamEvent::Done { .. }));
                 pending = events.into_iter();
             }
         },

@@ -7,11 +7,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bytes::Bytes;
 use futures::stream;
-use lemma_core::ModelError;
+use lemma_core::{ModelError, failure};
 use lemma_exec::adapter::{
-    ByteStream, DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend,
+    ByteStream, DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend, TransportError,
 };
-use lemma_exec::tool::{CancelToken, Tool, WebFetchBackend, WebSearchBackend, WebSearchTool};
+use lemma_exec::tool::{
+    CancelToken, Tool, ToolError, WebFetchBackend, WebSearchBackend, WebSearchTool,
+};
+use lemma_proto::lemma::v1::unavailable;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +34,13 @@ struct ScriptedTransport {
     sent: Arc<Mutex<Vec<Sent>>>,
 }
 
+fn upstream(detail: &str) -> ModelError {
+    ModelError::new(failure::unavailable(
+        unavailable::Reason::ProviderFailure,
+        detail.to_owned(),
+    ))
+}
+
 impl ScriptedTransport {
     fn posting(response: &Value) -> Self {
         let transport = Self::default();
@@ -43,15 +53,12 @@ impl ScriptedTransport {
     }
 
     fn push_post_error(&self, message: &str) {
-        lock(&self.posts).push_back(Err(ModelError::new(message.to_owned())));
+        lock(&self.posts).push_back(Err(upstream(message)));
     }
 
     fn getting(text: Result<&str, &str>) -> Self {
         let transport = Self::default();
-        lock(&transport.texts).push_back(
-            text.map(str::to_owned)
-                .map_err(|error| ModelError::new(error.to_owned())),
-        );
+        lock(&transport.texts).push_back(text.map(str::to_owned).map_err(upstream));
         transport
     }
 
@@ -66,7 +73,7 @@ impl HttpTransport for ScriptedTransport {
         url: String,
         headers: Vec<(String, String)>,
         body: Bytes,
-    ) -> Result<ByteStream, ModelError> {
+    ) -> Result<ByteStream, TransportError> {
         lock(&self.sent).push(Sent {
             url,
             headers,
@@ -74,10 +81,16 @@ impl HttpTransport for ScriptedTransport {
         });
         let chunks = lock(&self.posts)
             .pop_front()
-            .unwrap_or_else(|| Err(ModelError::new("no scripted POST response".to_owned())))?;
-        let chunks = chunks
-            .into_iter()
-            .map(|chunk| chunk.map(Bytes::from).map_err(ModelError::new));
+            .unwrap_or_else(|| Err(upstream("no scripted POST response")))
+            .map_err(TransportError::Classified)?;
+        let chunks = chunks.into_iter().map(|chunk| {
+            chunk.map(Bytes::from).map_err(|detail| {
+                ModelError::new(failure::unavailable(
+                    unavailable::Reason::ReplyInterrupted,
+                    detail,
+                ))
+            })
+        });
         Ok(Box::pin(stream::iter(chunks)))
     }
 
@@ -85,8 +98,8 @@ impl HttpTransport for ScriptedTransport {
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-    ) -> Result<Value, ModelError> {
-        Err(ModelError::new("unexpected JSON GET".to_owned()))
+    ) -> Result<Value, TransportError> {
+        Err(TransportError::Classified(upstream("unexpected JSON GET")))
     }
 
     async fn get_bytes(
@@ -94,7 +107,7 @@ impl HttpTransport for ScriptedTransport {
         url: String,
         headers: Vec<(String, String)>,
         max_bytes: usize,
-    ) -> Result<Bytes, ModelError> {
+    ) -> Result<Bytes, TransportError> {
         lock(&self.sent).push(Sent {
             url,
             headers,
@@ -102,11 +115,12 @@ impl HttpTransport for ScriptedTransport {
         });
         let text = lock(&self.texts)
             .pop_front()
-            .unwrap_or_else(|| Err(ModelError::new("no scripted text response".to_owned())))?;
+            .unwrap_or_else(|| Err(upstream("no scripted text response")))
+            .map_err(TransportError::Classified)?;
         if text.len() > max_bytes {
-            return Err(ModelError::new(format!(
+            return Err(TransportError::Classified(upstream(&format!(
                 "response exceeds {max_bytes}-byte limit"
-            )));
+            ))));
         }
         Ok(Bytes::from(text))
     }
@@ -125,7 +139,7 @@ impl HttpTransport for HangingTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _body: Bytes,
-    ) -> Result<ByteStream, ModelError> {
+    ) -> Result<ByteStream, TransportError> {
         pending().await
     }
 
@@ -133,7 +147,7 @@ impl HttpTransport for HangingTransport {
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-    ) -> Result<Value, ModelError> {
+    ) -> Result<Value, TransportError> {
         pending().await
     }
 
@@ -142,7 +156,7 @@ impl HttpTransport for HangingTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _max_bytes: usize,
-    ) -> Result<Bytes, ModelError> {
+    ) -> Result<Bytes, TransportError> {
         pending().await
     }
 }
@@ -592,6 +606,31 @@ async fn native_fetch_handles_html5_attributes_suppressed_elements_size_limit_an
         aborted_post
             .err()
             .is_some_and(|e| e.to_string().contains("aborted"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_backend_failure_masks_the_key_and_stays_within_the_detail_limit()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::default();
+    transport.push_post_error(&format!("exa-key rejected: {}", "x".repeat(16 * 1024)));
+
+    let error = exa(transport)
+        .search(json!({"query": "lemma"}), &CancelToken::new())
+        .await
+        .err()
+        .ok_or("the search succeeded")?;
+
+    let ToolError::Execution(text) = error else {
+        return Err("the failure is an execution error".into());
+    };
+    assert!(!text.contains("exa-key"), "the key is masked: {text}");
+    assert!(text.contains("***"), "masked key: {text}");
+    assert!(
+        text.len() <= 8192,
+        "within the detail limit: {} bytes",
+        text.len()
     );
     Ok(())
 }

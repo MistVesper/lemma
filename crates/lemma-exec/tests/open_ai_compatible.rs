@@ -8,12 +8,14 @@ use std::error::Error;
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, ContentBlock, ModelRequest, PromptCacheWire,
     ResolvedWireParams, StopReason, StreamEvent, ToolCall, Usage, WebSearchContent,
-    WebSearchSource,
+    WebSearchSource, failure,
 };
+use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assistant, call, collect, delta, done, endpoint, tool_result, user,
+    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint,
+    tool_result, user,
 };
 
 fn json_request() -> ModelRequest {
@@ -146,37 +148,58 @@ async fn openai_chat_json_emits_only_real_tool_calls_and_deduplicated_citations(
 #[tokio::test]
 async fn openai_chat_json_reports_the_finish_reason_of_a_choice_without_a_message()
 -> Result<(), Box<dyn Error>> {
-    for (body, stop_reason) in [
-        (
-            r#"{"choices":[{"finish_reason":"length"}]}"#,
-            StopReason::Length,
-        ),
-        (r#"{"choices":[]}"#, StopReason::Stop),
-    ] {
-        let transport = ScriptedTransport::streaming(body);
+    let transport = ScriptedTransport::streaming(r#"{"choices":[{"finish_reason":"length"}]}"#);
 
-        let events = collect(
-            &transport,
-            endpoint(ApiFormat::OpenAiCompatible),
-            json_request(),
-        )
-        .await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiCompatible),
+        json_request(),
+    )
+    .await?;
 
-        assert_eq!(events, [done(stop_reason, None)], "{body}");
-    }
+    assert_eq!(events, [done(StopReason::Length, None)], "finish reason");
+
+    let empty = ScriptedTransport::streaming(r#"{"choices":[]}"#);
+
+    let result = collect(
+        &empty,
+        endpoint(ApiFormat::OpenAiCompatible),
+        json_request(),
+    )
+    .await;
+
+    let Err(error) = result else {
+        return Err("a body without choices was accepted".into());
+    };
+    assert_classified(
+        &error,
+        &failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new()),
+    );
     Ok(())
 }
 
 #[tokio::test]
 async fn openai_chat_json_rejects_a_malformed_body_and_surfaces_an_error_object()
 -> Result<(), Box<dyn Error>> {
-    for (body, expected) in [
-        (r#"{"choices":["#, "bad completion json: "),
+    for (body, expected, prefix) in [
+        (
+            r#"{"choices":["#,
+            failure::failed_precondition(
+                failed_precondition::Reason::EndpointMismatch,
+                String::new(),
+            ),
+            "bad completion json: ",
+        ),
         (
             r#"{"error":{"message":"model not found"}}"#,
-            "openai chat error: model not found",
+            failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+            "upstream error: ",
         ),
-        (r#"{"error":{}}"#, "openai chat error: "),
+        (
+            r#"{"error":{}}"#,
+            failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+            "upstream error: ",
+        ),
     ] {
         let transport = ScriptedTransport::streaming(body);
 
@@ -190,7 +213,12 @@ async fn openai_chat_json_rejects_a_malformed_body_and_surfaces_an_error_object(
         let Err(error) = result else {
             return Err(format!("accepted {body}").into());
         };
-        assert!(error.message.starts_with(expected), "{body}: {error}");
+        assert_classified(&error, &expected);
+        assert!(
+            error.failure.detail.starts_with(prefix),
+            "{body}: {}",
+            error.failure.detail
+        );
     }
     Ok(())
 }
@@ -378,7 +406,7 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
     assert!(
         overflow
             .err()
-            .is_some_and(|e| e.message.contains("exceed 128 per step")),
+            .is_some_and(|e| e.failure.detail.contains("exceed 128 per step")),
         "capped at 128 sparse tool indices without OOM"
     );
     Ok(())

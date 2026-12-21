@@ -67,7 +67,7 @@ impl ToolSlots {
             allocated
         };
         if !self.tools.contains_key(&key) && self.tools.len() >= MAX_TOOL_CALLS_PER_STEP {
-            return Err(error::protocol(format!(
+            return Err(error::internal(format!(
                 "tool calls exceed {MAX_TOOL_CALLS_PER_STEP} per step"
             )));
         }

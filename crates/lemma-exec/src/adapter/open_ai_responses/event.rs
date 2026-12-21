@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 #[derive(Deserialize)]
 pub(super) struct Event {
@@ -10,8 +11,6 @@ pub(super) struct Event {
     pub(super) item: Option<OutputItem>,
     pub(super) annotation: Option<RawAnnotation>,
     pub(super) response: Option<ResponseSnapshot>,
-    pub(super) error: Option<ApiError>,
-    pub(super) message: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -70,9 +69,9 @@ pub(super) struct ResponseSnapshot {
     pub(super) status: Option<String>,
     pub(super) usage: Option<RawUsage>,
     pub(super) incomplete_details: Option<IncompleteDetails>,
-    pub(super) error: Option<ApiError>,
-    #[serde(default)]
-    pub(super) output: Vec<OutputItem>,
+    /// An error object; the failure classification reads its fields from the raw answer.
+    pub(super) error: Option<IgnoredAny>,
+    pub(super) output: Option<Vec<OutputItem>>,
 }
 
 #[derive(Deserialize)]
@@ -84,9 +83,4 @@ pub(super) struct RawUsage {
 #[derive(Deserialize)]
 pub(super) struct IncompleteDetails {
     pub(super) reason: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub(super) struct ApiError {
-    pub(super) message: Option<String>,
 }

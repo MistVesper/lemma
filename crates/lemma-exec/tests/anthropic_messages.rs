@@ -8,12 +8,14 @@ use std::error::Error;
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, CacheControlWire, ContentBlock, Message, ModelRequest,
     ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay, ToolSpec, Usage, WebSearchContent,
-    WebSearchSource,
+    WebSearchSource, failure,
 };
+use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assistant, call, collect, delta, done, endpoint, text, tool_result, user,
+    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint, text,
+    tool_result, user,
 };
 
 fn json_request() -> ModelRequest {
@@ -188,9 +190,14 @@ async fn anthropic_json_rejects_a_malformed_body_and_reports_an_error_payload()
     let Err(error) = result else {
         return Err("a malformed body was accepted".into());
     };
+    assert_classified(
+        &error,
+        &failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new()),
+    );
     assert!(
-        error.message.starts_with("bad anthropic json: "),
-        "malformed body: {error}"
+        error.failure.detail.starts_with("bad anthropic json: "),
+        "malformed body: {}",
+        error.failure.detail
     );
 
     let failing = ScriptedTransport::streaming(
@@ -203,10 +210,17 @@ async fn anthropic_json_rejects_a_malformed_body_and_reports_an_error_payload()
 
     let result = collect(&failing, endpoint(ApiFormat::Anthropic), json_request()).await;
 
-    assert_eq!(
-        result.map_err(|e| e.to_string()),
-        Err("anthropic error: Overloaded".to_owned()),
-        "error payload"
+    let Err(error) = result else {
+        return Err("an error payload was accepted".into());
+    };
+    assert_classified(
+        &error,
+        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+    );
+    assert!(
+        error.failure.detail.contains("Overloaded"),
+        "error payload: {}",
+        error.failure.detail
     );
     Ok(())
 }

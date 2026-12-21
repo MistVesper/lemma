@@ -7,9 +7,10 @@ use futures::{StreamExt, stream};
 use lemma_core::{
     Adapter, ApiFormat, Connector, ContentBlock, Endpoint, Message, ModelCapabilities, ModelError,
     ModelRequest, ResolvedWireParams, StopReason, StreamEvent, TextContent, ThinkingContent,
-    ThinkingReplay, ToolCall, ToolSpec, Usage,
+    ThinkingReplay, ToolCall, ToolSpec, Usage, failure,
 };
-use lemma_exec::adapter::{ByteStream, HttpConnector, HttpTransport};
+use lemma_exec::adapter::{ByteStream, HttpConnector, HttpTransport, TransportError};
+use lemma_proto::lemma::v1::{Failure, unavailable};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +25,8 @@ pub(crate) struct ScriptedTransport {
     pub(crate) chunks: Vec<Result<String, String>>,
     pub(crate) listing: Value,
     pub(crate) text: String,
+    /// A non-2xx answer every request of this transport fails with.
+    pub(crate) upstream: Option<(u16, String)>,
     pub(crate) sent: Arc<Mutex<Vec<Sent>>>,
 }
 
@@ -42,6 +45,13 @@ impl ScriptedTransport {
         }
     }
 
+    pub(crate) fn upstream(status: u16, body: &str) -> Self {
+        Self {
+            upstream: Some((status, body.to_owned())),
+            ..Self::default()
+        }
+    }
+
     fn record(&self, sent: Sent) {
         self.sent
             .lock()
@@ -55,6 +65,15 @@ impl ScriptedTransport {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+
+    fn upstream_error(&self) -> Option<TransportError> {
+        self.upstream
+            .as_ref()
+            .map(|(status, body)| TransportError::Status {
+                status: *status,
+                body: body.clone(),
+            })
+    }
 }
 
 impl HttpTransport for ScriptedTransport {
@@ -63,17 +82,23 @@ impl HttpTransport for ScriptedTransport {
         url: String,
         headers: Vec<(String, String)>,
         body: Bytes,
-    ) -> Result<ByteStream, ModelError> {
+    ) -> Result<ByteStream, TransportError> {
         self.record(Sent {
             url,
             headers,
             body: serde_json::from_slice(&body).ok(),
         });
-        let chunks = self
-            .chunks
-            .clone()
-            .into_iter()
-            .map(|chunk| chunk.map(Bytes::from).map_err(ModelError::new));
+        if let Some(error) = self.upstream_error() {
+            return Err(error);
+        }
+        let chunks = self.chunks.clone().into_iter().map(|chunk| {
+            chunk.map(Bytes::from).map_err(|detail| {
+                ModelError::new(failure::unavailable(
+                    unavailable::Reason::ReplyInterrupted,
+                    detail,
+                ))
+            })
+        });
         Ok(Box::pin(stream::iter(chunks)))
     }
 
@@ -81,12 +106,15 @@ impl HttpTransport for ScriptedTransport {
         &self,
         url: String,
         headers: Vec<(String, String)>,
-    ) -> Result<Value, ModelError> {
+    ) -> Result<Value, TransportError> {
         self.record(Sent {
             url,
             headers,
             body: None,
         });
+        if let Some(error) = self.upstream_error() {
+            return Err(error);
+        }
         Ok(self.listing.clone())
     }
 
@@ -95,15 +123,21 @@ impl HttpTransport for ScriptedTransport {
         url: String,
         headers: Vec<(String, String)>,
         max_bytes: usize,
-    ) -> Result<Bytes, ModelError> {
+    ) -> Result<Bytes, TransportError> {
         self.record(Sent {
             url,
             headers,
             body: None,
         });
+        if let Some(error) = self.upstream_error() {
+            return Err(error);
+        }
         if self.text.len() > max_bytes {
-            return Err(ModelError::new(format!(
-                "response exceeds {max_bytes}-byte limit"
+            return Err(TransportError::Classified(ModelError::new(
+                failure::unavailable(
+                    unavailable::Reason::ProviderFailure,
+                    format!("response exceeds {max_bytes}-byte limit"),
+                ),
             )));
         }
         Ok(Bytes::from(self.text.clone()))
@@ -119,16 +153,16 @@ impl HttpTransport for RefusingTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _body: Bytes,
-    ) -> Result<ByteStream, ModelError> {
-        Err(ModelError::new("upstream 401: bad key".to_owned()))
+    ) -> Result<ByteStream, TransportError> {
+        Err(refusal())
     }
 
     async fn get_json(
         &self,
         _url: String,
         _headers: Vec<(String, String)>,
-    ) -> Result<Value, ModelError> {
-        Err(ModelError::new("upstream 401: bad key".to_owned()))
+    ) -> Result<Value, TransportError> {
+        Err(refusal())
     }
 
     async fn get_bytes(
@@ -136,9 +170,25 @@ impl HttpTransport for RefusingTransport {
         _url: String,
         _headers: Vec<(String, String)>,
         _max_bytes: usize,
-    ) -> Result<Bytes, ModelError> {
-        Err(ModelError::new("upstream 401: bad key".to_owned()))
+    ) -> Result<Bytes, TransportError> {
+        Err(refusal())
     }
+}
+
+fn refusal() -> TransportError {
+    TransportError::Status {
+        status: 401,
+        body: "bad key".to_owned(),
+    }
+}
+
+/// Asserts the kind and reason of `error` against `expected`, whose detail is ignored.
+pub(crate) fn assert_classified(error: &ModelError, expected: &Failure) {
+    assert_eq!(
+        error.failure.kind, expected.kind,
+        "classification of {:?}",
+        error.failure.detail
+    );
 }
 
 pub(crate) fn endpoint(api_format: ApiFormat) -> Endpoint {
@@ -274,6 +324,17 @@ pub(crate) async fn collect(
     let adapter = HttpConnector::new(transport.clone()).connect(endpoint);
     let events = adapter.stream(request).await?;
     events.collect::<Vec<_>>().await.into_iter().collect()
+}
+
+/// Every item a stream produced, in order: its events and the failure that ended it.
+pub(crate) async fn collect_outcomes(
+    transport: &ScriptedTransport,
+    endpoint: Endpoint,
+    request: ModelRequest,
+) -> Result<Vec<Result<StreamEvent, ModelError>>, ModelError> {
+    let adapter = HttpConnector::new(transport.clone()).connect(endpoint);
+    let events = adapter.stream(request).await?;
+    Ok(events.collect().await)
 }
 
 pub(crate) fn done(stop_reason: StopReason, usage: Option<Usage>) -> StreamEvent {

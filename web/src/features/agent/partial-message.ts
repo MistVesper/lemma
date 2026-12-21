@@ -6,6 +6,7 @@ import type {
     StepStarted,
     ToolCallStarted,
 } from "@/gen/lemma/v1/agent_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import {
     ContentBlockSchema,
     MessageRole,
@@ -75,7 +76,7 @@ export function runningToolResult(
 export function outcomeMessage(
     parentId: string,
     status: MessageStatus,
-    error: string,
+    failure: Failure | undefined,
     createdAt: Timestamp | undefined,
 ): Message {
     return create(MessageSchema, {
@@ -83,7 +84,7 @@ export function outcomeMessage(
         parentId,
         role: MessageRole.ASSISTANT,
         status,
-        error,
+        failure,
         createdAt,
     });
 }
@@ -183,24 +184,24 @@ export function withToolOutput(message: Message, delta: string): Message {
 }
 
 /**
- * `message` settled locally with `status` and `error`, its open thinking blocks
- * closed at `at`; an unchanged message keeps its identity.
+ * `message` settled locally with `status` and `failure`, its open thinking
+ * blocks closed at `at`; an unchanged message keeps its identity.
  */
 export function withStatus(
     message: Message,
     status: MessageStatus,
-    error: string,
+    failure: Failure | undefined,
     at: Timestamp | undefined,
 ): Message {
     const blocks = closeThinking(message.blocks, at, -1);
     if (
         message.status === status &&
-        message.error === error &&
+        message.failure === failure &&
         blocks.every((block, index) => block === message.blocks[index])
     ) {
         return message;
     }
-    return { ...message, status, error, blocks };
+    return { ...message, status, failure, blocks };
 }
 
 function closeThinking(

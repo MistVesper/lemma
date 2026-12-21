@@ -12,6 +12,10 @@ import {
     InvalidArgument_Reason,
     NotFound_Resource,
     NotFoundSchema,
+    PermissionDenied_Reason,
+    ResourceExhausted_Reason,
+    ResourceExhaustedSchema,
+    Unauthenticated_Reason,
     Unavailable_Reason,
 } from "@/gen/lemma/v1/errors_pb";
 import type { Failure } from "@/gen/lemma/v1/errors_pb";
@@ -98,11 +102,147 @@ it("reads a kind and its reason as the failure text", () => {
     ).toBe("Internal error");
 });
 
+it("reads each provider-derived kind and reason as its own text", () => {
+    const cases: readonly (readonly [Failure, string])[] = [
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "invalidArgument",
+                    value: { reason: InvalidArgument_Reason.CONTEXT_LIMIT },
+                },
+            }),
+            "The conversation is longer than the model's context window, start a new session or switch models",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "invalidArgument",
+                    value: { reason: InvalidArgument_Reason.PROVIDER_REJECTED },
+                },
+            }),
+            "The provider rejected the request, see the details",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "notFound",
+                    value: { resource: NotFound_Resource.MODEL },
+                },
+            }),
+            "This model can't be found, choose another one",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "failedPrecondition",
+                    value: {
+                        reason: FailedPrecondition_Reason.ENDPOINT_MISMATCH,
+                    },
+                },
+            }),
+            "The provider's answer doesn't match its API format, check the base URL and model ID",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "unauthenticated",
+                    value: { reason: Unauthenticated_Reason.API_KEY_INVALID },
+                },
+            }),
+            "The API key is invalid, update it in the provider settings",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "permissionDenied",
+                    value: { reason: PermissionDenied_Reason.PROVIDER_DENIED },
+                },
+            }),
+            "The provider denied access, check the account's permissions, region, or billing",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "resourceExhausted",
+                    value: { reason: ResourceExhausted_Reason.RATE_LIMITED },
+                },
+            }),
+            "The provider is limiting requests, try again later",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "resourceExhausted",
+                    value: { reason: ResourceExhausted_Reason.QUOTA_EXHAUSTED },
+                },
+            }),
+            "The provider's quota is used up, top up or switch models",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "resourceExhausted",
+                    value: { reason: ResourceExhausted_Reason.RATE_OR_QUOTA },
+                },
+            }),
+            "The provider is limiting requests or the quota is used up, try again later or switch models",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "unavailable",
+                    value: { reason: Unavailable_Reason.PROVIDER_UNREACHABLE },
+                },
+            }),
+            "Can't reach the provider, check the network, proxy, and base URL",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "unavailable",
+                    value: { reason: Unavailable_Reason.PROVIDER_FAILURE },
+                },
+            }),
+            "The provider failed or is overloaded, try again or switch models",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "unavailable",
+                    value: { reason: Unavailable_Reason.PROVIDER_TIMEOUT },
+                },
+            }),
+            "The provider didn't answer in time, try again",
+        ],
+        [
+            create(FailureSchema, {
+                kind: {
+                    case: "unavailable",
+                    value: { reason: Unavailable_Reason.REPLY_INTERRUPTED },
+                },
+            }),
+            "The reply was interrupted, try again",
+        ],
+    ];
+
+    for (const [failure, text] of cases) {
+        expect(failureText(failure, t)).toBe(text);
+    }
+});
+
+it("reads an absent failure as the general internal text", () => {
+    expect(failureText(undefined, t)).toBe("Internal error");
+});
+
 it("reads an unset kind, an unspecified reason, and an unknown value as the general internal text", () => {
     const unknownResource = create(NotFoundSchema, {
         resource: NotFound_Resource.SESSION,
     });
     Reflect.set(unknownResource, "resource", 999);
+    const unknownReason = create(ResourceExhaustedSchema, {
+        reason: ResourceExhausted_Reason.RATE_LIMITED,
+    });
+    Reflect.set(unknownReason, "reason", 999);
 
     expect(failureText(create(FailureSchema, {}), t)).toBe("Internal error");
     expect(
@@ -120,6 +260,14 @@ it("reads an unset kind, an unspecified reason, and an unknown value as the gene
         failureText(
             create(FailureSchema, {
                 kind: { case: "notFound", value: unknownResource },
+            }),
+            t,
+        ),
+    ).toBe("Internal error");
+    expect(
+        failureText(
+            create(FailureSchema, {
+                kind: { case: "resourceExhausted", value: unknownReason },
             }),
             t,
         ),

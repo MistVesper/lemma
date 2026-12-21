@@ -72,11 +72,11 @@ export function applySessionEvent(
                 live: { ...state.live, queued: kind.value.items },
             };
         case "turnDone":
-            return closeTurn(state, "done", "", at);
+            return closeTurn(state, "done", undefined, at);
         case "turnAborted":
-            return closeTurn(state, "aborted", "", at);
+            return closeTurn(state, "aborted", undefined, at);
         case "turnError":
-            return closeTurn(state, "error", kind.value.message, at);
+            return closeTurn(state, "error", kind.value.failure, at);
         default:
             return state;
     }

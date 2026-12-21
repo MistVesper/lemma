@@ -26,6 +26,12 @@ import {
 } from "@/gen/lemma/v1/agent_pb";
 import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
 import {
+    FailureSchema,
+    InvalidArgument_Reason,
+    Unauthenticated_Reason,
+    Unavailable_Reason,
+} from "@/gen/lemma/v1/errors_pb";
+import {
     ApiFormat,
     ModelCapabilitiesSchema,
     ModelSchema,
@@ -183,6 +189,15 @@ const protoMessage = (
 const history = (messages: MessageInit[], leafId = ""): ListMessagesResponse =>
     create(ListMessagesResponseSchema, { messages, leafId });
 
+const providerFailure = (detail: string) =>
+    create(FailureSchema, {
+        kind: {
+            case: "unavailable",
+            value: { reason: Unavailable_Reason.PROVIDER_FAILURE },
+        },
+        detail,
+    });
+
 const deltaFrame = (seq: bigint, content: string): WatchSessionResponse =>
     create(WatchSessionResponseSchema, {
         epoch: 1n,
@@ -291,6 +306,8 @@ const renderActive = (props: Partial<ActiveSessionViewProps> = {}) =>
                 providers={defaultProviders}
                 paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
+                onOpenProvider={vi.fn<(providerId: string) => void>()}
+                onNewSession={vi.fn<() => void>()}
                 {...props}
             />
         </TooltipProvider>,
@@ -642,7 +659,7 @@ it("retries failed turns with or without selected model and handles retry errors
                 protoMessage("a1", "assistant", "", {
                     parentId: "u1",
                     status: MessageStatus.ERROR,
-                    error: "Upstream 500",
+                    failure: providerFailure("Upstream 500"),
                     providerId: "p-err",
                     model: "m-err",
                 }),
@@ -652,7 +669,11 @@ it("retries failed turns with or without selected model and handles retry errors
     );
 
     const { rerender } = renderActive({ modelOptions: [], providers: [] });
-    expect(await screen.findByText("Upstream 500")).toBeDefined();
+    expect(
+        await screen.findByText(
+            "The provider failed or is overloaded, try again or switch models",
+        ),
+    ).toBeDefined();
 
     rpc.sendInput.mockRejectedValueOnce(
         new ConnectError("down", Code.Unavailable),
@@ -684,6 +705,8 @@ it("retries failed turns with or without selected model and handles retry errors
                 providers={defaultProviders}
                 paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
+                onOpenProvider={vi.fn<(providerId: string) => void>()}
+                onNewSession={vi.fn<() => void>()}
             />
         </TooltipProvider>,
     );
@@ -717,7 +740,7 @@ it("retries failed turns with or without selected model and handles retry errors
                 protoMessage("a0", "assistant", "", {
                     parentId: "u0",
                     status: MessageStatus.ERROR,
-                    error: "Root error",
+                    failure: providerFailure("Root error"),
                     providerId: "p-err",
                     model: "m-err",
                 }),
@@ -726,7 +749,11 @@ it("retries failed turns with or without selected model and handles retry errors
         ),
     );
     await useActiveSessionStore.getState().open("c2");
-    expect(await screen.findByText("Root error")).toBeDefined();
+    expect(
+        await screen.findByText(
+            "The provider failed or is overloaded, try again or switch models",
+        ),
+    ).toBeDefined();
     useActiveSessionStore.setState({
         send: vi.fn<() => Promise<void>>(() => Promise.resolve()),
     });
@@ -736,6 +763,70 @@ it("retries failed turns with or without selected model and handles retry errors
         "First",
         "",
     );
+});
+
+it("shows a failure line under every failed reply and offers the actions of the last one", async () => {
+    const user = userEvent.setup();
+    const onOpenProvider = vi.fn<(providerId: string) => void>();
+    const onNewSession = vi.fn<() => void>();
+    rpc.listMessages.mockResolvedValue(
+        history(
+            [
+                protoMessage("u0", "user", "First"),
+                protoMessage("a0", "assistant", "", {
+                    parentId: "u0",
+                    status: MessageStatus.ERROR,
+                    failure: create(FailureSchema, {
+                        kind: {
+                            case: "invalidArgument",
+                            value: {
+                                reason: InvalidArgument_Reason.CONTEXT_LIMIT,
+                            },
+                        },
+                    }),
+                }),
+                protoMessage("u1", "user", "Second", { parentId: "a0" }),
+                protoMessage("a1", "assistant", "", {
+                    parentId: "u1",
+                    status: MessageStatus.ERROR,
+                    failure: create(FailureSchema, {
+                        kind: {
+                            case: "unauthenticated",
+                            value: {
+                                reason: Unauthenticated_Reason.API_KEY_INVALID,
+                            },
+                        },
+                        detail: "upstream 401",
+                    }),
+                }),
+            ],
+            "a1",
+        ),
+    );
+
+    renderActive({ onOpenProvider, onNewSession });
+
+    expect(
+        await screen.findByText(
+            "The conversation is longer than the model's context window, start a new session or switch models",
+        ),
+    ).toBeDefined();
+    expect(
+        screen.getByText(
+            "The API key is invalid, update it in the provider settings",
+        ),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
+    expect(screen.queryByText("upstream 401")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+
+    expect(screen.getByText("upstream 401")).toBeDefined();
+
+    await user.click(
+        screen.getByRole("button", { name: "Open provider settings" }),
+    );
+    expect(onOpenProvider).toHaveBeenCalledExactlyOnceWith("p1");
 });
 
 it("renders streaming step, queued count, steer, follow-up, abort error toast, and reconnect indicators", async () => {
@@ -825,6 +916,8 @@ it("isolates unsent drafts per sessionId, trims on send, and closes stale panes 
                 providers={defaultProviders}
                 paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
+                onOpenProvider={vi.fn<(providerId: string) => void>()}
+                onNewSession={vi.fn<() => void>()}
             />
         </TooltipProvider>,
     );
@@ -844,6 +937,8 @@ it("isolates unsent drafts per sessionId, trims on send, and closes stale panes 
                 providers={defaultProviders}
                 paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
+                onOpenProvider={vi.fn<(providerId: string) => void>()}
+                onNewSession={vi.fn<() => void>()}
             />
         </TooltipProvider>,
     );
@@ -916,6 +1011,8 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling bran
                 providers={[]}
                 paramCatalog={defaultCatalog}
                 onOpenProviders={vi.fn<() => void>()}
+                onOpenProvider={vi.fn<(providerId: string) => void>()}
+                onNewSession={vi.fn<() => void>()}
             />
         </TooltipProvider>,
     );

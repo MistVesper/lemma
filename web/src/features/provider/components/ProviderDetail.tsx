@@ -42,7 +42,7 @@ interface ProviderDetailProps {
     onToggleEnabled: (enabled: boolean) => void;
     onModelsChange: (models: Model[]) => Promise<void>;
     onFetchModels: () => Promise<string[]>;
-    onCheck: (model: string) => Promise<string>;
+    onCheck: (model: string) => Promise<void>;
     onReset: () => Promise<void>;
     onDelete: () => Promise<void>;
 }

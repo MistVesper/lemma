@@ -1,7 +1,13 @@
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+
+import {
+    FailureSchema,
+    Unauthenticated_Reason,
+} from "@/gen/lemma/v1/errors_pb";
 
 import { ApiFormat } from "../api-format";
 import { ConnectionCheck } from "./ConnectionCheck";
@@ -17,7 +23,7 @@ const props = (patch: Partial<Props> = {}): Props => ({
         apiFormat: ApiFormat.OPENAI,
     },
     disabled: false,
-    onCheck: () => Promise.resolve(""),
+    onCheck: () => Promise.resolve(),
     ...patch,
 });
 
@@ -25,8 +31,8 @@ const checkButton = () => screen.getByRole("button", { name: "Check" });
 
 it("reports that the first model answered", async () => {
     const user = userEvent.setup();
-    const onCheck = vi.fn<(model: string) => Promise<string>>(() =>
-        Promise.resolve(""),
+    const onCheck = vi.fn<(model: string) => Promise<void>>(() =>
+        Promise.resolve(),
     );
     render(<ConnectionCheck {...props({ onCheck })} />);
 
@@ -36,10 +42,25 @@ it("reports that the first model answered", async () => {
     expect(onCheck).toHaveBeenCalledWith("m1");
 });
 
-it("checks the picked model and shows the upstream failure", async () => {
+it("checks the picked model and shows the classified failure with its detail", async () => {
     const user = userEvent.setup();
-    const onCheck = vi.fn<(model: string) => Promise<string>>(() =>
-        Promise.resolve("401 invalid key"),
+    const onCheck = vi.fn<(model: string) => Promise<void>>(() =>
+        Promise.reject(
+            new ConnectError("unauthorized", Code.Unauthenticated, undefined, [
+                {
+                    desc: FailureSchema,
+                    value: create(FailureSchema, {
+                        kind: {
+                            case: "unauthenticated",
+                            value: {
+                                reason: Unauthenticated_Reason.API_KEY_INVALID,
+                            },
+                        },
+                        detail: "upstream 401: invalid key",
+                    }),
+                },
+            ]),
+        ),
     );
     render(<ConnectionCheck {...props({ onCheck })} />);
 
@@ -47,8 +68,18 @@ it("checks the picked model and shows the upstream failure", async () => {
     await user.click(await screen.findByRole("option", { name: "m2" }));
     await user.click(checkButton());
 
-    expect(await screen.findByText("401 invalid key")).toBeDefined();
+    expect(
+        await screen.findByText(
+            "The API key is invalid, update it in the provider settings",
+        ),
+    ).toBeDefined();
     expect(onCheck).toHaveBeenCalledWith("m2");
+    expect(screen.queryByText("upstream 401: invalid key")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+
+    expect(screen.getByText("upstream 401: invalid key")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Hide details" })).toBeDefined();
 });
 
 it("shows a request failure as the check result", async () => {
@@ -89,7 +120,7 @@ it("shows no result when the check was canceled", async () => {
 
 it("drops a result once the connection settings change", async () => {
     const user = userEvent.setup();
-    const answer = Promise.withResolvers<string>();
+    const answer = Promise.withResolvers<undefined>();
     const { rerender } = render(
         <ConnectionCheck {...props({ onCheck: () => answer.promise })} />,
     );
@@ -109,7 +140,7 @@ it("drops a result once the connection settings change", async () => {
             })}
         />,
     );
-    answer.resolve("");
+    answer.resolve(undefined);
     await answer.promise;
 
     expect(screen.queryByText("The provider answered.")).toBeNull();
@@ -122,8 +153,8 @@ it("drops a result once the connection settings change", async () => {
 
 it("falls back to the first model when the picked one is removed", async () => {
     const user = userEvent.setup();
-    const onCheck = vi.fn<(model: string) => Promise<string>>(() =>
-        Promise.resolve(""),
+    const onCheck = vi.fn<(model: string) => Promise<void>>(() =>
+        Promise.resolve(),
     );
     const { rerender } = render(<ConnectionCheck {...props({ onCheck })} />);
     await user.click(screen.getByRole("combobox"));
@@ -137,11 +168,11 @@ it("falls back to the first model when the picked one is removed", async () => {
 
 it("keeps the newer check when an older one finishes late", async () => {
     const user = userEvent.setup();
-    const first = Promise.withResolvers<string>();
+    const first = Promise.withResolvers<undefined>();
     const onCheck = vi
-        .fn<(model: string) => Promise<string>>()
+        .fn<(model: string) => Promise<void>>()
         .mockReturnValueOnce(first.promise)
-        .mockResolvedValueOnce("");
+        .mockImplementation(() => Promise.resolve());
     render(<ConnectionCheck {...props({ onCheck })} />);
 
     await user.click(checkButton());
@@ -150,12 +181,12 @@ it("keeps the newer check when an older one finishes late", async () => {
     await user.click(checkButton());
     await screen.findByText("The provider answered.");
     await act(async () => {
-        first.resolve("timeout");
-        await first.promise;
+        first.reject(new ConnectError("db: closed", Code.Internal));
+        await expect(first.promise).rejects.toThrow("db: closed");
     });
 
     expect(screen.getByText("The provider answered.")).toBeDefined();
-    expect(screen.queryByText("timeout")).toBeNull();
+    expect(screen.queryByText("Internal error")).toBeNull();
 });
 
 it("cannot check without a model or a valid connection", () => {

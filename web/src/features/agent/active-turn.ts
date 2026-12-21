@@ -5,7 +5,6 @@ import type {
     InputDisposition,
     WatchSessionResponse,
 } from "@/gen/lemma/v1/agent_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import type { Message } from "@/gen/lemma/v1/session_pb";
 
 import { openLive } from "./live-state";
@@ -48,7 +47,6 @@ export interface ActiveTurnPorts {
         sessionId: string,
         isCurrent: () => boolean,
     ) => Promise<ParsedMessageSnapshot | null>;
-    failedText: (failure: Failure) => string;
     onUserMessageStarted?:
         | ((sessionId: string, messageId: string) => void)
         | undefined;

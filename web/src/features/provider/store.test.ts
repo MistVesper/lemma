@@ -60,9 +60,7 @@ const rpc = vi.hoisted(() => ({
             }) => Promise<{ models: Model[] }>
         >(),
     checkProvider:
-        vi.fn<
-            (req: { id: string; model: string }) => Promise<{ error: string }>
-        >(),
+        vi.fn<(req: { id: string; model: string }) => Promise<object>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
@@ -272,18 +270,11 @@ it("saves models and connection patches, resets presets, and handles empty repli
     expect(state().list.at(-1)?.presetModified).toBe(false);
 });
 
-it("removes a deleted custom provider and proxies fetchModels and checkProvider", async () => {
+it("removes a deleted custom provider", async () => {
     rpc.deleteProvider.mockResolvedValue({});
     await state().remove("g");
+
     expect(state().list.map((p) => p.id)).toEqual(["a", "o", "anthropic-id"]);
-
-    rpc.fetchModels.mockResolvedValue({ models: ["x", "y"] });
-    rpc.checkProvider.mockResolvedValue({ error: "401 Unauthorized" });
-
-    await expect(state().fetchModels("o")).resolves.toEqual(["x", "y"]);
-    await expect(state().checkProvider("o", "m1")).resolves.toBe(
-        "401 Unauthorized",
-    );
 });
 
 it("asks the engine to build the models a provider is about to list", async () => {

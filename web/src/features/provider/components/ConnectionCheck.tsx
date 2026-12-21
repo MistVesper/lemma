@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { failureText } from "@/i18n/failure-text";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import { toFailure } from "@/rpc/errors";
-import { FailureLines } from "@/store/failure-notice";
+import { FailureLine } from "@/store/failure-notice";
 import {
     Button,
     CheckIcon,
@@ -22,7 +22,7 @@ import type { ApiFormat } from "../api-format";
 type CheckResult =
     | { status: "checking" }
     | { status: "passed" }
-    | { status: "failed"; message: string; detail: string };
+    | { status: "failed"; failure: Failure };
 
 type CheckStatus = CheckResult["status"] | "idle";
 
@@ -49,8 +49,11 @@ interface ConnectionCheckProps {
      */
     target: ConnectionTarget;
     disabled: boolean;
-    /** Resolves to the upstream failure message, empty when the model answered. */
-    onCheck: (model: string) => Promise<string>;
+    /**
+     * Resolves once the model answered; a failed check rejects with its
+     * failure.
+     */
+    onCheck: (model: string) => Promise<void>;
 }
 
 const STATUS_TONES = {
@@ -100,21 +103,11 @@ export function ConnectionCheck({
         setResult({ snapshot, status: "checking" });
         let next: CheckResult | null;
         try {
-            const message = await onCheck(checked);
-            next =
-                message === ""
-                    ? { status: "passed" }
-                    : { status: "failed", message, detail: "" };
+            await onCheck(checked);
+            next = { status: "passed" };
         } catch (e) {
             const failure = toFailure(e);
-            next =
-                failure === undefined
-                    ? null
-                    : {
-                          status: "failed",
-                          message: failureText(failure, t),
-                          detail: failure.detail,
-                      };
+            next = failure === undefined ? null : { status: "failed", failure };
         }
         setResult((r) => {
             if (r === null || !matchesSnapshot(r.snapshot, target, checked)) {
@@ -141,9 +134,8 @@ export function ConnectionCheck({
             }
             error={
                 current?.status === "failed" ? (
-                    <FailureLines
-                        lines={[current.message]}
-                        detail={current.detail}
+                    <FailureLine
+                        failure={current.failure}
                         t={t}
                     />
                 ) : undefined

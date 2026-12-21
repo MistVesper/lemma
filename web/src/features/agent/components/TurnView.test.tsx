@@ -5,6 +5,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
+import { FailureSchema, Unavailable_Reason } from "@/gen/lemma/v1/errors_pb";
+import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import {
     MessageRole,
     MessageSchema,
@@ -23,6 +25,7 @@ type BlockInit = NonNullable<
 const STATUS = {
     done: MessageStatus.DONE,
     aborted: MessageStatus.ABORTED,
+    error: MessageStatus.ERROR,
     streaming: MessageStatus.UNSPECIFIED,
 };
 
@@ -40,6 +43,8 @@ const baseItem = (
         model?: string;
         createdAtMs?: number;
         thinkingFinishedMs?: number;
+        failure?: Failure;
+        contentFiltered?: boolean;
     } = {},
 ): Message => {
     const blocks: BlockInit[] = [];
@@ -64,6 +69,8 @@ const baseItem = (
         providerId: role === "assistant" ? "p1" : "",
         model: patch.model ?? (role === "assistant" ? "m1" : ""),
         blocks,
+        contentFiltered: patch.contentFiltered ?? false,
+        ...(patch.failure === undefined ? {} : { failure: patch.failure }),
         ...(patch.createdAtMs === undefined
             ? {}
             : { createdAt: timestampFromMs(patch.createdAtMs) }),
@@ -297,4 +304,74 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
         />,
     );
     expect(screen.getByText("Empty settled")).toBeDefined();
+});
+
+it("shows a failure line with its detail under a failed reply and notes a filtered one", async () => {
+    const user = userEvent.setup();
+    const onInspectStep = vi.fn<(step: TurnStep) => void>();
+    const onInspectCode = vi.fn<(code: string, language: string) => void>();
+    const failure = create(FailureSchema, {
+        kind: {
+            case: "unavailable",
+            value: { reason: Unavailable_Reason.REPLY_INTERRUPTED },
+        },
+        detail: "stream ended without a terminal event",
+    });
+
+    const { rerender } = render(
+        <TurnView
+            turn={{
+                id: "t1",
+                userMessage: baseItem("u1", "user", { content: "Ask" }),
+                finalReply: baseItem("a1", "assistant", {
+                    content: "Partial",
+                    status: "error",
+                    failure,
+                }),
+                steps: [],
+                open: false,
+            }}
+            activePaneStepId={undefined}
+            onInspectStep={onInspectStep}
+            onInspectCode={onInspectCode}
+        />,
+    );
+
+    expect(
+        screen.getByText("The reply was interrupted, try again"),
+    ).toBeDefined();
+    expect(
+        screen.queryByText("stream ended without a terminal event"),
+    ).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+
+    expect(
+        screen.getByText("stream ended without a terminal event"),
+    ).toBeDefined();
+
+    rerender(
+        <TurnView
+            turn={{
+                id: "t2",
+                userMessage: baseItem("u2", "user", { content: "Ask again" }),
+                finalReply: baseItem("a2", "assistant", {
+                    content: "Cut short",
+                    contentFiltered: true,
+                }),
+                steps: [],
+                open: false,
+            }}
+            activePaneStepId={undefined}
+            onInspectStep={onInspectStep}
+            onInspectCode={onInspectCode}
+        />,
+    );
+
+    expect(
+        screen.getByText("The provider's content policy stopped this reply"),
+    ).toBeDefined();
+    expect(screen.queryByText("The reply was interrupted, try again")).toBe(
+        null,
+    );
 });

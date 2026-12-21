@@ -68,7 +68,7 @@ class FakeLemmaApi : LemmaApi {
         ids.map { sampleModel(it) }
     }
     var onFetchModels: suspend (id: String) -> List<String> = { emptyList() }
-    var onCheckProvider: suspend (id: String, model: String) -> String = { _, _ -> "" }
+    var onCheckProvider: suspend (id: String, model: String) -> Unit = { _, _ -> }
     var onListWebProviders: suspend () -> List<WebProvider> = { emptyList() }
     var onUpdateWebProvider: suspend (UpdateWebProviderRequest) -> WebProvider = { req ->
         sampleWebProvider(req.id, WebProvider.Kind.KIND_NATIVE, "Native")
@@ -188,9 +188,9 @@ class FakeLemmaApi : LemmaApi {
         return onFetchModels(id)
     }
 
-    override suspend fun checkProvider(id: String, model: String): String {
+    override suspend fun checkProvider(id: String, model: String) {
         calls += Call("checkProvider", id, model)
-        return onCheckProvider(id, model)
+        onCheckProvider(id, model)
     }
 
     override suspend fun listWebProviders(): List<WebProvider> {

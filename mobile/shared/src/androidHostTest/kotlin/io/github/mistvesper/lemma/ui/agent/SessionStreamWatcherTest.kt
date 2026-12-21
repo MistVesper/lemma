@@ -79,7 +79,7 @@ class SessionStreamWatcherTest {
         throw ServiceException(requestTimeoutFailure())
     }
 
-    private val failed = turnOutcome { error = turnError { message = "boom" } }
+    private val failed = turnOutcome { error = turnError { failure = generalFailure("boom") } }
     private val aborted = turnOutcome { this.aborted = turnAborted {} }
 
     @Test

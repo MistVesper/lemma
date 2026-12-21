@@ -14,7 +14,6 @@ import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +46,6 @@ internal class OpenSession(
     private var messages by mutableStateOf(emptyList<Message>())
     private var leafId by mutableStateOf<String?>(null)
     private var rewind by mutableStateOf<Rewind?>(null)
-    private var failure by mutableStateOf<LocalFailure?>(null)
 
     var live by mutableStateOf<LiveState?>(null)
         private set
@@ -67,10 +65,7 @@ internal class OpenSession(
     /** The failed reply that ended the last closed turn, or null when that turn did not fail. */
     fun turnFailure(): TurnFailure? {
         val failed = conversation.failedStep ?: return null
-        val notice =
-            if (failed.error.isNotEmpty()) FailureNotice(UiText.Raw(failed.error), "")
-            else failure?.takeIf { it.messageId == failed.id }?.notice
-        return TurnFailure(failed.id, notice, failed.model)
+        return TurnFailure(failed.id, failed.failure, failed.providerId, failed.model)
     }
 
     /** Loads the session, passing its active path newest first to [onLoaded], then any run. */
@@ -197,7 +192,6 @@ internal class OpenSession(
     private fun watch() = runFrom(WatchState(messages, leafId, openLive(emptyList())), null)
 
     private fun runFrom(initial: WatchState, pending: PendingSend?) {
-        failure = null
         commit(initial)
         val next =
             LiveTurnRunner(
@@ -210,7 +204,6 @@ internal class OpenSession(
                     commitIntervalMillis = commitIntervalMillis,
                     onTurn = onTurn,
                     onCommit = ::commit,
-                    onFailed = { messageId, notice -> failure = LocalFailure(messageId, notice) },
                     onFinish = ::finish,
                 ),
                 initial,
@@ -247,8 +240,6 @@ internal class OpenSession(
         val parentId: String?,
         val previousDraft: String,
     )
-
-    private class LocalFailure(val messageId: String, val notice: FailureNotice)
 }
 
 private fun List<Message>.withLabel(messageId: String, saved: Message): List<Message> = map {

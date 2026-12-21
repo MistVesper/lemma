@@ -37,6 +37,7 @@ import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.ui.agent.SessionStage
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.preferences.AppearanceScreen
+import io.github.mistvesper.lemma.ui.provider.ProviderDetailRoute
 import io.github.mistvesper.lemma.ui.provider.ProviderGraph
 import io.github.mistvesper.lemma.ui.provider.providerGraph
 import io.github.mistvesper.lemma.ui.session.SessionListViewModel
@@ -117,6 +118,13 @@ private fun NavGraphBuilder.appRoutes(
                 createSession = sessions::createSession,
                 onOpenDrawer = openDrawer,
                 onManageProviders = { navController.navigate(ProviderGraph) },
+                onOpenProvider = { id ->
+                    if (id.isEmpty()) {
+                        navController.navigate(ProviderGraph)
+                    } else {
+                        navController.navigate(ProviderDetailRoute(id))
+                    }
+                },
             )
         }
     }

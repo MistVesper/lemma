@@ -5,6 +5,7 @@ import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.Model
 import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.gen.lemma.v1.Unauthenticated
 import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
@@ -18,10 +19,9 @@ import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.client.unauthenticatedFailure
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.client.withTools
-import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
 import kotlin.test.AfterTest
@@ -535,7 +535,10 @@ class ProviderDetailViewModelTest {
 
     @Test
     fun theCheckUsesTheStoredProviderAndIsGatedWhileDirty() = runTest {
-        api.onCheckProvider = { _, model -> if (model == "gpt-4o") "" else "upstream 401" }
+        val rejected = unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID)
+        api.onCheckProvider = { _, model ->
+            if (model != "gpt-4o") throw ServiceException(rejected)
+        }
         val viewModel = viewModel()
 
         viewModel.check()
@@ -552,10 +555,7 @@ class ProviderDetailViewModelTest {
         viewModel.discardEdits()
         viewModel.check()
         advanceUntilIdle()
-        assertEquals(
-            CheckResult.Failed(FailureNotice(UiText.Raw("upstream 401"), "")),
-            viewModel.checkResult,
-        )
+        assertEquals(CheckResult.Failed(failureNotice(rejected)), viewModel.checkResult)
         assertEquals(Call("checkProvider", "openai", "gpt-4o-mini"), api.calls.last())
 
         viewModel.apiKey = "sk-rotated"
@@ -698,10 +698,16 @@ class ProviderDetailViewModelTest {
 
     @Test
     fun onlyTheLatestCheckReports() = runTest {
-        val first = CompletableDeferred<String>()
-        val second = CompletableDeferred<String>()
+        val rejected = unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID)
+        val first = CompletableDeferred<Unit>()
+        val second = CompletableDeferred<Unit>()
         api.onCheckProvider = { _, model ->
-            if (model == "gpt-4o") first.await() else second.await()
+            if (model == "gpt-4o") {
+                first.await()
+                throw ServiceException(rejected)
+            }
+            second.await()
+            throw ServiceException(rejected)
         }
         val viewModel = viewModel()
 
@@ -710,16 +716,13 @@ class ProviderDetailViewModelTest {
         viewModel.pickedCheckModel = "gpt-4o-mini"
         viewModel.check()
         advanceUntilIdle()
-        first.complete("")
+        first.complete(Unit)
         advanceUntilIdle()
         assertEquals(CheckResult.Checking, viewModel.checkResult)
 
-        second.complete("upstream 401")
+        second.complete(Unit)
         advanceUntilIdle()
-        assertEquals(
-            CheckResult.Failed(FailureNotice(UiText.Raw("upstream 401"), "")),
-            viewModel.checkResult,
-        )
+        assertEquals(CheckResult.Failed(failureNotice(rejected)), viewModel.checkResult)
     }
 }
 

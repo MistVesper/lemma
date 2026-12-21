@@ -32,13 +32,12 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
-import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
 import io.github.mistvesper.lemma.ui.components.plainTextClipEntry
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_reconnecting
 import lemma.mobile.shared.generated.resources.common_app_name
 import lemma.mobile.shared.generated.resources.common_copy_details
-import lemma.mobile.shared.generated.resources.errors_agent_failed
+import lemma.mobile.shared.generated.resources.session_open_provider_settings
 import lemma.mobile.shared.generated.resources.session_retry_with_model
 import lemma.mobile.shared.generated.resources.session_rewind_banner
 import lemma.mobile.shared.generated.resources.session_rewind_restore
@@ -58,6 +57,7 @@ internal fun SessionStage(
     createSession: suspend () -> Session,
     onOpenDrawer: () -> Unit,
     onManageProviders: () -> Unit,
+    onOpenProvider: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val composerFocus = remember { FocusRequester() }
@@ -138,6 +138,8 @@ internal fun SessionStage(
                 onRestore = viewModel::cancelRewind,
                 onSwitchModel = openModelPicker,
                 onRetry = viewModel::retry,
+                onOpenProvider = onOpenProvider,
+                onNewSession = viewModel::newSession,
             )
             viewModel.live?.let { live ->
                 RunningStatusRow(
@@ -237,6 +239,8 @@ private fun ComposerNotice(
     onRestore: () -> Unit,
     onSwitchModel: () -> Unit,
     onRetry: () -> Unit,
+    onOpenProvider: (String) -> Unit,
+    onNewSession: () -> Unit,
 ) {
     if (rewinding) {
         ComposerDock(
@@ -249,38 +253,39 @@ private fun ComposerNotice(
                 onClick = onRestore,
             )
         }
-    } else if (failure != null) {
-        ComposerDock(
-            message =
-                failure.notice?.text?.text() ?: stringResource(Res.string.errors_agent_failed),
-            color = LemmaTheme.colors.destructive,
-        ) {
-            failure.notice
-                ?.detail
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { detail ->
-                    LemmaCopyButton(
-                        text = detail,
-                        label = stringResource(Res.string.common_copy_details),
-                    )
-                }
+        return
+    }
+    if (failure == null) return
+    val actions = failureActions(failure.failure)
+    if (actions.isEmpty()) return
+    ComposerDock(message = null) {
+        actions.forEachIndexed { index, action ->
             ComposerAction(
-                text = stringResource(Res.string.session_switch_model_retry),
-                primary = false,
-                onClick = onSwitchModel,
-            )
-            ComposerAction(
-                text =
-                    stringResource(
-                        Res.string.session_retry_with_model,
-                        model ?: failure.model,
-                    ),
-                primary = true,
-                onClick = onRetry,
+                text = action.label(failure, model),
+                primary = index == 0,
+                onClick = {
+                    when (action) {
+                        FailureAction.Retry -> onRetry()
+                        FailureAction.SwitchModel -> onSwitchModel()
+                        FailureAction.OpenProviderSettings -> onOpenProvider(failure.providerId)
+                        FailureAction.NewSession -> onNewSession()
+                    }
+                },
             )
         }
     }
 }
+
+@Composable
+private fun FailureAction.label(failure: TurnFailure, model: String?): String =
+    when (this) {
+        FailureAction.Retry ->
+            stringResource(Res.string.session_retry_with_model, model ?: failure.model)
+        FailureAction.SwitchModel -> stringResource(Res.string.session_switch_model_retry)
+        FailureAction.OpenProviderSettings ->
+            stringResource(Res.string.session_open_provider_settings)
+        FailureAction.NewSession -> stringResource(Res.string.sidebar_new_session)
+    }
 
 private fun AgentViewModel.openTreeRow(row: TreeRow, composerFocus: FocusRequester) {
     if (row.question) {

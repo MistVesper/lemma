@@ -5,14 +5,25 @@ import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_ASSISTANT as Assistant
 import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_TOOL as Tool
 import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_USER as User
+import io.github.mistvesper.gen.lemma.v1.MessageStatus
+import io.github.mistvesper.gen.lemma.v1.Unavailable
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.lemma.client.sampleMessage
+import io.github.mistvesper.lemma.client.unavailableFailure
 import io.github.mistvesper.lemma.client.withText
 import io.github.mistvesper.lemma.i18n.UiText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import lemma.mobile.shared.generated.resources.Res
+import lemma.mobile.shared.generated.resources.allStringResources
+import org.jetbrains.compose.resources.StringResource
+
+private fun resource(name: String): StringResource = Res.allStringResources.getValue(name)
 
 class SessionTreeTest {
+
+    private val interrupted =
+        unavailableFailure(Unavailable.Reason.REASON_REPLY_INTERRUPTED, "stream closed")
 
     private fun message(
         id: String,
@@ -62,7 +73,10 @@ class SessionTreeTest {
                 message("a1", Assistant, "u1", content = "reply 1"),
                 message("t1", Tool, "a1", content = "tool out"),
                 message("u2a", User, "t1", content = "branch off"),
-                message("a2a", Assistant, "u2a").copy { error = "failed" },
+                message("a2a", Assistant, "u2a").copy {
+                    status = MessageStatus.MESSAGE_STATUS_ERROR
+                    failure = interrupted
+                },
                 message("u2c", User, "t1", content = "branch off 2"),
                 message("u2b", User, "t1", content = "branch active"),
                 message("a2b", Assistant, "u2b", content = "active leaf"),
@@ -85,7 +99,10 @@ class SessionTreeTest {
             tree.rows.map { listOf(it.id, it.depth, it.onPath, it.isLeaf) },
         )
         assertEquals(UiText.Raw("reply 1"), tree.rows[1].title)
-        assertEquals(UiText.Raw("failed"), tree.rows[5].title)
+        assertEquals(
+            UiText.Resource(resource("failure_unavailable_reply_interrupted")),
+            tree.rows[5].title,
+        )
     }
 
     @Test

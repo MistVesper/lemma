@@ -7,13 +7,22 @@ import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.Internal
 import io.github.mistvesper.gen.lemma.v1.InvalidArgument
 import io.github.mistvesper.gen.lemma.v1.NotFound
+import io.github.mistvesper.gen.lemma.v1.PermissionDenied
+import io.github.mistvesper.gen.lemma.v1.ResourceExhausted
+import io.github.mistvesper.gen.lemma.v1.Unauthenticated
+import io.github.mistvesper.gen.lemma.v1.Unavailable
 import io.github.mistvesper.lemma.client.dataLossFailure
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.failedPreconditionFailure
 import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.generalFailure
+import io.github.mistvesper.lemma.client.invalidArgumentFailure
 import io.github.mistvesper.lemma.client.notFoundFailure
+import io.github.mistvesper.lemma.client.permissionDeniedFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
+import io.github.mistvesper.lemma.client.resourceExhaustedFailure
+import io.github.mistvesper.lemma.client.unauthenticatedFailure
+import io.github.mistvesper.lemma.client.unavailableFailure
 import io.github.mistvesper.lemma.client.violation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,24 +87,63 @@ private val VIOLATION_CASES =
         ),
     )
 
+private val UNKNOWN_REASON_CASES =
+    listOf(
+        Failure.newBuilder()
+            .setUnauthenticated(Unauthenticated.newBuilder().setReasonValue(999))
+            .build(),
+        Failure.newBuilder()
+            .setPermissionDenied(PermissionDenied.newBuilder().setReasonValue(999))
+            .build(),
+        Failure.newBuilder()
+            .setResourceExhausted(ResourceExhausted.newBuilder().setReasonValue(999))
+            .build(),
+        Failure.newBuilder().setUnavailable(Unavailable.newBuilder().setReasonValue(999)).build(),
+    )
+
 class FailureTextTest {
 
     @Test
     fun everyReasonResolvesToTheResourceOfItsName() {
         val expected =
             listOf(
+                "failure_invalid_argument_context_limit" to
+                    invalidArgumentFailure(InvalidArgument.Reason.REASON_CONTEXT_LIMIT),
+                "failure_invalid_argument_provider_rejected" to
+                    invalidArgumentFailure(InvalidArgument.Reason.REASON_PROVIDER_REJECTED),
                 "failure_not_found_session" to notFoundFailure(NotFound.Resource.RESOURCE_SESSION),
                 "failure_not_found_provider" to
                     notFoundFailure(NotFound.Resource.RESOURCE_PROVIDER),
                 "failure_not_found_message" to notFoundFailure(NotFound.Resource.RESOURCE_MESSAGE),
                 "failure_not_found_directory" to
                     notFoundFailure(NotFound.Resource.RESOURCE_DIRECTORY),
+                "failure_not_found_model" to notFoundFailure(NotFound.Resource.RESOURCE_MODEL),
                 "failure_failed_precondition_session_busy" to
                     failedPreconditionFailure(FailedPrecondition.Reason.REASON_SESSION_BUSY),
                 "failure_failed_precondition_api_key_required" to
                     failedPreconditionFailure(FailedPrecondition.Reason.REASON_API_KEY_REQUIRED),
+                "failure_failed_precondition_endpoint_mismatch" to
+                    failedPreconditionFailure(FailedPrecondition.Reason.REASON_ENDPOINT_MISMATCH),
+                "failure_unauthenticated_api_key_invalid" to
+                    unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID),
+                "failure_permission_denied_provider_denied" to
+                    permissionDeniedFailure(PermissionDenied.Reason.REASON_PROVIDER_DENIED),
+                "failure_resource_exhausted_rate_limited" to
+                    resourceExhaustedFailure(ResourceExhausted.Reason.REASON_RATE_LIMITED),
+                "failure_resource_exhausted_quota_exhausted" to
+                    resourceExhaustedFailure(ResourceExhausted.Reason.REASON_QUOTA_EXHAUSTED),
+                "failure_resource_exhausted_rate_or_quota" to
+                    resourceExhaustedFailure(ResourceExhausted.Reason.REASON_RATE_OR_QUOTA),
                 "failure_unavailable_engine_disconnected" to engineDisconnectedFailure(),
                 "failure_unavailable_request_timeout" to requestTimeoutFailure(),
+                "failure_unavailable_provider_unreachable" to
+                    unavailableFailure(Unavailable.Reason.REASON_PROVIDER_UNREACHABLE),
+                "failure_unavailable_provider_failure" to
+                    unavailableFailure(Unavailable.Reason.REASON_PROVIDER_FAILURE),
+                "failure_unavailable_provider_timeout" to
+                    unavailableFailure(Unavailable.Reason.REASON_PROVIDER_TIMEOUT),
+                "failure_unavailable_reply_interrupted" to
+                    unavailableFailure(Unavailable.Reason.REASON_REPLY_INTERRUPTED),
                 "failure_data_loss_api_key_unreadable" to
                     dataLossFailure(DataLoss.Reason.REASON_API_KEY_UNREADABLE),
                 GENERAL to generalFailure(),
@@ -130,14 +178,27 @@ class FailureTextTest {
         assertTrue(
             names.containsAll(
                 listOf(
+                    "failure_invalid_argument_context_limit",
+                    "failure_invalid_argument_provider_rejected",
                     "failure_not_found_session",
                     "failure_not_found_provider",
                     "failure_not_found_message",
                     "failure_not_found_directory",
+                    "failure_not_found_model",
                     "failure_failed_precondition_session_busy",
                     "failure_failed_precondition_api_key_required",
+                    "failure_failed_precondition_endpoint_mismatch",
+                    "failure_unauthenticated_api_key_invalid",
+                    "failure_permission_denied_provider_denied",
+                    "failure_resource_exhausted_rate_limited",
+                    "failure_resource_exhausted_quota_exhausted",
+                    "failure_resource_exhausted_rate_or_quota",
                     "failure_unavailable_engine_disconnected",
                     "failure_unavailable_request_timeout",
+                    "failure_unavailable_provider_unreachable",
+                    "failure_unavailable_provider_failure",
+                    "failure_unavailable_provider_timeout",
+                    "failure_unavailable_reply_interrupted",
                     "failure_data_loss_api_key_unreadable",
                     GENERAL,
                     "failure_field_provider_identifier",
@@ -192,19 +253,21 @@ class FailureTextTest {
 
         val general = UiText.Resource(resource(GENERAL))
         val generalLine = UiText.Lines(listOf(general))
+        val cases =
+            listOf(
+                unset,
+                unknownReason,
+                unknownRule,
+                unknownField,
+                unspecified,
+                unspecifiedArgument,
+                unknownInternalReason,
+            ) + UNKNOWN_REASON_CASES
 
         assertEquals(
-            listOf(general, general, generalLine, generalLine, general, general, general),
-            listOf(
-                    unset,
-                    unknownReason,
-                    unknownRule,
-                    unknownField,
-                    unspecified,
-                    unspecifiedArgument,
-                    unknownInternalReason,
-                )
-                .map(::failureText),
+            listOf(general, general, generalLine, generalLine, general, general, general) +
+                List(UNKNOWN_REASON_CASES.size) { general },
+            cases.map(::failureText),
         )
     }
 

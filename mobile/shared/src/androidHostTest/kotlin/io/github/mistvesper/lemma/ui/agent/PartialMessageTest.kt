@@ -9,8 +9,10 @@ import io.github.mistvesper.gen.lemma.v1.thinkingDelta
 import io.github.mistvesper.gen.lemma.v1.toolCallStarted
 import io.github.mistvesper.lemma.client.epochMillis
 import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.client.generalFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 
 class PartialMessageTest {
@@ -74,7 +76,8 @@ class PartialMessageTest {
         }
         val running = runningToolResult(call, "a1", at)
         val bare = runningToolResult(call, null, null)
-        val outcome = outcomeMessage("q1", MessageStatus.MESSAGE_STATUS_ERROR, "boom", at)
+        val failure = generalFailure("boom")
+        val outcome = outcomeMessage("q1", MessageStatus.MESSAGE_STATUS_ERROR, failure, at)
 
         assertEquals(
             listOf("tool-call:c1", "a1", "c1", "bash", 2_000L, 2_000L),
@@ -92,18 +95,21 @@ class PartialMessageTest {
             listOf(bare.parentIdOrNull, bare.createdAtMillis, bare.toolResult.hasStartedAt()),
         )
         assertEquals(
-            listOf("q1:outcome", "q1", MessageStatus.MESSAGE_STATUS_ERROR, "boom", 2_000L),
+            listOf("q1:outcome", "q1", MessageStatus.MESSAGE_STATUS_ERROR, failure, 2_000L),
             listOf(
                 outcome.id,
                 outcome.parentId,
                 outcome.status,
-                outcome.error,
+                outcome.failure,
                 outcome.createdAtMillis,
             ),
         )
         assertEquals(
             null,
-            outcomeMessage("q1", MessageStatus.MESSAGE_STATUS_ABORTED, "", null).createdAtMillis,
+            outcomeMessage("q1", MessageStatus.MESSAGE_STATUS_ABORTED, null, null).createdAtMillis,
+        )
+        assertFalse(
+            outcomeMessage("q1", MessageStatus.MESSAGE_STATUS_ABORTED, null, at).hasFailure()
         )
     }
 
@@ -174,20 +180,24 @@ class PartialMessageTest {
 
     @Test
     fun settlingLocallyKeepsAnUnchangedMessageAndClosesOpenThinking() {
+        val failure = generalFailure("boom")
         val settled = stepOf("a1", "q1", textOf("x"))
-        val failed = settled.withStatus(MessageStatus.MESSAGE_STATUS_ERROR, "boom", at)
+        val failed = settled.withStatus(MessageStatus.MESSAGE_STATUS_ERROR, failure, at)
         val open = stepOf("a2", "q1", thinkingOf("p", startedAt = 1_000), status = streaming)
 
-        assertSame(settled, settled.withStatus(MessageStatus.MESSAGE_STATUS_DONE, "", at))
-        assertSame(failed, failed.withStatus(MessageStatus.MESSAGE_STATUS_ERROR, "boom", at))
-        assertEquals(MessageStatus.MESSAGE_STATUS_ERROR to "boom", failed.status to failed.error)
+        assertSame(settled, settled.withStatus(MessageStatus.MESSAGE_STATUS_DONE, null, at))
+        assertSame(failed, failed.withStatus(MessageStatus.MESSAGE_STATUS_ERROR, failure, at))
+        assertEquals(MessageStatus.MESSAGE_STATUS_ERROR to failure, failed.status to failed.failure)
         assertEquals(
-            "late",
-            settled.withStatus(MessageStatus.MESSAGE_STATUS_DONE, "late", null).error,
+            generalFailure("late"),
+            failed
+                .withStatus(MessageStatus.MESSAGE_STATUS_ERROR, generalFailure("late"), at)
+                .failure,
         )
+        assertFalse(settled.withStatus(MessageStatus.MESSAGE_STATUS_DONE, null, at).hasFailure())
         assertEquals(
             listOf(thinkingOf("p", 1_000, 2_000)),
-            open.withStatus(streaming, "", at).blocksList,
+            open.withStatus(streaming, null, at).blocksList,
         )
     }
 }

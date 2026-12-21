@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.i18n.failureText
 
 /** The [rows] of a session's message tree and its [pathCount], one path per leaf row. */
 @Immutable internal data class SessionTree(val rows: List<TreeRow>, val pathCount: Int)
@@ -77,7 +78,7 @@ private class TreeBuilder(
             TreeRow(
                 id = tail.id,
                 question = false,
-                title = UiText.Raw(text ?: reply.error.ifEmpty { reply.model }),
+                title = text?.let { UiText.Raw(it) } ?: reply.failureTitle(),
                 label = chain.asReversed().firstNotNullOfOrNull { it.labelOrNull },
                 depth = 0,
                 onPath = chain.any { it.id in onPath },
@@ -86,3 +87,7 @@ private class TreeBuilder(
         return TreeNode(row, children)
     }
 }
+
+/** What a reply row without text shows: why it failed, or else its model. */
+private fun Message.failureTitle(): UiText =
+    if (hasFailure()) failureText(failure) else UiText.Raw(model)

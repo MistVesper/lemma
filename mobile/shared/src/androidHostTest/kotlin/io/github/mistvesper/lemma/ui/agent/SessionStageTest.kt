@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +36,10 @@ import io.github.mistvesper.gen.lemma.v1.InputDelivery
 import io.github.mistvesper.gen.lemma.v1.InputDisposition
 import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
 import io.github.mistvesper.gen.lemma.v1.MessageRole as ProtoMessageRole
+import io.github.mistvesper.gen.lemma.v1.MessageStatus
 import io.github.mistvesper.gen.lemma.v1.SendInputRequest
+import io.github.mistvesper.gen.lemma.v1.Unauthenticated
+import io.github.mistvesper.gen.lemma.v1.Unavailable
 import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
 import io.github.mistvesper.gen.lemma.v1.contentBlock
 import io.github.mistvesper.gen.lemma.v1.copy
@@ -66,6 +70,8 @@ import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
+import io.github.mistvesper.lemma.client.unauthenticatedFailure
+import io.github.mistvesper.lemma.client.unavailableFailure
 import io.github.mistvesper.lemma.client.withText
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -89,6 +95,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 private const val TALL_SCREEN = "w411dp-h891dp"
+private const val INTERRUPTED_TEXT = "The reply was interrupted, try again"
+private const val PROVIDER_FAILURE_TEXT =
+    "The provider failed or is overloaded, try again or switch models"
+private const val API_KEY_TEXT = "The API key is invalid, update it in the provider settings"
+private const val CONTENT_FILTERED_TEXT = "The provider's content policy stopped this reply"
 
 @RunWith(RobolectricTestRunner::class)
 class SessionStageTest {
@@ -111,7 +122,13 @@ class SessionStageTest {
             }
         }
     private var providerRequests = 0
+    private val openedProviders = mutableListOf<String>()
     private val unreachable = "Connection failed, try again"
+    private val interrupted =
+        unavailableFailure(Unavailable.Reason.REASON_REPLY_INTERRUPTED, "upstream closed")
+    private val providerFailure =
+        unavailableFailure(Unavailable.Reason.REASON_PROVIDER_FAILURE, "upstream 500")
+    private val keyFailure = unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID)
     private val elapsedTime =
         SemanticsMatcher("shows the elapsed time") { node ->
             node.config
@@ -136,6 +153,7 @@ class SessionStageTest {
                     createSession = api::createSession,
                     onOpenDrawer = {},
                     onManageProviders = { providerRequests++ },
+                    onOpenProvider = { openedProviders += it },
                 )
             }
         }
@@ -253,7 +271,7 @@ class SessionStageTest {
                     sampleToolCallStarted(4, 1, "c1", "bash", """{"cmd":"date"}"""),
                     sampleMessageSettled(5, toolMsg),
                     sampleStepStarted(6, "a2", "t1"),
-                    sampleTurnError(7, "upstream closed"),
+                    sampleTurnError(7, interrupted),
                 )
             )
         }
@@ -261,7 +279,7 @@ class SessionStageTest {
 
         send("What day is it?")
 
-        compose.onAllNodesWithText("upstream closed").assertCountEquals(1)
+        compose.onAllNodesWithText(INTERRUPTED_TEXT).assertCountEquals(1)
         compose.onNodeWithText("Check the clock").assertDoesNotExist()
         compose.onNodeWithText("Thought · ran {\"cmd\":\"date\"}").performClick()
         compose.onNodeWithText("2 steps").performScrollTo().assertIsDisplayed()
@@ -410,10 +428,10 @@ class SessionStageTest {
     }
 
     @Test
-    fun aFailedTurnTakesOverTheComposerUntilItIsRetried() {
+    fun aFailedTurnOffersItsActionsUntilItIsRetried() {
         api.onSendInput = { _ ->
             if (api.calls.count { it.name == "sendInput" } == 1) {
-                throw ServiceException(engineDisconnectedFailure())
+                throw ServiceException(providerFailure)
             }
             sendInputResponse {
                 messageId = "q2"
@@ -433,12 +451,12 @@ class SessionStageTest {
         showStage()
 
         send("Hello")
-        compose.onAllNodesWithText(unreachable).assertCountEquals(1)
+        compose.onAllNodesWithText(PROVIDER_FAILURE_TEXT).assertCountEquals(1)
         compose.onNodeWithText("Retry with gpt-4o").performClick()
 
         compose.onNodeWithText("Hi").assertIsDisplayed()
         compose.onNodeWithText("Retry with gpt-4o").assertDoesNotExist()
-        compose.onAllNodesWithText(unreachable).assertCountEquals(0)
+        compose.onAllNodesWithText(PROVIDER_FAILURE_TEXT).assertCountEquals(0)
         val req = lastSendRequest()
         assertEquals("session-1", req.sessionId)
         assertEquals("Hello", req.content)
@@ -449,13 +467,126 @@ class SessionStageTest {
     }
 
     @Test
+    fun aKeyFailureOpensItsProviderAndOffersNoRetry() {
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(
+                    userMessage("q1", "q1"),
+                    reply("a1", "q1").copy {
+                        status = MessageStatus.MESSAGE_STATUS_ERROR
+                        failure = keyFailure
+                    },
+                ),
+                leafId = "a1",
+            )
+        }
+        val viewModel = showStage()
+        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
+        compose.waitUntil { viewModel.path.isNotEmpty() }
+
+        compose.onAllNodesWithText(API_KEY_TEXT).assertCountEquals(1)
+        compose.onNodeWithText("Retry with gpt-4o").assertDoesNotExist()
+        compose.onNodeWithText("Open provider settings").performClick()
+
+        assertEquals(listOf("openai"), openedProviders)
+    }
+
+    @Test
+    fun everyFailedReplyShowsItsFailureAndOnlyTheLastOneOffersActions() {
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(
+                    userMessage("q1", "q1"),
+                    reply("a1", "q1").copy {
+                        status = MessageStatus.MESSAGE_STATUS_ERROR
+                        failure = interrupted
+                    },
+                    userMessage("q2", "Next", "a1"),
+                    reply("a2", "q2").copy {
+                        status = MessageStatus.MESSAGE_STATUS_ERROR
+                        failure = providerFailure
+                    },
+                ),
+                leafId = "a2",
+            )
+        }
+        val viewModel = showStage()
+        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
+        compose.waitUntil { viewModel.path.isNotEmpty() }
+
+        compose.onNodeWithText(INTERRUPTED_TEXT).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(PROVIDER_FAILURE_TEXT).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Copy details").assertCountEquals(2)
+        compose.onNodeWithText("Retry with gpt-4o").assertIsDisplayed()
+        compose.onNodeWithText("Switch model").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFailedReplyExpandsItsDetailAndCollapsesItAgain() {
+        api.onSendInput = { throw ServiceException(interrupted) }
+        showStage()
+
+        send("Hello")
+
+        compose.onNodeWithContentDescription("Show details").performClick()
+        compose.onNodeWithText("upstream closed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Hide details").performClick()
+        compose.onNodeWithText("upstream closed").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedReplyKeepsItsPartialTextBesideItsFailureLine() {
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(
+                    userMessage("q1", "Hello"),
+                    reply("a1", "q1", "Partial answer").copy {
+                        status = MessageStatus.MESSAGE_STATUS_ERROR
+                        failure = interrupted
+                    },
+                ),
+                leafId = "a1",
+            )
+        }
+        val viewModel = showStage()
+        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
+        compose.waitUntil { viewModel.path.isNotEmpty() }
+
+        compose.onNodeWithText("Partial answer").assertIsDisplayed()
+        compose.onNodeWithText(INTERRUPTED_TEXT).assertIsDisplayed()
+    }
+
+    @Test
+    fun aContentFilteredReplySaysSo() {
+        api.onWatchSession = { _, _, _ ->
+            flowOf(
+                sampleWatchFrame(
+                    sampleTurnStarted(1, "q1", content = "Hello"),
+                    sampleStepStarted(2, "a1", "q1"),
+                    sampleMessageSettled(
+                        3,
+                        stepOf("a1", "q1", textOf("Half")).copy { contentFiltered = true },
+                    ),
+                    sampleTurnDone(4),
+                )
+            )
+        }
+        showStage()
+
+        send("Hello")
+
+        compose.onNodeWithText(CONTENT_FILTERED_TEXT).assertIsDisplayed()
+        compose.onNodeWithText("Half").assertIsDisplayed()
+    }
+
+    @Test
     fun theDockSwitchesTheModelToRetryWithAndANewTurnClosesIt() {
         api.onListProviders = { listOf(sampleProvider("openai", "gpt-4o", "gpt-4o-mini")) }
         api.onWatchSession = { _, _, _ ->
             flowOf(
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q1", content = "Hello"),
-                    sampleTurnError(2, "upstream closed"),
+                    sampleTurnError(2, providerFailure),
                 )
             )
         }

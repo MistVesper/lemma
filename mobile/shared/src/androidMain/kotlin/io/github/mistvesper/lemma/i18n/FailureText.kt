@@ -64,6 +64,12 @@ private fun reasonName(failure: Failure): String =
         Failure.KindCase.NOT_FOUND -> name("not_found", failure.notFound.resource.name, "RESOURCE_")
         Failure.KindCase.FAILED_PRECONDITION ->
             name("failed_precondition", failure.failedPrecondition.reason.name, "REASON_")
+        Failure.KindCase.UNAUTHENTICATED ->
+            name("unauthenticated", failure.unauthenticated.reason.name, "REASON_")
+        Failure.KindCase.PERMISSION_DENIED ->
+            name("permission_denied", failure.permissionDenied.reason.name, "REASON_")
+        Failure.KindCase.RESOURCE_EXHAUSTED ->
+            name("resource_exhausted", failure.resourceExhausted.reason.name, "REASON_")
         Failure.KindCase.UNAVAILABLE ->
             name("unavailable", failure.unavailable.reason.name, "REASON_")
         Failure.KindCase.DATA_LOSS -> name("data_loss", failure.dataLoss.reason.name, "REASON_")

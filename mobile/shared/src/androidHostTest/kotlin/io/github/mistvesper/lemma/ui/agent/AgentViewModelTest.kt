@@ -16,6 +16,7 @@ import io.github.mistvesper.gen.lemma.v1.NotFound
 import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.gen.lemma.v1.SendInputRequest
 import io.github.mistvesper.gen.lemma.v1.Session
+import io.github.mistvesper.gen.lemma.v1.Unavailable
 import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
 import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.gen.lemma.v1.queuedInput
@@ -31,6 +32,7 @@ import io.github.mistvesper.lemma.client.at
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.epochTimestamp
 import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.sampleMessage
@@ -50,6 +52,7 @@ import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
+import io.github.mistvesper.lemma.client.unavailableFailure
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.client.withText
 import io.github.mistvesper.lemma.data.ModelSelection
@@ -236,7 +239,7 @@ class AgentViewModelTest {
 
         send(viewModel, "Hello")
 
-        assertEquals(failureNotice(missingModel), viewModel.turnFailure?.notice)
+        assertEquals(missingModel, viewModel.turnFailure?.failure)
         assertNull(viewModel.error)
         assertEquals("", viewModel.input)
         val request = sendRequests().single()
@@ -634,13 +637,14 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun anErrorEventFailsTheTurnWithItsMessage() = runTest {
+    fun anErrorEventFailsTheTurnWithItsFailure() = runTest {
         startsAs("q1")
+        val failure = unavailableFailure(Unavailable.Reason.REASON_PROVIDER_FAILURE, "upstream 500")
         api.onWatchSession = { _, _, _ ->
             flowOf(
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q1", content = "Hello"),
-                    sampleTurnError(2, "upstream returned 500"),
+                    sampleTurnError(2, failure),
                 )
             )
         }
@@ -649,14 +653,8 @@ class AgentViewModelTest {
         send(viewModel, "Hello")
 
         val reply = viewModel.messages.last()
-        assertEquals(
-            MessageStatus.MESSAGE_STATUS_ERROR to "upstream returned 500",
-            reply.status to reply.error,
-        )
-        assertEquals(
-            TurnFailure("q1:outcome", FailureNotice(UiText.Raw("upstream returned 500"), ""), ""),
-            viewModel.turnFailure,
-        )
+        assertEquals(MessageStatus.MESSAGE_STATUS_ERROR to failure, reply.status to reply.failure)
+        assertEquals(TurnFailure("q1:outcome", failure, "", ""), viewModel.turnFailure)
         assertFalse(viewModel.turnRunning)
     }
 
@@ -669,7 +667,7 @@ class AgentViewModelTest {
 
         assertEquals(MessageStatus.MESSAGE_STATUS_ERROR, viewModel.messages.last().status)
         assertEquals(
-            TurnFailure("local-0:outcome", failureNotice(engineDisconnectedFailure()), ""),
+            TurnFailure("local-0:outcome", engineDisconnectedFailure(), "", ""),
             viewModel.turnFailure,
         )
         assertNull(viewModel.error)
@@ -702,6 +700,7 @@ class AgentViewModelTest {
 
     @Test
     fun aFailedReplyIsRetriedWithTheSelectedModelAsASiblingOfItsQuestion() = runTest {
+        val replyFailure = generalFailure("upstream returned 500")
         api.onListMessages = {
             sampleMessageTree(
                 listOf(
@@ -710,7 +709,7 @@ class AgentViewModelTest {
                     sampleMessage("q2", User, parentId = "a1"),
                     sampleMessage("a2", Assistant, "openai", "gpt-4o", "q2").withText("").copy {
                         status = MessageStatus.MESSAGE_STATUS_ERROR
-                        error = "upstream returned 500"
+                        failure = replyFailure
                     },
                 ),
                 leafId = "a2",
@@ -719,10 +718,7 @@ class AgentViewModelTest {
         api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
         val viewModel = viewModel()
         open(viewModel, trip)
-        assertEquals(
-            TurnFailure("a2", FailureNotice(UiText.Raw("upstream returned 500"), ""), "gpt-4o"),
-            viewModel.turnFailure,
-        )
+        assertEquals(TurnFailure("a2", replyFailure, "openai", "gpt-4o"), viewModel.turnFailure)
 
         viewModel.selectModel(ModelSelection("openai", "gpt-4o-mini"))
         viewModel.retry()
@@ -738,13 +734,15 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun aLocalFailureTextStaysWithTheReplyItEnded() = runTest {
+    fun aFailedReplyKeepsItsOwnFailureWhenThePathLeavesAndReturns() = runTest {
+        val stored = generalFailure("upstream returned 500")
         api.onListMessages = {
             sampleMessageTree(
                 listOf(
                     sampleMessage("q1", User),
                     sampleMessage("a1", Assistant, "openai", "gpt-4o", "q1").copy {
                         status = MessageStatus.MESSAGE_STATUS_ERROR
+                        failure = stored
                     },
                 ),
                 leafId = "a1",
@@ -753,16 +751,16 @@ class AgentViewModelTest {
         api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = viewModel()
         open(viewModel, trip)
-        assertEquals(TurnFailure("a1", null, "gpt-4o"), viewModel.turnFailure)
+        assertEquals(TurnFailure("a1", stored, "openai", "gpt-4o"), viewModel.turnFailure)
 
         send(viewModel, "Again")
         assertEquals(
-            TurnFailure("local-0:outcome", failureNotice(engineDisconnectedFailure()), ""),
+            TurnFailure("local-0:outcome", engineDisconnectedFailure(), "", ""),
             viewModel.turnFailure,
         )
 
         viewModel.rewind("local-0")
-        assertEquals(TurnFailure("a1", null, "gpt-4o"), viewModel.turnFailure)
+        assertEquals(TurnFailure("a1", stored, "openai", "gpt-4o"), viewModel.turnFailure)
     }
 
     @Test
@@ -871,7 +869,8 @@ class AgentViewModelTest {
                     sampleTurnStarted(1, "q3", parentId = "a2", content = "Fail"),
                     sampleStepStarted(2, "a3", "q3"),
                     sampleTextDelta(3, 0, "Partial"),
-                    lastOutcome = turnOutcome { error = turnError { message = "tail-fail" } },
+                    lastOutcome =
+                        turnOutcome { error = turnError { failure = generalFailure("tail-fail") } },
                 )
             )
         }
@@ -879,11 +878,11 @@ class AgentViewModelTest {
 
         val failed = viewModel.messages.last()
         assertEquals(
-            listOf("a3", MessageStatus.MESSAGE_STATUS_ERROR, "tail-fail"),
-            listOf(failed.id, failed.status, failed.error),
+            listOf("a3", MessageStatus.MESSAGE_STATUS_ERROR, generalFailure("tail-fail")),
+            listOf(failed.id, failed.status, failed.failure),
         )
         assertEquals(
-            TurnFailure("a3", FailureNotice(UiText.Raw("tail-fail"), ""), "gpt-4o"),
+            TurnFailure("a3", generalFailure("tail-fail"), "openai", "gpt-4o"),
             viewModel.turnFailure,
         )
     }
@@ -1043,8 +1042,8 @@ class AgentViewModelTest {
 
         assertEquals(1, api.calls.count { it.name == "watchSession" })
         assertEquals(
-            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)),
-            viewModel.turnFailure?.notice,
+            notFoundFailure(NotFound.Resource.RESOURCE_SESSION),
+            viewModel.turnFailure?.failure,
         )
         assertNull(viewModel.error)
         assertNull(viewModel.live)

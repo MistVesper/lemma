@@ -3,6 +3,7 @@ package io.github.mistvesper.lemma.ui.agent
 import com.google.protobuf.Timestamp
 import io.github.mistvesper.gen.lemma.v1.BlockDelta
 import io.github.mistvesper.gen.lemma.v1.ContentBlock
+import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.Message
 import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
@@ -66,14 +67,14 @@ internal fun runningToolResult(
 internal fun outcomeMessage(
     parentId: String,
     status: MessageStatus,
-    error: String,
+    failure: Failure?,
     createdAt: Timestamp?,
 ): Message = message {
     id = "$parentId:outcome"
     this.parentId = parentId
     role = MessageRole.MESSAGE_ROLE_ASSISTANT
     this.status = status
-    this.error = error
+    if (failure != null) this.failure = failure
     if (createdAt != null) this.createdAt = createdAt
 }
 
@@ -125,16 +126,17 @@ internal fun Message.withToolOutput(delta: String): Message =
     )
 
 /**
- * This message settled locally with [status] and [error], its open thinking blocks closed at [at];
- * an unchanged message keeps its identity.
+ * This message settled locally with [status] and [failure], its open thinking blocks closed at
+ * [at]; an unchanged message keeps its identity.
  */
-internal fun Message.withStatus(status: MessageStatus, error: String, at: Timestamp?): Message {
+internal fun Message.withStatus(status: MessageStatus, failure: Failure?, at: Timestamp?): Message {
     val blocks = blocksList.closingThinking(at, keepIndex = -1)
     val unchanged = blocks.indices.all { blocks[it] === blocksList[it] }
-    if (this.status == status && this.error == error && unchanged) return this
+    val sameFailure = if (failure == null) !hasFailure() else failure == this.failure
+    if (this.status == status && sameFailure && unchanged) return this
     return copy {
         this.status = status
-        this.error = error
+        if (failure == null) clearFailure() else this.failure = failure
         this.blocks.clear()
         this.blocks.addAll(blocks)
     }

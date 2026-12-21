@@ -33,11 +33,11 @@ internal fun applySessionEvent(state: WatchState, event: SessionEvent): WatchSta
         SessionEvent.KindCase.QUEUE_UPDATED ->
             state.copy(live = state.live.copy(queued = event.queueUpdated.itemsList))
         SessionEvent.KindCase.TURN_DONE ->
-            closeTurn(state, MessageStatus.MESSAGE_STATUS_DONE, "", at)
+            closeTurn(state, MessageStatus.MESSAGE_STATUS_DONE, null, at)
         SessionEvent.KindCase.TURN_ABORTED ->
-            closeTurn(state, MessageStatus.MESSAGE_STATUS_ABORTED, "", at)
+            closeTurn(state, MessageStatus.MESSAGE_STATUS_ABORTED, null, at)
         SessionEvent.KindCase.TURN_ERROR ->
-            closeTurn(state, MessageStatus.MESSAGE_STATUS_ERROR, event.turnError.message, at)
+            closeTurn(state, MessageStatus.MESSAGE_STATUS_ERROR, event.turnError.failure, at)
         SessionEvent.KindCase.WEB_SEARCH_STARTED,
         SessionEvent.KindCase.WEB_SEARCH_FINISHED,
         SessionEvent.KindCase.KIND_NOT_SET -> state

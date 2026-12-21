@@ -2,7 +2,6 @@ package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
 import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
 import io.github.mistvesper.lemma.ui.components.MarkdownChunk
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 
@@ -44,7 +43,7 @@ internal sealed interface MessageRow {
             get() = "$messageId:${chunk.index}"
     }
 
-    /** How [reply] ended: its stop notice, or its actions once it is done. */
+    /** How [reply] ended: its stop notice, its failure line, or its actions once it is done. */
     @Immutable
     data class Outcome(val reply: MessageEntry.Reply, override val startsEntry: Boolean) :
         MessageRow {
@@ -62,12 +61,6 @@ internal fun replyRows(reply: MessageEntry.Reply): List<MessageRow> {
             rows += MessageRow.Text(step.id, chunk, rows.isEmpty())
         }
     }
-    val outcome = reply.outcome
-    if (
-        outcome == MessageStatus.MESSAGE_STATUS_ABORTED ||
-            outcome == MessageStatus.MESSAGE_STATUS_DONE
-    ) {
-        rows += MessageRow.Outcome(reply, rows.isEmpty())
-    }
+    if (reply.outcome != null) rows += MessageRow.Outcome(reply, rows.isEmpty())
     return rows
 }

@@ -17,13 +17,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.gen.lemma.v1.MessageStatus
+import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
 import io.github.mistvesper.lemma.ui.components.MarkdownChunkView
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_aborted_notice
 import lemma.mobile.shared.generated.resources.common_copy
 import lemma.mobile.shared.generated.resources.icon_refresh_cw
+import lemma.mobile.shared.generated.resources.session_content_filtered
 import lemma.mobile.shared.generated.resources.session_regenerate
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -61,8 +64,8 @@ internal fun ReplyText(
 }
 
 /**
- * How [row]'s reply ended: a stop notice, or the actions on its text with its [source] and, for the
- * latest reply, [onRegenerate].
+ * How [row]'s reply ended: a stop notice, the failure line of a failed reply, or the actions on its
+ * text with its [source] and, for the latest reply, [onRegenerate].
  */
 @Composable
 internal fun ReplyOutcome(
@@ -71,15 +74,29 @@ internal fun ReplyOutcome(
     onRegenerate: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    if (row.reply.outcome == MessageStatus.MESSAGE_STATUS_ABORTED) {
-        Text(
-            text = stringResource(Res.string.agent_aborted_notice),
-            style = LemmaTheme.typography.small,
-            color = LemmaTheme.colors.subtleForeground,
-            modifier = modifier,
-        )
-    } else {
-        MessageActions(row.reply.finalReply?.content.orEmpty(), source, onRegenerate, modifier)
+    val reply = row.reply
+    val outcome = reply.outcome
+    when (outcome) {
+        MessageStatus.MESSAGE_STATUS_ABORTED ->
+            Text(
+                text = stringResource(Res.string.agent_aborted_notice),
+                style = LemmaTheme.typography.small,
+                color = LemmaTheme.colors.subtleForeground,
+                modifier = modifier,
+            )
+        MessageStatus.MESSAGE_STATUS_ERROR ->
+            FailureNoticeText(failureNotice(reply.failure), modifier)
+        else ->
+            Column(modifier = modifier) {
+                if (reply.contentFiltered) {
+                    Text(
+                        text = stringResource(Res.string.session_content_filtered),
+                        style = LemmaTheme.typography.small,
+                        color = LemmaTheme.colors.subtleForeground,
+                    )
+                }
+                MessageActions(reply.finalReply?.content.orEmpty(), source, onRegenerate)
+            }
     }
 }
 

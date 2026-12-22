@@ -15,7 +15,7 @@ use crate::session::session_error::SessionError;
 pub enum SessionEntry {
     /// First line of a session log declaring its immutable identity and bound directory.
     Header {
-        /// Schema version (`2`).
+        /// Schema version (`1`).
         version: u32,
         /// Session UUID.
         id: Uuid,
@@ -144,7 +144,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
         return Err(SessionError::Store("empty session log".to_owned()));
     };
     let SessionEntry::Header {
-        version: 2,
+        version: 1,
         id,
         directory,
         created_at,

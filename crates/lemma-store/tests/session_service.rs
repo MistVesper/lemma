@@ -711,7 +711,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
 
     let bogus_format = with_msg.replace("\"anthropic\"", "\"bogus\"");
     let duplicate_header = format!("{header_line}{header_line}");
-    let wrong_version = header_line.replace("\"version\":2", "\"version\":1");
+    let wrong_version = header_line.replace("\"version\":1", "\"version\":2");
     for (case, content) in [
         ("empty log", ""),
         ("invalid json", "not-json\n"),
@@ -825,7 +825,7 @@ async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn 
 }
 
 #[tokio::test]
-async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
+async fn opening_quarantines_corrupt_and_other_version_logs_and_lists_the_rest()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
@@ -841,10 +841,10 @@ async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
     let renamed_id = Uuid::new_v4();
     fs::copy(sessions.log_path(source.id), sessions.log_path(renamed_id))?;
 
-    let older = sessions.create(None).await?;
-    let older_path = sessions.log_path(older.id);
-    let older_log = fs::read_to_string(&older_path)?.replace("\"version\":2", "\"version\":1");
-    fs::write(&older_path, &older_log)?;
+    let other = sessions.create(None).await?;
+    let other_path = sessions.log_path(other.id);
+    let other_log = fs::read_to_string(&other_path)?.replace("\"version\":1", "\"version\":2");
+    fs::write(&other_path, &other_log)?;
     fs::write(sessions_dir.join("ignore.tmp"), "scratch")?;
     fs::write(sessions_dir.join("not-a-uuid.jsonl"), "{}\n")?;
     fs::create_dir_all(sessions_dir.join(format!("{}.jsonl", Uuid::new_v4())))?;
@@ -875,7 +875,7 @@ async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
     for (case, id) in [
         ("malformed line", corrupt.id),
         ("foreign header", renamed_id),
-        ("older header version", older.id),
+        ("other header version", other.id),
     ] {
         assert_eq!(reopened.find(id), None, "{case}: not listed");
         assert!(!sessions.log_path(id).exists(), "{case}: log moved aside");
@@ -888,11 +888,11 @@ async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
     }
     let moved_aside = quarantined
         .iter()
-        .find(|name| name.starts_with(&older.id.to_string()))
+        .find(|name| name.starts_with(&other.id.to_string()))
         .ok_or("no quarantined log")?;
     assert_eq!(
         fs::read_to_string(sessions_dir.join(moved_aside))?,
-        older_log,
+        other_log,
         "a quarantined log keeps its content"
     );
     assert!(reopened.find(source.id).is_some(), "an intact log");

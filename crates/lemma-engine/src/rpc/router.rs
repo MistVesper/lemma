@@ -1,21 +1,17 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
-use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
+use lemma_core::Connector;
+use lemma_store::provider::ProviderService;
 
 use crate::agent::Agent;
-use crate::engine_open_error::EngineOpenError;
 use crate::rpc::app_state::AppState;
 
-pub(crate) struct BuiltRouter {
-    pub(crate) router: Router,
-    pub(crate) agent: Arc<Agent<HttpConnector<ReqwestTransport>, ReqwestTransport>>,
-}
-
-pub(crate) async fn build_router(data_dir: &Path) -> Result<BuiltRouter, EngineOpenError> {
-    let state = AppState::open(data_dir).await?;
-    let agent_handle = Arc::clone(&state.agent_service);
+pub(crate) fn build_router<C: Connector>(
+    providers: Arc<ProviderService<C>>,
+    agent: &Arc<Agent<C>>,
+) -> Router {
+    let state = AppState::new(providers, agent);
     let agent = connectrpc::Router::new()
         .add_service(Arc::new(state.agent))
         .into_axum_service();
@@ -25,12 +21,8 @@ pub(crate) async fn build_router(data_dir: &Path) -> Result<BuiltRouter, EngineO
     let providers = connectrpc::Router::new()
         .add_service(Arc::new(state.providers))
         .into_axum_service();
-    let router = Router::new()
+    Router::new()
         .route_service("/lemma.v1.AgentService/{*path}", agent)
         .route_service("/lemma.v1.SessionService/{*path}", sessions)
-        .route_service("/lemma.v1.ProviderService/{*path}", providers);
-    Ok(BuiltRouter {
-        router,
-        agent: agent_handle,
-    })
+        .route_service("/lemma.v1.ProviderService/{*path}", providers)
 }

@@ -1,6 +1,7 @@
 //! Runtime engine: agent turn execution, ConnectRPC router, loopback HTTP server, and data-directory assembly.
 
 pub mod agent;
+mod data_dir_lock;
 mod engine;
 mod engine_open_error;
 mod failure_log;

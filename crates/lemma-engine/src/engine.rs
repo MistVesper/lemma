@@ -1,29 +1,36 @@
-use std::fs::{self, File, TryLockError};
-use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
+use lemma_store::provider::{ProviderError, ProviderService};
+use lemma_store::session::SessionService;
 use tokio::time;
 
 use crate::agent::Agent;
+use crate::data_dir_lock::DataDirLock;
 use crate::engine_open_error::EngineOpenError;
 use crate::logging;
 use crate::rpc;
 
-type HostAgent = Agent<HttpConnector<ReqwestTransport>, ReqwestTransport>;
+type HostConnector = HttpConnector<ReqwestTransport>;
 
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
-/// Connect services over one exclusively locked data directory (`lemma.lock`,
-/// `providers.json`, `drafts.json`, `sessions/*.jsonl`, and `workspaces/`).
-#[derive(Debug)]
+/// Handle to the engine over one exclusively locked data directory (`lemma.lock`,
+/// `providers.json`, `drafts.json`, `sessions/*.jsonl`, and `workspaces/`). Clones share
+/// one engine.
+#[derive(Debug, Clone)]
 pub struct Engine {
+    inner: Arc<EngineInner>,
+}
+
+#[derive(Debug)]
+struct EngineInner {
+    agent: Arc<Agent<HostConnector>>,
     router: Router,
-    agent: Arc<HostAgent>,
-    _lock_file: File,
+    data_dir_lock: DataDirLock,
 }
 
 impl Engine {
@@ -36,42 +43,64 @@ impl Engine {
     ///
     /// [`EngineOpenError`] naming the startup step that failed.
     pub async fn open(data_dir: &Path) -> Result<Self, EngineOpenError> {
-        let lock_file = acquire_data_dir_lock(data_dir)?;
+        let data_dir_lock = DataDirLock::acquire(data_dir)?;
         logging::attach_file(data_dir);
-        let built = rpc::build_router(data_dir).await?;
+        let transport = ReqwestTransport::new();
+        let providers = open_providers(data_dir, HttpConnector::new(transport.clone()))
+            .await
+            .map(Arc::new)
+            .map_err(EngineOpenError::Providers)?;
+        let sessions = SessionService::open(data_dir)
+            .await
+            .map_err(EngineOpenError::Sessions)?;
+        let agent = Arc::new(Agent::new(
+            sessions,
+            Arc::clone(&providers),
+            Some(transport),
+        ));
+        let router = rpc::build_router(providers, &agent);
         Ok(Self {
-            router: built.router,
-            agent: built.agent,
-            _lock_file: lock_file,
+            inner: Arc::new(EngineInner {
+                agent,
+                router,
+                data_dir_lock,
+            }),
         })
     }
 
     /// The Connect router serving the engine's services.
     pub fn router(&self) -> Router {
-        self.router.clone()
+        self.inner.router.clone()
     }
 
     /// Aborts active runs and closes all open server-streaming watchers immediately.
     pub fn shutdown(&self) {
-        self.agent.shutdown();
+        self.inner.agent.shutdown();
     }
 
     /// Returns a `'static` callback that invokes [`Self::shutdown`].
-    pub fn shutdown_fn(&self) -> impl Fn() + Send + Sync + 'static {
-        let agent = Arc::clone(&self.agent);
-        move || agent.shutdown()
+    pub fn shutdown_fn(&self) -> impl Fn() + Send + Sync + use<> {
+        let engine = self.clone();
+        move || engine.shutdown()
     }
 
-    /// Signals shutdown, waits for active runs to settle, and releases `lemma.lock`.
-    pub async fn close(self) {
-        self.agent.shutdown();
-        let settled = time::timeout(SHUTDOWN_WAIT, self.agent.wait_all_idle()).await;
+    /// Signals shutdown, waits up to 3 seconds for active runs to settle, and releases
+    /// `lemma.lock` even while other clones remain. Closing again is harmless.
+    pub async fn close(&self) {
+        self.shutdown();
+        let settled = time::timeout(SHUTDOWN_WAIT, self.inner.agent.wait_all_idle()).await;
         report_unsettled_runs(settled.is_err());
+        self.inner.data_dir_lock.release();
     }
+}
 
-    pub(crate) fn shutdown_handle(&self) -> Arc<HostAgent> {
-        Arc::clone(&self.agent)
-    }
+async fn open_providers(
+    data_dir: &Path,
+    connector: HostConnector,
+) -> Result<ProviderService<HostConnector>, ProviderError> {
+    let providers = ProviderService::open(data_dir, connector)?;
+    providers.seed_defaults().await?;
+    Ok(providers)
 }
 
 fn report_unsettled_runs(timed_out: bool) {
@@ -80,41 +109,9 @@ fn report_unsettled_runs(timed_out: bool) {
     }
 }
 
-fn acquire_data_dir_lock(data_dir: &Path) -> Result<File, EngineOpenError> {
-    fs::create_dir_all(data_dir).map_err(|e| lock_error("create", data_dir, e))?;
-    let lock_path = data_dir.join("lemma.lock");
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&lock_path)
-        .map_err(|e| lock_error("open", &lock_path, e))?;
-    file.try_lock().map_err(|e| try_lock_error(&lock_path, e))?;
-    Ok(file)
-}
-
-fn try_lock_error(lock_path: &Path, error: TryLockError) -> EngineOpenError {
-    match error {
-        TryLockError::WouldBlock => EngineOpenError::DataDirLocked(lock_path.display().to_string()),
-        TryLockError::Error(source) => lock_error("lock", lock_path, source),
-    }
-}
-
-fn lock_error(operation: &'static str, path: &Path, source: io::Error) -> EngineOpenError {
-    EngineOpenError::Lock {
-        operation,
-        path: path.to_owned(),
-        source,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::fmt::{Debug, Write};
-    use std::fs::TryLockError;
-    use std::io;
-    use std::path::Path;
     use std::sync::{Arc, Mutex, PoisonError};
 
     use tracing::field::{Field, Visit};
@@ -122,7 +119,7 @@ mod tests {
     use tracing::{Event, Subscriber};
     use tracing_subscriber::layer::{Context, SubscriberExt};
 
-    use super::{EngineOpenError, report_unsettled_runs, try_lock_error};
+    use super::report_unsettled_runs;
 
     #[derive(Debug, Clone)]
     struct CapturedEvents(Arc<Mutex<Vec<String>>>);
@@ -161,34 +158,6 @@ mod tests {
                 .iter()
                 .any(|event| event.starts_with("WARN") && event.contains("did not settle")),
             "{events:?}"
-        );
-    }
-
-    #[test]
-    fn a_failed_lock_call_is_reported_apart_from_a_held_lock() {
-        let path = Path::new("data/lemma.lock");
-        let unsupported = io::Error::from(io::ErrorKind::Unsupported);
-
-        let held = try_lock_error(path, TryLockError::WouldBlock);
-        let failed = try_lock_error(path, TryLockError::Error(unsupported));
-
-        assert!(
-            matches!(held, EngineOpenError::DataDirLocked(_)),
-            "{held:?}"
-        );
-        assert!(
-            matches!(
-                &failed,
-                EngineOpenError::Lock { operation: "lock", source, .. }
-                    if source.kind() == io::ErrorKind::Unsupported
-            ),
-            "{failed:?}"
-        );
-        assert!(
-            failed
-                .to_string()
-                .starts_with(&format!("lock {}: ", path.display())),
-            "{failed}"
         );
     }
 }

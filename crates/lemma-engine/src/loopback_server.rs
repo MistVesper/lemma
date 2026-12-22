@@ -7,7 +7,6 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
 use lemma_exec::tool::CancelToken;
 use rand::RngExt;
 use subtle::ConstantTimeEq;
@@ -15,7 +14,6 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
-use crate::agent::Agent;
 use crate::engine::Engine;
 use crate::engine_open_error::EngineOpenError;
 use crate::loopback_host::require_loopback_host;
@@ -26,8 +24,6 @@ const ALLOW_HEADERS: &str =
     "authorization, content-type, connect-protocol-version, connect-timeout-ms";
 const EXPOSE_HEADERS: &str = "connect-content-encoding, grpc-status, grpc-message";
 
-type HostAgent = Agent<HttpConnector<ReqwestTransport>, ReqwestTransport>;
-
 /// Loopback-bound HTTP server hosting an [`Engine`] on `127.0.0.1:<port>`
 /// behind loopback `Host` verification and a per-launch 256-bit Bearer token.
 #[derive(Debug)]
@@ -35,14 +31,8 @@ pub struct LoopbackServer {
     port: u16,
     token: String,
     shutdown: CancelToken,
-    agent: Arc<HostAgent>,
-    running: Mutex<Option<RunningServer>>,
-}
-
-#[derive(Debug)]
-struct RunningServer {
     engine: Engine,
-    server: JoinHandle<io::Result<()>>,
+    server: Mutex<Option<JoinHandle<io::Result<()>>>>,
 }
 
 impl LoopbackServer {
@@ -63,7 +53,6 @@ impl LoopbackServer {
             .map_err(|e| EngineOpenError::Bind(e.to_string()))?;
         let token = hex::encode(rand::rng().random::<[u8; 32]>());
         let shutdown = CancelToken::new();
-        let agent = engine.shutdown_handle();
         let app = authenticated_router(engine.router(), Arc::from(token.as_str()));
         let stop = shutdown.clone();
         let server = tokio::spawn(async move {
@@ -75,8 +64,8 @@ impl LoopbackServer {
             port,
             token,
             shutdown,
-            agent,
-            running: Mutex::new(Some(RunningServer { engine, server })),
+            engine,
+            server: Mutex::new(Some(server)),
         })
     }
 
@@ -101,7 +90,7 @@ impl LoopbackServer {
     /// Immediately aborts active turns, closes all open server-streaming watchers,
     /// and signals the HTTP listener to stop accepting connections.
     pub fn shutdown(&self) {
-        self.agent.shutdown();
+        self.engine.shutdown();
         self.shutdown.cancel_immediate();
     }
 
@@ -109,10 +98,10 @@ impl LoopbackServer {
     /// idempotent on repeated calls.
     pub async fn close(&self) {
         self.shutdown();
-        if let Some(running) = self.running.lock().await.take() {
-            let _ = running.server.await;
-            running.engine.close().await;
+        if let Some(server) = self.server.lock().await.take() {
+            let _ = server.await;
         }
+        self.engine.close().await;
     }
 }
 

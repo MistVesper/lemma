@@ -129,6 +129,26 @@ async fn a_lock_file_that_cannot_be_opened_is_not_reported_as_held() -> Result<(
 }
 
 #[tokio::test]
+async fn closing_frees_the_data_dir_while_clones_of_the_engine_remain() -> Result<(), Box<dyn Error>>
+{
+    let dir = DataDir::new();
+    let engine = Engine::open(&dir.0).await?;
+    let clone = engine.clone();
+
+    engine.close().await;
+    let reopened = Engine::open(&dir.0).await?;
+    clone.close().await;
+
+    let third = open_error(Engine::open(&dir.0).await);
+    assert!(
+        matches!(third, EngineOpenError::DataDirLocked(_)),
+        "closing the first engine again keeps the lock of the second: {third:?}"
+    );
+    reopened.close().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn shutdown_is_repeatable() -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
     let engine = Engine::open(&dir.0).await?;

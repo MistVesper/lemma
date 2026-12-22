@@ -18,13 +18,17 @@ struct WatcherGuard<A> {
     open_sessions: Arc<OpenSessions<A>>,
     handle: Arc<SessionHandle<A>>,
     id: u64,
+    /// Sequence number up to which this watcher received events; 0 when it received none.
+    received_seq: u64,
 }
 
 impl<A> Drop for WatcherGuard<A> {
     fn drop(&mut self) {
         self.handle.slot.remove_watcher(self.id);
-        self.open_sessions
-            .release_watched_run(self.handle.session_id);
+        if self.received_seq >= self.handle.slot.state.borrow().base_seq {
+            self.open_sessions
+                .release_watched_run(self.handle.session_id);
+        }
     }
 }
 
@@ -35,6 +39,13 @@ struct WatchCursor<A> {
     initial: bool,
     shutdown: CancelToken,
     guard: WatcherGuard<A>,
+}
+
+impl<A> WatchCursor<A> {
+    fn deliver(mut self, step: InspectStep, batch: Vec<SessionEvent>) -> (WatchFrame, Self) {
+        self.guard.received_seq = self.cursor_seq;
+        (step.frame(batch), self)
+    }
 }
 
 pub(crate) fn watch_frames<A: Send + Sync + 'static>(
@@ -51,6 +62,7 @@ pub(crate) fn watch_frames<A: Send + Sync + 'static>(
         shutdown: open_sessions.shutdown.clone(),
         guard: WatcherGuard {
             id: handle.slot.add_watcher(after_seq),
+            received_seq: 0,
             open_sessions,
             handle,
         },
@@ -77,7 +89,7 @@ async fn next_frame<A>(mut cursor: WatchCursor<A>) -> Option<(WatchFrame, WatchC
         }
         if !batch.is_empty() {
             if !step.running || has_structural {
-                return Some((step.frame(batch), cursor));
+                return Some(cursor.deliver(step, batch));
             }
             break;
         }
@@ -108,7 +120,7 @@ async fn next_frame<A>(mut cursor: WatchCursor<A>) -> Option<(WatchFrame, WatchC
             break;
         }
     }
-    Some((step.frame(batch), cursor))
+    (!cursor.shutdown.is_cancelled()).then(|| cursor.deliver(step, batch))
 }
 
 #[derive(Default)]
@@ -652,5 +664,55 @@ mod tests {
         session.open_sessions.remove(session.handle.session_id);
 
         assert_eq!(watch.next().await, None);
+    }
+
+    #[tokio::test]
+    async fn an_unwatched_run_is_held_until_a_watcher_that_received_it_leaves() {
+        let WatchedSession {
+            open_sessions,
+            handle,
+        } = WatchedSession::running();
+        open_sessions.hold_unwatched_run(&handle);
+        let held = Arc::downgrade(&handle);
+        drop(handle);
+        let watch = |epoch: u64| {
+            held.upgrade()
+                .map(|handle| watch_frames(Arc::clone(&open_sessions), handle, 0, epoch))
+        };
+        if let Some(handle) = held.upgrade() {
+            let epoch = handle.slot.state.borrow().epoch;
+            handle.slot.emit_at(Utc::now(), text_delta("a"));
+            drop(handle);
+
+            drop(watch(0));
+            let stale = watch(epoch.wrapping_add(1)).map(Box::pin);
+            if let Some(mut stale) = stale {
+                assert!(stale.next().await.as_ref().is_some_and(is_reset));
+            }
+        }
+        assert!(
+            held.upgrade().is_some(),
+            "neither watcher received an event of the run"
+        );
+
+        if let Some(mut watching) = watch(0).map(Box::pin) {
+            assert!(watching.next().await.is_some_and(|frame| !frame.reset));
+        }
+        assert!(held.upgrade().is_none(), "its first watcher has left");
+    }
+
+    #[tokio::test]
+    async fn deleting_the_session_frees_an_unwatched_run() {
+        let WatchedSession {
+            open_sessions,
+            handle,
+        } = WatchedSession::running();
+        open_sessions.hold_unwatched_run(&handle);
+        let held = Arc::downgrade(&handle);
+
+        open_sessions.remove(handle.session_id);
+        drop(handle);
+
+        assert!(held.upgrade().is_none());
     }
 }

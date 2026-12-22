@@ -10,8 +10,8 @@ use crate::agent::status_hub::StatusHub;
 /// The sessions in memory.
 ///
 /// Runs, watchers, and calls each hold a session's handle, and dropping the last one frees
-/// its tree, log file, and events. A run nobody has watched is held here until its first
-/// watcher leaves or the session is deleted.
+/// its tree, log file, and events. A run nobody has watched is held here until the first
+/// watcher that received its events leaves, or the session is deleted.
 #[derive(Debug)]
 pub(crate) struct OpenSessions<A> {
     entries: Mutex<HashMap<Uuid, OpenSession<A>>>,
@@ -58,14 +58,14 @@ impl<A> OpenSessions<A> {
         handle
     }
 
-    /// Holds `handle`, whose run just started, until its first watcher leaves.
+    /// Holds `handle`, whose run is starting, until the first watcher of the run leaves.
     pub(crate) fn hold_unwatched_run(&self, handle: &Arc<SessionHandle<A>>) {
         if let Some(entry) = self.entries().get_mut(&handle.session_id) {
             entry.unwatched_run = Some(Arc::clone(handle));
         }
     }
 
-    /// Stops holding the run of `session_id` once a watcher of it leaves.
+    /// Stops holding the run of `session_id` once a watcher that received its events leaves.
     pub(crate) fn release_watched_run(&self, session_id: Uuid) {
         let held = self
             .entries()

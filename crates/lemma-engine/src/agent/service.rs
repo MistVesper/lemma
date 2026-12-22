@@ -131,6 +131,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             .await?;
         let message_id = user.id;
         handle.slot.start_run(message_id, cancel.clone());
+        self.open_sessions.hold_unwatched_run(&handle);
         let agent_loop = AgentLoop::new(
             self.sessions.clone(),
             Arc::clone(&self.open_sessions.statuses),
@@ -142,7 +143,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         agent_loop.announce_turn(&initial, user);
         drop(tree_state);
 
-        self.open_sessions.hold_unwatched_run(&handle);
         tokio::spawn(async move { agent_loop.run_session(initial, &cancel).await });
         Ok(SendInputResult {
             message_id,

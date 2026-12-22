@@ -8,14 +8,14 @@ const changed = git(["diff", "--name-only", baseRef])
     .map((line) => line.trim())
     .filter(Boolean);
 
-const { recipes, consentRequired } = selectChecks(changed);
-if (recipes.length === 0) {
+const { commands, consentRequired } = selectChecks(changed);
+if (commands.length === 0) {
     console.log("No checks selected.");
 } else {
-    for (const recipe of recipes) {
-        const tag = consentRequired.includes(recipe)
+    for (const command of commands) {
+        const tag = consentRequired.includes(command)
             ? " [requires compile consent]"
             : "";
-        console.log(`just ${recipe}${tag}`);
+        console.log(`${command}${tag}`);
     }
 }

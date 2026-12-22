@@ -1,0 +1,229 @@
+//! JSON of the wire contracts as web and desktop clients read and write it.
+
+use std::collections::HashMap;
+use std::fmt::Debug;
+
+use lemma_core::wire::{
+    BranchTarget, ClientFrame, ContentBlock, InputDelivery, Message, MessageRole, MessageStatus,
+    Reply, Request, SendInputRequest, ServerFrame, SessionEvent, SessionEventKind, SessionFrame,
+    ToolResult, TurnOutcome, WatchFrame, WatchRequest, WatchSessionRequest,
+};
+use lemma_core::{
+    Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams, WebSearchMode,
+};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+fn assert_line<T>(frame: &T, line: &Value) -> Result<(), serde_json::Error>
+where
+    T: Serialize + DeserializeOwned + PartialEq + Debug,
+{
+    assert_eq!(&serde_json::to_value(frame)?, line, "written line");
+    assert_eq!(
+        &serde_json::from_str::<T>(&line.to_string())?,
+        frame,
+        "read line"
+    );
+    Ok(())
+}
+
+#[test]
+fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_json::Error> {
+    assert_line(
+        &ClientFrame::Call {
+            id: 1,
+            request: Request::ListProviders,
+        },
+        &json!({ "id": 1, "method": "listProviders" }),
+    )?;
+    assert_line(
+        &ClientFrame::Call {
+            id: 2,
+            request: Request::SendInput(SendInputRequest {
+                session_id: "s".to_owned(),
+                content: "hello".to_owned(),
+                provider_id: "p".to_owned(),
+                model: "m".to_owned(),
+                delivery: InputDelivery::FollowUp,
+                branch: BranchTarget::Message("parent".to_owned()),
+                web_search_mode: WebSearchMode::Builtin,
+                params: TurnParams::Explicit(HashMap::from([
+                    ("temperature".to_owned(), ParamValue::Float(0.5)),
+                    (
+                        "stop".to_owned(),
+                        ParamValue::Strings(vec!["END".to_owned()]),
+                    ),
+                ])),
+            }),
+        },
+        &json!({
+            "id": 2,
+            "method": "sendInput",
+            "params": {
+                "sessionId": "s",
+                "content": "hello",
+                "providerId": "p",
+                "model": "m",
+                "delivery": "followUp",
+                "branch": { "case": "message", "value": "parent" },
+                "webSearchMode": "builtin",
+                "params": {
+                    "case": "explicit",
+                    "value": {
+                        "temperature": { "case": "float", "value": 0.5 },
+                        "stop": { "case": "strings", "value": ["END"] }
+                    }
+                }
+            }
+        }),
+    )?;
+    assert_line(
+        &ClientFrame::Watch {
+            id: 3,
+            request: WatchRequest::WatchSession(WatchSessionRequest {
+                session_id: "s".to_owned(),
+                after_seq: 7,
+                epoch: (1 << 53) - 1,
+            }),
+        },
+        &json!({
+            "id": 3,
+            "method": "watchSession",
+            "params": { "sessionId": "s", "afterSeq": 7, "epoch": 9_007_199_254_740_991_i64 }
+        }),
+    )?;
+    assert_line(
+        &ClientFrame::Watch {
+            id: 4,
+            request: WatchRequest::WatchSessionStatuses,
+        },
+        &json!({ "id": 4, "method": "watchSessionStatuses" }),
+    )?;
+    assert_line(
+        &ClientFrame::Pull { id: 4, pull: true },
+        &json!({ "id": 4, "pull": true }),
+    )?;
+    assert_line(
+        &ClientFrame::Cancel {
+            id: 4,
+            cancel: true,
+        },
+        &json!({ "id": 4, "cancel": true }),
+    )
+}
+
+#[test]
+fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde_json::Error> {
+    assert_line(
+        &ServerFrame::Result {
+            id: 1,
+            result: Box::new(Reply::DeleteSession),
+        },
+        &json!({ "id": 1, "result": { "case": "deleteSession" } }),
+    )?;
+    assert_line(
+        &ServerFrame::Batch {
+            id: 2,
+            batch: WatchFrame::WatchSession(SessionFrame {
+                events: vec![SessionEvent {
+                    seq: 1,
+                    occurred_at: 1_700_000_000_000,
+                    kind: SessionEventKind::MessageSettled(Message {
+                        id: "m".to_owned(),
+                        parent_id: None,
+                        role: MessageRole::Tool,
+                        blocks: vec![ContentBlock::Text("done".to_owned())],
+                        provider_id: None,
+                        model: None,
+                        status: MessageStatus::Done,
+                        created_at: 1_700_000_000_000,
+                        failure: None,
+                        tool_result: Some(ToolResult {
+                            tool_call_id: "c".to_owned(),
+                            tool_name: "bash".to_owned(),
+                            is_error: false,
+                            details: Some(r#"{"exit":0}"#.to_owned()),
+                            started_at: None,
+                            finished_at: None,
+                        }),
+                        label: None,
+                        content_filtered: false,
+                    }),
+                }],
+                epoch: 5,
+                reset: false,
+                last_outcome: Some(TurnOutcome::Done),
+            }),
+        },
+        &json!({
+            "id": 2,
+            "batch": {
+                "case": "watchSession",
+                "value": {
+                    "events": [{
+                        "seq": 1,
+                        "occurredAt": 1_700_000_000_000_i64,
+                        "kind": {
+                            "case": "messageSettled",
+                            "value": {
+                                "id": "m",
+                                "role": "tool",
+                                "blocks": [{ "case": "text", "value": "done" }],
+                                "status": "done",
+                                "createdAt": 1_700_000_000_000_i64,
+                                "toolResult": {
+                                    "toolCallId": "c",
+                                    "toolName": "bash",
+                                    "isError": false,
+                                    "details": "{\"exit\":0}"
+                                },
+                                "contentFiltered": false
+                            }
+                        }
+                    }],
+                    "epoch": 5,
+                    "reset": false,
+                    "lastOutcome": { "case": "done" }
+                }
+            }
+        }),
+    )?;
+    assert_line(
+        &ServerFrame::End { id: 2, end: true },
+        &json!({ "id": 2, "end": true }),
+    )?;
+    assert_line(
+        &ServerFrame::Error {
+            id: 3,
+            error: Failure::new(
+                FailureReason::InvalidFields(vec![FieldViolation::new(
+                    Field::ModelId { model_index: 0 },
+                    FieldRule::Required,
+                )]),
+                String::new(),
+            ),
+        },
+        &json!({
+            "id": 3,
+            "error": {
+                "reason": {
+                    "invalid_fields": [
+                        { "field": { "model_id": { "model_index": 0 } }, "rule": "required" }
+                    ]
+                },
+                "detail": ""
+            }
+        }),
+    )
+}
+
+#[test]
+fn a_float_parameter_reads_the_integer_javascript_writes_for_a_whole_number()
+-> Result<(), serde_json::Error> {
+    assert_eq!(
+        serde_json::from_str::<ParamValue>(r#"{"case":"float","value":1}"#)?,
+        ParamValue::Float(1.0)
+    );
+    Ok(())
+}

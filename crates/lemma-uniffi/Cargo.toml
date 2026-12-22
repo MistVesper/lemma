@@ -19,7 +19,7 @@ jni.workspace = true
 lemma-engine.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-uniffi.workspace = true
+uniffi = { workspace = true, features = ["tokio"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 rustls-platform-verifier.workspace = true

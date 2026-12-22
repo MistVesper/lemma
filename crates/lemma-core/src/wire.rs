@@ -1,0 +1,56 @@
+//! Contracts between the engine and its clients. A [`Request`] is answered by the [`Reply`]
+//! variant of the same name, a [`WatchRequest`] by a stream of [`WatchFrame`]s, and either one
+//! by a [`Failure`](crate::Failure).
+//!
+//! TypeScript and Kotlin clients use types generated from these definitions. Ids are UUID
+//! strings, and timestamps are milliseconds since the Unix epoch.
+
+mod client_frame;
+mod content_block;
+mod message;
+mod provider;
+mod provider_catalog;
+mod provider_request;
+mod reply;
+mod request;
+mod send_input;
+mod server_frame;
+mod session;
+mod session_event;
+mod session_request;
+mod watch_frame;
+mod watch_request;
+mod web_provider;
+
+pub use client_frame::ClientFrame;
+pub use content_block::{
+    ContentBlock, ThinkingBlock, ToolCallBlock, WebSearchBlock, WebSearchSource,
+};
+pub use message::{Message, MessageRole, MessageStatus, ToolResult};
+pub use provider::{Model, Provider, ProviderSource};
+pub use provider_catalog::{CapabilityCatalogItem, ListProvidersReply, ParamCatalogItem};
+pub use provider_request::{
+    CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest,
+    NewModelsRequest, ResetProviderRequest, UpdateProviderRequest,
+};
+pub use reply::Reply;
+pub use request::Request;
+pub use send_input::{
+    AbortSessionRequest, BranchTarget, InputDelivery, InputDisposition, SendInputReply,
+    SendInputRequest,
+};
+pub use server_frame::ServerFrame;
+pub use session::{ListMessagesReply, Session};
+pub use session_event::{
+    BlockDelta, QueueDelivery, QueuedInput, SessionEvent, SessionEventKind, StepStart,
+    ToolCallOutput, ToolCallStart, TurnStart, WebSearchStart,
+};
+pub use session_request::{
+    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
+    RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+};
+pub use watch_frame::{SessionFrame, SessionStatus, TurnOutcome, WatchFrame};
+pub use watch_request::{WatchRequest, WatchSessionRequest};
+pub use web_provider::{
+    SetWebProviderOrderRequest, UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,
+};

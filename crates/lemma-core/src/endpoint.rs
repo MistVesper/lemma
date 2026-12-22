@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 /// API format of a provider, selecting the adapter that speaks it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ApiFormat {
     /// OpenAI chat-completions and compatible APIs.
     #[serde(rename = "openai")]

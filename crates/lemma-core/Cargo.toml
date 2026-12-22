@@ -3,12 +3,18 @@ name = "lemma-core"
 version.workspace = true
 edition.workspace = true
 
+[features]
+ts = ["dep:ts-rs"]
+uniffi = ["dep:uniffi"]
+
 [dependencies]
 chrono.workspace = true
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+ts-rs = { workspace = true, optional = true }
+uniffi = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde-saphyr.workspace = true

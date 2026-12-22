@@ -6,6 +6,8 @@ use thiserror::Error;
 /// Static boolean capabilities mounted on a model.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ModelCapabilities {
     /// Function tool calling.
     pub tools: bool,
@@ -38,6 +40,8 @@ pub struct ModelCapabilities {
 /// Algebraic value domain declared for a mounted model parameter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamDomain {
     /// Boolean flag parameter with an optional session default.
     Bool {
@@ -84,6 +88,8 @@ pub enum ParamDomain {
 
 /// One mounted request parameter specification on a model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ParamSpec {
     /// Canonical parameter key from the parameter catalog.
     pub key: String,
@@ -94,6 +100,8 @@ pub struct ParamSpec {
 /// Runtime value supplied for one parameter on a user turn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "case", content = "value", rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamValue {
     /// Boolean value.
     Bool(bool),
@@ -177,6 +185,8 @@ pub(crate) fn clamp_f64(val: f64, min: f64, max: f64) -> Option<f64> {
 /// Per-turn parameter selection semantics.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "case", content = "value", rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum TurnParams {
     /// Applies every mounted parameter's `default_value`.
     #[default]
@@ -188,6 +198,8 @@ pub enum TurnParams {
 /// Per-turn web search routing mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum WebSearchMode {
     /// Disables both vendor built-in web search and local web tools.
     Off,
@@ -200,6 +212,8 @@ pub enum WebSearchMode {
 /// Client UI surface where a capability or parameter appears.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamSurface {
     /// Static model capability switch in the model editor.
     Capability,

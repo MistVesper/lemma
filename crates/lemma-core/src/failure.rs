@@ -4,6 +4,8 @@ use crate::field_violation::FieldViolation;
 
 /// A user-facing failure, stored on failed replies and returned with every engine error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Failure {
     /// Cause that selects the localized text.
     pub reason: FailureReason,
@@ -14,6 +16,8 @@ pub struct Failure {
 /// Cause of a [`Failure`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum FailureReason {
     /// Request fields broke these rules, in form order.
     InvalidFields(Vec<FieldViolation>),

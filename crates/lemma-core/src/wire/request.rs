@@ -1,0 +1,66 @@
+use serde::{Deserialize, Serialize};
+
+use crate::wire::provider_request::{
+    CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest,
+    NewModelsRequest, ResetProviderRequest, UpdateProviderRequest,
+};
+use crate::wire::send_input::{AbortSessionRequest, SendInputRequest};
+use crate::wire::session_request::{
+    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
+    RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+};
+use crate::wire::web_provider::{SetWebProviderOrderRequest, UpdateWebProviderRequest};
+
+/// A call answered once, by the [`Reply`](crate::wire::Reply) variant of the same name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "method", content = "params", rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum Request {
+    /// Lists every provider together with the capability and parameter catalogs.
+    ListProviders,
+    /// Creates a custom provider.
+    CreateProvider(CreateProviderRequest),
+    /// Changes the given fields of a provider.
+    UpdateProvider(UpdateProviderRequest),
+    /// Restores a predefined provider's name, endpoints, and models, keeping its API key and
+    /// enabled flag.
+    ResetProvider(ResetProviderRequest),
+    /// Deletes a custom provider.
+    DeleteProvider(DeleteProviderRequest),
+    /// Fetches the model ids a provider reports.
+    FetchModels(FetchModelsRequest),
+    /// Builds enabled models for ids a provider is about to list, with the defaults of its API
+    /// format and the context windows models.dev publishes.
+    NewModels(NewModelsRequest),
+    /// Sends a minimal generation request to confirm the provider answers.
+    CheckProvider(CheckProviderRequest),
+    /// Lists every web provider in the order of [`WebProviderKind`](crate::wire::WebProviderKind).
+    ListWebProviders,
+    /// Changes the given fields of a web provider.
+    UpdateWebProvider(UpdateWebProviderRequest),
+    /// Replaces the fallback order of one web function.
+    SetWebProviderOrder(SetWebProviderOrderRequest),
+    /// Lists every session, most recently updated first.
+    ListSessions,
+    /// Creates a session.
+    CreateSession(CreateSessionRequest),
+    /// Renames a session.
+    RenameSession(RenameSessionRequest),
+    /// Reads the complete message tree of a session.
+    ListMessages(ListMessagesRequest),
+    /// Moves the active leaf of an idle session.
+    SetSessionLeaf(SetSessionLeafRequest),
+    /// Sets or clears the branch label of a message.
+    SetMessageLabel(SetMessageLabelRequest),
+    /// Deletes a session with all of its messages and its draft.
+    DeleteSession(DeleteSessionRequest),
+    /// Reads the unsent composer text of a session.
+    GetDraft(GetDraftRequest),
+    /// Stores or deletes the unsent composer text of a session.
+    SetDraft(SetDraftRequest),
+    /// Starts a turn or queues its message on the running one.
+    SendInput(SendInputRequest),
+    /// Cancels the running turn of a session and clears its queue.
+    AbortSession(AbortSessionRequest),
+}

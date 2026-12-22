@@ -1,0 +1,60 @@
+use serde::{Deserialize, Serialize};
+
+use crate::wire::message::Message;
+use crate::wire::provider::{Model, Provider};
+use crate::wire::provider_catalog::ListProvidersReply;
+use crate::wire::send_input::SendInputReply;
+use crate::wire::session::{ListMessagesReply, Session};
+use crate::wire::web_provider::WebProvider;
+
+/// The result of the [`Request`](crate::wire::Request) variant of the same name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "case", content = "value", rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum Reply {
+    /// Every provider and both catalogs.
+    ListProviders(ListProvidersReply),
+    /// The created provider.
+    CreateProvider(Provider),
+    /// The updated provider.
+    UpdateProvider(Provider),
+    /// The restored provider.
+    ResetProvider(Provider),
+    /// The provider is gone.
+    DeleteProvider,
+    /// The model ids the provider reports.
+    FetchModels(Vec<String>),
+    /// One model per requested id, in request order.
+    NewModels(Vec<Model>),
+    /// The provider answered.
+    CheckProvider,
+    /// Every web provider.
+    ListWebProviders(Vec<WebProvider>),
+    /// The updated web provider.
+    UpdateWebProvider(WebProvider),
+    /// Every web provider with its new ranks.
+    SetWebProviderOrder(Vec<WebProvider>),
+    /// Every session.
+    ListSessions(Vec<Session>),
+    /// The created session.
+    CreateSession(Session),
+    /// The renamed session.
+    RenameSession(Session),
+    /// The message tree.
+    ListMessages(ListMessagesReply),
+    /// The session with its new leaf.
+    SetSessionLeaf(Session),
+    /// The message with its new label.
+    SetMessageLabel(Message),
+    /// The session is gone.
+    DeleteSession,
+    /// The draft; empty when none is stored.
+    GetDraft(String),
+    /// The draft is stored.
+    SetDraft,
+    /// The accepted message.
+    SendInput(SendInputReply),
+    /// The run was told to stop; its watch reports the end.
+    AbortSession,
+}

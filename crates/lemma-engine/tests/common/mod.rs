@@ -4,15 +4,20 @@ use std::env;
 use std::error::Error;
 use std::fmt::Debug;
 use std::fs;
+use std::future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use futures::{Stream, StreamExt, stream};
+use lemma_core::wire::{
+    CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
+};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
     FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRequest,
-    ParamDomain, ParamSpec, wire,
+    ParamDomain, ParamSpec,
 };
 use lemma_engine::Engine;
 use lemma_engine::agent::{
@@ -25,6 +30,8 @@ use lemma_store::session::{
     Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
 };
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
+use tokio::time;
 use uuid::Uuid;
 
 pub(crate) async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
@@ -89,9 +96,86 @@ pub(crate) fn assert_internal<R: Debug>(answer: &Result<R, Failure>, detail_pref
     );
 }
 
+/// Saves a provider whose vendor never answers, and counts the requests that arrive there and
+/// that leave again.
+pub(crate) struct SilentVendor {
+    provider_id: String,
+    arrived: Arc<Semaphore>,
+    left: Arc<Semaphore>,
+}
+
+struct Departure(Arc<Semaphore>);
+
+impl Drop for Departure {
+    fn drop(&mut self) {
+        self.0.add_permits(1);
+    }
+}
+
+impl SilentVendor {
+    pub(crate) async fn start(engine: &Engine) -> Result<Self, Box<dyn Error>> {
+        let arrived = Arc::new(Semaphore::new(0));
+        let left = Arc::new(Semaphore::new(0));
+        let counted = (Arc::clone(&arrived), Arc::clone(&left));
+        let router = Router::new().fallback(move || {
+            counted.0.add_permits(1);
+            let departure = Departure(Arc::clone(&counted.1));
+            async move {
+                let _departure = departure;
+                future::pending::<()>().await;
+            }
+        });
+        let provider = call!(
+            engine,
+            CreateProvider(CreateProviderRequest {
+                identifier: "silent".to_owned(),
+                name: String::new(),
+                api_format: ApiFormat::OpenAiCompatible,
+                base_url: serve(router).await?,
+                api_key: "sk-1".to_owned(),
+                api_path: String::new(),
+                models_path: String::new(),
+                models: vec![model("m")],
+            })
+        );
+        Ok(Self {
+            provider_id: provider.id,
+            arrived,
+            left,
+        })
+    }
+
+    pub(crate) fn fetch_models(&self) -> Request {
+        Request::FetchModels(FetchModelsRequest {
+            id: self.provider_id.clone(),
+        })
+    }
+
+    pub(crate) fn check(&self) -> Request {
+        Request::CheckProvider(CheckProviderRequest {
+            id: self.provider_id.clone(),
+            model: "m".to_owned(),
+        })
+    }
+
+    pub(crate) async fn request_arrived(&self) -> Result<(), Box<dyn Error>> {
+        take_one(&self.arrived).await
+    }
+
+    pub(crate) async fn request_left(&self) -> Result<(), Box<dyn Error>> {
+        take_one(&self.left).await
+    }
+}
+
+async fn take_one(events: &Semaphore) -> Result<(), Box<dyn Error>> {
+    let event = time::timeout(Duration::from_secs(5), events.acquire()).await??;
+    event.forget();
+    Ok(())
+}
+
 /// An enabled model without capabilities or parameters.
-pub(crate) fn model(id: &str) -> wire::Model {
-    wire::Model {
+pub(crate) fn model(id: &str) -> Model {
+    Model {
         id: id.to_owned(),
         name: String::new(),
         enabled: true,

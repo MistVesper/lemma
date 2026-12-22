@@ -7,6 +7,7 @@ use axum::Router;
 use lemma_core::wire::{Reply, Request, WatchRequest};
 use lemma_core::{Failure, FailureReason};
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
+use lemma_exec::tool::CancelToken;
 use lemma_store::provider::{ProviderError, ProviderService};
 use lemma_store::session::SessionService;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
@@ -129,6 +130,11 @@ impl Engine {
     pub fn shutdown_fn(&self) -> impl Fn() + Send + Sync + use<> {
         let engine = self.clone();
         move || engine.shutdown()
+    }
+
+    /// Cancelled once shutdown has begun.
+    pub(crate) fn shutdown_token(&self) -> CancelToken {
+        self.inner.agent.shutdown_token().clone()
     }
 
     /// Signals shutdown, waits up to 3 seconds for local calls and active runs to finish, and

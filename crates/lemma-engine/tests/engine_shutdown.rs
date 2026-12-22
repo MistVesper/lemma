@@ -3,20 +3,12 @@
 mod common;
 
 use std::error::Error;
-use std::future;
-use std::sync::Arc;
-use std::time::Duration;
 
-use axum::Router;
-use common::{assert_internal, call, model, open_engine, serve};
+use common::{SilentVendor, assert_internal, call, open_engine};
 use lemma_core::ApiFormat;
-use lemma_core::wire::{
-    CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, GetDraftRequest,
-    NewModelsRequest, Reply, Request, SetDraftRequest,
-};
+use lemma_core::wire::{GetDraftRequest, NewModelsRequest, Reply, Request, SetDraftRequest};
 use lemma_engine::Engine;
-use tokio::sync::Notify;
-use tokio::{task, time};
+use tokio::task;
 
 const SHUT_DOWN: &str = "the engine has shut down";
 
@@ -69,71 +61,27 @@ async fn a_write_whose_caller_left_is_finished_before_the_engine_closes()
     Ok(())
 }
 
-/// Notifies when the request it belongs to is dropped.
-struct Departure(Arc<Notify>);
-
-impl Drop for Departure {
-    fn drop(&mut self) {
-        self.0.notify_one();
-    }
-}
-
-/// Serves a vendor that never answers and reports each request that arrives and leaves.
-async fn silent_vendor(arrived: Arc<Notify>, left: Arc<Notify>) -> Result<String, Box<dyn Error>> {
-    let router = Router::new().fallback(move || {
-        let departure = Departure(Arc::clone(&left));
-        arrived.notify_one();
-        async move {
-            let _departure = departure;
-            future::pending::<()>().await;
-        }
-    });
-    serve(router).await
-}
-
 #[tokio::test]
 async fn a_network_call_ends_with_its_caller_or_the_engine() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
-    let (arrived, left) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
-    let base_url = silent_vendor(Arc::clone(&arrived), Arc::clone(&left)).await?;
-    let provider = call!(
-        engine,
-        CreateProvider(CreateProviderRequest {
-            identifier: "silent".to_owned(),
-            name: String::new(),
-            api_format: ApiFormat::OpenAiCompatible,
-            base_url,
-            api_key: "sk-1".to_owned(),
-            api_path: String::new(),
-            models_path: String::new(),
-            models: vec![model("m")],
-        })
-    );
-    let fetch = Request::FetchModels(FetchModelsRequest {
-        id: provider.id.clone(),
-    });
-    let check = Request::CheckProvider(CheckProviderRequest {
-        id: provider.id,
-        model: "m".to_owned(),
-    });
-    let within_five_seconds = |notify: Arc<Notify>| async move {
-        time::timeout(Duration::from_secs(5), notify.notified()).await
-    };
+    let vendor = SilentVendor::start(&engine).await?;
 
-    for request in [fetch.clone(), check.clone()] {
+    for request in [vendor.fetch_models(), vendor.check()] {
         let call = task::spawn(engine.call(request));
-        within_five_seconds(Arc::clone(&arrived)).await?;
+        vendor.request_arrived().await?;
         call.abort();
-        within_five_seconds(Arc::clone(&left)).await?;
+        vendor.request_left().await?;
     }
 
-    let calls = [fetch, check].map(|request| task::spawn(engine.call(request)));
+    let calls =
+        [vendor.fetch_models(), vendor.check()].map(|request| task::spawn(engine.call(request)));
     for _ in &calls {
-        within_five_seconds(Arc::clone(&arrived)).await?;
+        vendor.request_arrived().await?;
     }
     engine.shutdown();
     for call in calls {
         assert_internal(&call.await?, SHUT_DOWN);
+        vendor.request_left().await?;
     }
     engine.close().await;
     Ok(())

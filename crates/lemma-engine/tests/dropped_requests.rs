@@ -5,10 +5,12 @@ mod common;
 use std::error::Error;
 use std::future;
 use std::task::Poll;
+use std::time::Duration;
 
 use futures::{StreamExt, stream};
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent};
 use lemma_store::session::{MessageStatus, SessionLogWriter};
+use tokio::{task, time};
 
 use crate::common::{setup, watch_events};
 
@@ -97,5 +99,23 @@ async fn an_input_dropped_at_any_point_either_never_starts_or_runs_to_its_reply(
         dropped_after_starting > 0,
         "no input was dropped mid-change"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deletion_whose_request_is_dropped_still_deletes_the_session()
+-> Result<(), Box<dyn Error>> {
+    let env = setup(Answers, false).await?;
+    let finished = finishes_within(env.agent.delete_session(env.session_id), 1).await;
+    assert!(!finished, "the request is dropped while deleting");
+
+    let deleted = async {
+        while !env.agent.list_sessions().is_empty() {
+            task::yield_now().await;
+        }
+    };
+    time::timeout(Duration::from_secs(10), deleted).await?;
+
+    assert!(!env.session_log().exists());
     Ok(())
 }

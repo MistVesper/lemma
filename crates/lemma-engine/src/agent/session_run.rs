@@ -43,23 +43,16 @@ impl<E: ExecEnv, A: Adapter + 'static> SessionRun<E, A> {
     }
 
     async fn work(&self) {
-        while let Err(failure) = self.work_until_failure().await {
+        if let Err(failure) = self.work_until_end().await {
             self.handle.fail(failure).await;
         }
     }
 
-    async fn work_until_failure(&self) -> Result<(), Failure> {
-        while let Some(work) = self
-            .handle
-            .next_work()
-            .await
-            .map_err(|err| internal(&err))?
-        {
+    async fn work_until_end(&self) -> Result<(), Failure> {
+        let mut next = self.handle.first_work().await;
+        while let Some(work) = next.map_err(|err| internal(&err))? {
             let input = self.perform(work).await?;
-            self.handle
-                .settle(input)
-                .await
-                .map_err(|err| internal(&err))?;
+            next = self.handle.settle(input).await;
         }
         Ok(())
     }

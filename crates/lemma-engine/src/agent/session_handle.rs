@@ -49,6 +49,15 @@ struct LoadedSession<A> {
     run: Option<Run<A>>,
 }
 
+impl<A> SessionState<A> {
+    fn next_work(&self) -> Result<Option<Work<A>>, SessionError> {
+        let session = self.loaded.as_ref();
+        session.map_or(Ok(None), |session| {
+            work::next_work(&session.tree, session.run.as_ref())
+        })
+    }
+}
+
 impl<A> SessionHandle<A> {
     pub(crate) fn new(
         session_id: Uuid,
@@ -85,25 +94,27 @@ impl<A> SessionHandle<A> {
         let change = transition::accept(&session.tree, run, input, Utc::now(), Uuid::new_v4)?;
         self.save_messages(session, &change.messages).await?;
         if disposition == InputDisposition::Started {
-            open_sessions.hold_unwatched_run(self);
+            self.events.send_modify(|buffer| {
+                buffer.clear();
+                open_sessions.hold_unwatched_run(self);
+            });
         }
         self.publish(session, change, false);
         Ok(disposition)
     }
 
-    /// The next work of the active run, or `None` once it has ended.
-    pub(crate) async fn next_work(&self) -> Result<Option<Work<A>>, SessionError> {
-        let state = self.state.lock().await;
-        let session = state.loaded.as_ref();
-        session.map_or(Ok(None), |session| {
-            work::next_work(&session.tree, session.run.as_ref())
-        })
+    /// The first work of the run that has just started.
+    pub(crate) async fn first_work(&self) -> Result<Option<Work<A>>, SessionError> {
+        self.state.lock().await.next_work()
     }
 
-    /// Applies what the active run reports.
-    pub(crate) async fn settle(&self, input: Input) -> Result<(), SessionError> {
+    /// Applies what the active run reports and returns its next work, or `None` once it has
+    /// ended. Both happen under one lock, so that a run started right after belongs to its own
+    /// task alone.
+    pub(crate) async fn settle(&self, input: Input) -> Result<Option<Work<A>>, SessionError> {
         let mut state = self.state.lock().await;
-        self.apply(&mut state, input).await.map(drop)
+        self.apply(&mut state, input).await?;
+        state.next_work()
     }
 
     /// Ends the active run with `failure`. When the closing records cannot be saved either,
@@ -116,10 +127,10 @@ impl<A> SessionHandle<A> {
         }
     }
 
-    /// Cancels the work in flight of the active run and empties its queue, which saves nothing
-    /// and so cannot fail.
-    pub(crate) async fn abort(&self) {
-        let _ = self.settle(Input::Abort).await;
+    /// Cancels the work in flight of the active run and empties its queue.
+    pub(crate) async fn abort(&self) -> Result<(), SessionError> {
+        let mut state = self.state.lock().await;
+        self.apply(&mut state, Input::Abort).await.map(drop)
     }
 
     /// Aborts the active run, waits for it to end, then deletes the session's draft and log.
@@ -255,9 +266,6 @@ impl<A> SessionHandle<A> {
             failure_log::log_turn(self.session_id, failure);
         }
         self.events.send_modify(|buffer| {
-            if previous.is_none() {
-                buffer.clear();
-            }
             for (at, kind) in change.events {
                 buffer.push(at, kind);
             }
@@ -272,5 +280,202 @@ impl<A> SessionHandle<A> {
                 });
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::path::PathBuf;
+    use std::{env, fs, io};
+
+    use futures::{StreamExt, future};
+    use lemma_core::{
+        ApiFormat, ContentBlock, FailureReason, ModelCapabilities, StopReason, TextContent,
+        TurnParams, WebSearchMode, resolve_turn_params,
+    };
+    use lemma_exec::tool::CancelToken;
+    use lemma_store::session::MessageStatus;
+
+    use super::*;
+    use crate::agent::branch_target::BranchTarget;
+    use crate::agent::session_watch;
+    use crate::agent::stream::{StepEnd, StepOutcome};
+    use crate::agent::turn::Turn;
+
+    struct StoredSession {
+        dir: PathBuf,
+        open_sessions: Arc<OpenSessions<()>>,
+        handle: Arc<SessionHandle<()>>,
+    }
+
+    impl StoredSession {
+        async fn new() -> Result<Self, SessionError> {
+            let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
+            fs::create_dir_all(&dir)?;
+            let sessions = SessionService::open(&dir).await?;
+            let session = sessions.create(None).await?;
+            let open_sessions = Arc::new(OpenSessions::new(sessions));
+            let handle = open_sessions.open(session.id)?;
+            Ok(Self {
+                dir,
+                open_sessions,
+                handle,
+            })
+        }
+
+        async fn send(&self, message_id: Uuid) -> Result<InputDisposition, AgentError> {
+            let plan = resolve_turn_params(
+                ApiFormat::Anthropic,
+                ModelCapabilities::default(),
+                &[],
+                &TurnParams::ModelDefaults,
+                WebSearchMode::default(),
+            );
+            let turn = Arc::new(Turn {
+                message_id,
+                content: "hello".to_owned(),
+                provider_id: Uuid::new_v4(),
+                model: "m".to_owned(),
+                adapter: (),
+                api_format: ApiFormat::Anthropic,
+                context_window: 1000,
+                plan,
+            });
+            let input = UserInput {
+                turn,
+                delivery: InputDelivery::FollowUp,
+                branch: BranchTarget::ActiveLeaf,
+                cancel: CancelToken::new(),
+            };
+            self.handle.send(input, &self.open_sessions).await
+        }
+
+        fn set_read_only(&self, read_only: bool) -> io::Result<()> {
+            let log = self.handle.sessions.log_path(self.handle.session_id);
+            let mut permissions = fs::metadata(&log)?.permissions();
+            permissions.set_readonly(read_only);
+            fs::set_permissions(log, permissions)
+        }
+
+        async fn statuses(&self) -> Result<Vec<(&'static str, MessageStatus)>, SessionError> {
+            let messages = self.handle.list_messages().await?.messages;
+            Ok(messages
+                .iter()
+                .map(|message| (message.role(), message.status))
+                .collect())
+        }
+    }
+
+    impl Drop for StoredSession {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn answered() -> Input {
+        let ended_at = Utc::now();
+        Input::StepFinished {
+            message_id: Uuid::new_v4(),
+            started_at: ended_at,
+            outcome: StepOutcome {
+                blocks: vec![ContentBlock::Text(TextContent {
+                    text: "done".to_owned(),
+                })],
+                stop_reason: StopReason::Stop,
+                usage: None,
+                end: StepEnd::Completed,
+                ended_at,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn a_run_started_right_after_the_last_save_gives_no_work_to_the_run_before()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        let second = Uuid::new_v4();
+        let held = session.handle.state.lock().await;
+        let mut last_save = Box::pin(session.handle.settle(answered()));
+        let mut next_input = Box::pin(session.send(second));
+        assert!(futures::poll!(&mut last_save).is_pending());
+        assert!(futures::poll!(&mut next_input).is_pending());
+        drop(held);
+
+        let (work, disposition) = future::join(last_save, next_input).await;
+
+        let work = work?;
+        assert!(work.is_none(), "the first run has ended: {work:?}");
+        assert_eq!(disposition?, InputDisposition::Started);
+        let first = session.handle.first_work().await?;
+        assert!(
+            matches!(&first, Some(Work::Model { parent_id, .. }) if *parent_id == second),
+            "{first:?}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_input_that_cannot_be_saved_leaves_the_session_in_memory_unchanged()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.set_read_only(true)?;
+
+        let sent = session.send(Uuid::new_v4()).await;
+        session.set_read_only(false)?;
+
+        assert!(matches!(sent, Err(AgentError::Store(_))), "{sent:?}");
+        assert_eq!(session.statuses().await?, []);
+        let work = session.handle.first_work().await?;
+        assert!(work.is_none(), "no run starts: {work:?}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_failed_turn_that_stays_open_is_closed_before_the_next_input()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        session.set_read_only(true)?;
+        let failure = Failure::new(FailureReason::Internal, "store error".to_owned());
+        session.handle.fail(failure).await;
+        session.set_read_only(false)?;
+
+        let disposition = session.send(Uuid::new_v4()).await?;
+
+        assert_eq!(disposition, InputDisposition::Started);
+        assert_eq!(
+            session.statuses().await?,
+            [
+                ("user", MessageStatus::Done),
+                ("assistant", MessageStatus::Error),
+                ("user", MessageStatus::Done)
+            ]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_watcher_of_the_run_before_does_not_free_an_unwatched_run()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        let (sessions, handle) = (&session.open_sessions, &session.handle);
+        let watch = session_watch::watch_frames(Arc::clone(sessions), Arc::clone(handle), 0, 0);
+        let mut watch = Box::pin(watch);
+        assert!(watch.next().await.is_some_and(|frame| !frame.reset));
+        session.handle.settle(answered()).await?;
+        session.send(Uuid::new_v4()).await?;
+
+        let holders = Arc::strong_count(&session.handle);
+        drop(watch);
+
+        assert_eq!(
+            Arc::strong_count(&session.handle),
+            holders - 1,
+            "only the watcher itself lets go"
+        );
+        Ok(())
     }
 }

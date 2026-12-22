@@ -37,18 +37,21 @@ impl<A> OpenSessions<A> {
         }
     }
 
-    /// The handle of `session_id`, shared with everyone who already holds it.
+    /// The handle of `session_id`, shared with everyone who already holds it. The list is read
+    /// after the lookup, so that a session deleted in between gets no new handle.
     ///
     /// # Errors
     ///
     /// [`SessionError::NotFound`] when no such session is listed.
     pub(crate) fn open(&self, session_id: Uuid) -> Result<Arc<SessionHandle<A>>, SessionError> {
+        let mut entries = self.entries();
+        let open = entries
+            .get(&session_id)
+            .and_then(|entry| entry.handle.upgrade());
         self.sessions
             .find(session_id)
             .ok_or(SessionError::NotFound)?;
-        let mut entries = self.entries();
-        let open = entries.get(&session_id);
-        if let Some(handle) = open.and_then(|entry| entry.handle.upgrade()) {
+        if let Some(handle) = open {
             return Ok(handle);
         }
         entries.retain(|_, entry| entry.handle.strong_count() > 0);

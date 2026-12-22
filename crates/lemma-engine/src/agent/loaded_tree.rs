@@ -160,13 +160,17 @@ impl LoadedTree {
         calls
     }
 
-    /// Whether the turn at the active leaf still owes the reply that ends it.
+    /// Whether the turn at the active leaf still owes the reply that ends it. A leaf that
+    /// something already follows was selected as a branch point and owes nothing.
     pub(crate) fn owes_reply(&self) -> bool {
         let Some(leaf) = self.active_leaf() else {
             return false;
         };
+        if self.children.contains_key(&Some(leaf.id)) {
+            return false;
+        }
         match &leaf.body {
-            CoreMessage::User { .. } => !self.children.contains_key(&Some(leaf.id)),
+            CoreMessage::User { .. } => true,
             CoreMessage::Assistant { .. } => !self.open_calls(leaf).is_empty(),
             CoreMessage::ToolResult { .. } => self.step_of(leaf).0.is_some_and(is_tool_step),
         }

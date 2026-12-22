@@ -12,13 +12,14 @@ use chrono::Utc;
 use futures::{Stream, StreamExt, stream};
 use lemma_core::{
     Adapter, BoxEventStream, ContentBlock, Failure, FailureReason, Message, ModelError,
-    ModelRequest, StopReason, StreamEvent, TextContent,
+    ModelRequest, StopReason, StreamEvent, TextContent, ToolCall,
 };
 use lemma_engine::agent::{
     SendInputRequest, SessionEvent, SessionEventKind, SessionStatusSnapshot, TurnOutcome,
     WatchFrame,
 };
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
+use serde_json::Map;
 use tokio::sync::Notify;
 use tokio::{task, time};
 use uuid::Uuid;
@@ -27,7 +28,7 @@ use crate::common::{TestEnv, append_logged, logged_messages, setup, watch_events
 
 #[derive(Debug, Default)]
 struct Answers {
-    requests: AtomicUsize,
+    requests: Arc<AtomicUsize>,
 }
 
 impl Adapter for Answers {
@@ -144,7 +145,11 @@ async fn replay<A: Adapter + 'static>(env: &TestEnv<A>) -> Result<Vec<WatchFrame
 #[tokio::test]
 async fn loading_an_interrupted_turn_closes_it_without_calling_the_model()
 -> Result<(), Box<dyn Error>> {
-    let env = setup(Answers::default(), false).await?;
+    let requests = Arc::new(AtomicUsize::new(0));
+    let adapter = Answers {
+        requests: Arc::clone(&requests),
+    };
+    let env = setup(adapter, false).await?;
     let user = message(
         env.session_id,
         None,
@@ -181,6 +186,7 @@ async fn loading_an_interrupted_turn_closes_it_without_calling_the_model()
         is_final_reset(&replay(&env).await?, None),
         "loading emits no events"
     );
+    assert_eq!(requests.load(Ordering::SeqCst), 0, "no model request");
     Ok(())
 }
 
@@ -296,5 +302,62 @@ async fn adjacent_deltas_reach_a_watcher_merged_and_shutdown_ends_every_watch()
     env.agent.shutdown();
     let after_shutdown = replay(&env).await?;
     assert!(after_shutdown.is_empty(), "{after_shutdown:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
+-> Result<(), Box<dyn Error>> {
+    let env = setup(Answers::default(), false).await?;
+    let user = |parent_id| {
+        let content = text("question");
+        message(env.session_id, parent_id, Message::User { content })
+    };
+    let first = user(None);
+    let step = message(
+        env.session_id,
+        Some(first.id),
+        Message::Assistant {
+            content: vec![ContentBlock::ToolCall(ToolCall::new(
+                "c1",
+                "bash",
+                Map::new(),
+            ))],
+            stop_reason: StopReason::ToolUse,
+            usage: None,
+        },
+    );
+    let result = message(
+        env.session_id,
+        Some(step.id),
+        Message::ToolResult {
+            tool_call_id: "c1".to_owned(),
+            tool_name: "bash".to_owned(),
+            content: text("ok"),
+            is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
+        },
+    );
+    let steer = user(Some(result.id));
+    let reply = message(
+        env.session_id,
+        Some(steer.id),
+        Message::Assistant {
+            content: text("steered"),
+            stop_reason: StopReason::Stop,
+            usage: None,
+        },
+    );
+    append_logged(&env.sessions, &[&first, &step, &result, &steer, &reply]).await?;
+
+    env.agent
+        .set_session_leaf(env.session_id, Some(result.id))
+        .await?;
+    let reloaded = env.agent.list_messages(env.session_id).await?;
+
+    assert_eq!(reloaded.leaf_id, Some(result.id));
+    assert_eq!(reloaded.messages.len(), 5, "{reloaded:?}");
     Ok(())
 }

@@ -24,15 +24,13 @@ struct WatcherGuard<A> {
 
 impl<A> Drop for WatcherGuard<A> {
     fn drop(&mut self) {
-        let mut received_run = false;
         self.handle.events.send_if_modified(|buffer| {
             buffer.unregister_watcher(self.id);
-            received_run = self.received_seq >= buffer.base_seq;
+            if self.received_seq >= buffer.base_seq {
+                self.open_sessions.release_run(self.handle.session_id);
+            }
             false
         });
-        if received_run {
-            self.open_sessions.release_run(self.handle.session_id);
-        }
     }
 }
 

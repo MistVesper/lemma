@@ -3,6 +3,11 @@ name = "lemma-core"
 version.workspace = true
 edition.workspace = true
 
+[[bin]]
+name = "export-wire"
+path = "src/bin/export-wire.rs"
+required-features = ["ts"]
+
 [features]
 ts = ["dep:ts-rs"]
 uniffi = ["dep:uniffi"]

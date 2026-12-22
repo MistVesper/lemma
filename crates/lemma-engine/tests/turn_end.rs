@@ -221,7 +221,7 @@ async fn a_failing_stream_clears_pending_follow_up_queue_before_turn_error()
     let env = setup(FailsAfterGate(Arc::clone(&gate)), false).await?;
 
     env.agent.send_input(env.request()).await?;
-    let mut watch = Box::pin(env.agent.watch_session(env.session_id, 0)?);
+    let mut watch = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
     let mut events = Vec::new();
     while let Some(ev) = watch.next().await {
         if matches!(ev.kind, SessionEventKind::TextDelta { .. }) {

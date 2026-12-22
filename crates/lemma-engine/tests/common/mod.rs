@@ -484,7 +484,12 @@ impl<A: Adapter + 'static> TestEnv<A> {
 
         let session_id = req.session_id;
         self.agent.send_input(req).await?;
-        Ok(self.agent.watch_session(session_id, 0)?.collect().await)
+        Ok(self
+            .agent
+            .watch_session(session_id, 0)
+            .await?
+            .collect()
+            .await)
     }
 
     pub(crate) fn session_log(&self) -> PathBuf {

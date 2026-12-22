@@ -162,7 +162,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// # Errors
     ///
     /// [`AgentError::SessionNotFound`] when `session_id` does not exist.
-    pub fn watch_session(
+    pub async fn watch_session(
         &self,
         session_id: Uuid,
         after_seq: u64,

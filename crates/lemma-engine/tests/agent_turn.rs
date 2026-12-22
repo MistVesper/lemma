@@ -243,7 +243,7 @@ async fn run_and_watch<C: Connector, T: HttpTransport + Debug>(
 ) -> Result<Vec<SessionEvent>, AgentError> {
     let session_id = req.session_id;
     agent.send_input(req).await?;
-    Ok(agent.watch_session(session_id, 0)?.collect().await)
+    Ok(agent.watch_session(session_id, 0).await?.collect().await)
 }
 
 struct TempDir(PathBuf);
@@ -273,7 +273,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
     let session_id = setup.sessions.create(None).await?.id;
     let agent = setup.agent();
 
-    let idle_watch: Vec<_> = agent.watch_session(session_id, 0)?.collect().await;
+    let idle_watch: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
     assert!(idle_watch.is_empty());
 
     let events = run_and_watch(&agent, setup.request(session_id)).await?;
@@ -499,7 +499,7 @@ async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspace
         Err(AgentError::SessionNotFound)
     ));
     assert!(matches!(
-        agent.watch_session(unowned, 0),
+        agent.watch_session(unowned, 0).await,
         Err(AgentError::SessionNotFound)
     ));
     assert!(!setup.sessions.workspace_path(unowned).exists());
@@ -558,7 +558,7 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
         .await?;
     assert_eq!(started.disposition, InputDisposition::Started);
 
-    let mut live = Box::pin(agent.watch_session(session_id, 0)?);
+    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
     let mut second_seq = 0;
     while let Some(event) = live.next().await {
         if matches!(event.kind, SessionEventKind::TextDelta { .. }) {
@@ -567,8 +567,8 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
         }
     }
 
-    let mut from_zero = Box::pin(agent.watch_session(session_id, 0)?);
-    let mut from_after = Box::pin(agent.watch_session(session_id, second_seq)?);
+    let mut from_zero = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut from_after = Box::pin(agent.watch_session(session_id, second_seq).await?);
 
     agent.abort_session(Uuid::new_v4());
     agent.abort_session(session_id);
@@ -586,14 +586,18 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
     assert_eq!(tail.len() + usize::try_from(second_seq)?, replayed.len());
 
     let last_seq = replayed.last().map_or(0, |ev| ev.seq);
-    let idle_replay: Vec<_> = agent.watch_session(session_id, 0)?.collect().await;
+    let idle_replay: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
     assert_eq!(idle_replay.len(), replayed.len());
-    let caught_up: Vec<_> = agent.watch_session(session_id, last_seq)?.collect().await;
+    let caught_up: Vec<_> = agent
+        .watch_session(session_id, last_seq)
+        .await?
+        .collect()
+        .await;
     assert!(caught_up.is_empty());
 
     agent.delete_session(session_id).await?;
     assert!(matches!(
-        agent.watch_session(session_id, 0).err(),
+        agent.watch_session(session_id, 0).await.err(),
         Some(AgentError::SessionNotFound)
     ));
     Ok(())
@@ -641,7 +645,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
             params: TurnParams::ModelDefaults,
         })
         .await?;
-    let mut live = Box::pin(agent.watch_session(session_id, 0)?);
+    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
 
     let mut events = Vec::new();
     while let Some(event) = live.next().await {
@@ -763,7 +767,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         "the user message is logged before send_input returns"
     );
 
-    let mut live = Box::pin(agent.watch_session(session_id, 0)?);
+    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
     let _ = live.next().await;
 
     let busy_start = agent
@@ -960,7 +964,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         })
         .await?;
 
-    let mut watch = Box::pin(agent.watch_session(session_id, 0)?);
+    let mut watch = Box::pin(agent.watch_session(session_id, 0).await?);
     let mut events = Vec::new();
     let mut steered_mid_tool = false;
     let mut steered_mid_text = false;
@@ -1378,7 +1382,7 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_slot_retention()
     let agent = setup.agent();
 
     agent.send_input(setup.request(session_id)).await?;
-    let _: Vec<_> = agent.watch_session(session_id, 0)?.collect().await;
+    let _: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
     let replay_frames: Vec<_> = agent
         .watch_session_frames(session_id, 0, 0)?
         .collect()

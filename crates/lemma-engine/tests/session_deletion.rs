@@ -101,7 +101,7 @@ async fn deleting_a_running_session_stops_its_run_and_keeps_its_bound_directory(
             ..env.request()
         })
         .await?;
-    let watch = env.agent.watch_session(session.id, 0)?;
+    let watch = env.agent.watch_session(session.id, 0).await?;
     requested.notified().await;
 
     env.agent.delete_session(session.id).await?;

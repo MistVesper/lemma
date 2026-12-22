@@ -37,16 +37,21 @@ async fn unreadable_secrets_json_fails_the_secrets_step() -> Result<(), Box<dyn 
 }
 
 #[tokio::test]
-async fn a_data_dir_that_is_a_file_fails_the_secrets_step() -> Result<(), Box<dyn Error>> {
+async fn a_data_dir_that_is_a_file_fails_the_lock_step() -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
     fs::write(&dir.0, "")?;
 
     let error = open_error(Engine::open(&dir.0).await);
     fs::remove_file(&dir.0)?;
 
-    assert!(matches!(error, EngineOpenError::Secrets(_)), "{error:?}");
     assert!(
-        error.to_string().contains(&dir.0.display().to_string()),
+        matches!(&error, EngineOpenError::Lock { operation: "create", path, .. } if *path == dir.0),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .starts_with(&format!("create {}: ", dir.0.display())),
         "{error}"
     );
     Ok(())
@@ -191,18 +196,30 @@ async fn a_second_engine_on_the_same_data_dir_is_rejected_by_lemma_lock()
 }
 
 #[tokio::test]
-async fn a_lock_file_that_cannot_be_opened_fails_and_shutdown_is_repeatable()
--> Result<(), Box<dyn Error>> {
-    let lock_dir = DataDir::new();
-    fs::create_dir_all(lock_dir.0.join("lemma.lock"))?;
-    let lock_err = open_error(Engine::open(&lock_dir.0).await);
-    assert!(
-        matches!(lock_err, EngineOpenError::Secrets(_)),
-        "{lock_err:?}"
-    );
+async fn a_lock_file_that_cannot_be_opened_is_not_reported_as_held() -> Result<(), Box<dyn Error>> {
+    let dir = DataDir::new();
+    let lock_path = dir.0.join("lemma.lock");
+    fs::create_dir_all(&lock_path)?;
 
-    let live_dir = DataDir::new();
-    let engine = Engine::open(&live_dir.0).await?;
+    let error = open_error(Engine::open(&dir.0).await);
+
+    assert!(
+        matches!(&error, EngineOpenError::Lock { operation: "open", path, .. } if *path == lock_path),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .starts_with(&format!("open {}: ", lock_path.display())),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn shutdown_is_repeatable() -> Result<(), Box<dyn Error>> {
+    let dir = DataDir::new();
+    let engine = Engine::open(&dir.0).await?;
     engine.shutdown();
     let cb = engine.shutdown_fn();
     cb();

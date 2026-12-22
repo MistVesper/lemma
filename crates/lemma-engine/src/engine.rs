@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -84,8 +84,7 @@ fn report_unsettled_runs(timed_out: bool) {
 }
 
 fn acquire_data_dir_lock(data_dir: &Path) -> Result<File, EngineOpenError> {
-    fs::create_dir_all(data_dir)
-        .map_err(|e| EngineOpenError::Secrets(format!("create {}: {e}", data_dir.display())))?;
+    fs::create_dir_all(data_dir).map_err(|e| lock_error("create", data_dir, e))?;
     let lock_path = data_dir.join("lemma.lock");
     let file = fs::OpenOptions::new()
         .read(true)
@@ -93,10 +92,24 @@ fn acquire_data_dir_lock(data_dir: &Path) -> Result<File, EngineOpenError> {
         .create(true)
         .truncate(false)
         .open(&lock_path)
-        .map_err(|e| EngineOpenError::Secrets(format!("open {}: {e}", lock_path.display())))?;
-    file.try_lock()
-        .map_err(|_| EngineOpenError::DataDirLocked(lock_path.display().to_string()))?;
+        .map_err(|e| lock_error("open", &lock_path, e))?;
+    file.try_lock().map_err(|e| try_lock_error(&lock_path, e))?;
     Ok(file)
+}
+
+fn try_lock_error(lock_path: &Path, error: TryLockError) -> EngineOpenError {
+    match error {
+        TryLockError::WouldBlock => EngineOpenError::DataDirLocked(lock_path.display().to_string()),
+        TryLockError::Error(source) => lock_error("lock", lock_path, source),
+    }
+}
+
+fn lock_error(operation: &'static str, path: &Path, source: io::Error) -> EngineOpenError {
+    EngineOpenError::Lock {
+        operation,
+        path: path.to_owned(),
+        source,
+    }
 }
 
 fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {
@@ -126,6 +139,9 @@ fn create_secrets(path: &Path) -> io::Result<Secrets> {
 #[cfg(test)]
 mod tests {
     use std::fmt::{Debug, Write};
+    use std::fs::TryLockError;
+    use std::io;
+    use std::path::Path;
     use std::sync::{Arc, Mutex, PoisonError};
 
     use tracing::field::{Field, Visit};
@@ -133,7 +149,7 @@ mod tests {
     use tracing::{Event, Subscriber};
     use tracing_subscriber::layer::{Context, SubscriberExt};
 
-    use super::report_unsettled_runs;
+    use super::{EngineOpenError, report_unsettled_runs, try_lock_error};
 
     #[derive(Debug, Clone)]
     struct CapturedEvents(Arc<Mutex<Vec<String>>>);
@@ -172,6 +188,34 @@ mod tests {
                 .iter()
                 .any(|event| event.starts_with("WARN") && event.contains("did not settle")),
             "{events:?}"
+        );
+    }
+
+    #[test]
+    fn a_failed_lock_call_is_reported_apart_from_a_held_lock() {
+        let path = Path::new("data/lemma.lock");
+        let unsupported = io::Error::from(io::ErrorKind::Unsupported);
+
+        let held = try_lock_error(path, TryLockError::WouldBlock);
+        let failed = try_lock_error(path, TryLockError::Error(unsupported));
+
+        assert!(
+            matches!(held, EngineOpenError::DataDirLocked(_)),
+            "{held:?}"
+        );
+        assert!(
+            matches!(
+                &failed,
+                EngineOpenError::Lock { operation: "lock", source, .. }
+                    if source.kind() == io::ErrorKind::Unsupported
+            ),
+            "{failed:?}"
+        );
+        assert!(
+            failed
+                .to_string()
+                .starts_with(&format!("lock {}: ", path.display())),
+            "{failed}"
         );
     }
 }

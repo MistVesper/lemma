@@ -1,3 +1,6 @@
+use std::io;
+use std::path::PathBuf;
+
 use lemma_store::provider::ProviderError;
 use lemma_store::session::SessionError;
 use serde_json::Error as JsonError;
@@ -9,8 +12,18 @@ pub enum EngineOpenError {
     /// Another engine instance already holds `<data_dir>/lemma.lock`.
     #[error("data directory is locked by another running instance: {0}")]
     DataDirLocked(String),
-    /// An existing `secrets.json` could not be read, or the data directory or
-    /// a new `secrets.json` could not be created.
+    /// The data directory could not be created, or its `lemma.lock` could not be
+    /// opened or locked for a reason other than another instance holding it.
+    #[error("{operation} {}: {source}", .path.display())]
+    Lock {
+        /// The operation that failed: `create`, `open`, or `lock`.
+        operation: &'static str,
+        /// The data directory or lock file the operation failed on.
+        path: PathBuf,
+        /// The file system error.
+        source: io::Error,
+    },
+    /// An existing `secrets.json` could not be read, or a new one could not be created.
     #[error("{0}")]
     Secrets(String),
     /// `secrets.json` could not be parsed.

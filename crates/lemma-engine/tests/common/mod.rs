@@ -460,7 +460,7 @@ impl<A: Adapter + 'static> TestEnv<A> {
             content: "hello".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         }
     }

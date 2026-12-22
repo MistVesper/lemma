@@ -23,8 +23,9 @@ pub(crate) fn web_search_mode_from_proto(mode: Option<v1::WebSearchMode>) -> Web
     match mode {
         Some(v1::WebSearchMode::Off) => WebSearchMode::Off,
         Some(v1::WebSearchMode::Builtin) => WebSearchMode::Builtin,
-        Some(v1::WebSearchMode::Tool) => WebSearchMode::Tool,
-        None | Some(v1::WebSearchMode::Unspecified) => WebSearchMode::Unspecified,
+        None | Some(v1::WebSearchMode::Unspecified | v1::WebSearchMode::Tool) => {
+            WebSearchMode::Tool
+        }
     }
 }
 
@@ -292,7 +293,7 @@ mod tests {
             web_search_mode_from_proto(Some(v1::WebSearchMode::Tool)),
             WebSearchMode::Tool
         );
-        assert_eq!(web_search_mode_from_proto(None), WebSearchMode::Unspecified);
+        assert_eq!(web_search_mode_from_proto(None), WebSearchMode::Tool);
         assert_eq!(turn_params_from_proto(None), TurnParams::ModelDefaults);
 
         let mut req = RequestParams::default();

@@ -252,7 +252,7 @@ async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
         .bind(
             before.id,
             "model-b",
-            WebSearchMode::Unspecified,
+            WebSearchMode::Tool,
             &TurnParams::default(),
         )
         .await?
@@ -841,7 +841,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
             .bind(
                 p.id,
                 "unlisted-id",
-                WebSearchMode::Unspecified,
+                WebSearchMode::Tool,
                 &TurnParams::default(),
             )
             .await;
@@ -855,7 +855,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
         .bind(
             openai.id,
             "unlisted-openai",
-            WebSearchMode::Unspecified,
+            WebSearchMode::Tool,
             &TurnParams::default(),
         )
         .await;
@@ -962,7 +962,7 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
             .bind(
                 retired,
                 "model-a",
-                WebSearchMode::Unspecified,
+                WebSearchMode::Tool,
                 &TurnParams::default()
             )
             .await,

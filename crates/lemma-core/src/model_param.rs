@@ -184,11 +184,8 @@ pub enum TurnParams {
 }
 
 /// Per-turn web search routing mode.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WebSearchMode {
-    /// Unspecified: equivalent to [`Self::Tool`].
-    #[default]
-    Unspecified,
     /// Disables both vendor built-in web search and local web tools.
     Off,
     /// Enables vendor built-in web search when mounted on the model.

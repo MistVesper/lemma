@@ -219,7 +219,7 @@ impl Setup {
             content: "look around".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         }
     }
@@ -511,7 +511,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
             content: "wait".to_owned(),
             delivery: InputDelivery::Steer,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         })
         .await?;
@@ -601,7 +601,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
             content: "start".to_owned(),
             delivery: InputDelivery::FollowUp,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         })
         .await?;
@@ -618,7 +618,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
                     content: "queued".to_owned(),
                     delivery: InputDelivery::FollowUp,
                     branch: BranchTarget::ActiveLeaf,
-                    web_search_mode: WebSearchMode::Unspecified,
+                    web_search_mode: WebSearchMode::Tool,
                     params: TurnParams::ModelDefaults,
                 })
                 .await?;
@@ -693,7 +693,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "first".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         })
         .await;
@@ -708,7 +708,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "running".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         })
         .await?;
@@ -734,7 +734,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "second".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         })
         .await;
@@ -748,7 +748,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             content: "branched steer".to_owned(),
             delivery: InputDelivery::Steer,
             branch: BranchTarget::Root,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         })
         .await;
@@ -911,7 +911,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             content: "initial task".to_owned(),
             delivery: InputDelivery::Start,
             branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
+            web_search_mode: WebSearchMode::Tool,
             params: TurnParams::ModelDefaults,
         })
         .await?;
@@ -934,7 +934,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                     content: "run after".to_owned(),
                     delivery: InputDelivery::FollowUp,
                     branch: BranchTarget::ActiveLeaf,
-                    web_search_mode: WebSearchMode::Unspecified,
+                    web_search_mode: WebSearchMode::Tool,
                     params: TurnParams::ModelDefaults,
                 })
                 .await?;
@@ -946,7 +946,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                     content: "pivot now".to_owned(),
                     delivery: InputDelivery::Steer,
                     branch: BranchTarget::ActiveLeaf,
-                    web_search_mode: WebSearchMode::Unspecified,
+                    web_search_mode: WebSearchMode::Tool,
                     params: TurnParams::ModelDefaults,
                 })
                 .await?;
@@ -966,7 +966,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                     content: "one more steer".to_owned(),
                     delivery: InputDelivery::Steer,
                     branch: BranchTarget::ActiveLeaf,
-                    web_search_mode: WebSearchMode::Unspecified,
+                    web_search_mode: WebSearchMode::Tool,
                     params: TurnParams::ModelDefaults,
                 })
                 .await?;

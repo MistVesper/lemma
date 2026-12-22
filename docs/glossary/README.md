@@ -8,7 +8,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its workspace, draft, and log. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
 | **draft** | 草稿 | The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through `SessionService.SetDraft`; clients save it after a typing pause and when they switch sessions or stop. | `crates/lemma-store/src/session/session_service/drafts.rs` |
 | **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/lemma-store/src/session/item.rs` |
 | **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/lemma-engine/src/agent/branch_target.rs` |

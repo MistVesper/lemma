@@ -26,7 +26,7 @@
 | 桌面端 | Electron utility process 中的 `lemma-napi` 回环服务（[desktop/AGENTS.md](../desktop/AGENTS.md)） | `<userData>/`（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`secrets.json`、`workspaces/`、`logs/`） | 绑定目录或每会话独立工作区 |
 | Android | 经 OkHttp 访问的 `lemma-uniffi` 回环服务（[mobile/AGENTS.md](../mobile/AGENTS.md)） | `<filesDir>/`（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`secrets.json`、`workspaces/`、`logs/`） | 每会话独立工作区 |
 
-三种宿主共用同一套独占加锁的数据目录布局：`lemma.lock`（单进程操作系统文件锁）、`sessions/`（只增不改的 `.jsonl` 会话日志）、`providers.json`（模型服务商与网页搜索与抓取服务商，API 密钥已加密）、`drafts.json`（输入框草稿）、`secrets.json`（首次启动时生成，存放用于 AES-256-GCM 加密的 `secret_key`）、`workspaces/`（每个未绑定目录的会话各有一个自动生成的目录，随会话删除）与 `logs/`（拿到目录锁后按天写入的引擎日志 `lemma.<date>.log`、桌面端主进程日志 `desktop.<date>.log` 与 Android 崩溃日志 `crash.<date>.log`，每类只保留最新 7 个文件）；备份时须同时保留 `sessions/`、`providers.json`、`drafts.json` 与 `secrets.json`。
+三种宿主共用同一套独占加锁的数据目录布局：`lemma.lock`（单进程操作系统文件锁）、`sessions/`（只增不改的 `.jsonl` 会话日志）、`providers.json`（模型服务商与网页搜索与抓取服务商，API 密钥已加密）、`drafts.json`（输入框草稿）、`secrets.json`（首次启动时生成，存放用于 AES-256-GCM 加密的 `secret_key`）、`workspaces/`（每个未绑定目录的会话各有一个自动生成的目录，删除会话时保留）与 `logs/`（拿到目录锁后按天写入的引擎日志 `lemma.<date>.log`、桌面端主进程日志 `desktop.<date>.log` 与 Android 崩溃日志 `crash.<date>.log`，每类只保留最新 7 个文件）；备份时须同时保留 `sessions/`、`providers.json`、`drafts.json` 与 `secrets.json`。
 
 ## 传输层契约
 
@@ -38,6 +38,6 @@
 
 - **只增不改的 JSONL 会话树与内存会话列表**：`lemma-store` 将每个会话存储为只增不改的 `sessions/<session id>.jsonl` 日志（仅写入已落定的消息与元数据，不写流式占位数据），并在启动时读取全部日志，在内存中列出会话（截断残缺尾部字节，将损坏日志与头部版本不同的日志改名隔离并记录一条错误日志，跳过无法读取的日志）；`lemma-engine` 是每个会话唯一的写入者与校验者：在按会话的单一锁内先以一次写入和一次同步将一批记录追加到日志，再将其应用到常驻内存的会话树并更新会话列表，因此追加失败时两者均不改变；分支在 `Root` 或更早一轮边界下追加节点而不改写历史，模型请求只折叠从根到叶子的上下文路径，省略兄弟分支、未获回应的工具调用以及仅面向 UI 的工具 `details`。
 - **以原子替换方式写入的 JSON 文件**：`providers.json`、`drafts.json` 与 `secrets.json` 先写入同目录下的临时文件并同步到磁盘，再改名覆盖目标文件；服务商或草稿的每次更新从读取当前值到替换文件始终持有同一把锁，最后才更改内存，因此写入失败时内存保持不变。文件无法解析时，启动失败，错误信息指明该文件，文件保持原样。
-- **会话删除**：删除会话时先中止其运行，再依次删除其自动生成的工作区、草稿与日志；某一步失败时会话仍在列表中，再次删除即可完成。用户绑定到任一会话的目录会保留。
+- **会话删除**：删除会话时先中止其运行，再依次删除其草稿与日志；某一步失败时会话仍在列表中，再次删除即可完成。会话使用的目录会保留，包括绑定的目录与自动生成的工作区。
 - **解耦的服务商引用**：消息条目只记录 `provider_id`，删除服务商不会破坏历史会话与消息。
 - **预置补齐与密钥加密**：预置服务商与网页搜索与抓取服务商由内置预置在编译期写入 `lemma-store`，并在引擎启动时补齐缺少的部分（`seed_defaults`），已有设置保持不变；`ProviderService` 使用由 `secrets.json` 中 `secret_key` 派生的密钥对所有非空 API 密钥做 AES-256-GCM 加密。

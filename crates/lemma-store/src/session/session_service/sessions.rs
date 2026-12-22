@@ -119,21 +119,16 @@ impl SessionService {
         self.listed().insert(session.id, session.clone());
     }
 
-    /// Permanently deletes a session: its generated workspace, then its draft, then
-    /// its log. A failed step leaves the session listed, and deleting it again
+    /// Permanently deletes a session's draft, then its log, and keeps the directory
+    /// it worked in. A failed step leaves the session listed, and deleting it again
     /// finishes the job.
-    ///
-    /// A directory bound by any session is kept, including one inside the workspace.
     ///
     /// # Errors
     ///
     /// [`SessionError::NotFound`] when no such session exists and
     /// [`SessionError::Store`] when a step fails.
     pub async fn delete(&self, id: Uuid) -> Result<(), SessionError> {
-        let session = self.find(id).ok_or(SessionError::NotFound)?;
-        if session.directory.is_none() {
-            self.remove_workspace(id).await?;
-        }
+        self.find(id).ok_or(SessionError::NotFound)?;
         self.set_draft(Some(id), "").await?;
         match fs::remove_file(self.log_path(id)).await {
             Ok(()) => {}
@@ -142,28 +137,6 @@ impl SessionService {
         }
         self.listed().remove(&id);
         Ok(())
-    }
-
-    async fn remove_workspace(&self, id: Uuid) -> Result<(), SessionError> {
-        let workspace = self.workspace_path(id);
-        if !fs::try_exists(&workspace).await? {
-            return Ok(());
-        }
-        let canonical = fs::canonicalize(&workspace).await?;
-        if !self.is_bound_within(&canonical) {
-            fs::remove_dir_all(&workspace).await?;
-        }
-        Ok(())
-    }
-
-    /// Whether a session is bound to a directory inside the canonical `path`. A stored
-    /// directory keeps the Windows verbatim prefix when it has no simplified form.
-    fn is_bound_within(&self, path: &Path) -> bool {
-        let simplified = dunce::simplified(path);
-        self.listed()
-            .values()
-            .filter_map(|session| session.directory.as_deref().map(Path::new))
-            .any(|directory| directory.starts_with(path) || directory.starts_with(simplified))
     }
 
     fn listed(&self) -> MutexGuard<'_, HashMap<Uuid, Session>> {

@@ -1,5 +1,5 @@
 //! Session deletion through the agent: a run is stopped first, a failed step can be
-//! retried, and a bound directory is kept.
+//! retried, and the directory the session worked in is kept.
 
 mod common;
 
@@ -65,7 +65,7 @@ async fn a_failed_deletion_keeps_the_session_usable_until_it_is_repeated()
     fs::remove_dir(&obstacle)?;
     env.agent.delete_session(env.session_id).await?;
 
-    assert!(!workspace.exists(), "workspace");
+    assert!(workspace.is_dir(), "the workspace is kept");
     assert!(!env.session_log().exists(), "log");
     assert_eq!(env.agent.draft(Some(env.session_id)).await, "", "draft");
     assert!(env.agent.list_sessions().is_empty(), "session list");

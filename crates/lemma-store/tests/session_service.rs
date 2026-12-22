@@ -262,7 +262,7 @@ fn non_unicode_name() -> OsString {
 }
 
 #[tokio::test]
-async fn deleting_removes_the_workspace_then_the_draft_then_the_log_and_can_be_retried()
+async fn deleting_removes_the_draft_then_the_log_keeps_the_workspace_and_can_be_retried()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
@@ -273,28 +273,15 @@ async fn deleting_removes_the_workspace_then_the_draft_then_the_log_and_can_be_r
     let log_path = sessions.log_path(doomed.id);
     let staged_drafts = data.0.join("drafts.json.tmp");
     sessions.set_draft(Some(doomed.id), "unsent").await?;
-    fs::create_dir_all(data.0.join("workspaces"))?;
+    fs::create_dir_all(&workspace)?;
+    fs::write(workspace.join("kept.txt"), "kept")?;
 
-    fs::write(&workspace, "a file cannot be removed as a workspace")?;
-    let blocked_workspace = sessions.delete(doomed.id).await;
-    assert!(
-        matches!(blocked_workspace, Err(SessionError::Store(_))),
-        "{blocked_workspace:?}"
-    );
-    assert!(sessions.find(doomed.id).is_some(), "listed");
-    assert_eq!(sessions.draft(Some(doomed.id)).await, "unsent");
-    assert!(log_path.exists(), "the log outlives the workspace");
-
-    fs::remove_file(&workspace)?;
-    fs::create_dir_all(workspace.join("nested"))?;
-    fs::write(workspace.join("nested").join("file.txt"), "generated")?;
     fs::create_dir(&staged_drafts)?;
     let blocked_draft = sessions.delete(doomed.id).await;
     assert!(
         matches!(blocked_draft, Err(SessionError::Store(_))),
         "{blocked_draft:?}"
     );
-    assert!(!workspace.exists(), "the workspace goes first");
     assert!(sessions.find(doomed.id).is_some(), "listed");
     assert_eq!(sessions.draft(Some(doomed.id)).await, "unsent");
     assert!(log_path.exists(), "the log outlives the draft");
@@ -317,36 +304,11 @@ async fn deleting_removes_the_workspace_then_the_draft_then_the_log_and_can_be_r
     assert!(matches!(again, Err(SessionError::NotFound)), "{again:?}");
     let listed: Vec<Uuid> = sessions.list_sessions().iter().map(|s| s.id).collect();
     assert_eq!(listed, [kept.id], "only the deleted session is gone");
+    assert_eq!(fs::read_to_string(workspace.join("kept.txt"))?, "kept");
     assert_eq!(logged_messages(&sessions, kept.id).await?.len(), 2);
     let reopened = SessionService::open(&data.0).await?;
     assert_eq!(reopened.list_sessions().len(), 1, "after a restart");
     assert_eq!(reopened.draft(Some(doomed.id)).await, "");
-    Ok(())
-}
-
-#[tokio::test]
-async fn deleting_keeps_directories_the_user_bound() -> Result<(), Box<dyn Error>> {
-    let data = TempDir::new()?;
-    let project = TempDir::new()?;
-    fs::write(project.0.join("kept.txt"), "kept")?;
-    let sessions = SessionService::open(&data.0).await?;
-    let bound = sessions.create(Some(&project.0)).await?;
-    let generated = sessions.create(None).await?;
-    let reused = sessions.workspace_path(generated.id).join("app");
-    fs::create_dir_all(&reused)?;
-    let binds_generated = sessions.create(Some(&reused)).await?;
-
-    sessions.delete(bound.id).await?;
-    sessions.delete(generated.id).await?;
-
-    assert_eq!(fs::read_to_string(project.0.join("kept.txt"))?, "kept");
-    assert!(reused.is_dir(), "a workspace another session bound is kept");
-    let listed: Vec<Uuid> = sessions.list_sessions().iter().map(|s| s.id).collect();
-    assert_eq!(listed, [binds_generated.id]);
-    assert!(!sessions.log_path(generated.id).exists(), "the log is gone");
-
-    sessions.delete(binds_generated.id).await?;
-    assert!(reused.is_dir(), "deleting the binding session keeps it too");
     Ok(())
 }
 
@@ -397,24 +359,6 @@ async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
         late_clear.is_ok(),
         "clearing an absent draft: {late_clear:?}"
     );
-    Ok(())
-}
-
-#[tokio::test]
-async fn deleting_keeps_a_bound_directory_without_a_simplified_windows_path()
--> Result<(), Box<dyn Error>> {
-    let data = TempDir::new()?;
-    let sessions = SessionService::open(&data.0).await?;
-    let generated = sessions.create(None).await?;
-    let workspace = sessions.workspace_path(generated.id);
-    fs::create_dir_all(&workspace)?;
-    let reserved_name = fs::canonicalize(&workspace)?.join("aux");
-    fs::create_dir(&reserved_name)?;
-    sessions.create(Some(&reserved_name)).await?;
-
-    sessions.delete(generated.id).await?;
-
-    assert!(reserved_name.is_dir(), "the bound directory is kept");
     Ok(())
 }
 

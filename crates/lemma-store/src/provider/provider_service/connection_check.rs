@@ -1,10 +1,13 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use std::time::Duration;
+
 use futures::StreamExt;
 use lemma_core::{
     Adapter, Connector, ContentBlock, Failure, FailureReason, Message, ModelRequest, StreamEvent,
     TextContent, TurnParams, WebSearchMode,
 };
+use tokio::time;
 use uuid::Uuid;
 
 use crate::provider::provider_error::ProviderError;
@@ -13,6 +16,7 @@ use super::live_connection;
 use super::providers::ProviderService;
 
 const CHECK_PROMPT: &str = "ping";
+const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl<C: Connector> ProviderService<C> {
     /// Sends a one-message generation request for `model` through a stored
@@ -25,7 +29,8 @@ impl<C: Connector> ProviderService<C> {
     /// [`ProviderError::NotFound`] when no such provider exists,
     /// [`ProviderError::ModelNotFound`] when the provider does not list the model, and
     /// [`ProviderError::Check`] carrying the adapter's failure when the upstream
-    /// call fails or the stream breaks the adapter contract.
+    /// call fails or the stream breaks the adapter contract, or
+    /// [`FailureReason::ProviderTimeout`] when neither happens within 10 seconds.
     pub async fn check(&self, id: Uuid, model: &str) -> Result<(), ProviderError> {
         let model = model.trim();
         if model.is_empty() {
@@ -55,36 +60,39 @@ impl<C: Connector> ProviderService<C> {
             capabilities: plan.capabilities,
             wire: plan.step_params.for_step(0),
         };
-        let mut events = self
-            .connector
-            .connect(endpoint)
-            .stream(request)
+        let adapter = self.connector.connect(endpoint);
+        time::timeout(CHECK_TIMEOUT, first_answer(&adapter, request))
             .await
-            .map_err(|e| ProviderError::Check(e.failure))?;
-        while let Some(event) = events.next().await {
-            match event {
-                Err(e) => return Err(ProviderError::Check(e.failure)),
-                Ok(
-                    StreamEvent::TextDelta { .. }
-                    | StreamEvent::ThinkingDelta { .. }
-                    | StreamEvent::Done { .. },
-                ) => return Ok(()),
-                Ok(
-                    StreamEvent::TextStart
-                    | StreamEvent::TextEnd
-                    | StreamEvent::ThinkingStart
-                    | StreamEvent::ThinkingEnd { .. }
-                    | StreamEvent::ToolCallStart { .. }
-                    | StreamEvent::ToolCallDelta { .. }
-                    | StreamEvent::ToolCallEnd { .. }
-                    | StreamEvent::WebSearchStart { .. }
-                    | StreamEvent::WebSearchEnd { .. },
-                ) => {}
-            }
-        }
-        Err(ProviderError::Check(Failure::new(
-            FailureReason::Internal,
-            "connection check: the adapter stream ended without a reply or an error".to_owned(),
-        )))
+            .unwrap_or_else(|_| {
+                Err(Failure::new(
+                    FailureReason::ProviderTimeout,
+                    format!("connection check: no answer within {CHECK_TIMEOUT:?}"),
+                ))
+            })
+            .map_err(ProviderError::Check)
     }
+}
+
+async fn first_answer(adapter: &impl Adapter, request: ModelRequest) -> Result<(), Failure> {
+    let mut events = adapter.stream(request).await.map_err(|e| e.failure)?;
+    while let Some(event) = events.next().await {
+        match event.map_err(|e| e.failure)? {
+            StreamEvent::TextDelta { .. }
+            | StreamEvent::ThinkingDelta { .. }
+            | StreamEvent::Done { .. } => return Ok(()),
+            StreamEvent::TextStart
+            | StreamEvent::TextEnd
+            | StreamEvent::ThinkingStart
+            | StreamEvent::ThinkingEnd { .. }
+            | StreamEvent::ToolCallStart { .. }
+            | StreamEvent::ToolCallDelta { .. }
+            | StreamEvent::ToolCallEnd { .. }
+            | StreamEvent::WebSearchStart { .. }
+            | StreamEvent::WebSearchEnd { .. } => {}
+        }
+    }
+    Err(Failure::new(
+        FailureReason::Internal,
+        "connection check: the adapter stream ended without a reply or an error".to_owned(),
+    ))
 }

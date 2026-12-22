@@ -3,10 +3,12 @@
 use std::env;
 use std::error::Error;
 use std::fs;
+use std::future;
 use std::io;
 use std::path::PathBuf;
+use std::time::Duration;
 
-use futures::stream;
+use futures::{StreamExt, stream};
 
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
@@ -14,6 +16,7 @@ use lemma_core::{
 };
 use lemma_core::{StopReason, StreamEvent};
 use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
+use tokio::time::{self, Instant};
 use uuid::Uuid;
 
 struct ScriptedAdapter;
@@ -43,6 +46,12 @@ impl Adapter for ScriptedAdapter {
                 stop_reason: StopReason::Stop,
                 usage: None,
             })],
+            "never-connects" => return future::pending().await,
+            "connects-slowly-and-never-answers" => {
+                time::sleep(Duration::from_secs(6)).await;
+                let opened = stream::iter([Ok(StreamEvent::TextStart)]);
+                return Ok(Box::pin(opened.chain(stream::pending())));
+            }
             _ => {
                 return Err(ModelError::new(Failure::new(
                     FailureReason::ModelNotFound,
@@ -75,13 +84,15 @@ impl Connector for ScriptedConnector {
     }
 }
 
-const LISTED_MODELS: [&str; 7] = [
+const LISTED_MODELS: [&str; 9] = [
     "answers",
     "errors-in-stream",
     "closes-early",
     "opens-then-closes",
     "thinks",
     "finishes-empty",
+    "never-connects",
+    "connects-slowly-and-never-answers",
     "missing",
 ];
 
@@ -222,4 +233,25 @@ async fn a_model_the_provider_does_not_list_fails_before_connecting() -> Result<
         "an unlisted model must not be checked: {result:?}"
     );
     Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_model_that_stays_silent_times_out_after_ten_seconds() {
+    for model in ["never-connects", "connects-slowly-and-never-answers"] {
+        let started = Instant::now();
+
+        assert_eq!(
+            check_failure(model).await,
+            Failure::new(
+                FailureReason::ProviderTimeout,
+                "connection check: no answer within 10s".to_owned()
+            ),
+            "failure of {model}"
+        );
+        assert_eq!(
+            started.elapsed(),
+            Duration::from_secs(10),
+            "the limit covers connecting and reading together for {model}"
+        );
+    }
 }

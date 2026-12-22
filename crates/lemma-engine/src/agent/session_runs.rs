@@ -76,14 +76,6 @@ impl<A: Send + Sync + 'static> SessionRuns<A> {
         handle
     }
 
-    pub(crate) fn existing_handle(&self, session_id: Uuid) -> Option<Arc<SessionHandle<A>>> {
-        self.handles.get(&session_id).map(|entry| {
-            let handle = Arc::clone(entry.value());
-            handle.touch(self.next_tick());
-            handle
-        })
-    }
-
     pub(crate) fn watch_frames(
         self: &Arc<Self>,
         session_id: Uuid,

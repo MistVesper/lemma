@@ -1,7 +1,7 @@
 use lemma_core::ApiFormat;
 use uuid::Uuid;
 
-use crate::provider::provider_row::ProviderSource;
+use crate::provider::stored_provider::ProviderSource;
 
 use super::ProviderModel;
 

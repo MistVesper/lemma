@@ -8,7 +8,6 @@ bytes.workspace = true
 dunce.workspace = true
 futures.workspace = true
 lemma-core.workspace = true
-lemma-proto.workspace = true
 memchr.workspace = true
 reqwest.workspace = true
 scraper.workspace = true

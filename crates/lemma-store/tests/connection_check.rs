@@ -1,18 +1,20 @@
 //! Connectivity check outcomes against scripted upstream answers.
 
+use std::env;
 use std::error::Error;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
 
 use futures::stream;
 
-use lemma_core::failure;
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError,
-    ModelRequest,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
+    FailureReason, ModelError, ModelRequest,
 };
 use lemma_core::{StopReason, StreamEvent};
-use lemma_proto::lemma::v1;
-use lemma_store::db;
 use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
+use uuid::Uuid;
 
 struct ScriptedAdapter;
 
@@ -25,8 +27,8 @@ impl Adapter for ScriptedAdapter {
                     delta: "pong".to_owned(),
                 }),
             ],
-            "errors-in-stream" => vec![Err(ModelError::new(failure::unavailable(
-                v1::unavailable::Reason::ProviderFailure,
+            "errors-in-stream" => vec![Err(ModelError::new(Failure::new(
+                FailureReason::ProviderFailure,
                 "model overloaded".to_owned(),
             )))],
             "closes-early" => Vec::new(),
@@ -52,8 +54,8 @@ impl Adapter for ScriptedAdapter {
                 usage: None,
             })],
             _ => {
-                return Err(ModelError::new(failure::not_found(
-                    v1::not_found::Resource::Model,
+                return Err(ModelError::new(Failure::new(
+                    FailureReason::ModelNotFound,
                     "HTTP 404: model not found".to_owned(),
                 )));
             }
@@ -76,8 +78,8 @@ impl Connector for ScriptedConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -94,11 +96,27 @@ const LISTED_MODELS: [&str; 8] = [
     "missing",
 ];
 
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> io::Result<Self> {
+        let dir = env::temp_dir().join(format!("lemma-connection-check-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 async fn check(model: &str) -> Result<(), ProviderError> {
-    let Ok(db) = db::in_memory().await else {
-        unreachable!("in-memory sqlite migration");
+    let Ok(dir) = TempDir::new() else {
+        unreachable!("temporary data directory");
     };
-    let service = ProviderService::new(db, "test-secret-key", ScriptedConnector);
+    let service = ProviderService::open(&dir.0, "test-secret-key", ScriptedConnector)?;
     let created = service
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -117,7 +135,7 @@ async fn check(model: &str) -> Result<(), ProviderError> {
     service.check(created.id, model).await
 }
 
-async fn check_failure(model: &str) -> v1::Failure {
+async fn check_failure(model: &str) -> Failure {
     match check(model).await {
         Err(ProviderError::Check(classified)) => classified,
         other => panic!("expected a check failure for {model}, got {other:?}"),
@@ -152,7 +170,8 @@ async fn a_model_that_only_thinks_and_finishes_passes() {
 async fn a_model_that_only_thinks_without_finishing_breaks_the_stream_contract() {
     assert_eq!(
         check_failure("thinks-then-closes").await,
-        failure::internal(
+        Failure::new(
+            FailureReason::Internal,
             "connection check: the adapter stream ended without a reply or an error".to_owned()
         ),
         "a thinking-only reply that never finishes breaks the adapter contract"
@@ -163,7 +182,8 @@ async fn a_model_that_only_thinks_without_finishing_breaks_the_stream_contract()
 async fn a_stream_that_opens_a_block_without_answering_breaks_the_stream_contract() {
     assert_eq!(
         check_failure("opens-then-closes").await,
-        failure::internal(
+        Failure::new(
+            FailureReason::Internal,
             "connection check: the adapter stream ended without a reply or an error".to_owned()
         ),
         "a stream without a content delta or completion breaks the adapter contract"
@@ -174,8 +194,8 @@ async fn a_stream_that_opens_a_block_without_answering_breaks_the_stream_contrac
 async fn a_rejected_request_fails_with_the_upstream_classification() {
     assert_eq!(
         check_failure("missing").await,
-        failure::not_found(
-            v1::not_found::Resource::Model,
+        Failure::new(
+            FailureReason::ModelNotFound,
             "HTTP 404: model not found".to_owned()
         ),
         "rejected model failure"
@@ -186,8 +206,8 @@ async fn a_rejected_request_fails_with_the_upstream_classification() {
 async fn a_stream_error_fails_with_its_classification() {
     assert_eq!(
         check_failure("errors-in-stream").await,
-        failure::unavailable(
-            v1::unavailable::Reason::ProviderFailure,
+        Failure::new(
+            FailureReason::ProviderFailure,
             "model overloaded".to_owned()
         ),
         "stream error failure"
@@ -198,7 +218,8 @@ async fn a_stream_error_fails_with_its_classification() {
 async fn a_stream_that_closes_before_answering_breaks_the_stream_contract() {
     assert_eq!(
         check_failure("closes-early").await,
-        failure::internal(
+        Failure::new(
+            FailureReason::Internal,
             "connection check: the adapter stream ended without a reply or an error".to_owned()
         ),
         "a stream that ends without any event breaks the adapter contract"

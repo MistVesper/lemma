@@ -372,20 +372,18 @@ pub(crate) fn assert_stream_expected(end: &Value, expected: &Expected) {
 // --- Agent test helpers ---
 use std::sync::Arc;
 
-use lemma_core::failure;
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint,
-    ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
+    FailureReason, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
     WebSearchMode,
 };
-use lemma_store::db::DbPool;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
-    Message as StoredMessage, SessionEntry, SessionService, append_entry_to_file, open_append_log,
-    read_parsed_log,
+    Message as StoredMessage, SessionEntry, SessionService, append_entries_to_file,
+    open_append_log, read_parsed_log,
 };
 
 /// Messages of `session_id` replayed from its log, in append order.
@@ -405,7 +403,7 @@ pub(crate) async fn append_logged(
 ) -> Result<(), Box<dyn Error>> {
     for &message in messages {
         let mut log = open_append_log(&sessions.log_path(message.session_id)).await?;
-        append_entry_to_file(&mut log, &SessionEntry::from(message)).await?;
+        append_entries_to_file(&mut log, &[SessionEntry::from(message)]).await?;
     }
     Ok(())
 }
@@ -434,8 +432,8 @@ impl<A: Adapter + 'static> Connector for SharedConnector<A> {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -494,37 +492,35 @@ impl<A: Adapter + 'static> TestEnv<A> {
             .await)
     }
 
-    #[allow(dead_code)]
     pub(crate) fn session_log(&self) -> PathBuf {
-        self.data_dir
-            .0
-            .join("sessions")
-            .join(format!("{}.jsonl", self.session_id))
+        self.sessions.log_path(self.session_id)
+    }
+
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.data_dir.0
     }
 }
 
 pub(crate) async fn setup<A: Adapter + 'static>(
-    db: &DbPool,
     adapter: A,
     tool_calling: bool,
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
-    setup_with_window(db, adapter, tool_calling, 128_000).await
+    setup_with_window(adapter, tool_calling, 128_000).await
 }
 
 pub(crate) async fn setup_with_window<A: Adapter + 'static>(
-    db: &DbPool,
     adapter: A,
     tool_calling: bool,
     context_window: u32,
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
-    let sessions = SessionService::new(db.clone(), &data_dir.0);
+    let sessions = SessionService::open(&data_dir.0).await?;
     let session_id = sessions.create(None).await?.id;
-    let providers = Arc::new(ProviderService::new(
-        db.clone(),
+    let providers = Arc::new(ProviderService::open(
+        &data_dir.0,
         "test-secret-key",
         SharedConnector(Arc::new(adapter)),
-    ));
+    )?);
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -556,12 +552,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
         })
         .await?
         .id;
-    let agent = Agent::new(
-        sessions.clone(),
-        providers,
-        data_dir.0.join("workspaces"),
-        None,
-    );
+    let agent = Agent::new(sessions.clone(), providers, None);
     Ok(TestEnv {
         agent,
         sessions,

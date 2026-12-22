@@ -10,11 +10,9 @@ chrono.workspace = true
 dunce.workspace = true
 futures.workspace = true
 lemma-core.workspace = true
-lemma-proto.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -24,9 +22,6 @@ uuid.workspace = true
 lemma-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[features]
-test-util = []
 
 [lints]
 workspace = true

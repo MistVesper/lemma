@@ -8,8 +8,8 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, written only through `lemma-engine`, and indexed in `session_index`. Deleting a session removes its log, index row, and draft. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
-| **draft** | 草稿 | The unsent composer text of one session, or of the session not created yet, stored in `lemma.db` through `SessionService.SetDraft`; clients save it after a typing pause and when they switch sessions or stop. | `crates/lemma-store/src/session/session_service/drafts.rs` |
+| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **draft** | 草稿 | The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through `SessionService.SetDraft`; clients save it after a typing pause and when they switch sessions or stop. | `crates/lemma-store/src/session/session_service/drafts.rs` |
 | **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/lemma-store/src/session/item.rs` |
 | **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/lemma-engine/src/agent/branch_target.rs` |
 | **context path** | 上下文路径 | The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns. | `crates/lemma-engine/src/agent/loaded_tree.rs` |
@@ -29,8 +29,8 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **predefined provider** | 预置服务商 | A single-format model provider seeded from `lemma-store`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults. | `crates/lemma-store/src/provider/preset.rs` |
-| **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/lemma-store/src/provider/provider_row.rs` |
+| **predefined provider** | 预置服务商 | A single-format model provider seeded from `lemma-store`'s built-in catalog with default endpoints and models, whose stored settings remain editable and can be reset to preset defaults. | `crates/lemma-store/src/provider/preset.rs` |
+| **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/lemma-store/src/provider/stored_provider.rs` |
 | **web provider** | 网页搜索与抓取服务商 | A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional encrypted API key, and ordering in search/fetch fallback chains. | `crates/lemma-store/src/provider/web_provider_kind.rs` |
 | **API format** | API 格式 | The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_core::ApiFormat`. | `crates/lemma-core/src/endpoint.rs` |
 | **model feature** | 模型特性 | A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options. | `crates/lemma-store/src/provider/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
@@ -48,7 +48,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one exclusively locked data directory (`lemma.lock`, `lemma.db`, `sessions/`, `secrets.json`, `workspaces/`). | `crates/lemma-engine/src/engine.rs` |
+| **engine** | 引擎 | `Engine` in `lemma-engine`: the Connect services assembled over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `secrets.json`, `workspaces/`). | `crates/lemma-engine/src/engine.rs` |
 | **loopback server** | 回环服务 | `LoopbackServer` in `lemma-engine`: an `Engine` served on `127.0.0.1:<port>` behind loopback `Host` verification and a per-launch 256-bit Bearer token (used by desktop and Android). | `crates/lemma-engine/src/loopback_server.rs` |
 | **failure** | 失败 | A `Failure` message in `errors.proto` attached as the single detail of every engine error; its kind equals the Connect code, its reason selects the localized text, and its `detail` carries the raw English diagnostic. | `proto/lemma/v1/errors.proto` |
 

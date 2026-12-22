@@ -5,11 +5,10 @@ mod common;
 use std::error::Error;
 
 use lemma_core::{
-    ApiFormat, BuiltinWebSearchWire, ContentBlock, ModelRequest, PromptCacheWire,
-    ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay, ToolCall, ToolCallReplay, Usage,
-    WebSearchContent, WebSearchSource, failure,
+    ApiFormat, BuiltinWebSearchWire, ContentBlock, Failure, FailureReason, ModelRequest,
+    PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay, ToolCall,
+    ToolCallReplay, Usage, WebSearchContent, WebSearchSource,
 };
-use lemma_proto::lemma::v1::{failed_precondition, unavailable};
 use serde_json::json;
 
 use crate::common::{
@@ -186,7 +185,7 @@ async fn openai_responses_rejects_a_malformed_or_failed_json_response() -> Resul
     };
     assert_classified(
         &error,
-        &failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, String::new()),
+        &Failure::new(FailureReason::EndpointMismatch, String::new()),
     );
     assert!(
         error.failure.detail.starts_with("bad responses json: "),
@@ -209,7 +208,7 @@ async fn openai_responses_rejects_a_malformed_or_failed_json_response() -> Resul
     };
     assert_classified(
         &error,
-        &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+        &Failure::new(FailureReason::ProviderFailure, String::new()),
     );
     assert!(
         error.failure.detail.contains("quota exceeded"),
@@ -481,7 +480,7 @@ async fn openai_responses_closes_a_pending_tool_call_when_the_stream_ends()
     );
     assert_classified(
         &error,
-        &failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()),
+        &Failure::new(FailureReason::ReplyInterrupted, String::new()),
     );
     Ok(())
 }
@@ -564,7 +563,7 @@ async fn openai_responses_reports_stream_errors_from_either_payload_shape()
         };
         assert_classified(
             &error,
-            &failure::unavailable(unavailable::Reason::ProviderFailure, String::new()),
+            &Failure::new(FailureReason::ProviderFailure, String::new()),
         );
         assert!(
             error.failure.detail.contains(payload),
@@ -726,7 +725,7 @@ async fn openai_responses_ends_a_search_that_never_completes() -> Result<(), Box
     );
     assert_classified(
         &error,
-        &failure::unavailable(unavailable::Reason::ReplyInterrupted, String::new()),
+        &Failure::new(FailureReason::ReplyInterrupted, String::new()),
     );
     Ok(())
 }

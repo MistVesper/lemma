@@ -21,13 +21,13 @@ class Engine private constructor(private val engine: LemmaEngine) {
         )
     }
 
-    /** Stops the loopback listener, closes the database, and releases `lemma.lock`. */
+    /** Stops the loopback listener and releases `lemma.lock`. */
     suspend fun close() = engine.shutdown()
 
     companion object {
         /**
-         * Opens the engine over [dataDir], migrating its database and binding `127.0.0.1:0`; throws
-         * [EngineException] when the engine cannot start.
+         * Opens the engine over [dataDir] and binds `127.0.0.1:0`; throws [EngineException] when
+         * the engine cannot start.
          */
         suspend fun open(dataDir: String): Engine = Engine(LemmaEngine.open(dataDir))
     }

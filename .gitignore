@@ -45,7 +45,7 @@ desktop/web-dist/
 .DS_Store
 Thumbs.db
 
-# Database
+# Local daemon data
 /data/
 
 # Temporary files

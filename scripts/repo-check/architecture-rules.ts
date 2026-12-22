@@ -12,8 +12,6 @@ const CRATE_LAYERS: Readonly<Record<string, number>> = {
 };
 
 const FLAT_CRATE_MANIFEST = /^crates\/lemma-[^/]+\/Cargo\.toml$/u;
-const STORE_SESSION_SOURCE = /^crates\/lemma-store\/src\/session(?:\.rs|\/)/u;
-const STORE_PROVIDER_SOURCE = /^crates\/lemma-store\/src\/provider(?:\.rs|\/)/u;
 const PROTO_BUILD_SCRIPT = /^crates\/lemma-proto\/build\.rs$/u;
 export const PROTO_SOURCE = /^proto\/lemma\/v1\/[^/]+\.proto$/u;
 const DEPENDENCY_SECTION =
@@ -21,9 +19,6 @@ const DEPENDENCY_SECTION =
 const WEB_UI_SOURCE = /^web\/src\/ui\//u;
 const NPM_RANGE = /^\^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const CARGO_EXACT_SEGMENTS = /^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/u;
-const SESSION_SQL = /\b(?:FROM|INTO|UPDATE)\s+session_index\b/u;
-const PROVIDER_SQL = /\b(?:FROM|INTO|UPDATE)\s+(?:providers|web_providers)\b/u;
-const MULTI_COLUMN_SQL = /"((?:SELECT|INSERT\s+INTO)\s+[^"]{45,})"/gsu;
 const MOBILE_FEATURE =
     /^mobile\/shared\/src\/androidMain\/kotlin\/.+\/ui\/([^/]+)\//u;
 const MOBILE_UI_IMPORT =
@@ -38,8 +33,6 @@ export interface PathRule {
 
 export const ARCHITECTURE_PATH_RULES: readonly PathRule[] = [
     { name: "FLAT_CRATE_MANIFEST", pattern: FLAT_CRATE_MANIFEST },
-    { name: "STORE_SESSION_SOURCE", pattern: STORE_SESSION_SOURCE },
-    { name: "STORE_PROVIDER_SOURCE", pattern: STORE_PROVIDER_SOURCE },
     { name: "PROTO_BUILD_SCRIPT", pattern: PROTO_BUILD_SCRIPT },
     { name: "PROTO_SOURCE", pattern: PROTO_SOURCE },
     { name: "WEB_UI_SOURCE", pattern: WEB_UI_SOURCE },
@@ -105,11 +98,6 @@ export function checkCrateArchitecture(
             continue;
         }
         const deps = manifestDependencies(manifest.text);
-        if (deps.includes("sqlx") && name !== "lemma-store") {
-            problems.push(
-                `${manifest.path}: only lemma-store may depend on sqlx`,
-            );
-        }
         for (const dep of deps) {
             const depLayer = CRATE_LAYERS[dep];
             if (depLayer === undefined) {
@@ -130,40 +118,6 @@ export function checkCrateArchitecture(
                     `${manifest.path}: host crate ${name} cannot depend on sibling host crate ${dep}`,
                 );
             }
-        }
-    }
-}
-
-export function checkSqlOwnership(
-    rustFiles: readonly TextEntry[],
-    problems: string[],
-): void {
-    const queryLocations = new Map<string, string[]>();
-    for (const { path, text } of rustFiles) {
-        if (SESSION_SQL.test(text) && !STORE_SESSION_SOURCE.test(path)) {
-            problems.push(
-                `${path}: only lemma-store/src/session may query session_index table`,
-            );
-        }
-        if (PROVIDER_SQL.test(text) && !STORE_PROVIDER_SOURCE.test(path)) {
-            problems.push(
-                `${path}: only lemma-store/src/provider may query providers or web_providers tables`,
-            );
-        }
-        for (const match of text.matchAll(MULTI_COLUMN_SQL)) {
-            const normalized = (match[1] ?? "").replaceAll(/\s+/gu, " ").trim();
-            const owners = queryLocations.get(normalized) ?? [];
-            if (!owners.includes(path)) {
-                owners.push(path);
-                queryLocations.set(normalized, owners);
-            }
-        }
-    }
-    for (const [query, files] of queryLocations) {
-        if (files.length > 1) {
-            problems.push(
-                `${files.join(", ")}: duplicate SQL query "${query.slice(0, 60)}…"; share a SqliteExecutor helper instead`,
-            );
         }
     }
 }

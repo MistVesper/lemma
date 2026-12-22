@@ -1,7 +1,7 @@
-use lemma_core::failure::invalid_argument;
-use lemma_core::{Message, ModelRequest, ToolSpec, block_payload_bytes, json_payload_bytes};
-use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::Failure;
+use lemma_core::{
+    Failure, FailureReason, Message, ModelRequest, ToolSpec, block_payload_bytes,
+    json_payload_bytes,
+};
 
 /// Bytes one token is estimated to hold.
 const BYTES_PER_TOKEN: usize = 4;
@@ -11,8 +11,8 @@ const BYTES_PER_TOKEN: usize = 4;
 pub(crate) fn over_context(request: &ModelRequest, context_window: u32) -> Option<Failure> {
     let estimated = estimated_tokens(request);
     (estimated > u64::from(context_window)).then(|| {
-        invalid_argument(
-            v1::invalid_argument::Reason::ContextLimit,
+        Failure::new(
+            FailureReason::ContextLimit,
             format!(
                 "estimated {estimated} tokens exceed the model's {context_window}-token context window"
             ),
@@ -69,11 +69,10 @@ fn tool_bytes(spec: &ToolSpec) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use lemma_core::failure::invalid_argument;
     use lemma_core::{
-        ContentBlock, Message, ModelRequest, StopReason, TextContent, ToolSpec, Usage,
+        ContentBlock, Failure, FailureReason, Message, ModelRequest, StopReason, TextContent,
+        ToolSpec, Usage,
     };
-    use lemma_proto::lemma::v1;
 
     use super::{estimated_tokens, over_context, tokens_of};
 
@@ -208,8 +207,8 @@ mod tests {
         );
         assert_eq!(
             over_context(&req, 999),
-            Some(invalid_argument(
-                v1::invalid_argument::Reason::ContextLimit,
+            Some(Failure::new(
+                FailureReason::ContextLimit,
                 "estimated 1000 tokens exceed the model's 999-token context window".to_owned()
             )),
             "one token over the window fails, naming the estimate and the window"

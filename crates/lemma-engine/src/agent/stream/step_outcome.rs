@@ -1,6 +1,5 @@
 use chrono::{DateTime, Utc};
-use lemma_core::{ContentBlock, StopReason, Usage};
-use lemma_proto::lemma::v1::Failure;
+use lemma_core::{ContentBlock, Failure, StopReason, Usage};
 
 pub(crate) enum StepEnd {
     Completed,

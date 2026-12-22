@@ -2,12 +2,7 @@
 
 use std::fmt::Display;
 
-use lemma_core::failure;
-use lemma_core::{ApiFormat, ModelError};
-use lemma_proto::lemma::v1::{
-    Failure, failed_precondition, invalid_argument, not_found, permission_denied,
-    resource_exhausted, unauthenticated, unavailable,
-};
+use lemma_core::{ApiFormat, Failure, FailureReason, ModelError};
 use serde_json::Value;
 
 use crate::adapter::error_fields::ErrorFields;
@@ -60,47 +55,38 @@ pub(crate) fn upstream_transport(error: TransportError) -> ModelError {
 
 /// The provider could not be reached: DNS, a refused connection, TLS, or the proxy.
 pub(crate) fn unreachable(detail: impl Display) -> ModelError {
-    ModelError::new(failure::unavailable(
-        unavailable::Reason::ProviderUnreachable,
+    ModelError::new(Failure::new(
+        FailureReason::ProviderUnreachable,
         format!("transport: {detail}"),
     ))
 }
 
 /// The provider did not answer in time: connect, response-header, or stream idle timeout.
 pub(crate) fn timeout(detail: impl Display) -> ModelError {
-    ModelError::new(failure::unavailable(
-        unavailable::Reason::ProviderTimeout,
+    ModelError::new(Failure::new(
+        FailureReason::ProviderTimeout,
         format!("transport: {detail}"),
     ))
 }
 
 /// The reply stopped before its end: a body read failure or a missing terminal event.
 pub(crate) fn interrupted(detail: String) -> ModelError {
-    ModelError::new(failure::unavailable(
-        unavailable::Reason::ReplyInterrupted,
-        detail,
-    ))
+    ModelError::new(Failure::new(FailureReason::ReplyInterrupted, detail))
 }
 
 /// The answer does not match the API format: a wrong base URL, format, or model ID.
 pub(crate) fn endpoint_mismatch(detail: String) -> ModelError {
-    ModelError::new(failure::failed_precondition(
-        failed_precondition::Reason::EndpointMismatch,
-        detail,
-    ))
+    ModelError::new(Failure::new(FailureReason::EndpointMismatch, detail))
 }
 
 /// A failure of an upstream service that is not a provider call.
 pub(crate) fn upstream_failure(detail: String) -> ModelError {
-    ModelError::new(failure::unavailable(
-        unavailable::Reason::ProviderFailure,
-        detail,
-    ))
+    ModelError::new(Failure::new(FailureReason::ProviderFailure, detail))
 }
 
 /// A violation of the protocol Lemma's own adapters speak.
 pub(crate) fn internal(detail: String) -> ModelError {
-    ModelError::new(failure::internal(detail))
+    ModelError::new(Failure::new(FailureReason::Internal, detail))
 }
 
 fn row(status: Option<u16>, fields: Option<&ErrorFields>, detail: String) -> Failure {
@@ -110,55 +96,55 @@ fn row(status: Option<u16>, fields: Option<&ErrorFields>, detail: String) -> Fai
         fields.is_some_and(|fields| fields.reasons.iter().any(|reason| reason == name))
     };
     if kind == Some("INVALID_ARGUMENT") && reason("API_KEY_INVALID") {
-        return failure::unauthenticated(unauthenticated::Reason::ApiKeyInvalid, detail);
+        return Failure::new(FailureReason::ApiKeyInvalid, detail);
     }
     if status == Some(401)
         || kind == Some("authentication_error")
         || kind == Some("UNAUTHENTICATED")
     {
-        return failure::unauthenticated(unauthenticated::Reason::ApiKeyInvalid, detail);
+        return Failure::new(FailureReason::ApiKeyInvalid, detail);
     }
     if status == Some(403) || kind == Some("permission_error") || kind == Some("PERMISSION_DENIED")
     {
-        return failure::permission_denied(permission_denied::Reason::ProviderDenied, detail);
+        return Failure::new(FailureReason::ProviderDenied, detail);
     }
     if kind == Some("FAILED_PRECONDITION") {
-        return failure::permission_denied(permission_denied::Reason::ProviderDenied, detail);
+        return Failure::new(FailureReason::ProviderDenied, detail);
     }
     if status_allows(status, 404) && code == Some("model_not_found") {
-        return failure::not_found(not_found::Resource::Model, detail);
+        return Failure::new(FailureReason::ModelNotFound, detail);
     }
     if status == Some(404) || kind == Some("not_found_error") || kind == Some("NOT_FOUND") {
-        return failure::failed_precondition(failed_precondition::Reason::EndpointMismatch, detail);
+        return Failure::new(FailureReason::EndpointMismatch, detail);
     }
     if status_allows(status, 400) && code == Some("context_length_exceeded") {
-        return failure::invalid_argument(invalid_argument::Reason::ContextLimit, detail);
+        return Failure::new(FailureReason::ContextLimit, detail);
     }
     if status == Some(402)
         || kind == Some("billing_error")
         || (status_allows(status, 429) && code.is_some_and(is_quota_code))
     {
-        return failure::resource_exhausted(resource_exhausted::Reason::QuotaExhausted, detail);
+        return Failure::new(FailureReason::QuotaExhausted, detail);
     }
     if (status_allows(status, 429) && code.is_some_and(is_rate_limit_code))
         || kind == Some("rate_limit_error")
     {
-        return failure::resource_exhausted(resource_exhausted::Reason::RateLimited, detail);
+        return Failure::new(FailureReason::RateLimited, detail);
     }
     if status == Some(429) || kind == Some("RESOURCE_EXHAUSTED") {
-        return failure::resource_exhausted(resource_exhausted::Reason::RateOrQuota, detail);
+        return Failure::new(FailureReason::RateOrQuota, detail);
     }
     if matches!(status, Some(400 | 409 | 413 | 422))
         || kind == Some("invalid_request_error")
         || kind == Some("INVALID_ARGUMENT")
         || status.is_some_and(|status| (400..500).contains(&status))
     {
-        return failure::invalid_argument(invalid_argument::Reason::ProviderRejected, detail);
+        return Failure::new(FailureReason::ProviderRejected, detail);
     }
     if status == Some(504) || kind == Some("timeout_error") || kind == Some("DEADLINE_EXCEEDED") {
-        return failure::unavailable(unavailable::Reason::ProviderTimeout, detail);
+        return Failure::new(FailureReason::ProviderTimeout, detail);
     }
-    failure::unavailable(unavailable::Reason::ProviderFailure, detail)
+    Failure::new(FailureReason::ProviderFailure, detail)
 }
 
 /// Whether a status-qualified row applies: the answer carries `expected`, or it reports the

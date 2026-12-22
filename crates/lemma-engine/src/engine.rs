@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::Router;
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
-use lemma_store::db::{self, DbOpenError, DbPool};
+use lemma_store::json_file;
 use tokio::time;
 
 use crate::agent::Agent;
@@ -20,11 +20,10 @@ type HostAgent = Agent<HttpConnector<ReqwestTransport>, ReqwestTransport>;
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
 /// Connect services over one exclusively locked data directory (`lemma.lock`,
-/// `secrets.json`, `lemma.db`, `sessions/*.jsonl`, and `workspaces/`).
+/// `secrets.json`, `providers.json`, `drafts.json`, `sessions/*.jsonl`, and `workspaces/`).
 #[derive(Debug)]
 pub struct Engine {
     router: Router,
-    db: DbPool,
     agent: Arc<HostAgent>,
     _lock_file: File,
 }
@@ -32,8 +31,8 @@ pub struct Engine {
 impl Engine {
     /// Opens the engine over `data_dir`: acquires an exclusive non-blocking OS lock
     /// on `<data_dir>/lemma.lock`, attaches the log file under `<data_dir>/logs`,
-    /// loads or stages `secrets.json`, opens and migrates `lemma.db`, seeds built-in
-    /// providers once, and incrementally syncs `session_index` from `sessions/*.jsonl`.
+    /// loads or creates `secrets.json`, opens `providers.json` and seeds missing built-in
+    /// providers, opens `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
     ///
     /// # Errors
     ///
@@ -42,16 +41,9 @@ impl Engine {
         let lock_file = acquire_data_dir_lock(data_dir)?;
         logging::attach_file(data_dir);
         let secrets = load_or_create_secrets(data_dir)?;
-        let db = db::open(&data_dir.join("lemma.db"))
-            .await
-            .map_err(|e| match e {
-                DbOpenError::Migration(migrate) => EngineOpenError::Migration(migrate.to_string()),
-                DbOpenError::Database(other) => EngineOpenError::Database(other.to_string()),
-            })?;
-        let built = rpc::build_router(db.clone(), &secrets.secret_key, data_dir).await?;
+        let built = rpc::build_router(&secrets.secret_key, data_dir).await?;
         Ok(Self {
             router: built.router,
-            db,
             agent: built.agent,
             _lock_file: lock_file,
         })
@@ -73,12 +65,11 @@ impl Engine {
         move || agent.shutdown()
     }
 
-    /// Signals shutdown, waits for active runs to settle, closes the database pool, and releases `lemma.lock`.
+    /// Signals shutdown, waits for active runs to settle, and releases `lemma.lock`.
     pub async fn close(self) {
         self.agent.shutdown();
         let settled = time::timeout(SHUTDOWN_WAIT, self.agent.wait_all_idle()).await;
         report_unsettled_runs(settled.is_err());
-        self.db.close().await;
     }
 
     pub(crate) fn shutdown_handle(&self) -> Arc<HostAgent> {
@@ -112,8 +103,9 @@ fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {
     let path = data_dir.join("secrets.json");
     match fs::read_to_string(&path) {
         Ok(raw) => serde_json::from_str(&raw).map_err(EngineOpenError::SecretsJson),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => create_secrets(data_dir, &path)
-            .map_err(|e| EngineOpenError::Secrets(format!("create {}: {e}", path.display()))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            create_secrets(&path).map_err(|e| EngineOpenError::Secrets(e.to_string()))
+        }
         Err(e) => Err(EngineOpenError::Secrets(format!(
             "read {}: {e}",
             path.display()
@@ -121,25 +113,13 @@ fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {
     }
 }
 
-fn create_secrets(data_dir: &Path, path: &Path) -> io::Result<Secrets> {
-    #[cfg(unix)]
-    use std::os::unix::fs::OpenOptionsExt;
-
+fn create_secrets(path: &Path) -> io::Result<Secrets> {
     use rand::RngExt;
 
     let secrets = Secrets {
         secret_key: hex::encode(rand::rng().random::<[u8; 32]>()),
     };
-    fs::create_dir_all(data_dir)?;
-    let staged = path.with_extension("json.tmp");
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    options.mode(0o600);
-    let mut file = options.open(&staged)?;
-    serde_json::to_writer(&mut file, &secrets)?;
-    file.sync_all()?;
-    fs::rename(&staged, path)?;
+    json_file::write(path, &secrets)?;
     Ok(secrets)
 }
 

@@ -1,0 +1,65 @@
+use serde::{Deserialize, Serialize};
+
+/// One request field that broke a rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldViolation {
+    /// Field that broke the rule.
+    pub field: Field,
+    /// Rule the field broke.
+    pub rule: FieldRule,
+}
+
+/// Request field named by a [`FieldViolation`]; `model_index` is the zero-based model row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Field {
+    /// Identifier of a custom provider.
+    ProviderIdentifier,
+    /// Base URL of a provider.
+    ProviderBaseUrl,
+    /// Model ID of a model row.
+    ModelId {
+        /// Model row.
+        model_index: u32,
+    },
+    /// Context window of a model row.
+    ModelContextWindow {
+        /// Model row.
+        model_index: u32,
+    },
+    /// One parameter of a model row.
+    ModelParam {
+        /// Model row.
+        model_index: u32,
+        /// Parameter key such as `temperature`.
+        param_key: String,
+    },
+    /// Title of a session.
+    SessionTitle,
+    /// Content of a message.
+    MessageContent,
+    /// Model chosen for a message or a connection check.
+    Model,
+}
+
+/// Rule named by a [`FieldViolation`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldRule {
+    /// The field is empty.
+    Required,
+    /// The field does not have the expected form.
+    Malformed,
+    /// The value lies outside its domain.
+    OutOfRange,
+    /// The value is already used, including a duplicate within the same request.
+    Taken,
+}
+
+impl FieldViolation {
+    /// Creates the violation of `rule` by `field`.
+    #[must_use]
+    pub fn new(field: Field, rule: FieldRule) -> Self {
+        Self { field, rule }
+    }
+}

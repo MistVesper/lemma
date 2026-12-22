@@ -5,10 +5,9 @@ mod common;
 use std::error::Error;
 
 use lemma_core::{
-    ApiFormat, ContentBlock, Endpoint, ModelRequest, ResolvedWireParams, StopReason, StreamEvent,
-    ThinkingReplay, Usage, WebSearchContent, WebSearchSource, failure,
+    ApiFormat, ContentBlock, Endpoint, Failure, FailureReason, ModelRequest, ResolvedWireParams,
+    StopReason, StreamEvent, ThinkingReplay, Usage, WebSearchContent, WebSearchSource,
 };
-use lemma_proto::lemma::v1::{failed_precondition, resource_exhausted};
 use serde_json::json;
 
 use crate::common::{
@@ -41,7 +40,7 @@ async fn a_streamed_error_chunk_fails_the_stream() -> Result<(), Box<dyn Error>>
     };
     assert_classified(
         &error,
-        &failure::resource_exhausted(resource_exhausted::Reason::RateOrQuota, String::new()),
+        &Failure::new(FailureReason::RateOrQuota, String::new()),
     );
     assert!(
         error.failure.detail.contains("Resource exhausted"),
@@ -238,7 +237,7 @@ async fn a_non_streaming_error_object_fails_the_call() -> Result<(), Box<dyn Err
     };
     assert_classified(
         &error,
-        &failure::resource_exhausted(resource_exhausted::Reason::RateOrQuota, String::new()),
+        &Failure::new(FailureReason::RateOrQuota, String::new()),
     );
     assert!(
         error.failure.detail.contains("Resource exhausted"),
@@ -265,10 +264,7 @@ async fn a_malformed_non_streaming_body_fails_the_call() -> Result<(), Box<dyn E
         };
         assert_classified(
             &error,
-            &failure::failed_precondition(
-                failed_precondition::Reason::EndpointMismatch,
-                String::new(),
-            ),
+            &Failure::new(FailureReason::EndpointMismatch, String::new()),
         );
         assert!(
             error.failure.detail.starts_with("bad gemini json: "),

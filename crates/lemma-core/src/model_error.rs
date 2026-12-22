@@ -1,11 +1,12 @@
-use lemma_proto::lemma::v1::Failure;
 use thiserror::Error;
+
+use crate::failure::Failure;
 
 /// Any model call failure, classified into the user-facing [`Failure`] it surfaces as.
 #[derive(Debug, Clone, PartialEq, Error)]
 #[error("{}", failure.detail)]
 pub struct ModelError {
-    /// Kind, reason, and English diagnostic of the failure.
+    /// Reason and English diagnostic of the failure.
     pub failure: Failure,
 }
 

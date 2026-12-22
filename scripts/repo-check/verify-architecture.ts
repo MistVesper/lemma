@@ -10,7 +10,6 @@ import {
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
     checkProtoBuildList,
-    checkSqlOwnership,
 } from "./architecture-rules.ts";
 import { reportProblems } from "./report-problems.ts";
 
@@ -40,14 +39,6 @@ const crateManifests = loadEntries(
 );
 checkCrateArchitecture(workspaceCargo, crateManifests, problems);
 
-const rustSources = loadEntries(
-    (file) =>
-        file.startsWith("crates/") &&
-        file.includes("/src/") &&
-        file.endsWith(".rs"),
-);
-checkSqlOwnership(rustSources, problems);
-
 const protoFiles = tracked.filter((file) => PROTO_SOURCE.test(file));
 const buildRsPath = "crates/lemma-proto/build.rs";
 checkProtoBuildList(
@@ -69,7 +60,6 @@ checkMobileBoundaries(kotlinSources, problems);
 
 const totalChecked =
     crateManifests.length +
-    rustSources.length +
     protoFiles.length +
     npmManifests.length +
     kotlinSources.length;

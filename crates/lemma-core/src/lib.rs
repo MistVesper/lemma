@@ -4,7 +4,8 @@ mod adapter;
 mod content_block;
 mod context_window_registry;
 mod endpoint;
-pub mod failure;
+mod failure;
+mod field_violation;
 mod message;
 mod model_error;
 mod model_param;
@@ -27,6 +28,8 @@ pub use content_block::{
 };
 pub use context_window_registry::{ContextWindowRegistry, RegistryProvider};
 pub use endpoint::{ApiFormat, Endpoint};
+pub use failure::{Failure, FailureReason};
+pub use field_violation::{Field, FieldRule, FieldViolation};
 pub use message::{Message, StopReason};
 pub use model_error::ModelError;
 pub use model_param::{

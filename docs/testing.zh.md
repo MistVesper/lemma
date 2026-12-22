@@ -29,7 +29,7 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 
 优先运行真实代码，只在模型网络边界做假：
 
-- Rust 存储与工具使用内存 SQLite（`lemma_store::db::in_memory`）或临时目录，向真实适配器、`Engine` 与 `LoopbackServer` 喂入脚本化的厂商 SSE 或本机回环 HTTP 响应。
+- Rust 存储与工具使用临时目录，存储故障直接在文件系统中制造（例如用目录占用临时文件的路径），并向真实适配器、`Engine` 与 `LoopbackServer` 喂入脚本化的厂商 SSE 或本机回环 HTTP 响应。
 - Android 在 `MapSettings` 上运行 `SettingsRepository`，并让 `ConnectLemmaApi` 对接宿主机编译的 `lemma-uniffi` 回环引擎与回环 mock 模型服务。
 - 依赖时间的网页端逻辑使用 vitest 假时钟。
 

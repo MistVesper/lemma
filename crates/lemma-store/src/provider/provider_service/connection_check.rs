@@ -1,10 +1,9 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use futures::StreamExt;
-use lemma_core::failure::internal;
 use lemma_core::{
-    Adapter, Connector, ContentBlock, Message, ModelRequest, StreamEvent, TextContent, TurnParams,
-    WebSearchMode,
+    Adapter, Connector, ContentBlock, Failure, FailureReason, Message, ModelRequest, StreamEvent,
+    TextContent, TurnParams, WebSearchMode,
 };
 use uuid::Uuid;
 
@@ -24,25 +23,24 @@ impl<C: Connector> ProviderService<C> {
     /// [`ProviderError::ModelRequired`] when `model` is blank,
     /// [`ProviderError::NotFound`] when no such provider exists,
     /// [`ProviderError::ModelNotFound`] when the provider does not list the model,
-    /// [`ProviderError::KeyUnreadable`] when opening the key fails,
+    /// [`ProviderError::KeyUnreadable`] when opening the key fails, and
     /// [`ProviderError::Check`] carrying the adapter's failure when the upstream
-    /// call fails or the stream breaks the adapter contract, and
-    /// [`ProviderError::Store`] when the database fails.
+    /// call fails or the stream breaks the adapter contract.
     pub async fn check(&self, id: Uuid, model: &str) -> Result<(), ProviderError> {
         let model = model.trim();
         if model.is_empty() {
             return Err(ProviderError::ModelRequired);
         }
-        let row = self.find_verified_row(id).await?;
-        let Some(target) = row.models.iter().find(|entry| entry.id == model) else {
+        let provider = self.find_verified_provider(id).await?;
+        let Some(target) = provider.models.iter().find(|entry| entry.id == model) else {
             return Err(ProviderError::ModelNotFound);
         };
         let plan = target.resolve_turn(
-            row.api_format,
+            provider.api_format,
             WebSearchMode::Off,
             &TurnParams::ModelDefaults,
         );
-        let endpoint = self.endpoint_from_row(&row)?;
+        let endpoint = self.endpoint(&provider)?;
         let request = ModelRequest {
             model: model.to_owned(),
             session_id: None,
@@ -81,7 +79,8 @@ impl<C: Connector> ProviderService<C> {
                 ) => {}
             }
         }
-        Err(ProviderError::Check(internal(
+        Err(ProviderError::Check(Failure::new(
+            FailureReason::Internal,
             "connection check: the adapter stream ended without a reply or an error".to_owned(),
         )))
     }

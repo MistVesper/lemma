@@ -29,7 +29,7 @@ All four areas enforce strict coverage checks (`just rust-cov`, `just web-cov`, 
 
 Prefer shipping implementations and fake only the model network boundary:
 
-- Use in-memory SQLite (`lemma_store::db::in_memory`) or temporary directories for Rust storage and tools, and feed scripted vendor SSE or loopback HTTP responses into real adapters, `Engine`, and `LoopbackServer`.
+- Use temporary directories for Rust storage and tools, create storage faults in the file system (such as a directory in the place of a staged file), and feed scripted vendor SSE or loopback HTTP responses into real adapters, `Engine`, and `LoopbackServer`.
 - On Android, run `SettingsRepository` over `MapSettings` and test `ConnectLemmaApi` against the host `lemma-uniffi` loopback engine with a loopback mock model server.
 - Use vitest fake timers for time-dependent web logic.
 

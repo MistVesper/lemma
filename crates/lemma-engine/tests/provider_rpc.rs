@@ -5,6 +5,7 @@
 mod common;
 
 use std::error::Error;
+use std::fs;
 
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode};
@@ -571,10 +572,12 @@ async fn each_api_format_and_failures_round_trip() -> Result<(), Box<dyn Error>>
         &fetched,
         &data_loss_failure(v1::data_loss::Reason::ApiKeyUnreadable, "decrypt failed"),
     );
+    fs::create_dir(engine.data_dir().join("providers.json.tmp"))?;
+    let unwritten = engine
+        .call(UPDATE, &json!({ "id": id, "name": "Renamed" }))
+        .await?;
+    assert_internal(&unwritten, "store: ");
     engine.close().await;
-
-    let closed = engine.call(LIST, &json!({})).await?;
-    assert_internal(&closed, "store: ");
     Ok(())
 }
 

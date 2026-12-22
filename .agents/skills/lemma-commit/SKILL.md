@@ -99,7 +99,7 @@ Skip preambles, use domain terms from [docs/glossary/README.md](../../../docs/gl
 
 ## Merge Danger
 
-**Door:** <two-way | one-way — state why when irreversible, such as SQLite migration, wire change, or persisted state>
+**Door:** <two-way | one-way — state why when irreversible, such as storage format change, wire change, or persisted state>
 **Blast Radius:** <affected runtimes, crates, packages, or user flows, and potential regressions>
 ```
 

@@ -302,7 +302,6 @@ fun Task.registerLemmaRustInputs() {
     inputs.file(rootProject.file("Cargo.toml"))
     inputs.file(rootProject.file("Cargo.lock"))
     inputs.dir(rootProject.file("proto/lemma"))
-    inputs.dir(rootProject.file("crates/lemma-store/migrations"))
     inputs.dir(rootProject.file("crates/lemma-store/presets"))
     lemmaRustCrates.forEach { crate ->
         inputs.dir(rootProject.file("crates/$crate/src"))

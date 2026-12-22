@@ -1,6 +1,4 @@
-use lemma_core::failure::unavailable;
-use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::Failure;
+use lemma_core::{Failure, FailureReason};
 
 const INTERRUPTED_DETAIL: &str = "the engine stopped before the turn finished";
 
@@ -17,8 +15,8 @@ impl TurnClosure {
     /// Closure for a turn an engine exit left unfinished.
     pub(crate) fn interrupted() -> Self {
         Self::Failed {
-            failure: unavailable(
-                v1::unavailable::Reason::ReplyInterrupted,
+            failure: Failure::new(
+                FailureReason::ReplyInterrupted,
                 INTERRUPTED_DETAIL.to_owned(),
             ),
         }

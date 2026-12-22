@@ -4,9 +4,8 @@ mod common;
 
 use std::error::Error;
 
-use lemma_core::{Connector, failure};
+use lemma_core::{Connector, Failure, FailureReason};
 use lemma_exec::adapter::HttpConnector;
-use lemma_proto::lemma::v1::unavailable;
 use serde_json::json;
 
 use crate::common::ScriptedTransport;
@@ -226,7 +225,7 @@ async fn a_failed_download_is_an_upstream_failure() {
 
         assert_eq!(
             error.failure,
-            failure::unavailable(unavailable::Reason::ProviderFailure, detail.to_owned()),
+            Failure::new(FailureReason::ProviderFailure, detail.to_owned()),
         );
     }
 }

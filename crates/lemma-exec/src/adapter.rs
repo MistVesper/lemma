@@ -24,7 +24,7 @@
 //!   with an interrupted reply after its partial events, and a stream that
 //!   carried no event of the format at all ends with an endpoint mismatch.
 //! - **Failure classification:** every transport, non-2xx, mid-stream, or
-//!   parse failure surfaces as a `ModelError` carrying the `lemma.v1.Failure`
+//!   parse failure surfaces as a `ModelError` carrying the `lemma_core::Failure`
 //!   its protocol fields and status select, with the diagnostic masked and
 //!   truncated to 8 KiB.
 //! - **No retries:** adapters never retry failed requests.

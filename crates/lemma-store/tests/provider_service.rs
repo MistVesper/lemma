@@ -1,25 +1,28 @@
-//! Provider flows against a migrated database.
+//! Provider flows against `providers.json` in a temporary data directory.
 
 use std::collections::{BTreeMap, HashMap};
+use std::env;
 use std::error::Error;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use lemma_core::failure;
+use futures::future;
+
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, ContextWindowRegistry,
-    Endpoint, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue,
-    RegistryProvider, TurnParams, WebSearchMode,
+    Endpoint, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
+    ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams,
+    WebSearchMode,
 };
-use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::FieldViolation;
-use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_store::crypto::CryptoError;
-use lemma_store::db::{self, DbPool};
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, ProviderSource,
     ProviderView, UpdateProviderInput,
 };
+use serde_json::{Value, json};
 use tokio::task;
 use uuid::Uuid;
 
@@ -28,8 +31,8 @@ struct BoundEndpoint(Endpoint);
 
 impl Adapter for BoundEndpoint {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             format!("refused at {} with {}", self.0.base_url, self.0.api_key),
         )))
     }
@@ -47,8 +50,8 @@ impl Connector for EndpointConnector {
 
     async fn list_models(&self, endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         if endpoint.base_url.contains("unreachable") {
-            return Err(ModelError::new(failure::unavailable(
-                v1::unavailable::Reason::ProviderUnreachable,
+            return Err(ModelError::new(Failure::new(
+                FailureReason::ProviderUnreachable,
                 "connection refused".to_owned(),
             )));
         }
@@ -61,8 +64,8 @@ impl Connector for EndpointConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
@@ -89,8 +92,8 @@ impl Connector for RegistryConnector {
         self.fetches.fetch_add(1, Ordering::SeqCst);
         task::yield_now().await;
         self.registry.clone().ok_or_else(|| {
-            ModelError::new(failure::unavailable(
-                v1::unavailable::Reason::ProviderUnreachable,
+            ModelError::new(Failure::new(
+                FailureReason::ProviderUnreachable,
                 "models.dev unreachable".to_owned(),
             ))
         })
@@ -106,29 +109,39 @@ fn deepseek_registry() -> ContextWindowRegistry {
     }
 }
 
-fn service(db: DbPool) -> ProviderService<EndpointConnector> {
-    ProviderService::new(db, "test-secret-key", EndpointConnector)
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> io::Result<Self> {
+        let dir = env::temp_dir().join(format!("lemma-providers-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.join("providers.json")
+    }
+
+    /// Occupying this path with a directory makes every write fail.
+    fn staged(&self) -> PathBuf {
+        self.0.join("providers.json.tmp")
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn service(dir: &TempDir) -> Result<ProviderService<EndpointConnector>, ProviderError> {
+    ProviderService::open(&dir.0, "test-secret-key", EndpointConnector)
 }
 
 fn models(ids: &[&str]) -> Vec<ProviderModel> {
     ids.iter()
         .map(|id| ProviderModel::new(id, ApiFormat::OpenAiCompatible, 128_000))
         .collect()
-}
-
-fn violation(
-    field: Field,
-    rule: Rule,
-    model_index: Option<u32>,
-    param_key: &str,
-) -> FieldViolation {
-    FieldViolation {
-        field: field.into(),
-        rule: rule.into(),
-        model_index,
-        param_key: param_key.to_owned(),
-        ..Default::default()
-    }
 }
 
 fn violations(error: Option<ProviderError>) -> Vec<FieldViolation> {
@@ -169,12 +182,14 @@ fn new_provider(identifier: &str) -> CreateProviderInput {
 
 #[tokio::test]
 async fn an_identifier_is_unique_among_custom_providers() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     providers.create(new_provider("main")).await?;
 
     let duplicate = providers.create(new_provider("main")).await;
     let other_identifier = providers.create(new_provider("backup")).await;
+    providers.seed_defaults().await?;
+    let preset_identifier = providers.create(new_provider("gemini")).await;
 
     assert!(
         matches!(duplicate, Err(ProviderError::IdentifierTaken)),
@@ -184,13 +199,17 @@ async fn an_identifier_is_unique_among_custom_providers() -> Result<(), Box<dyn 
         other_identifier.is_ok(),
         "other identifier: {other_identifier:?}"
     );
+    assert!(
+        preset_identifier.is_ok(),
+        "a predefined identifier is free: {preset_identifier:?}"
+    );
     Ok(())
 }
 
 #[tokio::test]
 async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     let before = providers.create(new_provider("main")).await?;
 
     let toggled = providers
@@ -273,8 +292,8 @@ async fn update_changes_only_the_given_fields() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn delete_removes_only_the_target_custom_provider() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     let doomed = providers.create(new_provider("main")).await?;
     let kept = providers.create(new_provider("backup")).await?;
 
@@ -294,8 +313,8 @@ async fn delete_removes_only_the_target_custom_provider() -> Result<(), Box<dyn 
 
 #[tokio::test]
 async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
 
     let blank = providers.create(new_provider("  ")).await;
     let non_ascii = providers.create(new_provider("主要")).await;
@@ -323,7 +342,10 @@ async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn
             .await;
         assert_eq!(
             violations(res.err()),
-            vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")],
+            vec![FieldViolation::new(
+                Field::ProviderBaseUrl,
+                FieldRule::Malformed
+            )],
             "base URL {bad_url}"
         );
     }
@@ -338,27 +360,26 @@ async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn
 
     assert_eq!(
         violations(blank.err()),
-        vec![violation(
+        vec![FieldViolation::new(
             Field::ProviderIdentifier,
-            Rule::Required,
-            None,
-            ""
+            FieldRule::Required
         )]
     );
     for malformed in [non_ascii, control, delete] {
         assert_eq!(
             violations(malformed.err()),
-            vec![violation(
+            vec![FieldViolation::new(
                 Field::ProviderIdentifier,
-                Rule::Malformed,
-                None,
-                ""
+                FieldRule::Malformed
             )]
         );
     }
     assert_eq!(
         violations(no_base_url.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Required, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Required
+        )]
     );
     assert_eq!(
         (plain.identifier.as_str(), plain.name.as_str()),
@@ -372,8 +393,8 @@ async fn create_validates_identifiers_and_http_base_urls() -> Result<(), Box<dyn
 #[tokio::test]
 async fn update_validates_base_url_normalizes_blank_names_and_validates_model_params()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     let before = providers.create(new_provider("main")).await?;
 
     let invalid = providers
@@ -474,15 +495,24 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
 
     assert_eq!(
         violations(invalid.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Malformed
+        )]
     );
     assert_eq!(
         violations(empty.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Required, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Required
+        )]
     );
     assert_eq!(
         violations(blank_model.err()),
-        vec![violation(Field::ModelId, Rule::Required, Some(0), "")]
+        vec![FieldViolation::new(
+            Field::ModelId { model_index: 0 },
+            FieldRule::Required
+        )]
     );
     assert!(matches!(
         foreign_param,
@@ -490,11 +520,12 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
     ));
     assert_eq!(
         violations(nan_param.err()),
-        vec![violation(
-            Field::ModelParam,
-            Rule::OutOfRange,
-            Some(0),
-            "temperature"
+        vec![FieldViolation::new(
+            Field::ModelParam {
+                model_index: 0,
+                param_key: "temperature".to_owned()
+            },
+            FieldRule::OutOfRange
         )]
     );
     assert_eq!(normalized.name, "main");
@@ -504,18 +535,15 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
     assert_eq!(normalized.models[0].vendor, "openai");
     assert_eq!(normalized.models[0].release_date, "2026-05-01");
     assert_eq!(normalized.models[0].params.len(), 1);
-    assert_eq!(
-        providers.api_format(before.id).await?,
-        ApiFormat::OpenAiCompatible
-    );
+    assert_eq!(normalized.api_format, ApiFormat::OpenAiCompatible);
     Ok(())
 }
 
 #[tokio::test]
 async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     let custom = providers.create(new_provider("deepseek-chat")).await?;
 
     let unseeded = providers.list().await?;
@@ -563,7 +591,10 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
         .await;
     assert_eq!(
         violations(no_key_bad_url.err()),
-        vec![violation(Field::ProviderBaseUrl, Rule::Malformed, None, "")]
+        vec![FieldViolation::new(
+            Field::ProviderBaseUrl,
+            FieldRule::Malformed
+        )]
     );
 
     let customized = providers
@@ -658,8 +689,8 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
 
 #[tokio::test]
 async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     providers.seed_defaults().await?;
     let listed = providers.list().await?;
 
@@ -837,9 +868,9 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
 }
 
 #[tokio::test]
-async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db.clone());
+async fn live_models_checks_and_key_errors_are_reported() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     let created = providers.create(new_provider("main")).await?;
     let down = providers
         .create(CreateProviderInput {
@@ -858,8 +889,8 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
     };
     assert_eq!(
         classified,
-        failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Failure::new(
+            FailureReason::ProviderUnreachable,
             "connection refused".to_owned()
         ),
         "the model list keeps the adapter's classification"
@@ -881,7 +912,7 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
         Err(ProviderError::NotFound)
     ));
 
-    let rotated = ProviderService::new(db.clone(), "rotated", EndpointConnector);
+    let rotated = ProviderService::open(&dir.0, "rotated", EndpointConnector)?;
     assert!(matches!(
         rotated
             .bind(
@@ -897,65 +928,50 @@ async fn live_models_checks_crypto_and_store_errors_are_reported() -> Result<(),
         rotated.list().await,
         Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
     ));
-
-    sqlx::query("UPDATE providers SET api_format = 'bogus' WHERE id = ?")
-        .bind(created.id)
-        .execute(db.pool())
-        .await?;
-    assert!(matches!(
-        providers.list().await,
-        Err(ProviderError::Store(_))
-    ));
-    assert!(matches!(
-        providers
-            .update(created.id, UpdateProviderInput::default())
-            .await,
-        Err(ProviderError::Store(_))
-    ));
-
-    sqlx::query("DROP TABLE providers")
-        .execute(db.pool())
-        .await?;
-    assert!(matches!(
-        providers.create(new_provider("x")).await,
-        Err(ProviderError::Store(_))
-    ));
-    assert!(matches!(
-        providers.delete(created.id).await,
-        Err(ProviderError::Store(_))
-    ));
-    assert!(matches!(
-        providers.seed_defaults().await,
-        Err(ProviderError::Store(_))
-    ));
-    assert!(matches!(
-        providers.reset(created.id).await,
-        Err(ProviderError::Store(_))
-    ));
-    assert!(matches!(
-        providers.api_format(created.id).await,
-        Err(ProviderError::Store(_))
-    ));
+    let renamed = rotated
+        .update(
+            created.id,
+            UpdateProviderInput {
+                name: Some("Renamed".to_owned()),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(
+        matches!(
+            renamed,
+            Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
+        ),
+        "update with an unreadable key: {renamed:?}"
+    );
+    let stored = service(&dir)?.list().await?;
+    assert_eq!(stored[0].name, "Renamed", "the change is stored");
     Ok(())
 }
 
 #[tokio::test]
 async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db.clone());
+    let dir = TempDir::new()?;
     let retired = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO providers (
-             id, api_format, source, identifier, name, base_url,
-             api_key, api_path, models_path, models, enabled, created_at
-         )
-         VALUES (?, 'openai', 'predefined', 'retired-preset', 'Retired',
-                 'https://retired.example.com', '', '', '', '[]', 1, '2026-01-01T00:00:00Z')",
-    )
-    .bind(retired)
-    .execute(db.pool())
-    .await?;
+    let file = json!({
+        "providers": [{
+            "id": retired,
+            "api_format": "openai",
+            "source": "predefined",
+            "identifier": "retired-preset",
+            "name": "Retired",
+            "base_url": "https://retired.example.com",
+            "api_key": "",
+            "api_path": "",
+            "models_path": "",
+            "models": [],
+            "enabled": true,
+        }],
+        "web_providers": [],
+    });
+    fs::write(dir.file(), file.to_string())?;
+    let providers = service(&dir)?;
 
     let listed = providers.list().await?;
     assert!(listed.iter().all(|view| view.id != retired), "{listed:?}");
@@ -989,8 +1005,8 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
 
 #[tokio::test]
 async fn a_model_without_a_context_window_names_its_row() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
 
     let rejected = providers
         .create(CreateProviderInput {
@@ -1004,11 +1020,9 @@ async fn a_model_without_a_context_window_names_its_row() -> Result<(), Box<dyn 
 
     assert_eq!(
         violations(rejected.err()),
-        vec![violation(
-            Field::ModelContextWindow,
-            Rule::Required,
-            Some(1),
-            ""
+        vec![FieldViolation::new(
+            Field::ModelContextWindow { model_index: 1 },
+            FieldRule::Required
         )]
     );
     Ok(())
@@ -1017,16 +1031,16 @@ async fn a_model_without_a_context_window_names_its_row() -> Result<(), Box<dyn 
 #[tokio::test]
 async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<(), Box<dyn Error>>
 {
-    let db = db::in_memory().await?;
+    let dir = TempDir::new()?;
     let fetches = Arc::new(AtomicUsize::new(0));
-    let providers = ProviderService::new(
-        db,
+    let providers = ProviderService::open(
+        &dir.0,
         "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&fetches),
             registry: Some(deepseek_registry()),
         },
-    );
+    )?;
 
     let built = providers
         .new_models(
@@ -1066,16 +1080,16 @@ async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<
 #[tokio::test]
 async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
+    let dir = TempDir::new()?;
     let fetches = Arc::new(AtomicUsize::new(0));
-    let providers = ProviderService::new(
-        db.clone(),
+    let providers = ProviderService::open(
+        &dir.0,
         "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&fetches),
             registry: Some(deepseek_registry()),
         },
-    );
+    )?;
     let ids = ["deepseek-chat".to_owned()];
 
     let first = providers
@@ -1101,14 +1115,14 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
     );
 
     let offline_fetches = Arc::new(AtomicUsize::new(0));
-    let offline = ProviderService::new(
-        db,
+    let offline = ProviderService::open(
+        &dir.0,
         "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&offline_fetches),
             registry: None,
         },
-    );
+    )?;
     let built = offline
         .new_models(
             ApiFormat::OpenAiCompatible,
@@ -1136,16 +1150,16 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
 
 #[tokio::test]
 async fn concurrent_new_models_calls_share_one_registry_fetch() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
+    let dir = TempDir::new()?;
     let fetches = Arc::new(AtomicUsize::new(0));
-    let providers = ProviderService::new(
-        db,
+    let providers = ProviderService::open(
+        &dir.0,
         "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&fetches),
             registry: Some(deepseek_registry()),
         },
-    );
+    )?;
     let ids = ["deepseek-chat".to_owned()];
 
     let (first, second) = tokio::join!(
@@ -1168,5 +1182,224 @@ async fn concurrent_new_models_calls_share_one_registry_fetch() -> Result<(), Bo
     );
     assert_eq!(first[0].context_window, 128_000, "published window");
     assert_eq!(second[0].context_window, 128_000, "published window");
+    Ok(())
+}
+
+#[tokio::test]
+async fn custom_providers_keep_their_creation_order_after_reopening() -> Result<(), Box<dyn Error>>
+{
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    for identifier in ["zeta", "alpha", "mid"] {
+        providers.create(new_provider(identifier)).await?;
+    }
+
+    let listed = service(&dir)?.list().await?;
+
+    assert_eq!(
+        listed
+            .iter()
+            .map(|view| view.identifier.as_str())
+            .collect::<Vec<_>>(),
+        ["zeta", "alpha", "mid"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_write_changes_nothing_and_the_call_succeeds_once_writable()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+
+    fs::create_dir(dir.staged())?;
+    let seeded = providers.seed_defaults().await;
+    assert!(
+        matches!(seeded, Err(ProviderError::Store(_))),
+        "seeding: {seeded:?}"
+    );
+    assert_eq!(providers.list().await?, Vec::new(), "nothing seeded");
+    assert_eq!(providers.list_web().await?, Vec::new(), "nothing seeded");
+    fs::remove_dir(dir.staged())?;
+    providers.seed_defaults().await?;
+
+    let custom = providers.create(new_provider("main")).await?;
+    let preset = find_predefined(&providers.list().await?, "deepseek-chat")
+        .ok_or("deepseek-chat missing")?
+        .id;
+    let renamed = || UpdateProviderInput {
+        name: Some("Renamed".to_owned()),
+        ..Default::default()
+    };
+    providers.update(preset, renamed()).await?;
+    let before = providers.list().await?;
+
+    fs::create_dir(dir.staged())?;
+    let created = providers.create(new_provider("backup")).await;
+    let updated = providers.update(custom.id, renamed()).await;
+    let reset = providers.reset(preset).await;
+    let deleted = providers.delete(custom.id).await;
+
+    for (call, error) in [
+        ("create", created.err()),
+        ("update", updated.err()),
+        ("reset", reset.err()),
+        ("delete", deleted.err()),
+    ] {
+        assert!(
+            matches!(error, Some(ProviderError::Store(_))),
+            "{call}: {error:?}"
+        );
+    }
+    assert_eq!(providers.list().await?, before, "memory unchanged");
+
+    fs::remove_dir(dir.staged())?;
+    providers.create(new_provider("backup")).await?;
+    providers.update(custom.id, renamed()).await?;
+    providers.reset(preset).await?;
+    providers.delete(custom.id).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn concurrent_creates_and_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    let target = providers.create(new_provider("target")).await?;
+
+    let identifiers = ["a", "b", "c", "d"];
+    let created = future::join_all(
+        identifiers
+            .iter()
+            .map(|identifier| providers.create(new_provider(identifier))),
+    );
+    let updated = future::join_all(
+        [
+            UpdateProviderInput {
+                name: Some("Renamed".to_owned()),
+                ..Default::default()
+            },
+            UpdateProviderInput {
+                base_url: Some("https://next.example.com".to_owned()),
+                ..Default::default()
+            },
+            UpdateProviderInput {
+                api_key: Some("sk-next".to_owned()),
+                ..Default::default()
+            },
+            UpdateProviderInput {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        ]
+        .map(|input| providers.update(target.id, input)),
+    );
+    let (created, updated) = tokio::join!(created, updated);
+    for result in created.into_iter().chain(updated) {
+        result?;
+    }
+
+    let listed = providers.list().await?;
+    assert_eq!(listed.len(), 5, "every create is kept");
+    assert_eq!(listed[0].name, "Renamed");
+    assert_eq!(listed[0].base_url, "https://next.example.com");
+    assert_eq!(listed[0].api_key, "sk-next");
+    assert!(!listed[0].enabled);
+    assert_eq!(service(&dir)?.list().await?, listed, "the file holds them");
+    Ok(())
+}
+
+#[tokio::test]
+async fn concurrent_creates_of_one_identifier_store_one_provider() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+
+    let results = future::join_all((0..4).map(|_| providers.create(new_provider("main")))).await;
+
+    let taken = results
+        .iter()
+        .filter(|result| matches!(result, Err(ProviderError::IdentifierTaken)))
+        .count();
+    assert_eq!(taken, 3, "{results:?}");
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    assert_eq!(providers.list().await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unparsable_file_fails_open_and_is_left_untouched() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    fs::write(dir.file(), "{ not json")?;
+
+    let Err(ProviderError::Store(message)) = service(&dir) else {
+        return Err("the file was accepted".into());
+    };
+
+    assert!(
+        message.contains(&dir.file().display().to_string()),
+        "{message}"
+    );
+    assert_eq!(fs::read_to_string(dir.file())?, "{ not json");
+    Ok(())
+}
+
+#[tokio::test]
+async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    providers.seed_defaults().await?;
+    let id = find_predefined(&providers.list().await?, "deepseek-chat")
+        .ok_or("deepseek-chat missing")?
+        .id;
+    providers
+        .update(
+            id,
+            UpdateProviderInput {
+                name: Some("DeepSeek Proxy".to_owned()),
+                api_key: Some("sk-ds".to_owned()),
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await?;
+    let edited = providers.list().await?;
+    let edited_web = providers.list_web().await?;
+
+    let mut file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
+    file["providers"]
+        .as_array_mut()
+        .ok_or("providers array")?
+        .retain(|provider| provider["identifier"] != "gemini");
+    file["web_providers"]
+        .as_array_mut()
+        .ok_or("web providers array")?
+        .retain(|web| web["kind"] != "exa");
+    fs::write(dir.file(), file.to_string())?;
+    let reopened = service(&dir)?;
+    reopened.seed_defaults().await?;
+
+    let listed = reopened.list().await?;
+    let listed_web = reopened.list_web().await?;
+    let kept = |views: &[ProviderView]| {
+        views
+            .iter()
+            .filter(|view| view.identifier != "gemini")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed.len(), edited.len(), "gemini is added back");
+    assert_eq!(kept(&listed), kept(&edited), "edited settings and keys");
+    assert_eq!(listed_web.len(), 3, "exa is added back");
+    assert_eq!(listed_web[0], edited_web[0]);
+    assert_eq!(listed_web[2], edited_web[2]);
+    assert_eq!(
+        (listed_web[1].enabled, listed_web[1].search_rank),
+        (false, 1)
+    );
+
+    let bytes = fs::read(dir.file())?;
+    fs::create_dir(dir.staged())?;
+    reopened.seed_defaults().await?;
+    assert_eq!(fs::read(dir.file())?, bytes, "nothing left to write");
     Ok(())
 }

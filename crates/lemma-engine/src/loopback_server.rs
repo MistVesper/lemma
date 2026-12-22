@@ -105,7 +105,7 @@ impl LoopbackServer {
         self.shutdown.cancel_immediate();
     }
 
-    /// Stops the HTTP listener, closes the database pool, and releases `lemma.lock`;
+    /// Stops the HTTP listener and releases `lemma.lock`;
     /// idempotent on repeated calls.
     pub async fn close(&self) {
         self.shutdown();

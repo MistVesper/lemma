@@ -61,7 +61,7 @@ impl Engine {
         self.server.shutdown();
     }
 
-    /// Stops the loopback listener, closes the database, and releases `lemma.lock`.
+    /// Stops the loopback listener and releases `lemma.lock`.
     #[napi]
     pub async fn close(&self) {
         self.server.close().await;

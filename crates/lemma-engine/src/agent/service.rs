@@ -1,7 +1,7 @@
 use std::env;
 use std::fmt::Debug;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,7 +32,6 @@ use crate::agent::web_tools::{self, PreparedWebBackends};
 pub struct Agent<C: Connector, T = ReqwestTransport> {
     pub(super) sessions: SessionService,
     providers: Arc<ProviderService<C>>,
-    workspaces_dir: PathBuf,
     web_http: Option<T>,
     pub(super) runs: Arc<SessionRuns<C::Adapter>>,
 }
@@ -43,13 +42,11 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     pub fn new(
         sessions: SessionService,
         providers: Arc<ProviderService<C>>,
-        workspaces_dir: PathBuf,
         web_http: Option<T>,
     ) -> Self {
         Self {
             sessions,
             providers,
-            workspaces_dir,
             web_http,
             runs: Arc::new(SessionRuns::default()),
         }
@@ -60,7 +57,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     pub fn with_limits(
         sessions: SessionService,
         providers: Arc<ProviderService<C>>,
-        workspaces_dir: PathBuf,
         web_http: Option<T>,
         tree_budget_bytes: usize,
         grace_duration: Duration,
@@ -69,7 +65,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         Self {
             sessions,
             providers,
-            workspaces_dir,
             web_http,
             runs: Arc::new(SessionRuns::with_limits(
                 tree_budget_bytes,
@@ -116,11 +111,10 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         let session = self
             .sessions
             .find(req.session_id)
-            .await?
             .ok_or(AgentError::SessionNotFound)?;
         let cancel = CancelToken::new();
         let tools = session_tools(
-            &self.workspaces_dir,
+            &self.sessions,
             &session,
             &cancel,
             web_backends,
@@ -181,7 +175,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
 }
 
 async fn session_tools<T: HttpTransport + Debug>(
-    workspaces_dir: &Path,
+    sessions: &SessionService,
     session: &Session,
     cancel: &CancelToken,
     web_backends: PreparedWebBackends,
@@ -191,7 +185,7 @@ async fn session_tools<T: HttpTransport + Debug>(
         Some(directory) => LocalExecEnv::open(Path::new(directory), cancel.clone())
             .await
             .map_err(|_| AgentError::DirectoryNotFound(directory.clone()))?,
-        None => open_workspace(&workspaces_dir.join(session.id.to_string()), cancel)
+        None => open_workspace(&sessions.workspace_path(session.id), cancel)
             .await
             .map_err(|e| AgentError::Workspace(e.to_string()))?,
     };

@@ -6,23 +6,20 @@ use std::error::Error;
 use std::sync::{Mutex, PoisonError};
 
 use futures::stream;
-use lemma_store::db::{self, DbPool};
 use serde_json::json;
 
-use lemma_core::failure;
-use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
+use lemma_core::{Adapter, BoxEventStream, Failure, FailureReason, ModelError, ModelRequest};
 use lemma_core::{
     ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
     WebSearchContent, WebSearchSource,
 };
 use lemma_engine::agent::{SessionEvent, SessionEventKind};
-use lemma_proto::lemma::v1;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 use crate::common::{logged_messages, setup};
 
 #[derive(Debug)]
-struct Scripted(Vec<Result<StreamEvent, v1::Failure>>);
+struct Scripted(Vec<Result<StreamEvent, Failure>>);
 
 impl Adapter for Scripted {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
@@ -51,10 +48,9 @@ impl Adapter for Steps {
 }
 
 async fn answer(
-    db: &DbPool,
-    events: Vec<Result<StreamEvent, v1::Failure>>,
+    events: Vec<Result<StreamEvent, Failure>>,
 ) -> Result<(Vec<SessionEvent>, StoredMessage), Box<dyn Error>> {
-    let env = setup(db, Scripted(events), false).await?;
+    let env = setup(Scripted(events), false).await?;
     let turn_events = env.run(env.request()).await?;
     let answer = logged_messages(&env.sessions, env.session_id)
         .await?
@@ -87,7 +83,6 @@ fn source(url: &str) -> WebSearchSource {
 #[tokio::test]
 async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_indices()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let call1 = ToolCall::from_value("call-1", "read_file", json!({ "path": "a.txt" }), None);
     let call2 = ToolCall::from_value("call-2", "read_file", json!({ "path": "b.txt" }), None);
     let sig1 = ThinkingReplay::Anthropic {
@@ -135,7 +130,7 @@ async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_ind
         }),
     ];
 
-    let (turn_events, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(events).await?;
 
     let deltas: Vec<_> = turn_events
         .iter()
@@ -195,7 +190,6 @@ async fn interleaved_blocks_and_parallel_tool_calls_preserve_exact_order_and_ind
 #[tokio::test]
 async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result<(), Box<dyn Error>>
 {
-    let db = db::in_memory().await?;
     let events = vec![
         Ok(StreamEvent::TextDelta { delta: "Hi".into() }),
         Ok(StreamEvent::ToolCallDelta {
@@ -210,7 +204,7 @@ async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result
         }),
     ];
 
-    let (turn_events, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(events).await?;
 
     assert!(
         matches!(
@@ -226,9 +220,8 @@ async fn a_fragment_outside_an_open_tool_call_leaves_the_text_intact() -> Result
 #[tokio::test]
 async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Result<(), Box<dyn Error>>
 {
-    let db = db::in_memory().await?;
-    let interrupted = failure::unavailable(
-        v1::unavailable::Reason::ReplyInterrupted,
+    let interrupted = Failure::new(
+        FailureReason::ReplyInterrupted,
         "connection reset".to_owned(),
     );
     let events = vec![
@@ -236,7 +229,7 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
         Err(interrupted.clone()),
     ];
 
-    let (turn_events, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(events).await?;
 
     assert!(
         matches!(
@@ -254,7 +247,6 @@ async fn a_stream_failing_midway_keeps_the_partial_answer_as_an_error() -> Resul
 #[tokio::test]
 async fn opaque_encrypted_thinking_stays_persisted_without_shifting_visible_indices()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let encrypted = encrypted_replay();
     let events = vec![
         Ok(StreamEvent::ThinkingStart),
@@ -268,7 +260,7 @@ async fn opaque_encrypted_thinking_stays_persisted_without_shifting_visible_indi
         }),
     ];
 
-    let (turn_events, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(events).await?;
 
     let text_indices: Vec<_> = turn_events
         .iter()
@@ -295,7 +287,6 @@ async fn opaque_encrypted_thinking_stays_persisted_without_shifting_visible_indi
 #[tokio::test]
 async fn opaque_thinking_before_a_tool_call_keeps_the_call_at_index_zero()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let steps = Steps(Mutex::new(vec![
         vec![
             StreamEvent::ThinkingStart,
@@ -320,7 +311,7 @@ async fn opaque_thinking_before_a_tool_call_keeps_the_call_at_index_zero()
             },
         ],
     ]));
-    let env = setup(&db, steps, true).await?;
+    let env = setup(steps, true).await?;
 
     let turn_events = env.run(env.request()).await?;
 
@@ -342,7 +333,6 @@ async fn opaque_thinking_before_a_tool_call_keeps_the_call_at_index_zero()
 #[tokio::test]
 async fn repeated_and_unannounced_web_searches_settle_into_one_block_each()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let events = vec![
         Ok(StreamEvent::ThinkingStart),
         Ok(StreamEvent::ThinkingEnd {
@@ -381,7 +371,7 @@ async fn repeated_and_unannounced_web_searches_settle_into_one_block_each()
         }),
     ];
 
-    let (turn_events, answer) = answer(&db, events).await?;
+    let (turn_events, answer) = answer(events).await?;
 
     let searches: Vec<_> = turn_events
         .iter()

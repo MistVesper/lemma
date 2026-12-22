@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use lemma_core::{ApiFormat, Message as CoreMessage};
-use lemma_proto::lemma::v1::Failure;
+use lemma_core::{ApiFormat, Failure, Message as CoreMessage};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -16,7 +15,7 @@ use crate::session::session_error::SessionError;
 pub enum SessionEntry {
     /// First line of a session log declaring its immutable identity and bound directory.
     Header {
-        /// Schema version (`1`).
+        /// Schema version (`2`).
         version: u32,
         /// Session UUID.
         id: Uuid,
@@ -145,7 +144,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
         return Err(SessionError::Store("empty session log".to_owned()));
     };
     let SessionEntry::Header {
-        version: 1,
+        version: 2,
         id,
         directory,
         created_at,

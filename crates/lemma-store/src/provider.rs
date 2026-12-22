@@ -3,17 +3,18 @@
 
 mod preset;
 mod provider_error;
+mod provider_file;
 mod provider_model;
-mod provider_row;
 mod provider_service;
-mod violation;
+mod stored_provider;
+mod stored_web_provider;
 mod web_provider_kind;
 
 pub use provider_error::ProviderError;
 pub use provider_model::ProviderModel;
-pub use provider_row::ProviderSource;
 pub use provider_service::{
     CreateProviderInput, ProviderBinding, ProviderService, ProviderView, UpdateProviderInput,
     UpdateWebInput, WebBackend, WebFunction, WebProviderView, WebSearchBackend,
 };
+pub use stored_provider::ProviderSource;
 pub use web_provider_kind::{WebProviderKind, WebSearchKind};

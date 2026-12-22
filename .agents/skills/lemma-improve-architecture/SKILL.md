@@ -18,7 +18,7 @@ Read [references/vocabulary.md](references/vocabulary.md) before exploring and u
 - If the user named a direction (a module, a crate, a feature, a pain point), take it.
 - Otherwise run `git log --oneline` over a long stretch and let the files and areas that keep changing pull attention first. Deepening pays off where future changes land. With no clear hot spot, widen the net.
 - Read the root `AGENTS.md`, [architecture.md](../../../docs/architecture.md), the subtree `AGENTS.md` for the area, and [testing.md](../../../docs/testing.md).
-- Treat the designs architecture.md maps as settled: the three runtimes, the engine and SQLite schema, the provider adapters, and the wire contract in `proto/lemma/v1`. Decisions and their rationale live in commit bodies; read `git log` on the files involved before calling a shape accidental. Surface a candidate that contradicts a settled design only when the friction is real enough to reopen it, and mark it as such.
+- Treat the designs architecture.md maps as settled: the three runtimes, the engine and its file storage, the provider adapters, and the wire contract in `proto/lemma/v1`. Decisions and their rationale live in commit bodies; read `git log` on the files involved before calling a shape accidental. Surface a candidate that contradicts a settled design only when the friction is real enough to reopen it, and mark it as such.
 
 ## 2. Explore
 

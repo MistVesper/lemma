@@ -1,9 +1,8 @@
 use chrono::{DateTime, Utc};
 use lemma_core::{
-    ApiFormat, ContentBlock, Message as CoreMessage, WebSearchSource, block_payload_bytes,
+    ApiFormat, ContentBlock, Failure, Message as CoreMessage, WebSearchSource, block_payload_bytes,
     json_payload_bytes,
 };
-use lemma_proto::lemma::v1::Failure;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

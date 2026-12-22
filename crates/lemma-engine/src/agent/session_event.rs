@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use lemma_core::WebSearchSource;
-use lemma_proto::lemma::v1::Failure;
+use lemma_core::{Failure, WebSearchSource};
 use lemma_store::session::Message as StoredMessage;
 use uuid::Uuid;
 

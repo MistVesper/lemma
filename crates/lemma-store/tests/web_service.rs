@@ -1,15 +1,19 @@
 //! Web provider storage, ordering, and backend resolution flows.
 
+use std::env;
 use std::error::Error;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
 
-use lemma_store::db::{self, DbPool};
+use futures::future;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
-use lemma_core::failure;
 use lemma_core::{
-    Adapter, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, ModelError, ModelRequest,
+    Adapter, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure, FailureReason,
+    ModelError, ModelRequest,
 };
-use lemma_proto::lemma::v1;
 use lemma_store::crypto::CryptoError;
 use lemma_store::provider::{
     ProviderError, ProviderService, UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
@@ -21,7 +25,10 @@ struct NoAdapter;
 
 impl Adapter for NoAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        Err(ModelError::new(failure::internal("no model".to_owned())))
+        Err(ModelError::new(Failure::new(
+            FailureReason::Internal,
+            "no model".to_owned(),
+        )))
     }
 }
 
@@ -40,19 +47,44 @@ impl Connector for NoConnector {
     }
 
     async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(failure::unavailable(
-            v1::unavailable::Reason::ProviderUnreachable,
+        Err(ModelError::new(Failure::new(
+            FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
         )))
     }
 }
 
-fn service(db: DbPool) -> ProviderService<NoConnector> {
-    ProviderService::new(db, "test-secret-key", NoConnector)
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> io::Result<Self> {
+        let dir = env::temp_dir().join(format!("lemma-web-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.join("providers.json")
+    }
+
+    /// Occupying this path with a directory makes every write fail.
+    fn staged(&self) -> PathBuf {
+        self.0.join("providers.json.tmp")
+    }
 }
 
-async fn seeded_service(db: DbPool) -> Result<ProviderService<NoConnector>, ProviderError> {
-    let svc = service(db);
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn service(dir: &TempDir) -> Result<ProviderService<NoConnector>, ProviderError> {
+    ProviderService::open(&dir.0, "test-secret-key", NoConnector)
+}
+
+async fn seeded_service(dir: &TempDir) -> Result<ProviderService<NoConnector>, ProviderError> {
+    let svc = service(dir)?;
     svc.seed_defaults().await?;
     Ok(svc)
 }
@@ -86,8 +118,8 @@ async fn enable(
 
 #[tokio::test]
 async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = service(db);
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
     assert!(
         providers.list_web().await?.is_empty(),
         "list_web does not seed on read path"
@@ -147,8 +179,8 @@ async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = seeded_service(db).await?;
+    let dir = TempDir::new()?;
+    let providers = seeded_service(&dir).await?;
     let listed = providers.list_web().await?;
     let native = view(&listed, WebProviderKind::Native)?;
     let exa = view(&listed, WebProviderKind::Exa)?;
@@ -258,8 +290,8 @@ async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn 
 
 #[tokio::test]
 async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = seeded_service(db).await?;
+    let dir = TempDir::new()?;
+    let providers = seeded_service(&dir).await?;
     let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
     let deepseek = enable(&providers, WebProviderKind::DeepSeek, "sk-deepseek").await?;
     let listed = providers.list_web().await?;
@@ -415,8 +447,8 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
 #[tokio::test]
 async fn web_key_races_and_open_failures_never_return_invalid_backends()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = seeded_service(db.clone()).await?;
+    let dir = TempDir::new()?;
+    let providers = seeded_service(&dir).await?;
     let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
     providers
         .update_web(
@@ -453,13 +485,17 @@ async fn web_key_races_and_open_failures_never_return_invalid_backends()
     );
 
     enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
-    let rotated = ProviderService::new(db.clone(), "rotated", NoConnector);
+    let rotated = ProviderService::open(&dir.0, "rotated", NoConnector)?;
     let opened = rotated.web_search_backends().await;
     let listed_rotated = rotated.list_web().await;
-    sqlx::query("UPDATE web_providers SET api_key = 'not sealed' WHERE kind = 'exa'")
-        .execute(db.pool())
-        .await?;
-    let listed_corrupted = service(db).list_web().await;
+    let mut file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
+    let stored = file["web_providers"]
+        .as_array_mut()
+        .and_then(|stored| stored.iter_mut().find(|web| web["kind"] == "exa"))
+        .ok_or("stored exa")?;
+    stored["api_key"] = json!("not sealed");
+    fs::write(dir.file(), file.to_string())?;
+    let listed_corrupted = service(&dir)?.list_web().await;
     assert!(
         matches!(
             opened,
@@ -485,47 +521,115 @@ async fn web_key_races_and_open_failures_never_return_invalid_backends()
 }
 
 #[tokio::test]
-async fn web_methods_report_database_failures() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    db.close().await;
-    let providers = service(db);
-    let id = Uuid::new_v4();
-    let listed = providers.list_web().await;
-    let updated = providers.update_web(id, UpdateWebInput::default()).await;
-    let ordered = providers.set_web_order(WebFunction::Search, &[]).await;
-    let search_backends = providers.web_search_backends().await;
-    let fetch_backends = providers.web_fetch_backends().await;
+async fn a_failed_web_write_changes_nothing_and_the_call_succeeds_once_writable()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = seeded_service(&dir).await?;
+    let before = providers.list_web().await?;
+    let exa = view(&before, WebProviderKind::Exa)?.id;
+    let deepseek = view(&before, WebProviderKind::DeepSeek)?.id;
+    let keyed = || UpdateWebInput {
+        api_key: Some("sk-exa".to_owned()),
+        enabled: Some(true),
+    };
 
-    for result in [
-        listed.err().map(|error| error.to_string()),
-        updated.err().map(|error| error.to_string()),
-        ordered.err().map(|error| error.to_string()),
-        search_backends.err().map(|error| error.to_string()),
-        fetch_backends.err().map(|error| error.to_string()),
-    ] {
-        assert!(
-            result.is_some_and(|error| error.starts_with("store:")),
-            "store error"
-        );
-    }
+    fs::create_dir(dir.staged())?;
+    let updated = providers.update_web(exa, keyed()).await;
+    let ordered = providers
+        .set_web_order(WebFunction::Search, &[deepseek, exa])
+        .await;
+
+    assert!(
+        matches!(updated, Err(ProviderError::Store(_))),
+        "update: {updated:?}"
+    );
+    assert!(
+        matches!(ordered, Err(ProviderError::Store(_))),
+        "order: {ordered:?}"
+    );
+    assert_eq!(providers.list_web().await?, before, "memory unchanged");
+
+    fs::remove_dir(dir.staged())?;
+    providers.update_web(exa, keyed()).await?;
+    providers
+        .set_web_order(WebFunction::Search, &[deepseek, exa])
+        .await?;
     Ok(())
 }
 
 #[tokio::test]
-async fn an_unknown_stored_kind_fails_an_update_as_store_error() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let providers = seeded_service(db.clone()).await?;
-    let id = view(&providers.list_web().await?, WebProviderKind::Exa)?.id;
-    sqlx::query("UPDATE web_providers SET kind = 'bogus' WHERE id = ?")
-        .bind(id)
-        .execute(db.pool())
-        .await?;
+async fn concurrent_web_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = seeded_service(&dir).await?;
+    let before = providers.list_web().await?;
+    let native = view(&before, WebProviderKind::Native)?.id;
+    let exa = view(&before, WebProviderKind::Exa)?.id;
+    let deepseek = view(&before, WebProviderKind::DeepSeek)?.id;
 
-    let updated = providers.update_web(id, UpdateWebInput::default()).await;
+    let updated = future::join_all(
+        [(exa, "sk-exa"), (deepseek, "sk-deepseek"), (native, "")].map(|(id, key)| {
+            providers.update_web(
+                id,
+                UpdateWebInput {
+                    api_key: Some(key.to_owned()),
+                    enabled: None,
+                },
+            )
+        }),
+    );
+    let order = [deepseek, exa, native];
+    let ordered = providers.set_web_order(WebFunction::Fetch, &order);
+    let (updated, ordered) = tokio::join!(updated, ordered);
+    for result in updated {
+        result?;
+    }
+    ordered?;
+
+    let listed = providers.list_web().await?;
+    let native = view(&listed, WebProviderKind::Native)?;
+    let exa = view(&listed, WebProviderKind::Exa)?;
+    let deepseek = view(&listed, WebProviderKind::DeepSeek)?;
+    assert_eq!(
+        (
+            native.enabled,
+            exa.api_key.as_str(),
+            deepseek.api_key.as_str()
+        ),
+        (false, "sk-exa", "sk-deepseek")
+    );
+    assert_eq!(
+        (deepseek.fetch_rank, exa.fetch_rank, native.fetch_rank),
+        (0, 1, 2)
+    );
+    assert_eq!(
+        service(&dir)?.list_web().await?,
+        listed,
+        "the file holds them"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unknown_stored_kind_fails_open_as_store_error() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let file = json!({
+        "providers": [],
+        "web_providers": [{
+            "id": Uuid::new_v4(),
+            "kind": "bogus",
+            "api_key": "",
+            "enabled": false,
+            "search_rank": 0,
+            "fetch_rank": 0,
+        }],
+    });
+    fs::write(dir.file(), file.to_string())?;
+
+    let opened = service(&dir);
 
     assert!(
-        matches!(updated, Err(ProviderError::Store(_))),
-        "unknown kind: {updated:?}"
+        matches!(opened, Err(ProviderError::Store(_))),
+        "unknown kind: {opened:?}"
     );
     Ok(())
 }

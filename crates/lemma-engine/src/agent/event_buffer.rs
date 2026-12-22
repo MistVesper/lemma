@@ -4,6 +4,9 @@ use rand::RngExt;
 use crate::agent::session_event::{SessionEvent, SessionEventKind};
 use crate::agent::tool_retention::ToolRetention;
 
+/// Largest epoch a client reading JSON numbers as doubles keeps exact.
+const MAX_EPOCH: u64 = (1 << 53) - 1;
+
 /// Events of the active or latest run, kept for watchers.
 #[derive(Debug)]
 pub(crate) struct EventBuffer {
@@ -17,7 +20,7 @@ pub(crate) struct EventBuffer {
 impl EventBuffer {
     pub(crate) fn new() -> Self {
         Self {
-            epoch: rand::rng().random::<u64>().max(1),
+            epoch: rand::rng().random_range(1..=MAX_EPOCH),
             base_seq: 1,
             next_seq: 1,
             events: Vec::new(),

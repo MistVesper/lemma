@@ -295,7 +295,12 @@ async fn adjacent_deltas_reach_a_watcher_merged_and_shutdown_ends_every_watch()
         })
         .collect();
 
-    assert!(frames.iter().all(|frame| frame.epoch > 0), "{frames:?}");
+    assert!(
+        frames
+            .iter()
+            .all(|frame| (1..1 << 53).contains(&frame.epoch)),
+        "{frames:?}"
+    );
     assert!(deltas.len() < 7, "{deltas:?}");
     assert_eq!(deltas.concat(), "w0 w1 w2 w3 w4 w5 w6 ");
 

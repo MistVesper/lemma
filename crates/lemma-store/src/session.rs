@@ -7,12 +7,12 @@ mod item;
 mod message;
 mod session_entry;
 mod session_error;
-mod session_log_io;
+mod session_log_writer;
 mod session_service;
 
 pub use item::Session;
 pub use message::{Message, MessageStatus};
 pub use session_entry::{ParsedSessionLog, SessionEntry};
 pub use session_error::SessionError;
-pub use session_log_io::{append_entries_to_file, open_append_log, read_parsed_log};
+pub use session_log_writer::SessionLogWriter;
 pub use session_service::SessionService;

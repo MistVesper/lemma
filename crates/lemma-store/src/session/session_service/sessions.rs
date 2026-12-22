@@ -13,7 +13,7 @@ use crate::json_file::JsonFile;
 use crate::session::item::Session;
 use crate::session::session_entry::SessionEntry;
 use crate::session::session_error::SessionError;
-use crate::session::session_log_io;
+use crate::session::session_log_writer;
 
 use super::drafts::Drafts;
 use super::startup_scan;
@@ -109,7 +109,7 @@ impl SessionService {
             directory,
             created_at: now,
         };
-        session_log_io::write_new_log(&self.sessions_dir, &self.log_path(id), &header).await?;
+        session_log_writer::write_new_log(&self.sessions_dir, &self.log_path(id), &header).await?;
         self.record_append(&session);
         Ok(session)
     }

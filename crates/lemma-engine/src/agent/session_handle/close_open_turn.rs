@@ -1,7 +1,6 @@
 use chrono::Utc;
 use lemma_core::{ApiFormat, Failure};
 use lemma_store::session::{SessionEntry, SessionError, SessionService};
-use tokio::fs::File;
 use uuid::Uuid;
 
 use crate::agent::loaded_tree::{LoadedTree, UnclosedTurnAction};
@@ -10,7 +9,7 @@ use crate::agent::session_event::SessionEventKind;
 use crate::agent::session_log;
 use crate::agent::turn_closure::TurnClosure;
 
-use super::SessionHandle;
+use super::{LoadedSession, SessionHandle};
 
 impl<A> SessionHandle<A> {
     pub(crate) async fn close_open_turn(
@@ -68,57 +67,35 @@ impl<A> SessionHandle<A> {
         if state.deleted {
             return Ok(());
         }
-        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-        let actions = actions_of(tree);
-        self.append_closing_records(
-            tree,
-            log,
-            sessions,
-            turn_meta,
-            emit_events,
-            closure,
-            actions,
-        )
-        .await
+        let loaded = self.ensure_loaded(&mut state, sessions).await?;
+        let actions = actions_of(&loaded.tree);
+        self.append_closing_records(loaded, sessions, turn_meta, emit_events, closure, actions)
+            .await
     }
 
     pub(super) async fn close_open_turn_parts(
         &self,
-        tree: &mut LoadedTree,
-        log: &mut Option<File>,
+        loaded: &mut LoadedSession,
         sessions: &SessionService,
         turn_meta: Option<(Uuid, &str, ApiFormat)>,
         emit_events: bool,
         closure: &TurnClosure,
     ) -> Result<(), SessionError> {
-        let actions = tree.unclosed_actions();
-        self.append_closing_records(
-            tree,
-            log,
-            sessions,
-            turn_meta,
-            emit_events,
-            closure,
-            actions,
-        )
-        .await
+        let actions = loaded.tree.unclosed_actions();
+        self.append_closing_records(loaded, sessions, turn_meta, emit_events, closure, actions)
+            .await
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "appends the closing records under the handle's own tree and log"
-    )]
     async fn append_closing_records(
         &self,
-        tree: &mut LoadedTree,
-        log: &mut Option<File>,
+        loaded: &mut LoadedSession,
         sessions: &SessionService,
         turn_meta: Option<(Uuid, &str, ApiFormat)>,
         emit_events: bool,
         closure: &TurnClosure,
         actions: Vec<UnclosedTurnAction>,
     ) -> Result<(), SessionError> {
-        let Some(mut current_leaf) = tree.meta.leaf_id else {
+        let Some(mut current_leaf) = loaded.tree.meta.leaf_id else {
             return Ok(());
         };
         let mut entries = Vec::with_capacity(actions.len());
@@ -150,7 +127,7 @@ impl<A> SessionHandle<A> {
             return Ok(());
         }
         let records: Vec<SessionEntry> = entries.iter().map(SessionEntry::from).collect();
-        let settled = session_log::append(log, sessions, tree, &records, |tree| {
+        let settled = session_log::append(loaded, sessions, &records, |tree| {
             entries
                 .into_iter()
                 .map(|entry| tree.push_message(entry))

@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::agent::agent_error::AgentError;
 use crate::agent::agent_loop::AgentLoop;
 use crate::agent::branch_target::BranchTarget;
+use crate::agent::detached::detached;
 use crate::agent::open_sessions::OpenSessions;
 use crate::agent::send_input::{
     InputDelivery, InputDisposition, QueueDelivery, SendInputRequest, SendInputResult,
@@ -100,14 +101,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         .await?;
         let prompt = system_prompt(tools.env.root());
 
-        let handle = self.open_sessions.open(req.session_id);
-        let mut tree_state = handle.lock_tree().await;
-        if handle.slot.is_running()
-            && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
-        {
-            return Err(AgentError::SessionBusy);
-        }
-
         let candidate = QueuedTurn {
             user_message_id: Uuid::new_v4(),
             content: req.content,
@@ -119,35 +112,47 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             context_window: binding.context_window,
             plan: Box::new(binding.plan),
         };
-        let initial = match queue_delivery {
-            Some(_) => match handle.slot.try_enqueue(candidate) {
-                Ok(result) => return Ok(result),
-                Err(turn) => turn,
-            },
-            None => candidate,
-        };
-        let user = handle
-            .start_turn(&mut tree_state, &self.sessions, req.branch, &initial)
-            .await?;
-        let message_id = user.id;
-        handle.slot.start_run(message_id, cancel.clone());
-        self.open_sessions.hold_unwatched_run(&handle);
-        let agent_loop = AgentLoop::new(
-            self.sessions.clone(),
-            Arc::clone(&self.open_sessions.statuses),
-            Arc::clone(&handle),
-            tools,
-            req.session_id,
-            prompt,
-        );
-        agent_loop.announce_turn(&initial, user);
-        drop(tree_state);
+        let sessions = self.sessions.clone();
+        let open_sessions = Arc::clone(&self.open_sessions);
+        detached(async move {
+            let handle = open_sessions.open(session.id);
+            let mut tree_state = handle.lock_tree().await;
+            if handle.slot.is_running()
+                && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
+            {
+                return Err(AgentError::SessionBusy);
+            }
+            let initial = match queue_delivery {
+                Some(_) => match handle.slot.try_enqueue(candidate) {
+                    Ok(result) => return Ok(result),
+                    Err(turn) => turn,
+                },
+                None => candidate,
+            };
+            let user = handle
+                .start_turn(&mut tree_state, &sessions, req.branch, &initial)
+                .await?;
+            let message_id = user.id;
+            handle.slot.start_run(message_id, cancel.clone());
+            open_sessions.hold_unwatched_run(&handle);
+            let agent_loop = AgentLoop::new(
+                sessions,
+                Arc::clone(&open_sessions.statuses),
+                Arc::clone(&handle),
+                tools,
+                session.id,
+                prompt,
+            );
+            agent_loop.announce_turn(&initial, user);
+            drop(tree_state);
 
-        tokio::spawn(async move { agent_loop.run_session(initial, &cancel).await });
-        Ok(SendInputResult {
-            message_id,
-            disposition: InputDisposition::Started,
+            tokio::spawn(async move { agent_loop.run_session(initial, &cancel).await });
+            Ok(SendInputResult {
+                message_id,
+                disposition: InputDisposition::Started,
+            })
         })
+        .await
     }
 }
 

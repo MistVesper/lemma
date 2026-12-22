@@ -106,11 +106,11 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
             }
             let entries = {
                 let mut state = self.handle.lock_tree().await;
-                let (tree, _) = self
+                let loaded = self
                     .handle
                     .ensure_loaded(&mut state, &self.sessions)
                     .await?;
-                tree.context_entries(leaf_id)?
+                loaded.tree.context_entries(leaf_id)?
             };
             let messages = history::for_model(
                 &entries,
@@ -276,33 +276,40 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
 #[cfg(test)]
 mod tests {
     use std::error::Error;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::{env, fs};
+    use std::{env, fs, io};
 
     use futures::stream;
     use lemma_core::{
-        Adapter, ApiFormat, BoxEventStream, FailureReason, ModelCapabilities, ModelError,
+        Adapter, ApiFormat, BoxEventStream, Failure, FailureReason, ModelCapabilities, ModelError,
         ModelRequest, ResolvedTurnPlan, StepParams, StopReason, StreamEvent,
     };
     use lemma_exec::tool::{CancelToken, LocalExecEnv, ToolRegistry};
-    use lemma_store::session::{MessageStatus, SessionService, read_parsed_log};
-    use tokio::fs::File;
+    use lemma_store::session::{MessageStatus, SessionLogWriter, SessionService};
     use uuid::Uuid;
 
     use crate::agent::QueueDelivery;
     use crate::agent::branch_target::BranchTarget;
     use crate::agent::open_sessions::OpenSessions;
     use crate::agent::session_event::SessionEventKind;
+    use crate::agent::session_handle::SessionHandle;
     use crate::agent::slot_state::QueuedTurn;
     use crate::agent::tool_runtime::ToolRuntime;
 
     use super::AgentLoop;
 
+    /// Makes the log read-only when asked for a reply, so that the reply cannot be saved.
     #[derive(Debug)]
-    struct TextAdapter;
+    struct TextAdapter {
+        log_path: PathBuf,
+    }
 
     impl Adapter for TextAdapter {
         async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+            set_read_only(&self.log_path).map_err(|err| {
+                ModelError::new(Failure::new(FailureReason::Internal, err.to_string()))
+            })?;
             Ok(Box::pin(stream::iter([
                 Ok(StreamEvent::TextDelta {
                     delta: "done".to_owned(),
@@ -313,6 +320,12 @@ mod tests {
                 }),
             ])))
         }
+    }
+
+    fn set_read_only(path: &Path) -> io::Result<()> {
+        let mut permissions = fs::metadata(path)?.permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(path, permissions)
     }
 
     #[tokio::test]
@@ -331,7 +344,9 @@ mod tests {
             provider_id: Uuid::new_v4(),
             model: "m".to_owned(),
             delivery: QueueDelivery::FollowUp,
-            adapter: TextAdapter,
+            adapter: TextAdapter {
+                log_path: log_path.clone(),
+            },
             api_format: ApiFormat::Anthropic,
             context_window: 128_000,
             plan: Box::new(ResolvedTurnPlan {
@@ -350,8 +365,8 @@ mod tests {
                 .start_turn(&mut state, &sessions, BranchTarget::ActiveLeaf, &turn)
                 .await?;
             handle.slot.start_run(turn.user_message_id, cancel.clone());
-            state.log = Some(File::open(&log_path).await?);
         }
+        let writable = fs::metadata(&log_path)?.permissions();
         let tools = ToolRuntime::new(
             ToolRegistry::new(),
             LocalExecEnv::open(&dir, cancel.clone()).await?,
@@ -374,30 +389,30 @@ mod tests {
             .events
             .last()
             .map(|event| event.kind.clone());
+        let Some(SessionEventKind::TurnError { failure }) = &terminal else {
+            return Err(format!("the turn fails: {terminal:?}").into());
+        };
+        assert_eq!(failure.reason, FailureReason::Internal, "{failure:?}");
         assert!(
-            matches!(
-                &terminal,
-                Some(SessionEventKind::TurnError { failure })
-                    if failure.reason == FailureReason::Internal
-            ),
-            "{terminal:?}"
+            failure.detail.starts_with("store error:"),
+            "the failure cause is kept: {failure:?}"
         );
-        let logged = read_parsed_log(&log_path).await?.messages;
+        let logged = SessionLogWriter::load(log_path.clone()).await?.0.messages;
         let statuses: Vec<_> = logged.iter().map(|message| message.status).collect();
         assert_eq!(
             statuses,
-            [MessageStatus::Done, MessageStatus::Error],
-            "the failed turn is closed once the log reopens: {logged:?}"
+            [MessageStatus::Done],
+            "a read-only log keeps only the user message: {logged:?}"
         );
-        let logged_failure = logged[1].failure.clone().ok_or("no failure")?;
+
+        fs::set_permissions(&log_path, writable)?;
+        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, None);
+        let messages = reloaded.list_messages(&sessions).await?.messages;
+        let statuses: Vec<_> = messages.iter().map(|message| message.status).collect();
         assert_eq!(
-            logged_failure.reason,
-            FailureReason::Internal,
-            "the failure is internal: {logged:?}"
-        );
-        assert!(
-            logged_failure.detail.starts_with("store error:"),
-            "the failure cause is kept: {logged:?}"
+            statuses,
+            [MessageStatus::Done, MessageStatus::Error],
+            "the failed turn is closed once the log is writable: {messages:?}"
         );
         let _ = fs::remove_dir_all(&dir);
         Ok(())

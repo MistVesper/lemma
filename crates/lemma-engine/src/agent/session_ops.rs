@@ -9,6 +9,7 @@ use lemma_store::session::{Message as StoredMessage, Session, SessionError};
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
+use crate::agent::detached::detached;
 use crate::agent::service::Agent;
 use crate::agent::session_event::{SessionStatusSnapshot, WatchFrame};
 use crate::agent::session_tree::SessionTree;
@@ -27,7 +28,8 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     ///
     /// [`SessionError::DirectoryNotFound`] or [`SessionError::Store`] on failure.
     pub async fn create_session(&self, directory: Option<&Path>) -> Result<Session, SessionError> {
-        self.sessions.create(directory).await
+        let (sessions, directory) = (self.sessions.clone(), directory.map(Path::to_owned));
+        detached(async move { sessions.create(directory.as_deref()).await }).await
     }
 
     /// Reads the unsent composer text of `session_id`, or of the session not
@@ -65,7 +67,8 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// [`SessionError::NotFound`] or [`SessionError::Store`] on failure.
     pub async fn list_messages(&self, session_id: Uuid) -> Result<SessionTree, SessionError> {
         let handle = self.open_sessions.open(session_id);
-        handle.list_messages(&self.sessions).await
+        let sessions = self.sessions.clone();
+        detached(async move { handle.list_messages(&sessions).await }).await
     }
 
     /// Renames `session_id` through its coordinated handle.
@@ -75,7 +78,8 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// [`SessionError`] when validation, lookup, or storage fails.
     pub async fn rename_session(&self, id: Uuid, title: &str) -> Result<Session, SessionError> {
         let handle = self.open_sessions.open(id);
-        handle.rename(&self.sessions, title).await
+        let (sessions, title) = (self.sessions.clone(), title.to_owned());
+        detached(async move { handle.rename(&sessions, &title).await }).await
     }
 
     /// Switches the active branch leaf of `session_id` while idle.
@@ -89,10 +93,12 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         leaf_id: Option<Uuid>,
     ) -> Result<Session, AgentError> {
         let handle = self.open_sessions.open(session_id);
-        match handle.set_leaf(&self.sessions, leaf_id).await? {
-            Some(updated) => Ok(updated),
-            None => Err(AgentError::SessionBusy),
-        }
+        let sessions = self.sessions.clone();
+        detached(async move {
+            let updated = handle.set_leaf(&sessions, leaf_id).await?;
+            updated.ok_or(AgentError::SessionBusy)
+        })
+        .await
     }
 
     /// Sets or clears a branch label on `message_id`.
@@ -107,9 +113,13 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         label: &str,
     ) -> Result<StoredMessage, SessionError> {
         let handle = self.open_sessions.open(session_id);
-        handle
-            .set_message_label(&self.sessions, message_id, label)
-            .await
+        let (sessions, label) = (self.sessions.clone(), label.to_owned());
+        detached(async move {
+            handle
+                .set_message_label(&sessions, message_id, &label)
+                .await
+        })
+        .await
     }
 
     /// Aborts any active run, waits for it to settle outside the tree lock, closes the
@@ -125,16 +135,20 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         self.sessions
             .find(session_id)
             .ok_or(SessionError::NotFound)?;
-        let handle = self.open_sessions.open(session_id);
-        handle.slot.abort();
-        handle.slot.wait_idle().await;
-        let mut state = handle.lock_tree().await;
-        state.tree = None;
-        state.log = None;
-        self.sessions.delete(session_id).await?;
-        state.deleted = true;
-        self.open_sessions.remove(session_id);
-        Ok(())
+        let sessions = self.sessions.clone();
+        let open_sessions = Arc::clone(&self.open_sessions);
+        detached(async move {
+            let handle = open_sessions.open(session_id);
+            handle.slot.abort();
+            handle.slot.wait_idle().await;
+            let mut state = handle.lock_tree().await;
+            state.loaded = None;
+            sessions.delete(session_id).await?;
+            state.deleted = true;
+            open_sessions.remove(session_id);
+            Ok(())
+        })
+        .await
     }
 
     /// Streams reader-coalesced [`WatchFrame`] batches for `session_id`.

@@ -384,8 +384,7 @@ use lemma_engine::agent::{
 use lemma_exec::adapter::HttpTransport;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
-    Message as StoredMessage, SessionEntry, SessionService, append_entries_to_file,
-    open_append_log, read_parsed_log,
+    Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
 };
 
 /// Messages of `session_id` replayed from its log, in append order.
@@ -393,9 +392,8 @@ pub(crate) async fn logged_messages(
     sessions: &SessionService,
     session_id: Uuid,
 ) -> Result<Vec<StoredMessage>, Box<dyn Error>> {
-    Ok(read_parsed_log(&sessions.log_path(session_id))
-        .await?
-        .messages)
+    let (parsed, _) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
+    Ok(parsed.messages)
 }
 
 /// Events of `session_id` with `seq > after_seq`, flattened from the engine's watch frames.
@@ -414,8 +412,8 @@ pub(crate) async fn append_logged(
     messages: &[&StoredMessage],
 ) -> Result<(), Box<dyn Error>> {
     for &message in messages {
-        let mut log = open_append_log(&sessions.log_path(message.session_id)).await?;
-        append_entries_to_file(&mut log, &[SessionEntry::from(message)]).await?;
+        let (_, mut log) = SessionLogWriter::load(sessions.log_path(message.session_id)).await?;
+        log.append(&[SessionEntry::from(message)]).await?;
     }
     Ok(())
 }

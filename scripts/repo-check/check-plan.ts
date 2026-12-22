@@ -13,6 +13,7 @@ const CONSENT_COMMANDS = new Set([
 const RUST_WORKSPACE_FILES =
     /^(?:Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|clippy\.toml$)/u;
 const RUST_CRATE = /^crates\/(lemma-[^/]+)\//u;
+const DOC_FILE = /(?:\.md$|\.pairing\.yaml$)/u;
 
 export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const ordered: string[] = [];
@@ -31,38 +32,41 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
 
     const touches = (pattern: RegExp) =>
         changedFiles.some((f) => pattern.test(f));
+    const nonDocFiles = changedFiles.filter((file) => !DOC_FILE.test(file));
+    const touchesCode = (pattern: RegExp) =>
+        nonDocFiles.some((f) => pattern.test(f));
 
-    const proto = touches(/^proto\//u);
-    const design = touches(/^(?:design|scripts\/design-token)\//u);
+    const proto = touchesCode(/^proto\//u);
+    const design = touchesCode(/^(?:design|scripts\/design-token)\//u);
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
     );
     const rustCrates = [
         ...new Set(
-            changedFiles
+            nonDocFiles
                 .map((file) => RUST_CRATE.exec(file)?.[1])
                 .filter((name): name is string => name !== undefined),
         ),
     ].toSorted();
-    const touchesCrates = touches(/^crates\//u);
+    const touchesCrates = touchesCode(/^crates\//u);
     const rustWorkspace =
         proto ||
         touches(RUST_WORKSPACE_FILES) ||
         (touchesCrates && rustCrates.length === 0);
     const rust = rustWorkspace || rustCrates.length > 0;
-    const web = proto || design || tsShared || touches(/^(?:web|i18n)\//u);
-    const desktop = design || tsShared || web || touches(/^desktop\//u);
-    const mobile = proto || design || touches(/^(?:mobile|i18n)\//u);
+    const web = proto || design || tsShared || touchesCode(/^(?:web|i18n)\//u);
+    const desktop = design || tsShared || web || touchesCode(/^desktop\//u);
+    const mobile = proto || design || touchesCode(/^(?:mobile|i18n)\//u);
     const docs = touches(
         /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
     const scripts = touches(
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,
     );
-    const source = touches(
+    const source = touchesCode(
         /^(?:crates\/|web\/src\/|desktop\/src\/|mobile\/|scripts\/)/u,
     );
-    const deadcode = touches(
+    const deadcode = touchesCode(
         /^(?:web\/|desktop\/|scripts\/|knip\.json$|package\.json$)/u,
     );
     const glossary = docs || source || proto;

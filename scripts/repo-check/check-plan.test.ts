@@ -70,3 +70,13 @@ void test("selectChecks runs format checks across all TypeScript scopes when .ox
     assert.ok(plan.commands.includes("just scripts-fmt-check"));
     assert.deepEqual(plan.consentRequired, []);
 });
+
+void test("selectChecks ignores Markdown documentation files when selecting build checks", () => {
+    const plan = selectChecks(["crates/AGENTS.md", "mobile/AGENTS.md"]);
+    assert.ok(plan.commands.includes("just docs-lint-check"));
+    assert.ok(plan.commands.includes("just glossary-check"));
+    assert.ok(!plan.commands.includes("just rust-lint-check"));
+    assert.ok(!plan.commands.includes("just rust-test"));
+    assert.ok(!plan.commands.includes("just mobile-android-build"));
+    assert.deepEqual(plan.consentRequired, []);
+});

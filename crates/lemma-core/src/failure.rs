@@ -59,8 +59,6 @@ pub enum FailureReason {
     ProviderTimeout,
     /// The reply stopped before its end.
     ReplyInterrupted,
-    /// A saved API key can no longer be decrypted; the user must enter it again.
-    ApiKeyUnreadable,
     /// An error no user can fix.
     Internal,
 }

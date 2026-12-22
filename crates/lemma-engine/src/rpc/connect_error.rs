@@ -151,11 +151,6 @@ mod tests {
                 ErrorCode::Unavailable,
                 "unavailable: REASON_PROVIDER_UNREACHABLE",
             ),
-            (
-                classified(FailureReason::ApiKeyUnreadable),
-                ErrorCode::DataLoss,
-                "data loss: REASON_API_KEY_UNREADABLE",
-            ),
             (internal("boom".to_owned()), ErrorCode::Internal, "boom"),
             (
                 internal(String::new()),

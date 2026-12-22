@@ -60,10 +60,6 @@ pub(crate) fn kind_to_proto(reason: &FailureReason) -> Kind {
         FailureReason::ProviderFailure => unavailable(v1::unavailable::Reason::ProviderFailure),
         FailureReason::ProviderTimeout => unavailable(v1::unavailable::Reason::ProviderTimeout),
         FailureReason::ReplyInterrupted => unavailable(v1::unavailable::Reason::ReplyInterrupted),
-        FailureReason::ApiKeyUnreadable => Kind::DataLoss(Box::new(v1::DataLoss {
-            reason: v1::data_loss::Reason::ApiKeyUnreadable.into(),
-            ..Default::default()
-        })),
         FailureReason::Internal => Kind::Internal(Box::new(v1::Internal {
             reason: v1::internal::Reason::General.into(),
             ..Default::default()
@@ -229,11 +225,6 @@ mod tests {
                 FailureReason::ReplyInterrupted,
                 "unavailable",
                 "REASON_REPLY_INTERRUPTED",
-            ),
-            (
-                FailureReason::ApiKeyUnreadable,
-                "dataLoss",
-                "REASON_API_KEY_UNREADABLE",
             ),
             (FailureReason::Internal, "internal", "REASON_GENERAL"),
         ];

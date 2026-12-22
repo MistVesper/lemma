@@ -16,7 +16,6 @@ export default defineConfig({
                 "src/engine-host.ts",
                 "src/titlebar.ts",
             ],
-            thresholds: { 100: true },
         },
     },
 });

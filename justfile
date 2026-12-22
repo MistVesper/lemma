@@ -63,10 +63,20 @@ rust-dev:
 rust-test:
     cargo nextest run --workspace
 
-# Coverage under nextest, failing on any uncovered line or function; args replace the terminal summary
+# Coverage report under nextest without threshold enforcement; args replace the terminal summary
 [group('rust')]
 rust-cov *args="--summary-only":
     cargo cov {{ args }}
+
+# Strict coverage under nextest, failing on any uncovered line or function; args replace the terminal summary
+[group('rust')]
+rust-cov-strict *args="--summary-only":
+    cargo cov --fail-uncovered-lines 0 --fail-uncovered-functions 0 {{ args }}
+
+# Single-crate coverage report under nextest; args replace the terminal summary
+[group('rust')]
+rust-cov-pkg crate *args="--summary-only":
+    cargo cov-pkg {{ crate }} {{ args }}
 
 # Run oxlint
 [group('web')]
@@ -110,11 +120,17 @@ web-dev:
 web-test:
     npm test
 
-# Coverage report; args go to vitest
+# Coverage report without threshold enforcement; args go to vitest
 [group('web')]
 [working-directory('web')]
 web-cov *args:
     npm run test:cov -- {{ args }}
+
+# Strict coverage report failing below 100% statement, branch, function, and line coverage; args go to vitest
+[group('web')]
+[working-directory('web')]
+web-cov-strict *args:
+    npm run test:cov -- --coverage.thresholds.100 {{ args }}
 
 # Run oxlint
 [group('desktop')]
@@ -158,11 +174,17 @@ desktop-dev:
 desktop-test:
     npm test
 
-# Coverage report; args go to vitest
+# Coverage report without threshold enforcement; args go to vitest
 [group('desktop')]
 [working-directory('desktop')]
 desktop-cov *args:
     npm run test:cov -- {{ args }}
+
+# Strict coverage report failing below 100% statement, branch, function, and line coverage; args go to vitest
+[group('desktop')]
+[working-directory('desktop')]
+desktop-cov-strict *args:
+    npm run test:cov -- --coverage.thresholds.100 {{ args }}
 
 # Build the release engine addon and the renderer, then package the app
 [group('desktop')]
@@ -210,9 +232,14 @@ mobile-android-build *args:
 mobile-android-test *args:
     ./gradlew :mobile:androidApp:testDebugUnitTest :mobile:shared:testAndroidHostTest {{ args }}
 
-# Kover HTML and XML reports for androidApp and shared, failing on any uncovered line, uncalled method, or missed branch outside Composable functions
+# Kover HTML and XML coverage reports for androidApp and shared without threshold enforcement
 [group('mobile')]
 mobile-android-cov:
+    ./gradlew :mobile:androidApp:koverHtmlReport :mobile:androidApp:koverXmlReport
+
+# Strict Kover coverage check for androidApp and shared, failing on any uncovered line, uncalled method, or missed branch outside Composable functions
+[group('mobile')]
+mobile-android-cov-strict:
     ./gradlew :mobile:androidApp:koverHtmlReport :mobile:androidApp:verifyCoverage
 
 # Generate the web theme, desktop window colors, and Android palette from design tokens
@@ -307,24 +334,30 @@ scripts-lint:
 scripts-test:
     node --test "scripts/**/*.test.ts"
 
-# Report copy-pasted code
+# Report copy-pasted code (non-failing periodic audit; outside Repo CI)
 [group('dup')]
 dup-check:
     npx --no-install jscpd
 
-# Report unused files, exports, and dependencies (knip, knip.json)
+# Fail on unused TypeScript files, exports, and dependencies (knip, knip.json)
 [group('deadcode')]
 deadcode-check:
     npm --workspace=@lemma/web run gen
     npx --no-install knip
 
-# Check source file length, names, re-export modules, test placement, and architecture boundaries
+# Check source file length (warn >300, fail >500), names, re-export modules, test placement, and architecture boundaries
 [group('source')]
 source-check:
     node scripts/repo-check/verify-source-files.ts
     node scripts/repo-check/verify-architecture.ts
 
-# Print pre-push check recipes for the outgoing diff (or a custom git diff range)
+# Strict source file check failing at the 300-line production file target
+[group('source')]
+source-check-strict:
+    node scripts/repo-check/verify-source-files.ts --strict
+    node scripts/repo-check/verify-architecture.ts
+
+# Print pre-push check commands for the outgoing diff (or a custom git diff range)
 [group('source')]
 check-plan *range="origin/main...HEAD":
     node scripts/repo-check/gen-check-plan.ts {{ range }}

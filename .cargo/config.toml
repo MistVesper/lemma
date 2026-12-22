@@ -5,8 +5,11 @@ cov = [
     "--exclude", "lemma-napi",
     "--exclude", "lemma-uniffi",
     "--ignore-filename-regex", '^\$\{out_dir\}[/\\]|[/\\](build[/\\][^/\\]+[/\\]([^/\\]+[/\\])?out[/\\]|lemma-daemon[/\\]src[/\\](main|config|daemon|web_dist)\.rs$)',
-    "--fail-uncovered-lines", "0",
-    "--fail-uncovered-functions", "0",
+]
+cov-pkg = [
+    "llvm-cov", "nextest", "--remap-path-prefix",
+    "--ignore-filename-regex", '^\$\{out_dir\}[/\\]|[/\\](build[/\\][^/\\]+[/\\]([^/\\]+[/\\])?out[/\\]|lemma-daemon[/\\]src[/\\](main|config|daemon|web_dist)\.rs$)',
+    "-p",
 ]
 
 [target.x86_64-pc-windows-msvc]

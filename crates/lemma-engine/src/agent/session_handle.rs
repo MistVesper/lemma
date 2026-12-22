@@ -1,76 +1,53 @@
 mod close_open_turn;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use chrono::Utc;
 use lemma_store::session::{
     Message as StoredMessage, Session, SessionEntry, SessionError, SessionService, read_parsed_log,
 };
 use tokio::fs::File;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
 
 use crate::agent::branch_target::BranchTarget;
 use crate::agent::loaded_tree::LoadedTree;
 use crate::agent::persist;
+use crate::agent::session_event::TurnOutcome;
 use crate::agent::session_log;
 use crate::agent::session_slot::SessionSlot;
 use crate::agent::session_tree::SessionTree;
 use crate::agent::slot_state::QueuedTurn;
-use crate::agent::tree_guard::{HandleTreeState, TreeGuard};
 use crate::agent::turn_closure::TurnClosure;
+
+/// One session's tree lock contents: the loaded tree and its open log handle.
+#[derive(Debug, Default)]
+pub(crate) struct HandleTreeState {
+    pub(crate) deleted: bool,
+    pub(crate) tree: Option<LoadedTree>,
+    pub(crate) log: Option<File>,
+}
 
 /// Single writer of one session: every append to `<id>.jsonl` holds the tree lock
 /// through [`lock_tree`](Self::lock_tree) and goes through [`session_log::append`].
 #[derive(Debug)]
 pub(crate) struct SessionHandle<A> {
     pub(crate) session_id: Uuid,
-    pub(crate) slot: Arc<SessionSlot<A>>,
+    pub(crate) slot: SessionSlot<A>,
     tree_lock: Mutex<HandleTreeState>,
-    resident_bytes: AtomicUsize,
-    last_touched: AtomicU64,
 }
 
 impl<A> SessionHandle<A> {
-    pub(crate) fn new(session_id: Uuid, touch: u64) -> Self {
+    pub(crate) fn new(session_id: Uuid, last_outcome: Option<TurnOutcome>) -> Self {
         Self {
             session_id,
-            slot: Arc::new(SessionSlot::default()),
-            tree_lock: Mutex::new(HandleTreeState::default()),
-            resident_bytes: AtomicUsize::new(0),
-            last_touched: AtomicU64::new(touch),
+            slot: SessionSlot::new(last_outcome),
+            tree_lock: Mutex::default(),
         }
     }
 
-    pub(crate) fn touch(&self, tick: u64) {
-        self.last_touched.store(tick, Ordering::Relaxed);
-    }
-
-    pub(crate) fn last_touched(&self) -> u64 {
-        self.last_touched.load(Ordering::Relaxed)
-    }
-
-    pub(crate) async fn lock_tree(&self) -> TreeGuard<'_> {
-        TreeGuard::new(self.tree_lock.lock().await, &self.resident_bytes)
-    }
-
-    pub(crate) fn approx_bytes(&self) -> usize {
-        self.resident_bytes.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn try_evict_idle(&self) -> usize {
-        let Ok(state) = self.tree_lock.try_lock() else {
-            return 0;
-        };
-        let mut guard = TreeGuard::new(state, &self.resident_bytes);
-        if guard.deleted || self.slot.is_running() || self.slot.watcher_count() > 0 {
-            return 0;
-        }
-        let freed = guard.tree.as_ref().map_or(0, |t| t.approx_bytes);
-        guard.tree = None;
-        guard.log = None;
-        freed
+    pub(crate) async fn lock_tree(&self) -> MutexGuard<'_, HandleTreeState> {
+        self.tree_lock.lock().await
     }
 
     pub(crate) async fn ensure_loaded<'guard>(
@@ -316,12 +293,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn handle_guards_deleted_and_locked_eviction_and_updates_loaded_rename()
-    -> Result<(), Box<dyn Error>> {
+    async fn handle_guards_deleted_sessions_and_updates_loaded_rename() -> Result<(), Box<dyn Error>>
+    {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
         let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, None);
 
         let unloaded_rename = handle.rename(&sessions, "Before Load").await?;
         assert_eq!(unloaded_rename.title, "Before Load");
@@ -329,14 +306,9 @@ mod tests {
         handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
         let _ = handle.list_messages(&sessions).await?;
         assert!(handle.set_leaf(&sessions, None).await?.is_none());
-        assert_eq!(handle.try_evict_idle(), 0, "running handle skips eviction");
-        let _ = handle.slot.finish_with_terminal(
-            SessionEventKind::TurnDone,
-            TurnOutcome::Done,
-            Utc::now(),
-        );
-        assert!(handle.try_evict_idle() > 0, "idle handle evicts tree");
-
+        handle
+            .slot
+            .finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
         let _ = handle.list_messages(&sessions).await?;
         handle
             .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
@@ -393,24 +365,12 @@ mod tests {
                 .await,
             Err(SessionError::MessageNotFound)
         ));
-        let unlabeled_bytes = handle.approx_bytes();
         let labeled = handle
             .set_message_label(&sessions, user.id, "  checkpoint  ")
             .await?;
         assert_eq!(labeled.label.as_deref(), Some("checkpoint"));
-        assert_eq!(
-            handle.approx_bytes(),
-            unlabeled_bytes + "checkpoint".len(),
-            "a label counts toward the resident tree"
-        );
-
         let renamed = handle.rename(&sessions, " Loaded Title ").await?;
         assert_eq!(renamed.title, "Loaded Title");
-        assert_eq!(
-            handle.approx_bytes(),
-            unlabeled_bytes + "checkpoint".len() + "Loaded Title".len() - "Before Load".len(),
-            "a rename replaces the title's bytes"
-        );
         assert!(matches!(
             handle.rename(&sessions, "  ").await,
             Err(SessionError::TitleRequired)
@@ -434,18 +394,12 @@ mod tests {
 
         {
             let mut state = handle.lock_tree().await;
-            assert_eq!(handle.try_evict_idle(), 0, "busy lock skips eviction");
-            assert!(
-                handle.approx_bytes() > 0,
-                "a held lock still reports the resident tree"
-            );
             state.deleted = true;
             assert!(matches!(
                 handle.ensure_loaded(&mut state, &sessions).await,
                 Err(SessionError::NotFound)
             ));
         }
-        assert_eq!(handle.try_evict_idle(), 0, "deleted handle skips eviction");
         handle
             .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
             .await?;
@@ -464,7 +418,7 @@ mod tests {
         let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let log_path = sessions.log_path(session.id);
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, None);
         handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
         let user = handle
             .append_settled(&sessions, user_msg(session.id))
@@ -481,11 +435,9 @@ mod tests {
                 ),
             )
             .await;
-        let _ = handle.slot.finish_with_terminal(
-            SessionEventKind::TurnDone,
-            TurnOutcome::Done,
-            Utc::now(),
-        );
+        handle
+            .slot
+            .finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
         assert_eq!(
             handle.list_messages(&sessions).await?.leaf_id,
             Some(user.id),
@@ -556,7 +508,7 @@ mod tests {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
         let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, None);
         handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
         let user = handle
             .append_settled(&sessions, user_msg(session.id))
@@ -632,11 +584,11 @@ mod tests {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
         let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, None);
         let result = tool_result_leaf(&handle, &sessions, session.id).await?;
         drop(handle);
 
-        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, None);
         let messages = reloaded.list_messages(&sessions).await?.messages;
 
         assert_eq!(
@@ -665,7 +617,7 @@ mod tests {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
         let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let handle: SessionHandle<()> = SessionHandle::new(session.id, None);
         tool_result_leaf(&handle, &sessions, session.id).await?;
         handle
             .close_open_turn(
@@ -677,7 +629,7 @@ mod tests {
             .await?;
         drop(handle);
 
-        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
+        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, None);
         let messages = reloaded.list_messages(&sessions).await?.messages;
 
         assert_eq!(messages.len(), 4, "the abort closes the turn: {messages:?}");

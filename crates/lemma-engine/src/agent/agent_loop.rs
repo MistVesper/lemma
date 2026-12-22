@@ -14,8 +14,8 @@ use crate::agent::loop_error::LoopError;
 use crate::agent::persist;
 use crate::agent::session_event::{SessionEventKind, SessionStatusSnapshot, TurnOutcome};
 use crate::agent::session_handle::SessionHandle;
-use crate::agent::session_runs::SessionRuns;
-use crate::agent::slot_state::{NextTurn, QueuedTurn};
+use crate::agent::slot_state::QueuedTurn;
+use crate::agent::status_hub::StatusHub;
 use crate::agent::stream::{self, StepEnd};
 use crate::agent::tool_runtime::ToolRuntime;
 use crate::agent::tool_step::ToolsStep;
@@ -25,7 +25,7 @@ use crate::failure_log;
 #[derive(Debug)]
 pub(crate) struct AgentLoop<E, A> {
     pub(super) sessions: SessionService,
-    runs: Arc<SessionRuns<A>>,
+    statuses: Arc<StatusHub>,
     pub(super) handle: Arc<SessionHandle<A>>,
     pub(super) tools: ToolRuntime<E>,
     pub(super) session_id: Uuid,
@@ -35,7 +35,7 @@ pub(crate) struct AgentLoop<E, A> {
 impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
     pub(crate) fn new(
         sessions: SessionService,
-        runs: Arc<SessionRuns<A>>,
+        statuses: Arc<StatusHub>,
         handle: Arc<SessionHandle<A>>,
         tools: ToolRuntime<E>,
         session_id: Uuid,
@@ -43,7 +43,7 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
     ) -> Self {
         Self {
             sessions,
-            runs,
+            statuses,
             handle,
             tools,
             session_id,
@@ -211,15 +211,11 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
                 }
             }
 
-            match slot.finish_step() {
-                NextTurn::Continue(queued) => return Ok(Some((queued, leaf_id))),
-                NextTurn::Finished { retention_gen } => {
-                    self.publish_status(None, Some(TurnOutcome::Done), Utc::now());
-                    self.runs
-                        .schedule_post_run_cleanup(self.session_id, retention_gen);
-                    return Ok(None);
-                }
+            let next = slot.finish_step();
+            if next.is_none() {
+                self.publish_status(None, Some(TurnOutcome::Done), Utc::now());
             }
+            return Ok(next.map(|queued| (queued, leaf_id)));
         }
     }
 
@@ -241,13 +237,10 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
     }
 
     fn finish_turn(&self, terminal: SessionEventKind, outcome: TurnOutcome, at: DateTime<Utc>) {
-        let retention_gen = self
-            .handle
+        self.handle
             .slot
             .finish_with_terminal(terminal, outcome.clone(), at);
         self.publish_status(None, Some(outcome), at);
-        self.runs
-            .schedule_post_run_cleanup(self.session_id, retention_gen);
     }
 
     async fn begin_turn(&self, turn: &QueuedTurn<A>, parent_id: Uuid) -> Result<Uuid, LoopError> {
@@ -271,7 +264,7 @@ impl<E: ExecEnv, A: Adapter + 'static> AgentLoop<E, A> {
         last_outcome: Option<TurnOutcome>,
         updated_at: DateTime<Utc>,
     ) {
-        self.runs.statuses.publish(SessionStatusSnapshot {
+        self.statuses.publish(SessionStatusSnapshot {
             session_id: self.session_id,
             active_message_id,
             last_outcome,
@@ -298,8 +291,8 @@ mod tests {
 
     use crate::agent::QueueDelivery;
     use crate::agent::branch_target::BranchTarget;
+    use crate::agent::open_sessions::OpenSessions;
     use crate::agent::session_event::SessionEventKind;
-    use crate::agent::session_runs::SessionRuns;
     use crate::agent::slot_state::QueuedTurn;
     use crate::agent::tool_runtime::ToolRuntime;
 
@@ -330,8 +323,8 @@ mod tests {
         let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let log_path = sessions.log_path(session.id);
-        let runs: Arc<SessionRuns<TextAdapter>> = Arc::new(SessionRuns::default());
-        let handle = runs.handle(session.id);
+        let open_sessions: OpenSessions<TextAdapter> = OpenSessions::default();
+        let handle = open_sessions.open(session.id);
         let turn = QueuedTurn {
             user_message_id: Uuid::new_v4(),
             content: "hello".to_owned(),
@@ -365,7 +358,7 @@ mod tests {
         );
         let agent_loop = AgentLoop::new(
             sessions.clone(),
-            Arc::clone(&runs),
+            Arc::clone(&open_sessions.statuses),
             Arc::clone(&handle),
             tools,
             session.id,

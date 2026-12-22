@@ -1,3 +1,4 @@
+use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -6,75 +7,58 @@ use lemma_exec::tool::CancelToken;
 use tokio::sync::watch;
 use tokio::time::{self, Instant};
 
+use crate::agent::open_sessions::OpenSessions;
 use crate::agent::session_event::{SessionEvent, SessionEventKind, TurnOutcome, WatchFrame};
-use crate::agent::session_slot::SessionSlot;
+use crate::agent::session_handle::SessionHandle;
 use crate::agent::slot_state::SlotState;
 
-struct WatcherGuard<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> {
-    slot: Arc<SessionSlot<A>>,
+const COALESCE_WINDOW: Duration = Duration::from_millis(16);
+
+struct WatcherGuard<A> {
+    open_sessions: Arc<OpenSessions<A>>,
+    handle: Arc<SessionHandle<A>>,
     id: u64,
-    on_idle_unwatched: F,
 }
 
-impl<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> WatcherGuard<A, F> {
-    fn new(slot: Arc<SessionSlot<A>>, after_seq: u64, on_idle_unwatched: F) -> Self {
-        let id = slot.add_watcher(after_seq);
-        Self {
-            slot,
-            id,
-            on_idle_unwatched,
-        }
-    }
-}
-
-impl<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> Drop for WatcherGuard<A, F> {
+impl<A> Drop for WatcherGuard<A> {
     fn drop(&mut self) {
-        if self.slot.remove_watcher(self.id) == 0 && !self.slot.is_running() {
-            (self.on_idle_unwatched)();
-        }
+        self.handle.slot.remove_watcher(self.id);
+        self.open_sessions
+            .release_watched_run(self.handle.session_id);
     }
 }
 
-struct WatchCursor<A: Send + Sync + 'static, F: Fn() + Send + Sync + 'static> {
+struct WatchCursor<A> {
     rx: watch::Receiver<SlotState<A>>,
     cursor_seq: u64,
     req_epoch: u64,
     initial: bool,
-    coalesce_window: Duration,
     shutdown: CancelToken,
-    guard: WatcherGuard<A, F>,
+    guard: WatcherGuard<A>,
 }
 
-pub(crate) fn watch_frames<A, F>(
-    slot: Arc<SessionSlot<A>>,
+pub(crate) fn watch_frames<A: Send + Sync + 'static>(
+    open_sessions: Arc<OpenSessions<A>>,
+    handle: Arc<SessionHandle<A>>,
     after_seq: u64,
     req_epoch: u64,
-    coalesce_window: Duration,
-    shutdown: CancelToken,
-    on_idle_unwatched: F,
-) -> impl Stream<Item = WatchFrame> + Send + 'static
-where
-    A: Send + Sync + 'static,
-    F: Fn() + Send + Sync + 'static,
-{
-    let rx = slot.state.subscribe();
-    let state = WatchCursor {
-        rx,
+) -> impl Stream<Item = WatchFrame> + Send + 'static {
+    let cursor = WatchCursor {
+        rx: handle.slot.state.subscribe(),
         cursor_seq: after_seq,
         req_epoch,
         initial: true,
-        coalesce_window,
-        shutdown,
-        guard: WatcherGuard::new(slot, after_seq, on_idle_unwatched),
+        shutdown: open_sessions.shutdown.clone(),
+        guard: WatcherGuard {
+            id: handle.slot.add_watcher(after_seq),
+            open_sessions,
+            handle,
+        },
     };
-    stream::unfold(state, next_frame)
+    stream::unfold(cursor, next_frame)
 }
 
-async fn next_frame<A, F>(mut cursor: WatchCursor<A, F>) -> Option<(WatchFrame, WatchCursor<A, F>)>
-where
-    A: Send + Sync + 'static,
-    F: Fn() + Send + Sync + 'static,
-{
+async fn next_frame<A>(mut cursor: WatchCursor<A>) -> Option<(WatchFrame, WatchCursor<A>)> {
     let mut batch: Vec<SessionEvent> = Vec::new();
     let mut has_structural = false;
     let mut step;
@@ -83,7 +67,8 @@ where
         if cursor.shutdown.is_cancelled() {
             return None;
         }
-        step = inspect_state(&mut cursor, &mut batch, &mut has_structural);
+        let initial = mem::take(&mut cursor.initial);
+        step = inspect_state(&mut cursor, initial, &mut batch, &mut has_structural);
         if step.deleted {
             return None;
         }
@@ -91,13 +76,13 @@ where
             return Some((step.reset_frame(), cursor));
         }
         if !batch.is_empty() {
-            if !step.running || has_structural || cursor.coalesce_window.is_zero() {
+            if !step.running || has_structural {
                 return Some((step.frame(batch), cursor));
             }
             break;
         }
         if !step.running {
-            return None;
+            return initial.then(|| (step.reset_frame(), cursor));
         }
         let changed = tokio::select! {
             biased;
@@ -107,15 +92,15 @@ where
         changed.ok()?;
     }
 
-    let deadline = Instant::now() + cursor.coalesce_window;
+    let deadline = Instant::now() + COALESCE_WINDOW;
     loop {
         tokio::select! {
             biased;
-            () = cursor.shutdown.cancelled() => break,
+            () = cursor.shutdown.cancelled() => return None,
             () = time::sleep_until(deadline) => break,
             _ = cursor.rx.changed() => {}
         }
-        step = inspect_state(&mut cursor, &mut batch, &mut has_structural);
+        step = inspect_state(&mut cursor, false, &mut batch, &mut has_structural);
         if step.reset {
             return Some((step.reset_frame(), cursor));
         }
@@ -155,22 +140,18 @@ impl InspectStep {
     }
 }
 
-fn inspect_state<A, F>(
-    cursor: &mut WatchCursor<A, F>,
+fn inspect_state<A>(
+    cursor: &mut WatchCursor<A>,
+    initial: bool,
     batch: &mut Vec<SessionEvent>,
     has_structural: &mut bool,
-) -> InspectStep
-where
-    A: Send + Sync + 'static,
-    F: Fn() + Send + Sync + 'static,
-{
+) -> InspectStep {
     cursor.rx.mark_unchanged();
-    let expected_epoch = (cursor.initial && cursor.req_epoch != 0).then_some(cursor.req_epoch);
-    cursor.initial = false;
+    let expected_epoch = (initial && cursor.req_epoch != 0).then_some(cursor.req_epoch);
     let watcher = cursor.guard.id;
     let cursor_seq = &mut cursor.cursor_seq;
     let mut step = InspectStep::default();
-    cursor.guard.slot.state.send_if_modified(|state| {
+    cursor.guard.handle.slot.state.send_if_modified(|state| {
         step = read_events(
             state,
             watcher,
@@ -307,29 +288,81 @@ mod tests {
     use tokio::time;
     use uuid::Uuid;
 
+    use crate::agent::open_sessions::OpenSessions;
     use crate::agent::session_event::{SessionEventKind, TurnOutcome, WatchFrame};
-    use crate::agent::session_slot::SessionSlot;
+    use crate::agent::session_handle::SessionHandle;
     use crate::agent::tool_retention::LAG_LIMIT_BYTES;
 
     use super::watch_frames;
 
     const CHUNK_BYTES: usize = 16 * 1024;
 
-    fn noop_idle() {}
+    #[derive(Clone)]
+    struct WatchedSession {
+        open_sessions: Arc<OpenSessions<()>>,
+        handle: Arc<SessionHandle<()>>,
+    }
 
-    fn watch(
-        slot: &Arc<SessionSlot<()>>,
-        after_seq: u64,
-        coalesce_window: Duration,
-    ) -> impl Stream<Item = WatchFrame> + use<> {
-        watch_frames(
-            Arc::clone(slot),
-            after_seq,
-            0,
-            coalesce_window,
-            CancelToken::new(),
-            noop_idle,
-        )
+    impl WatchedSession {
+        fn idle() -> Self {
+            let open_sessions: Arc<OpenSessions<()>> = Arc::default();
+            let handle = open_sessions.open(Uuid::new_v4());
+            Self {
+                open_sessions,
+                handle,
+            }
+        }
+
+        fn running() -> Self {
+            let session = Self::idle();
+            session
+                .handle
+                .slot
+                .start_run(Uuid::new_v4(), CancelToken::new());
+            session
+        }
+
+        fn emit(&self, kind: SessionEventKind) {
+            self.handle.slot.emit_at(Utc::now(), kind);
+        }
+
+        fn finish(&self) {
+            self.handle.slot.finish_with_terminal(
+                SessionEventKind::TurnDone,
+                TurnOutcome::Done,
+                Utc::now(),
+            );
+        }
+
+        fn watch(&self, after_seq: u64, epoch: u64) -> impl Stream<Item = WatchFrame> + use<> {
+            watch_frames(
+                Arc::clone(&self.open_sessions),
+                Arc::clone(&self.handle),
+                after_seq,
+                epoch,
+            )
+        }
+
+        fn flood_past_lag_limit(&self) {
+            let chunk = "x".repeat(64 * 1024);
+            for _ in 0..LAG_LIMIT_BYTES / chunk.len() + 4 {
+                self.emit(tool_chunk(&chunk));
+            }
+        }
+
+        fn retained_tool_bytes(&self) -> usize {
+            self.handle
+                .slot
+                .state
+                .borrow()
+                .events
+                .iter()
+                .map(|ev| match &ev.kind {
+                    SessionEventKind::ToolCallUpdated { output_delta, .. } => output_delta.len(),
+                    _ => 0,
+                })
+                .sum()
+        }
     }
 
     fn tool_chunk(content: &str) -> SessionEventKind {
@@ -337,176 +370,6 @@ mod tests {
             call_id: "c1".to_owned(),
             output_delta: content.to_owned(),
         }
-    }
-
-    fn lettered_chunks() -> Vec<String> {
-        (b'a'..=b'h')
-            .map(|letter| char::from(letter).to_string().repeat(CHUNK_BYTES))
-            .collect()
-    }
-
-    fn flood_past_lag_limit(slot: &SessionSlot<()>) {
-        let chunk = "x".repeat(64 * 1024);
-        for _ in 0..LAG_LIMIT_BYTES / chunk.len() + 4 {
-            slot.emit_at(Utc::now(), tool_chunk(&chunk));
-        }
-    }
-
-    fn tool_output(frames: &[WatchFrame]) -> String {
-        frames
-            .iter()
-            .flat_map(|frame| &frame.events)
-            .filter_map(|ev| match &ev.kind {
-                SessionEventKind::ToolCallUpdated { output_delta, .. } => {
-                    Some(output_delta.as_str())
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn retained_tool_bytes(slot: &SessionSlot<()>) -> usize {
-        slot.state
-            .borrow()
-            .events
-            .iter()
-            .map(|ev| match &ev.kind {
-                SessionEventKind::ToolCallUpdated { output_delta, .. } => output_delta.len(),
-                _ => 0,
-            })
-            .sum()
-    }
-
-    #[tokio::test]
-    async fn a_watcher_that_reads_late_still_receives_every_tool_chunk() {
-        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let late = watch(&slot, 0, Duration::ZERO);
-        let chunks = lettered_chunks();
-        for chunk in &chunks {
-            slot.emit_at(Utc::now(), tool_chunk(chunk));
-        }
-        let _ =
-            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
-
-        let output = tool_output(&late.collect::<Vec<_>>().await);
-        assert!(
-            output == chunks.concat(),
-            "late watcher received {} of {} bytes",
-            output.len(),
-            chunks.len() * CHUNK_BYTES
-        );
-
-        let replay = tool_output(&watch(&slot, 0, Duration::ZERO).collect::<Vec<_>>().await);
-        let expected = format!(
-            "{}{}\n[65536 bytes omitted]\n{}{}",
-            chunks[0], chunks[1], chunks[6], chunks[7]
-        );
-        assert!(
-            replay == expected,
-            "replay keeps the head and tail around one marker, got {} bytes",
-            replay.len()
-        );
-    }
-
-    #[tokio::test]
-    async fn a_watcher_past_the_lag_limit_resets_and_retention_stays_bounded() {
-        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let mut stalled = Box::pin(watch(&slot, 0, Duration::ZERO));
-        slot.emit_at(
-            Utc::now(),
-            SessionEventKind::TextDelta {
-                block_index: 0,
-                content: "before the tool".to_owned(),
-            },
-        );
-        flood_past_lag_limit(&slot);
-
-        let retained = retained_tool_bytes(&slot);
-        assert!(retained < 3 * 64 * 1024, "retained {retained} bytes");
-        let frame = stalled.next().await;
-        assert!(
-            frame.is_some_and(|frame| frame.reset && frame.events.is_empty()),
-            "stalled watcher receives a reset frame"
-        );
-
-        slot.emit_at(Utc::now(), tool_chunk("after reset"));
-        let frame = stalled.next().await;
-        assert_eq!(
-            frame.map(|frame| tool_output(&[frame])),
-            Some("after reset".to_owned())
-        );
-    }
-
-    #[tokio::test]
-    async fn a_watcher_that_lags_while_coalescing_receives_a_reset_frame() {
-        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let mut coalescing = Box::pin(watch(&slot, 0, Duration::from_secs(5)));
-        slot.emit_at(
-            Utc::now(),
-            SessionEventKind::TextDelta {
-                block_index: 0,
-                content: "a".to_owned(),
-            },
-        );
-        assert!(
-            futures::poll!(coalescing.next()).is_pending(),
-            "watcher waits inside its coalescing window"
-        );
-        flood_past_lag_limit(&slot);
-
-        let frame = coalescing.next().await;
-        assert!(
-            frame.is_some_and(|frame| frame.reset && frame.events.is_empty()),
-            "lag inside the coalescing window yields a reset frame"
-        );
-    }
-
-    #[tokio::test]
-    async fn resuming_inside_omitted_tool_output_resets_the_watcher() {
-        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let first_seq = slot.state.borrow().next_seq;
-        let chunks = lettered_chunks();
-        for chunk in &chunks {
-            slot.emit_at(Utc::now(), tool_chunk(chunk));
-        }
-        let _ =
-            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
-
-        let inside: Vec<_> = watch(&slot, first_seq + 3, Duration::ZERO).collect().await;
-        assert!(
-            inside.first().is_some_and(|frame| frame.reset),
-            "resuming inside the omitted range resets"
-        );
-
-        let before: Vec<_> = watch(&slot, first_seq + 1, Duration::ZERO).collect().await;
-        let output = tool_output(&before);
-        let expected = format!("\n[65536 bytes omitted]\n{}{}", chunks[6], chunks[7]);
-        assert!(
-            before.iter().all(|frame| !frame.reset) && output == expected,
-            "resuming before the omitted range shows the marker, got {} bytes",
-            output.len()
-        );
-    }
-
-    #[tokio::test]
-    async fn a_cursor_at_the_largest_sequence_resets_instead_of_overflowing() {
-        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
-        slot.emit_at(Utc::now(), tool_chunk("output"));
-        let _ =
-            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
-
-        let frames: Vec<_> = watch(&slot, u64::MAX, Duration::ZERO).collect().await;
-        assert!(
-            frames
-                .first()
-                .is_some_and(|frame| frame.reset && frame.events.is_empty()),
-            "a cursor past the retained events resets: {frames:?}"
-        );
     }
 
     fn text_delta(content: &str) -> SessionEventKind {
@@ -523,6 +386,25 @@ mod tests {
         }
     }
 
+    fn lettered_chunks() -> Vec<String> {
+        (b'a'..=b'h')
+            .map(|letter| char::from(letter).to_string().repeat(CHUNK_BYTES))
+            .collect()
+    }
+
+    fn tool_output(frames: &[WatchFrame]) -> String {
+        frames
+            .iter()
+            .flat_map(|frame| &frame.events)
+            .filter_map(|ev| match &ev.kind {
+                SessionEventKind::ToolCallUpdated { output_delta, .. } => {
+                    Some(output_delta.as_str())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     fn event_kinds(frames: &[WatchFrame]) -> Vec<Vec<SessionEventKind>> {
         frames
             .iter()
@@ -530,60 +412,160 @@ mod tests {
             .collect()
     }
 
-    fn running_slot() -> Arc<SessionSlot<()>> {
-        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
-        slot.start_run(Uuid::new_v4(), CancelToken::new());
-        slot
-    }
-
-    fn finish(slot: &SessionSlot<()>) {
-        let _ =
-            slot.finish_with_terminal(SessionEventKind::TurnDone, TurnOutcome::Done, Utc::now());
+    fn is_reset(frame: &WatchFrame) -> bool {
+        frame.reset && frame.events.is_empty()
     }
 
     #[tokio::test]
-    async fn a_watch_opened_after_shutdown_ends_without_frames() {
-        let slot = running_slot();
-        slot.emit_at(Utc::now(), text_delta("a"));
-        let shutdown = CancelToken::new();
-        shutdown.cancel();
+    async fn a_watcher_that_reads_late_still_receives_every_tool_chunk() {
+        let session = WatchedSession::running();
+        let late = session.watch(0, 0);
+        let chunks = lettered_chunks();
+        for chunk in &chunks {
+            session.emit(tool_chunk(chunk));
+        }
+        session.finish();
 
-        let frames: Vec<_> = watch_frames(slot, 0, 0, Duration::ZERO, shutdown, noop_idle)
-            .collect()
-            .await;
+        let output = tool_output(&late.collect::<Vec<_>>().await);
+        assert!(
+            output == chunks.concat(),
+            "late watcher received {} of {} bytes",
+            output.len(),
+            chunks.len() * CHUNK_BYTES
+        );
 
-        assert!(frames.is_empty(), "{frames:?}");
+        let replay = tool_output(&session.watch(0, 0).collect::<Vec<_>>().await);
+        let expected = format!(
+            "{}{}\n[65536 bytes omitted]\n{}{}",
+            chunks[0], chunks[1], chunks[6], chunks[7]
+        );
+        assert!(
+            replay == expected,
+            "replay keeps the head and tail around one marker, got {} bytes",
+            replay.len()
+        );
     }
 
     #[tokio::test]
-    async fn a_watch_on_an_idle_session_without_events_ends_without_frames() {
-        let slot: Arc<SessionSlot<()>> = Arc::new(SessionSlot::default());
+    async fn a_watcher_past_the_lag_limit_resets_and_retention_stays_bounded() {
+        let session = WatchedSession::running();
+        let mut stalled = Box::pin(session.watch(0, 0));
+        session.emit(text_delta("before the tool"));
+        session.flood_past_lag_limit();
 
-        let frames: Vec<_> = watch(&slot, 0, Duration::from_millis(20)).collect().await;
+        let retained = session.retained_tool_bytes();
+        assert!(retained < 3 * 64 * 1024, "retained {retained} bytes");
+        let frame = stalled.next().await;
+        assert!(
+            frame.as_ref().is_some_and(is_reset),
+            "stalled watcher receives a reset frame"
+        );
 
-        assert!(frames.is_empty(), "{frames:?}");
+        session.emit(tool_chunk("after reset"));
+        let frame = stalled.next().await;
+        assert_eq!(
+            frame.map(|frame| tool_output(&[frame])),
+            Some("after reset".to_owned())
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_watcher_that_lags_while_coalescing_receives_a_reset_frame() {
+        let session = WatchedSession::running();
+        let mut coalescing = Box::pin(session.watch(0, 0));
+        session.emit(text_delta("a"));
+        assert!(
+            futures::poll!(coalescing.next()).is_pending(),
+            "watcher waits inside its coalescing window"
+        );
+        session.flood_past_lag_limit();
+
+        let frame = coalescing.next().await;
+        assert!(
+            frame.as_ref().is_some_and(is_reset),
+            "lag inside the coalescing window yields a reset frame"
+        );
+    }
+
+    #[tokio::test]
+    async fn resuming_inside_omitted_tool_output_resets_the_watcher() {
+        let session = WatchedSession::running();
+        let chunks = lettered_chunks();
+        for chunk in &chunks {
+            session.emit(tool_chunk(chunk));
+        }
+        session.finish();
+
+        let inside: Vec<_> = session.watch(4, 0).collect().await;
+        assert!(
+            inside.first().is_some_and(is_reset),
+            "resuming inside the omitted range resets"
+        );
+
+        let before: Vec<_> = session.watch(2, 0).collect().await;
+        let output = tool_output(&before);
+        let expected = format!("\n[65536 bytes omitted]\n{}{}", chunks[6], chunks[7]);
+        assert!(
+            before.iter().all(|frame| !frame.reset) && output == expected,
+            "resuming before the omitted range shows the marker, got {} bytes",
+            output.len()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cursor_at_the_largest_sequence_resets_instead_of_overflowing() {
+        let session = WatchedSession::running();
+        session.emit(tool_chunk("output"));
+        session.finish();
+
+        let frames: Vec<_> = session.watch(u64::MAX, 0).collect().await;
+        assert!(
+            frames.first().is_some_and(is_reset),
+            "a cursor past the retained events resets: {frames:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_watch_with_nothing_to_replay_receives_one_reset_frame_with_the_last_outcome() {
+        let never_ran: Vec<_> = WatchedSession::idle().watch(0, 0).collect().await;
+        assert!(
+            matches!(never_ran.as_slice(), [frame] if is_reset(frame) && frame.last_outcome.is_none()),
+            "{never_ran:?}"
+        );
+
+        let session = WatchedSession::running();
+        session.emit(text_delta("a"));
+        session.finish();
+        let caught_up: Vec<_> = session.watch(2, 0).collect().await;
+        assert!(
+            matches!(
+                caught_up.as_slice(),
+                [frame] if is_reset(frame) && frame.last_outcome == Some(TurnOutcome::Done)
+            ),
+            "{caught_up:?}"
+        );
     }
 
     #[tokio::test(start_paused = true)]
     async fn deltas_inside_one_coalescing_window_arrive_merged_in_one_frame() {
-        let slot = running_slot();
-        let producer = Arc::clone(&slot);
+        let session = WatchedSession::running();
+        let producer = session.clone();
         let task = tokio::spawn(async move {
             time::sleep(Duration::from_millis(10)).await;
-            producer.emit_at(Utc::now(), tool_chunk(""));
-            producer.emit_at(Utc::now(), text_delta("a"));
+            producer.emit(tool_chunk(""));
+            producer.emit(text_delta("a"));
             time::sleep(Duration::from_millis(10)).await;
-            producer.emit_at(Utc::now(), text_delta("b"));
+            producer.emit(text_delta("b"));
             time::sleep(Duration::from_millis(90)).await;
-            producer.emit_at(Utc::now(), thinking_delta("t1"));
+            producer.emit(thinking_delta("t1"));
             time::sleep(Duration::from_millis(10)).await;
-            producer.emit_at(Utc::now(), thinking_delta("t2"));
-            producer.emit_at(Utc::now(), tool_chunk("o1"));
-            producer.emit_at(Utc::now(), tool_chunk("o2"));
-            finish(&producer);
+            producer.emit(thinking_delta("t2"));
+            producer.emit(tool_chunk("o1"));
+            producer.emit(tool_chunk("o2"));
+            producer.finish();
         });
 
-        let frames: Vec<_> = watch(&slot, 0, Duration::from_millis(60)).collect().await;
+        let frames: Vec<_> = session.watch(0, 0).collect().await;
         assert!(task.await.is_ok(), "producer task panicked");
 
         assert_eq!(
@@ -602,12 +584,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_finished_turn_replays_as_one_merged_frame() {
-        let slot = running_slot();
-        slot.emit_at(Utc::now(), text_delta("a"));
-        slot.emit_at(Utc::now(), text_delta("b"));
-        finish(&slot);
+        let session = WatchedSession::running();
+        session.emit(text_delta("a"));
+        session.emit(text_delta("b"));
+        session.finish();
 
-        let frames: Vec<_> = watch(&slot, 0, Duration::ZERO).collect().await;
+        let frames: Vec<_> = session.watch(0, 0).collect().await;
 
         assert_eq!(
             event_kinds(&frames),
@@ -617,83 +599,58 @@ mod tests {
 
     #[tokio::test]
     async fn a_watch_resuming_a_stale_epoch_receives_one_reset_frame() {
-        let slot = running_slot();
-        slot.emit_at(Utc::now(), text_delta("a"));
-        finish(&slot);
-        let stale_epoch = slot.state.borrow().epoch.wrapping_add(1);
+        let session = WatchedSession::running();
+        session.emit(text_delta("a"));
+        session.finish();
+        let epoch = session.handle.slot.state.borrow().epoch;
 
-        let frames: Vec<_> = watch_frames(
-            Arc::clone(&slot),
-            0,
-            stale_epoch,
-            Duration::ZERO,
-            CancelToken::new(),
-            noop_idle,
-        )
-        .collect()
-        .await;
+        let frames: Vec<_> = session.watch(0, epoch.wrapping_add(1)).collect().await;
 
         assert!(
-            matches!(frames.as_slice(), [frame] if frame.reset && frame.events.is_empty()),
+            matches!(frames.as_slice(), [frame] if is_reset(frame)),
             "{frames:?}"
         );
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn shutdown_while_waiting_for_events_ends_the_watch() {
-        let slot = running_slot();
-        let shutdown = CancelToken::new();
-        let trigger = shutdown.clone();
-        let task = tokio::spawn(async move {
-            time::sleep(Duration::from_millis(15)).await;
-            trigger.cancel();
-        });
+    #[tokio::test]
+    async fn a_watch_opened_after_shutdown_ends_without_frames() {
+        let session = WatchedSession::running();
+        session.emit(text_delta("a"));
+        session.open_sessions.shutdown.cancel();
 
-        let frames: Vec<_> =
-            watch_frames(slot, 0, 0, Duration::from_millis(40), shutdown, noop_idle)
-                .collect()
-                .await;
-        assert!(task.await.is_ok(), "shutdown task panicked");
+        let frames: Vec<_> = session.watch(0, 0).collect().await;
 
         assert!(frames.is_empty(), "{frames:?}");
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn shutdown_inside_the_coalescing_window_flushes_the_pending_frame() {
-        let slot = running_slot();
-        slot.emit_at(Utc::now(), text_delta("c"));
-        let shutdown = CancelToken::new();
-        let trigger = shutdown.clone();
-        let task = tokio::spawn(async move {
-            time::sleep(Duration::from_millis(10)).await;
-            trigger.cancel();
-        });
+    #[tokio::test]
+    async fn shutdown_ends_a_watch_waiting_for_events_or_coalescing_them_without_a_frame() {
+        for pending in [None, Some(text_delta("c"))] {
+            let session = WatchedSession::running();
+            let mut watch = Box::pin(session.watch(0, 0));
+            if let Some(kind) = pending.clone() {
+                session.emit(kind);
+            }
+            assert!(
+                futures::poll!(watch.next()).is_pending(),
+                "the watch waits with {pending:?} pending"
+            );
 
-        let frames: Vec<_> =
-            watch_frames(slot, 0, 0, Duration::from_millis(80), shutdown, noop_idle)
-                .collect()
-                .await;
-        assert!(task.await.is_ok(), "shutdown task panicked");
+            session.open_sessions.shutdown.cancel();
 
-        assert_eq!(event_kinds(&frames), [vec![text_delta("c")]]);
+            assert_eq!(watch.next().await, None, "with {pending:?} pending");
+        }
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn deleting_the_session_ends_a_waiting_watch() {
-        let slot = running_slot();
-        slot.emit_at(Utc::now(), text_delta("seen"));
-        let caught_up = slot.state.borrow().next_seq.saturating_sub(1);
-        let deleter = Arc::clone(&slot);
-        let task = tokio::spawn(async move {
-            time::sleep(Duration::from_millis(10)).await;
-            deleter.mark_deleted();
-        });
+        let session = WatchedSession::running();
+        session.emit(text_delta("seen"));
+        let mut watch = Box::pin(session.watch(1, 0));
+        assert!(futures::poll!(watch.next()).is_pending());
 
-        let frames: Vec<_> = watch(&slot, caught_up, Duration::from_millis(20))
-            .collect()
-            .await;
-        assert!(task.await.is_ok(), "delete task panicked");
+        session.open_sessions.remove(session.handle.session_id);
 
-        assert!(frames.is_empty(), "{frames:?}");
+        assert_eq!(watch.next().await, None);
     }
 }

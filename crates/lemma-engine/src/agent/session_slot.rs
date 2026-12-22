@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use chrono::{DateTime, Utc};
 use lemma_exec::tool::CancelToken;
 use tokio::sync::watch;
@@ -7,35 +5,24 @@ use uuid::Uuid;
 
 use crate::agent::send_input::{InputDisposition, QueueDelivery, SendInputResult};
 use crate::agent::session_event::{SessionEventKind, TurnOutcome};
-use crate::agent::slot_state::{NextTurn, QueuedTurn, SlotState};
+use crate::agent::slot_state::{QueuedTurn, SlotState};
 
 #[derive(Debug)]
 pub(crate) struct SessionSlot<A> {
     pub(crate) state: watch::Sender<SlotState<A>>,
-    watchers: AtomicUsize,
-}
-
-impl<A> Default for SessionSlot<A> {
-    fn default() -> Self {
-        let (state, _) = watch::channel(SlotState::default());
-        Self {
-            state,
-            watchers: AtomicUsize::new(0),
-        }
-    }
 }
 
 impl<A> SessionSlot<A> {
+    pub(crate) fn new(last_outcome: Option<TurnOutcome>) -> Self {
+        let (state, _) = watch::channel(SlotState::new(last_outcome));
+        Self { state }
+    }
+
     pub(crate) fn is_running(&self) -> bool {
         self.state.borrow().running
     }
 
-    pub(crate) fn watcher_count(&self) -> usize {
-        self.watchers.load(Ordering::Acquire)
-    }
-
     pub(crate) fn add_watcher(&self, after_seq: u64) -> u64 {
-        self.watchers.fetch_add(1, Ordering::AcqRel);
         let mut watcher = 0;
         self.state.send_if_modified(|state| {
             watcher = state.register_watcher(after_seq);
@@ -44,17 +31,11 @@ impl<A> SessionSlot<A> {
         watcher
     }
 
-    pub(crate) fn remove_watcher(&self, watcher: u64) -> usize {
+    pub(crate) fn remove_watcher(&self, watcher: u64) {
         self.state.send_if_modified(|state| {
             state.unregister_watcher(watcher);
             false
         });
-        let prev = self.watchers.fetch_sub(1, Ordering::AcqRel);
-        let remaining = prev.saturating_sub(1);
-        if remaining == 0 {
-            self.sweep_if_expired(None);
-        }
-        remaining
     }
 
     pub(crate) async fn wait_idle(&self) {
@@ -68,7 +49,6 @@ impl<A> SessionSlot<A> {
             state.steer.clear();
             state.follow_up.clear();
             state.queue_advertised = false;
-            state.grace_expired = false;
             state.running = true;
             state.active_message_id = Some(user_message_id);
             state.cancel = cancel;
@@ -122,30 +102,26 @@ impl<A> SessionSlot<A> {
             .send_modify(|state| state.activate_next(turn, Utc::now()));
     }
 
-    pub(crate) fn finish_step(&self) -> NextTurn<A> {
+    pub(crate) fn finish_step(&self) -> Option<QueuedTurn<A>> {
         let mut next = None;
         self.state.send_modify(|state| {
             let now = Utc::now();
             if let Some(steered) = state.steer.pop_front() {
                 state.activate_next(&steered, now);
-                next = Some(NextTurn::Continue(steered));
+                next = Some(steered);
                 return;
             }
             state.push_event(now, SessionEventKind::TurnDone);
             if let Some(follow) = state.follow_up.pop_front() {
                 state.activate_next(&follow, now);
-                next = Some(NextTurn::Continue(follow));
+                next = Some(follow);
             } else {
                 state.active_message_id = None;
                 state.running = false;
                 state.last_outcome = Some(TurnOutcome::Done);
-                state.retention_gen = state.retention_gen.wrapping_add(1);
-                next = Some(NextTurn::Finished {
-                    retention_gen: state.retention_gen,
-                });
             }
         });
-        next.unwrap_or(NextTurn::Finished { retention_gen: 0 })
+        next
     }
 
     pub(crate) fn finish_with_terminal(
@@ -153,8 +129,7 @@ impl<A> SessionSlot<A> {
         kind: SessionEventKind,
         outcome: TurnOutcome,
         at: DateTime<Utc>,
-    ) -> u64 {
-        let mut retention_gen = 0;
+    ) {
         self.state.send_modify(|state| {
             if state.queue_advertised || !state.steer.is_empty() || !state.follow_up.is_empty() {
                 state.steer.clear();
@@ -165,28 +140,6 @@ impl<A> SessionSlot<A> {
             state.active_message_id = None;
             state.running = false;
             state.last_outcome = Some(outcome);
-            state.retention_gen = state.retention_gen.wrapping_add(1);
-            retention_gen = state.retention_gen;
-        });
-        retention_gen
-    }
-
-    pub(crate) fn sweep_if_expired(&self, expected_gen: Option<u64>) {
-        self.state.send_if_modified(|state| {
-            if state.running {
-                return false;
-            }
-            if let Some(target_gen) = expected_gen {
-                if state.retention_gen != target_gen {
-                    return false;
-                }
-                state.grace_expired = true;
-            }
-            if state.grace_expired && self.watcher_count() == 0 && !state.events.is_empty() {
-                state.clear_events();
-                return true;
-            }
-            false
         });
     }
 
@@ -235,13 +188,11 @@ impl<A> SessionSlot<A> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use lemma_core::{ApiFormat, ModelCapabilities, ResolvedTurnPlan, StepParams};
     use lemma_exec::tool::CancelToken;
     use uuid::Uuid;
 
     use crate::agent::QueueDelivery;
-    use crate::agent::session_event::{SessionEventKind, TurnOutcome};
     use crate::agent::slot_state::QueuedTurn;
 
     use super::SessionSlot;
@@ -268,15 +219,12 @@ mod tests {
     }
 
     #[test]
-    fn slot_sweep_and_abort_cover_idle_queued_and_immediate_modes() {
-        let slot: SessionSlot<()> = SessionSlot::default();
+    fn an_abort_is_ignored_when_idle_and_cancels_the_run_and_its_queue() {
+        let slot: SessionSlot<()> = SessionSlot::new(None);
         slot.abort();
-        slot.sweep_if_expired(None);
 
         let cancel1 = CancelToken::new();
         slot.start_run(Uuid::new_v4(), cancel1.clone());
-        slot.sweep_if_expired(Some(1));
-        assert!(slot.is_running());
         slot.shutdown_immediate();
         assert!(cancel1.is_immediate());
 
@@ -286,17 +234,5 @@ mod tests {
         slot.abort();
         assert!(cancel2.is_cancelled() && !cancel2.is_immediate());
         assert!(slot.state.borrow().steer.is_empty());
-
-        let gen_id = slot.finish_with_terminal(
-            SessionEventKind::TurnAborted,
-            TurnOutcome::Aborted,
-            Utc::now(),
-        );
-        slot.sweep_if_expired(Some(gen_id.wrapping_add(1)));
-        assert!(!slot.state.borrow().events.is_empty());
-        slot.sweep_if_expired(Some(gen_id));
-        assert!(slot.state.borrow().events.is_empty());
-        slot.sweep_if_expired(Some(gen_id));
-        assert!(slot.state.borrow().events.is_empty());
     }
 }

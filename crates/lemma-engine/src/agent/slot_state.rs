@@ -54,11 +54,6 @@ impl<A> QueuedTurn<A> {
     }
 }
 
-pub(crate) enum NextTurn<A> {
-    Continue(QueuedTurn<A>),
-    Finished { retention_gen: u64 },
-}
-
 #[derive(Debug)]
 pub(crate) struct SlotState<A> {
     pub(crate) epoch: u64,
@@ -68,8 +63,6 @@ pub(crate) struct SlotState<A> {
     pub(crate) deleted: bool,
     pub(crate) active_message_id: Option<Uuid>,
     pub(crate) last_outcome: Option<TurnOutcome>,
-    pub(crate) retention_gen: u64,
-    pub(crate) grace_expired: bool,
     pub(crate) cancel: CancelToken,
     pub(crate) events: Vec<SessionEvent>,
     retention: ToolRetention,
@@ -78,8 +71,8 @@ pub(crate) struct SlotState<A> {
     pub(crate) queue_advertised: bool,
 }
 
-impl<A> Default for SlotState<A> {
-    fn default() -> Self {
+impl<A> SlotState<A> {
+    pub(crate) fn new(last_outcome: Option<TurnOutcome>) -> Self {
         let epoch = rand::rng().random::<u64>().max(1);
         Self {
             epoch,
@@ -88,9 +81,7 @@ impl<A> Default for SlotState<A> {
             running: false,
             deleted: false,
             active_message_id: None,
-            last_outcome: None,
-            retention_gen: 0,
-            grace_expired: false,
+            last_outcome,
             cancel: CancelToken::new(),
             events: Vec::new(),
             retention: ToolRetention::default(),
@@ -99,9 +90,7 @@ impl<A> Default for SlotState<A> {
             queue_advertised: false,
         }
     }
-}
 
-impl<A> SlotState<A> {
     pub(crate) fn clear_events(&mut self) {
         self.base_seq = self.next_seq;
         self.events.clear();

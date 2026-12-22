@@ -1,5 +1,5 @@
-//! Session runs, watching, steering, follow-up queueing, `LoadedTree` eviction,
-//! 32 KB head/tail tool output tombstones, 60 s grace expiry, and reader coalescing.
+//! Session runs, watching, steering, follow-up queueing, and the head and tail kept of
+//! large tool output.
 
 mod common;
 
@@ -10,9 +10,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use chrono::Utc;
 use futures::{StreamExt, stream};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
@@ -28,13 +26,12 @@ use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, UpdateWebInput,
     WebProviderKind,
 };
-use lemma_store::session::{Message as StoredMessage, MessageStatus, SessionError, SessionService};
+use lemma_store::session::{MessageStatus, SessionError, SessionService};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
-use tokio::{task, time};
 use uuid::Uuid;
 
-use crate::common::{append_logged, logged_messages, watch_events};
+use crate::common::{logged_messages, watch_events};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -273,8 +270,14 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
     let session_id = setup.sessions.create(None).await?.id;
     let agent = setup.agent();
 
-    let idle_watch: Vec<_> = watch_events(&agent, session_id, 0)?.collect().await;
-    assert!(idle_watch.is_empty());
+    let idle_watch: Vec<_> = agent
+        .watch_session_frames(session_id, 0, 0)?
+        .collect()
+        .await;
+    assert!(
+        matches!(idle_watch.as_slice(), [frame] if frame.reset && frame.last_outcome.is_none()),
+        "a session that never ran has nothing to replay: {idle_watch:?}"
+    );
 
     let events = run_and_watch(&agent, setup.request(session_id)).await?;
 
@@ -515,7 +518,7 @@ async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspace
 }
 
 #[tokio::test]
-async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_deleted_session()
+async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects_a_deleted_session()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new("live")?;
     let sessions = SessionService::open(&data.0).await?;
@@ -585,11 +588,20 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
     ));
     assert_eq!(tail.len() + usize::try_from(second_seq)?, replayed.len());
 
-    let last_seq = replayed.last().map_or(0, |ev| ev.seq);
-    let idle_replay: Vec<_> = watch_events(&agent, session_id, 0)?.collect().await;
-    assert_eq!(idle_replay.len(), replayed.len());
-    let caught_up: Vec<_> = watch_events(&agent, session_id, last_seq)?.collect().await;
-    assert!(caught_up.is_empty());
+    drop(live);
+    let replayed_again: Vec<_> = agent
+        .watch_session_frames(session_id, 0, 0)?
+        .collect()
+        .await;
+    assert!(
+        matches!(
+            replayed_again.as_slice(),
+            [frame] if frame.reset
+                && frame.events.is_empty()
+                && frame.last_outcome == Some(TurnOutcome::Aborted)
+        ),
+        "a run its watchers have left is not replayed again: {replayed_again:?}"
+    );
 
     agent.delete_session(session_id).await?;
     assert!(matches!(
@@ -1105,7 +1117,6 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
             ..
         })
     ));
-    assert!(root_events[0].seq > first_events.last().map_or(0, |ev| ev.seq));
 
     let branch_events = run_and_watch(
         &agent,
@@ -1168,196 +1179,6 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
     Ok(())
 }
 
-#[derive(Debug)]
-struct BurstDeltaAdapter;
-
-impl Adapter for BurstDeltaAdapter {
-    async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        let s = stream::unfold(0_u8, |step| async move {
-            if step > 7 {
-                return None;
-            }
-            match step {
-                0 => time::sleep(Duration::from_millis(15)).await,
-                1..=5 => task::yield_now().await,
-                6 => time::sleep(Duration::from_millis(80)).await,
-                _ => time::sleep(Duration::from_millis(10)).await,
-            }
-            let event = if step < 7 {
-                Ok(StreamEvent::TextDelta {
-                    delta: format!("w{step} "),
-                })
-            } else {
-                Ok(StreamEvent::Done {
-                    stop_reason: StopReason::Stop,
-                    usage: None,
-                })
-            };
-            Some((event, step + 1))
-        });
-        Ok(Box::pin(s))
-    }
-}
-
-#[derive(Debug)]
-struct BurstConnector;
-
-impl Connector for BurstConnector {
-    type Adapter = BurstDeltaAdapter;
-
-    fn connect(&self, _endpoint: Endpoint) -> BurstDeltaAdapter {
-        BurstDeltaAdapter
-    }
-
-    async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
-        Ok(vec![])
-    }
-
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        Err(ModelError::new(Failure::new(
-            FailureReason::ProviderUnreachable,
-            "models.dev unreachable".to_owned(),
-        )))
-    }
-}
-
-#[tokio::test]
-async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_grace()
--> Result<(), Box<dyn Error>> {
-    let data = TempDir::new("limits")?;
-    let sessions = SessionService::open(&data.0).await?;
-    let providers = Arc::new(ProviderService::open(
-        &data.0,
-        "test-secret-key",
-        BurstConnector,
-    )?);
-    let provider_id = providers
-        .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
-            identifier: "burst".to_owned(),
-            name: "Burst".to_owned(),
-            base_url: "https://api.example.com/v1".to_owned(),
-            api_key: "sk-test".to_owned(),
-            api_path: String::new(),
-            models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "m",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
-        })
-        .await?
-        .id;
-
-    let unclosed = sessions.create(None).await?;
-    let bare_user = StoredMessage {
-        id: Uuid::new_v4(),
-        session_id: unclosed.id,
-        parent_id: None,
-        body: Message::User {
-            content: vec![ContentBlock::Text(TextContent {
-                text: "crashed turn".to_owned(),
-            })],
-        },
-        status: MessageStatus::Done,
-        failure: None,
-        provider_id: None,
-        model: None,
-        api_format: None,
-        label: None,
-        created_at: Utc::now(),
-    };
-    append_logged(&sessions, &[&bare_user]).await?;
-
-    let agent: Agent<BurstConnector, ReqwestTransport> = Agent::with_limits(
-        sessions.clone(),
-        providers,
-        None,
-        512,
-        Duration::from_millis(40),
-        Duration::from_millis(80),
-    );
-
-    let recovered = agent.list_messages(unclosed.id).await?;
-    assert_eq!(
-        recovered.messages.len(),
-        2,
-        "loading closes the open turn with an error reply"
-    );
-    assert_eq!(recovered.messages[1].status, MessageStatus::Error);
-    assert_eq!(
-        recovered.messages[1].failure,
-        Some(Failure::new(
-            FailureReason::ReplyInterrupted,
-            "the engine stopped before the turn finished".to_owned()
-        )),
-        "a reply the engine interrupted is closed as an interrupted reply"
-    );
-
-    agent
-        .send_input(SendInputRequest {
-            session_id: unclosed.id,
-            provider_id,
-            model: "m".to_owned(),
-            content: "after recovery".to_owned(),
-            delivery: InputDelivery::Start,
-            branch: BranchTarget::ActiveLeaf,
-            web_search_mode: WebSearchMode::Unspecified,
-            params: TurnParams::ModelDefaults,
-        })
-        .await?;
-
-    let frames: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 0, 0)?
-        .collect()
-        .await;
-    assert!(!frames.is_empty());
-    let epoch = frames[0].epoch;
-    assert!(epoch > 0);
-    let text_deltas: Vec<&str> = frames
-        .iter()
-        .flat_map(|f| &f.events)
-        .filter_map(|e| match &e.kind {
-            SessionEventKind::TextDelta { content, .. } => Some(content.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert!(
-        text_deltas.len() < 7,
-        "adjacent TextDelta events coalesce within the window, got {}",
-        text_deltas.len()
-    );
-    assert_eq!(text_deltas.concat(), "w0 w1 w2 w3 w4 w5 w6 ");
-
-    let wrong_epoch: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 1, epoch.wrapping_add(1))?
-        .collect()
-        .await;
-    assert_eq!(wrong_epoch.len(), 1);
-    assert!(wrong_epoch[0].reset);
-    assert_eq!(wrong_epoch[0].last_outcome, Some(TurnOutcome::Done));
-
-    time::sleep(Duration::from_millis(90)).await;
-
-    let expired_seq: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 1, epoch)?
-        .collect()
-        .await;
-    assert_eq!(expired_seq.len(), 1);
-    assert!(
-        expired_seq[0].reset,
-        "expired after_seq triggers reset frame"
-    );
-    assert_eq!(expired_seq[0].last_outcome, Some(TurnOutcome::Done));
-    agent.shutdown();
-    let after_shutdown: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 0, 0)?
-        .collect()
-        .await;
-    assert!(after_shutdown.is_empty());
-    Ok(())
-}
-
 #[tokio::test]
 async fn large_tool_output_stream_tombstones_middle_chunks_in_slot_retention()
 -> Result<(), Box<dyn Error>> {
@@ -1373,8 +1194,13 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_slot_retention()
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;
     let agent = setup.agent();
 
+    let mut statuses = Box::pin(agent.watch_session_statuses());
     agent.send_input(setup.request(session_id)).await?;
-    let _: Vec<_> = watch_events(&agent, session_id, 0)?.collect().await;
+    while statuses
+        .next()
+        .await
+        .is_some_and(|changed| changed.iter().any(|status| status.last_outcome.is_none()))
+    {}
     let replay_frames: Vec<_> = agent
         .watch_session_frames(session_id, 0, 0)?
         .collect()

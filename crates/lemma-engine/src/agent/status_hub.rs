@@ -8,7 +8,7 @@ use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
 
-use crate::agent::session_event::SessionStatusSnapshot;
+use crate::agent::session_event::{SessionStatusSnapshot, TurnOutcome};
 
 #[derive(Debug)]
 pub(crate) struct StatusHub {
@@ -33,6 +33,15 @@ impl StatusHub {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(snapshot.session_id, snapshot.clone());
         let _ = self.tx.send(vec![snapshot]);
+    }
+
+    pub(crate) fn last_outcome(&self, session_id: Uuid) -> Option<TurnOutcome> {
+        self.latest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&session_id)?
+            .last_outcome
+            .clone()
     }
 
     pub(crate) fn remove(&self, session_id: Uuid) {

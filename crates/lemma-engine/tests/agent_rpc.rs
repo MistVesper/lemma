@@ -519,7 +519,10 @@ async fn a_turn_streams_indexed_blocks_and_persists_ordered_content_blocks()
 
     let mut untouched = setup.watch(0).await?;
     let (untouched_frames, untouched_end) = setup.engine.finish(&mut untouched).await?;
-    assert!(untouched_frames.is_empty());
+    assert!(
+        matches!(untouched_frames.as_slice(), [frame] if frame["reset"] == true),
+        "a session that never ran has nothing to replay: {untouched_frames:?}"
+    );
     assert_eq!(untouched_end, json!({}));
 
     let mut status_stream = setup.engine.stream(WATCH_STATUSES, &json!({})).await?;

@@ -3,7 +3,6 @@ use std::fmt::Debug;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use lemma_core::Connector;
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
@@ -18,10 +17,10 @@ use uuid::Uuid;
 use crate::agent::agent_error::AgentError;
 use crate::agent::agent_loop::AgentLoop;
 use crate::agent::branch_target::BranchTarget;
+use crate::agent::open_sessions::OpenSessions;
 use crate::agent::send_input::{
     InputDelivery, InputDisposition, QueueDelivery, SendInputRequest, SendInputResult,
 };
-use crate::agent::session_runs::SessionRuns;
 use crate::agent::slot_state::QueuedTurn;
 use crate::agent::tool_runtime::ToolRuntime;
 use crate::agent::web_tools::{self, PreparedWebBackends};
@@ -33,11 +32,11 @@ pub struct Agent<C: Connector, T = ReqwestTransport> {
     pub(super) sessions: SessionService,
     providers: Arc<ProviderService<C>>,
     web_http: Option<T>,
-    pub(super) runs: Arc<SessionRuns<C::Adapter>>,
+    pub(super) open_sessions: Arc<OpenSessions<C::Adapter>>,
 }
 
 impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
-    /// Creates the agent over the session and provider domains with production cache and grace limits.
+    /// Creates the agent over the session and provider domains.
     #[must_use]
     pub fn new(
         sessions: SessionService,
@@ -48,29 +47,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             sessions,
             providers,
             web_http,
-            runs: Arc::new(SessionRuns::default()),
-        }
-    }
-
-    /// Creates the agent with custom tree byte budget, retention grace, and reader coalescing window.
-    #[must_use]
-    pub fn with_limits(
-        sessions: SessionService,
-        providers: Arc<ProviderService<C>>,
-        web_http: Option<T>,
-        tree_budget_bytes: usize,
-        grace_duration: Duration,
-        coalesce_window: Duration,
-    ) -> Self {
-        Self {
-            sessions,
-            providers,
-            web_http,
-            runs: Arc::new(SessionRuns::with_limits(
-                tree_budget_bytes,
-                grace_duration,
-                coalesce_window,
-            )),
+            open_sessions: Arc::default(),
         }
     }
 
@@ -123,7 +100,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         .await?;
         let prompt = system_prompt(tools.env.root());
 
-        let handle = self.runs.handle(req.session_id);
+        let handle = self.open_sessions.open(req.session_id);
         let mut tree_state = handle.lock_tree().await;
         if handle.slot.is_running()
             && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
@@ -156,7 +133,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         handle.slot.start_run(message_id, cancel.clone());
         let agent_loop = AgentLoop::new(
             self.sessions.clone(),
-            Arc::clone(&self.runs),
+            Arc::clone(&self.open_sessions.statuses),
             Arc::clone(&handle),
             tools,
             req.session_id,
@@ -165,7 +142,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         agent_loop.announce_turn(&initial, user);
         drop(tree_state);
 
-        self.runs.evict_over_budget();
+        self.open_sessions.hold_unwatched_run(&handle);
         tokio::spawn(async move { agent_loop.run_session(initial, &cancel).await });
         Ok(SendInputResult {
             message_id,

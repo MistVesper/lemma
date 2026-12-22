@@ -114,9 +114,8 @@ mod tests {
                 branch,
                 cancel: CancelToken::new(),
             };
-            let ids = &mut self.ids;
             let run = self.run.as_ref();
-            let change = transition::accept(&self.tree, run, input, now(), || next_id(ids))?;
+            let change = transition::accept(&self.tree, run, input, now(), Uuid::new_v4)?;
             self.apply(change);
             Ok(())
         }

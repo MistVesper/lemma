@@ -20,17 +20,17 @@ pub enum Field {
     /// Model ID of a model row.
     ModelId {
         /// Model row.
-        model_index: u32,
+        model_index: i32,
     },
     /// Context window of a model row.
     ModelContextWindow {
         /// Model row.
-        model_index: u32,
+        model_index: i32,
     },
     /// One parameter of a model row.
     ModelParam {
         /// Model row.
-        model_index: u32,
+        model_index: i32,
         /// Parameter key such as `temperature`.
         param_key: String,
     },

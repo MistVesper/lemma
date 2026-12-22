@@ -41,7 +41,7 @@ pub enum TemplateDomain {
         default_value: Option<&'static str>,
     },
     /// String list template with default `max_items`.
-    StringList(u32),
+    StringList(i32),
 }
 
 impl TemplateDomain {
@@ -196,7 +196,7 @@ pub(super) const fn choice(
     }
 }
 
-pub(super) const fn list(max_items: u32) -> TemplateDomain {
+pub(super) const fn list(max_items: i32) -> TemplateDomain {
     TemplateDomain::StringList(max_items)
 }
 

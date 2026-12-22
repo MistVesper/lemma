@@ -78,7 +78,7 @@ pub enum ParamDomain {
     /// Bounded list of non-empty strings (such as stop sequences).
     StringList {
         /// Maximum number of items (`>= 1`).
-        max_items: u32,
+        max_items: i32,
     },
 }
 

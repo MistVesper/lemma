@@ -96,7 +96,7 @@ fn violation_to_proto(violation: &FieldViolation) -> v1::FieldViolation {
     v1::FieldViolation {
         field: field.into(),
         rule: rule_to_proto(violation.rule).into(),
-        model_index,
+        model_index: model_index.and_then(|row| u32::try_from(row).ok()),
         param_key: param_key.to_owned(),
         ..Default::default()
     }

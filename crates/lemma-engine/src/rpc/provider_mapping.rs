@@ -101,7 +101,7 @@ fn param_spec_from_proto(spec: &v1::ParamSpecView<'_>) -> Option<ParamSpec> {
             default_value: e.default_value.map(ToString::to_string),
         },
         Some(DomainView::StringList(s)) => ParamDomain::StringList {
-            max_items: s.max_items,
+            max_items: i32::try_from(s.max_items).unwrap_or(i32::MAX),
         },
         None => return None,
     };
@@ -147,7 +147,7 @@ pub(crate) fn param_spec_to_proto(spec: ParamSpec) -> v1::ParamSpec {
         })),
         ParamDomain::StringList { max_items } => {
             Domain::StringList(Box::new(v1::StringListDomain {
-                max_items,
+                max_items: u32::try_from(max_items).unwrap_or_default(),
                 ..Default::default()
             }))
         }

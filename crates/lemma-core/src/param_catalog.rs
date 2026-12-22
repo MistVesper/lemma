@@ -7,7 +7,7 @@ use crate::model_param::{
 use crate::param_catalog_data::{PARAM_CATALOG, ParamCatalogEntry, TemplateDomain};
 use crate::param_key::ParamKey;
 
-const MAX_STRING_LIST_ITEMS: u32 = 64;
+const MAX_STRING_LIST_ITEMS: i32 = 64;
 
 /// Looks up the catalog definition for `(api_format, key)`.
 #[must_use]
@@ -230,7 +230,7 @@ fn validate_domain(
             })
         }
         (ParamDomain::StringList { max_items }, TemplateDomain::StringList(_)) => {
-            if max_items == 0 || max_items > MAX_STRING_LIST_ITEMS {
+            if !(1..=MAX_STRING_LIST_ITEMS).contains(&max_items) {
                 return Err(out_of_range("string_list max_items must be in 1..=64"));
             }
             Ok(ParamDomain::StringList { max_items })

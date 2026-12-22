@@ -127,6 +127,10 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
             domain: ParamDomain::StringList { max_items: 0 },
         },
         ParamSpec {
+            key: "stop".to_owned(),
+            domain: ParamDomain::StringList { max_items: -1 },
+        },
+        ParamSpec {
             key: "stream".to_owned(),
             domain: ParamDomain::StringList { max_items: 2 },
         },

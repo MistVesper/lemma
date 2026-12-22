@@ -26,4 +26,8 @@ Push only on explicit user request:
 
 1. Run the planned checks once.
 2. Push the branch (never force-push `main`; for a rebased feature branch, use `git push --force-with-lease=<branch>:<observed-oid>`).
-3. Verify `git rev-parse HEAD origin/<branch>` and inspect `gh pr checks` (or `gh run list --branch main --limit 5` after landing on `main`).
+3. Verify `git rev-parse HEAD origin/<branch>` and confirm remote CI started with `gh pr checks` (or `gh run list --branch main --limit 5` after landing on `main`).
+
+## Remote CI
+
+Continue local work immediately after confirming remote CI started; omit polling or waiting for workflow completion. Check the previous run asynchronously with `gh run list --branch main --limit 5` before the next merge to `main` or before broad edits on affected platforms. Fix failures in the baseline of the area about to be edited first; batch unrelated or deferred CI failures for consolidated cleanup.

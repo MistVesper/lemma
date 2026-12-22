@@ -1,690 +1,481 @@
-mod close_open_turn;
+mod edits;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
+use lemma_core::Failure;
 use lemma_store::session::{
-    Message as StoredMessage, Session, SessionEntry, SessionError, SessionService, read_parsed_log,
+    Message as StoredMessage, SessionEntry, SessionError, SessionLogWriter, SessionService,
 };
-use tokio::fs::File;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
-use crate::agent::branch_target::BranchTarget;
+use crate::agent::agent_error::AgentError;
+use crate::agent::event_buffer::EventBuffer;
 use crate::agent::loaded_tree::LoadedTree;
-use crate::agent::persist;
-use crate::agent::session_log;
-use crate::agent::session_slot::SessionSlot;
-use crate::agent::session_tree::SessionTree;
-use crate::agent::slot_state::QueuedTurn;
-use crate::agent::tree_guard::{HandleTreeState, TreeGuard};
-use crate::agent::turn_closure::TurnClosure;
+use crate::agent::open_sessions::OpenSessions;
+use crate::agent::run::Run;
+use crate::agent::send_input::{InputDelivery, InputDisposition};
+use crate::agent::session_event::{SessionEventKind, SessionStatusSnapshot, TurnOutcome};
+use crate::agent::status_hub::StatusHub;
+use crate::agent::transition::{self, Change, Input, UserInput};
+use crate::agent::work::{self, Work};
+use crate::failure_log;
 
-/// Single writer of one session: every append to `<id>.jsonl` holds the tree lock
-/// through [`lock_tree`](Self::lock_tree) and goes through [`session_log::append`].
+/// Single writer of one session.
+///
+/// Every change holds the session lock and follows one order: append to the log, update the
+/// tree and the session list, publish events and status, derive the next work. A failed
+/// append stops it before any of the later steps.
 #[derive(Debug)]
 pub(crate) struct SessionHandle<A> {
     pub(crate) session_id: Uuid,
-    pub(crate) slot: Arc<SessionSlot<A>>,
-    tree_lock: Mutex<HandleTreeState>,
-    resident_bytes: AtomicUsize,
-    last_touched: AtomicU64,
+    pub(crate) events: watch::Sender<EventBuffer>,
+    pub(crate) statuses: Arc<StatusHub>,
+    sessions: SessionService,
+    state: Mutex<SessionState<A>>,
+}
+
+#[derive(Debug)]
+struct SessionState<A> {
+    deleting: bool,
+    loaded: Option<LoadedSession<A>>,
+}
+
+#[derive(Debug)]
+struct LoadedSession<A> {
+    tree: LoadedTree,
+    log: SessionLogWriter,
+    run: Option<Run<A>>,
+}
+
+impl<A> SessionState<A> {
+    fn next_work(&self) -> Result<Option<Work<A>>, SessionError> {
+        let session = self.loaded.as_ref();
+        session.map_or(Ok(None), |session| {
+            work::next_work(&session.tree, session.run.as_ref())
+        })
+    }
 }
 
 impl<A> SessionHandle<A> {
-    pub(crate) fn new(session_id: Uuid, touch: u64) -> Self {
+    pub(crate) fn new(
+        session_id: Uuid,
+        sessions: SessionService,
+        statuses: Arc<StatusHub>,
+    ) -> Self {
         Self {
             session_id,
-            slot: Arc::new(SessionSlot::default()),
-            tree_lock: Mutex::new(HandleTreeState::default()),
-            resident_bytes: AtomicUsize::new(0),
-            last_touched: AtomicU64::new(touch),
+            events: watch::Sender::new(EventBuffer::new()),
+            statuses,
+            sessions,
+            state: Mutex::new(SessionState {
+                deleting: false,
+                loaded: None,
+            }),
         }
     }
 
-    pub(crate) fn touch(&self, tick: u64) {
-        self.last_touched.store(tick, Ordering::Relaxed);
-    }
-
-    pub(crate) fn last_touched(&self) -> u64 {
-        self.last_touched.load(Ordering::Relaxed)
-    }
-
-    pub(crate) async fn lock_tree(&self) -> TreeGuard<'_> {
-        TreeGuard::new(self.tree_lock.lock().await, &self.resident_bytes)
-    }
-
-    pub(crate) fn approx_bytes(&self) -> usize {
-        self.resident_bytes.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn try_evict_idle(&self) -> usize {
-        let Ok(state) = self.tree_lock.try_lock() else {
-            return 0;
+    /// Starts a run with `input`, held in `open_sessions` until it is watched, or queues it on
+    /// the active run.
+    pub(crate) async fn send(
+        self: &Arc<Self>,
+        input: UserInput<A>,
+        open_sessions: &OpenSessions<A>,
+    ) -> Result<InputDisposition, AgentError> {
+        let mut state = self.state.lock().await;
+        let session = self.load(&mut state).await?;
+        let disposition = match input.delivery {
+            _ if session.run.is_none() => InputDisposition::Started,
+            InputDelivery::Steer => InputDisposition::QueuedSteer,
+            InputDelivery::Start | InputDelivery::FollowUp => InputDisposition::QueuedFollowUp,
         };
-        let mut guard = TreeGuard::new(state, &self.resident_bytes);
-        if guard.deleted || self.slot.is_running() || self.slot.watcher_count() > 0 {
-            return 0;
+        let run = session.run.as_ref();
+        let change = transition::accept(&session.tree, run, input, Utc::now(), Uuid::new_v4)?;
+        self.save_messages(session, &change.messages).await?;
+        if disposition == InputDisposition::Started {
+            self.events.send_modify(|buffer| {
+                buffer.clear();
+                open_sessions.hold_unwatched_run(self);
+            });
         }
-        let freed = guard.tree.as_ref().map_or(0, |t| t.approx_bytes);
-        guard.tree = None;
-        guard.log = None;
-        freed
+        self.publish(session, change, false);
+        Ok(disposition)
     }
 
-    pub(crate) async fn ensure_loaded<'guard>(
+    /// The first work of the run that has just started.
+    pub(crate) async fn first_work(&self) -> Result<Option<Work<A>>, SessionError> {
+        self.state.lock().await.next_work()
+    }
+
+    /// Applies what the active run reports and returns its next work, or `None` once it has
+    /// ended. Both happen under one lock, so that a run started right after belongs to its own
+    /// task alone.
+    pub(crate) async fn settle(&self, input: Input) -> Result<Option<Work<A>>, SessionError> {
+        let mut state = self.state.lock().await;
+        self.apply(&mut state, input).await?;
+        state.next_work()
+    }
+
+    /// Ends the active run with `failure`. When the closing records cannot be saved either,
+    /// the session leaves memory, so that its next load closes the turn.
+    pub(crate) async fn fail(&self, failure: Failure) {
+        let mut state = self.state.lock().await;
+        if let Err(err) = self.apply(&mut state, Input::Failed(failure)).await {
+            tracing::warn!(session_id = %self.session_id, error = %err, "failed turn left open");
+            state.loaded = None;
+        }
+    }
+
+    /// Cancels the work in flight of the active run and empties its queue.
+    pub(crate) async fn abort(&self) -> Result<(), SessionError> {
+        let mut state = self.state.lock().await;
+        self.apply(&mut state, Input::Abort).await.map(drop)
+    }
+
+    /// Aborts the active run, waits for it to end, then deletes the session's draft and log.
+    /// Unless that fails, the session answers as deleted from the start. Its status is cleared
+    /// once: when the run ends, or with the files when none was active.
+    pub(crate) async fn delete(&self, open_sessions: &OpenSessions<A>) -> Result<(), SessionError> {
+        let was_running = {
+            let mut state = self.state.lock().await;
+            if state.deleting {
+                return Err(SessionError::NotFound);
+            }
+            let was_running = self.apply(&mut state, Input::Abort).await?;
+            state.deleting = true;
+            was_running
+        };
+        self.wait_idle().await;
+        let mut state = self.state.lock().await;
+        state.loaded = None;
+        let deleted = self.sessions.delete(self.session_id).await;
+        state.deleting = deleted.is_ok();
+        if deleted.is_ok() {
+            open_sessions.release_run(self.session_id);
+        }
+        if deleted.is_ok() && !was_running {
+            self.statuses.clear(self.session_id);
+        }
+        deleted
+    }
+
+    pub(crate) async fn wait_idle(&self) {
+        let mut events = self.events.subscribe();
+        let _ = events
+            .wait_for(|_| self.statuses.active_message_id(self.session_id).is_none())
+            .await;
+    }
+
+    pub(crate) fn emit(&self, at: DateTime<Utc>, kind: SessionEventKind) {
+        self.events.send_modify(|buffer| buffer.push(at, kind));
+    }
+
+    /// The session in memory, read from its log when it is not, closing a turn an earlier
+    /// engine left open.
+    async fn load<'state>(
         &self,
-        state: &'guard mut HandleTreeState,
-        sessions: &SessionService,
-    ) -> Result<(&'guard mut LoadedTree, &'guard mut Option<File>), SessionError> {
-        if state.deleted {
+        state: &'state mut SessionState<A>,
+    ) -> Result<&'state mut LoadedSession<A>, SessionError> {
+        if state.deleting {
             return Err(SessionError::NotFound);
         }
-        let tree = match state.tree.take() {
-            Some(tree) => tree,
+        let session = match state.loaded.take() {
+            Some(session) => session,
             None => {
-                if sessions.find(self.session_id).is_none() {
-                    return Err(SessionError::NotFound);
-                }
-                let parsed = read_parsed_log(&sessions.log_path(self.session_id)).await?;
-                let mut loaded = LoadedTree::from_session(parsed.session(), parsed.messages);
-                if !self.slot.is_running() {
-                    self.close_open_turn_parts(
-                        &mut loaded,
-                        &mut state.log,
-                        sessions,
-                        None,
-                        false,
-                        &TurnClosure::interrupted(),
-                    )
-                    .await?;
-                }
-                loaded
+                let path = self.sessions.log_path(self.session_id);
+                let (parsed, log) = SessionLogWriter::load(path).await?;
+                let tree = LoadedTree::from_session(parsed.session(), parsed.messages);
+                let closing = transition::close_interrupted(&tree, Utc::now(), Uuid::new_v4);
+                let run = None;
+                let mut session = LoadedSession { tree, log, run };
+                self.save_messages(&mut session, &closing).await?;
+                session
             }
         };
-        Ok((state.tree.insert(tree), &mut state.log))
+        Ok(state.loaded.insert(session))
     }
 
-    /// Closes a turn an earlier run left open, then appends `turn`'s user message at `target`.
-    pub(crate) async fn start_turn(
+    async fn save_messages(
         &self,
-        state: &mut HandleTreeState,
-        sessions: &SessionService,
-        target: BranchTarget,
-        turn: &QueuedTurn<A>,
-    ) -> Result<Arc<StoredMessage>, SessionError> {
-        let (tree, log) = self.ensure_loaded(state, sessions).await?;
-        self.close_open_turn_parts(
-            tree,
-            log,
-            sessions,
-            None,
-            false,
-            &TurnClosure::interrupted(),
-        )
-        .await?;
-        let parent_id = tree.resolve_branch_parent(target)?;
-        let id = turn.user_message_id;
-        let entry = persist::user(id, self.session_id, parent_id, turn.content.clone());
-        let record = SessionEntry::from(&entry);
-        session_log::append(log, sessions, tree, &[record], |tree| {
-            tree.push_message(entry)
+        session: &mut LoadedSession<A>,
+        messages: &[Arc<StoredMessage>],
+    ) -> Result<(), SessionError> {
+        if messages.is_empty() {
+            return Ok(());
+        }
+        let records: Vec<_> = messages
+            .iter()
+            .map(|message| SessionEntry::from(message.as_ref()))
+            .collect();
+        self.save(session, &records, |tree| {
+            for message in messages {
+                tree.push(Arc::clone(message));
+            }
         })
         .await
     }
 
-    pub(crate) async fn append_settled(
+    /// Appends `records` as one batch, then applies them to the tree and the session list.
+    async fn save<R>(
         &self,
-        sessions: &SessionService,
-        entry: StoredMessage,
-    ) -> Result<Arc<StoredMessage>, SessionError> {
-        let mut state = self.lock_tree().await;
-        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-        let record = SessionEntry::from(&entry);
-        session_log::append(log, sessions, tree, &[record], |tree| {
-            tree.push_message(entry)
-        })
-        .await
+        session: &mut LoadedSession<A>,
+        records: &[SessionEntry],
+        apply: impl FnOnce(&mut LoadedTree) -> R,
+    ) -> Result<R, SessionError> {
+        session.log.append(records).await?;
+        let applied = apply(&mut session.tree);
+        self.sessions.record_append(&session.tree.meta);
+        Ok(applied)
     }
 
-    pub(crate) async fn list_messages(
-        &self,
-        sessions: &SessionService,
-    ) -> Result<SessionTree, SessionError> {
-        let mut state = self.lock_tree().await;
-        let (tree, _) = self.ensure_loaded(&mut state, sessions).await?;
-        Ok(SessionTree {
-            leaf_id: tree.meta.leaf_id,
-            messages: tree.messages.iter().map(|m| (**m).clone()).collect(),
-        })
-    }
-
-    pub(crate) async fn set_leaf(
-        &self,
-        sessions: &SessionService,
-        leaf_id: Option<Uuid>,
-    ) -> Result<Option<Session>, SessionError> {
-        let mut state = self.lock_tree().await;
-        if self.slot.is_running() {
-            return Ok(None);
+    /// Applies `input` to the active run; `false` when no run is active. A failed run ends
+    /// even when its closing records cannot be saved.
+    async fn apply(&self, state: &mut SessionState<A>, input: Input) -> Result<bool, SessionError> {
+        if let Some(session) = &mut state.loaded
+            && let Some(run) = &session.run
+        {
+            if matches!(input, Input::Abort) {
+                run.cancel.cancel();
+            }
+            let failed = matches!(input, Input::Failed(_));
+            let mut change =
+                transition::settle(&session.tree, run, input, Utc::now(), Uuid::new_v4);
+            let saved = self.save_messages(session, &change.messages).await;
+            if saved.is_err() {
+                let settled = |kind: &_| matches!(kind, SessionEventKind::MessageSettled { .. });
+                change.events.retain(|(_, kind)| !settled(kind));
+            }
+            if saved.is_ok() || failed {
+                self.publish(session, change, state.deleting);
+            }
+            return saved.map(|()| true);
         }
-        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-        if let Some(target_id) = leaf_id {
-            tree.validate_turn_boundary(target_id)?;
-        }
-        let now = Utc::now();
-        let record = SessionEntry::Leaf {
-            leaf_id,
-            updated_at: now,
-        };
-        session_log::append(log, sessions, tree, &[record], |tree| {
-            tree.apply_leaf(leaf_id, now);
-        })
-        .await?;
-        Ok(Some(tree.meta.clone()))
+        Ok(false)
     }
 
-    pub(crate) async fn set_message_label(
-        &self,
-        sessions: &SessionService,
-        message_id: Uuid,
-        label: &str,
-    ) -> Result<StoredMessage, SessionError> {
-        let mut state = self.lock_tree().await;
-        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-        let Some(&index) = tree.index_by_id.get(&message_id) else {
-            return Err(SessionError::MessageNotFound);
-        };
-        let trimmed = label.trim();
-        let label = (!trimmed.is_empty()).then(|| trimmed.to_owned());
-        let now = Utc::now();
-        let record = SessionEntry::Label {
-            target_id: message_id,
-            label: label.clone(),
-            created_at: now,
-        };
-        let labeled = session_log::append(log, sessions, tree, &[record], |tree| {
-            tree.apply_label(index, label, now)
-        })
-        .await?;
-        Ok(StoredMessage::clone(&labeled))
-    }
-
-    pub(crate) async fn rename(
-        &self,
-        sessions: &SessionService,
-        title: &str,
-    ) -> Result<Session, SessionError> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err(SessionError::TitleRequired);
+    /// Makes `change`, whose messages are saved, the current state, and publishes its events
+    /// and status together, so that a watcher that sees the last event of a run also sees its
+    /// outcome. The end of a run while `deleting` clears the status instead.
+    fn publish(&self, session: &mut LoadedSession<A>, change: Change<A>, deleting: bool) {
+        let active = |run: &Option<Run<A>>| run.as_ref().map(|run| run.turn.message_id);
+        let previous = active(&session.run);
+        session.run = change.run;
+        let active_message_id = active(&session.run);
+        if let Some(TurnOutcome::Error { failure }) = &change.outcome {
+            failure_log::log_turn(self.session_id, failure);
         }
-        let mut state = self.lock_tree().await;
-        let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
-        let now = Utc::now();
-        let record = SessionEntry::SessionInfo {
-            title: title.to_owned(),
-            updated_at: now,
-        };
-        session_log::append(log, sessions, tree, &[record], |tree| {
-            tree.apply_rename(title.to_owned(), now);
-        })
-        .await?;
-        Ok(tree.meta.clone())
+        self.events.send_modify(|buffer| {
+            for (at, kind) in change.events {
+                buffer.push(at, kind);
+            }
+            if deleting && active_message_id.is_none() {
+                self.statuses.clear(self.session_id);
+            } else if active_message_id != previous {
+                self.statuses.publish(SessionStatusSnapshot {
+                    session_id: self.session_id,
+                    active_message_id,
+                    last_outcome: change.outcome,
+                    updated_at: change.at,
+                });
+            }
+        });
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::error::Error;
-    use std::sync::Arc;
-    use std::{env, fs};
+    use std::path::PathBuf;
+    use std::{env, fs, io};
 
-    use chrono::Utc;
+    use futures::{StreamExt, future};
     use lemma_core::{
-        ApiFormat, ContentBlock, Failure, FailureReason, Message as CoreMessage, ModelCapabilities,
-        ResolvedTurnPlan, StepParams, StopReason, ToolCall,
+        ApiFormat, ContentBlock, FailureReason, ModelCapabilities, StopReason, TextContent,
+        TurnParams, WebSearchMode, resolve_turn_params,
     };
     use lemma_exec::tool::CancelToken;
-    use lemma_store::session::{
-        Message as StoredMessage, MessageStatus, SessionError, SessionService, read_parsed_log,
-    };
-    use serde_json::Map;
-    use tokio::fs::File;
-    use uuid::Uuid;
+    use lemma_store::session::MessageStatus;
 
-    use crate::agent::QueueDelivery;
+    use super::*;
     use crate::agent::branch_target::BranchTarget;
-    use crate::agent::persist;
-    use crate::agent::session_event::{SessionEventKind, TurnOutcome};
-    use crate::agent::slot_state::QueuedTurn;
-    use crate::agent::turn_closure::TurnClosure;
+    use crate::agent::session_watch;
+    use crate::agent::stream::{StepEnd, StepOutcome};
+    use crate::agent::turn::Turn;
 
-    use super::SessionHandle;
-
-    fn user_msg(session_id: Uuid) -> StoredMessage {
-        persist::user(Uuid::new_v4(), session_id, None, "hi".to_owned())
+    struct StoredSession {
+        dir: PathBuf,
+        open_sessions: Arc<OpenSessions<()>>,
+        handle: Arc<SessionHandle<()>>,
     }
 
-    async fn tool_result_leaf(
-        handle: &SessionHandle<()>,
-        sessions: &SessionService,
-        session_id: Uuid,
-    ) -> Result<Arc<StoredMessage>, Box<dyn Error>> {
-        let user = handle
-            .append_settled(sessions, user_msg(session_id))
-            .await?;
-        let step = handle
-            .append_settled(
-                sessions,
-                persist::settled(
-                    Uuid::new_v4(),
-                    session_id,
-                    Some(user.id),
-                    CoreMessage::Assistant {
-                        content: vec![ContentBlock::ToolCall(ToolCall::new(
-                            "c1",
-                            "bash",
-                            Map::new(),
-                        ))],
-                        stop_reason: StopReason::ToolUse,
-                        usage: None,
-                    },
-                ),
-            )
-            .await?;
-        Ok(handle
-            .append_settled(
-                sessions,
-                persist::settled(
-                    Uuid::new_v4(),
-                    session_id,
-                    Some(step.id),
-                    CoreMessage::ToolResult {
-                        tool_call_id: "c1".to_owned(),
-                        tool_name: "bash".to_owned(),
-                        content: Vec::new(),
-                        is_error: false,
-                        details: None,
-                        started_at: None,
-                        finished_at: None,
-                    },
-                ),
-            )
-            .await?)
-    }
-
-    #[tokio::test]
-    async fn handle_guards_deleted_and_locked_eviction_and_updates_loaded_rename()
-    -> Result<(), Box<dyn Error>> {
-        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::open(&dir).await?;
-        let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
-
-        let unloaded_rename = handle.rename(&sessions, "Before Load").await?;
-        assert_eq!(unloaded_rename.title, "Before Load");
-
-        handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let _ = handle.list_messages(&sessions).await?;
-        assert!(handle.set_leaf(&sessions, None).await?.is_none());
-        assert_eq!(handle.try_evict_idle(), 0, "running handle skips eviction");
-        let _ = handle.slot.finish_with_terminal(
-            SessionEventKind::TurnDone,
-            TurnOutcome::Done,
-            Utc::now(),
-        );
-        assert!(handle.try_evict_idle() > 0, "idle handle evicts tree");
-
-        let _ = handle.list_messages(&sessions).await?;
-        handle
-            .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
-            .await?;
-
-        let user = handle
-            .append_settled(&sessions, user_msg(session.id))
-            .await?;
-        handle
-            .close_open_turn(&sessions, None, true, &TurnClosure::Aborted)
-            .await?;
-
-        let tool_assistant = handle
-            .append_settled(
-                &sessions,
-                persist::settled(
-                    Uuid::new_v4(),
-                    session.id,
-                    Some(user.id),
-                    CoreMessage::Assistant {
-                        content: vec![ContentBlock::ToolCall(ToolCall::new(
-                            "c1",
-                            "bash",
-                            Map::new(),
-                        ))],
-                        stop_reason: StopReason::ToolUse,
-                        usage: None,
-                    },
-                ),
-            )
-            .await?;
-        handle
-            .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
-            .await?;
-        let tree_after_close = handle.list_messages(&sessions).await?;
-        let closed_leaf = tree_after_close.leaf_id.ok_or("missing closed leaf")?;
-        assert!(
-            handle
-                .set_leaf(&sessions, Some(tool_assistant.id))
-                .await
-                .is_err()
-        );
-        assert!(
-            handle
-                .set_leaf(&sessions, Some(closed_leaf))
-                .await?
-                .is_some()
-        );
-        assert!(handle.set_leaf(&sessions, None).await?.is_some());
-
-        assert!(matches!(
-            handle
-                .set_message_label(&sessions, Uuid::new_v4(), "missing")
-                .await,
-            Err(SessionError::MessageNotFound)
-        ));
-        let unlabeled_bytes = handle.approx_bytes();
-        let labeled = handle
-            .set_message_label(&sessions, user.id, "  checkpoint  ")
-            .await?;
-        assert_eq!(labeled.label.as_deref(), Some("checkpoint"));
-        assert_eq!(
-            handle.approx_bytes(),
-            unlabeled_bytes + "checkpoint".len(),
-            "a label counts toward the resident tree"
-        );
-
-        let renamed = handle.rename(&sessions, " Loaded Title ").await?;
-        assert_eq!(renamed.title, "Loaded Title");
-        assert_eq!(
-            handle.approx_bytes(),
-            unlabeled_bytes + "checkpoint".len() + "Loaded Title".len() - "Before Load".len(),
-            "a rename replaces the title's bytes"
-        );
-        assert!(matches!(
-            handle.rename(&sessions, "  ").await,
-            Err(SessionError::TitleRequired)
-        ));
-
-        let logged = read_parsed_log(&sessions.log_path(session.id)).await?;
-        assert_eq!(
-            logged.session(),
-            renamed,
-            "the log replays the tree's metadata"
-        );
-        assert_eq!(
-            sessions.find(session.id),
-            Some(renamed),
-            "the session list follows each append"
-        );
-        assert_eq!(
-            logged.messages,
-            handle.list_messages(&sessions).await?.messages
-        );
-
-        {
-            let mut state = handle.lock_tree().await;
-            assert_eq!(handle.try_evict_idle(), 0, "busy lock skips eviction");
-            assert!(
-                handle.approx_bytes() > 0,
-                "a held lock still reports the resident tree"
-            );
-            state.deleted = true;
-            assert!(matches!(
-                handle.ensure_loaded(&mut state, &sessions).await,
-                Err(SessionError::NotFound)
-            ));
+    impl StoredSession {
+        async fn new() -> Result<Self, SessionError> {
+            let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
+            fs::create_dir_all(&dir)?;
+            let sessions = SessionService::open(&dir).await?;
+            let session = sessions.create(None).await?;
+            let open_sessions = Arc::new(OpenSessions::new(sessions));
+            let handle = open_sessions.open(session.id)?;
+            Ok(Self {
+                dir,
+                open_sessions,
+                handle,
+            })
         }
-        assert_eq!(handle.try_evict_idle(), 0, "deleted handle skips eviction");
-        handle
-            .close_open_turn(&sessions, None, false, &TurnClosure::Aborted)
-            .await?;
-        assert!(matches!(
-            handle.rename(&sessions, "After Delete").await,
-            Err(SessionError::NotFound)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        Ok(())
+
+        async fn send(&self, message_id: Uuid) -> Result<InputDisposition, AgentError> {
+            let plan = resolve_turn_params(
+                ApiFormat::Anthropic,
+                ModelCapabilities::default(),
+                &[],
+                &TurnParams::ModelDefaults,
+                WebSearchMode::default(),
+            );
+            let turn = Arc::new(Turn {
+                message_id,
+                content: "hello".to_owned(),
+                provider_id: Uuid::new_v4(),
+                model: "m".to_owned(),
+                adapter: (),
+                api_format: ApiFormat::Anthropic,
+                context_window: 1000,
+                plan,
+            });
+            let input = UserInput {
+                turn,
+                delivery: InputDelivery::FollowUp,
+                branch: BranchTarget::ActiveLeaf,
+                cancel: CancelToken::new(),
+            };
+            self.handle.send(input, &self.open_sessions).await
+        }
+
+        fn set_read_only(&self, read_only: bool) -> io::Result<()> {
+            let log = self.handle.sessions.log_path(self.handle.session_id);
+            let mut permissions = fs::metadata(&log)?.permissions();
+            permissions.set_readonly(read_only);
+            fs::set_permissions(log, permissions)
+        }
+
+        async fn statuses(&self) -> Result<Vec<(&'static str, MessageStatus)>, SessionError> {
+            let messages = self.handle.list_messages().await?.messages;
+            Ok(messages
+                .iter()
+                .map(|message| (message.role(), message.status))
+                .collect())
+        }
+    }
+
+    impl Drop for StoredSession {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn answered() -> Input {
+        let ended_at = Utc::now();
+        Input::StepFinished {
+            message_id: Uuid::new_v4(),
+            started_at: ended_at,
+            outcome: StepOutcome {
+                blocks: vec![ContentBlock::Text(TextContent {
+                    text: "done".to_owned(),
+                })],
+                stop_reason: StopReason::Stop,
+                usage: None,
+                end: StepEnd::Completed,
+                ended_at,
+            },
+        }
     }
 
     #[tokio::test]
-    async fn a_turn_that_fails_to_close_is_closed_before_the_next_turn()
+    async fn a_run_started_right_after_the_last_save_gives_no_work_to_the_run_before()
     -> Result<(), Box<dyn Error>> {
-        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::open(&dir).await?;
-        let session = sessions.create(None).await?;
-        let log_path = sessions.log_path(session.id);
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
-        handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let user = handle
-            .append_settled(&sessions, user_msg(session.id))
-            .await?;
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        let second = Uuid::new_v4();
+        let held = session.handle.state.lock().await;
+        let mut last_save = Box::pin(session.handle.settle(answered()));
+        let mut next_input = Box::pin(session.send(second));
+        assert!(futures::poll!(&mut last_save).is_pending());
+        assert!(futures::poll!(&mut next_input).is_pending());
+        drop(held);
 
-        handle.lock_tree().await.log = Some(File::open(&log_path).await?);
-        handle
-            .close_failed_turn(
-                &sessions,
-                (Uuid::new_v4(), "m", ApiFormat::Anthropic),
-                &Failure::new(
-                    FailureReason::Internal,
-                    "store error: append failed".to_owned(),
-                ),
-            )
-            .await;
-        let _ = handle.slot.finish_with_terminal(
-            SessionEventKind::TurnDone,
-            TurnOutcome::Done,
-            Utc::now(),
-        );
-        assert_eq!(
-            handle.list_messages(&sessions).await?.leaf_id,
-            Some(user.id),
-            "a failed close leaves the turn open in memory and in the log"
-        );
-        assert_eq!(
-            sessions.find(session.id).and_then(|listed| listed.leaf_id),
-            Some(user.id),
-            "a failed close leaves the session list unchanged"
-        );
-        assert_eq!(read_parsed_log(&log_path).await?.messages.len(), 1);
+        let (work, disposition) = future::join(last_save, next_input).await;
 
-        let next_turn: QueuedTurn<()> = QueuedTurn {
-            user_message_id: Uuid::new_v4(),
-            content: "next".to_owned(),
-            provider_id: Uuid::new_v4(),
-            model: "m".to_owned(),
-            delivery: QueueDelivery::FollowUp,
-            adapter: (),
-            api_format: ApiFormat::Anthropic,
-            context_window: 128_000,
-            plan: Box::new(ResolvedTurnPlan {
-                tool_calling: false,
-                thinking_enabled: false,
-                local_web_search: false,
-                local_web_fetch: false,
-                capabilities: ModelCapabilities::default(),
-                step_params: StepParams::default(),
-            }),
-        };
-        let started = {
-            let mut state = handle.lock_tree().await;
-            assert!(state.log.is_none(), "a failed append drops the log handle");
-            handle
-                .start_turn(&mut state, &sessions, BranchTarget::ActiveLeaf, &next_turn)
-                .await?
-        };
-        let logged = read_parsed_log(&log_path).await?.messages;
-        assert_eq!(
-            logged.len(),
-            3,
-            "user, closing reply, and the next user message: {logged:?}"
+        let work = work?;
+        assert!(work.is_none(), "the first run has ended: {work:?}");
+        assert_eq!(disposition?, InputDisposition::Started);
+        let first = session.handle.first_work().await?;
+        assert!(
+            matches!(&first, Some(Work::Model { parent_id, .. }) if *parent_id == second),
+            "{first:?}"
         );
-        let closing = &logged[1];
-        assert_eq!(closing.status, MessageStatus::Error);
-        assert_eq!(
-            closing.failure,
-            Some(Failure::new(
-                FailureReason::ReplyInterrupted,
-                "the engine stopped before the turn finished".to_owned()
-            )),
-            "an interrupted turn is closed as an interrupted reply"
-        );
-        assert_eq!(closing.parent_id, Some(user.id));
-        assert_eq!(
-            started.parent_id,
-            Some(closing.id),
-            "the next turn continues after the closed turn"
-        );
-        assert_eq!(*started, logged[2], "the next user message is logged");
-        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 
     #[tokio::test]
-    async fn a_failed_turn_after_a_tool_result_still_records_its_failure()
+    async fn an_input_that_cannot_be_saved_leaves_the_session_in_memory_unchanged()
     -> Result<(), Box<dyn Error>> {
-        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::open(&dir).await?;
-        let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
-        handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
-        let user = handle
-            .append_settled(&sessions, user_msg(session.id))
-            .await?;
-        let step = handle
-            .append_settled(
-                &sessions,
-                persist::settled(
-                    Uuid::new_v4(),
-                    session.id,
-                    Some(user.id),
-                    CoreMessage::Assistant {
-                        content: vec![ContentBlock::ToolCall(ToolCall::new(
-                            "c1",
-                            "bash",
-                            Map::new(),
-                        ))],
-                        stop_reason: StopReason::ToolUse,
-                        usage: None,
-                    },
-                ),
-            )
-            .await?;
-        let result = handle
-            .append_settled(
-                &sessions,
-                persist::settled(
-                    Uuid::new_v4(),
-                    session.id,
-                    Some(step.id),
-                    CoreMessage::ToolResult {
-                        tool_call_id: "c1".to_owned(),
-                        tool_name: "bash".to_owned(),
-                        content: Vec::new(),
-                        is_error: false,
-                        details: None,
-                        started_at: None,
-                        finished_at: None,
-                    },
-                ),
-            )
-            .await?;
+        let session = StoredSession::new().await?;
+        session.set_read_only(true)?;
 
-        let failure = Failure::new(FailureReason::Internal, "store error: disk full".to_owned());
-        handle
-            .close_failed_turn(
-                &sessions,
-                (Uuid::new_v4(), "m", ApiFormat::Anthropic),
-                &failure,
-            )
-            .await;
+        let sent = session.send(Uuid::new_v4()).await;
+        session.set_read_only(false)?;
 
-        let logged = read_parsed_log(&sessions.log_path(session.id))
-            .await?
-            .messages;
-        assert_eq!(
-            logged.len(),
-            4,
-            "the failed reply follows the tool result: {logged:?}"
-        );
-        let failed = &logged[3];
-        assert_eq!(failed.parent_id, Some(result.id), "{failed:?}");
-        assert_eq!(failed.status, MessageStatus::Error, "{failed:?}");
-        assert_eq!(failed.failure, Some(failure), "{failed:?}");
-        assert!(failed.body.content().is_empty(), "{failed:?}");
-        let _ = fs::remove_dir_all(&dir);
+        assert!(matches!(sent, Err(AgentError::Store(_))), "{sent:?}");
+        assert_eq!(session.statuses().await?, []);
+        let work = session.handle.first_work().await?;
+        assert!(work.is_none(), "no run starts: {work:?}");
         Ok(())
     }
 
     #[tokio::test]
-    async fn an_interrupted_turn_at_a_tool_result_is_closed_on_load() -> Result<(), Box<dyn Error>>
-    {
-        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::open(&dir).await?;
-        let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
-        let result = tool_result_leaf(&handle, &sessions, session.id).await?;
-        drop(handle);
+    async fn a_failed_turn_that_stays_open_is_closed_before_the_next_input()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        session.set_read_only(true)?;
+        let failure = Failure::new(FailureReason::Internal, "store error".to_owned());
+        session.handle.fail(failure).await;
+        session.set_read_only(false)?;
 
-        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
-        let messages = reloaded.list_messages(&sessions).await?.messages;
+        let disposition = session.send(Uuid::new_v4()).await?;
 
+        assert_eq!(disposition, InputDisposition::Started);
         assert_eq!(
-            messages.len(),
-            4,
-            "the open turn owes a reply: {messages:?}"
+            session.statuses().await?,
+            [
+                ("user", MessageStatus::Done),
+                ("assistant", MessageStatus::Error),
+                ("user", MessageStatus::Done)
+            ]
         );
-        let closing = &messages[3];
-        assert_eq!(closing.parent_id, Some(result.id), "{closing:?}");
-        assert_eq!(closing.status, MessageStatus::Error, "{closing:?}");
-        assert_eq!(
-            closing.failure,
-            Some(Failure::new(
-                FailureReason::ReplyInterrupted,
-                "the engine stopped before the turn finished".to_owned()
-            )),
-            "loading an interrupted turn closes it as an interrupted reply: {closing:?}"
-        );
-        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 
     #[tokio::test]
-    async fn an_aborted_turn_after_tool_results_stays_closed_on_load() -> Result<(), Box<dyn Error>>
-    {
-        let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::open(&dir).await?;
-        let session = sessions.create(None).await?;
-        let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
-        tool_result_leaf(&handle, &sessions, session.id).await?;
-        handle
-            .close_open_turn(
-                &sessions,
-                Some((Uuid::new_v4(), "m", ApiFormat::Anthropic)),
-                true,
-                &TurnClosure::Aborted,
-            )
-            .await?;
-        drop(handle);
+    async fn a_watcher_of_the_run_before_does_not_free_an_unwatched_run()
+    -> Result<(), Box<dyn Error>> {
+        let session = StoredSession::new().await?;
+        session.send(Uuid::new_v4()).await?;
+        let (sessions, handle) = (&session.open_sessions, &session.handle);
+        let watch = session_watch::watch_frames(Arc::clone(sessions), Arc::clone(handle), 0, 0);
+        let mut watch = Box::pin(watch);
+        assert!(watch.next().await.is_some_and(|frame| !frame.reset));
+        session.handle.settle(answered()).await?;
+        session.send(Uuid::new_v4()).await?;
 
-        let reloaded: SessionHandle<()> = SessionHandle::new(session.id, 1);
-        let messages = reloaded.list_messages(&sessions).await?.messages;
+        let holders = Arc::strong_count(&session.handle);
+        drop(watch);
 
-        assert_eq!(messages.len(), 4, "the abort closes the turn: {messages:?}");
-        let aborted = &messages[3];
-        assert_eq!(aborted.status, MessageStatus::Aborted, "{aborted:?}");
-        assert_eq!(aborted.failure, None, "{aborted:?}");
-        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            Arc::strong_count(&session.handle),
+            holders - 1,
+            "only the watcher itself lets go"
+        );
         Ok(())
     }
 }

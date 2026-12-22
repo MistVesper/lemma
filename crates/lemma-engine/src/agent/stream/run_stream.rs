@@ -52,11 +52,12 @@ fn finalize_outcome(mut acc: Accumulator, end: StepEnd, has_tools: bool) -> Step
         end,
         ended_at,
     };
-    if !outcome.calls_tools(has_tools) {
-        outcome.finish_thinking(ended_at);
-        if matches!(outcome.end, StepEnd::Completed) && outcome.stop_reason == StopReason::ToolUse {
-            outcome.stop_reason = StopReason::Stop;
-        }
+    outcome.finish_thinking();
+    if matches!(outcome.end, StepEnd::Completed)
+        && outcome.stop_reason == StopReason::ToolUse
+        && !outcome.calls_tools(has_tools)
+    {
+        outcome.stop_reason = StopReason::Stop;
     }
     outcome
 }

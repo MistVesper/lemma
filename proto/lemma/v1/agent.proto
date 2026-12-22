@@ -192,7 +192,8 @@ message SendInputResponse {
 
 message WatchSessionRequest {
   string session_id = 1;
-  // Last event sequence number already processed by the caller; 0 replays from the start of the active or latest run.
+  // Last event sequence number already processed by the caller; 0 replays the active run from its start, or the
+  // latest run when no watcher that received its events has left yet.
   uint64 after_seq = 2;
   // Epoch the caller's `after_seq` belongs to; 0 skips the epoch check.
   uint64 epoch = 3;
@@ -200,10 +201,11 @@ message WatchSessionRequest {
 
 message WatchSessionResponse {
   repeated SessionEvent events = 1;
-  // Current non-zero epoch of the session's event sequence.
+  // Current non-zero epoch of the session's event sequence; it changes when the session has left memory.
   uint64 epoch = 2;
   // True when the caller's cursor is stale, resumes inside omitted tool output, or trails by more than
   // 4 MiB of tool output; the stream skips to the latest event and the caller reloads ListMessages.
+  // A watch of an idle session with no event left to replay gets one such response, then ends.
   bool reset = 3;
   TurnOutcome last_outcome = 4;
 }

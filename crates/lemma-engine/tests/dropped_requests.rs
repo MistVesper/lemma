@@ -1,0 +1,121 @@
+//! Requests dropped before they are answered: a change that has started still finishes.
+
+mod common;
+
+use std::error::Error;
+use std::future;
+use std::task::Poll;
+use std::time::Duration;
+
+use futures::{StreamExt, stream};
+use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent};
+use lemma_store::session::{MessageStatus, SessionLogWriter};
+use tokio::{task, time};
+
+use crate::common::{setup, watch_events};
+
+#[derive(Debug)]
+struct Answers;
+
+impl Adapter for Answers {
+    async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
+        Ok(Box::pin(stream::iter([Ok(StreamEvent::Done {
+            stop_reason: StopReason::Stop,
+            usage: None,
+        })])))
+    }
+}
+
+#[tokio::test]
+async fn a_rename_whose_request_is_dropped_still_reaches_the_log_and_the_list()
+-> Result<(), Box<dyn Error>> {
+    let env = setup(Answers, false).await?;
+    let mut rename = Box::pin(env.agent.rename_session(env.session_id, "kept"));
+    assert!(
+        futures::poll!(&mut rename).is_pending(),
+        "saving has started"
+    );
+    drop(rename);
+
+    env.agent.list_messages(env.session_id).await?;
+
+    let (logged, _) = SessionLogWriter::load(env.session_log()).await?;
+    assert_eq!(logged.title, "kept");
+    let listed = env.sessions.find(env.session_id);
+    assert_eq!(listed.map(|session| session.title), Some("kept".to_owned()));
+    Ok(())
+}
+
+/// Polls `request` each time it wakes and drops it as soon as poll number `polls` leaves it
+/// pending; `true` when it finished before that.
+async fn finishes_within<R>(request: impl Future<Output = R>, polls: usize) -> bool {
+    let mut request = Box::pin(request);
+    let mut polled = 0;
+    future::poll_fn(|cx| {
+        polled += 1;
+        match request.as_mut().poll(cx) {
+            Poll::Ready(_) => Poll::Ready(true),
+            Poll::Pending if polled == polls => Poll::Ready(false),
+            Poll::Pending => Poll::Pending,
+        }
+    })
+    .await
+}
+
+#[tokio::test]
+async fn an_input_dropped_at_any_point_either_never_starts_or_runs_to_its_reply()
+-> Result<(), Box<dyn Error>> {
+    let mut dropped_after_starting = 0;
+    for polls in 1.. {
+        let env = setup(Answers, false).await?;
+        if finishes_within(env.agent.send_input(env.request()), polls).await {
+            break;
+        }
+
+        let after_drop = env.agent.list_messages(env.session_id).await?.messages;
+        if after_drop.is_empty() {
+            continue;
+        }
+        dropped_after_starting += 1;
+        let _: Vec<_> = watch_events(&env.agent, env.session_id, 0)?.collect().await;
+        let statuses: Vec<_> = env
+            .agent
+            .list_messages(env.session_id)
+            .await?
+            .messages
+            .iter()
+            .map(|message| (message.role(), message.status))
+            .collect();
+        assert_eq!(
+            statuses,
+            [
+                ("user", MessageStatus::Done),
+                ("assistant", MessageStatus::Done)
+            ],
+            "dropped at poll {polls}"
+        );
+    }
+    assert!(
+        dropped_after_starting > 0,
+        "no input was dropped mid-change"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deletion_whose_request_is_dropped_still_deletes_the_session()
+-> Result<(), Box<dyn Error>> {
+    let env = setup(Answers, false).await?;
+    let finished = finishes_within(env.agent.delete_session(env.session_id), 1).await;
+    assert!(!finished, "the request is dropped while deleting");
+
+    let deleted = async {
+        while !env.agent.list_sessions().is_empty() {
+            task::yield_now().await;
+        }
+    };
+    time::timeout(Duration::from_secs(10), deleted).await?;
+
+    assert!(!env.session_log().exists());
+    Ok(())
+}

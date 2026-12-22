@@ -19,10 +19,10 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **轮** | turn | 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-engine`）。 | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
-| **步骤** | step | 一次模型请求及其触发的工具调用。 | `crates/lemma-engine/src/agent/agent_loop.rs` |
-| **steer** | steer | 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
-| **follow-up** | follow-up | 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
+| **轮** | turn | 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-engine`）。 | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/turn.rs` |
+| **步骤** | step | 一次模型请求及其触发的工具调用。 | `crates/lemma-engine/src/agent/work.rs` |
+| **steer** | steer | 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
+| **follow-up** | follow-up | 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
 | **停止原因** | stop reason | 生成结束的原因（`stop`、`length`、`tool_use` 或 `aborted`）；仅当为 `tool_use` 且存在至少一次工具调用时才进入下一步骤。 | `crates/lemma-core/src/message.rs` |
 
 ## 服务商与适配器

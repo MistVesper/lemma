@@ -1,0 +1,1082 @@
+mod draft;
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use lemma_core::{Failure, FailureReason, ToolCall};
+use lemma_exec::tool::CancelToken;
+use lemma_store::session::Message as StoredMessage;
+use uuid::Uuid;
+
+use crate::agent::agent_error::AgentError;
+use crate::agent::branch_target::BranchTarget;
+use crate::agent::loaded_tree::LoadedTree;
+use crate::agent::run::Run;
+use crate::agent::send_input::InputDelivery;
+use crate::agent::session_event::{SessionEventKind, TurnOutcome};
+use crate::agent::stream::{StepEnd, StepOutcome};
+use crate::agent::tool_runtime::ToolOutcome;
+use crate::agent::turn::Turn;
+
+use self::draft::Draft;
+
+const SKIPPED_BY_STEER: &str = "Skipped due to user steering.";
+const INTERRUPTED: &str = "the engine stopped before the turn finished";
+
+/// A user input to start or queue.
+#[derive(Debug)]
+pub(crate) struct UserInput<A> {
+    pub(crate) turn: Arc<Turn<A>>,
+    pub(crate) delivery: InputDelivery,
+    pub(crate) branch: BranchTarget,
+    /// Token of the run this input starts when the session is idle.
+    pub(crate) cancel: CancelToken,
+}
+
+/// What an active run reports back or is told to do.
+#[derive(Debug)]
+pub(crate) enum Input {
+    /// A model step ended.
+    StepFinished {
+        message_id: Uuid,
+        started_at: DateTime<Utc>,
+        outcome: StepOutcome,
+    },
+    /// A tool ended.
+    ToolFinished {
+        call: ToolCall,
+        started_at: DateTime<Utc>,
+        outcome: ToolOutcome,
+    },
+    /// The user aborted the run; its work in flight still reports back.
+    Abort,
+    /// The run was aborted before its next work started.
+    Stopped,
+    /// The run cannot continue.
+    Failed(Failure),
+}
+
+/// What one input changes. The caller saves `messages` as one batch, then publishes the rest.
+#[derive(Debug)]
+pub(crate) struct Change<A> {
+    pub(crate) messages: Vec<Arc<StoredMessage>>,
+    pub(crate) events: Vec<(DateTime<Utc>, SessionEventKind)>,
+    /// The run after the change; `None` once it has ended.
+    pub(crate) run: Option<Run<A>>,
+    /// Outcome of the run this change ended.
+    pub(crate) outcome: Option<TurnOutcome>,
+    /// Instant the change took effect.
+    pub(crate) at: DateTime<Utc>,
+}
+
+/// Starts a run on an idle session, or queues the input on `run`.
+///
+/// # Errors
+///
+/// [`AgentError::SessionBusy`] for a start or an explicit branch while a run is active, or
+/// the reason `input.branch` cannot take a user message.
+pub(crate) fn accept<A>(
+    tree: &LoadedTree,
+    run: Option<&Run<A>>,
+    input: UserInput<A>,
+    at: DateTime<Utc>,
+    new_id: impl FnMut() -> Uuid,
+) -> Result<Change<A>, AgentError> {
+    let mut draft = Draft::new(tree, at, new_id);
+    let Some(run) = run else {
+        draft.leaf_id = tree.resolve_branch_parent(input.branch)?;
+        draft.begin_turn(Run {
+            turn: input.turn,
+            steer: VecDeque::new(),
+            follow_up: VecDeque::new(),
+            cancel: input.cancel,
+        });
+        return Ok(draft.change);
+    };
+    let mut run = run.clone();
+    match (input.delivery, input.branch) {
+        (InputDelivery::Steer, BranchTarget::ActiveLeaf) => run.steer.push_back(input.turn),
+        (InputDelivery::FollowUp, BranchTarget::ActiveLeaf) => run.follow_up.push_back(input.turn),
+        _ => return Err(AgentError::SessionBusy),
+    }
+    draft.queue_updated(&run);
+    draft.change.run = Some(run);
+    Ok(draft.change)
+}
+
+/// Applies `input` to the active `run`.
+pub(crate) fn settle<A>(
+    tree: &LoadedTree,
+    run: &Run<A>,
+    input: Input,
+    at: DateTime<Utc>,
+    new_id: impl FnMut() -> Uuid,
+) -> Change<A> {
+    let mut draft = Draft::new(tree, at, new_id);
+    let mut next = run.clone();
+    match input {
+        Input::StepFinished {
+            message_id,
+            started_at,
+            outcome,
+        } => {
+            let calls_tools = outcome.calls_tools(run.turn.plan.tool_calling);
+            let (end, ended_at) = (outcome.end.clone(), outcome.ended_at);
+            draft.reply(message_id, Some(&run.turn), outcome, started_at);
+            match end {
+                StepEnd::Failed(failure) => {
+                    draft.finish(next, TurnOutcome::Error { failure }, ended_at);
+                }
+                StepEnd::Aborted => draft.finish(next, TurnOutcome::Aborted, ended_at),
+                StepEnd::Completed if calls_tools => draft.change.run = Some(next),
+                StepEnd::Completed if run.cancel.is_cancelled() => {
+                    draft.finish(next, TurnOutcome::Done, at);
+                }
+                StepEnd::Completed => {
+                    if let Some(turn) = next.steer.pop_front() {
+                        draft.begin_queued_turn(Run { turn, ..next });
+                    } else if let Some(turn) = next.follow_up.pop_front() {
+                        draft.event(at, SessionEventKind::TurnDone);
+                        draft.begin_queued_turn(Run { turn, ..next });
+                    } else {
+                        draft.finish(next, TurnOutcome::Done, at);
+                    }
+                }
+            }
+        }
+        Input::ToolFinished {
+            call,
+            started_at,
+            outcome,
+        } => {
+            draft.tool_result(&call, outcome, started_at);
+            let steered = (!run.cancel.is_cancelled())
+                .then(|| next.steer.pop_front())
+                .flatten();
+            match steered {
+                Some(turn) => {
+                    for (block_index, skipped) in tree.active_calls() {
+                        if skipped.id != call.id {
+                            draft.event(at, tool_call_started(block_index, skipped));
+                            draft.unrun_call(skipped, SKIPPED_BY_STEER);
+                        }
+                    }
+                    draft.begin_queued_turn(Run { turn, ..next });
+                }
+                None => draft.change.run = Some(next),
+            }
+        }
+        Input::Abort => {
+            if run.has_queued() {
+                next.clear_queue();
+                draft.queue_updated(&next);
+            }
+            draft.change.run = Some(next);
+        }
+        Input::Stopped => {
+            draft.close(tree, Some(&run.turn), StepEnd::Aborted);
+            draft.finish(next, TurnOutcome::Aborted, at);
+        }
+        Input::Failed(failure) => {
+            draft.close(tree, Some(&run.turn), StepEnd::Failed(failure.clone()));
+            draft.finish(next, TurnOutcome::Error { failure }, at);
+        }
+    }
+    draft.change
+}
+
+/// Messages that close a turn an earlier engine left open at the active leaf.
+pub(crate) fn close_interrupted(
+    tree: &LoadedTree,
+    at: DateTime<Utc>,
+    new_id: impl FnMut() -> Uuid,
+) -> Vec<Arc<StoredMessage>> {
+    if !tree.owes_reply() {
+        return Vec::new();
+    }
+    let mut draft: Draft<(), _> = Draft::new(tree, at, new_id);
+    let interrupted = Failure::new(FailureReason::ReplyInterrupted, INTERRUPTED.to_owned());
+    draft.close(tree, None, StepEnd::Failed(interrupted));
+    draft.change.messages
+}
+
+pub(crate) fn tool_call_started(block_index: u32, call: &ToolCall) -> SessionEventKind {
+    SessionEventKind::ToolCallStarted {
+        block_index,
+        call_id: call.id.clone(),
+        name: call.name.clone(),
+        arguments: serde_json::to_string(&call.arguments).unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use lemma_core::{
+        ApiFormat, ContentBlock, Message as CoreMessage, ModelCapabilities, StopReason,
+        TextContent, TurnParams, WebSearchMode, resolve_turn_params,
+    };
+    use lemma_store::session::{MessageStatus, Session as SessionMeta};
+    use serde_json::Map;
+
+    use super::*;
+    use crate::agent::send_input::{QueueDelivery, QueuedInput};
+
+    type TestResult = Result<(), Box<dyn Error>>;
+
+    const STARTED: i64 = 10;
+    const ENDED: i64 = 20;
+    const NOW: i64 = 30;
+
+    struct Session {
+        tree: LoadedTree,
+        run: Option<Run<()>>,
+        ids: u128,
+    }
+
+    impl Session {
+        fn new() -> Self {
+            let meta = SessionMeta {
+                id: Uuid::from_u128(900),
+                title: String::new(),
+                leaf_id: None,
+                directory: None,
+                created_at: at(0),
+                updated_at: at(0),
+            };
+            Self {
+                tree: LoadedTree::from_session(meta, Vec::new()),
+                run: None,
+                ids: 9000,
+            }
+        }
+
+        fn started() -> Result<Self, AgentError> {
+            let mut session = Self::new();
+            session.send(1, InputDelivery::Start)?;
+            Ok(session)
+        }
+
+        fn accept(
+            &mut self,
+            number: u128,
+            delivery: InputDelivery,
+            branch: BranchTarget,
+        ) -> Result<Change<()>, AgentError> {
+            let input = UserInput {
+                turn: turn(number),
+                delivery,
+                branch,
+                cancel: CancelToken::new(),
+            };
+            accept(&self.tree, self.run.as_ref(), input, at(NOW), Uuid::nil)
+        }
+
+        fn send(&mut self, number: u128, delivery: InputDelivery) -> Result<(), AgentError> {
+            let change = self.accept(number, delivery, BranchTarget::ActiveLeaf)?;
+            self.apply(change);
+            Ok(())
+        }
+
+        fn settle(&mut self, input: Input) -> Result<Change<()>, &'static str> {
+            let run = self.run.as_ref().ok_or("no active run")?;
+            let ids = &mut self.ids;
+            Ok(settle(&self.tree, run, input, at(NOW), || next_id(ids)))
+        }
+
+        fn report(&mut self, input: Input) -> Result<(), &'static str> {
+            let change = self.settle(input)?;
+            self.apply(change);
+            Ok(())
+        }
+
+        fn abort(&mut self) -> Result<Change<()>, &'static str> {
+            self.run.as_ref().ok_or("no active run")?.cancel.cancel();
+            self.settle(Input::Abort)
+        }
+
+        fn close_interrupted(&mut self) -> Vec<Arc<StoredMessage>> {
+            let ids = &mut self.ids;
+            close_interrupted(&self.tree, at(NOW), || next_id(ids))
+        }
+
+        fn apply(&mut self, change: Change<()>) {
+            for message in change.messages {
+                self.tree.push(message);
+            }
+            self.run = change.run;
+        }
+    }
+
+    fn next_id(ids: &mut u128) -> Uuid {
+        *ids += 1;
+        Uuid::from_u128(*ids)
+    }
+
+    fn at(second: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp_nanos(second * 1_000_000_000)
+    }
+
+    fn turn(number: u128) -> Arc<Turn<()>> {
+        let capabilities = ModelCapabilities {
+            tools: true,
+            ..ModelCapabilities::default()
+        };
+        let plan = resolve_turn_params(
+            ApiFormat::Anthropic,
+            capabilities,
+            &[],
+            &TurnParams::ModelDefaults,
+            WebSearchMode::default(),
+        );
+        Arc::new(Turn {
+            message_id: Uuid::from_u128(number),
+            content: format!("input {number}"),
+            provider_id: Uuid::from_u128(100 + number),
+            model: format!("model-{number}"),
+            adapter: (),
+            api_format: ApiFormat::Anthropic,
+            context_window: 1000,
+            plan,
+        })
+    }
+
+    fn text(content: &str) -> ContentBlock {
+        ContentBlock::Text(TextContent {
+            text: content.to_owned(),
+        })
+    }
+
+    fn call(id: &str) -> ToolCall {
+        ToolCall::new(id, "bash", Map::new())
+    }
+
+    fn step(
+        number: u128,
+        end: StepEnd,
+        stop_reason: StopReason,
+        blocks: Vec<ContentBlock>,
+    ) -> Input {
+        Input::StepFinished {
+            message_id: Uuid::from_u128(number),
+            started_at: at(STARTED),
+            outcome: StepOutcome {
+                blocks,
+                stop_reason,
+                usage: None,
+                end,
+                ended_at: at(ENDED),
+            },
+        }
+    }
+
+    fn text_step(number: u128) -> Input {
+        step(
+            number,
+            StepEnd::Completed,
+            StopReason::Stop,
+            vec![text("answer")],
+        )
+    }
+
+    fn tool_step(number: u128, call_ids: &[&str]) -> Input {
+        let blocks = call_ids
+            .iter()
+            .map(|id| ContentBlock::ToolCall(call(id)))
+            .collect();
+        step(number, StepEnd::Completed, StopReason::ToolUse, blocks)
+    }
+
+    fn tool_finished(call_id: &str) -> Input {
+        Input::ToolFinished {
+            call: call(call_id),
+            started_at: at(STARTED),
+            outcome: ToolOutcome {
+                content: "ok".to_owned(),
+                details: None,
+                is_error: false,
+            },
+        }
+    }
+
+    fn failure() -> Failure {
+        Failure::new(FailureReason::ProviderRejected, "rejected".to_owned())
+    }
+
+    /// Variant names of the events in `change`, in order.
+    fn events(change: &Change<()>) -> Vec<String> {
+        change
+            .events
+            .iter()
+            .map(|(_, kind)| {
+                let debugged = format!("{kind:?}");
+                debugged
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric())
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn queue_updates(change: &Change<()>) -> Vec<Vec<u128>> {
+        change
+            .events
+            .iter()
+            .filter_map(|(_, kind)| match kind {
+                SessionEventKind::QueueUpdated { items } => {
+                    Some(items.iter().map(|item| item.message_id.as_u128()).collect())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn saved(messages: &[Arc<StoredMessage>]) -> Vec<(&'static str, MessageStatus)> {
+        messages
+            .iter()
+            .map(|message| {
+                let role = match message.body {
+                    CoreMessage::User { .. } => "user",
+                    CoreMessage::Assistant { .. } => "assistant",
+                    CoreMessage::ToolResult { .. } => "tool",
+                };
+                (role, message.status)
+            })
+            .collect()
+    }
+
+    fn parents(messages: &[Arc<StoredMessage>]) -> Vec<Option<u128>> {
+        messages
+            .iter()
+            .map(|message| message.parent_id.map(|id| id.as_u128()))
+            .collect()
+    }
+
+    fn results(messages: &[Arc<StoredMessage>]) -> Vec<(&str, &str, bool)> {
+        messages
+            .iter()
+            .filter_map(|message| match (&message.body, message.body.content()) {
+                (
+                    CoreMessage::ToolResult {
+                        tool_call_id,
+                        is_error,
+                        ..
+                    },
+                    [ContentBlock::Text(text)],
+                ) => Some((tool_call_id.as_str(), text.text.as_str(), *is_error)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn run_state(run: Option<&Run<()>>) -> Option<(u128, Vec<u128>)> {
+        run.map(|run| {
+            let queued = run.queued();
+            (
+                run.turn.message_id.as_u128(),
+                queued
+                    .iter()
+                    .map(|item| item.message_id.as_u128())
+                    .collect(),
+            )
+        })
+    }
+
+    fn two_finished_turns() -> Result<Session, Box<dyn Error>> {
+        let mut session = Session::started()?;
+        session.report(text_step(11))?;
+        session.send(2, InputDelivery::Start)?;
+        session.report(text_step(12))?;
+        Ok(session)
+    }
+
+    #[test]
+    fn an_input_on_an_idle_session_starts_a_turn_at_the_root() -> TestResult {
+        let change = Session::new().accept(1, InputDelivery::Start, BranchTarget::ActiveLeaf)?;
+
+        assert_eq!(events(&change), ["TurnStarted", "MessageSettled"]);
+        assert_eq!(saved(&change.messages), [("user", MessageStatus::Done)]);
+        assert_eq!(parents(&change.messages), [None]);
+        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
+        Ok(())
+    }
+
+    #[test]
+    fn a_root_branch_starts_the_turn_at_the_root() -> TestResult {
+        let mut session = two_finished_turns()?;
+
+        let change = session.accept(3, InputDelivery::Start, BranchTarget::Root)?;
+
+        assert_eq!(parents(&change.messages), [None]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_message_branch_starts_the_turn_under_that_message() -> TestResult {
+        let mut session = two_finished_turns()?;
+        let branch = BranchTarget::Message(Uuid::from_u128(11));
+
+        let change = session.accept(3, InputDelivery::Start, branch)?;
+
+        assert_eq!(parents(&change.messages), [Some(11)]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_branch_at_a_user_message_is_refused() -> TestResult {
+        let mut session = two_finished_turns()?;
+        let branch = BranchTarget::Message(Uuid::from_u128(2));
+
+        let refused = session.accept(3, InputDelivery::Start, branch);
+
+        assert!(
+            matches!(refused, Err(AgentError::InvalidBranchPoint)),
+            "{refused:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_branch_at_an_unknown_message_is_refused() -> TestResult {
+        let mut session = two_finished_turns()?;
+        let branch = BranchTarget::Message(Uuid::from_u128(404));
+
+        let refused = session.accept(3, InputDelivery::Start, branch);
+
+        assert!(
+            matches!(refused, Err(AgentError::MessageNotFound)),
+            "{refused:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_start_input_during_a_run_is_busy() -> TestResult {
+        let mut session = Session::started()?;
+
+        let refused = session.accept(2, InputDelivery::Start, BranchTarget::ActiveLeaf);
+
+        assert!(
+            matches!(refused, Err(AgentError::SessionBusy)),
+            "{refused:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_queued_input_with_an_explicit_branch_is_busy() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1"]))?;
+        let branches = [
+            BranchTarget::Root,
+            BranchTarget::Message(Uuid::from_u128(1)),
+        ];
+
+        for delivery in [InputDelivery::Steer, InputDelivery::FollowUp] {
+            for branch in branches {
+                let refused = session.accept(2, delivery, branch);
+
+                assert!(
+                    matches!(refused, Err(AgentError::SessionBusy)),
+                    "{delivery:?} at {branch:?}: {refused:?}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn queued_inputs_list_steers_before_follow_ups_in_arrival_order() -> TestResult {
+        let mut session = Session::started()?;
+        session.send(2, InputDelivery::FollowUp)?;
+        session.send(3, InputDelivery::Steer)?;
+        session.send(4, InputDelivery::FollowUp)?;
+
+        let change = session.accept(5, InputDelivery::Steer, BranchTarget::ActiveLeaf)?;
+
+        assert!(change.messages.is_empty(), "queued inputs are not saved");
+        let queued = |number: u128, delivery| QueuedInput {
+            message_id: Uuid::from_u128(number),
+            content: format!("input {number}"),
+            provider_id: Uuid::from_u128(100 + number),
+            model: format!("model-{number}"),
+            delivery,
+        };
+        let items = vec![
+            queued(3, QueueDelivery::Steer),
+            queued(5, QueueDelivery::Steer),
+            queued(2, QueueDelivery::FollowUp),
+            queued(4, QueueDelivery::FollowUp),
+        ];
+        assert_eq!(
+            change.events,
+            [(at(NOW), SessionEventKind::QueueUpdated { items })]
+        );
+        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![3, 5, 2, 4])));
+        Ok(())
+    }
+
+    #[test]
+    fn a_step_with_tool_calls_saves_only_the_reply_and_keeps_the_queue() -> TestResult {
+        let mut session = Session::started()?;
+        session.send(2, InputDelivery::Steer)?;
+
+        let change = session.settle(tool_step(11, &["c1"]))?;
+
+        assert_eq!(events(&change), ["MessageSettled"]);
+        assert_eq!(
+            saved(&change.messages),
+            [("assistant", MessageStatus::Done)]
+        );
+        assert_eq!(parents(&change.messages), [Some(1)]);
+        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![2])));
+        assert_eq!(change.outcome, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_text_step_with_an_empty_queue_ends_the_run() -> TestResult {
+        let mut session = Session::started()?;
+
+        let change = session.settle(text_step(11))?;
+
+        assert_eq!(events(&change), ["MessageSettled", "TurnDone"]);
+        assert_eq!(
+            saved(&change.messages),
+            [("assistant", MessageStatus::Done)]
+        );
+        assert_eq!(parents(&change.messages), [Some(1)]);
+        assert_eq!(run_state(change.run.as_ref()), None);
+        assert_eq!(change.outcome, Some(TurnOutcome::Done));
+        Ok(())
+    }
+
+    #[test]
+    fn a_text_step_starts_the_queued_steer_without_ending_the_turn() -> TestResult {
+        let mut session = Session::started()?;
+        session.send(2, InputDelivery::Steer)?;
+
+        let change = session.settle(text_step(11))?;
+
+        assert_eq!(
+            events(&change),
+            [
+                "MessageSettled",
+                "QueueUpdated",
+                "TurnStarted",
+                "MessageSettled"
+            ]
+        );
+        assert_eq!(
+            saved(&change.messages),
+            [
+                ("assistant", MessageStatus::Done),
+                ("user", MessageStatus::Done)
+            ]
+        );
+        assert_eq!(parents(&change.messages), [Some(1), Some(11)]);
+        assert_eq!(run_state(change.run.as_ref()), Some((2, vec![])));
+        let active = change.run.ok_or("run ended")?.turn;
+        assert_eq!(active.provider_id, Uuid::from_u128(102));
+        assert_eq!(active.model, "model-2");
+        Ok(())
+    }
+
+    #[test]
+    fn a_text_step_ends_the_turn_before_starting_the_queued_follow_up() -> TestResult {
+        let mut session = Session::started()?;
+        session.send(2, InputDelivery::FollowUp)?;
+
+        let change = session.settle(text_step(11))?;
+
+        assert_eq!(
+            events(&change),
+            [
+                "MessageSettled",
+                "TurnDone",
+                "QueueUpdated",
+                "TurnStarted",
+                "MessageSettled"
+            ]
+        );
+        assert_eq!(
+            saved(&change.messages),
+            [
+                ("assistant", MessageStatus::Done),
+                ("user", MessageStatus::Done)
+            ]
+        );
+        assert_eq!(parents(&change.messages), [Some(1), Some(11)]);
+        assert_eq!(run_state(change.run.as_ref()), Some((2, vec![])));
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_step_keeps_its_partial_reply_and_drops_the_queue() -> TestResult {
+        let mut session = Session::started()?;
+        session.send(2, InputDelivery::Steer)?;
+        let failed = StepEnd::Failed(failure());
+
+        let change = session.settle(step(11, failed, StopReason::Stop, vec![text("partial")]))?;
+
+        assert_eq!(
+            events(&change),
+            ["MessageSettled", "QueueUpdated", "TurnError"]
+        );
+        assert_eq!(queue_updates(&change), [Vec::<u128>::new()]);
+        assert_eq!(
+            saved(&change.messages),
+            [("assistant", MessageStatus::Error)]
+        );
+        assert_eq!(parents(&change.messages), [Some(1)]);
+        assert_eq!(change.messages[0].body.content(), [text("partial")]);
+        assert_eq!(change.messages[0].failure, Some(failure()));
+        assert_eq!(run_state(change.run.as_ref()), None);
+        assert_eq!(
+            change.outcome,
+            Some(TurnOutcome::Error { failure: failure() })
+        );
+        assert_eq!(change.at, at(ENDED));
+        Ok(())
+    }
+
+    #[test]
+    fn an_aborted_step_keeps_its_partial_reply_and_drops_the_queue() -> TestResult {
+        let mut session = Session::started()?;
+        session.send(2, InputDelivery::FollowUp)?;
+        let blocks = vec![text("partial")];
+
+        let change = session.settle(step(11, StepEnd::Aborted, StopReason::Aborted, blocks))?;
+
+        assert_eq!(
+            events(&change),
+            ["MessageSettled", "QueueUpdated", "TurnAborted"]
+        );
+        assert_eq!(queue_updates(&change), [Vec::<u128>::new()]);
+        assert_eq!(
+            saved(&change.messages),
+            [("assistant", MessageStatus::Aborted)]
+        );
+        assert_eq!(parents(&change.messages), [Some(1)]);
+        assert_eq!(change.messages[0].body.content(), [text("partial")]);
+        assert_eq!(run_state(change.run.as_ref()), None);
+        assert_eq!(change.outcome, Some(TurnOutcome::Aborted));
+        assert_eq!(change.at, at(ENDED));
+        Ok(())
+    }
+
+    #[test]
+    fn a_step_completing_after_an_abort_does_not_start_a_later_input() -> TestResult {
+        let mut session = Session::started()?;
+        let aborted = session.abort()?;
+        session.apply(aborted);
+        session.send(2, InputDelivery::Steer)?;
+
+        let change = session.settle(text_step(11))?;
+
+        assert_eq!(
+            events(&change),
+            ["MessageSettled", "QueueUpdated", "TurnDone"]
+        );
+        assert_eq!(
+            saved(&change.messages),
+            [("assistant", MessageStatus::Done)]
+        );
+        assert_eq!(run_state(change.run.as_ref()), None);
+        assert_eq!(change.outcome, Some(TurnOutcome::Done));
+        Ok(())
+    }
+
+    #[test]
+    fn a_finished_tool_with_calls_still_open_saves_only_its_result() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1", "c2"]))?;
+
+        let change = session.settle(tool_finished("c1"))?;
+
+        assert_eq!(events(&change), ["MessageSettled"]);
+        assert_eq!(saved(&change.messages), [("tool", MessageStatus::Done)]);
+        assert_eq!(results(&change.messages), [("c1", "ok", false)]);
+        assert_eq!(parents(&change.messages), [Some(11)]);
+        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
+        assert_eq!(change.outcome, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_steer_skips_the_open_calls_and_starts_in_the_same_change() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1", "c2", "c3"]))?;
+        session.send(2, InputDelivery::FollowUp)?;
+        session.send(3, InputDelivery::Steer)?;
+
+        let change = session.settle(tool_finished("c1"))?;
+
+        assert_eq!(
+            events(&change),
+            [
+                "MessageSettled",
+                "ToolCallStarted",
+                "MessageSettled",
+                "ToolCallStarted",
+                "MessageSettled",
+                "QueueUpdated",
+                "TurnStarted",
+                "MessageSettled"
+            ]
+        );
+        assert_eq!(
+            saved(&change.messages),
+            [
+                ("tool", MessageStatus::Done),
+                ("tool", MessageStatus::Done),
+                ("tool", MessageStatus::Done),
+                ("user", MessageStatus::Done)
+            ]
+        );
+        assert_eq!(
+            results(&change.messages),
+            [
+                ("c1", "ok", false),
+                ("c2", "Skipped due to user steering.", true),
+                ("c3", "Skipped due to user steering.", true)
+            ]
+        );
+        assert_eq!(
+            parents(&change.messages),
+            [Some(11), Some(9001), Some(9002), Some(9003)]
+        );
+        assert_eq!(queue_updates(&change), [vec![2]]);
+        assert_eq!(run_state(change.run.as_ref()), Some((3, vec![2])));
+        Ok(())
+    }
+
+    #[test]
+    fn a_steer_queued_after_an_abort_does_not_start_when_the_tool_ends() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1", "c2"]))?;
+        let aborted = session.abort()?;
+        session.apply(aborted);
+        session.send(2, InputDelivery::Steer)?;
+
+        let change = session.settle(tool_finished("c1"))?;
+
+        assert_eq!(events(&change), ["MessageSettled"]);
+        assert_eq!(saved(&change.messages), [("tool", MessageStatus::Done)]);
+        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![2])));
+        Ok(())
+    }
+
+    #[test]
+    fn an_abort_empties_both_queue_lanes_and_keeps_the_run() -> TestResult {
+        let mut session = Session::started()?;
+        session.send(2, InputDelivery::Steer)?;
+        session.send(3, InputDelivery::FollowUp)?;
+
+        let change = session.abort()?;
+
+        assert_eq!(events(&change), ["QueueUpdated"]);
+        assert_eq!(queue_updates(&change), [Vec::<u128>::new()]);
+        assert!(change.messages.is_empty(), "an abort saves nothing");
+        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
+        assert_eq!(change.outcome, None);
+        Ok(())
+    }
+
+    #[test]
+    fn an_abort_with_nothing_queued_publishes_nothing() -> TestResult {
+        let mut session = Session::started()?;
+
+        let change = session.abort()?;
+
+        assert_eq!(events(&change), [""; 0]);
+        assert!(change.messages.is_empty(), "an abort saves nothing");
+        assert_eq!(run_state(change.run.as_ref()), Some((1, vec![])));
+        Ok(())
+    }
+
+    #[test]
+    fn a_stopped_run_cancels_open_calls_and_saves_an_aborted_reply() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1", "c2"]))?;
+        let aborted = session.abort()?;
+        session.apply(aborted);
+
+        let change = session.settle(Input::Stopped)?;
+
+        assert_eq!(
+            events(&change),
+            [
+                "MessageSettled",
+                "MessageSettled",
+                "MessageSettled",
+                "TurnAborted"
+            ]
+        );
+        assert_eq!(
+            saved(&change.messages),
+            [
+                ("tool", MessageStatus::Done),
+                ("tool", MessageStatus::Done),
+                ("assistant", MessageStatus::Aborted)
+            ]
+        );
+        assert_eq!(
+            results(&change.messages),
+            [("c1", "Cancelled.", true), ("c2", "Cancelled.", true)]
+        );
+        assert_eq!(
+            parents(&change.messages),
+            [Some(11), Some(9001), Some(9002)]
+        );
+        let reply = change.messages.last().ok_or("no reply")?;
+        assert_eq!(reply.provider_id, Some(Uuid::from_u128(101)));
+        assert_eq!(reply.model.as_deref(), Some("model-1"));
+        assert_eq!(reply.api_format, Some(ApiFormat::Anthropic));
+        assert_eq!(run_state(change.run.as_ref()), None);
+        assert_eq!(change.outcome, Some(TurnOutcome::Aborted));
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_run_cancels_open_calls_and_saves_a_failed_reply() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1", "c2"]))?;
+
+        let change = session.settle(Input::Failed(failure()))?;
+
+        assert_eq!(
+            events(&change),
+            [
+                "MessageSettled",
+                "MessageSettled",
+                "MessageSettled",
+                "TurnError"
+            ]
+        );
+        assert_eq!(
+            saved(&change.messages),
+            [
+                ("tool", MessageStatus::Done),
+                ("tool", MessageStatus::Done),
+                ("assistant", MessageStatus::Error)
+            ]
+        );
+        assert_eq!(
+            results(&change.messages),
+            [("c1", "Cancelled.", true), ("c2", "Cancelled.", true)]
+        );
+        assert_eq!(
+            parents(&change.messages),
+            [Some(11), Some(9001), Some(9002)]
+        );
+        let reply = change.messages.last().ok_or("no reply")?;
+        assert_eq!(reply.failure, Some(failure()));
+        assert_eq!(run_state(change.run.as_ref()), None);
+        assert_eq!(
+            change.outcome,
+            Some(TurnOutcome::Error { failure: failure() })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_failure_after_a_finished_reply_still_saves_a_failed_reply() -> TestResult {
+        let mut session = Session::started()?;
+        let run = session.run.clone();
+        session.report(text_step(11))?;
+        session.run = run;
+
+        let change = session.settle(Input::Failed(failure()))?;
+
+        assert_eq!(events(&change), ["MessageSettled", "TurnError"]);
+        assert_eq!(
+            saved(&change.messages),
+            [("assistant", MessageStatus::Error)]
+        );
+        assert_eq!(parents(&change.messages), [Some(11)]);
+        assert_eq!(change.messages[0].failure, Some(failure()));
+        Ok(())
+    }
+
+    fn assert_interrupted_reply(records: &[Arc<StoredMessage>]) -> TestResult {
+        let reply = records.last().ok_or("no closing records")?;
+        assert_eq!(
+            reply.failure.as_ref().map(|failure| &failure.reason),
+            Some(&FailureReason::ReplyInterrupted)
+        );
+        assert_eq!(reply.provider_id, None);
+        assert_eq!(reply.model, None);
+        Ok(())
+    }
+
+    #[test]
+    fn an_unanswered_input_is_closed_with_an_interrupted_reply() -> TestResult {
+        let mut session = Session::started()?;
+
+        let records = session.close_interrupted();
+
+        assert_eq!(saved(&records), [("assistant", MessageStatus::Error)]);
+        assert_eq!(parents(&records), [Some(1)]);
+        assert_interrupted_reply(&records)
+    }
+
+    #[test]
+    fn a_partly_answered_step_cancels_the_rest_before_the_interrupted_reply() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1", "c2"]))?;
+        session.report(tool_finished("c1"))?;
+
+        let records = session.close_interrupted();
+
+        assert_eq!(
+            saved(&records),
+            [
+                ("tool", MessageStatus::Done),
+                ("assistant", MessageStatus::Error)
+            ]
+        );
+        assert_eq!(results(&records), [("c2", "Cancelled.", true)]);
+        assert_eq!(parents(&records), [Some(9001), Some(9002)]);
+        assert_interrupted_reply(&records)
+    }
+
+    #[test]
+    fn a_fully_answered_step_is_closed_with_an_interrupted_reply() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(tool_step(11, &["c1"]))?;
+        session.report(tool_finished("c1"))?;
+
+        let records = session.close_interrupted();
+
+        assert_eq!(saved(&records), [("assistant", MessageStatus::Error)]);
+        assert_eq!(parents(&records), [Some(9001)]);
+        assert_interrupted_reply(&records)
+    }
+
+    #[test]
+    fn a_finished_turn_needs_no_closing_records() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(text_step(11))?;
+
+        assert_eq!(saved(&session.close_interrupted()), []);
+        Ok(())
+    }
+
+    #[test]
+    fn an_aborted_turn_needs_no_closing_records() -> TestResult {
+        let mut session = Session::started()?;
+        let blocks = vec![ContentBlock::ToolCall(call("c1"))];
+        session.report(step(11, StepEnd::Aborted, StopReason::Aborted, blocks))?;
+
+        assert_eq!(saved(&session.close_interrupted()), []);
+        Ok(())
+    }
+
+    #[test]
+    fn an_empty_session_needs_no_closing_records() {
+        assert_eq!(saved(&Session::new().close_interrupted()), []);
+    }
+}

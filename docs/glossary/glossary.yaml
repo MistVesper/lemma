@@ -63,7 +63,7 @@ sections:
         forbid_zh: ["回合"]
         anchors:
           - crates/lemma-engine/src/agent/service.rs
-          - crates/lemma-engine/src/agent/agent_loop.rs
+          - crates/lemma-engine/src/agent/turn.rs
         def:
           en: "The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-engine`)."
           zh: 由一条用户消息启动的工作：包含一个或多个步骤，在模型不再请求工具、流失败或本轮被中止时结束（`lemma-engine`）。
@@ -71,7 +71,7 @@ sections:
         zh: 步骤
         term_table: true
         anchors:
-          - crates/lemma-engine/src/agent/agent_loop.rs
+          - crates/lemma-engine/src/agent/work.rs
         def:
           en: One model request plus the tool calls it requests.
           zh: 一次模型请求及其触发的工具调用。
@@ -79,7 +79,7 @@ sections:
         zh: steer
         anchors:
           - crates/lemma-engine/src/agent/send_input.rs
-          - crates/lemma-engine/src/agent/agent_loop.rs
+          - crates/lemma-engine/src/agent/transition.rs
         def:
           en: Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message.
           zh: 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。
@@ -87,7 +87,7 @@ sections:
         zh: follow-up
         anchors:
           - crates/lemma-engine/src/agent/send_input.rs
-          - crates/lemma-engine/src/agent/agent_loop.rs
+          - crates/lemma-engine/src/agent/transition.rs
         def:
           en: Input queued on a running session that starts the next turn automatically right after the active turn finishes.
           zh: 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。

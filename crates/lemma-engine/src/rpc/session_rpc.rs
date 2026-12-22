@@ -115,7 +115,7 @@ impl<C: Connector> service_stub::SessionService for SessionRpc<C> {
             .await
             .map_err(map_domain)?;
         Response::ok(ListMessagesResponse {
-            messages: tree.messages.iter().map(message_to_proto).collect(),
+            messages: tree.messages.iter().map(|m| message_to_proto(m)).collect(),
             leaf_id: tree.leaf_id.map(|id| id.to_string()),
             active_message_id: self
                 .agent

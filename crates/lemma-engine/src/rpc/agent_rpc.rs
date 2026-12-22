@@ -148,7 +148,9 @@ impl<C: Connector> service_stub::AgentService for AgentRpc<C> {
         _ctx: RequestContext,
         request: ServiceRequest<'_, AbortSessionRequest>,
     ) -> ServiceResult<AbortSessionResponse> {
-        self.agent.abort_session(parse_id(request.session_id)?);
+        self.agent
+            .abort_session(parse_id(request.session_id)?)
+            .await;
         Response::ok(AbortSessionResponse::default())
     }
 }

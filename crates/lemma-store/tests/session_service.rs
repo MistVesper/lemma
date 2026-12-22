@@ -15,8 +15,8 @@ use lemma_core::{
 };
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
-    Message, MessageStatus, Session, SessionEntry, SessionError, SessionService,
-    append_entries_to_file, open_append_log, read_parsed_log,
+    Message, MessageStatus, ParsedSessionLog, Session, SessionEntry, SessionError,
+    SessionLogWriter, SessionService,
 };
 use tokio::task::JoinSet;
 use uuid::Uuid;
@@ -136,8 +136,8 @@ async fn append(
     session_id: Uuid,
     records: &[SessionEntry],
 ) -> Result<(), Box<dyn Error>> {
-    let mut log = open_append_log(&sessions.log_path(session_id)).await?;
-    append_entries_to_file(&mut log, records).await?;
+    let (_, mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
+    log.append(records).await?;
     Ok(())
 }
 
@@ -171,9 +171,18 @@ async fn logged_messages(
     sessions: &SessionService,
     session_id: Uuid,
 ) -> Result<Vec<Message>, SessionError> {
-    Ok(read_parsed_log(&sessions.log_path(session_id))
-        .await?
-        .messages)
+    Ok(read_log(&sessions.log_path(session_id)).await?.messages)
+}
+
+async fn read_log(path: &Path) -> Result<ParsedSessionLog, SessionError> {
+    let (parsed, _) = SessionLogWriter::load(path.to_owned()).await?;
+    Ok(parsed)
+}
+
+fn record_line(message: &Message) -> Result<Vec<u8>, serde_json::Error> {
+    let mut line = serde_json::to_vec(&SessionEntry::from(message))?;
+    line.push(b'\n');
+    Ok(line)
 }
 
 fn set_read_only(path: &Path) -> Result<fs::Permissions, Box<dyn Error>> {
@@ -370,7 +379,7 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
 
-    let empty = read_parsed_log(&log_path).await?;
+    let empty = read_log(&log_path).await?;
     assert_eq!(
         empty.session(),
         session,
@@ -406,7 +415,7 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
         append(&sessions, session.id, &[record]).await?;
     }
 
-    let parsed = read_parsed_log(&log_path).await?;
+    let parsed = read_log(&log_path).await?;
     let ids: Vec<Uuid> = parsed.messages.iter().map(|m| m.id).collect();
     assert_eq!(ids, [m0.id, m1.id, m2.id, m3.id], "append order");
     assert_eq!(parsed.leaf_id, Some(m2.id), "active leaf");
@@ -476,7 +485,7 @@ async fn a_stored_failure_round_trips_its_reason_and_detail() -> Result<(), Box<
         append_messages(&sessions, &[&message]).await?;
     }
 
-    let parsed = read_parsed_log(&sessions.log_path(session.id)).await?;
+    let parsed = read_log(&sessions.log_path(session.id)).await?;
     let replayed: Vec<Option<Failure>> =
         parsed.messages.iter().map(|m| m.failure.clone()).collect();
     let expected: Vec<Option<Failure>> = failures.into_iter().map(Some).collect();
@@ -547,6 +556,105 @@ async fn a_batch_is_one_record_per_line_and_a_torn_last_line_keeps_the_others()
 }
 
 #[tokio::test]
+async fn records_past_the_last_good_record_are_cut_by_the_next_append() -> Result<(), Box<dyn Error>>
+{
+    let data = TempDir::new()?;
+    let sessions = SessionService::open(&data.0).await?;
+    let session = sessions.create(None).await?;
+    let log_path = sessions.log_path(session.id);
+    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let first = entry(session.id, None, "first", at(0));
+    log.append(&[SessionEntry::from(&first)]).await?;
+    let saved = fs::read(&log_path)?;
+    let failed = entry(session.id, Some(first.id), "failed", at(1));
+    let also_failed = entry(session.id, Some(failed.id), "also failed", at(2));
+    let leftover = [
+        saved.clone(),
+        record_line(&failed)?,
+        record_line(&also_failed)?,
+    ];
+    fs::write(&log_path, leftover.concat())?;
+
+    let next = entry(session.id, Some(first.id), "next", at(3));
+    log.append(&[SessionEntry::from(&next)]).await?;
+
+    assert_eq!(fs::read(&log_path)?, [saved, record_line(&next)?].concat());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_torn_tail_is_cut_by_the_first_append_and_kept_by_load() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let sessions = SessionService::open(&data.0).await?;
+    let session = sessions.create(None).await?;
+    let log_path = sessions.log_path(session.id);
+    let header = fs::read(&log_path)?;
+    let torn = [header.as_slice(), b"{\"type\":\"leaf\""].concat();
+    fs::write(&log_path, &torn)?;
+
+    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    assert_eq!(fs::read(&log_path)?, torn, "loading modifies nothing");
+    let message = entry(session.id, None, "first", at(0));
+    log.append(&[SessionEntry::from(&message)]).await?;
+
+    assert_eq!(
+        fs::read(&log_path)?,
+        [header, record_line(&message)?].concat()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_log_shorter_than_its_last_good_record_is_an_error_and_kept() -> Result<(), Box<dyn Error>>
+{
+    let data = TempDir::new()?;
+    let sessions = SessionService::open(&data.0).await?;
+    let session = sessions.create(None).await?;
+    let log_path = sessions.log_path(session.id);
+    let header = fs::read(&log_path)?;
+    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let first = entry(session.id, None, "first", at(0));
+    log.append(&[SessionEntry::from(&first)]).await?;
+    fs::write(&log_path, &header)?;
+
+    let second = entry(session.id, Some(first.id), "second", at(1));
+    let appended = log.append(&[SessionEntry::from(&second)]).await;
+
+    assert!(
+        matches!(&appended, Err(SessionError::Store(message)) if message.contains("shorter")),
+        "{appended:?}"
+    );
+    assert_eq!(fs::read(&log_path)?, header);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_writer_appends_again_after_a_failed_append() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let sessions = SessionService::open(&data.0).await?;
+    let session = sessions.create(None).await?;
+    let log_path = sessions.log_path(session.id);
+    let header = fs::read(&log_path)?;
+    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let message = entry(session.id, None, "first", at(0));
+    let records = [SessionEntry::from(&message)];
+
+    let writable = set_read_only(&log_path)?;
+    let failed = log.append(&records).await;
+    let kept = fs::read(&log_path)?;
+    fs::set_permissions(&log_path, writable)?;
+    log.append(&records).await?;
+
+    assert!(matches!(failed, Err(SessionError::Store(_))), "{failed:?}");
+    assert_eq!(kept, header, "a failed append changes nothing");
+    assert_eq!(
+        fs::read(&log_path)?,
+        [header, record_line(&message)?].concat()
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
@@ -610,7 +718,7 @@ async fn a_failed_log_or_draft_write_is_reported_and_changes_nothing() -> Result
     fs::remove_file(data.0.join("sessions"))?;
 
     let session = sessions.create(None).await?;
-    let missing_log = open_append_log(&sessions.log_path(Uuid::new_v4())).await;
+    let missing_log = SessionLogWriter::load(sessions.log_path(Uuid::new_v4())).await;
     assert!(
         matches!(missing_log, Err(SessionError::Store(_))),
         "appending needs an existing log: {missing_log:?}"
@@ -711,7 +819,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
 
     let bogus_format = with_msg.replace("\"anthropic\"", "\"bogus\"");
     let duplicate_header = format!("{header_line}{header_line}");
-    let wrong_version = header_line.replace("\"version\":2", "\"version\":1");
+    let wrong_version = header_line.replace("\"version\":1", "\"version\":2");
     for (case, content) in [
         ("empty log", ""),
         ("invalid json", "not-json\n"),
@@ -725,7 +833,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
         ("leaf at an unknown message", unknown_leaf_target.as_str()),
     ] {
         fs::write(&log_path, content)?;
-        let err = read_parsed_log(&log_path).await.err();
+        let err = read_log(&log_path).await.err();
         assert!(
             matches!(err, Some(SessionError::Store(_))),
             "{case}: expected Store error, got {err:?}"
@@ -734,7 +842,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
 
     for (case, content) in [("empty log", ""), ("torn header", "{\"type\":\"header\"")] {
         fs::write(&log_path, content)?;
-        let opened = open_append_log(&log_path).await;
+        let opened = SessionLogWriter::load(log_path.clone()).await;
         assert!(
             matches!(opened, Err(SessionError::Store(_))),
             "{case}: appending needs a complete header line: {opened:?}"
@@ -743,7 +851,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
 
     fs::remove_file(&log_path)?;
     fs::create_dir_all(&log_path)?;
-    let dir_err = read_parsed_log(&log_path).await.err();
+    let dir_err = read_log(&log_path).await.err();
     assert!(matches!(dir_err, Some(SessionError::Store(_))));
     Ok(())
 }
@@ -825,7 +933,7 @@ async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn 
 }
 
 #[tokio::test]
-async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
+async fn opening_quarantines_corrupt_and_other_version_logs_and_lists_the_rest()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
@@ -841,10 +949,10 @@ async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
     let renamed_id = Uuid::new_v4();
     fs::copy(sessions.log_path(source.id), sessions.log_path(renamed_id))?;
 
-    let older = sessions.create(None).await?;
-    let older_path = sessions.log_path(older.id);
-    let older_log = fs::read_to_string(&older_path)?.replace("\"version\":2", "\"version\":1");
-    fs::write(&older_path, &older_log)?;
+    let other = sessions.create(None).await?;
+    let other_path = sessions.log_path(other.id);
+    let other_log = fs::read_to_string(&other_path)?.replace("\"version\":1", "\"version\":2");
+    fs::write(&other_path, &other_log)?;
     fs::write(sessions_dir.join("ignore.tmp"), "scratch")?;
     fs::write(sessions_dir.join("not-a-uuid.jsonl"), "{}\n")?;
     fs::create_dir_all(sessions_dir.join(format!("{}.jsonl", Uuid::new_v4())))?;
@@ -875,7 +983,7 @@ async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
     for (case, id) in [
         ("malformed line", corrupt.id),
         ("foreign header", renamed_id),
-        ("older header version", older.id),
+        ("other header version", other.id),
     ] {
         assert_eq!(reopened.find(id), None, "{case}: not listed");
         assert!(!sessions.log_path(id).exists(), "{case}: log moved aside");
@@ -888,11 +996,11 @@ async fn opening_quarantines_corrupt_and_older_logs_and_still_lists_the_others()
     }
     let moved_aside = quarantined
         .iter()
-        .find(|name| name.starts_with(&older.id.to_string()))
+        .find(|name| name.starts_with(&other.id.to_string()))
         .ok_or("no quarantined log")?;
     assert_eq!(
         fs::read_to_string(sessions_dir.join(moved_aside))?,
-        older_log,
+        other_log,
         "a quarantined log keeps its content"
     );
     assert!(reopened.find(source.id).is_some(), "an intact log");

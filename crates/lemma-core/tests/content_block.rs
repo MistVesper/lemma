@@ -2,7 +2,7 @@
 
 use lemma_core::{
     ContentBlock, Message, ThinkingContent, ThinkingReplay, ToolCall, ToolCallReplay,
-    WebSearchContent, WebSearchSource,
+    WebSearchContent, WebSearchSource, block_payload_bytes,
 };
 use serde_json::json;
 
@@ -119,4 +119,89 @@ fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_js
             .is_some_and(|m| m.contains("expected a JSON object"))
     );
     Ok(())
+}
+
+#[test]
+fn every_string_a_block_sends_counts_toward_its_payload() {
+    let thinking = |replay| {
+        ContentBlock::Thinking(ThinkingContent {
+            thinking: "why".to_owned(),
+            replay: Some(replay),
+            started_at: None,
+            finished_at: None,
+        })
+    };
+    let call = |raw, replay| {
+        ContentBlock::ToolCall(ToolCall::from_raw_arguments(
+            "c1",
+            "bash",
+            raw,
+            Some(replay),
+        ))
+    };
+    let cases = [
+        (
+            thinking(ThinkingReplay::Anthropic {
+                signature: "sign".to_owned(),
+            }),
+            "why".len() + "sign".len(),
+        ),
+        (
+            thinking(ThinkingReplay::AnthropicRedacted {
+                data: "hidden".to_owned(),
+            }),
+            "why".len() + "hidden".len(),
+        ),
+        (
+            thinking(ThinkingReplay::OpenAiResponses {
+                id: "rs1".to_owned(),
+                encrypted_content: Some("sealed".to_owned()),
+            }),
+            "why".len() + "rs1".len() + "sealed".len(),
+        ),
+        (
+            thinking(ThinkingReplay::Gemini {
+                thought_signature: "thought".to_owned(),
+            }),
+            "why".len() + "thought".len(),
+        ),
+        (
+            call(
+                r#"{"command":["ls",1]}"#,
+                ToolCallReplay::OpenAiResponses {
+                    item_id: "fc1".to_owned(),
+                },
+            ),
+            "c1".len() + "bash".len() + "command".len() + "ls".len() + "fc1".len(),
+        ),
+        (
+            call(
+                "[1]",
+                ToolCallReplay::Gemini {
+                    thought_signature: "thought".to_owned(),
+                },
+            ),
+            "c1".len() + "bash".len() + "expected a JSON object, got [1]".len() + "thought".len(),
+        ),
+        (
+            ContentBlock::WebSearch(WebSearchContent {
+                id: "ws1".to_owned(),
+                query: "rust".to_owned(),
+                sources: vec![WebSearchSource {
+                    title: "Rust".to_owned(),
+                    url: "https://rust-lang.org".to_owned(),
+                    snippet: "A language".to_owned(),
+                }],
+            }),
+            "ws1".len()
+                + "rust".len()
+                + "Rust".len()
+                + "https://rust-lang.org".len()
+                + "A language".len(),
+        ),
+    ];
+
+    for (block, expected) in cases {
+        assert_eq!(block_payload_bytes(&block), expected, "{block:?}");
+    }
 }

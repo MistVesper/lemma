@@ -7,17 +7,16 @@ import {
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
     checkProtoBuildList,
-    checkSqlOwnership,
 } from "./architecture-rules.ts";
 
-void test("checkCrateArchitecture enforces flat layout, layer ordering, sqlx isolation, and workspace lints", () => {
+void test("checkCrateArchitecture enforces flat layout, layer ordering, and workspace lints", () => {
     const problems: string[] = [];
     checkCrateArchitecture(
         '[workspace.dependencies]\ntokio = "^1.53"\n',
         [
             {
                 path: "crates/lemma-exec/Cargo.toml",
-                text: '[package]\nname = "lemma-exec"\n[dependencies]\nlemma-engine.workspace = true\nsqlx.workspace = true\n',
+                text: '[package]\nname = "lemma-exec"\n[dependencies]\nlemma-engine.workspace = true\n',
             },
             {
                 path: "crates/nested/lemma-unknown/Cargo.toml",
@@ -26,7 +25,7 @@ void test("checkCrateArchitecture enforces flat layout, layer ordering, sqlx iso
         ],
         problems,
     );
-    assert.equal(problems.length, 6);
+    assert.equal(problems.length, 5);
 });
 
 void test("checkCrateArchitecture applies dependency rules to dev, build, and target sections", () => {
@@ -36,7 +35,7 @@ void test("checkCrateArchitecture applies dependency rules to dev, build, and ta
         [
             {
                 path: "crates/lemma-engine/Cargo.toml",
-                text: '[package]\nname = "lemma-engine"\n[dependencies]\nlemma-store.workspace = true\n[dev-dependencies]\nlemma-store = { workspace = true, features = ["test-util"] }\nsqlx.workspace = true\n[lints]\nworkspace = true\n',
+                text: '[package]\nname = "lemma-engine"\n[dependencies]\nlemma-store.workspace = true\n[dev-dependencies]\nlemma-daemon.workspace = true\n[lints]\nworkspace = true\n',
             },
             {
                 path: "crates/lemma-store/Cargo.toml",
@@ -46,35 +45,12 @@ void test("checkCrateArchitecture applies dependency rules to dev, build, and ta
         problems,
     );
     assert.deepEqual(problems, [
-        "crates/lemma-engine/Cargo.toml: only lemma-store may depend on sqlx",
+        "crates/lemma-engine/Cargo.toml: lemma-engine (layer 3) cannot depend on higher-layer lemma-daemon (layer 4)",
+        "crates/lemma-engine/Cargo.toml: shared crate lemma-engine cannot depend on host crate lemma-daemon",
         "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-exec (layer 2)",
         "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-daemon (layer 4)",
         "crates/lemma-store/Cargo.toml: shared crate lemma-store cannot depend on host crate lemma-daemon",
     ]);
-});
-
-void test("checkSqlOwnership restricts SQL table access and cross-file duplicate queries", () => {
-    const problems: string[] = [];
-    const dupQuery =
-        "SELECT id, title, leaf_id, directory, created_at, updated_at FROM session_index WHERE id = ?";
-    checkSqlOwnership(
-        [
-            {
-                path: "crates/lemma-engine/src/rpc/session_rpc.rs",
-                text: 'const Q: &str = "SELECT id FROM session_index";',
-            },
-            {
-                path: "crates/lemma-store/src/session/session_service/sessions.rs",
-                text: `const A: &str = "${dupQuery}";`,
-            },
-            {
-                path: "crates/lemma-store/src/session/session_service/rebuild.rs",
-                text: `const B: &str = "${dupQuery}";`,
-            },
-        ],
-        problems,
-    );
-    assert.equal(problems.length, 2);
 });
 
 void test("checkProtoBuildList detects missing proto files in lemma-proto build.rs", () => {

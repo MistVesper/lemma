@@ -1180,7 +1180,7 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
 }
 
 #[tokio::test]
-async fn large_tool_output_stream_tombstones_middle_chunks_in_slot_retention()
+async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
 -> Result<(), Box<dyn Error>> {
     let cmd = if cfg!(windows) {
         "for /L %i in (1,1,24) do @(echo Chunk-%i-& type pad.txt& ping -n 2 127.0.0.1 >nul)"

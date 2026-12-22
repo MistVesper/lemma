@@ -7,6 +7,7 @@ import {
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
     checkProtoBuildList,
+    crateDependents,
 } from "./architecture-rules.ts";
 
 void test("checkCrateArchitecture enforces flat layout, layer ordering, and workspace lints", () => {
@@ -116,4 +117,30 @@ void test("checkPathRuleCoverage fails when a path-based rule matches zero files
     );
     assert.equal(problems.length, 1);
     assert.equal(problems[0]?.includes("STALE"), true);
+});
+
+void test("crateDependents maps each workspace crate to its sorted direct dependents", () => {
+    const dependents = crateDependents([
+        {
+            path: "crates/lemma-core/Cargo.toml",
+            text: '[package]\nname = "lemma-core"\n[dependencies]\nserde = "1"\n',
+        },
+        {
+            path: "crates/lemma-store/Cargo.toml",
+            text: '[package]\nname = "lemma-store"\n[dependencies]\nlemma-core.workspace = true\n[dev-dependencies]\nlemma-core.workspace = true\n',
+        },
+        {
+            path: "crates/lemma-engine/Cargo.toml",
+            text: '[package]\nname = "lemma-engine"\n[dependencies]\nlemma-store.workspace = true\nlemma-core.workspace = true\n',
+        },
+        {
+            path: "crates/lemma-daemon/Cargo.toml",
+            text: '[package]\nname = "lemma-daemon"\n[dependencies]\nlemma-engine.workspace = true\n',
+        },
+    ]);
+    assert.deepEqual(dependents, {
+        "lemma-core": ["lemma-engine", "lemma-store"],
+        "lemma-engine": ["lemma-daemon"],
+        "lemma-store": ["lemma-engine"],
+    });
 });

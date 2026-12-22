@@ -1,8 +1,7 @@
 use std::fmt::Debug;
 use std::path::Path;
-use std::time::Duration;
 
-use futures::{Stream, StreamExt, stream};
+use futures::Stream;
 use lemma_core::Connector;
 use lemma_exec::adapter::HttpTransport;
 use lemma_store::session::{Message as StoredMessage, Session, SessionError};
@@ -10,7 +9,7 @@ use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
 use crate::agent::service::Agent;
-use crate::agent::session_event::{SessionEvent, SessionStatusSnapshot, WatchFrame};
+use crate::agent::session_event::{SessionStatusSnapshot, WatchFrame};
 use crate::agent::session_tree::SessionTree;
 
 impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
@@ -152,26 +151,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         epoch: u64,
     ) -> Result<impl Stream<Item = WatchFrame> + Send + 'static + use<C, T>, AgentError> {
         self.ensure_session_exists(session_id)?;
-        Ok(self
-            .runs
-            .watch_frames(session_id, after_seq, epoch, self.runs.coalesce_window))
-    }
-
-    /// Replays uncoalesced [`SessionEvent`] items with `seq > after_seq`.
-    ///
-    /// # Errors
-    ///
-    /// [`AgentError::SessionNotFound`] when `session_id` does not exist.
-    pub async fn watch_session(
-        &self,
-        session_id: Uuid,
-        after_seq: u64,
-    ) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C, T>, AgentError> {
-        self.ensure_session_exists(session_id)?;
-        let frames = self
-            .runs
-            .watch_frames(session_id, after_seq, 0, Duration::ZERO);
-        Ok(frames.flat_map(|frame| stream::iter(frame.events)))
+        Ok(self.runs.watch_frames(session_id, after_seq, epoch))
     }
 
     /// Subscribes to global session running/outcome changes across all sessions.
@@ -190,12 +170,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     #[must_use]
     pub fn active_message_id(&self, session_id: Uuid) -> Option<Uuid> {
         self.runs.active_message_id(session_id)
-    }
-
-    /// Number of session trees currently cached in memory.
-    #[must_use]
-    pub fn resident_tree_count(&self) -> usize {
-        self.runs.resident_tree_count()
     }
 
     /// Triggers global engine shutdown, closing all active watch streams and aborting runs.

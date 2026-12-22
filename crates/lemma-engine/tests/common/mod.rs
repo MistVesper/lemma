@@ -11,7 +11,7 @@ use axum::http::Request;
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use buffa::Message;
-use futures::StreamExt;
+use futures::{Stream, StreamExt, stream};
 use lemma_engine::Engine;
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::failure::Kind;
@@ -370,6 +370,7 @@ pub(crate) fn assert_stream_expected(end: &Value, expected: &Expected) {
 }
 
 // --- Agent test helpers ---
+use std::fmt::Debug;
 use std::sync::Arc;
 
 use lemma_core::{
@@ -380,6 +381,7 @@ use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
     WebSearchMode,
 };
+use lemma_exec::adapter::HttpTransport;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
     Message as StoredMessage, SessionEntry, SessionService, append_entries_to_file,
@@ -394,6 +396,16 @@ pub(crate) async fn logged_messages(
     Ok(read_parsed_log(&sessions.log_path(session_id))
         .await?
         .messages)
+}
+
+/// Events of `session_id` with `seq > after_seq`, flattened from the engine's watch frames.
+pub(crate) fn watch_events<C: Connector, T: HttpTransport + Debug>(
+    agent: &Agent<C, T>,
+    session_id: Uuid,
+    after_seq: u64,
+) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C, T>, AgentError> {
+    let frames = agent.watch_session_frames(session_id, after_seq, 0)?;
+    Ok(frames.flat_map(|frame| stream::iter(frame.events)))
 }
 
 /// Appends `messages` to their session logs as an earlier engine run would have.
@@ -480,16 +492,9 @@ impl<A: Adapter + 'static> TestEnv<A> {
 
     #[allow(dead_code)]
     pub(crate) async fn run(&self, req: SendInputRequest) -> Result<Vec<SessionEvent>, AgentError> {
-        use futures::StreamExt;
-
         let session_id = req.session_id;
         self.agent.send_input(req).await?;
-        Ok(self
-            .agent
-            .watch_session(session_id, 0)
-            .await?
-            .collect()
-            .await)
+        Ok(watch_events(&self.agent, session_id, 0)?.collect().await)
     }
 
     pub(crate) fn session_log(&self) -> PathBuf {

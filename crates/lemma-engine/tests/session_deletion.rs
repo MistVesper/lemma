@@ -13,7 +13,7 @@ use lemma_engine::agent::{AgentError, SendInputRequest, SessionEventKind};
 use lemma_store::session::{SessionError, SessionService};
 use tokio::sync::Notify;
 
-use crate::common::setup;
+use crate::common::{setup, watch_events};
 
 #[derive(Debug)]
 struct Answers;
@@ -101,7 +101,7 @@ async fn deleting_a_running_session_stops_its_run_and_keeps_its_bound_directory(
             ..env.request()
         })
         .await?;
-    let watch = env.agent.watch_session(session.id, 0).await?;
+    let watch = watch_events(&env.agent, session.id, 0)?;
     requested.notified().await;
 
     env.agent.delete_session(session.id).await?;

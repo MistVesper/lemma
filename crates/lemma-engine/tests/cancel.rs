@@ -18,7 +18,7 @@ use lemma_store::session::MessageStatus;
 use serde_json::json;
 use tokio::sync::Notify;
 
-use crate::common::{logged_messages, setup};
+use crate::common::{logged_messages, setup, watch_events};
 
 #[derive(Debug)]
 struct StalledAdapter;
@@ -99,7 +99,7 @@ async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
 
     env.agent.abort_session(env.session_id);
     env.agent.send_input(env.request()).await?;
-    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
+    let mut live = Box::pin(watch_events(&env.agent, env.session_id, 0)?);
     let mut events = Vec::new();
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::TextDelta { .. }) {
@@ -157,7 +157,7 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
     .await?;
 
     env.agent.send_input(env.request()).await?;
-    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
+    let mut live = Box::pin(watch_events(&env.agent, env.session_id, 0)?);
     let mut events = Vec::new();
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::ToolCallStarted { .. }) {
@@ -207,7 +207,7 @@ async fn abort_before_first_stream_delta_settles_empty_aborted_assistant()
     let env = setup(GateThenText(Arc::clone(&gate)), false).await?;
 
     env.agent.send_input(env.request()).await?;
-    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
+    let mut live = Box::pin(watch_events(&env.agent, env.session_id, 0)?);
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::TurnStarted { .. }) {
             env.agent.abort_session(env.session_id);

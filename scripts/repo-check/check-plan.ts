@@ -13,6 +13,7 @@ const CONSENT_COMMANDS = new Set([
 const RUST_WORKSPACE_FILES =
     /^(?:Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|clippy\.toml$)/u;
 const RUST_CRATE = /^crates\/(lemma-[^/]+)\//u;
+const CORE_COPY_FILE = /^i18n\/messages\/(?:failure|modelFeature)\.yaml$/u;
 const DOC_FILE = /(?:\.md$|\.pairing\.yaml$)/u;
 
 export function selectChecks(
@@ -52,12 +53,13 @@ export function selectChecks(
         ),
     ];
     const rustCrates = [
-        ...new Set(
-            touchedRustCrates.flatMap((crate) => [
+        ...new Set([
+            ...touchedRustCrates.flatMap((crate) => [
                 crate,
                 ...(crateDependents[crate] ?? []),
             ]),
-        ),
+            ...(touchesCode(CORE_COPY_FILE) ? ["lemma-core"] : []),
+        ]),
     ].toSorted();
     const touchesCrates = touchesCode(/^crates\//u);
     const rustWorkspace =

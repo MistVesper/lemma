@@ -147,6 +147,36 @@ void test("selectChecks includes glossary-check and client checks when i18n sour
     assert.ok(plan.consentRequired.includes("just mobile-android-test"));
 });
 
+void test("selectChecks runs lemma-core checks when copy its tests read changes", () => {
+    for (const file of ["failure.yaml", "modelFeature.yaml"]) {
+        const plan = selectChecks([`i18n/messages/${file}`], DEPENDENTS);
+        assert.ok(
+            plan.commands.includes(
+                "cargo clippy -p lemma-core --all-targets -- -D warnings",
+            ),
+            file,
+        );
+        assert.ok(
+            plan.commands.includes("cargo nextest run -p lemma-core"),
+            file,
+        );
+        assert.ok(plan.commands.includes("just web-test"), file);
+    }
+
+    const mixedPlan = selectChecks(
+        ["i18n/messages/failure.yaml", "crates/lemma-store/src/session.rs"],
+        DEPENDENTS,
+    );
+    assert.ok(
+        mixedPlan.commands.includes(
+            "cargo nextest run -p lemma-core -p lemma-engine -p lemma-store",
+        ),
+    );
+
+    const otherPlan = selectChecks(["i18n/messages/provider.yaml"], DEPENDENTS);
+    assert.ok(!otherPlan.commands.includes("just rust-fmt-check"));
+});
+
 void test("selectChecks runs format checks across all TypeScript scopes when .oxfmtrc.json changes", () => {
     const plan = selectChecks([".oxfmtrc.json"], DEPENDENTS);
     assert.ok(plan.commands.includes("just web-fmt-check"));

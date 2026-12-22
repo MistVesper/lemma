@@ -16,8 +16,8 @@ const CHECK_PROMPT: &str = "ping";
 
 impl<C: Connector> ProviderService<C> {
     /// Sends a one-message generation request for `model` through a stored
-    /// provider and succeeds once the model emits a text delta or finishes
-    /// its reply.
+    /// provider and succeeds once the model emits a text or thinking delta or
+    /// finishes its reply.
     ///
     /// # Errors
     ///
@@ -64,12 +64,15 @@ impl<C: Connector> ProviderService<C> {
         while let Some(event) = events.next().await {
             match event {
                 Err(e) => return Err(ProviderError::Check(e.failure)),
-                Ok(StreamEvent::TextDelta { .. } | StreamEvent::Done { .. }) => return Ok(()),
+                Ok(
+                    StreamEvent::TextDelta { .. }
+                    | StreamEvent::ThinkingDelta { .. }
+                    | StreamEvent::Done { .. },
+                ) => return Ok(()),
                 Ok(
                     StreamEvent::TextStart
                     | StreamEvent::TextEnd
                     | StreamEvent::ThinkingStart
-                    | StreamEvent::ThinkingDelta { .. }
                     | StreamEvent::ThinkingEnd { .. }
                     | StreamEvent::ToolCallStart { .. }
                     | StreamEvent::ToolCallDelta { .. }

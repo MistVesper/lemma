@@ -38,16 +38,6 @@ impl Adapter for ScriptedAdapter {
                 Ok(StreamEvent::ThinkingDelta {
                     delta: "hmm".to_owned(),
                 }),
-                Ok(StreamEvent::Done {
-                    stop_reason: StopReason::Stop,
-                    usage: None,
-                }),
-            ],
-            "thinks-then-closes" => vec![
-                Ok(StreamEvent::ThinkingStart),
-                Ok(StreamEvent::ThinkingDelta {
-                    delta: "hmm".to_owned(),
-                }),
             ],
             "finishes-empty" => vec![Ok(StreamEvent::Done {
                 stop_reason: StopReason::Stop,
@@ -85,13 +75,12 @@ impl Connector for ScriptedConnector {
     }
 }
 
-const LISTED_MODELS: [&str; 8] = [
+const LISTED_MODELS: [&str; 7] = [
     "answers",
     "errors-in-stream",
     "closes-early",
     "opens-then-closes",
     "thinks",
-    "thinks-then-closes",
     "finishes-empty",
     "missing",
 ];
@@ -159,22 +148,10 @@ async fn a_model_that_finishes_without_text_passes() {
 }
 
 #[tokio::test]
-async fn a_model_that_only_thinks_and_finishes_passes() {
+async fn a_model_that_starts_thinking_passes() {
     assert!(
         check("thinks").await.is_ok(),
-        "a thinking-only reply that ends normally passes"
-    );
-}
-
-#[tokio::test]
-async fn a_model_that_only_thinks_without_finishing_breaks_the_stream_contract() {
-    assert_eq!(
-        check_failure("thinks-then-closes").await,
-        Failure::new(
-            FailureReason::Internal,
-            "connection check: the adapter stream ended without a reply or an error".to_owned()
-        ),
-        "a thinking-only reply that never finishes breaks the adapter contract"
+        "a thinking delta proves the connection before any text arrives"
     );
 }
 

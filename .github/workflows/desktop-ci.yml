@@ -94,8 +94,8 @@ jobs:
       - name: Lint
         run: just desktop-lint-check
 
-  # The ubuntu-latest leg runs the suite with coverage, which enforces the
-  # coverage gate and uploads to Codecov; the other legs run plain vitest.
+  # The ubuntu-latest leg runs the suite with coverage, which collects
+  # coverage and uploads to Codecov; the other legs run plain vitest.
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

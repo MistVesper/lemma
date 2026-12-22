@@ -9,8 +9,11 @@
   en: cbfd996f2ff1531c
   zh: b616ab8e121a0ba3
 /testing/coverage:
-  en: 29b4a317a6f0d4dd
-  zh: 05ef8c3bd73ce1f5
+  en: 31c54c8c5de40454
+  zh: 09798530dbc19532
+/testing/static-checks-and-periodic-audits:
+  en: 2b319a64d9bdd08b
+  zh: d0c5dbe6018f4e49
 /testing/real-implementations-over-mocks:
   en: da5c51d4e1e87ae4
   zh: 166a47e6b5a356dc

@@ -17,7 +17,12 @@ on:
       - main
     paths:
       - "mobile/**"
-      - "crates/**"
+      - "crates/lemma-core/**"
+      - "crates/lemma-store/**"
+      - "crates/lemma-exec/**"
+      - "crates/lemma-engine/**"
+      - "crates/lemma-proto/**"
+      - "crates/lemma-uniffi/**"
       - "proto/**"
       - "design/**"
       - "i18n/**"
@@ -40,7 +45,12 @@ on:
   pull_request:
     paths:
       - "mobile/**"
-      - "crates/**"
+      - "crates/lemma-core/**"
+      - "crates/lemma-store/**"
+      - "crates/lemma-exec/**"
+      - "crates/lemma-engine/**"
+      - "crates/lemma-proto/**"
+      - "crates/lemma-uniffi/**"
       - "proto/**"
       - "design/**"
       - "i18n/**"
@@ -98,8 +108,8 @@ jobs:
 
   # The host build that generates the UniFFI bindings picks the library file
   # per operating system, so the full run also tests on Windows and macOS.
-  # The ubuntu-latest leg runs the same test tasks under Kover, which enforces
-  # the coverage gate and uploads to Codecov; the other legs run plain tests.
+  # The ubuntu-latest leg runs the same test tasks under Kover, which collects
+  # coverage and uploads to Codecov; the other legs run plain tests.
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

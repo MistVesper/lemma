@@ -142,8 +142,8 @@ jobs:
       - name: Clippy
         run: just rust-lint-check
 
-  # The ubuntu-latest leg runs the suite under llvm-cov, which enforces the
-  # coverage gate and uploads to Codecov; the other legs run plain nextest.
+  # The ubuntu-latest leg runs the suite under llvm-cov, which collects
+  # coverage and uploads to Codecov; the other legs run plain nextest.
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

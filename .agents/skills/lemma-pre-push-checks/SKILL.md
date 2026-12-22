@@ -12,7 +12,7 @@ git status --short --branch
 just check-plan origin/main...HEAD
 ```
 
-`just check-plan` (`scripts/repo-check/gen-check-plan.ts`) computes the ordered `just` recipes covering the outgoing diff and marks recipes that fall under the workspace Rust or Android compile-consent rule in [AGENTS.md](../../../AGENTS.md#verification).
+`just check-plan` (`scripts/repo-check/gen-check-plan.ts`) computes the ordered checks (`just` recipes and single-crate Cargo commands) covering the outgoing diff and marks commands that fall under the workspace Rust or Android compile-consent rule in [AGENTS.md](../../../AGENTS.md#verification).
 
 ## Non-mechanical obligations
 

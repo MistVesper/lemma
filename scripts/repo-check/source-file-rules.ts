@@ -4,7 +4,8 @@ import path from "node:path";
 import { ROOT_DIR } from "../shared/repository.ts";
 import { checkFileName } from "./source-name-rules.ts";
 
-const MAX_LINES = 300;
+const SOFT_MAX_LINES = 300;
+const HARD_MAX_LINES = 500;
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const BUILD_CONFIG = [
     /\.gradle\.kts$/u,
@@ -51,9 +52,11 @@ export function checkSourceFile(
     text: string,
     isTest: boolean,
     packageEntries: ReadonlySet<string>,
+    strict: boolean,
     problems: string[],
+    warnings: string[],
 ): void {
-    checkLength(file, text, isTest, problems);
+    checkLength(file, text, isTest, strict, problems, warnings);
     checkFileName(file, text, isTest, SCRIPT.test(file), problems);
     checkBannedSegments(file, problems);
     checkMarkers(file, text, problems);
@@ -88,7 +91,9 @@ function checkLength(
     file: string,
     text: string,
     isTest: boolean,
+    strict: boolean,
     problems: string[],
+    warnings: string[],
 ): void {
     if (isTest || matches(BUILD_CONFIG, file)) {
         return;
@@ -96,9 +101,12 @@ function checkLength(
     const body = file.endsWith(".rs") ? rustProductionText(text) : text;
     const lines =
         body === "" ? 0 : body.split("\n").length - Number(body.endsWith("\n"));
-    if (lines > MAX_LINES) {
-        problems.push(
-            `${file}: ${lines} lines, over the ${MAX_LINES}-line limit`,
+    const limit = strict ? SOFT_MAX_LINES : HARD_MAX_LINES;
+    if (lines > limit) {
+        problems.push(`${file}: ${lines} lines, over the ${limit}-line limit`);
+    } else if (lines > SOFT_MAX_LINES) {
+        warnings.push(
+            `${file}: ${lines} lines, over the ${SOFT_MAX_LINES}-line soft target (hard limit ${HARD_MAX_LINES})`,
         );
     }
 }

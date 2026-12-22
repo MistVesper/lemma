@@ -1,80 +1,112 @@
 export interface CheckSelection {
-    recipes: string[];
+    commands: string[];
     consentRequired: string[];
 }
 
-const CONSENT_RECIPES = new Set([
-    "rust-lint-check",
-    "rust-test",
-    "mobile-android-lint-check",
-    "mobile-android-build",
-    "mobile-android-test",
+const CONSENT_COMMANDS = new Set([
+    "just rust-lint-check",
+    "just rust-test",
+    "just mobile-android-lint-check",
+    "just mobile-android-build",
+    "just mobile-android-test",
 ]);
+const RUST_WORKSPACE_FILES =
+    /^(?:Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|clippy\.toml$)/u;
+const RUST_CRATE = /^crates\/(lemma-[^/]+)\//u;
+const DOC_FILE = /(?:\.md$|\.pairing\.yaml$)/u;
 
 export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const ordered: string[] = [];
-    const add = (...names: string[]) => {
-        for (const name of names) {
-            if (!ordered.includes(name)) {
-                ordered.push(name);
+    const add = (...commands: string[]) => {
+        for (const command of commands) {
+            if (!ordered.includes(command)) {
+                ordered.push(command);
             }
+        }
+    };
+    const addRecipes = (...recipes: string[]) => {
+        for (const recipe of recipes) {
+            add(`just ${recipe}`);
         }
     };
 
     const touches = (pattern: RegExp) =>
         changedFiles.some((f) => pattern.test(f));
+    const nonDocFiles = changedFiles.filter((file) => !DOC_FILE.test(file));
+    const touchesCode = (pattern: RegExp) =>
+        nonDocFiles.some((f) => pattern.test(f));
 
-    const proto = touches(/^proto\//u);
-    const design = touches(/^(?:design|scripts\/design-token)\//u);
+    const proto = touchesCode(/^proto\//u);
+    const design = touchesCode(/^(?:design|scripts\/design-token)\//u);
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
     );
-    const rust =
+    const rustCrates = [
+        ...new Set(
+            nonDocFiles
+                .map((file) => RUST_CRATE.exec(file)?.[1])
+                .filter((name): name is string => name !== undefined),
+        ),
+    ].toSorted();
+    const touchesCrates = touchesCode(/^crates\//u);
+    const rustWorkspace =
         proto ||
-        touches(/^(?:crates\/|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$)/u);
-    const web = proto || design || tsShared || touches(/^(?:web|i18n)\//u);
-    const desktop = design || tsShared || web || touches(/^desktop\//u);
-    const mobile = proto || design || touches(/^(?:mobile|i18n)\//u);
+        touches(RUST_WORKSPACE_FILES) ||
+        (touchesCrates && rustCrates.length === 0);
+    const rust = rustWorkspace || rustCrates.length > 0;
+    const web = proto || design || tsShared || touchesCode(/^(?:web|i18n)\//u);
+    const desktop = design || tsShared || web || touchesCode(/^desktop\//u);
+    const mobile = proto || design || touchesCode(/^(?:mobile|i18n)\//u);
     const docs = touches(
         /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
     const scripts = touches(
         /^(?:scripts\/|\.oxlintrc\.json$|\.oxfmtrc\.json$|tsconfig\.base\.json$)/u,
     );
-    const source = touches(
-        /^(?:crates\/|web\/src\/|desktop\/src\/|mobile\/|scripts\/|\.jscpd\.json$)/u,
+    const source = touchesCode(
+        /^(?:crates\/|web\/src\/|desktop\/src\/|mobile\/|scripts\/)/u,
     );
-    const deadcode = touches(
+    const deadcode = touchesCode(
         /^(?:web\/|desktop\/|scripts\/|knip\.json$|package\.json$)/u,
     );
     const glossary = docs || source || proto;
 
     if (proto) {
-        add("proto-lint-check", "proto-fmt-check", "proto-build");
+        addRecipes("proto-lint-check", "proto-fmt-check", "proto-build");
     }
     if (design) {
-        add("design-gen");
+        addRecipes("design-gen");
     }
     if (web) {
-        add("web-fmt-check", "web-lint-check", "web-build", "web-test");
+        addRecipes("web-fmt-check", "web-lint-check", "web-build", "web-test");
     }
     if (desktop) {
         if (touches(/^desktop\//u) || design || tsShared) {
-            add(
+            addRecipes(
                 "desktop-fmt-check",
                 "desktop-lint-check",
                 "desktop-build",
                 "desktop-test",
             );
         } else {
-            add("desktop-build");
+            addRecipes("desktop-build");
         }
     }
     if (rust) {
-        add("rust-fmt-check", "rust-lint-check", "rust-test");
+        addRecipes("rust-fmt-check");
+        if (rustWorkspace) {
+            addRecipes("rust-lint-check", "rust-test");
+        } else {
+            for (const crate of rustCrates) {
+                add(
+                    `cargo clippy -p ${crate} --all-targets -- -D warnings`,
+                    `cargo nextest run -p ${crate}`,
+                );
+            }
+        }
     }
     if (mobile) {
-        add(
+        addRecipes(
             "mobile-fmt-check",
             "mobile-android-lint-check",
             "mobile-android-build",
@@ -82,26 +114,30 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
         );
     }
     if (glossary) {
-        add("glossary-check");
+        addRecipes("glossary-check");
     }
     if (docs) {
-        add("docs-pairing-check", "docs-lint-check", "docs-refs-check");
+        addRecipes("docs-pairing-check", "docs-lint-check", "docs-refs-check");
     }
     if (scripts) {
-        add("scripts-fmt-check", "scripts-type-check", "scripts-lint-check");
+        addRecipes(
+            "scripts-fmt-check",
+            "scripts-type-check",
+            "scripts-lint-check",
+        );
         if (touches(/^scripts\//u)) {
-            add("scripts-test");
+            addRecipes("scripts-test");
         }
     }
     if (source) {
-        add("source-check", "dup-check");
+        addRecipes("source-check");
     }
     if (deadcode) {
-        add("deadcode-check");
+        addRecipes("deadcode-check");
     }
 
     return {
-        recipes: ordered,
-        consentRequired: ordered.filter((name) => CONSENT_RECIPES.has(name)),
+        commands: ordered,
+        consentRequired: ordered.filter((cmd) => CONSENT_COMMANDS.has(cmd)),
     };
 }

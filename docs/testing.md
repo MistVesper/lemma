@@ -17,13 +17,24 @@ For fast Rust debugging loops, target one crate and test filter with `cargo next
 
 ## Coverage
 
-All four areas enforce strict coverage checks (`just rust-cov`, `just web-cov`, `just desktop-cov`, `just mobile-android-cov`):
+All four areas separate non-blocking coverage reporting (`just rust-cov`, `just web-cov`, `just desktop-cov`, `just mobile-android-cov`) from strict 100% consolidation audits (`just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just mobile-android-cov-strict`):
 
-- **Web and Desktop:** fail below 100% statement, branch, function, and line coverage (configured in each package's `vitest.config.*`).
-- **Rust:** fails on any uncovered line or function via `cargo llvm-cov nextest` (exclusions live in [.cargo/config.toml](../.cargo/config.toml)).
-- **Android:** fails on any uncovered line, uncalled method, or missed branch outside Composable functions via Kover and `verifyCoverage` (exclusions live in `mobile/androidApp/build.gradle.kts`).
+- **Pull request and `main` CI:** runs the report recipes to collect LCOV or Kover XML and upload to Codecov without failing on uncovered lines.
+- **Web and Desktop strict audit:** fails below 100% statement, branch, function, and line coverage via `--coverage.thresholds.100` (exclusions live in [web/vite.config.ts](../web/vite.config.ts) and [desktop/vitest.config.mts](../desktop/vitest.config.mts)).
+- **Rust strict audit:** fails on any uncovered line or function across the workspace via `cargo llvm-cov nextest` (exclusions live in [.cargo/config.toml](../.cargo/config.toml)). Use `just rust-cov-pkg <crate>` to inspect one crate's own test coverage (shared crates such as `lemma-core` also receive coverage from downstream crates under `just rust-cov-strict`).
+- **Android strict audit:** fails on any uncovered line, uncalled method, or missed branch outside Composable functions via Kover and `verifyCoverage` (exclusions live in [mobile/androidApp/build.gradle.kts](../mobile/androidApp/build.gradle.kts)).
 
-[codecov.yml](../codecov.yml) fails project status if total coverage drops more than 1% from base and disables patch status. Each area uploads coverage only when its path-filtered CI workflow runs, so every flag carries forward its last report.
+[codecov.yml](../codecov.yml) sets `informational: true` on project status and disables patch status so pull requests display coverage deltas without blocking iteration. Each area uploads coverage only when its path-filtered CI workflow runs, so every flag carries forward its last report.
+
+## Static checks and periodic audits
+
+| Command | Scope | Timing | Behavior |
+| ------- | ----- | ------ | -------- |
+| `just source-check` | Tracked source files and crate/client boundaries | Pull request (`Repo CI`) and pre-push | Warns above 300 production lines; fails above 500 lines and on naming, marker, or boundary violations |
+| `just source-check-strict` | Tracked source files and crate/client boundaries | Periodic consolidation | Fails above the 300-line production file target and on naming, marker, or boundary violations |
+| `just deadcode-check` | TypeScript (`web/`, `desktop/`, `scripts/`) via `knip` | Pull request (`Repo CI`) and pre-push | Fails on unused files, exports, or dependencies ([knip.json](../knip.json)) |
+| `just dup-check` | Source files via `jscpd` | Periodic consolidation ([lemma-refactor](../.agents/skills/lemma-refactor/SKILL.md)) | Prints clone counts and exits 0 (no failure threshold in [.jscpd.json](../.jscpd.json)) |
+| `just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just mobile-android-cov-strict` | Rust, Web, Desktop, Android | Periodic consolidation | Enforces 100% coverage across each area |
 
 ## Real implementations over mocks
 

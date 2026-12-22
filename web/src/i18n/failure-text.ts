@@ -1,11 +1,9 @@
 import type { TFunction } from "i18next";
 
 import {
-    DataLoss_Reason,
     FailedPrecondition_Reason,
     FieldViolation_Field,
     FieldViolation_Rule,
-    Internal_Reason,
     InvalidArgument_Reason,
     NotFound_Resource,
     PermissionDenied_Reason,
@@ -31,7 +29,7 @@ type FieldKey = Extract<FailureKey, `failure.field.${string}`>;
 
 type EnumNames = Readonly<Record<number, string | undefined>>;
 
-const GENERAL_KEY = "failure.internal.general";
+const GENERAL_KEY = "failure.reason.internal";
 
 const FAILURE_TEXTS: Record<string, Record<string, string>> = en.failure;
 
@@ -139,11 +137,11 @@ function kindTextKey(failure: Failure | undefined): FailureKey {
         return GENERAL_KEY;
     }
     const reason = reasonName(kind);
-    if (kind.case === undefined || reason === undefined) {
+    if (reason === undefined) {
         return GENERAL_KEY;
     }
-    const key = `failure.${kind.case}.${reason}`;
-    return isTextKey(key) ? key : GENERAL_KEY;
+    const keys = [`failure.reason.${reason}`, `failure.client.${reason}`];
+    return keys.find(isTextKey) ?? GENERAL_KEY;
 }
 
 function violationText(violation: FieldViolation, t: TFunction): string {
@@ -164,8 +162,10 @@ function reasonName(kind: Failure["kind"]): string | undefined {
     switch (kind.case) {
         case "invalidArgument":
             return enumName(InvalidArgument_Reason, kind.value.reason);
-        case "notFound":
-            return enumName(NotFound_Resource, kind.value.resource);
+        case "notFound": {
+            const resource = enumName(NotFound_Resource, kind.value.resource);
+            return resource === undefined ? undefined : `${resource}NotFound`;
+        }
         case "failedPrecondition":
             return enumName(FailedPrecondition_Reason, kind.value.reason);
         case "unauthenticated":
@@ -177,9 +177,7 @@ function reasonName(kind: Failure["kind"]): string | undefined {
         case "unavailable":
             return enumName(Unavailable_Reason, kind.value.reason);
         case "dataLoss":
-            return enumName(DataLoss_Reason, kind.value.reason);
         case "internal":
-            return enumName(Internal_Reason, kind.value.reason);
         case undefined:
             return undefined;
     }

@@ -219,7 +219,7 @@ describe("buildSessionTree", () => {
         expect(tree.rows.at(-1)).toMatchObject({
             id: "a1",
             kind: "answer",
-            title: t("failure.unavailable.providerTimeout"),
+            title: t("failure.reason.providerTimeout"),
         });
     });
 });

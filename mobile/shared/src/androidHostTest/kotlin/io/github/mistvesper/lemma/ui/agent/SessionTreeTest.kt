@@ -100,7 +100,7 @@ class SessionTreeTest {
         )
         assertEquals(UiText.Raw("reply 1"), tree.rows[1].title)
         assertEquals(
-            UiText.Resource(resource("failure_unavailable_reply_interrupted")),
+            UiText.Resource(resource("failure_reason_reply_interrupted")),
             tree.rows[5].title,
         )
     }

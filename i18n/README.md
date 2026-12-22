@@ -40,12 +40,13 @@ provider:
 
 ## Failure keys
 
-`i18n/messages/failure.yaml` holds the localized text of `lemma.v1.Failure` (`proto/lemma/v1/errors.proto`), and the generator derives the keys that file must hold from that contract:
+`i18n/messages/failure.yaml` holds the localized text of failures in four groups, with every key in lowerCamel:
 
-- `failure.<kind>.<reason>` for every value of a kind's reason enum: the kind is the `Failure.kind` oneof field name and the reason is the enum value without its enum prefix, both in lowerCamel (`not_found` and `RESOURCE_SESSION` give `failure.notFound.session`). Values ending in `_UNSPECIFIED` and `InvalidArgument.REASON_FIELD` have no key.
-- `failure.field.<field>` for every value of `FieldViolation.Field` and `failure.rule.<rule>` for every value of `FieldViolation.Rule`, in lowerCamel (`RULE_OUT_OF_RANGE` gives `failure.rule.outOfRange`).
+- `failure.reason.<reason>` for every `FailureReason` variant in [`failure.rs`](../crates/lemma-core/src/failure.rs) except `InvalidFields`, whose text comes from its field violations.
+- `failure.client.<cause>` for the two causes only clients detect: `engineDisconnected` and `requestTimeout`.
+- `failure.field.<field>` for every `Field` variant and `failure.rule.<rule>` for every `FieldRule` variant in [`field_violation.rs`](../crates/lemma-core/src/field_violation.rs) (`OutOfRange` gives `failure.rule.outOfRange`).
 
-Every `failure.rule.*` entry declares exactly the `field` string parameter, which carries the text of `failure.field.<field>`. Generation fails when a key is missing or extra, when a rule entry declares another parameter, or when an entry leaves out a platform.
+Every entry covers both platforms, and every `failure.rule.*` entry declares exactly the `field` string parameter, which carries the text of `failure.field.<field>`. [`failure_copy.rs`](../crates/lemma-core/tests/failure_copy.rs) checks these rules and fails when a key is missing or extra; run `cargo nextest run -p lemma-core` after editing the file.
 
 ## Adding a string
 

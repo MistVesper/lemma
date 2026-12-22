@@ -3,11 +3,12 @@ package io.github.mistvesper.lemma.i18n
 import io.github.mistvesper.gen.lemma.v1.Failure
 import io.github.mistvesper.gen.lemma.v1.FieldViolation
 import io.github.mistvesper.gen.lemma.v1.InvalidArgument
+import io.github.mistvesper.gen.lemma.v1.Unavailable
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.allStringResources
 import org.jetbrains.compose.resources.StringResource
 
-private const val GENERAL_NAME = "failure_internal_general"
+private const val GENERAL_NAME = "failure_reason_internal"
 
 /** A failure to show: its localized [text] and the raw [detail] a copy action offers. */
 data class FailureNotice(val text: UiText, val detail: String)
@@ -60,25 +61,32 @@ private fun reasonText(failure: Failure): UiText = UiText.Resource(resource(reas
 private fun reasonName(failure: Failure): String =
     when (failure.kindCase) {
         Failure.KindCase.INVALID_ARGUMENT ->
-            name("invalid_argument", failure.invalidArgument.reason.name, "REASON_")
-        Failure.KindCase.NOT_FOUND -> name("not_found", failure.notFound.resource.name, "RESOURCE_")
+            name("reason", failure.invalidArgument.reason.name, "REASON_")
+        Failure.KindCase.NOT_FOUND ->
+            name("reason", "${failure.notFound.resource.name}_NOT_FOUND", "RESOURCE_")
         Failure.KindCase.FAILED_PRECONDITION ->
-            name("failed_precondition", failure.failedPrecondition.reason.name, "REASON_")
+            name("reason", failure.failedPrecondition.reason.name, "REASON_")
         Failure.KindCase.UNAUTHENTICATED ->
-            name("unauthenticated", failure.unauthenticated.reason.name, "REASON_")
+            name("reason", failure.unauthenticated.reason.name, "REASON_")
         Failure.KindCase.PERMISSION_DENIED ->
-            name("permission_denied", failure.permissionDenied.reason.name, "REASON_")
+            name("reason", failure.permissionDenied.reason.name, "REASON_")
         Failure.KindCase.RESOURCE_EXHAUSTED ->
-            name("resource_exhausted", failure.resourceExhausted.reason.name, "REASON_")
-        Failure.KindCase.UNAVAILABLE ->
-            name("unavailable", failure.unavailable.reason.name, "REASON_")
-        Failure.KindCase.DATA_LOSS -> name("data_loss", failure.dataLoss.reason.name, "REASON_")
-        Failure.KindCase.INTERNAL -> name("internal", failure.internal.reason.name, "REASON_")
+            name("reason", failure.resourceExhausted.reason.name, "REASON_")
+        Failure.KindCase.UNAVAILABLE -> unavailableName(failure.unavailable.reason)
+        Failure.KindCase.DATA_LOSS,
+        Failure.KindCase.INTERNAL,
         Failure.KindCase.KIND_NOT_SET -> GENERAL_NAME
     }
 
-private fun name(kind: String, value: String, prefix: String): String =
-    "failure_${kind}_${value.removePrefix(prefix).lowercase()}"
+private fun unavailableName(reason: Unavailable.Reason): String {
+    val clientOnly =
+        reason == Unavailable.Reason.REASON_ENGINE_DISCONNECTED ||
+            reason == Unavailable.Reason.REASON_REQUEST_TIMEOUT
+    return name(if (clientOnly) "client" else "reason", reason.name, "REASON_")
+}
+
+private fun name(group: String, value: String, prefix: String): String =
+    "failure_${group}_${value.removePrefix(prefix).lowercase()}"
 
 private fun resource(name: String): StringResource = resourceOrNull(name) ?: general()
 

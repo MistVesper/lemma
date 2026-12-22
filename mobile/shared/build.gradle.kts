@@ -34,7 +34,6 @@ val generateStrings =
         inputs.dir(rootProject.file("i18n/messages"))
         inputs.dir(rootProject.file("scripts/i18n"))
         inputs.dir(rootProject.file("scripts/shared"))
-        inputs.file(rootProject.file("proto/lemma/v1/errors.proto"))
         outputs.file("src/commonMain/composeResources/values/strings.xml")
         outputs.file("src/commonMain/composeResources/values-zh/strings.xml")
         outputs.dir(rootProject.file("web/src/i18n/locales"))

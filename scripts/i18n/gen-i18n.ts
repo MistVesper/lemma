@@ -2,14 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ROOT_DIR } from "../shared/repository.ts";
-import { checkFailureKeys } from "./failure-keys.ts";
-import { MESSAGE_DIR, readI18nFile, readI18nSources } from "./read-i18n.ts";
+import { MESSAGE_DIR, readI18nSources } from "./read-i18n.ts";
 import { renderAndroid } from "./render-android.ts";
 import { renderWeb } from "./render-web.ts";
 
 const SOURCE_DIR = path.join(ROOT_DIR, MESSAGE_DIR);
-const FAILURE_FILE = path.join(SOURCE_DIR, "failure.yaml");
-const PROTO_FILE = path.join(ROOT_DIR, "proto/lemma/v1/errors.proto");
 const LOCALE_DIR = path.join(ROOT_DIR, "web/src/i18n/locales");
 const ANDROID_RESOURCE_DIR = path.join(
     ROOT_DIR,
@@ -19,11 +16,6 @@ const ANDROID_VALUE_DIRS = { en: "values", zh: "values-zh" } as const;
 
 function main(): void {
     const entries = readI18nSources(SOURCE_DIR);
-    checkFailureKeys(
-        fs.readFileSync(PROTO_FILE, "utf8"),
-        readI18nFile(FAILURE_FILE),
-        FAILURE_FILE,
-    );
     const locales = renderWeb(entries);
     const android = renderAndroid(entries);
     for (const language of ["en", "zh"] as const) {

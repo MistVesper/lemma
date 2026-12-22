@@ -31,7 +31,7 @@ import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.allStringResources
 import org.jetbrains.compose.resources.StringResource
 
-private const val GENERAL = "failure_internal_general"
+private const val GENERAL = "failure_reason_internal"
 
 private val VIOLATION_CASES =
     listOf(
@@ -107,45 +107,47 @@ class FailureTextTest {
     fun everyReasonResolvesToTheResourceOfItsName() {
         val expected =
             listOf(
-                "failure_invalid_argument_context_limit" to
+                "failure_reason_context_limit" to
                     invalidArgumentFailure(InvalidArgument.Reason.REASON_CONTEXT_LIMIT),
-                "failure_invalid_argument_provider_rejected" to
+                "failure_reason_provider_rejected" to
                     invalidArgumentFailure(InvalidArgument.Reason.REASON_PROVIDER_REJECTED),
-                "failure_not_found_session" to notFoundFailure(NotFound.Resource.RESOURCE_SESSION),
-                "failure_not_found_provider" to
+                "failure_reason_session_not_found" to
+                    notFoundFailure(NotFound.Resource.RESOURCE_SESSION),
+                "failure_reason_provider_not_found" to
                     notFoundFailure(NotFound.Resource.RESOURCE_PROVIDER),
-                "failure_not_found_message" to notFoundFailure(NotFound.Resource.RESOURCE_MESSAGE),
-                "failure_not_found_directory" to
+                "failure_reason_message_not_found" to
+                    notFoundFailure(NotFound.Resource.RESOURCE_MESSAGE),
+                "failure_reason_directory_not_found" to
                     notFoundFailure(NotFound.Resource.RESOURCE_DIRECTORY),
-                "failure_not_found_model" to notFoundFailure(NotFound.Resource.RESOURCE_MODEL),
-                "failure_failed_precondition_session_busy" to
+                "failure_reason_model_not_found" to
+                    notFoundFailure(NotFound.Resource.RESOURCE_MODEL),
+                "failure_reason_session_busy" to
                     failedPreconditionFailure(FailedPrecondition.Reason.REASON_SESSION_BUSY),
-                "failure_failed_precondition_api_key_required" to
+                "failure_reason_api_key_required" to
                     failedPreconditionFailure(FailedPrecondition.Reason.REASON_API_KEY_REQUIRED),
-                "failure_failed_precondition_endpoint_mismatch" to
+                "failure_reason_endpoint_mismatch" to
                     failedPreconditionFailure(FailedPrecondition.Reason.REASON_ENDPOINT_MISMATCH),
-                "failure_unauthenticated_api_key_invalid" to
+                "failure_reason_api_key_invalid" to
                     unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID),
-                "failure_permission_denied_provider_denied" to
+                "failure_reason_provider_denied" to
                     permissionDeniedFailure(PermissionDenied.Reason.REASON_PROVIDER_DENIED),
-                "failure_resource_exhausted_rate_limited" to
+                "failure_reason_rate_limited" to
                     resourceExhaustedFailure(ResourceExhausted.Reason.REASON_RATE_LIMITED),
-                "failure_resource_exhausted_quota_exhausted" to
+                "failure_reason_quota_exhausted" to
                     resourceExhaustedFailure(ResourceExhausted.Reason.REASON_QUOTA_EXHAUSTED),
-                "failure_resource_exhausted_rate_or_quota" to
+                "failure_reason_rate_or_quota" to
                     resourceExhaustedFailure(ResourceExhausted.Reason.REASON_RATE_OR_QUOTA),
-                "failure_unavailable_engine_disconnected" to engineDisconnectedFailure(),
-                "failure_unavailable_request_timeout" to requestTimeoutFailure(),
-                "failure_unavailable_provider_unreachable" to
+                "failure_client_engine_disconnected" to engineDisconnectedFailure(),
+                "failure_client_request_timeout" to requestTimeoutFailure(),
+                "failure_reason_provider_unreachable" to
                     unavailableFailure(Unavailable.Reason.REASON_PROVIDER_UNREACHABLE),
-                "failure_unavailable_provider_failure" to
+                "failure_reason_provider_failure" to
                     unavailableFailure(Unavailable.Reason.REASON_PROVIDER_FAILURE),
-                "failure_unavailable_provider_timeout" to
+                "failure_reason_provider_timeout" to
                     unavailableFailure(Unavailable.Reason.REASON_PROVIDER_TIMEOUT),
-                "failure_unavailable_reply_interrupted" to
+                "failure_reason_reply_interrupted" to
                     unavailableFailure(Unavailable.Reason.REASON_REPLY_INTERRUPTED),
-                "failure_data_loss_api_key_unreadable" to
-                    dataLossFailure(DataLoss.Reason.REASON_API_KEY_UNREADABLE),
+                GENERAL to dataLossFailure(DataLoss.Reason.REASON_API_KEY_UNREADABLE),
                 GENERAL to generalFailure(),
             )
 
@@ -178,28 +180,27 @@ class FailureTextTest {
         assertTrue(
             names.containsAll(
                 listOf(
-                    "failure_invalid_argument_context_limit",
-                    "failure_invalid_argument_provider_rejected",
-                    "failure_not_found_session",
-                    "failure_not_found_provider",
-                    "failure_not_found_message",
-                    "failure_not_found_directory",
-                    "failure_not_found_model",
-                    "failure_failed_precondition_session_busy",
-                    "failure_failed_precondition_api_key_required",
-                    "failure_failed_precondition_endpoint_mismatch",
-                    "failure_unauthenticated_api_key_invalid",
-                    "failure_permission_denied_provider_denied",
-                    "failure_resource_exhausted_rate_limited",
-                    "failure_resource_exhausted_quota_exhausted",
-                    "failure_resource_exhausted_rate_or_quota",
-                    "failure_unavailable_engine_disconnected",
-                    "failure_unavailable_request_timeout",
-                    "failure_unavailable_provider_unreachable",
-                    "failure_unavailable_provider_failure",
-                    "failure_unavailable_provider_timeout",
-                    "failure_unavailable_reply_interrupted",
-                    "failure_data_loss_api_key_unreadable",
+                    "failure_reason_context_limit",
+                    "failure_reason_provider_rejected",
+                    "failure_reason_session_not_found",
+                    "failure_reason_provider_not_found",
+                    "failure_reason_message_not_found",
+                    "failure_reason_directory_not_found",
+                    "failure_reason_model_not_found",
+                    "failure_reason_session_busy",
+                    "failure_reason_api_key_required",
+                    "failure_reason_endpoint_mismatch",
+                    "failure_reason_api_key_invalid",
+                    "failure_reason_provider_denied",
+                    "failure_reason_rate_limited",
+                    "failure_reason_quota_exhausted",
+                    "failure_reason_rate_or_quota",
+                    "failure_client_engine_disconnected",
+                    "failure_client_request_timeout",
+                    "failure_reason_provider_unreachable",
+                    "failure_reason_provider_failure",
+                    "failure_reason_provider_timeout",
+                    "failure_reason_reply_interrupted",
                     GENERAL,
                     "failure_field_provider_identifier",
                     "failure_field_provider_base_url",

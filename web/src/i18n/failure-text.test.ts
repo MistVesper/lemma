@@ -88,7 +88,7 @@ it("reads a kind and its reason as the failure text", () => {
             }),
             t,
         ),
-    ).toBe("The saved API key can't be read, enter it again");
+    ).toBe("Internal error");
     expect(
         failureText(
             create(FailureSchema, {

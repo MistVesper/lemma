@@ -8,7 +8,7 @@ use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
 
-use crate::agent::session_event::{SessionStatusSnapshot, TurnOutcome};
+use crate::agent::session_event::SessionStatusSnapshot;
 
 #[derive(Debug)]
 pub(crate) struct StatusHub {
@@ -35,16 +35,18 @@ impl StatusHub {
         let _ = self.tx.send(vec![snapshot]);
     }
 
-    pub(crate) fn last_outcome(&self, session_id: Uuid) -> Option<TurnOutcome> {
-        self.latest
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&session_id)?
-            .last_outcome
-            .clone()
+    /// The last published status of `session_id`; `None` when it has not run since startup.
+    pub(crate) fn latest(&self, session_id: Uuid) -> Option<SessionStatusSnapshot> {
+        let latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+        latest.get(&session_id).cloned()
     }
 
-    pub(crate) fn remove(&self, session_id: Uuid) {
+    pub(crate) fn active_message_id(&self, session_id: Uuid) -> Option<Uuid> {
+        self.latest(session_id)?.active_message_id
+    }
+
+    /// Forgets the status of `session_id` and tells subscribers that nothing runs on it.
+    pub(crate) fn clear(&self, session_id: Uuid) {
         self.latest
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -160,11 +162,12 @@ mod tests {
         let recovered = stream.next().await;
         assert_eq!(recovered.as_ref().map(Vec::len), Some(2));
 
-        hub.remove(s1);
-        hub.remove(s2);
         for _ in 0..300 {
-            hub.remove(s1);
+            hub.publish(snap1.clone());
         }
+        hub.clear(s1);
+        hub.clear(s2);
+        hub.clear(s2);
         let after_empty_lag = stream.next().await;
         assert_eq!(after_empty_lag.as_ref().map(Vec::len), Some(1));
 

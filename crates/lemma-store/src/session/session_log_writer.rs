@@ -51,9 +51,7 @@ impl SessionLogWriter {
         file.set_len(self.len).await?;
         file.seek(SeekFrom::Start(self.len)).await?;
         let written = write_synced(&mut file, &lines).await;
-        if written.is_ok() {
-            self.len += lines.len() as u64;
-        }
+        self.len += written.as_ref().map_or(0, |()| lines.len() as u64);
         let _ = file.set_len(self.len).await;
         Ok(written?)
     }

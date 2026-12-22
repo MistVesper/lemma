@@ -14,6 +14,7 @@ pub(crate) struct ToolRuntime<E> {
     pub(crate) env: E,
 }
 
+#[derive(Debug)]
 pub(crate) struct ToolOutcome {
     pub(crate) content: String,
     pub(crate) details: Option<Value>,

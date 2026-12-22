@@ -1,34 +1,34 @@
-//! Session-scoped run lifecycle (`send_input`, `watch_session_frames`, `abort_session`),
-//! the sessions in memory, `steer` and `follow_up` turn queues, and the multi-step agent
-//! loop.
+//! Session runs (`send_input`, `watch_session_frames`, `abort_session`): one state machine
+//! per session decides what each input saves, publishes, and does next (`transition`,
+//! `work`), `SessionHandle` carries that out under the session lock, and `SessionRun`
+//! performs model requests and tools outside it.
 
 mod agent_error;
-mod agent_loop;
 mod branch_target;
 mod context_limit;
 mod detached;
+mod event_buffer;
 mod history;
 mod loaded_tree;
-mod loop_error;
 mod open_sessions;
 mod persist;
+mod run;
 mod send_input;
 mod service;
 mod session_event;
 mod session_handle;
-mod session_log;
 mod session_ops;
-mod session_slot;
+mod session_run;
 mod session_tree;
 mod session_watch;
-mod slot_state;
 mod status_hub;
 mod stream;
 mod tool_retention;
 mod tool_runtime;
-mod tool_step;
-mod turn_closure;
+mod transition;
+mod turn;
 mod web_tools;
+mod work;
 
 pub use agent_error::AgentError;
 pub use branch_target::BranchTarget;

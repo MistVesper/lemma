@@ -7,10 +7,10 @@ use lemma_exec::tool::CancelToken;
 use tokio::sync::watch;
 use tokio::time::{self, Instant};
 
+use crate::agent::event_buffer::EventBuffer;
 use crate::agent::open_sessions::OpenSessions;
 use crate::agent::session_event::{SessionEvent, SessionEventKind, TurnOutcome, WatchFrame};
 use crate::agent::session_handle::SessionHandle;
-use crate::agent::slot_state::SlotState;
 
 const COALESCE_WINDOW: Duration = Duration::from_millis(16);
 
@@ -24,16 +24,20 @@ struct WatcherGuard<A> {
 
 impl<A> Drop for WatcherGuard<A> {
     fn drop(&mut self) {
-        self.handle.slot.remove_watcher(self.id);
-        if self.received_seq >= self.handle.slot.state.borrow().base_seq {
-            self.open_sessions
-                .release_watched_run(self.handle.session_id);
+        let mut received_run = false;
+        self.handle.events.send_if_modified(|buffer| {
+            buffer.unregister_watcher(self.id);
+            received_run = self.received_seq >= buffer.base_seq;
+            false
+        });
+        if received_run {
+            self.open_sessions.release_run(self.handle.session_id);
         }
     }
 }
 
 struct WatchCursor<A> {
-    rx: watch::Receiver<SlotState<A>>,
+    rx: watch::Receiver<EventBuffer>,
     cursor_seq: u64,
     req_epoch: u64,
     initial: bool,
@@ -54,14 +58,19 @@ pub(crate) fn watch_frames<A: Send + Sync + 'static>(
     after_seq: u64,
     req_epoch: u64,
 ) -> impl Stream<Item = WatchFrame> + Send + 'static {
+    let mut id = 0;
+    handle.events.send_if_modified(|buffer| {
+        id = buffer.register_watcher(after_seq);
+        false
+    });
     let cursor = WatchCursor {
-        rx: handle.slot.state.subscribe(),
+        rx: handle.events.subscribe(),
         cursor_seq: after_seq,
         req_epoch,
         initial: true,
         shutdown: open_sessions.shutdown.clone(),
         guard: WatcherGuard {
-            id: handle.slot.add_watcher(after_seq),
+            id,
             received_seq: 0,
             open_sessions,
             handle,
@@ -81,9 +90,6 @@ async fn next_frame<A>(mut cursor: WatchCursor<A>) -> Option<(WatchFrame, WatchC
         }
         let initial = mem::take(&mut cursor.initial);
         step = inspect_state(&mut cursor, initial, &mut batch, &mut has_structural);
-        if step.deleted {
-            return None;
-        }
         if step.reset {
             return Some((step.reset_frame(), cursor));
         }
@@ -116,7 +122,7 @@ async fn next_frame<A>(mut cursor: WatchCursor<A>) -> Option<(WatchFrame, WatchC
         if step.reset {
             return Some((step.reset_frame(), cursor));
         }
-        if step.deleted || !step.running || has_structural {
+        if !step.running || has_structural {
             break;
         }
     }
@@ -128,7 +134,6 @@ struct InspectStep {
     epoch: u64,
     last_outcome: Option<TurnOutcome>,
     running: bool,
-    deleted: bool,
     reset: bool,
 }
 
@@ -160,13 +165,19 @@ fn inspect_state<A>(
 ) -> InspectStep {
     cursor.rx.mark_unchanged();
     let expected_epoch = (initial && cursor.req_epoch != 0).then_some(cursor.req_epoch);
-    let watcher = cursor.guard.id;
+    let WatcherGuard { handle, id, .. } = &cursor.guard;
     let cursor_seq = &mut cursor.cursor_seq;
     let mut step = InspectStep::default();
-    cursor.guard.handle.slot.state.send_if_modified(|state| {
-        step = read_events(
-            state,
-            watcher,
+    handle.events.send_if_modified(|buffer| {
+        let status = handle.statuses.latest(handle.session_id);
+        step.epoch = buffer.epoch;
+        step.running = status
+            .as_ref()
+            .is_some_and(|status| status.active_message_id.is_some());
+        step.last_outcome = status.and_then(|status| status.last_outcome);
+        step.reset = read_events(
+            buffer,
+            *id,
             cursor_seq,
             expected_epoch,
             batch,
@@ -177,44 +188,31 @@ fn inspect_state<A>(
     step
 }
 
-fn read_events<A>(
-    state: &mut SlotState<A>,
+/// Moves the events after `cursor_seq` into `batch`; `true` when the watcher has to reload the
+/// session instead.
+fn read_events(
+    buffer: &mut EventBuffer,
     watcher: u64,
     cursor_seq: &mut u64,
     expected_epoch: Option<u64>,
     batch: &mut Vec<SessionEvent>,
     has_structural: &mut bool,
-) -> InspectStep {
-    let step = InspectStep {
-        epoch: state.epoch,
-        last_outcome: state.last_outcome.clone(),
-        running: state.running,
-        deleted: false,
-        reset: false,
-    };
-    if state.deleted {
-        return InspectStep {
-            running: false,
-            deleted: true,
-            ..step
-        };
-    }
-
-    let epoch_mismatch = expected_epoch.is_some_and(|epoch| epoch != state.epoch);
+) -> bool {
+    let epoch_mismatch = expected_epoch.is_some_and(|epoch| epoch != buffer.epoch);
     let next_cursor = cursor_seq.saturating_add(1);
     let seq_expired =
-        (*cursor_seq > 0 && next_cursor < state.base_seq) || *cursor_seq >= state.next_seq;
-    let reset = epoch_mismatch || seq_expired || state.is_lagging(watcher);
+        (*cursor_seq > 0 && next_cursor < buffer.base_seq) || *cursor_seq >= buffer.next_seq;
+    let reset = epoch_mismatch || seq_expired || buffer.is_lagging(watcher);
     let start_idx = if *cursor_seq == 0 {
         0
     } else {
-        usize::try_from(next_cursor.saturating_sub(state.base_seq)).unwrap_or(state.events.len())
+        usize::try_from(next_cursor.saturating_sub(buffer.base_seq)).unwrap_or(buffer.events.len())
     };
     if !reset {
-        if start_idx >= state.events.len() {
-            return step;
+        if start_idx >= buffer.events.len() {
+            return false;
         }
-        for ev in &state.events[start_idx..] {
+        for ev in &buffer.events[start_idx..] {
             if matches!(&ev.kind, SessionEventKind::ToolCallUpdated { output_delta, .. } if output_delta.is_empty())
             {
                 continue;
@@ -225,9 +223,9 @@ fn read_events<A>(
             push_coalesced(batch, ev);
         }
     }
-    *cursor_seq = state.next_seq.saturating_sub(1);
-    state.record_consumed(watcher, *cursor_seq);
-    InspectStep { reset, ..step }
+    *cursor_seq = buffer.next_seq.saturating_sub(1);
+    buffer.record_consumed(watcher, *cursor_seq);
+    reset
 }
 
 fn is_delta(ev: &SessionEvent) -> bool {
@@ -291,17 +289,20 @@ fn push_coalesced(batch: &mut Vec<SessionEvent>, incoming: &SessionEvent) {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
     use std::sync::Arc;
     use std::time::Duration;
 
     use chrono::Utc;
     use futures::{Stream, StreamExt};
-    use lemma_exec::tool::CancelToken;
+    use lemma_store::session::{Session, SessionError, SessionService};
     use tokio::time;
     use uuid::Uuid;
 
     use crate::agent::open_sessions::OpenSessions;
-    use crate::agent::session_event::{SessionEventKind, TurnOutcome, WatchFrame};
+    use crate::agent::session_event::{
+        SessionEventKind, SessionStatusSnapshot, TurnOutcome, WatchFrame,
+    };
     use crate::agent::session_handle::SessionHandle;
     use crate::agent::tool_retention::LAG_LIMIT_BYTES;
 
@@ -316,34 +317,49 @@ mod tests {
     }
 
     impl WatchedSession {
-        fn idle() -> Self {
-            let open_sessions: Arc<OpenSessions<()>> = Arc::default();
-            let handle = open_sessions.open(Uuid::new_v4());
-            Self {
+        async fn idle() -> Result<Self, SessionError> {
+            let sessions = SessionService::open(&env::temp_dir().join("lemma-no-such-dir")).await?;
+            let session = Session {
+                id: Uuid::new_v4(),
+                title: String::new(),
+                leaf_id: None,
+                directory: None,
+                created_at: Utc::now(),
+                updated_at: Utc::now(),
+            };
+            sessions.record_append(&session);
+            let open_sessions = Arc::new(OpenSessions::new(sessions));
+            let handle = open_sessions.open(session.id)?;
+            Ok(Self {
                 open_sessions,
                 handle,
-            }
+            })
         }
 
-        fn running() -> Self {
-            let session = Self::idle();
-            session
-                .handle
-                .slot
-                .start_run(Uuid::new_v4(), CancelToken::new());
-            session
+        async fn running() -> Result<Self, SessionError> {
+            let session = Self::idle().await?;
+            session.publish(Some(Uuid::new_v4()), None);
+            Ok(session)
         }
 
         fn emit(&self, kind: SessionEventKind) {
-            self.handle.slot.emit_at(Utc::now(), kind);
+            self.handle.emit(Utc::now(), kind);
         }
 
         fn finish(&self) {
-            self.handle.slot.finish_with_terminal(
-                SessionEventKind::TurnDone,
-                TurnOutcome::Done,
-                Utc::now(),
-            );
+            self.handle.events.send_modify(|buffer| {
+                buffer.push(Utc::now(), SessionEventKind::TurnDone);
+                self.publish(None, Some(TurnOutcome::Done));
+            });
+        }
+
+        fn publish(&self, active_message_id: Option<Uuid>, last_outcome: Option<TurnOutcome>) {
+            self.handle.statuses.publish(SessionStatusSnapshot {
+                session_id: self.handle.session_id,
+                active_message_id,
+                last_outcome,
+                updated_at: Utc::now(),
+            });
         }
 
         fn watch(&self, after_seq: u64, epoch: u64) -> impl Stream<Item = WatchFrame> + use<> {
@@ -364,8 +380,7 @@ mod tests {
 
         fn retained_tool_bytes(&self) -> usize {
             self.handle
-                .slot
-                .state
+                .events
                 .borrow()
                 .events
                 .iter()
@@ -429,8 +444,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_watcher_that_reads_late_still_receives_every_tool_chunk() {
-        let session = WatchedSession::running();
+    async fn a_watcher_that_reads_late_still_receives_every_tool_chunk() -> Result<(), SessionError>
+    {
+        let session = WatchedSession::running().await?;
         let late = session.watch(0, 0);
         let chunks = lettered_chunks();
         for chunk in &chunks {
@@ -456,11 +472,13 @@ mod tests {
             "replay keeps the head and tail around one marker, got {} bytes",
             replay.len()
         );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_watcher_past_the_lag_limit_resets_and_retention_stays_bounded() {
-        let session = WatchedSession::running();
+    async fn a_watcher_past_the_lag_limit_resets_and_retention_stays_bounded()
+    -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         let mut stalled = Box::pin(session.watch(0, 0));
         session.emit(text_delta("before the tool"));
         session.flood_past_lag_limit();
@@ -479,11 +497,13 @@ mod tests {
             frame.map(|frame| tool_output(&[frame])),
             Some("after reset".to_owned())
         );
+        Ok(())
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_watcher_that_lags_while_coalescing_receives_a_reset_frame() {
-        let session = WatchedSession::running();
+    async fn a_watcher_that_lags_while_coalescing_receives_a_reset_frame()
+    -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         let mut coalescing = Box::pin(session.watch(0, 0));
         session.emit(text_delta("a"));
         assert!(
@@ -497,11 +517,12 @@ mod tests {
             frame.as_ref().is_some_and(is_reset),
             "lag inside the coalescing window yields a reset frame"
         );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn resuming_inside_omitted_tool_output_resets_the_watcher() {
-        let session = WatchedSession::running();
+    async fn resuming_inside_omitted_tool_output_resets_the_watcher() -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         let chunks = lettered_chunks();
         for chunk in &chunks {
             session.emit(tool_chunk(chunk));
@@ -522,11 +543,13 @@ mod tests {
             "resuming before the omitted range shows the marker, got {} bytes",
             output.len()
         );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_cursor_at_the_largest_sequence_resets_instead_of_overflowing() {
-        let session = WatchedSession::running();
+    async fn a_cursor_at_the_largest_sequence_resets_instead_of_overflowing()
+    -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         session.emit(tool_chunk("output"));
         session.finish();
 
@@ -535,17 +558,19 @@ mod tests {
             frames.first().is_some_and(is_reset),
             "a cursor past the retained events resets: {frames:?}"
         );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_watch_with_nothing_to_replay_receives_one_reset_frame_with_the_last_outcome() {
-        let never_ran: Vec<_> = WatchedSession::idle().watch(0, 0).collect().await;
+    async fn a_watch_with_nothing_to_replay_receives_one_reset_frame_with_the_last_outcome()
+    -> Result<(), SessionError> {
+        let never_ran: Vec<_> = WatchedSession::idle().await?.watch(0, 0).collect().await;
         assert!(
             matches!(never_ran.as_slice(), [frame] if is_reset(frame) && frame.last_outcome.is_none()),
             "{never_ran:?}"
         );
 
-        let session = WatchedSession::running();
+        let session = WatchedSession::running().await?;
         session.emit(text_delta("a"));
         session.finish();
         let caught_up: Vec<_> = session.watch(2, 0).collect().await;
@@ -556,11 +581,13 @@ mod tests {
             ),
             "{caught_up:?}"
         );
+        Ok(())
     }
 
     #[tokio::test(start_paused = true)]
-    async fn deltas_inside_one_coalescing_window_arrive_merged_in_one_frame() {
-        let session = WatchedSession::running();
+    async fn deltas_inside_one_coalescing_window_arrive_merged_in_one_frame()
+    -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         let producer = session.clone();
         let task = tokio::spawn(async move {
             time::sleep(Duration::from_millis(10)).await;
@@ -592,11 +619,12 @@ mod tests {
             ],
             "the window closes the first frame; the terminal event closes the second"
         );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_finished_turn_replays_as_one_merged_frame() {
-        let session = WatchedSession::running();
+    async fn a_finished_turn_replays_as_one_merged_frame() -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         session.emit(text_delta("a"));
         session.emit(text_delta("b"));
         session.finish();
@@ -607,14 +635,15 @@ mod tests {
             event_kinds(&frames),
             [vec![text_delta("ab"), SessionEventKind::TurnDone]]
         );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_watch_resuming_a_stale_epoch_receives_one_reset_frame() {
-        let session = WatchedSession::running();
+    async fn a_watch_resuming_a_stale_epoch_receives_one_reset_frame() -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         session.emit(text_delta("a"));
         session.finish();
-        let epoch = session.handle.slot.state.borrow().epoch;
+        let epoch = session.handle.events.borrow().epoch;
 
         let frames: Vec<_> = session.watch(0, epoch.wrapping_add(1)).collect().await;
 
@@ -622,23 +651,26 @@ mod tests {
             matches!(frames.as_slice(), [frame] if is_reset(frame)),
             "{frames:?}"
         );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_watch_opened_after_shutdown_ends_without_frames() {
-        let session = WatchedSession::running();
+    async fn a_watch_opened_after_shutdown_ends_without_frames() -> Result<(), SessionError> {
+        let session = WatchedSession::running().await?;
         session.emit(text_delta("a"));
         session.open_sessions.shutdown.cancel();
 
         let frames: Vec<_> = session.watch(0, 0).collect().await;
 
         assert!(frames.is_empty(), "{frames:?}");
+        Ok(())
     }
 
     #[tokio::test]
-    async fn shutdown_ends_a_watch_waiting_for_events_or_coalescing_them_without_a_frame() {
+    async fn shutdown_ends_a_watch_waiting_for_events_or_coalescing_them_without_a_frame()
+    -> Result<(), SessionError> {
         for pending in [None, Some(text_delta("c"))] {
-            let session = WatchedSession::running();
+            let session = WatchedSession::running().await?;
             let mut watch = Box::pin(session.watch(0, 0));
             if let Some(kind) = pending.clone() {
                 session.emit(kind);
@@ -652,67 +684,54 @@ mod tests {
 
             assert_eq!(watch.next().await, None, "with {pending:?} pending");
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn deleting_the_session_ends_a_waiting_watch() {
-        let session = WatchedSession::running();
-        session.emit(text_delta("seen"));
-        let mut watch = Box::pin(session.watch(1, 0));
-        assert!(futures::poll!(watch.next()).is_pending());
-
-        session.open_sessions.remove(session.handle.session_id);
-
-        assert_eq!(watch.next().await, None);
-    }
-
-    #[tokio::test]
-    async fn an_unwatched_run_is_held_until_a_watcher_that_received_it_leaves() {
+    async fn an_unwatched_run_is_held_until_a_watcher_that_received_it_leaves()
+    -> Result<(), SessionError> {
         let WatchedSession {
             open_sessions,
             handle,
-        } = WatchedSession::running();
+        } = WatchedSession::running().await?;
         open_sessions.hold_unwatched_run(&handle);
         let held = Arc::downgrade(&handle);
+        let epoch = handle.events.borrow().epoch;
+        handle.emit(Utc::now(), text_delta("a"));
         drop(handle);
         let watch = |epoch: u64| {
-            held.upgrade()
-                .map(|handle| watch_frames(Arc::clone(&open_sessions), handle, 0, epoch))
+            let handle = held.upgrade().ok_or(SessionError::NotFound)?;
+            let sessions = Arc::clone(&open_sessions);
+            Ok::<_, SessionError>(Box::pin(watch_frames(sessions, handle, 0, epoch)))
         };
-        if let Some(handle) = held.upgrade() {
-            let epoch = handle.slot.state.borrow().epoch;
-            handle.slot.emit_at(Utc::now(), text_delta("a"));
-            drop(handle);
 
-            drop(watch(0));
-            let stale = watch(epoch.wrapping_add(1)).map(Box::pin);
-            if let Some(mut stale) = stale {
-                assert!(stale.next().await.as_ref().is_some_and(is_reset));
-            }
-        }
+        drop(watch(0)?);
+        let reset = watch(epoch.wrapping_add(1))?.next().await;
+        assert!(reset.as_ref().is_some_and(is_reset), "{reset:?}");
         assert!(
             held.upgrade().is_some(),
             "neither watcher received an event of the run"
         );
 
-        if let Some(mut watching) = watch(0).map(Box::pin) {
-            assert!(watching.next().await.is_some_and(|frame| !frame.reset));
-        }
+        let received = watch(0)?.next().await;
+        assert!(received.is_some_and(|frame| !frame.reset));
         assert!(held.upgrade().is_none(), "its first watcher has left");
+        Ok(())
     }
 
     #[tokio::test]
-    async fn deleting_the_session_frees_an_unwatched_run() {
+    async fn deleting_the_session_frees_an_unwatched_run() -> Result<(), SessionError> {
         let WatchedSession {
             open_sessions,
             handle,
-        } = WatchedSession::running();
+        } = WatchedSession::idle().await?;
         open_sessions.hold_unwatched_run(&handle);
         let held = Arc::downgrade(&handle);
 
-        open_sessions.remove(handle.session_id);
+        handle.delete(&open_sessions).await?;
         drop(handle);
 
         assert!(held.upgrade().is_none());
+        Ok(())
     }
 }

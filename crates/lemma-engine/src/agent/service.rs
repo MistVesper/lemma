@@ -15,15 +15,13 @@ use tokio::fs;
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
-use crate::agent::agent_loop::AgentLoop;
-use crate::agent::branch_target::BranchTarget;
 use crate::agent::detached::detached;
 use crate::agent::open_sessions::OpenSessions;
-use crate::agent::send_input::{
-    InputDelivery, InputDisposition, QueueDelivery, SendInputRequest, SendInputResult,
-};
-use crate::agent::slot_state::QueuedTurn;
+use crate::agent::send_input::{InputDisposition, SendInputRequest, SendInputResult};
+use crate::agent::session_run::SessionRun;
 use crate::agent::tool_runtime::ToolRuntime;
+use crate::agent::transition::UserInput;
+use crate::agent::turn::Turn;
 use crate::agent::web_tools::{self, PreparedWebBackends};
 
 /// Dispatches user inputs, coordinates in-memory session trees and append logs,
@@ -44,11 +42,12 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         providers: Arc<ProviderService<C>>,
         web_http: Option<T>,
     ) -> Self {
+        let open_sessions = Arc::new(OpenSessions::new(sessions.clone()));
         Self {
             sessions,
             providers,
             web_http,
-            open_sessions: Arc::default(),
+            open_sessions,
         }
     }
 
@@ -70,11 +69,6 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         if req.model.trim().is_empty() {
             return Err(AgentError::ModelRequired);
         }
-        let queue_delivery = match req.delivery {
-            InputDelivery::Start => None,
-            InputDelivery::Steer => Some(QueueDelivery::Steer),
-            InputDelivery::FollowUp => Some(QueueDelivery::FollowUp),
-        };
         let binding = self
             .providers
             .bind(
@@ -99,57 +93,40 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             self.web_http.as_ref(),
         )
         .await?;
-        let prompt = system_prompt(tools.env.root());
 
-        let candidate = QueuedTurn {
-            user_message_id: Uuid::new_v4(),
-            content: req.content,
-            provider_id: req.provider_id,
-            model: req.model,
-            delivery: queue_delivery.unwrap_or(QueueDelivery::FollowUp),
-            adapter: binding.adapter,
-            api_format: binding.api_format,
-            context_window: binding.context_window,
-            plan: Box::new(binding.plan),
+        let message_id = Uuid::new_v4();
+        let input = UserInput {
+            turn: Arc::new(Turn {
+                message_id,
+                content: req.content,
+                provider_id: req.provider_id,
+                model: req.model,
+                adapter: binding.adapter,
+                api_format: binding.api_format,
+                context_window: binding.context_window,
+                plan: binding.plan,
+            }),
+            delivery: req.delivery,
+            branch: req.branch,
+            cancel: cancel.clone(),
         };
-        let sessions = self.sessions.clone();
         let open_sessions = Arc::clone(&self.open_sessions);
+        let handle = open_sessions.open(req.session_id)?;
         detached(async move {
-            let handle = open_sessions.open(session.id);
-            let mut tree_state = handle.lock_tree().await;
-            if handle.slot.is_running()
-                && (queue_delivery.is_none() || !matches!(req.branch, BranchTarget::ActiveLeaf))
-            {
-                return Err(AgentError::SessionBusy);
+            let disposition = handle.send(input, &open_sessions).await?;
+            if disposition == InputDisposition::Started {
+                let run = SessionRun {
+                    handle,
+                    system_prompt: system_prompt(tools.env.root()),
+                    tools,
+                    cancel,
+                    shutdown: open_sessions.shutdown.clone(),
+                };
+                tokio::spawn(run.run());
             }
-            let initial = match queue_delivery {
-                Some(_) => match handle.slot.try_enqueue(candidate) {
-                    Ok(result) => return Ok(result),
-                    Err(turn) => turn,
-                },
-                None => candidate,
-            };
-            let user = handle
-                .start_turn(&mut tree_state, &sessions, req.branch, &initial)
-                .await?;
-            let message_id = user.id;
-            handle.slot.start_run(message_id, cancel.clone());
-            open_sessions.hold_unwatched_run(&handle);
-            let agent_loop = AgentLoop::new(
-                sessions,
-                Arc::clone(&open_sessions.statuses),
-                Arc::clone(&handle),
-                tools,
-                session.id,
-                prompt,
-            );
-            agent_loop.announce_turn(&initial, user);
-            drop(tree_state);
-
-            tokio::spawn(async move { agent_loop.run_session(initial, &cancel).await });
             Ok(SendInputResult {
                 message_id,
-                disposition: InputDisposition::Started,
+                disposition,
             })
         })
         .await

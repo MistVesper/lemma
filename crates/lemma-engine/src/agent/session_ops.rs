@@ -51,12 +51,10 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         session_id: Option<Uuid>,
         text: &str,
     ) -> Result<(), SessionError> {
-        let Some(session) = session_id.and_then(|id| self.sessions.find(id)) else {
-            return self.sessions.set_draft(session_id, text).await;
-        };
-        let handle = self.open_sessions.open(session.id);
-        let _state = handle.lock_tree().await;
-        self.sessions.set_draft(session_id, text).await
+        match session_id.map(|id| self.open_sessions.open(id)) {
+            Some(Ok(handle)) => handle.set_draft(text).await,
+            None | Some(Err(_)) => self.sessions.set_draft(session_id, text).await,
+        }
     }
 
     /// Reads the complete message tree of `session_id`, from its log unless the session is
@@ -66,9 +64,8 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     ///
     /// [`SessionError::NotFound`] or [`SessionError::Store`] on failure.
     pub async fn list_messages(&self, session_id: Uuid) -> Result<SessionTree, SessionError> {
-        let handle = self.open_sessions.open(session_id);
-        let sessions = self.sessions.clone();
-        detached(async move { handle.list_messages(&sessions).await }).await
+        let handle = self.open_sessions.open(session_id)?;
+        detached(async move { handle.list_messages().await }).await
     }
 
     /// Renames `session_id` through its coordinated handle.
@@ -77,9 +74,9 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     ///
     /// [`SessionError`] when validation, lookup, or storage fails.
     pub async fn rename_session(&self, id: Uuid, title: &str) -> Result<Session, SessionError> {
-        let handle = self.open_sessions.open(id);
-        let (sessions, title) = (self.sessions.clone(), title.to_owned());
-        detached(async move { handle.rename(&sessions, &title).await }).await
+        let handle = self.open_sessions.open(id)?;
+        let title = title.to_owned();
+        detached(async move { handle.rename(&title).await }).await
     }
 
     /// Switches the active branch leaf of `session_id` while idle.
@@ -92,13 +89,8 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         session_id: Uuid,
         leaf_id: Option<Uuid>,
     ) -> Result<Session, AgentError> {
-        let handle = self.open_sessions.open(session_id);
-        let sessions = self.sessions.clone();
-        detached(async move {
-            let updated = handle.set_leaf(&sessions, leaf_id).await?;
-            updated.ok_or(AgentError::SessionBusy)
-        })
-        .await
+        let handle = self.open_sessions.open(session_id)?;
+        detached(async move { handle.set_leaf(leaf_id).await }).await
     }
 
     /// Sets or clears a branch label on `message_id`.
@@ -111,19 +103,13 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         session_id: Uuid,
         message_id: Uuid,
         label: &str,
-    ) -> Result<StoredMessage, SessionError> {
-        let handle = self.open_sessions.open(session_id);
-        let (sessions, label) = (self.sessions.clone(), label.to_owned());
-        detached(async move {
-            handle
-                .set_message_label(&sessions, message_id, &label)
-                .await
-        })
-        .await
+    ) -> Result<Arc<StoredMessage>, SessionError> {
+        let handle = self.open_sessions.open(session_id)?;
+        let label = label.to_owned();
+        detached(async move { handle.set_message_label(message_id, &label).await }).await
     }
 
-    /// Aborts any active run, waits for it to settle outside the tree lock, closes the
-    /// session's tree and log, and deletes its files with [`SessionService::delete`](lemma_store::session::SessionService::delete).
+    /// Aborts any active run, waits for it to end, then deletes the session's files with [`SessionService::delete`](lemma_store::session::SessionService::delete).
     ///
     /// A failed deletion leaves the session listed and usable, and calling this again
     /// finishes the job.
@@ -132,23 +118,9 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     ///
     /// [`SessionError::NotFound`] when missing or [`SessionError::Store`] on I/O failure.
     pub async fn delete_session(&self, session_id: Uuid) -> Result<(), SessionError> {
-        self.sessions
-            .find(session_id)
-            .ok_or(SessionError::NotFound)?;
-        let sessions = self.sessions.clone();
         let open_sessions = Arc::clone(&self.open_sessions);
-        detached(async move {
-            let handle = open_sessions.open(session_id);
-            handle.slot.abort();
-            handle.slot.wait_idle().await;
-            let mut state = handle.lock_tree().await;
-            state.loaded = None;
-            sessions.delete(session_id).await?;
-            state.deleted = true;
-            open_sessions.remove(session_id);
-            Ok(())
-        })
-        .await
+        let handle = open_sessions.open(session_id)?;
+        detached(async move { handle.delete(&open_sessions).await }).await
     }
 
     /// Streams reader-coalesced [`WatchFrame`] batches for `session_id`.
@@ -166,10 +138,9 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         after_seq: u64,
         epoch: u64,
     ) -> Result<impl Stream<Item = WatchFrame> + Send + 'static + use<C, T>, AgentError> {
-        self.ensure_session_exists(session_id)?;
         Ok(session_watch::watch_frames(
             Arc::clone(&self.open_sessions),
-            self.open_sessions.open(session_id),
+            self.open_sessions.open(session_id)?,
             after_seq,
             epoch,
         ))
@@ -185,29 +156,24 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     }
 
     /// Clears pending queues and cancels any active run on `session_id`.
-    pub fn abort_session(&self, session_id: Uuid) {
-        self.open_sessions.abort(session_id);
+    pub async fn abort_session(&self, session_id: Uuid) {
+        if let Some(handle) = self.open_sessions.find(session_id) {
+            handle.abort().await;
+        }
     }
 
     /// User message ID of the turn currently running on `session_id`, if any.
     #[must_use]
     pub fn active_message_id(&self, session_id: Uuid) -> Option<Uuid> {
-        self.open_sessions.active_message_id(session_id)
+        self.open_sessions.statuses.active_message_id(session_id)
     }
 
     /// Triggers global engine shutdown, closing all active watch streams and aborting runs.
     pub fn shutdown(&self) {
-        self.open_sessions.shutdown();
+        self.open_sessions.shutdown.cancel_immediate();
     }
 
     pub(crate) async fn wait_all_idle(&self) {
         self.open_sessions.wait_all_idle().await;
-    }
-
-    fn ensure_session_exists(&self, session_id: Uuid) -> Result<(), AgentError> {
-        self.sessions
-            .find(session_id)
-            .map(|_| ())
-            .ok_or(AgentError::SessionNotFound)
     }
 }

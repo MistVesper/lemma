@@ -97,7 +97,7 @@ async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
 -> Result<(), Box<dyn Error>> {
     let env = setup(StalledAdapter, false).await?;
 
-    env.agent.abort_session(env.session_id);
+    env.agent.abort_session(env.session_id).await;
     env.agent.send_input(env.request()).await?;
     let mut live = Box::pin(watch_events(&env.agent, env.session_id, 0)?);
     let mut events = Vec::new();
@@ -112,7 +112,7 @@ async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
                 })
                 .await?;
             assert_eq!(queued.disposition, InputDisposition::QueuedFollowUp);
-            env.agent.abort_session(env.session_id);
+            env.agent.abort_session(env.session_id).await;
         }
         events.push(ev);
     }
@@ -161,7 +161,7 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
     let mut events = Vec::new();
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::ToolCallStarted { .. }) {
-            env.agent.abort_session(env.session_id);
+            env.agent.abort_session(env.session_id).await;
         }
         events.push(ev);
     }
@@ -210,7 +210,7 @@ async fn abort_before_first_stream_delta_settles_empty_aborted_assistant()
     let mut live = Box::pin(watch_events(&env.agent, env.session_id, 0)?);
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::TurnStarted { .. }) {
-            env.agent.abort_session(env.session_id);
+            env.agent.abort_session(env.session_id).await;
         }
     }
     let tree = env.agent.list_messages(env.session_id).await?;

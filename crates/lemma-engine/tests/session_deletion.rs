@@ -7,10 +7,12 @@ use std::error::Error;
 use std::fs;
 use std::sync::Arc;
 
-use futures::stream::{self, StreamExt};
+use futures::{FutureExt, StreamExt, stream};
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent};
-use lemma_engine::agent::{AgentError, SendInputRequest, SessionEventKind};
-use lemma_store::session::{SessionError, SessionService};
+use lemma_engine::agent::{
+    AgentError, InputDelivery, InputDisposition, SendInputRequest, SessionEventKind,
+};
+use lemma_store::session::{MessageStatus, SessionError, SessionService};
 use tokio::sync::Notify;
 
 use crate::common::{setup, watch_events};
@@ -110,5 +112,81 @@ async fn deleting_a_running_session_stops_its_run_and_keeps_its_bound_directory(
     assert_eq!(env.agent.active_message_id(session.id), None, "no run left");
     assert!(!env.sessions.log_path(session.id).exists(), "log");
     assert_eq!(fs::read_to_string(bound.join("kept.txt"))?, "kept");
+    Ok(())
+}
+
+#[tokio::test]
+async fn once_a_deletion_begins_no_input_queues_and_only_the_cleared_status_is_published()
+-> Result<(), Box<dyn Error>> {
+    let requested = Arc::new(Notify::new());
+    let env = setup(NeverAnswers(Arc::clone(&requested)), false).await?;
+    let mut statuses = Box::pin(env.agent.watch_session_statuses());
+    let started = env.agent.send_input(env.request()).await?;
+    requested.notified().await;
+
+    let mut deletion = Box::pin(env.agent.delete_session(env.session_id));
+    assert!(
+        futures::poll!(&mut deletion).is_pending(),
+        "the run is active"
+    );
+    let queued = env
+        .agent
+        .send_input(SendInputRequest {
+            delivery: InputDelivery::FollowUp,
+            ..env.request()
+        })
+        .await;
+    let repeated = env.agent.delete_session(env.session_id).await;
+    deletion.await?;
+
+    assert!(
+        matches!(repeated, Err(SessionError::NotFound)),
+        "{repeated:?}"
+    );
+    assert!(
+        matches!(queued, Err(AgentError::SessionNotFound)),
+        "{queued:?}"
+    );
+    let mut published = Vec::new();
+    while let Some(Some(changed)) = statuses.next().now_or_never() {
+        published.extend(
+            changed
+                .into_iter()
+                .map(|status| (status.active_message_id, status.last_outcome)),
+        );
+    }
+    assert_eq!(
+        published,
+        [(Some(started.message_id), None), (None, None)],
+        "the aborted run publishes no outcome"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_running_session_whose_deletion_fails_is_idle_and_takes_the_next_input()
+-> Result<(), Box<dyn Error>> {
+    let requested = Arc::new(Notify::new());
+    let env = setup(NeverAnswers(Arc::clone(&requested)), false).await?;
+    env.agent.set_draft(Some(env.session_id), "unsent").await?;
+    fs::create_dir(env.data_dir().join("drafts.json.tmp"))?;
+    env.agent.send_input(env.request()).await?;
+    requested.notified().await;
+
+    let failed = env.agent.delete_session(env.session_id).await;
+
+    assert!(matches!(failed, Err(SessionError::Store(_))), "{failed:?}");
+    assert_eq!(env.agent.active_message_id(env.session_id), None);
+    let messages = env.agent.list_messages(env.session_id).await?.messages;
+    assert!(
+        matches!(messages.as_slice(), [_, reply] if reply.status == MessageStatus::Aborted),
+        "the aborted reply is saved: {messages:?}"
+    );
+    let next = env.agent.send_input(env.request()).await?;
+    assert_eq!(next.disposition, InputDisposition::Started);
+    assert_eq!(
+        env.agent.active_message_id(env.session_id),
+        Some(next.message_id)
+    );
     Ok(())
 }

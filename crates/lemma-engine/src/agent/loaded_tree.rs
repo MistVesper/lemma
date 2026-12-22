@@ -2,23 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use lemma_core::{ContentBlock, Message as CoreMessage, StopReason};
+use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, ToolCall};
 use lemma_store::session::{Message as StoredMessage, MessageStatus, Session, SessionError};
 use uuid::Uuid;
 
 use crate::agent::branch_target::BranchTarget;
-
-/// Synthetic record needed to close a turn left open at the active leaf.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum UnclosedTurnAction {
-    /// Append the assistant reply that closes the turn left open at the active leaf.
-    ClosingAssistant,
-    /// Append an error `ToolResult` for an unanswered `ToolCall` on the active assistant step.
-    CancelledToolResult {
-        tool_call_id: String,
-        tool_name: String,
-    },
-}
 
 #[derive(Debug)]
 pub(crate) struct LoadedTree {
@@ -102,37 +90,22 @@ impl LoadedTree {
                 )
             })
         });
-        if has_tool_child || !self.unanswered_tool_calls_from(entry).is_empty() {
+        if has_tool_child || !self.open_calls(entry).is_empty() {
             return Err(SessionError::InvalidBranchPoint);
         }
         Ok(())
     }
 
-    /// Actions that close a turn the log left open at the active leaf: the tool results its
-    /// unanswered calls never produced, then the reply the turn still owes.
-    pub(crate) fn unclosed_actions(&self) -> Vec<UnclosedTurnAction> {
-        match self.active_leaf() {
-            Some(leaf) if self.owes_reply(leaf) => self.closing_actions(leaf),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Actions that record a failed turn at the active leaf: the tool results its unanswered
-    /// calls never produced, then the failed reply the turn owes.
-    pub(crate) fn failed_turn_actions(&self) -> Vec<UnclosedTurnAction> {
-        self.active_leaf()
-            .map_or_else(Vec::new, |leaf| self.closing_actions(leaf))
-    }
-
-    pub(crate) fn push_message(&mut self, msg: StoredMessage) -> Arc<StoredMessage> {
-        self.meta.leaf_id = Some(msg.id);
-        self.meta.updated_at = msg.created_at;
+    pub(crate) fn push(&mut self, message: Arc<StoredMessage>) {
+        self.meta.leaf_id = Some(message.id);
+        self.meta.updated_at = message.created_at;
         let idx = self.messages.len();
-        self.index_by_id.insert(msg.id, idx);
-        self.children.entry(msg.parent_id).or_default().push(idx);
-        let shared = Arc::new(msg);
-        self.messages.push(Arc::clone(&shared));
-        shared
+        self.index_by_id.insert(message.id, idx);
+        self.children
+            .entry(message.parent_id)
+            .or_default()
+            .push(idx);
+        self.messages.push(message);
     }
 
     pub(crate) fn apply_label(
@@ -157,93 +130,69 @@ impl LoadedTree {
         self.meta.updated_at = updated_at;
     }
 
-    fn active_leaf(&self) -> Option<&StoredMessage> {
-        let lid = self.meta.leaf_id?;
-        let &idx = self.index_by_id.get(&lid)?;
-        Some(self.messages[idx].as_ref())
+    pub(crate) fn active_leaf(&self) -> Option<&StoredMessage> {
+        self.find(self.meta.leaf_id?)
     }
 
-    fn cancelled_results(&self, leaf: &StoredMessage) -> Vec<UnclosedTurnAction> {
-        self.unanswered_tool_calls_from(leaf)
-            .into_iter()
-            .map(
-                |(tool_call_id, tool_name)| UnclosedTurnAction::CancelledToolResult {
-                    tool_call_id,
-                    tool_name,
-                },
-            )
-            .collect()
+    /// Calls without a result of the step the active leaf belongs to.
+    pub(crate) fn active_calls(&self) -> Vec<(u32, &ToolCall)> {
+        self.active_leaf()
+            .map_or_else(Vec::new, |leaf| self.open_calls(leaf))
     }
 
-    /// Whether the turn `leaf` belongs to still owes the assistant reply that follows it.
-    fn owes_reply(&self, leaf: &StoredMessage) -> bool {
+    /// Calls without a result of the step `leaf` belongs to, in call order, each with its
+    /// index among the visible blocks of the step.
+    pub(crate) fn open_calls(&self, leaf: &StoredMessage) -> Vec<(u32, &ToolCall)> {
+        let (step, answered) = self.step_of(leaf);
+        let mut calls = Vec::new();
+        let mut visible_index = 0;
+        for block in step
+            .filter(|step| is_tool_step(step))
+            .map_or(&[][..], |step| step.body.content())
+        {
+            if let ContentBlock::ToolCall(call) = block
+                && !answered.contains(call.id.as_str())
+            {
+                calls.push((visible_index, call));
+            }
+            visible_index += u32::from(block.is_visible());
+        }
+        calls
+    }
+
+    /// Whether the turn at the active leaf still owes the reply that ends it.
+    pub(crate) fn owes_reply(&self) -> bool {
+        let Some(leaf) = self.active_leaf() else {
+            return false;
+        };
         match &leaf.body {
-            CoreMessage::User { .. } => self
-                .children
-                .get(&Some(leaf.id))
-                .is_none_or(|kids| kids.is_empty()),
-            CoreMessage::Assistant { .. } => {
-                asked_for_tools(leaf) && !self.unanswered_tool_calls_from(leaf).is_empty()
-            }
-            CoreMessage::ToolResult { .. } => self.step_of(leaf).is_some_and(asked_for_tools),
+            CoreMessage::User { .. } => !self.children.contains_key(&Some(leaf.id)),
+            CoreMessage::Assistant { .. } => !self.open_calls(leaf).is_empty(),
+            CoreMessage::ToolResult { .. } => self.step_of(leaf).0.is_some_and(is_tool_step),
         }
     }
 
-    /// The message the run of tool results ending at `leaf` follows.
-    fn step_of<'tree>(&'tree self, leaf: &'tree StoredMessage) -> Option<&'tree StoredMessage> {
-        let mut node = leaf;
-        while matches!(node.body, CoreMessage::ToolResult { .. }) {
-            node = self.messages[*self.index_by_id.get(&node.parent_id?)?].as_ref();
-        }
-        Some(node)
-    }
-
-    fn closing_actions(&self, leaf: &StoredMessage) -> Vec<UnclosedTurnAction> {
-        let mut actions = self.cancelled_results(leaf);
-        actions.push(UnclosedTurnAction::ClosingAssistant);
-        actions
-    }
-
-    fn unanswered_tool_calls_from(&self, start: &StoredMessage) -> Vec<(String, String)> {
+    /// The message `leaf` follows once the tool results it ends are skipped, and the calls
+    /// those results answer.
+    fn step_of(&self, leaf: &StoredMessage) -> (Option<&StoredMessage>, HashSet<&str>) {
         let mut answered = HashSet::new();
-        let mut cursor = Some(start);
-        while let Some(node) = cursor {
-            match &node.body {
-                CoreMessage::ToolResult { tool_call_id, .. } => {
-                    answered.insert(tool_call_id.as_str());
-                    cursor = node
-                        .parent_id
-                        .and_then(|pid| self.index_by_id.get(&pid))
-                        .map(|&idx| self.messages[idx].as_ref());
-                }
-                CoreMessage::Assistant {
-                    content,
-                    stop_reason,
-                    ..
-                } => {
-                    if node.status != MessageStatus::Done || *stop_reason != StopReason::ToolUse {
-                        return Vec::new();
-                    }
-                    return content
-                        .iter()
-                        .filter_map(|block| match block {
-                            ContentBlock::ToolCall(call)
-                                if !answered.contains(call.id.as_str()) =>
-                            {
-                                Some((call.id.clone(), call.name.clone()))
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                }
-                CoreMessage::User { .. } => return Vec::new(),
-            }
+        let mut cursor = self.find(leaf.id);
+        while let Some(node) = cursor
+            && let CoreMessage::ToolResult { tool_call_id, .. } = &node.body
+        {
+            answered.insert(tool_call_id.as_str());
+            cursor = node.parent_id.and_then(|id| self.find(id));
         }
-        Vec::new()
+        (cursor, answered)
+    }
+
+    fn find(&self, id: Uuid) -> Option<&StoredMessage> {
+        let &idx = self.index_by_id.get(&id)?;
+        Some(self.messages[idx].as_ref())
     }
 }
 
-fn asked_for_tools(message: &StoredMessage) -> bool {
+fn is_tool_step(message: &StoredMessage) -> bool {
     matches!(
         (&message.body, message.status),
         (
@@ -258,39 +207,59 @@ fn asked_for_tools(message: &StoredMessage) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use std::sync::Arc;
+
+    use chrono::DateTime;
     use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent, ToolCall};
     use lemma_store::session::{Message as StoredMessage, MessageStatus, Session};
     use serde_json::Map;
     use uuid::Uuid;
 
-    use super::{BranchTarget, LoadedTree, SessionError, UnclosedTurnAction};
+    use super::{BranchTarget, LoadedTree, SessionError};
 
     fn make_session(leaf_id: Option<Uuid>) -> Session {
-        let now = Utc::now();
         Session {
             id: Uuid::new_v4(),
             title: "Original".to_owned(),
             leaf_id,
             directory: None,
-            created_at: now,
-            updated_at: now,
+            created_at: DateTime::UNIX_EPOCH,
+            updated_at: DateTime::UNIX_EPOCH,
         }
     }
 
-    fn make_msg(session_id: Uuid, parent_id: Option<Uuid>, body: CoreMessage) -> StoredMessage {
-        StoredMessage {
-            id: Uuid::new_v4(),
-            session_id,
+    fn push_with_status(
+        tree: &mut LoadedTree,
+        parent_id: Option<Uuid>,
+        body: CoreMessage,
+        status: MessageStatus,
+    ) -> Uuid {
+        let id = Uuid::new_v4();
+        tree.push(Arc::new(StoredMessage {
+            id,
+            session_id: tree.meta.id,
             parent_id,
             body,
-            status: MessageStatus::Done,
+            status,
             failure: None,
             provider_id: None,
             model: None,
             api_format: None,
             label: None,
-            created_at: Utc::now(),
+            created_at: DateTime::UNIX_EPOCH,
+        }));
+        id
+    }
+
+    fn push(tree: &mut LoadedTree, parent_id: Option<Uuid>, body: CoreMessage) -> Uuid {
+        push_with_status(tree, parent_id, body, MessageStatus::Done)
+    }
+
+    fn user(text: &str) -> CoreMessage {
+        CoreMessage::User {
+            content: vec![ContentBlock::Text(TextContent {
+                text: text.to_owned(),
+            })],
         }
     }
 
@@ -320,120 +289,46 @@ mod tests {
     #[test]
     fn partially_answered_steps_stay_open_and_aborted_steps_close_the_turn() {
         let mut tree = LoadedTree::from_session(make_session(None), Vec::new());
-        let sid = tree.meta.id;
-        let user = tree.push_message(make_msg(
-            sid,
-            None,
-            CoreMessage::User {
-                content: vec![ContentBlock::Text(TextContent {
-                    text: "run tools".to_owned(),
-                })],
-            },
-        ));
-        let step = tree.push_message(make_msg(
-            sid,
-            Some(user.id),
+        let prompt = push(&mut tree, None, user("run tools"));
+        let step = push(
+            &mut tree,
+            Some(prompt),
             calls(&[("c1", "read_file"), ("c2", "write_file")]),
-        ));
-        let first = tree.push_message(make_msg(sid, Some(step.id), tool_result("c1", "read_file")));
-        assert_eq!(
-            tree.unclosed_actions(),
-            vec![
-                UnclosedTurnAction::CancelledToolResult {
-                    tool_call_id: "c2".to_owned(),
-                    tool_name: "write_file".to_owned(),
-                },
-                UnclosedTurnAction::ClosingAssistant,
-            ],
-            "the unanswered call is cancelled and the turn still owes a reply"
         );
-        for open in [step.id, first.id] {
-            assert!(matches!(
-                tree.validate_turn_boundary(open),
-                Err(SessionError::InvalidBranchPoint)
-            ));
+        let first = push(&mut tree, Some(step), tool_result("c1", "read_file"));
+        for open in [step, first] {
+            assert!(
+                matches!(
+                    tree.validate_turn_boundary(open),
+                    Err(SessionError::InvalidBranchPoint)
+                ),
+                "a step with an unanswered call is no branch point"
+            );
         }
 
-        let second = tree.push_message(make_msg(
-            sid,
-            Some(first.id),
-            tool_result("c2", "write_file"),
-        ));
-        assert_eq!(
-            tree.unclosed_actions(),
-            vec![UnclosedTurnAction::ClosingAssistant],
-            "answered tool results still owe the next step"
-        );
-        assert!(tree.validate_turn_boundary(second.id).is_ok());
-
-        let mut aborted = make_msg(sid, Some(second.id), calls(&[("c3", "bash")]));
-        aborted.status = MessageStatus::Aborted;
-        let aborted = tree.push_message(aborted);
+        let second = push(&mut tree, Some(first), tool_result("c2", "write_file"));
         assert!(
-            tree.unclosed_actions().is_empty(),
+            tree.validate_turn_boundary(second).is_ok(),
+            "the last result of a step is a branch point"
+        );
+
+        let aborted = push_with_status(
+            &mut tree,
+            Some(second),
+            calls(&[("c3", "bash")]),
+            MessageStatus::Aborted,
+        );
+        assert!(
+            tree.active_calls().is_empty(),
             "an aborted step leaves no call to answer"
         );
-        assert!(tree.validate_turn_boundary(aborted.id).is_ok());
-    }
-
-    #[test]
-    fn a_failed_turn_owes_a_closing_reply_at_every_leaf() {
-        let mut tree = LoadedTree::from_session(make_session(None), Vec::new());
-        let sid = tree.meta.id;
-        let user = tree.push_message(make_msg(
-            sid,
-            None,
-            CoreMessage::User {
-                content: vec![ContentBlock::Text(TextContent {
-                    text: "run tools".to_owned(),
-                })],
-            },
-        ));
-        assert_eq!(
-            tree.failed_turn_actions(),
-            vec![UnclosedTurnAction::ClosingAssistant],
-            "a user leaf owes the failed reply"
-        );
-
-        let step = tree.push_message(make_msg(
-            sid,
-            Some(user.id),
-            calls(&[("c1", "read_file"), ("c2", "write_file")]),
-        ));
-        assert_eq!(
-            tree.failed_turn_actions(),
-            vec![
-                UnclosedTurnAction::CancelledToolResult {
-                    tool_call_id: "c1".to_owned(),
-                    tool_name: "read_file".to_owned(),
-                },
-                UnclosedTurnAction::CancelledToolResult {
-                    tool_call_id: "c2".to_owned(),
-                    tool_name: "write_file".to_owned(),
-                },
-                UnclosedTurnAction::ClosingAssistant,
-            ],
-            "an unanswered step cancels its calls and then fails"
-        );
-
-        let answered =
-            tree.push_message(make_msg(sid, Some(step.id), tool_result("c1", "read_file")));
-        tree.push_message(make_msg(
-            sid,
-            Some(answered.id),
-            tool_result("c2", "write_file"),
-        ));
-        assert_eq!(
-            tree.failed_turn_actions(),
-            vec![UnclosedTurnAction::ClosingAssistant],
-            "a tool result leaf still owes the failed reply"
-        );
+        assert!(!tree.owes_reply(), "an aborted step ends the turn");
+        assert!(tree.validate_turn_boundary(aborted).is_ok());
     }
 
     #[test]
     fn loaded_tree_covers_missing_leaf_boundaries_rename_and_orphan_tool_results() {
         let empty = LoadedTree::from_session(make_session(None), Vec::new());
-        assert!(empty.unclosed_actions().is_empty());
         assert!(matches!(
             empty.resolve_branch_parent(BranchTarget::ActiveLeaf),
             Ok(None)
@@ -453,29 +348,16 @@ mod tests {
             tree.resolve_branch_parent(BranchTarget::ActiveLeaf),
             Err(SessionError::Missing(_))
         ));
-        assert!(tree.unclosed_actions().is_empty());
+        assert!(!tree.owes_reply(), "a missing leaf owes nothing");
 
-        let now = Utc::now();
-        tree.apply_rename("Renamed".to_owned(), now);
+        let renamed_at = DateTime::from_timestamp_nanos(1);
+        tree.apply_rename("Renamed".to_owned(), renamed_at);
         assert_eq!(tree.meta.title, "Renamed");
+        assert_eq!(tree.meta.updated_at, renamed_at);
 
-        let sid = tree.meta.id;
-        let user = tree.push_message(make_msg(
-            sid,
-            None,
-            CoreMessage::User {
-                content: vec![ContentBlock::Text(TextContent {
-                    text: "hi".to_owned(),
-                })],
-            },
-        ));
-        assert_eq!(
-            tree.unclosed_actions().len(),
-            1,
-            "user leaf without child needs a closing reply"
-        );
+        let prompt = push(&mut tree, None, user("hi"));
         assert!(matches!(
-            tree.validate_turn_boundary(user.id),
+            tree.validate_turn_boundary(prompt),
             Err(SessionError::InvalidBranchPoint)
         ));
         assert!(matches!(
@@ -483,36 +365,19 @@ mod tests {
             Err(SessionError::InvalidBranchPoint)
         ));
         assert!(matches!(
-            tree.resolve_branch_parent(BranchTarget::Message(user.id)),
+            tree.resolve_branch_parent(BranchTarget::Message(prompt)),
             Err(SessionError::InvalidBranchPoint)
         ));
 
-        let assistant = tree.push_message(make_msg(
-            sid,
-            Some(user.id),
-            CoreMessage::Assistant {
-                content: vec![ContentBlock::ToolCall(ToolCall::new(
-                    "c1",
-                    "bash",
-                    Map::new(),
-                ))],
-                stop_reason: StopReason::ToolUse,
-                usage: None,
-            },
-        ));
+        let step = push(&mut tree, Some(prompt), calls(&[("c1", "bash")]));
         assert!(matches!(
-            tree.validate_turn_boundary(assistant.id),
+            tree.validate_turn_boundary(step),
             Err(SessionError::InvalidBranchPoint)
         ));
-        assert_eq!(
-            tree.unclosed_actions().len(),
-            2,
-            "the unanswered call is cancelled and the step still owes a reply"
-        );
 
-        let plain_assistant = tree.push_message(make_msg(
-            sid,
-            Some(user.id),
+        let reply = push(
+            &mut tree,
+            Some(prompt),
             CoreMessage::Assistant {
                 content: vec![ContentBlock::Text(TextContent {
                     text: "done".to_owned(),
@@ -520,53 +385,25 @@ mod tests {
                 stop_reason: StopReason::Stop,
                 usage: None,
             },
-        ));
+        );
         assert_eq!(
             tree.resolve_branch_parent(BranchTarget::ActiveLeaf).ok(),
-            Some(Some(plain_assistant.id))
+            Some(Some(reply))
         );
         assert_eq!(
-            tree.resolve_branch_parent(BranchTarget::Message(plain_assistant.id))
+            tree.resolve_branch_parent(BranchTarget::Message(reply))
                 .ok(),
-            Some(Some(plain_assistant.id))
-        );
-        assert!(tree.unclosed_actions().is_empty());
-
-        tree.apply_leaf(Some(user.id), now);
-        assert!(
-            tree.unclosed_actions().is_empty(),
-            "user leaf with child needs no closing reply"
+            Some(Some(reply))
         );
 
-        let tool_under_user = tree.push_message(make_msg(
-            sid,
-            Some(user.id),
-            CoreMessage::ToolResult {
-                tool_call_id: "c1".to_owned(),
-                tool_name: "bash".to_owned(),
-                content: Vec::new(),
-                is_error: false,
-                details: None,
-                started_at: None,
-                finished_at: None,
-            },
-        ));
-        assert!(tree.unclosed_actions().is_empty());
-        assert!(tree.validate_turn_boundary(tool_under_user.id).is_ok());
+        tree.apply_leaf(Some(prompt), renamed_at);
+        assert!(!tree.owes_reply(), "an answered input owes nothing");
 
-        let orphan_tool = tree.push_message(make_msg(
-            sid,
-            None,
-            CoreMessage::ToolResult {
-                tool_call_id: "c2".to_owned(),
-                tool_name: "bash".to_owned(),
-                content: Vec::new(),
-                is_error: false,
-                details: None,
-                started_at: None,
-                finished_at: None,
-            },
-        ));
-        assert!(tree.validate_turn_boundary(orphan_tool.id).is_ok());
+        let tool_under_user = push(&mut tree, Some(prompt), tool_result("c1", "bash"));
+        assert!(!tree.owes_reply(), "a result without a step owes nothing");
+        assert!(tree.validate_turn_boundary(tool_under_user).is_ok());
+
+        let orphan_tool = push(&mut tree, None, tool_result("c2", "bash"));
+        assert!(tree.validate_turn_boundary(orphan_tool).is_ok());
     }
 }

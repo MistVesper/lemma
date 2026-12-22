@@ -17,5 +17,7 @@ where
     E: From<SessionError> + Send + 'static,
 {
     let joined = task::spawn(change).await;
-    joined.map_err(|panicked| SessionError::from(io::Error::from(panicked)))?
+    joined
+        .map_err(io::Error::from)
+        .map_err(SessionError::from)?
 }

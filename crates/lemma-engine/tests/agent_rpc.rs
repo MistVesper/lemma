@@ -23,6 +23,7 @@ use futures::{StreamExt, stream};
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_proto::lemma::v1::not_found::Resource;
+use lemma_store::session::{MessageStatus, SessionLogWriter};
 use serde_json::{Value, json};
 
 const SEND_INPUT: &str = "/lemma.v1.AgentService/SendInput";
@@ -1597,5 +1598,42 @@ async fn algebraic_request_params_and_builtin_web_search_round_trip_across_all_f
     );
 
     setup.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn closing_the_engine_saves_the_partial_reply_of_a_running_turn() -> Result<(), Box<dyn Error>>
+{
+    let mut setup = setup().await?;
+    setup.send_input("hang", "hi").await?;
+    let mut frames = setup.watch(0).await?;
+    let mut seen = Vec::new();
+    while !seen.contains(&"text:0:partial".to_owned()) {
+        match setup.engine.next_frame(&mut frames).await? {
+            Some(Frame::Message(frame)) => seen.extend(labels(&flatten_events(&[frame]))),
+            other => return Err(format!("turn ended early: {other:?}").into()),
+        }
+    }
+    let log = setup
+        .engine
+        .data_dir()
+        .join("sessions")
+        .join(format!("{}.jsonl", setup.session_id));
+
+    setup.engine.close().await;
+
+    let (logged, _) = SessionLogWriter::load(log).await?;
+    let statuses: Vec<_> = logged
+        .messages
+        .iter()
+        .map(|message| (message.status, message.body.visible_text()))
+        .collect();
+    assert_eq!(
+        statuses,
+        [
+            (MessageStatus::Done, "hi".to_owned()),
+            (MessageStatus::Aborted, "partial".to_owned())
+        ]
+    );
     Ok(())
 }

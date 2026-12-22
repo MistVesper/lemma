@@ -573,8 +573,8 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
     let mut from_zero = Box::pin(watch_events(&agent, session_id, 0)?);
     let mut from_after = Box::pin(watch_events(&agent, session_id, second_seq)?);
 
-    agent.abort_session(Uuid::new_v4());
-    agent.abort_session(session_id);
+    agent.abort_session(Uuid::new_v4()).await;
+    agent.abort_session(session_id).await;
 
     let replayed: Vec<_> = from_zero.as_mut().collect().await;
     let tail: Vec<_> = from_after.as_mut().collect().await;
@@ -670,7 +670,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
                     params: TurnParams::ModelDefaults,
                 })
                 .await?;
-            agent.abort_session(session_id);
+            agent.abort_session(session_id).await;
         }
         events.push(event);
     }
@@ -806,7 +806,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         .await;
     assert!(matches!(busy_branch, Err(AgentError::SessionBusy)));
 
-    agent.abort_session(session_id);
+    agent.abort_session(session_id).await;
     let _: Vec<_> = live.collect().await;
     assert_eq!(agent.active_message_id(session_id), None);
     Ok(())

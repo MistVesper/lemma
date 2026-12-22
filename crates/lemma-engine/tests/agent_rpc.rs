@@ -16,8 +16,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use common::{
     DataDir, Expected, Frame, Frames, Reply, TestEngine, assert_expected, assert_failure,
-    assert_internal, assert_stream_expected, directory_failure, field_failure, not_found_failure,
-    precondition_failure, serve,
+    assert_internal_reply, assert_stream_expected, directory_failure, field_failure,
+    not_found_failure, precondition_failure, serve,
 };
 use futures::{StreamExt, stream};
 use lemma_proto::lemma::v1;
@@ -1224,7 +1224,7 @@ async fn invalid_requests_carry_their_failures_and_turns_fail_on_bad_workspaces(
     fs::remove_dir_all(&workspaces)?;
     fs::write(&workspaces, "not a directory")?;
     let without_workspace = setup.send_input("answer", "hi").await?;
-    assert_internal(&without_workspace, "create workspace");
+    assert_internal_reply(&without_workspace, "create workspace");
 
     setup.engine.close().await;
     Ok(())
@@ -1314,12 +1314,12 @@ async fn branching_labels_and_leaf_updates_operate_on_the_message_tree()
             }),
         )
         .await?;
-    assert_internal(&bad_leaf, "invalid branch point");
+    assert_internal_reply(&bad_leaf, "invalid branch point");
 
     let bad_branch = setup
         .send_branch("answer", "bad", false, Some(&user1_id))
         .await?;
-    assert_internal(&bad_branch, "invalid branch point");
+    assert_internal_reply(&bad_branch, "invalid branch point");
 
     setup.engine.close().await;
     Ok(())

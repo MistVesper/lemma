@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports, unused_macros)]
 
 use std::env;
 use std::error::Error;
@@ -274,7 +274,7 @@ pub(crate) fn assert_failure(reply: &Reply, expected: &v1::Failure) {
     assert_eq!(reply.body["code"], code_of(expected), "code of {reply:?}");
 }
 
-pub(crate) fn assert_internal(reply: &Reply, detail_prefix: &str) {
+pub(crate) fn assert_internal_reply(reply: &Reply, detail_prefix: &str) {
     let failure = failure_of(&reply.body);
     assert_eq!(reply.status, 500, "internal status of {reply:?}");
     assert_eq!(reply.body["code"], "internal", "internal code of {reply:?}");
@@ -324,7 +324,7 @@ pub(crate) enum Expected {
 pub(crate) fn assert_expected(reply: &Reply, expected: &Expected) {
     match expected {
         Expected::Failure(failure) => assert_failure(reply, failure),
-        Expected::Internal(prefix) => assert_internal(reply, prefix),
+        Expected::Internal(prefix) => assert_internal_reply(reply, prefix),
     }
 }
 
@@ -346,13 +346,57 @@ pub(crate) fn assert_stream_expected(end: &Value, expected: &Expected) {
     }
 }
 
+// --- Native engine helpers ---
+
+/// An engine over a temporary data directory that outlives it.
+pub(crate) async fn open_engine() -> Result<(DataDir, Engine), Box<dyn Error>> {
+    let dir = DataDir::new();
+    let engine = Engine::open(&dir.0).await?;
+    Ok((dir, engine))
+}
+
+/// The reply value of a call, whose `Reply` variant has the name of its `Request`.
+macro_rules! call {
+    ($engine:expr, $name:ident $(($request:expr))?) => {
+        match $engine.call(Request::$name $(($request))?).await {
+            Ok(Reply::$name(reply)) => reply,
+            other => panic!("{} answered {other:?}", stringify!($name)),
+        }
+    };
+}
+pub(crate) use call;
+
+pub(crate) fn rejected(reason: FailureReason) -> Failure {
+    Failure::new(reason, String::new())
+}
+
+pub(crate) fn broken_fields(violations: Vec<(Field, FieldRule)>) -> Failure {
+    let violations = violations
+        .into_iter()
+        .map(|(field, rule)| FieldViolation::new(field, rule))
+        .collect();
+    rejected(FailureReason::InvalidFields(violations))
+}
+
+pub(crate) fn assert_internal<R: Debug>(answer: &Result<R, Failure>, detail_prefix: &str) {
+    assert!(
+        matches!(
+            answer,
+            Err(Failure { reason: FailureReason::Internal, detail })
+                if detail.starts_with(detail_prefix)
+        ),
+        "expected an internal failure `{detail_prefix}…`, got {answer:?}"
+    );
+}
+
 // --- Agent test helpers ---
 use std::fmt::Debug;
 use std::sync::Arc;
 
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
-    FailureReason, ModelCapabilities, ModelError, ModelRequest, ParamDomain, ParamSpec,
+    FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRequest,
+    ParamDomain, ParamSpec,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,

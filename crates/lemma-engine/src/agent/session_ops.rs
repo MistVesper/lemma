@@ -5,6 +5,7 @@ use std::sync::Arc;
 use futures::Stream;
 use lemma_core::Connector;
 use lemma_exec::adapter::HttpTransport;
+use lemma_exec::tool::CancelToken;
 use lemma_store::session::{Message as StoredMessage, Session, SessionError};
 use uuid::Uuid;
 
@@ -171,6 +172,11 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// Triggers global engine shutdown, closing all active watch streams and aborting runs.
     pub fn shutdown(&self) {
         self.open_sessions.shutdown.cancel_immediate();
+    }
+
+    /// Cancelled once [`Self::shutdown`] has been called.
+    pub(crate) fn shutdown_token(&self) -> &CancelToken {
+        &self.open_sessions.shutdown
     }
 
     pub(crate) async fn wait_all_idle(&self) {

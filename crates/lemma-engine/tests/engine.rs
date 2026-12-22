@@ -1,4 +1,4 @@
-//! `Engine::open` failures, one per startup step.
+//! Opening an engine, with one failure per startup step, and closing it.
 
 mod common;
 

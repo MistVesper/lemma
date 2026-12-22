@@ -1,4 +1,4 @@
-//! Runtime engine: agent turn execution, ConnectRPC router, loopback HTTP server, and data-directory assembly.
+//! Runtime engine: agent turn execution, wire request handling, ConnectRPC router, loopback HTTP server, and data-directory assembly.
 
 pub mod agent;
 mod data_dir_lock;
@@ -8,6 +8,8 @@ mod failure_log;
 pub mod logging;
 mod loopback_host;
 mod loopback_server;
+mod projection;
+mod request;
 mod rpc;
 
 pub use engine::Engine;

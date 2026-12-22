@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -92,7 +92,8 @@ pub struct ParamSpec {
 }
 
 /// Runtime value supplied for one parameter on a user turn.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "case", content = "value", rename_all = "camelCase")]
 pub enum ParamValue {
     /// Boolean value.
     Bool(bool),
@@ -103,7 +104,7 @@ pub enum ParamValue {
     /// Wire enum string value.
     Str(String),
     /// List of strings.
-    List(Vec<String>),
+    Strings(Vec<String>),
 }
 
 impl ParamValue {
@@ -145,8 +146,8 @@ impl ParamValue {
         }
     }
 
-    pub(crate) fn as_list(&self) -> Vec<String> {
-        if let Self::List(items) = self {
+    pub(crate) fn as_strings(&self) -> Vec<String> {
+        if let Self::Strings(items) = self {
             items.clone()
         } else {
             Vec::new()
@@ -174,17 +175,19 @@ pub(crate) fn clamp_f64(val: f64, min: f64, max: f64) -> Option<f64> {
 }
 
 /// Per-turn parameter selection semantics.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "case", content = "value", rename_all = "camelCase")]
 pub enum TurnParams {
-    /// Omitted `RequestParams`: apply every mounted parameter's `default_value`.
+    /// Applies every mounted parameter's `default_value`.
     #[default]
     ModelDefaults,
-    /// Present `RequestParams`: send only explicitly provided mounted keys.
-    Explicit(BTreeMap<String, ParamValue>),
+    /// Sends only the given mounted keys.
+    Explicit(HashMap<String, ParamValue>),
 }
 
 /// Per-turn web search routing mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum WebSearchMode {
     /// Disables both vendor built-in web search and local web tools.
     Off,
@@ -195,7 +198,8 @@ pub enum WebSearchMode {
 }
 
 /// Client UI surface where a capability or parameter appears.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ParamSurface {
     /// Static model capability switch in the model editor.
     Capability,

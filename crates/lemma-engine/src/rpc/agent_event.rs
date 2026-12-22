@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use buffa::MessageField;
 use buffa_types::google::protobuf::Timestamp;
@@ -33,7 +33,7 @@ pub(crate) fn turn_params_from_proto(params: Option<&v1::RequestParamsView<'_>>)
     let Some(raw) = params else {
         return TurnParams::ModelDefaults;
     };
-    let mut map = BTreeMap::new();
+    let mut map = HashMap::new();
     for (key, value) in &raw.values {
         let parsed = match &value.kind {
             Some(ParamValueKindView::Flag(flag)) => ParamValue::Bool(*flag),
@@ -41,7 +41,7 @@ pub(crate) fn turn_params_from_proto(params: Option<&v1::RequestParamsView<'_>>)
             Some(ParamValueKindView::FloatVal(n)) => ParamValue::Float(*n),
             Some(ParamValueKindView::StrVal(s)) => ParamValue::Str((*s).to_owned()),
             Some(ParamValueKindView::ListVal(list)) => {
-                ParamValue::List(list.items.iter().map(ToString::to_string).collect())
+                ParamValue::Strings(list.items.iter().map(ToString::to_string).collect())
             }
             None => continue,
         };

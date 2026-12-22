@@ -1,6 +1,6 @@
 //! Provider flows against `providers.json` in a temporary data directory.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -694,7 +694,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     let listed = providers.list().await;
 
     let openai = find_predefined(&listed, "openai-chat").ok_or("openai-chat missing")?;
-    let mut overrides = BTreeMap::new();
+    let mut overrides = HashMap::new();
     overrides.insert(
         "reasoning_effort".to_owned(),
         ParamValue::Str("max".to_owned()),

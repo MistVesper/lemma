@@ -75,8 +75,8 @@ pub(crate) fn derive_turn_plan(
             ParamKey::PresencePenalty => wire.presence_penalty = val.as_float(),
             ParamKey::Seed => wire.seed = val.as_int(),
             ParamKey::MediaResolution => wire.media_resolution = val.as_str(),
-            ParamKey::Stop => wire.stop = val.as_list(),
-            ParamKey::StopSequences => wire.stop_sequences = val.as_list(),
+            ParamKey::Stop => wire.stop = val.as_strings(),
+            ParamKey::StopSequences => wire.stop_sequences = val.as_strings(),
         }
     }
 

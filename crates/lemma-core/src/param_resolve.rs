@@ -253,7 +253,7 @@ pub(crate) fn coerce_param_value(raw: &ParamValue, domain: &ParamDomain) -> Opti
         (ParamValue::Str(v), ParamDomain::Enum { values, .. }) => {
             (values.is_empty() || values.contains(v)).then(|| ParamValue::Str(v.clone()))
         }
-        (ParamValue::List(items), ParamDomain::StringList { max_items }) => {
+        (ParamValue::Strings(items), ParamDomain::StringList { max_items }) => {
             let cap = (*max_items).max(1) as usize;
             let filtered: Vec<String> = items
                 .iter()
@@ -261,7 +261,7 @@ pub(crate) fn coerce_param_value(raw: &ParamValue, domain: &ParamDomain) -> Opti
                 .take(cap)
                 .cloned()
                 .collect();
-            (!filtered.is_empty()).then_some(ParamValue::List(filtered))
+            (!filtered.is_empty()).then_some(ParamValue::Strings(filtered))
         }
         _ => None,
     }

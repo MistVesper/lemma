@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use lemma_core::wire::{Reply, Request};
+use lemma_core::wire::{Reply, Request, WatchRequest};
 use lemma_core::{Failure, FailureReason};
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
 use lemma_store::provider::{ProviderError, ProviderService};
@@ -18,6 +18,7 @@ use crate::engine_open_error::EngineOpenError;
 use crate::logging;
 use crate::request::{self, RequestHandler};
 use crate::rpc;
+use crate::watch::Watch;
 
 type HostConnector = HttpConnector<ReqwestTransport>;
 
@@ -104,6 +105,19 @@ impl Engine {
                 inner.call_to_completion(request).await
             }
         }
+    }
+
+    /// Starts a watch that delivers the [`WatchFrame`](lemma_core::wire::WatchFrame) variant of
+    /// the same name.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] clients show, or [`FailureReason::Internal`] once shutdown has begun.
+    pub fn watch(&self, request: WatchRequest) -> Result<Watch, Failure> {
+        if self.inner.agent.shutdown_token().is_cancelled() {
+            return Err(shut_down());
+        }
+        self.inner.handler.watch(request)
     }
 
     /// Aborts active runs, ends every watch and network call, and rejects later calls.

@@ -10,7 +10,9 @@ use std::fs;
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
-use common::{assert_internal, broken_fields, call, open_engine, rejected, serve};
+use common::{
+    assert_internal, broken_fields, call, choice, flag, model, open_engine, param, rejected, serve,
+};
 use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest, Model,
     Provider, ProviderSource, Reply, Request, ResetProviderRequest, SetWebProviderOrderRequest,
@@ -48,39 +50,6 @@ async fn vendor() -> Result<String, Box<dyn Error>> {
         .route("/v1/models", models)
         .route("/v1/chat/completions", completions);
     Ok(format!("{}/v1", serve(router).await?))
-}
-
-fn model(id: &str) -> Model {
-    Model {
-        id: id.to_owned(),
-        name: String::new(),
-        enabled: true,
-        context_window: 128_000,
-        vendor: String::new(),
-        release_date: String::new(),
-        capabilities: ModelCapabilities::default(),
-        params: Vec::new(),
-    }
-}
-
-fn param(key: &str, domain: ParamDomain) -> ParamSpec {
-    ParamSpec {
-        key: key.to_owned(),
-        domain,
-    }
-}
-
-fn flag(default_value: bool) -> ParamDomain {
-    ParamDomain::Bool {
-        default_value: Some(default_value),
-    }
-}
-
-fn choice(values: &[&str]) -> ParamDomain {
-    ParamDomain::Enum {
-        values: values.iter().map(|&value| value.to_owned()).collect(),
-        default_value: None,
-    }
 }
 
 fn provider(base_url: &str) -> CreateProviderRequest {
@@ -354,7 +323,7 @@ async fn parameters_are_stored_in_catalog_order_and_unknown_ones_are_internal_er
                 param("stop", stop.clone()),
                 param("temperature", temperature.clone()),
                 param("max_completion_tokens", max_tokens.clone()),
-                param("reasoning_effort", choice(&["high", "low"])),
+                param("reasoning_effort", choice(&["high", "low"], None)),
                 param("stream", flag(true)),
             ],
         ))
@@ -362,7 +331,7 @@ async fn parameters_are_stored_in_catalog_order_and_unknown_ones_are_internal_er
     let stored = &created.models[1].params;
     assert_eq!(
         stored.first(),
-        Some(&param("reasoning_effort", choice(&["low", "high"]))),
+        Some(&param("reasoning_effort", choice(&["low", "high"], None))),
         "parameters and choices follow the catalog"
     );
     for expected in [
@@ -375,7 +344,7 @@ async fn parameters_are_stored_in_catalog_order_and_unknown_ones_are_internal_er
     }
 
     for spec in [
-        param("thinking_level", choice(&["HIGH"])),
+        param("thinking_level", choice(&["HIGH"], None)),
         param("temperature", flag(true)),
     ] {
         let detail = format!("invalid model parameter `{}`", spec.key);

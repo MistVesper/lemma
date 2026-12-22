@@ -11,8 +11,10 @@ mod loopback_server;
 mod projection;
 mod request;
 mod rpc;
+mod watch;
 
 pub use engine::Engine;
 pub use engine_open_error::EngineOpenError;
 pub use loopback_host::require_loopback_host;
 pub use loopback_server::LoopbackServer;
+pub use watch::Watch;

@@ -2,22 +2,29 @@
 
 use std::env;
 use std::error::Error;
+use std::fmt::Debug;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use axum::Router;
-use axum::body::{Body, BodyDataStream, to_bytes};
-use axum::http::Request;
-use base64::Engine as _;
-use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
-use buffa::Message;
 use futures::{Stream, StreamExt, stream};
+use lemma_core::{
+    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
+    FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRequest,
+    ParamDomain, ParamSpec, wire,
+};
 use lemma_engine::Engine;
-use lemma_proto::lemma::v1;
-use lemma_proto::lemma::v1::failure::Kind;
-use serde_json::Value;
+use lemma_engine::agent::{
+    Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
+    WebSearchMode,
+};
+use lemma_exec::adapter::HttpTransport;
+use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
+use lemma_store::session::{
+    Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
+};
 use tokio::net::TcpListener;
-use tower::ServiceExt;
 use uuid::Uuid;
 
 pub(crate) async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
@@ -40,313 +47,6 @@ impl Drop for DataDir {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
-
-#[derive(Debug)]
-pub(crate) struct Reply {
-    pub(crate) status: u16,
-    pub(crate) body: Value,
-}
-
-/// An engine over a temporary data directory, called through its Axum
-/// Connect router with Connect JSON requests.
-pub(crate) struct TestEngine {
-    engine: Option<Engine>,
-    router: Router,
-    dir: DataDir,
-}
-
-impl TestEngine {
-    pub(crate) async fn open() -> Result<Self, Box<dyn Error>> {
-        let dir = DataDir::new();
-        let engine = Engine::open(&dir.0).await?;
-        let router = engine.router();
-        Ok(Self {
-            engine: Some(engine),
-            router,
-            dir,
-        })
-    }
-
-    pub(crate) async fn close(&mut self) {
-        if let Some(engine) = self.engine.take() {
-            engine.close().await;
-        }
-    }
-
-    pub(crate) fn data_dir(&self) -> &Path {
-        &self.dir.0
-    }
-
-    pub(crate) async fn stream(&self, path: &str, body: &Value) -> Result<Frames, Box<dyn Error>> {
-        let json = serde_json::to_vec(body)?;
-        let mut envelope = vec![0];
-        envelope.extend_from_slice(&u32::try_from(json.len())?.to_be_bytes());
-        envelope.extend_from_slice(&json);
-        let request = Request::builder()
-            .method("POST")
-            .uri(path)
-            .header("content-type", "application/connect+json")
-            .body(Body::from(envelope))?;
-        let response = self.router.clone().oneshot(request).await?;
-        Ok(Frames {
-            status: response.status().as_u16(),
-            stream: response.into_body().into_data_stream(),
-            buffer: Vec::new(),
-        })
-    }
-
-    pub(crate) async fn next_frame(
-        &self,
-        frames: &mut Frames,
-    ) -> Result<Option<Frame>, Box<dyn Error>> {
-        loop {
-            if let Some(header) = frames.buffer.get(..5) {
-                let length = usize::try_from(u32::from_be_bytes([
-                    header[1], header[2], header[3], header[4],
-                ]))?;
-                if frames.buffer.len() >= 5 + length {
-                    let flags = header[0];
-                    let payload: Vec<u8> = frames.buffer.drain(..5 + length).skip(5).collect();
-                    let value = serde_json::from_slice(&payload)?;
-                    return Ok(Some(if flags & 2 == 0 {
-                        Frame::Message(value)
-                    } else {
-                        Frame::End(value)
-                    }));
-                }
-            }
-            match frames.stream.next().await {
-                Some(chunk) => frames.buffer.extend_from_slice(&chunk?),
-                None => return Ok(None),
-            }
-        }
-    }
-
-    pub(crate) async fn finish(
-        &self,
-        frames: &mut Frames,
-    ) -> Result<(Vec<Value>, Value), Box<dyn Error>> {
-        let mut messages = Vec::new();
-        while let Some(frame) = self.next_frame(frames).await? {
-            match frame {
-                Frame::Message(message) => messages.push(message),
-                Frame::End(end) => return Ok((messages, end)),
-            }
-        }
-        Err(format!("stream ended without an end frame after {messages:?}").into())
-    }
-
-    pub(crate) async fn call(&self, path: &str, body: &Value) -> Result<Reply, Box<dyn Error>> {
-        let request = Request::builder()
-            .method("POST")
-            .uri(path)
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_vec(body)?))?;
-        let response = self.router.clone().oneshot(request).await?;
-        let status = response.status().as_u16();
-        let bytes = to_bytes(response.into_body(), usize::MAX).await?;
-        let body = if bytes.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_slice(&bytes)?
-        };
-        Ok(Reply { status, body })
-    }
-}
-
-/// The `lemma.v1.Failure` detail every engine error carries.
-pub(crate) fn failure_of(body: &Value) -> v1::Failure {
-    let Some(detail) = body["details"].as_array().and_then(|details| {
-        details
-            .iter()
-            .find(|detail| detail["type"] == "lemma.v1.Failure")
-    }) else {
-        panic!("no lemma.v1.Failure detail in {body}");
-    };
-    let Some(encoded) = detail["value"].as_str() else {
-        panic!("no detail value in {body}");
-    };
-    let Ok(bytes) = STANDARD_NO_PAD
-        .decode(encoded)
-        .or_else(|_| STANDARD.decode(encoded))
-    else {
-        panic!("detail value is not base64 in {body}");
-    };
-    let Ok(failure) = v1::Failure::decode_from_slice(&bytes) else {
-        panic!("detail value is not a lemma.v1.Failure in {body}");
-    };
-    failure
-}
-
-pub(crate) fn field_failure(
-    field: v1::field_violation::Field,
-    rule: v1::field_violation::Rule,
-) -> v1::Failure {
-    fields_failure(vec![violation(field, rule)])
-}
-
-pub(crate) fn violation(
-    field: v1::field_violation::Field,
-    rule: v1::field_violation::Rule,
-) -> v1::FieldViolation {
-    v1::FieldViolation {
-        field: field.into(),
-        rule: rule.into(),
-        ..Default::default()
-    }
-}
-
-pub(crate) fn model_violation(
-    field: v1::field_violation::Field,
-    rule: v1::field_violation::Rule,
-    model_index: u32,
-    param_key: &str,
-) -> v1::FieldViolation {
-    v1::FieldViolation {
-        field: field.into(),
-        rule: rule.into(),
-        model_index: Some(model_index),
-        param_key: param_key.to_owned(),
-        ..Default::default()
-    }
-}
-
-pub(crate) fn fields_failure(violations: Vec<v1::FieldViolation>) -> v1::Failure {
-    v1::Failure {
-        kind: Some(Kind::InvalidArgument(Box::new(v1::InvalidArgument {
-            reason: v1::invalid_argument::Reason::Field.into(),
-            fields: violations,
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-pub(crate) fn not_found_failure(resource: v1::not_found::Resource) -> v1::Failure {
-    v1::Failure {
-        kind: Some(Kind::NotFound(Box::new(v1::NotFound {
-            resource: resource.into(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-pub(crate) fn directory_failure(directory: &str) -> v1::Failure {
-    v1::Failure {
-        detail: directory.to_owned(),
-        kind: Some(Kind::NotFound(Box::new(v1::NotFound {
-            resource: v1::not_found::Resource::Directory.into(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-pub(crate) fn precondition_failure(reason: v1::failed_precondition::Reason) -> v1::Failure {
-    v1::Failure {
-        kind: Some(Kind::FailedPrecondition(Box::new(v1::FailedPrecondition {
-            reason: reason.into(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-fn code_of(failure: &v1::Failure) -> &'static str {
-    match failure.kind {
-        Some(Kind::InvalidArgument(_)) => "invalid_argument",
-        Some(Kind::NotFound(_)) => "not_found",
-        Some(Kind::FailedPrecondition(_)) => "failed_precondition",
-        Some(Kind::Unauthenticated(_)) => "unauthenticated",
-        Some(Kind::PermissionDenied(_)) => "permission_denied",
-        Some(Kind::ResourceExhausted(_)) => "resource_exhausted",
-        Some(Kind::Unavailable(_)) => "unavailable",
-        Some(Kind::DataLoss(_)) => "data_loss",
-        Some(Kind::Internal(_)) => "internal",
-        None => panic!("failure without a kind: {failure:?}"),
-    }
-}
-
-pub(crate) fn assert_failure(reply: &Reply, expected: &v1::Failure) {
-    let actual = failure_of(&reply.body);
-    assert_eq!(&actual, expected, "failure of {reply:?}");
-    assert_eq!(reply.body["code"], code_of(expected), "code of {reply:?}");
-}
-
-pub(crate) fn assert_internal_reply(reply: &Reply, detail_prefix: &str) {
-    let failure = failure_of(&reply.body);
-    assert_eq!(reply.status, 500, "internal status of {reply:?}");
-    assert_eq!(reply.body["code"], "internal", "internal code of {reply:?}");
-    assert!(
-        matches!(failure.kind, Some(Kind::Internal(_))),
-        "kind of {failure:?}"
-    );
-    assert!(
-        failure.detail.starts_with(detail_prefix),
-        "detail of {failure:?}"
-    );
-    assert_eq!(
-        reply.body["message"], failure.detail,
-        "message of {reply:?}"
-    );
-}
-
-pub(crate) struct Frames {
-    pub(crate) status: u16,
-    stream: BodyDataStream,
-    buffer: Vec<u8>,
-}
-
-#[derive(Debug)]
-pub(crate) enum Frame {
-    Message(Value),
-    End(Value),
-}
-
-pub(crate) fn assert_stream_failure(end: &Value, expected: &v1::Failure) {
-    let Some(error) = end.get("error") else {
-        panic!("no error in end frame {end}");
-    };
-    let actual = failure_of(error);
-    assert_eq!(&actual, expected, "failure of {end}");
-    assert_eq!(error["code"], code_of(expected), "code of {end}");
-}
-
-/// What a rejected call returns: one exact failure, or an internal failure
-/// whose detail starts with the given prefix.
-#[derive(Debug)]
-pub(crate) enum Expected {
-    Failure(v1::Failure),
-    Internal(&'static str),
-}
-
-pub(crate) fn assert_expected(reply: &Reply, expected: &Expected) {
-    match expected {
-        Expected::Failure(failure) => assert_failure(reply, failure),
-        Expected::Internal(prefix) => assert_internal_reply(reply, prefix),
-    }
-}
-
-pub(crate) fn assert_stream_expected(end: &Value, expected: &Expected) {
-    match expected {
-        Expected::Failure(failure) => assert_stream_failure(end, failure),
-        Expected::Internal(prefix) => {
-            let Some(error) = end.get("error") else {
-                panic!("no error in end frame {end}");
-            };
-            let failure = failure_of(error);
-            assert_eq!(error["code"], "internal", "code of {end}");
-            assert!(
-                matches!(failure.kind, Some(Kind::Internal(_))),
-                "kind of {failure:?}"
-            );
-            assert!(failure.detail.starts_with(prefix), "detail of {failure:?}");
-        }
-    }
-}
-
-// --- Native engine helpers ---
 
 /// An engine over a temporary data directory that outlives it.
 pub(crate) async fn open_engine() -> Result<(DataDir, Engine), Box<dyn Error>> {
@@ -389,24 +89,39 @@ pub(crate) fn assert_internal<R: Debug>(answer: &Result<R, Failure>, detail_pref
     );
 }
 
-// --- Agent test helpers ---
-use std::fmt::Debug;
-use std::sync::Arc;
+/// An enabled model without capabilities or parameters.
+pub(crate) fn model(id: &str) -> wire::Model {
+    wire::Model {
+        id: id.to_owned(),
+        name: String::new(),
+        enabled: true,
+        context_window: 128_000,
+        vendor: String::new(),
+        release_date: String::new(),
+        capabilities: ModelCapabilities::default(),
+        params: Vec::new(),
+    }
+}
 
-use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
-    FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRequest,
-    ParamDomain, ParamSpec,
-};
-use lemma_engine::agent::{
-    Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
-    WebSearchMode,
-};
-use lemma_exec::adapter::HttpTransport;
-use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
-use lemma_store::session::{
-    Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
-};
+pub(crate) fn param(key: &str, domain: ParamDomain) -> ParamSpec {
+    ParamSpec {
+        key: key.to_owned(),
+        domain,
+    }
+}
+
+pub(crate) fn flag(default_value: bool) -> ParamDomain {
+    ParamDomain::Bool {
+        default_value: Some(default_value),
+    }
+}
+
+pub(crate) fn choice(values: &[&str], default_value: Option<&str>) -> ParamDomain {
+    ParamDomain::Enum {
+        values: values.iter().map(|&value| value.to_owned()).collect(),
+        default_value: default_value.map(str::to_owned),
+    }
+}
 
 /// Messages of `session_id` replayed from its log, in append order.
 pub(crate) async fn logged_messages(

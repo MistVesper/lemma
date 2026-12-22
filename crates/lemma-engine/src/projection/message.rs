@@ -94,7 +94,7 @@ fn block(block: &ContentBlock) -> wire::ContentBlock {
     }
 }
 
-fn web_search(search: WebSearchContent) -> wire::WebSearchBlock {
+pub(crate) fn web_search(search: WebSearchContent) -> wire::WebSearchBlock {
     wire::WebSearchBlock {
         id: search.id,
         query: search.query,

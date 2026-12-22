@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use common::{assert_internal, call, open_engine, serve};
+use common::{assert_internal, call, model, open_engine, serve};
 use lemma_core::ApiFormat;
 use lemma_core::wire::{
-    CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, GetDraftRequest, Model,
+    CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, GetDraftRequest,
     NewModelsRequest, Reply, Request, SetDraftRequest,
 };
 use lemma_engine::Engine;
@@ -106,16 +106,7 @@ async fn a_network_call_ends_with_its_caller_or_the_engine() -> Result<(), Box<d
             api_key: "sk-1".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![Model {
-                id: "m".to_owned(),
-                name: String::new(),
-                enabled: true,
-                context_window: 1000,
-                vendor: String::new(),
-                release_date: String::new(),
-                capabilities: Default::default(),
-                params: Vec::new(),
-            }],
+            models: vec![model("m")],
         })
     );
     let fetch = Request::FetchModels(FetchModelsRequest {

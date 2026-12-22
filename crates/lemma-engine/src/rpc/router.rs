@@ -13,11 +13,8 @@ pub(crate) struct BuiltRouter {
     pub(crate) agent: Arc<Agent<HttpConnector<ReqwestTransport>, ReqwestTransport>>,
 }
 
-pub(crate) async fn build_router(
-    secret_key: &str,
-    data_dir: &Path,
-) -> Result<BuiltRouter, EngineOpenError> {
-    let state = AppState::open(secret_key, data_dir).await?;
+pub(crate) async fn build_router(data_dir: &Path) -> Result<BuiltRouter, EngineOpenError> {
+    let state = AppState::open(data_dir).await?;
     let agent_handle = Arc::clone(&state.agent_service);
     let agent = connectrpc::Router::new()
         .add_service(Arc::new(state.agent))

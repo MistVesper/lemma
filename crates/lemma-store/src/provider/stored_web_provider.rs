@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::provider::web_provider_kind::WebProviderKind;
 
-/// One web provider as kept in `providers.json`; `api_key` is sealed.
+/// One web provider as kept in `providers.json`; `api_key` is plaintext.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct StoredWebProvider {
     pub(crate) id: Uuid,

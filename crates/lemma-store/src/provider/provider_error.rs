@@ -3,8 +3,6 @@ use std::io;
 use lemma_core::{Failure, FieldViolation, ParamValidationError};
 use thiserror::Error;
 
-use crate::crypto::CryptoError;
-
 /// Errors surfaced by the provider domain.
 #[derive(Debug, Error)]
 pub enum ProviderError {
@@ -29,12 +27,6 @@ pub enum ProviderError {
     /// Target provider is absent.
     #[error("provider not found")]
     NotFound,
-    /// A stored API key can no longer be opened; the user must enter it again.
-    #[error("{0}")]
-    KeyUnreadable(CryptoError),
-    /// Sealing an API key failed.
-    #[error("crypto: {0}")]
-    Seal(CryptoError),
     /// `providers.json` could not be read, parsed, or written.
     #[error("store: {0}")]
     Store(String),

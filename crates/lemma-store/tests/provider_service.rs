@@ -17,7 +17,6 @@ use lemma_core::{
     ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams,
     WebSearchMode,
 };
-use lemma_store::crypto::CryptoError;
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, ProviderSource,
     ProviderView, UpdateProviderInput,
@@ -135,7 +134,7 @@ impl Drop for TempDir {
 }
 
 fn service(dir: &TempDir) -> Result<ProviderService<EndpointConnector>, ProviderError> {
-    ProviderService::open(&dir.0, "test-secret-key", EndpointConnector)
+    ProviderService::open(&dir.0, EndpointConnector)
 }
 
 fn models(ids: &[&str]) -> Vec<ProviderModel> {
@@ -299,7 +298,7 @@ async fn delete_removes_only_the_target_custom_provider() -> Result<(), Box<dyn 
 
     providers.delete(doomed.id).await?;
     let again = providers.delete(doomed.id).await;
-    let listed = providers.list().await?;
+    let listed = providers.list().await;
 
     let remaining = custom_views(&listed);
     assert!(
@@ -546,7 +545,7 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
     let providers = service(&dir)?;
     let custom = providers.create(new_provider("deepseek-chat")).await?;
 
-    let unseeded = providers.list().await?;
+    let unseeded = providers.list().await;
     assert_eq!(
         unseeded.len(),
         1,
@@ -554,9 +553,9 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
     );
 
     providers.seed_defaults().await?;
-    let first = providers.list().await?;
+    let first = providers.list().await;
     providers.seed_defaults().await?;
-    let second = providers.list().await?;
+    let second = providers.list().await;
     assert_eq!(second, first, "idempotent seeding");
 
     let ds = find_predefined(&first, "deepseek-chat").ok_or("deepseek-chat missing")?;
@@ -692,7 +691,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
     providers.seed_defaults().await?;
-    let listed = providers.list().await?;
+    let listed = providers.list().await;
 
     let openai = find_predefined(&listed, "openai-chat").ok_or("openai-chat missing")?;
     let mut overrides = BTreeMap::new();
@@ -868,7 +867,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
 }
 
 #[tokio::test]
-async fn live_models_checks_and_key_errors_are_reported() -> Result<(), Box<dyn Error>> {
+async fn live_models_and_check_errors_are_reported() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
     let created = providers.create(new_provider("main")).await?;
@@ -881,7 +880,7 @@ async fn live_models_checks_and_key_errors_are_reported() -> Result<(), Box<dyn 
 
     assert!(
         format!("{providers:?}").starts_with("ProviderService")
-            && !format!("{providers:?}").contains("test-secret-key")
+            && !format!("{providers:?}").contains("sk-original")
     );
     let fetched = providers.fetch_models(down.id).await;
     let Err(ProviderError::Fetch(classified)) = fetched else {
@@ -911,41 +910,24 @@ async fn live_models_checks_and_key_errors_are_reported() -> Result<(), Box<dyn 
         providers.check(Uuid::new_v4(), "model-a").await,
         Err(ProviderError::NotFound)
     ));
+    Ok(())
+}
 
-    let rotated = ProviderService::open(&dir.0, "rotated", EndpointConnector)?;
-    assert!(matches!(
-        rotated
-            .bind(
-                created.id,
-                "model-a",
-                WebSearchMode::Unspecified,
-                &TurnParams::default()
-            )
-            .await,
-        Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
-    ));
-    assert!(matches!(
-        rotated.list().await,
-        Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
-    ));
-    let renamed = rotated
-        .update(
-            created.id,
-            UpdateProviderInput {
-                name: Some("Renamed".to_owned()),
-                ..Default::default()
-            },
-        )
-        .await;
-    assert!(
-        matches!(
-            renamed,
-            Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
-        ),
-        "update with an unreadable key: {renamed:?}"
+#[tokio::test]
+async fn an_api_key_is_stored_as_entered_and_reaches_the_endpoint_after_reopening()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let created = service(&dir)?.create(new_provider("main")).await?;
+
+    let file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
+    let fetched = service(&dir)?.fetch_models(created.id).await?;
+
+    assert_eq!(file["providers"][0]["api_key"], "sk-original", "stored key");
+    assert_eq!(
+        fetched.last().map(String::as_str),
+        Some("sk-original"),
+        "endpoint key: {fetched:?}"
     );
-    let stored = service(&dir)?.list().await?;
-    assert_eq!(stored[0].name, "Renamed", "the change is stored");
     Ok(())
 }
 
@@ -973,7 +955,7 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
     fs::write(dir.file(), file.to_string())?;
     let providers = service(&dir)?;
 
-    let listed = providers.list().await?;
+    let listed = providers.list().await;
     assert!(listed.iter().all(|view| view.id != retired), "{listed:?}");
     assert!(matches!(
         providers
@@ -1035,7 +1017,6 @@ async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<
     let fetches = Arc::new(AtomicUsize::new(0));
     let providers = ProviderService::open(
         &dir.0,
-        "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&fetches),
             registry: Some(deepseek_registry()),
@@ -1084,7 +1065,6 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
     let fetches = Arc::new(AtomicUsize::new(0));
     let providers = ProviderService::open(
         &dir.0,
-        "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&fetches),
             registry: Some(deepseek_registry()),
@@ -1117,7 +1097,6 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
     let offline_fetches = Arc::new(AtomicUsize::new(0));
     let offline = ProviderService::open(
         &dir.0,
-        "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&offline_fetches),
             registry: None,
@@ -1154,7 +1133,6 @@ async fn concurrent_new_models_calls_share_one_registry_fetch() -> Result<(), Bo
     let fetches = Arc::new(AtomicUsize::new(0));
     let providers = ProviderService::open(
         &dir.0,
-        "test-secret-key",
         RegistryConnector {
             fetches: Arc::clone(&fetches),
             registry: Some(deepseek_registry()),
@@ -1194,7 +1172,7 @@ async fn custom_providers_keep_their_creation_order_after_reopening() -> Result<
         providers.create(new_provider(identifier)).await?;
     }
 
-    let listed = service(&dir)?.list().await?;
+    let listed = service(&dir)?.list().await;
 
     assert_eq!(
         listed
@@ -1218,13 +1196,13 @@ async fn a_failed_write_changes_nothing_and_the_call_succeeds_once_writable()
         matches!(seeded, Err(ProviderError::Store(_))),
         "seeding: {seeded:?}"
     );
-    assert_eq!(providers.list().await?, Vec::new(), "nothing seeded");
-    assert_eq!(providers.list_web().await?, Vec::new(), "nothing seeded");
+    assert_eq!(providers.list().await, Vec::new(), "nothing seeded");
+    assert_eq!(providers.list_web().await, Vec::new(), "nothing seeded");
     fs::remove_dir(dir.staged())?;
     providers.seed_defaults().await?;
 
     let custom = providers.create(new_provider("main")).await?;
-    let preset = find_predefined(&providers.list().await?, "deepseek-chat")
+    let preset = find_predefined(&providers.list().await, "deepseek-chat")
         .ok_or("deepseek-chat missing")?
         .id;
     let renamed = || UpdateProviderInput {
@@ -1232,7 +1210,7 @@ async fn a_failed_write_changes_nothing_and_the_call_succeeds_once_writable()
         ..Default::default()
     };
     providers.update(preset, renamed()).await?;
-    let before = providers.list().await?;
+    let before = providers.list().await;
 
     fs::create_dir(dir.staged())?;
     let created = providers.create(new_provider("backup")).await;
@@ -1251,7 +1229,7 @@ async fn a_failed_write_changes_nothing_and_the_call_succeeds_once_writable()
             "{call}: {error:?}"
         );
     }
-    assert_eq!(providers.list().await?, before, "memory unchanged");
+    assert_eq!(providers.list().await, before, "memory unchanged");
 
     fs::remove_dir(dir.staged())?;
     providers.create(new_provider("backup")).await?;
@@ -1299,13 +1277,13 @@ async fn concurrent_creates_and_updates_are_all_kept() -> Result<(), Box<dyn Err
         result?;
     }
 
-    let listed = providers.list().await?;
+    let listed = providers.list().await;
     assert_eq!(listed.len(), 5, "every create is kept");
     assert_eq!(listed[0].name, "Renamed");
     assert_eq!(listed[0].base_url, "https://next.example.com");
     assert_eq!(listed[0].api_key, "sk-next");
     assert!(!listed[0].enabled);
-    assert_eq!(service(&dir)?.list().await?, listed, "the file holds them");
+    assert_eq!(service(&dir)?.list().await, listed, "the file holds them");
     Ok(())
 }
 
@@ -1322,7 +1300,7 @@ async fn concurrent_creates_of_one_identifier_store_one_provider() -> Result<(),
         .count();
     assert_eq!(taken, 3, "{results:?}");
     assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
-    assert_eq!(providers.list().await?.len(), 1);
+    assert_eq!(providers.list().await.len(), 1);
     Ok(())
 }
 
@@ -1348,7 +1326,7 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
     providers.seed_defaults().await?;
-    let id = find_predefined(&providers.list().await?, "deepseek-chat")
+    let id = find_predefined(&providers.list().await, "deepseek-chat")
         .ok_or("deepseek-chat missing")?
         .id;
     providers
@@ -1362,8 +1340,8 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
             },
         )
         .await?;
-    let edited = providers.list().await?;
-    let edited_web = providers.list_web().await?;
+    let edited = providers.list().await;
+    let edited_web = providers.list_web().await;
 
     let mut file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
     file["providers"]
@@ -1378,8 +1356,8 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
     let reopened = service(&dir)?;
     reopened.seed_defaults().await?;
 
-    let listed = reopened.list().await?;
-    let listed_web = reopened.list_web().await?;
+    let listed = reopened.list().await;
+    let listed_web = reopened.list_web().await;
     let kept = |views: &[ProviderView]| {
         views
             .iter()

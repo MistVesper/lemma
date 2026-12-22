@@ -16,8 +16,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use common::{
     DataDir, Expected, Frame, Frames, Reply, TestEngine, assert_expected, assert_failure,
-    assert_internal, assert_stream_expected, data_loss_failure, directory_failure, field_failure,
-    not_found_failure, precondition_failure, serve,
+    assert_internal, assert_stream_expected, directory_failure, field_failure, not_found_failure,
+    precondition_failure, serve,
 };
 use futures::{StreamExt, stream};
 use lemma_proto::lemma::v1;
@@ -1225,12 +1225,6 @@ async fn invalid_requests_carry_their_failures_and_turns_fail_on_bad_workspaces(
     fs::write(&workspaces, "not a directory")?;
     let without_workspace = setup.send_input("answer", "hi").await?;
     assert_internal(&without_workspace, "create workspace");
-    setup.engine.reopen_with_secret_key("rotated").await?;
-    let with_rotated_key = setup.send_input("answer", "hi").await?;
-    assert_failure(
-        &with_rotated_key,
-        &data_loss_failure(v1::data_loss::Reason::ApiKeyUnreadable, "decrypt failed"),
-    );
 
     setup.engine.close().await;
     Ok(())

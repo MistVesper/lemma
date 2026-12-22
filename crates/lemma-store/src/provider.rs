@@ -1,5 +1,5 @@
-//! Unified provider configuration, compile-time baked presets, API-key sealing,
-//! turn parameter binding, and live model connectivity checks.
+//! Unified provider configuration, compile-time baked presets, turn parameter
+//! binding, and live model connectivity checks.
 
 mod preset;
 mod provider_error;

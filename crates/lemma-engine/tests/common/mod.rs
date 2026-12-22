@@ -15,7 +15,7 @@ use futures::{Stream, StreamExt, stream};
 use lemma_engine::Engine;
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::failure::Kind;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -71,18 +71,6 @@ impl TestEngine {
         if let Some(engine) = self.engine.take() {
             engine.close().await;
         }
-    }
-
-    pub(crate) async fn reopen_with_secret_key(&mut self, key: &str) -> Result<(), Box<dyn Error>> {
-        self.close().await;
-        let path = self.dir.0.join("secrets.json");
-        let mut secrets: Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
-        secrets["secret_key"] = json!(key);
-        fs::write(&path, serde_json::to_string(&secrets)?)?;
-        let engine = Engine::open(&self.dir.0).await?;
-        self.router = engine.router();
-        self.engine = Some(engine);
-        Ok(())
     }
 
     pub(crate) fn data_dir(&self) -> &Path {
@@ -258,17 +246,6 @@ pub(crate) fn directory_failure(directory: &str) -> v1::Failure {
 pub(crate) fn precondition_failure(reason: v1::failed_precondition::Reason) -> v1::Failure {
     v1::Failure {
         kind: Some(Kind::FailedPrecondition(Box::new(v1::FailedPrecondition {
-            reason: reason.into(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-pub(crate) fn data_loss_failure(reason: v1::data_loss::Reason, detail: &str) -> v1::Failure {
-    v1::Failure {
-        detail: detail.to_owned(),
-        kind: Some(Kind::DataLoss(Box::new(v1::DataLoss {
             reason: reason.into(),
             ..Default::default()
         }))),
@@ -521,7 +498,6 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
     let session_id = sessions.create(None).await?.id;
     let providers = Arc::new(ProviderService::open(
         &data_dir.0,
-        "test-secret-key",
         SharedConnector(Arc::new(adapter)),
     )?);
     let provider_id = providers

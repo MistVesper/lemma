@@ -39,7 +39,7 @@ pub struct UpdateWebInput {
     pub enabled: Option<bool>,
 }
 
-/// An enabled web backend with its connection details opened for use.
+/// An enabled web backend with its connection details.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WebBackend {
     /// Backend implementation.
@@ -50,7 +50,7 @@ pub struct WebBackend {
     pub api_key: String,
 }
 
-/// An enabled web search backend with its connection details opened for use.
+/// An enabled web search backend with its connection details.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WebSearchBackend {
     /// Backend implementation.

@@ -46,7 +46,7 @@ impl<C: Connector> service_stub::ProviderService for ProviderRpc<C> {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, ListProvidersRequest>,
     ) -> ServiceResult<ListProvidersResponse> {
-        let providers = self.domain.list().await.map_err(map_domain)?;
+        let providers = self.domain.list().await;
         Response::ok(ListProvidersResponse {
             providers: providers.into_iter().map(to_proto).collect(),
             capability_catalog: capability_catalog_to_proto(),
@@ -183,7 +183,7 @@ impl<C: Connector> service_stub::ProviderService for ProviderRpc<C> {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, ListWebProvidersRequest>,
     ) -> ServiceResult<ListWebProvidersResponse> {
-        let providers = self.domain.list_web().await.map_err(map_domain)?;
+        let providers = self.domain.list_web().await;
         Response::ok(ListWebProvidersResponse {
             providers: providers.into_iter().map(web_to_proto).collect(),
             ..Default::default()
@@ -332,7 +332,7 @@ mod tests {
     }
 
     fn service(data_dir: &Path) -> Result<Arc<ProviderService<StubConnector>>, ProviderError> {
-        ProviderService::open(data_dir, "test-secret-key", StubConnector).map(Arc::new)
+        ProviderService::open(data_dir, StubConnector).map(Arc::new)
     }
 
     #[tokio::test]

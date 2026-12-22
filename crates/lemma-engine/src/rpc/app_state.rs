@@ -22,11 +22,11 @@ pub(crate) struct AppState {
 
 impl AppState {
     /// Opens the provider and session stores under `data_dir` and seeds the built-in providers.
-    pub(crate) async fn open(secret_key: &str, data_dir: &Path) -> Result<Self, EngineOpenError> {
+    pub(crate) async fn open(data_dir: &Path) -> Result<Self, EngineOpenError> {
         let transport = ReqwestTransport::new();
         let connector = HttpConnector::new(transport.clone());
-        let provider_service = ProviderService::open(data_dir, secret_key, connector)
-            .map_err(EngineOpenError::Providers)?;
+        let provider_service =
+            ProviderService::open(data_dir, connector).map_err(EngineOpenError::Providers)?;
         provider_service
             .seed_defaults()
             .await

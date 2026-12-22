@@ -14,7 +14,6 @@ use lemma_core::{
     Adapter, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure, FailureReason,
     ModelError, ModelRequest,
 };
-use lemma_store::crypto::CryptoError;
 use lemma_store::provider::{
     ProviderError, ProviderService, UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
     WebSearchKind,
@@ -80,7 +79,7 @@ impl Drop for TempDir {
 }
 
 fn service(dir: &TempDir) -> Result<ProviderService<NoConnector>, ProviderError> {
-    ProviderService::open(&dir.0, "test-secret-key", NoConnector)
+    ProviderService::open(&dir.0, NoConnector)
 }
 
 async fn seeded_service(dir: &TempDir) -> Result<ProviderService<NoConnector>, ProviderError> {
@@ -104,7 +103,7 @@ async fn enable(
     kind: WebProviderKind,
     key: &str,
 ) -> Result<WebProviderView, Box<dyn Error>> {
-    let id = view(&providers.list_web().await?, kind)?.id;
+    let id = view(&providers.list_web().await, kind)?.id;
     Ok(providers
         .update_web(
             id,
@@ -121,23 +120,23 @@ async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
     assert!(
-        providers.list_web().await?.is_empty(),
+        providers.list_web().await.is_empty(),
         "list_web does not seed on read path"
     );
     assert!(
-        providers.web_search_backends().await?.is_empty(),
+        providers.web_search_backends().await.is_empty(),
         "web_search_backends does not seed on read path"
     );
     assert!(
-        providers.web_fetch_backends().await?.is_empty(),
+        providers.web_fetch_backends().await.is_empty(),
         "web_fetch_backends does not seed on read path"
     );
     providers.seed_defaults().await?;
-    let first = providers.list_web().await?;
+    let first = providers.list_web().await;
     providers.seed_defaults().await?;
-    let second = providers.list_web().await?;
-    let search = providers.web_search_backends().await?;
-    let fetch = providers.web_fetch_backends().await?;
+    let second = providers.list_web().await;
+    let search = providers.web_search_backends().await;
+    let fetch = providers.web_fetch_backends().await;
 
     assert_eq!(second, first, "idempotent seed");
     assert_eq!(
@@ -181,7 +180,7 @@ async fn web_providers_are_seeded_once() -> Result<(), Box<dyn Error>> {
 async fn web_updates_validate_keys_and_clear_atomically() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = seeded_service(&dir).await?;
-    let listed = providers.list_web().await?;
+    let listed = providers.list_web().await;
     let native = view(&listed, WebProviderKind::Native)?;
     let exa = view(&listed, WebProviderKind::Exa)?;
 
@@ -294,19 +293,19 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
     let providers = seeded_service(&dir).await?;
     let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
     let deepseek = enable(&providers, WebProviderKind::DeepSeek, "sk-deepseek").await?;
-    let listed = providers.list_web().await?;
+    let listed = providers.list_web().await;
     let native = view(&listed, WebProviderKind::Native)?;
 
-    let initial_search = providers.web_search_backends().await?;
-    let initial_fetch = providers.web_fetch_backends().await?;
+    let initial_search = providers.web_search_backends().await;
+    let initial_fetch = providers.web_fetch_backends().await;
     let search_order = providers
         .set_web_order(WebFunction::Search, &[deepseek.id, exa.id])
         .await?;
     let fetch_order = providers
         .set_web_order(WebFunction::Fetch, &[deepseek.id, exa.id, native.id])
         .await?;
-    let search = providers.web_search_backends().await?;
-    let fetch = providers.web_fetch_backends().await?;
+    let search = providers.web_search_backends().await;
+    let fetch = providers.web_fetch_backends().await;
 
     assert_eq!(
         initial_search
@@ -394,7 +393,7 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
             "invalid order: {result:?}"
         );
     }
-    let unchanged = providers.list_web().await?;
+    let unchanged = providers.list_web().await;
     assert_eq!(
         view(&unchanged, WebProviderKind::DeepSeek)?.search_rank,
         0,
@@ -434,19 +433,18 @@ async fn web_orders_validate_exact_sets_and_resolve_backends() -> Result<(), Box
         )
         .await?;
     assert!(
-        providers.web_search_backends().await?.is_empty(),
+        providers.web_search_backends().await.is_empty(),
         "no enabled search backends"
     );
     assert!(
-        providers.web_fetch_backends().await?.is_empty(),
+        providers.web_fetch_backends().await.is_empty(),
         "no enabled fetch backends"
     );
     Ok(())
 }
 
 #[tokio::test]
-async fn web_key_races_and_open_failures_never_return_invalid_backends()
--> Result<(), Box<dyn Error>> {
+async fn web_key_races_never_return_invalid_backends() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = seeded_service(&dir).await?;
     let exa = enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
@@ -475,7 +473,7 @@ async fn web_key_races_and_open_failures_never_return_invalid_backends()
         },
     );
     let (enabled, cleared) = tokio::join!(enabling, clear);
-    let listed = providers.list_web().await?;
+    let listed = providers.list_web().await;
     let after = view(&listed, WebProviderKind::Exa)?;
     assert!(
         !after.enabled || !after.api_key.is_empty(),
@@ -483,40 +481,25 @@ async fn web_key_races_and_open_failures_never_return_invalid_backends()
         after.enabled,
         after.api_key
     );
+    Ok(())
+}
 
-    enable(&providers, WebProviderKind::Exa, "sk-exa").await?;
-    let rotated = ProviderService::open(&dir.0, "rotated", NoConnector)?;
-    let opened = rotated.web_search_backends().await;
-    let listed_rotated = rotated.list_web().await;
-    let mut file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
+#[tokio::test]
+async fn a_web_key_is_stored_as_entered_and_resolves_after_reopening() -> Result<(), Box<dyn Error>>
+{
+    let dir = TempDir::new()?;
+    enable(&seeded_service(&dir).await?, WebProviderKind::Exa, "sk-exa").await?;
+
+    let file: Value = serde_json::from_slice(&fs::read(dir.file())?)?;
     let stored = file["web_providers"]
-        .as_array_mut()
-        .and_then(|stored| stored.iter_mut().find(|web| web["kind"] == "exa"))
+        .as_array()
+        .and_then(|stored| stored.iter().find(|web| web["kind"] == "exa"))
         .ok_or("stored exa")?;
-    stored["api_key"] = json!("not sealed");
-    fs::write(dir.file(), file.to_string())?;
-    let listed_corrupted = service(&dir)?.list_web().await;
-    assert!(
-        matches!(
-            opened,
-            Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
-        ),
-        "key open failure: {opened:?}"
-    );
-    assert!(
-        matches!(
-            listed_rotated,
-            Err(ProviderError::KeyUnreadable(CryptoError::Decrypt))
-        ),
-        "list_web with rotated secret: {listed_rotated:?}"
-    );
-    assert!(
-        matches!(
-            listed_corrupted,
-            Err(ProviderError::KeyUnreadable(CryptoError::Encoding))
-        ),
-        "list_web with corrupted ciphertext: {listed_corrupted:?}"
-    );
+    let search = service(&dir)?.web_search_backends().await;
+
+    assert_eq!(stored["api_key"], "sk-exa", "stored key");
+    assert_eq!(search.len(), 1, "enabled search backends");
+    assert_eq!(search[0].api_key, "sk-exa", "resolved key");
     Ok(())
 }
 
@@ -525,7 +508,7 @@ async fn a_failed_web_write_changes_nothing_and_the_call_succeeds_once_writable(
 -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = seeded_service(&dir).await?;
-    let before = providers.list_web().await?;
+    let before = providers.list_web().await;
     let exa = view(&before, WebProviderKind::Exa)?.id;
     let deepseek = view(&before, WebProviderKind::DeepSeek)?.id;
     let keyed = || UpdateWebInput {
@@ -547,7 +530,7 @@ async fn a_failed_web_write_changes_nothing_and_the_call_succeeds_once_writable(
         matches!(ordered, Err(ProviderError::Store(_))),
         "order: {ordered:?}"
     );
-    assert_eq!(providers.list_web().await?, before, "memory unchanged");
+    assert_eq!(providers.list_web().await, before, "memory unchanged");
 
     fs::remove_dir(dir.staged())?;
     providers.update_web(exa, keyed()).await?;
@@ -561,7 +544,7 @@ async fn a_failed_web_write_changes_nothing_and_the_call_succeeds_once_writable(
 async fn concurrent_web_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = seeded_service(&dir).await?;
-    let before = providers.list_web().await?;
+    let before = providers.list_web().await;
     let native = view(&before, WebProviderKind::Native)?.id;
     let exa = view(&before, WebProviderKind::Exa)?.id;
     let deepseek = view(&before, WebProviderKind::DeepSeek)?.id;
@@ -585,7 +568,7 @@ async fn concurrent_web_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
     }
     ordered?;
 
-    let listed = providers.list_web().await?;
+    let listed = providers.list_web().await;
     let native = view(&listed, WebProviderKind::Native)?;
     let exa = view(&listed, WebProviderKind::Exa)?;
     let deepseek = view(&listed, WebProviderKind::DeepSeek)?;
@@ -602,7 +585,7 @@ async fn concurrent_web_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
         (0, 1, 2)
     );
     assert_eq!(
-        service(&dir)?.list_web().await?,
+        service(&dir)?.list_web().await,
         listed,
         "the file holds them"
     );

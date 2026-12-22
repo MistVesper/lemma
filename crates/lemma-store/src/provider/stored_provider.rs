@@ -15,7 +15,7 @@ pub enum ProviderSource {
     Custom,
 }
 
-/// One model provider as kept in `providers.json`; `api_key` is sealed.
+/// One model provider as kept in `providers.json`; `api_key` is plaintext.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct StoredProvider {
     pub(crate) id: Uuid,

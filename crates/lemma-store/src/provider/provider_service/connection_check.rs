@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::provider::provider_error::ProviderError;
 
+use super::live_connection;
 use super::providers::ProviderService;
 
 const CHECK_PROMPT: &str = "ping";
@@ -22,8 +23,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::ModelRequired`] when `model` is blank,
     /// [`ProviderError::NotFound`] when no such provider exists,
-    /// [`ProviderError::ModelNotFound`] when the provider does not list the model,
-    /// [`ProviderError::KeyUnreadable`] when opening the key fails, and
+    /// [`ProviderError::ModelNotFound`] when the provider does not list the model, and
     /// [`ProviderError::Check`] carrying the adapter's failure when the upstream
     /// call fails or the stream breaks the adapter contract.
     pub async fn check(&self, id: Uuid, model: &str) -> Result<(), ProviderError> {
@@ -40,7 +40,7 @@ impl<C: Connector> ProviderService<C> {
             WebSearchMode::Off,
             &TurnParams::ModelDefaults,
         );
-        let endpoint = self.endpoint(&provider)?;
+        let endpoint = live_connection::endpoint(&provider);
         let request = ModelRequest {
             model: model.to_owned(),
             session_id: None,

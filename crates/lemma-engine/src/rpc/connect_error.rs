@@ -21,13 +21,6 @@ pub(crate) fn field_violation(field: Field, rule: FieldRule) -> ConnectError {
     rejected(FailureReason::InvalidFields(violations), String::new())
 }
 
-/// The failure for a saved API key the engine can no longer read, recorded as one error event.
-pub(crate) fn unreadable_key(detail: String) -> ConnectError {
-    let failure = Failure::new(FailureReason::ApiKeyUnreadable, detail);
-    failure_log::log(&failure, "rpc failed on unreadable data");
-    error(&failure)
-}
-
 /// The failure for an error no user can fix, recorded as one error event.
 pub(crate) fn internal(detail: String) -> ConnectError {
     let failure = Failure::new(FailureReason::Internal, detail);
@@ -101,7 +94,7 @@ mod tests {
     use lemma_proto::lemma::v1;
     use serde_json::{Value, json};
 
-    use super::{field_violation, internal, provider, rejected, unreadable_key};
+    use super::{field_violation, internal, provider, rejected};
 
     fn failure_of(error: &ConnectError) -> Result<Value, Box<dyn Error>> {
         let detail = error
@@ -159,16 +152,11 @@ mod tests {
                 "unavailable: REASON_PROVIDER_UNREACHABLE",
             ),
             (
-                unreadable_key("decrypt failed".to_owned()),
-                ErrorCode::DataLoss,
-                "decrypt failed",
-            ),
-            (internal("boom".to_owned()), ErrorCode::Internal, "boom"),
-            (
-                unreadable_key(String::new()),
+                classified(FailureReason::ApiKeyUnreadable),
                 ErrorCode::DataLoss,
                 "data loss: REASON_API_KEY_UNREADABLE",
             ),
+            (internal("boom".to_owned()), ErrorCode::Internal, "boom"),
             (
                 internal(String::new()),
                 ErrorCode::Internal,

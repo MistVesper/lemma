@@ -3,7 +3,6 @@ use std::path::PathBuf;
 
 use lemma_store::provider::ProviderError;
 use lemma_store::session::SessionError;
-use serde_json::Error as JsonError;
 use thiserror::Error;
 
 /// Failures of [`Engine::open`](crate::Engine::open), by startup step.
@@ -23,12 +22,6 @@ pub enum EngineOpenError {
         /// The file system error.
         source: io::Error,
     },
-    /// An existing `secrets.json` could not be read, or a new one could not be created.
-    #[error("{0}")]
-    Secrets(String),
-    /// `secrets.json` could not be parsed.
-    #[error("secrets.json: {0}")]
-    SecretsJson(JsonError),
     /// `providers.json` could not be read, parsed, or seeded with the built-in providers.
     #[error("open providers: {0}")]
     Providers(ProviderError),

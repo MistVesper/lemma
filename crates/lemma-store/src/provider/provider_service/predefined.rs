@@ -7,7 +7,7 @@ use crate::provider::provider_error::ProviderError;
 use crate::provider::stored_provider::{ProviderSource, StoredProvider};
 
 use super::provider_view::ProviderView;
-use super::providers::ProviderService;
+use super::providers::{self, ProviderService};
 use super::web;
 
 impl<C: Connector> ProviderService<C> {
@@ -44,8 +44,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::NotFound`] when no such predefined provider exists,
-    /// [`ProviderError::KeyUnreadable`] when opening the stored key fails, and
+    /// [`ProviderError::NotFound`] when no such predefined provider exists and
     /// [`ProviderError::Store`] when `providers.json` cannot be written.
     pub async fn reset(&self, id: Uuid) -> Result<ProviderView, ProviderError> {
         let reset = self
@@ -64,7 +63,7 @@ impl<C: Connector> ProviderService<C> {
                 Ok(current.clone())
             })
             .await?;
-        self.view(&reset)?.ok_or(ProviderError::NotFound)
+        providers::view(&reset).ok_or(ProviderError::NotFound)
     }
 }
 

@@ -658,7 +658,7 @@ async fn a_writer_appends_again_after_a_failed_append() -> Result<(), Box<dyn Er
 async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
-    let providers = ProviderService::open(&data.0, "test-secret-key", DummyConnector)?;
+    let providers = ProviderService::open(&data.0, DummyConnector)?;
     let sessions = SessionService::open(&data.0).await?;
     let provider = providers
         .create(CreateProviderInput {

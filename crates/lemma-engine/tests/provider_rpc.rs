@@ -11,9 +11,9 @@ use axum::Router;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use common::{
-    Expected, TestEngine, assert_expected, assert_failure, assert_internal, data_loss_failure,
-    failure_of, field_failure, fields_failure, model_violation, not_found_failure,
-    precondition_failure, serve, violation,
+    Expected, TestEngine, assert_expected, assert_failure, assert_internal, failure_of,
+    field_failure, fields_failure, model_violation, not_found_failure, precondition_failure, serve,
+    violation,
 };
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::failure::Kind;
@@ -566,12 +566,6 @@ async fn each_api_format_and_failures_round_trip() -> Result<(), Box<dyn Error>>
     );
     assert_failure(&unlisted, &not_found_failure(Resource::Model));
 
-    engine.reopen_with_secret_key("rotated").await?;
-    let fetched = engine.call(FETCH, &json!({ "id": id })).await?;
-    assert_failure(
-        &fetched,
-        &data_loss_failure(v1::data_loss::Reason::ApiKeyUnreadable, "decrypt failed"),
-    );
     fs::create_dir(engine.data_dir().join("providers.json.tmp"))?;
     let unwritten = engine
         .call(UPDATE, &json!({ "id": id, "name": "Renamed" }))

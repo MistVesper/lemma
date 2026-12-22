@@ -116,7 +116,7 @@ async fn check(model: &str) -> Result<(), ProviderError> {
     let Ok(dir) = TempDir::new() else {
         unreachable!("temporary data directory");
     };
-    let service = ProviderService::open(&dir.0, "test-secret-key", ScriptedConnector)?;
+    let service = ProviderService::open(&dir.0, ScriptedConnector)?;
     let created = service
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,

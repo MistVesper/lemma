@@ -14,7 +14,7 @@ pub enum AgentError {
     /// The provider is absent.
     #[error("provider not found")]
     ProviderNotFound,
-    /// The provider domain failed, e.g. opening the API key.
+    /// The provider domain failed, e.g. the provider does not list the model.
     #[error("provider: {0}")]
     Provider(ProviderError),
     /// The session is absent.

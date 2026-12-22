@@ -28,8 +28,7 @@ pub(crate) fn map_domain(e: ProviderError) -> ConnectError {
         ProviderError::NotFound => {
             connect_error::rejected(FailureReason::ProviderNotFound, String::new())
         }
-        ProviderError::KeyUnreadable(error) => connect_error::unreadable_key(error.to_string()),
-        ProviderError::Seal(_) | ProviderError::Store(_) => connect_error::internal(e.to_string()),
+        ProviderError::Store(_) => connect_error::internal(e.to_string()),
         ProviderError::Fetch(classified) | ProviderError::Check(classified) => {
             connect_error::provider(&classified)
         }

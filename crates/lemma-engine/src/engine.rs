@@ -6,21 +6,19 @@ use std::time::Duration;
 
 use axum::Router;
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
-use lemma_store::json_file;
 use tokio::time;
 
 use crate::agent::Agent;
 use crate::engine_open_error::EngineOpenError;
 use crate::logging;
 use crate::rpc;
-use crate::secrets::Secrets;
 
 type HostAgent = Agent<HttpConnector<ReqwestTransport>, ReqwestTransport>;
 
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
 /// Connect services over one exclusively locked data directory (`lemma.lock`,
-/// `secrets.json`, `providers.json`, `drafts.json`, `sessions/*.jsonl`, and `workspaces/`).
+/// `providers.json`, `drafts.json`, `sessions/*.jsonl`, and `workspaces/`).
 #[derive(Debug)]
 pub struct Engine {
     router: Router,
@@ -31,8 +29,8 @@ pub struct Engine {
 impl Engine {
     /// Opens the engine over `data_dir`: acquires an exclusive non-blocking OS lock
     /// on `<data_dir>/lemma.lock`, attaches the log file under `<data_dir>/logs`,
-    /// loads or creates `secrets.json`, opens `providers.json` and seeds missing built-in
-    /// providers, opens `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
+    /// opens `providers.json` and seeds missing built-in providers, opens `drafts.json`,
+    /// and lists the sessions of `sessions/*.jsonl`.
     ///
     /// # Errors
     ///
@@ -40,8 +38,7 @@ impl Engine {
     pub async fn open(data_dir: &Path) -> Result<Self, EngineOpenError> {
         let lock_file = acquire_data_dir_lock(data_dir)?;
         logging::attach_file(data_dir);
-        let secrets = load_or_create_secrets(data_dir)?;
-        let built = rpc::build_router(&secrets.secret_key, data_dir).await?;
+        let built = rpc::build_router(data_dir).await?;
         Ok(Self {
             router: built.router,
             agent: built.agent,
@@ -110,30 +107,6 @@ fn lock_error(operation: &'static str, path: &Path, source: io::Error) -> Engine
         path: path.to_owned(),
         source,
     }
-}
-
-fn load_or_create_secrets(data_dir: &Path) -> Result<Secrets, EngineOpenError> {
-    let path = data_dir.join("secrets.json");
-    match fs::read_to_string(&path) {
-        Ok(raw) => serde_json::from_str(&raw).map_err(EngineOpenError::SecretsJson),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            create_secrets(&path).map_err(|e| EngineOpenError::Secrets(e.to_string()))
-        }
-        Err(e) => Err(EngineOpenError::Secrets(format!(
-            "read {}: {e}",
-            path.display()
-        ))),
-    }
-}
-
-fn create_secrets(path: &Path) -> io::Result<Secrets> {
-    use rand::RngExt;
-
-    let secrets = Secrets {
-        secret_key: hex::encode(rand::rng().random::<[u8; 32]>()),
-    };
-    json_file::write(path, &secrets)?;
-    Ok(secrets)
 }
 
 #[cfg(test)]

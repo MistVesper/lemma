@@ -10,11 +10,16 @@ on:
       - "web/**"
       - "design/**"
       - "i18n/**"
+      - "crates/lemma-core/**"
       - "proto/**"
       - "scripts/design-token/**"
       - "scripts/i18n/**"
       - "scripts/proto/**"
       - "scripts/shared/**"
+      - "scripts/wire/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.base.json"
@@ -29,11 +34,16 @@ on:
       - "web/**"
       - "design/**"
       - "i18n/**"
+      - "crates/lemma-core/**"
       - "proto/**"
       - "scripts/design-token/**"
       - "scripts/i18n/**"
       - "scripts/proto/**"
       - "scripts/shared/**"
+      - "scripts/wire/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.base.json"
@@ -61,10 +71,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node buf just
+          install_args: node buf just mr-boxington
+
+      - name: Rust cache
+        uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
+        with:
+          cache-key-suffix: web
 
       - name: Cache npm
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

@@ -521,7 +521,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let db = db::in_memory().await?;
-    let providers = ProviderService::new(db.clone(), "test-secret-key", DummyConnector);
+    let providers = ProviderService::open(&data.0, "test-secret-key", DummyConnector)?;
     let sessions = SessionService::new(db, &data.0);
     let provider = providers
         .create(CreateProviderInput {

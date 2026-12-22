@@ -1,3 +1,5 @@
+use std::io;
+
 use lemma_core::{Failure, FieldViolation, ParamValidationError};
 use thiserror::Error;
 
@@ -33,7 +35,7 @@ pub enum ProviderError {
     /// Sealing an API key failed.
     #[error("crypto: {0}")]
     Seal(CryptoError),
-    /// The database failed.
+    /// `providers.json` could not be read, parsed, or written.
     #[error("store: {0}")]
     Store(String),
     /// Fetching the live model list failed as the adapter classified it.
@@ -44,8 +46,8 @@ pub enum ProviderError {
     Check(Failure),
 }
 
-impl From<sqlx::Error> for ProviderError {
-    fn from(e: sqlx::Error) -> Self {
+impl From<io::Error> for ProviderError {
+    fn from(e: io::Error) -> Self {
         Self::Store(e.to_string())
     }
 }

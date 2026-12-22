@@ -1,0 +1,32 @@
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use lemma_core::ApiFormat;
+
+use crate::provider::provider_model::ProviderModel;
+
+/// Origin of a stored provider record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderSource {
+    /// Seeded from Lemma's built-in catalog and resettable to preset defaults.
+    Predefined,
+    /// Created by the user and removable.
+    Custom,
+}
+
+/// One model provider as kept in `providers.json`; `api_key` is sealed.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct StoredProvider {
+    pub(crate) id: Uuid,
+    pub(crate) api_format: ApiFormat,
+    pub(crate) source: ProviderSource,
+    pub(crate) identifier: String,
+    pub(crate) name: String,
+    pub(crate) base_url: String,
+    pub(crate) api_key: String,
+    pub(crate) api_path: String,
+    pub(crate) models_path: String,
+    pub(crate) models: Vec<ProviderModel>,
+    pub(crate) enabled: bool,
+}

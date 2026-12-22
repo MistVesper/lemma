@@ -1,49 +1,42 @@
-use chrono::Utc;
-use sqlx::types::Json;
 use uuid::Uuid;
 
 use lemma_core::Connector;
 
 use crate::provider::preset;
 use crate::provider::provider_error::ProviderError;
-use crate::provider::provider_row::{ProviderSettingsTuple, ProviderSource};
+use crate::provider::stored_provider::{ProviderSource, StoredProvider};
 
 use super::provider_view::ProviderView;
 use super::providers::ProviderService;
+use super::web;
 
 impl<C: Connector> ProviderService<C> {
-    /// Seeds missing predefined model providers and built-in web providers in
-    /// one immediate write transaction.
+    /// Appends missing predefined model providers and built-in web providers in
+    /// one write; writes nothing when none is missing.
     ///
     /// # Errors
     ///
-    /// [`ProviderError::Store`] when the database fails.
+    /// [`ProviderError::Store`] when `providers.json` cannot be written.
     pub async fn seed_defaults(&self) -> Result<(), ProviderError> {
-        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let now = Utc::now();
-        for preset in preset::catalog() {
-            let models = preset.default_models();
-            sqlx::query(
-                "INSERT INTO providers (
-                     id, api_format, source, identifier, name, base_url,
-                     api_key, api_path, models_path, models, enabled, created_at
-                 )
-                 VALUES (?, ?, 'predefined', ?, ?, ?, '', '', '', ?, 0, ?)
-                 ON CONFLICT (source, identifier) DO NOTHING",
-            )
-            .bind(Uuid::new_v4())
-            .bind(preset.api_format.as_str())
-            .bind(preset.identifier)
-            .bind(preset.name)
-            .bind(preset.base_url)
-            .bind(Json(&models))
-            .bind(now)
-            .execute(&mut *tx)
-            .await?;
+        let complete = self
+            .settings
+            .read(|settings| {
+                missing_predefined(&settings.providers).next().is_none()
+                    && web::missing_web(&settings.web_providers).next().is_none()
+            })
+            .await;
+        if complete {
+            return Ok(());
         }
-        super::web::seed_missing_web(&mut tx, now).await?;
-        tx.commit().await?;
-        Ok(())
+        self.settings
+            .update(|settings| {
+                let predefined: Vec<_> = missing_predefined(&settings.providers).collect();
+                settings.providers.extend(predefined);
+                let web: Vec<_> = web::missing_web(&settings.web_providers).collect();
+                settings.web_providers.extend(web);
+                Ok(())
+            })
+            .await
     }
 
     /// Restores a predefined provider's name, endpoints, and models to built-in
@@ -53,34 +46,48 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::NotFound`] when no such predefined provider exists,
     /// [`ProviderError::KeyUnreadable`] when opening the stored key fails, and
-    /// [`ProviderError::Store`] when the database fails.
+    /// [`ProviderError::Store`] when `providers.json` cannot be written.
     pub async fn reset(&self, id: Uuid) -> Result<ProviderView, ProviderError> {
-        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let current = Self::find_row_with(&mut *tx, id).await?;
-        if current.source != ProviderSource::Predefined {
-            return Err(ProviderError::NotFound);
-        }
-        let preset = preset::find(&current.identifier).ok_or(ProviderError::NotFound)?;
-        let models = preset.default_models();
-        let settings = sqlx::query_as::<_, ProviderSettingsTuple>(
-            "UPDATE providers
-             SET name = ?,
-                 base_url = ?,
-                 api_path = '',
-                 models_path = '',
-                 models = ?
-             WHERE id = ? AND source = 'predefined'
-             RETURNING name, base_url, api_key, api_path, models_path, models, enabled",
-        )
-        .bind(preset.name)
-        .bind(preset.base_url)
-        .bind(Json(&models))
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(ProviderError::NotFound)?;
-        tx.commit().await?;
-        self.view(&current.with_settings(settings))?
-            .ok_or(ProviderError::NotFound)
+        let reset = self
+            .settings
+            .update(|settings| {
+                let current = settings.provider_mut(id)?;
+                if current.source != ProviderSource::Predefined {
+                    return Err(ProviderError::NotFound);
+                }
+                let preset = preset::find(&current.identifier).ok_or(ProviderError::NotFound)?;
+                preset.name.clone_into(&mut current.name);
+                preset.base_url.clone_into(&mut current.base_url);
+                current.api_path.clear();
+                current.models_path.clear();
+                current.models = preset.default_models();
+                Ok(current.clone())
+            })
+            .await?;
+        self.view(&reset)?.ok_or(ProviderError::NotFound)
     }
+}
+
+fn missing_predefined(stored: &[StoredProvider]) -> impl Iterator<Item = StoredProvider> {
+    preset::catalog()
+        .iter()
+        .filter(|preset| {
+            !stored.iter().any(|provider| {
+                provider.source == ProviderSource::Predefined
+                    && provider.identifier == preset.identifier
+            })
+        })
+        .map(|preset| StoredProvider {
+            id: Uuid::new_v4(),
+            api_format: preset.api_format,
+            source: ProviderSource::Predefined,
+            identifier: preset.identifier.to_owned(),
+            name: preset.name.to_owned(),
+            base_url: preset.base_url.to_owned(),
+            api_key: String::new(),
+            api_path: String::new(),
+            models_path: String::new(),
+            models: preset.default_models(),
+            enabled: false,
+        })
 }

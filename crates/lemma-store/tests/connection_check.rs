@@ -1,6 +1,10 @@
 //! Connectivity check outcomes against scripted upstream answers.
 
+use std::env;
 use std::error::Error;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
 
 use futures::stream;
 
@@ -9,8 +13,8 @@ use lemma_core::{
     FailureReason, ModelError, ModelRequest,
 };
 use lemma_core::{StopReason, StreamEvent};
-use lemma_store::db;
 use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
+use uuid::Uuid;
 
 struct ScriptedAdapter;
 
@@ -92,11 +96,27 @@ const LISTED_MODELS: [&str; 8] = [
     "missing",
 ];
 
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> io::Result<Self> {
+        let dir = env::temp_dir().join(format!("lemma-connection-check-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 async fn check(model: &str) -> Result<(), ProviderError> {
-    let Ok(db) = db::in_memory().await else {
-        unreachable!("in-memory sqlite migration");
+    let Ok(dir) = TempDir::new() else {
+        unreachable!("temporary data directory");
     };
-    let service = ProviderService::new(db, "test-secret-key", ScriptedConnector);
+    let service = ProviderService::open(&dir.0, "test-secret-key", ScriptedConnector)?;
     let created = service
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,

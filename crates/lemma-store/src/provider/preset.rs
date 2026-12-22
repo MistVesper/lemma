@@ -1,7 +1,7 @@
 use lemma_core::{ApiFormat, ModelCapabilities, ParamDomain, ParamSpec};
 
 use crate::provider::provider_model::ProviderModel;
-use crate::provider::provider_row::ProviderRow;
+use crate::provider::stored_provider::StoredProvider;
 
 pub(crate) struct PredefinedProvider {
     pub(crate) identifier: &'static str,
@@ -31,11 +31,11 @@ impl PredefinedProvider {
         (self.models)()
     }
 
-    pub(crate) fn is_modified(&self, row: &ProviderRow) -> bool {
-        row.name != self.name
-            || row.base_url != self.base_url
-            || !row.api_path.is_empty()
-            || !row.models_path.is_empty()
-            || row.models != self.default_models()
+    pub(crate) fn is_modified(&self, provider: &StoredProvider) -> bool {
+        provider.name != self.name
+            || provider.base_url != self.base_url
+            || !provider.api_path.is_empty()
+            || !provider.models_path.is_empty()
+            || provider.models != self.default_models()
     }
 }

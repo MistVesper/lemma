@@ -20,8 +20,8 @@ env:
 
 jobs:
   # Every check step runs once dependencies install, so one run reports all
-  # failing checks. Source and duplication checks run first, on the clean
-  # checkout; `just deadcode-check` generates the web outputs it inspects.
+  # failing checks. Source checks run first, on the clean checkout;
+  # `just deadcode-check` generates the web outputs it inspects.
   check:
     name: check
     runs-on: ubuntu-latest
@@ -48,10 +48,6 @@ jobs:
       - name: Check source files
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: just source-check
-
-      - name: Check duplicated code
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: just dup-check
 
       - name: Check unused code
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

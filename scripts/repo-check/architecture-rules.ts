@@ -75,7 +75,7 @@ export function checkCrateArchitecture(
                 `${manifest.path}: crates must sit flat under crates/lemma-<name>/Cargo.toml`,
             );
         }
-        const name = /^\s*name\s*=\s*"([^"]+)"/mu.exec(manifest.text)?.[1];
+        const name = manifestName(manifest.text);
         if (name === undefined) {
             problems.push(`${manifest.path}: missing package name`);
             continue;
@@ -205,6 +205,36 @@ export function checkMobileBoundaries(
             }
         }
     }
+}
+
+export function crateDependents(
+    manifests: readonly CrateManifest[],
+): Readonly<Record<string, readonly string[]>> {
+    const dependents = new Map<string, Set<string>>();
+    for (const manifest of manifests) {
+        const name = manifestName(manifest.text);
+        if (name === undefined || !name.startsWith("lemma-")) {
+            continue;
+        }
+        for (const dep of manifestDependencies(manifest.text)) {
+            if (!dep.startsWith("lemma-") || dep === name) {
+                continue;
+            }
+            const users = dependents.get(dep) ?? new Set<string>();
+            users.add(name);
+            dependents.set(dep, users);
+        }
+    }
+    return Object.fromEntries(
+        [...dependents.entries()].map(([dep, users]) => [
+            dep,
+            [...users].toSorted(),
+        ]),
+    );
+}
+
+function manifestName(cargoToml: string): string | undefined {
+    return /^\s*name\s*=\s*"([^"]+)"/mu.exec(cargoToml)?.[1];
 }
 
 function manifestDependencies(cargoToml: string): string[] {

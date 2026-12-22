@@ -15,7 +15,10 @@ const RUST_WORKSPACE_FILES =
 const RUST_CRATE = /^crates\/(lemma-[^/]+)\//u;
 const DOC_FILE = /(?:\.md$|\.pairing\.yaml$)/u;
 
-export function selectChecks(changedFiles: readonly string[]): CheckSelection {
+export function selectChecks(
+    changedFiles: readonly string[],
+    crateDependents: Readonly<Record<string, readonly string[]>>,
+): CheckSelection {
     const ordered: string[] = [];
     const add = (...commands: string[]) => {
         for (const command of commands) {
@@ -41,18 +44,26 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
     );
-    const rustCrates = [
+    const touchedRustCrates = [
         ...new Set(
             nonDocFiles
                 .map((file) => RUST_CRATE.exec(file)?.[1])
                 .filter((name): name is string => name !== undefined),
+        ),
+    ];
+    const rustCrates = [
+        ...new Set(
+            touchedRustCrates.flatMap((crate) => [
+                crate,
+                ...(crateDependents[crate] ?? []),
+            ]),
         ),
     ].toSorted();
     const touchesCrates = touchesCode(/^crates\//u);
     const rustWorkspace =
         proto ||
         touches(RUST_WORKSPACE_FILES) ||
-        (touchesCrates && rustCrates.length === 0);
+        (touchesCrates && touchedRustCrates.length === 0);
     const rust = rustWorkspace || rustCrates.length > 0;
     const web = proto || design || tsShared || touchesCode(/^(?:web|i18n)\//u);
     const desktop = design || tsShared || web || touchesCode(/^desktop\//u);
@@ -97,12 +108,11 @@ export function selectChecks(changedFiles: readonly string[]): CheckSelection {
         if (rustWorkspace) {
             addRecipes("rust-lint-check", "rust-test");
         } else {
-            for (const crate of rustCrates) {
-                add(
-                    `cargo clippy -p ${crate} --all-targets -- -D warnings`,
-                    `cargo nextest run -p ${crate}`,
-                );
-            }
+            const packages = rustCrates.map((crate) => `-p ${crate}`).join(" ");
+            add(
+                `cargo clippy ${packages} --all-targets -- -D warnings`,
+                `cargo nextest run ${packages}`,
+            );
         }
     }
     if (mobile) {

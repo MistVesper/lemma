@@ -16,6 +16,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 jni.workspace = true
+lemma-core = { workspace = true, features = ["uniffi"] }
 lemma-engine.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

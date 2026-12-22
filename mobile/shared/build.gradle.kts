@@ -325,10 +325,12 @@ tasks.withType<Test>().configureEach {
         "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
         "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
     )
-    systemProperty(
-        "uniffi.component.lemma_uniffi.libraryOverride",
-        rootProject.file(lemmaHostLibPath).absolutePath,
-    )
+    listOf("lemma_core", "lemma_uniffi").forEach { component ->
+        systemProperty(
+            "uniffi.component.$component.libraryOverride",
+            rootProject.file(lemmaHostLibPath).absolutePath,
+        )
+    }
 }
 
 val generateUniffiBindings =
@@ -359,6 +361,8 @@ val generateUniffiBindings =
         inputs.file(rootProject.file("crates/lemma-uniffi/uniffi.toml"))
         inputs.file(rootProject.file(lemmaHostLibPath))
         outputs.dir(uniffiGeneratedDir)
+        val outputDir = uniffiGeneratedDir.get().asFile
+        doFirst { outputDir.deleteRecursively() }
     }
 
 val buildLemmaUniffiJniLibs =

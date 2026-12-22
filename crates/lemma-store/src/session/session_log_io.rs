@@ -1,7 +1,5 @@
-use std::fs::Metadata;
 use std::io::{self, SeekFrom};
 use std::path::Path;
-use std::time::UNIX_EPOCH;
 
 use tokio::fs;
 
@@ -10,22 +8,11 @@ use crate::session::session_error::SessionError;
 
 const TAIL_SCAN_CHUNK: u64 = 8_192;
 
-pub(crate) fn file_stamp(meta: &Metadata) -> (i64, i64) {
-    let size = i64::try_from(meta.len()).unwrap_or(i64::MAX);
-    let mtime_ns = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .and_then(|d| i64::try_from(d.as_nanos()).ok())
-        .unwrap_or(0);
-    (size, mtime_ns)
-}
-
 pub(crate) async fn write_new_log(
     sessions_dir: &Path,
     path: &Path,
     header: &SessionEntry,
-) -> Result<(i64, i64), SessionError> {
+) -> Result<(), SessionError> {
     use tokio::io::AsyncWriteExt;
 
     fs::create_dir_all(sessions_dir).await?;
@@ -40,7 +27,7 @@ pub(crate) async fn write_new_log(
     file.write_all(&line).await?;
     file.flush().await?;
     file.sync_data().await?;
-    Ok(file_stamp(&file.metadata().await?))
+    Ok(())
 }
 
 /// Opens an existing `.jsonl` log for appending, physically truncating any torn trailing bytes.
@@ -61,25 +48,28 @@ pub async fn open_append_log(path: &Path) -> Result<fs::File, SessionError> {
     Ok(file)
 }
 
-/// Appends one JSONL entry to an already aligned log file, syncs it to disk, and returns the
-/// file's new `(file_size, mtime_ns)`.
+/// Appends `entries` to an already aligned log file as one batch, one JSONL record per
+/// line in a single write followed by a single sync.
 ///
 /// # Errors
 ///
-/// [`SessionError::Store`] when serialization, write, flush, sync, or stat fails.
-pub async fn append_entry_to_file(
+/// [`SessionError::Store`] when serialization, write, flush, or sync fails.
+pub async fn append_entries_to_file(
     file: &mut fs::File,
-    entry: &SessionEntry,
-) -> Result<(i64, i64), SessionError> {
+    entries: &[SessionEntry],
+) -> Result<(), SessionError> {
     use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
-    let mut line = serde_json::to_vec(entry)?;
-    line.push(b'\n');
+    let mut lines = Vec::new();
+    for entry in entries {
+        serde_json::to_writer(&mut lines, entry)?;
+        lines.push(b'\n');
+    }
     file.seek(SeekFrom::End(0)).await?;
-    file.write_all(&line).await?;
+    file.write_all(&lines).await?;
     file.flush().await?;
     file.sync_data().await?;
-    Ok(file_stamp(&file.metadata().await?))
+    Ok(())
 }
 
 /// Reads and parses a `.jsonl` log from disk without modifying it.

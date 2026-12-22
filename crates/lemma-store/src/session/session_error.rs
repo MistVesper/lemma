@@ -23,15 +23,9 @@ pub enum SessionError {
     /// Target session or message node is absent from the message tree.
     #[error("not found: {0}")]
     Missing(String),
-    /// The session index or log store failed.
-    #[error("db: {0}")]
+    /// Reading or writing the session logs, workspaces, or drafts failed.
+    #[error("session store: {0}")]
     Store(String),
-}
-
-impl From<sqlx::Error> for SessionError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Store(e.to_string())
-    }
 }
 
 impl From<io::Error> for SessionError {

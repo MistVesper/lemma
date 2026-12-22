@@ -11,8 +11,9 @@ use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 use tokio::task;
 
-/// A value of type `T` held in memory and persisted as one JSON file.
-#[derive(Debug)]
+/// A value of type `T` held in memory and persisted as one JSON file; clones share
+/// the value.
+#[derive(Debug, Clone)]
 pub struct JsonFile<T> {
     path: PathBuf,
     value: Arc<Mutex<T>>,
@@ -71,7 +72,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
             Ok::<_, io::Error>(())
         })
         .await
-        .map_err(|e| with_path("write", &self.path, &e.into()))??;
+        .map_err(io::Error::from)??;
         Ok(output)
     }
 }

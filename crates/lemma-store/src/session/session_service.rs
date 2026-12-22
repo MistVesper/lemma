@@ -1,5 +1,5 @@
 mod drafts;
-mod rebuild;
 mod sessions;
+mod startup_scan;
 
 pub use self::sessions::SessionService;

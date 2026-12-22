@@ -1,47 +1,59 @@
+use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use dunce;
-use sqlx::{SqliteExecutor, SqlitePool};
 use tokio::fs;
 use uuid::Uuid;
 
-use crate::db::DbPool;
+use crate::json_file::JsonFile;
 use crate::session::item::Session;
 use crate::session::session_entry::SessionEntry;
 use crate::session::session_error::SessionError;
 use crate::session::session_log_io;
 
-pub(super) type SessionRow = (
-    Uuid,
-    String,
-    Option<Uuid>,
-    Option<String>,
-    DateTime<Utc>,
-    DateTime<Utc>,
-);
+use super::drafts::Drafts;
+use super::startup_scan;
 
-/// Session domain service over the `session_index` SQLite table and `.jsonl`
-/// session logs under `<data_dir>/sessions/`.
+/// Session domain service over the logs in `<data_dir>/sessions/`, the generated
+/// workspaces in `<data_dir>/workspaces/`, and `<data_dir>/drafts.json`.
 ///
-/// Appends to an existing log go through the engine's session handle, the
-/// single writer per session, which then records them with
-/// [`record_log_append`](Self::record_log_append).
+/// Clones share one in-memory session list. Appends to an existing log go through
+/// the engine's session handle, the single writer per session, which then lists the
+/// result with [`record_append`](Self::record_append).
 #[derive(Debug, Clone)]
 pub struct SessionService {
-    pub(super) db: SqlitePool,
-    pub(super) sessions_dir: PathBuf,
+    sessions_dir: PathBuf,
+    workspaces_dir: PathBuf,
+    listed: Arc<Mutex<HashMap<Uuid, Session>>>,
+    pub(super) drafts: JsonFile<Drafts>,
 }
 
 impl SessionService {
-    /// Creates the service over `db` and `data_dir` (`sessions/`).
-    #[must_use]
-    pub fn new(db: DbPool, data_dir: &Path) -> Self {
-        Self {
-            db: db.0,
-            sessions_dir: data_dir.join("sessions"),
-        }
+    /// Opens the drafts and lists the session of every log under `data_dir`.
+    ///
+    /// Torn trailing bytes are truncated and logs without a complete line are
+    /// deleted. Logs with malformed lines, another header version, or a header id
+    /// other than the file name are renamed to `<id>.jsonl.corrupt-<unix_ts>` with
+    /// an error log. A log that cannot be read or renamed is skipped with a warning.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Store`] when `drafts.json` cannot be read or parsed or the
+    /// `sessions/` directory cannot be listed.
+    pub async fn open(data_dir: &Path) -> Result<Self, SessionError> {
+        let drafts = JsonFile::open(data_dir.join("drafts.json"))?;
+        let sessions_dir = data_dir.join("sessions");
+        let listed = startup_scan::scan(&sessions_dir).await?;
+        Ok(Self {
+            sessions_dir,
+            workspaces_dir: data_dir.join("workspaces"),
+            listed: Arc::new(Mutex::new(listed)),
+            drafts,
+        })
     }
 
     /// Path to `<data_dir>/sessions/<id>.jsonl`.
@@ -50,22 +62,28 @@ impl SessionService {
         self.sessions_dir.join(format!("{id}.jsonl"))
     }
 
-    /// Lists every session, most recently updated first.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn list_sessions(&self) -> Result<Vec<Session>, SessionError> {
-        let rows = sqlx::query_as::<_, SessionRow>(
-            "SELECT id, title, leaf_id, directory, created_at, updated_at FROM session_index ORDER BY updated_at DESC, id DESC",
-        )
-        .fetch_all(&self.db)
-        .await?;
-        Ok(rows.into_iter().map(session_from_row).collect())
+    /// Path to `<data_dir>/workspaces/<id>`, the workspace generated for a session
+    /// without a bound directory.
+    #[must_use]
+    pub fn workspace_path(&self, id: Uuid) -> PathBuf {
+        self.workspaces_dir.join(id.to_string())
     }
 
-    /// Creates an empty session, writing `<id>.jsonl` outside the SQLite
-    /// transaction before inserting its `session_index` row.
+    /// Lists every session, most recently updated first.
+    #[must_use]
+    pub fn list_sessions(&self) -> Vec<Session> {
+        let mut sessions: Vec<Session> = self.listed().values().cloned().collect();
+        sessions.sort_unstable_by_key(|session| Reverse((session.updated_at, session.id)));
+        sessions
+    }
+
+    /// Finds a session by id.
+    #[must_use]
+    pub fn find(&self, id: Uuid) -> Option<Session> {
+        self.listed().get(&id).cloned()
+    }
+
+    /// Creates an empty session by writing the header of `<id>.jsonl`.
     ///
     /// # Errors
     ///
@@ -91,120 +109,62 @@ impl SessionService {
             directory,
             created_at: now,
         };
-        let path = self.log_path(id);
-        let (file_size, mtime_ns) =
-            session_log_io::write_new_log(&self.sessions_dir, &path, &header).await?;
-        if let Err(err) = upsert_session_row(&self.db, &session, file_size, mtime_ns).await {
-            let _ = fs::remove_file(&path).await;
-            return Err(SessionError::from(err));
-        }
+        session_log_io::write_new_log(&self.sessions_dir, &self.log_path(id), &header).await?;
+        self.record_append(&session);
         Ok(session)
     }
 
-    /// Finds a session by id.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn find(&self, id: Uuid) -> Result<Option<Session>, SessionError> {
-        let row = sqlx::query_as::<_, SessionRow>(
-            "SELECT id, title, leaf_id, directory, created_at, updated_at FROM session_index WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_optional(&self.db)
-        .await?;
-        Ok(row.map(session_from_row))
+    /// Lists `session` as it is after an append to its log.
+    pub fn record_append(&self, session: &Session) {
+        self.listed().insert(session.id, session.clone());
     }
 
-    /// Permanently deletes a session's `.jsonl` log file first, then removes its
-    /// `session_index` row so an interrupted delete never resurrects on restart.
+    /// Permanently deletes a session: its generated workspace, then its draft, then
+    /// its log. A failed step leaves the session listed, and deleting it again
+    /// finishes the job.
+    ///
+    /// A directory bound by any session is kept, including one inside the workspace.
     ///
     /// # Errors
     ///
     /// [`SessionError::NotFound`] when no such session exists and
-    /// [`SessionError::Store`] when the filesystem or database fails.
+    /// [`SessionError::Store`] when a step fails.
     pub async fn delete(&self, id: Uuid) -> Result<(), SessionError> {
-        if self.find(id).await?.is_none() {
-            return Err(SessionError::NotFound);
+        let session = self.find(id).ok_or(SessionError::NotFound)?;
+        if session.directory.is_none() {
+            self.remove_workspace(id).await?;
         }
+        self.set_draft(Some(id), "").await?;
         match fs::remove_file(self.log_path(id)).await {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(SessionError::from(e)),
         }
-        sqlx::query("DELETE FROM session_index WHERE id = ?")
-            .bind(id)
-            .execute(&self.db)
-            .await?;
+        self.listed().remove(&id);
         Ok(())
     }
 
-    /// Writes `session`'s title, active leaf, and `updated_at` with the log's
-    /// `(file_size, mtime_ns)` stamp to `session_index` after an append to its `.jsonl` log.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn record_log_append(
-        &self,
-        session: &Session,
-        file_size: i64,
-        mtime_ns: i64,
-    ) -> Result<(), SessionError> {
-        sqlx::query(
-            "UPDATE session_index
-             SET title = ?, leaf_id = ?, updated_at = ?, file_size = ?, mtime_ns = ?
-             WHERE id = ?",
-        )
-        .bind(&session.title)
-        .bind(session.leaf_id)
-        .bind(session.updated_at)
-        .bind(file_size)
-        .bind(mtime_ns)
-        .bind(session.id)
-        .execute(&self.db)
-        .await?;
+    async fn remove_workspace(&self, id: Uuid) -> Result<(), SessionError> {
+        let workspace = self.workspace_path(id);
+        if !fs::try_exists(&workspace).await? {
+            return Ok(());
+        }
+        let canonical = fs::canonicalize(&workspace).await?;
+        if !self.is_bound_within(dunce::simplified(&canonical)) {
+            fs::remove_dir_all(&workspace).await?;
+        }
         Ok(())
     }
-}
 
-pub(super) async fn upsert_session_row<'exec, E: SqliteExecutor<'exec>>(
-    executor: E,
-    session: &Session,
-    file_size: i64,
-    mtime_ns: i64,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO session_index (id, title, leaf_id, directory, created_at, updated_at, file_size, mtime_ns)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET
-             title = excluded.title, leaf_id = excluded.leaf_id, directory = excluded.directory,
-             created_at = excluded.created_at, updated_at = excluded.updated_at,
-             file_size = excluded.file_size, mtime_ns = excluded.mtime_ns",
-    )
-    .bind(session.id)
-    .bind(&session.title)
-    .bind(session.leaf_id)
-    .bind(&session.directory)
-    .bind(session.created_at)
-    .bind(session.updated_at)
-    .bind(file_size)
-    .bind(mtime_ns)
-    .execute(executor)
-    .await?;
-    Ok(())
-}
+    fn is_bound_within(&self, path: &Path) -> bool {
+        self.listed()
+            .values()
+            .filter_map(|session| session.directory.as_deref())
+            .any(|directory| Path::new(directory).starts_with(path))
+    }
 
-pub(super) fn session_from_row(
-    (id, title, leaf_id, directory, created_at, updated_at): SessionRow,
-) -> Session {
-    Session {
-        id,
-        title,
-        leaf_id,
-        directory,
-        created_at,
-        updated_at,
+    fn listed(&self) -> MutexGuard<'_, HashMap<Uuid, Session>> {
+        self.listed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

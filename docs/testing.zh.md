@@ -17,13 +17,24 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 
 ## 覆盖率
 
-四个区域均强制执行覆盖率门槛（`just rust-cov`、`just web-cov`、`just desktop-cov`、`just mobile-android-cov`）：
+四个区域都将非阻塞的覆盖率报告（`just rust-cov`、`just web-cov`、`just desktop-cov`、`just mobile-android-cov`）与阶段性 100% 严格审计（`just rust-cov-strict`、`just web-cov-strict`、`just desktop-cov-strict`、`just mobile-android-cov-strict`）分离：
 
-- **网页端与桌面端**：语句、分支、函数、行覆盖率低于 100% 即失败（排除项见各自的 `vitest.config.*`）。
-- **Rust**：通过 `cargo llvm-cov nextest` 检查，任意未覆盖行或函数即失败（排除项见 [.cargo/config.toml](../.cargo/config.toml)）。
-- **Android**：通过 Kover 与 `verifyCoverage` 检查，任意未覆盖行、未调用方法或 Composable 函数外未命中分支即失败（排除项见 `mobile/androidApp/build.gradle.kts`）。
+- **Pull request 与 `main` CI**：运行报告 recipe 采集 LCOV 或 Kover XML 并上传至 Codecov，不因未覆盖行阻塞失败。
+- **网页端与桌面端严格审计**：通过 `--coverage.thresholds.100` 要求语句、分支、函数与行覆盖率全部达到 100%（排除项见 [web/vite.config.ts](../web/vite.config.ts) 与 [desktop/vitest.config.mts](../desktop/vitest.config.mts)）。
+- **Rust 严格审计**：通过 `cargo llvm-cov nextest` 检查整个工作区，任意未覆盖行或函数即失败（排除项见 [.cargo/config.toml](../.cargo/config.toml)）。运行 `just rust-cov-pkg <crate>` 可查看单个 crate 自身测试的覆盖率（`lemma-core` 等共享 crate 的完整覆盖由下游 crate 测试在 `just rust-cov-strict` 下共同计入）。
+- **Android 严格审计**：通过 Kover 与 `verifyCoverage` 检查，任意未覆盖行、未调用方法或 Composable 函数外未命中分支即失败（排除项见 [mobile/androidApp/build.gradle.kts](../mobile/androidApp/build.gradle.kts)）。
 
-[codecov.yml](../codecov.yml) 在总覆盖率相对基准下降超过 1% 时使项目状态失败，并关闭 patch 覆盖率门禁。各领域只在其按路径过滤的 CI 工作流运行时上传覆盖率，因此每个 flag 沿用（carryforward）最近一次报告。
+[codecov.yml](../codecov.yml) 将项目状态设为 `informational: true` 并关闭 patch 覆盖率状态，使 pull request 展示覆盖率变化而不阻塞功能迭代。各领域只在其按路径过滤的 CI 工作流运行时上传覆盖率，因此每个 flag 沿用（carryforward）最近一次报告。
+
+## 静态检查与阶段性审计
+
+| 命令 | 覆盖范围 | 执行时机 | 行为 |
+| ---- | -------- | -------- | ---- |
+| `just source-check` | 已跟踪源文件与 crate / 客户端边界 | Pull request（`Repo CI`）与推送前 | 生产代码超过 300 行时输出警告；超过 500 行或违反命名、标记与边界规则时失败 |
+| `just source-check-strict` | 已跟踪源文件与 crate / 客户端边界 | 阶段性收敛 | 生产代码超过 300 行目标或违反命名、标记与边界规则时失败 |
+| `just deadcode-check` | 通过 `knip` 检查 TypeScript（`web/`、`desktop/`、`scripts/`） | Pull request（`Repo CI`）与推送前 | 存在未使用的文件、导出或依赖时失败（[knip.json](../knip.json)） |
+| `just dup-check` | 通过 `jscpd` 扫描源文件 | 阶段性收敛（[lemma-refactor](../.agents/skills/lemma-refactor/SKILL.md)） | 输出重复片段统计并以退出码 0 结束（[.jscpd.json](../.jscpd.json) 未设失败阈值） |
+| `just rust-cov-strict`、`just web-cov-strict`、`just desktop-cov-strict`、`just mobile-android-cov-strict` | Rust、网页端、桌面端、Android | 阶段性收敛 | 强制校验各区域达到 100% 覆盖率 |
 
 ## 优先真实实现，少用 mock
 

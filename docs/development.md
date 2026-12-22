@@ -75,7 +75,7 @@ Default Cargo invocations omit the `cdylib` hosts (`lemma-napi`, `lemma-uniffi`)
 
 Check and coverage workflows under [.github/workflows/](../.github/workflows/) call the same `just` recipes as local runs. Inspect each workflow file for its triggers, path filters, OS matrix, and caching setup.
 
-Pull request and `main` push runs use one Ubuntu runner per job; the `ubuntu-latest` test leg of each area also enforces its coverage gate and uploads to Codecov. The [Nightly workflow](../.github/workflows/nightly.yml) calls the same workflows with `full: true`, which adds the Windows, macOS, and Linux arm64 legs, every Android ABI, and desktop packaging, and runs CodeQL analysis of every language; CodeQL runs only in Nightly or by manual dispatch. To validate platform-specific code before merging, dispatch the affected workflow on the branch with `full` checked.
+Pull request and `main` push runs use one Ubuntu runner per job; the `ubuntu-latest` test leg of each area also collects coverage and uploads to Codecov ([testing.md](testing.md#coverage)). The [Nightly workflow](../.github/workflows/nightly.yml) calls the same workflows with `full: true`, which adds the Windows, macOS, and Linux arm64 legs, every Android ABI, and desktop packaging, and runs CodeQL analysis of every language; CodeQL runs only in Nightly or by manual dispatch. To validate platform-specific code before merging, dispatch the affected workflow on the branch with `full` checked.
 
 Each job installs only the mise tools its `install_args` names: every workflow sets `MISE_AUTO_INSTALL: false`, so no command installs the rest of `mise.toml` on demand, and a job that needs another tool adds it to `install_args`.
 

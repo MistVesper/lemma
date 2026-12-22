@@ -7,7 +7,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use futures::FutureExt;
 use futures::future;
 use lemma_store::json_file::{self, JsonFile};
 use uuid::Uuid;
@@ -210,6 +209,8 @@ async fn concurrent_updates_are_all_kept() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn a_dropped_update_leaves_memory_and_file_in_agreement() -> Result<(), Box<dyn Error>> {
+    use futures::FutureExt;
+
     let dir = TempDir::new()?;
     let settings = JsonFile::<u32>::open(dir.file())?;
     settings.update(increment).await?;
@@ -217,8 +218,7 @@ async fn a_dropped_update_leaves_memory_and_file_in_agreement() -> Result<(), Bo
     let polled_once = settings.update(increment).now_or_never();
     assert!(polled_once.is_none(), "the write is still running");
 
-    let in_memory = settings.read(|value| *value).await;
-    assert_eq!(fs::read_to_string(dir.file())?, in_memory.to_string());
-    assert_eq!(settings.update(increment).await?, in_memory + 1);
+    assert_eq!(settings.read(|value| *value).await, 2, "memory");
+    assert_eq!(fs::read_to_string(dir.file())?, "2", "file");
     Ok(())
 }

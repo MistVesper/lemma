@@ -401,6 +401,24 @@ async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
 }
 
 #[tokio::test]
+async fn deleting_keeps_a_bound_directory_without_a_simplified_windows_path()
+-> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    let sessions = SessionService::open(&data.0).await?;
+    let generated = sessions.create(None).await?;
+    let workspace = sessions.workspace_path(generated.id);
+    fs::create_dir_all(&workspace)?;
+    let reserved_name = fs::canonicalize(&workspace)?.join("aux");
+    fs::create_dir(&reserved_name)?;
+    sessions.create(Some(&reserved_name)).await?;
+
+    sessions.delete(generated.id).await?;
+
+    assert!(reserved_name.is_dir(), "the bound directory is kept");
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;

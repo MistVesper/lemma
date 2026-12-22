@@ -2,7 +2,7 @@
 //! in-memory copy that changes only after its file does.
 
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -88,6 +88,7 @@ pub fn write<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 }
 
 fn replace<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    use std::io::Write;
     #[cfg(unix)]
     use std::os::unix::fs::OpenOptionsExt;
 

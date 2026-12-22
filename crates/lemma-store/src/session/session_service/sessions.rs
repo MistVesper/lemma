@@ -150,17 +150,20 @@ impl SessionService {
             return Ok(());
         }
         let canonical = fs::canonicalize(&workspace).await?;
-        if !self.is_bound_within(dunce::simplified(&canonical)) {
+        if !self.is_bound_within(&canonical) {
             fs::remove_dir_all(&workspace).await?;
         }
         Ok(())
     }
 
+    /// Whether a session is bound to a directory inside the canonical `path`. A stored
+    /// directory keeps the Windows verbatim prefix when it has no simplified form.
     fn is_bound_within(&self, path: &Path) -> bool {
+        let simplified = dunce::simplified(path);
         self.listed()
             .values()
-            .filter_map(|session| session.directory.as_deref())
-            .any(|directory| Path::new(directory).starts_with(path))
+            .filter_map(|session| session.directory.as_deref().map(Path::new))
+            .any(|directory| directory.starts_with(path) || directory.starts_with(simplified))
     }
 
     fn listed(&self) -> MutexGuard<'_, HashMap<Uuid, Session>> {

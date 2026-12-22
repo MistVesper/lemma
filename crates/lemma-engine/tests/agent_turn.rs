@@ -25,7 +25,8 @@ use lemma_engine::agent::{
 };
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
 use lemma_store::provider::{
-    CreateProviderInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
+    CreateProviderInput, ProviderError, ProviderModel, ProviderService, UpdateWebInput,
+    WebProviderKind,
 };
 use lemma_store::session::{Message as StoredMessage, MessageStatus, SessionError, SessionService};
 use serde_json::{Value, json};
@@ -143,7 +144,7 @@ struct Setup {
     sessions: SessionService,
     providers: Arc<ProviderService<RecordingConnector>>,
     requests: Requests,
-    _data: TempDir,
+    data: TempDir,
 }
 
 impl Setup {
@@ -199,7 +200,7 @@ impl Setup {
             sessions: SessionService::open(&data.0).await?,
             providers: Arc::new(providers),
             requests,
-            _data: data,
+            data,
         })
     }
 
@@ -375,6 +376,44 @@ async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(
     names.sort();
     assert_eq!(names, ["bash", "read_file", "write_file"]);
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unreadable_web_key_rejects_the_input() -> Result<(), Box<dyn Error>> {
+    let setup = Setup::new(read_marker()).await?;
+    let session_id = setup.sessions.create(None).await?.id;
+    let path = setup.data.0.join("providers.json");
+    let mut file: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    for web in file["web_providers"].as_array_mut().ok_or("no array")? {
+        web["enabled"] = json!(true);
+        web["api_key"] = json!("not sealed");
+    }
+    fs::write(&path, file.to_string())?;
+    let providers = ProviderService::open(
+        &setup.data.0,
+        "test-secret-key",
+        RecordingConnector {
+            requests: Arc::clone(&setup.requests),
+            call: read_marker(),
+        },
+    )?;
+    let agent = Agent::new(
+        setup.sessions.clone(),
+        Arc::new(providers),
+        Some(ReqwestTransport::new()),
+    );
+
+    let rejected = agent.send_input(setup.request(session_id)).await;
+
+    assert!(
+        matches!(
+            rejected,
+            Err(AgentError::Provider(ProviderError::KeyUnreadable(_)))
+        ),
+        "{rejected:?}"
+    );
+    assert!(setup.requests().is_empty(), "no model request is sent");
     Ok(())
 }
 
@@ -563,7 +602,7 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
 #[tokio::test]
 async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
 -> Result<(), Box<dyn Error>> {
-    let data = TempDir::new("mid-turn-index")?;
+    let data = TempDir::new("mid-turn-abort")?;
     let sessions = SessionService::open(&data.0).await?;
     let providers = Arc::new(ProviderService::open(
         &data.0,

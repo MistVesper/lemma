@@ -65,9 +65,21 @@ export function selectChecks(
         touches(RUST_WORKSPACE_FILES) ||
         (touchesCrates && touchedRustCrates.length === 0);
     const rust = rustWorkspace || rustCrates.length > 0;
-    const web = proto || design || tsShared || touchesCode(/^(?:web|i18n)\//u);
-    const desktop = design || tsShared || web || touchesCode(/^desktop\//u);
-    const mobile = proto || design || touchesCode(/^(?:mobile|i18n)\//u);
+    const wire = touchesCode(/^crates\/lemma-core\/src\//u);
+    const web =
+        proto ||
+        wire ||
+        design ||
+        tsShared ||
+        touchesCode(/^(?:web|i18n|scripts\/(?:proto|wire))\//u);
+    const desktopHost =
+        touches(/^desktop\//u) || touchesCode(/^crates\/lemma-napi\//u);
+    const desktop = design || tsShared || web || desktopHost;
+    const mobile =
+        proto ||
+        wire ||
+        design ||
+        touchesCode(/^(?:mobile|i18n|crates\/lemma-uniffi)\//u);
     const docs = touches(
         /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
@@ -92,7 +104,7 @@ export function selectChecks(
         addRecipes("web-fmt-check", "web-lint-check", "web-build", "web-test");
     }
     if (desktop) {
-        if (touches(/^desktop\//u) || design || tsShared) {
+        if (desktopHost || design || tsShared) {
             addRecipes(
                 "desktop-fmt-check",
                 "desktop-lint-check",

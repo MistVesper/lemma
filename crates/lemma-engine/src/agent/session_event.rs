@@ -39,19 +39,21 @@ pub struct SessionStatusSnapshot {
 pub struct WatchFrame {
     /// Coalesced events in monotonic `seq` order.
     pub events: Vec<SessionEvent>,
-    /// Current non-zero slot epoch.
+    /// Current non-zero epoch of the session's events; it changes when the session has left
+    /// memory.
     pub epoch: u64,
     /// True when the caller's `(epoch, after_seq)` cursor is stale, resumes inside omitted tool
-    /// output, or trails the slot by more than 4 MiB of tool output; the caller reloads the full tree.
+    /// output, trails by more than 4 MiB of tool output, or finds an idle session with nothing to
+    /// replay; the caller reloads the full tree.
     pub reset: bool,
-    /// Latest terminal outcome recorded on the slot, if any.
+    /// Outcome of the latest run; `None` while one is active or when none has ended.
     pub last_outcome: Option<TurnOutcome>,
 }
 
 /// One sequenced event emitted during a session run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionEvent {
-    /// Monotonic 1-based sequence number within the session slot.
+    /// Monotonic 1-based sequence number within the session's current epoch.
     pub seq: u64,
     /// Server instant at which the event occurred.
     pub occurred_at: DateTime<Utc>,

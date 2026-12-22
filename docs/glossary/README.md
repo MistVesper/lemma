@@ -19,10 +19,10 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **turn** | 轮 | The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-engine`). | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
-| **step** | 步骤 | One model request plus the tool calls it requests. | `crates/lemma-engine/src/agent/agent_loop.rs` |
-| **steer** | steer | Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
-| **follow-up** | follow-up | Input queued on a running session that starts the next turn automatically right after the active turn finishes. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/agent_loop.rs` |
+| **turn** | 轮 | The work started by one user message: one or more steps ending when the model requests no tools, a stream fails, or the turn is aborted (`lemma-engine`). | `crates/lemma-engine/src/agent/service.rs`, `crates/lemma-engine/src/agent/turn.rs` |
+| **step** | 步骤 | One model request plus the tool calls it requests. | `crates/lemma-engine/src/agent/work.rs` |
+| **steer** | steer | Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
+| **follow-up** | follow-up | Input queued on a running session that starts the next turn automatically right after the active turn finishes. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
 | **stop reason** | 停止原因 | Why a generation ended (`stop`, `length`, `tool_use`, or `aborted`); only `tool_use` with at least one tool call starts another step. | `crates/lemma-core/src/message.rs` |
 
 ## Providers and adapters

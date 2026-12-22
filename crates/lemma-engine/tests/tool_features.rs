@@ -16,7 +16,6 @@ use lemma_core::{
     ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
     WebSearchContent,
 };
-use lemma_store::db;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 use crate::common::{append_logged, logged_messages, setup};
@@ -79,9 +78,8 @@ fn call(id: &str) -> ContentBlock {
 
 #[tokio::test]
 async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let recorded = Arc::new(Mutex::new(None));
-    let env = setup(&db, RecordingAdapter(Arc::clone(&recorded)), false).await?;
+    let env = setup(RecordingAdapter(Arc::clone(&recorded)), false).await?;
 
     let root = stored(
         env.session_id,

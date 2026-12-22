@@ -59,7 +59,7 @@ impl<C: Connector> service_stub::SessionService for SessionRpc<C> {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, ListSessionsRequest>,
     ) -> ServiceResult<ListSessionsResponse> {
-        let list = self.agent.list_sessions().await.map_err(map_domain)?;
+        let list = self.agent.list_sessions();
         Response::ok(ListSessionsResponse {
             sessions: list
                 .iter()
@@ -180,7 +180,7 @@ impl<C: Connector> service_stub::SessionService for SessionRpc<C> {
         request: ServiceRequest<'_, GetDraftRequest>,
     ) -> ServiceResult<GetDraftResponse> {
         let session_id = request.session_id.map(parse_id).transpose()?;
-        let text = self.agent.draft(session_id).await.map_err(map_domain)?;
+        let text = self.agent.draft(session_id).await;
         Response::ok(GetDraftResponse {
             text,
             ..Default::default()

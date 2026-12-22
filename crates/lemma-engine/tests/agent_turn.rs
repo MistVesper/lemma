@@ -24,8 +24,6 @@ use lemma_engine::agent::{
     SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, TurnParams, WebSearchMode,
 };
 use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
-use lemma_store::db::{self, DbPool};
-use lemma_store::fault::{self, Table};
 use lemma_store::provider::{
     CreateProviderInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
 };
@@ -149,25 +147,21 @@ struct Setup {
 }
 
 impl Setup {
-    async fn new(db: DbPool, call: Value) -> Result<Self, Box<dyn Error>> {
-        Self::with_model(db, call, true).await
+    async fn new(call: Value) -> Result<Self, Box<dyn Error>> {
+        Self::with_model(call, true).await
     }
 
-    async fn with_model(
-        db: DbPool,
-        call: Value,
-        tool_calling: bool,
-    ) -> Result<Self, Box<dyn Error>> {
+    async fn with_model(call: Value, tool_calling: bool) -> Result<Self, Box<dyn Error>> {
         let data = TempDir::new("data")?;
         let requests = Requests::default();
-        let providers = ProviderService::new(
-            db.clone(),
+        let providers = ProviderService::open(
+            &data.0,
             "test-secret-key",
             RecordingConnector {
                 requests: Arc::clone(&requests),
                 call,
             },
-        );
+        )?;
         providers.seed_defaults().await?;
         let provider_id = providers
             .create(CreateProviderInput {
@@ -202,27 +196,21 @@ impl Setup {
             .id;
         Ok(Self {
             provider_id,
-            sessions: SessionService::new(db, &data.0),
+            sessions: SessionService::open(&data.0).await?,
             providers: Arc::new(providers),
             requests,
             _data: data,
         })
     }
 
-    fn agent(&self, workspaces_dir: PathBuf) -> Agent<RecordingConnector> {
-        Agent::new(
-            self.sessions.clone(),
-            Arc::clone(&self.providers),
-            workspaces_dir,
-            None,
-        )
+    fn agent(&self) -> Agent<RecordingConnector> {
+        Agent::new(self.sessions.clone(), Arc::clone(&self.providers), None)
     }
 
-    fn agent_with_web(&self, workspaces_dir: PathBuf) -> Agent<RecordingConnector> {
+    fn agent_with_web(&self) -> Agent<RecordingConnector> {
         Agent::new(
             self.sessions.clone(),
             Arc::clone(&self.providers),
-            workspaces_dir,
             Some(ReqwestTransport::new()),
         )
     }
@@ -254,7 +242,7 @@ async fn run_and_watch<C: Connector, T: HttpTransport + Debug>(
 ) -> Result<Vec<SessionEvent>, AgentError> {
     let session_id = req.session_id;
     agent.send_input(req).await?;
-    Ok(agent.watch_session(session_id, 0).await?.collect().await)
+    Ok(agent.watch_session(session_id, 0)?.collect().await)
 }
 
 struct TempDir(PathBuf);
@@ -280,13 +268,11 @@ fn read_marker() -> Value {
 #[tokio::test]
 async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("no-tools")?;
-    let db = db::in_memory().await?;
-    let setup = Setup::with_model(db, read_marker(), false).await?;
+    let setup = Setup::with_model(read_marker(), false).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent(workspaces.0.clone());
+    let agent = setup.agent();
 
-    let idle_watch: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
+    let idle_watch: Vec<_> = agent.watch_session(session_id, 0)?.collect().await;
     assert!(idle_watch.is_empty());
 
     let events = run_and_watch(&agent, setup.request(session_id)).await?;
@@ -316,11 +302,9 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 
 #[tokio::test]
 async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("web")?;
-    let db = db::in_memory().await?;
-    let setup = Setup::new(db.clone(), read_marker()).await?;
+    let setup = Setup::new(read_marker()).await?;
     let s1 = setup.sessions.create(None).await?.id;
-    let agent = setup.agent_with_web(workspaces.0.clone());
+    let agent = setup.agent_with_web();
     let _ = run_and_watch(&agent, setup.request(s1)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools
@@ -391,27 +375,20 @@ async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(
     names.sort();
     assert_eq!(names, ["bash", "read_file", "write_file"]);
 
-    fault::drop_table(&db, Table::WebProviders).await?;
-    assert!(matches!(
-        agent.send_input(setup.request(s2)).await,
-        Err(AgentError::Provider(_))
-    ));
     Ok(())
 }
 
 #[tokio::test]
 async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_ones()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("workspaces")?;
     let bound = TempDir::new("bound")?;
     fs::write(bound.0.join("marker.txt"), "here")?;
-    let db = db::in_memory().await?;
-    let setup = Setup::new(db, read_marker()).await?;
+    let setup = Setup::new(read_marker()).await?;
     let session = setup.sessions.create(Some(&bound.0)).await?;
     let Some(directory) = session.directory else {
         return Err("the session stores its directory".into());
     };
-    let agent = setup.agent(workspaces.0.clone());
+    let agent = setup.agent();
     let _ = run_and_watch(&agent, setup.request(session.id)).await?;
     let prompt = setup.requests()[0]
         .system_prompt
@@ -432,7 +409,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
         tool_pair,
         Some(("here".to_owned(), Some(json!({ "path": "marker.txt" }))))
     );
-    assert!(!workspaces.0.join(session.id.to_string()).exists());
+    assert!(!setup.sessions.workspace_path(session.id).exists());
 
     let gone = TempDir::new("gone")?;
     let s2 = setup.sessions.create(Some(&gone.0)).await?;
@@ -443,15 +420,11 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
 }
 
 #[tokio::test]
-async fn send_input_and_watch_validate_inputs_missing_entities_broken_stores_and_bad_workspaces()
+async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspaces()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("workspaces")?;
-    let file = workspaces.0.join("file");
-    fs::write(&file, "x")?;
-    let db = db::in_memory().await?;
-    let setup = Setup::new(db.clone(), read_marker()).await?;
+    let setup = Setup::new(read_marker()).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent(workspaces.0.clone());
+    let agent = setup.agent();
 
     assert!(matches!(
         agent
@@ -487,23 +460,17 @@ async fn send_input_and_watch_validate_inputs_missing_entities_broken_stores_and
         Err(AgentError::SessionNotFound)
     ));
     assert!(matches!(
-        agent.watch_session(unowned, 0).await,
+        agent.watch_session(unowned, 0),
         Err(AgentError::SessionNotFound)
     ));
-    assert!(!workspaces.0.join(unowned.to_string()).exists());
+    assert!(!setup.sessions.workspace_path(unowned).exists());
 
+    let workspace = setup.sessions.workspace_path(session_id);
+    fs::create_dir_all(workspace.parent().ok_or("no parent")?)?;
+    fs::write(&workspace, "x")?;
     assert!(matches!(
-        setup
-            .agent(file)
-            .send_input(setup.request(session_id))
-            .await,
+        agent.send_input(setup.request(session_id)).await,
         Err(AgentError::Workspace(_))
-    ));
-
-    fault::drop_table(&db, Table::SessionIndex).await?;
-    assert!(matches!(
-        agent.send_input(setup.request(Uuid::new_v4())).await,
-        Err(AgentError::Store(_))
     ));
     Ok(())
 }
@@ -511,14 +478,13 @@ async fn send_input_and_watch_validate_inputs_missing_entities_broken_stores_and
 #[tokio::test]
 async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_deleted_session()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("live")?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db.clone(), &workspaces.0);
-    let providers = Arc::new(ProviderService::new(
-        db,
+    let data = TempDir::new("live")?;
+    let sessions = SessionService::open(&data.0).await?;
+    let providers = Arc::new(ProviderService::open(
+        &data.0,
         "test-secret-key",
         StalledConnector,
-    ));
+    )?);
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -537,7 +503,7 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions, providers, workspaces.0.clone(), None);
+    let agent: Agent<_> = Agent::new(sessions, providers, None);
 
     let started = agent
         .send_input(SendInputRequest {
@@ -553,7 +519,7 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
         .await?;
     assert_eq!(started.disposition, InputDisposition::Started);
 
-    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut live = Box::pin(agent.watch_session(session_id, 0)?);
     let mut second_seq = 0;
     while let Some(event) = live.next().await {
         if matches!(event.kind, SessionEventKind::TextDelta { .. }) {
@@ -562,8 +528,8 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
         }
     }
 
-    let mut from_zero = Box::pin(agent.watch_session(session_id, 0).await?);
-    let mut from_after = Box::pin(agent.watch_session(session_id, second_seq).await?);
+    let mut from_zero = Box::pin(agent.watch_session(session_id, 0)?);
+    let mut from_after = Box::pin(agent.watch_session(session_id, second_seq)?);
 
     agent.abort_session(Uuid::new_v4());
     agent.abort_session(session_id);
@@ -581,34 +547,29 @@ async fn watch_session_replays_by_after_seq_terminates_when_idle_and_rejects_a_d
     assert_eq!(tail.len() + usize::try_from(second_seq)?, replayed.len());
 
     let last_seq = replayed.last().map_or(0, |ev| ev.seq);
-    let idle_replay: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
+    let idle_replay: Vec<_> = agent.watch_session(session_id, 0)?.collect().await;
     assert_eq!(idle_replay.len(), replayed.len());
-    let caught_up: Vec<_> = agent
-        .watch_session(session_id, last_seq)
-        .await?
-        .collect()
-        .await;
+    let caught_up: Vec<_> = agent.watch_session(session_id, last_seq)?.collect().await;
     assert!(caught_up.is_empty());
 
     agent.delete_session(session_id).await?;
     assert!(matches!(
-        agent.watch_session(session_id, 0).await.err(),
+        agent.watch_session(session_id, 0).err(),
         Some(AgentError::SessionNotFound)
     ));
     Ok(())
 }
 
 #[tokio::test]
-async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
+async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("mid-turn-index")?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db.clone(), &workspaces.0);
-    let providers = Arc::new(ProviderService::new(
-        db.clone(),
+    let data = TempDir::new("mid-turn-index")?;
+    let sessions = SessionService::open(&data.0).await?;
+    let providers = Arc::new(ProviderService::open(
+        &data.0,
         "test-secret-key",
         StalledConnector,
-    ));
+    )?);
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -627,21 +588,21 @@ async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions.clone(), providers, workspaces.0.clone(), None);
+    let agent: Agent<_> = Agent::new(sessions.clone(), providers, None);
 
     agent
         .send_input(SendInputRequest {
             session_id,
             provider_id,
             model: "model-a".to_owned(),
-            content: "lose the index".to_owned(),
+            content: "start".to_owned(),
             delivery: InputDelivery::FollowUp,
             branch: BranchTarget::ActiveLeaf,
             web_search_mode: WebSearchMode::Unspecified,
             params: TurnParams::ModelDefaults,
         })
         .await?;
-    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut live = Box::pin(agent.watch_session(session_id, 0)?);
 
     let mut events = Vec::new();
     while let Some(event) = live.next().await {
@@ -658,7 +619,6 @@ async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
                     params: TurnParams::ModelDefaults,
                 })
                 .await?;
-            fault::drop_table(&db, Table::SessionIndex).await?;
             agent.abort_session(session_id);
         }
         events.push(event);
@@ -669,7 +629,7 @@ async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
             events.last().map(|ev| &ev.kind),
             Some(SessionEventKind::TurnAborted)
         ),
-        "an index failure does not turn the abort into an error: {events:?}"
+        "{events:?}"
     );
     assert!(
         events.iter().any(|ev| matches!(
@@ -697,14 +657,13 @@ async fn a_lost_session_index_mid_turn_still_aborts_and_clears_queued_items()
 #[tokio::test]
 async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_message_id()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("busy")?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db.clone(), &workspaces.0);
-    let providers = Arc::new(ProviderService::new(
-        db,
+    let data = TempDir::new("busy")?;
+    let sessions = SessionService::open(&data.0).await?;
+    let providers = Arc::new(ProviderService::open(
+        &data.0,
         "test-secret-key",
         StalledConnector,
-    ));
+    )?);
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -723,7 +682,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions, providers, workspaces.0.clone(), None);
+    let agent: Agent<_> = Agent::new(sessions, providers, None);
 
     assert_eq!(agent.active_message_id(session_id), None);
 
@@ -765,7 +724,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         "the user message is logged before send_input returns"
     );
 
-    let mut live = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut live = Box::pin(agent.watch_session(session_id, 0)?);
     let _ = live.next().await;
 
     let busy_start = agent
@@ -915,8 +874,6 @@ impl Adapter for SharedSteerAdapter {
 async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new("steer")?;
-    let workspaces = data.0.join("workspaces");
-    let db = db::in_memory().await?;
     let gate = Arc::new(Notify::new());
     let seen_contexts = Arc::new(Mutex::new(Vec::new()));
     let adapter = Arc::new(SteerAndFollowUpAdapter {
@@ -924,12 +881,12 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         gate: Arc::clone(&gate),
         seen_contexts: Arc::clone(&seen_contexts),
     });
-    let sessions = SessionService::new(db.clone(), &data.0);
-    let providers = Arc::new(ProviderService::new(
-        db,
+    let sessions = SessionService::open(&data.0).await?;
+    let providers = Arc::new(ProviderService::open(
+        &data.0,
         "test-secret-key",
         SteerConnector(adapter),
-    ));
+    )?);
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -948,7 +905,8 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions.clone(), providers, workspaces.clone(), None);
+    let workspace = sessions.workspace_path(session_id);
+    let agent: Agent<_> = Agent::new(sessions.clone(), providers, None);
 
     agent
         .send_input(SendInputRequest {
@@ -963,7 +921,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         })
         .await?;
 
-    let mut watch = Box::pin(agent.watch_session(session_id, 0).await?);
+    let mut watch = Box::pin(agent.watch_session(session_id, 0)?);
     let mut events = Vec::new();
     let mut steered_mid_tool = false;
     let mut steered_mid_text = false;
@@ -999,7 +957,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                 .await?;
             assert_eq!(follow.disposition, InputDisposition::QueuedFollowUp);
             assert_eq!(steer.disposition, InputDisposition::QueuedSteer);
-            fs::write(workspaces.join(session_id.to_string()).join("go"), "")?;
+            fs::write(workspace.join("go"), "")?;
         }
         if !steered_mid_text
             && matches!(&ev.kind, SessionEventKind::TextDelta { content, .. } if content == "steered reply")
@@ -1022,12 +980,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         events.push(ev);
     }
 
-    assert!(
-        !workspaces
-            .join(session_id.to_string())
-            .join("skipped.txt")
-            .exists()
-    );
+    assert!(!workspace.join("skipped.txt").exists());
     assert!(events.iter().any(|ev| matches!(
         &ev.kind,
         SessionEventKind::QueueUpdated { items }
@@ -1072,11 +1025,9 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
 
 #[tokio::test]
 async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("branching")?;
-    let db = db::in_memory().await?;
-    let setup = Setup::with_model(db, read_marker(), false).await?;
+    let setup = Setup::with_model(read_marker(), false).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent(workspaces.0.clone());
+    let agent = setup.agent();
 
     let first_events = run_and_watch(
         &agent,
@@ -1233,9 +1184,12 @@ impl Connector for BurstConnector {
 async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_grace()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new("limits")?;
-    let db = db::in_memory().await?;
-    let sessions = SessionService::new(db.clone(), &data.0);
-    let providers = Arc::new(ProviderService::new(db, "test-secret-key", BurstConnector));
+    let sessions = SessionService::open(&data.0).await?;
+    let providers = Arc::new(ProviderService::open(
+        &data.0,
+        "test-secret-key",
+        BurstConnector,
+    )?);
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiCompatible,
@@ -1277,7 +1231,6 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     let agent: Agent<BurstConnector, ReqwestTransport> = Agent::with_limits(
         sessions.clone(),
         providers,
-        data.0.join("workspaces"),
         None,
         512,
         Duration::from_millis(40),
@@ -1319,8 +1272,7 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
         .await?;
 
     let frames: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 0, 0)
-        .await?
+        .watch_session_frames(unclosed.id, 0, 0)?
         .collect()
         .await;
     assert!(!frames.is_empty());
@@ -1342,8 +1294,7 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     assert_eq!(text_deltas.concat(), "w0 w1 w2 w3 w4 w5 w6 ");
 
     let wrong_epoch: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 1, epoch.wrapping_add(1))
-        .await?
+        .watch_session_frames(unclosed.id, 1, epoch.wrapping_add(1))?
         .collect()
         .await;
     assert_eq!(wrong_epoch.len(), 1);
@@ -1353,8 +1304,7 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     time::sleep(Duration::from_millis(90)).await;
 
     let expired_seq: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 1, epoch)
-        .await?
+        .watch_session_frames(unclosed.id, 1, epoch)?
         .collect()
         .await;
     assert_eq!(expired_seq.len(), 1);
@@ -1366,8 +1316,7 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
     assert_eq!(agent.resident_tree_count(), 0);
     agent.shutdown();
     let after_shutdown: Vec<_> = agent
-        .watch_session_frames(unclosed.id, 0, 0)
-        .await?
+        .watch_session_frames(unclosed.id, 0, 0)?
         .collect()
         .await;
     assert!(after_shutdown.is_empty());
@@ -1377,29 +1326,22 @@ async fn loaded_tree_evicts_idle_closes_open_turns_coalesces_deltas_and_expires_
 #[tokio::test]
 async fn large_tool_output_stream_tombstones_middle_chunks_in_slot_retention()
 -> Result<(), Box<dyn Error>> {
-    let workspaces = TempDir::new("tombstone")?;
-    let db = db::in_memory().await?;
     let cmd = if cfg!(windows) {
         "for /L %i in (1,1,24) do @(echo Chunk-%i-& type pad.txt& ping -n 2 127.0.0.1 >nul)"
     } else {
         "i=1; while [ $i -le 24 ]; do printf 'Chunk-%d-\\n' \"$i\"; cat pad.txt; sleep 0.02; i=$((i+1)); done"
     };
-    let setup = Setup::new(
-        db,
-        json!({ "name": "bash", "arguments": { "command": cmd } }),
-    )
-    .await?;
+    let setup = Setup::new(json!({ "name": "bash", "arguments": { "command": cmd } })).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let session_ws = workspaces.0.join(session_id.to_string());
+    let session_ws = setup.sessions.workspace_path(session_id);
     fs::create_dir_all(&session_ws)?;
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;
-    let agent = setup.agent(workspaces.0.clone());
+    let agent = setup.agent();
 
     agent.send_input(setup.request(session_id)).await?;
-    let _: Vec<_> = agent.watch_session(session_id, 0).await?.collect().await;
+    let _: Vec<_> = agent.watch_session(session_id, 0)?.collect().await;
     let replay_frames: Vec<_> = agent
-        .watch_session_frames(session_id, 0, 0)
-        .await?
+        .watch_session_frames(session_id, 0, 0)?
         .collect()
         .await;
     let replayed_updates: String = replay_frames

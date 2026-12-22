@@ -127,12 +127,12 @@ it("loads the app once the engine is ready", async () => {
 
 it("loads the fatal page when the engine fails to start", async () => {
     await boot();
-    opening.reject(new Error("open lemma.db: locked"));
+    opening.reject(new Error("open providers: locked"));
 
     await vi.waitFor(() => {
         expect(mocks.loadFatalPage).toHaveBeenCalledWith(
             window,
-            "open lemma.db: locked",
+            "open providers: locked",
         );
     });
     expect(mocks.loadApp).not.toHaveBeenCalled();

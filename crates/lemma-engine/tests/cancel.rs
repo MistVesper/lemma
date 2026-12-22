@@ -14,7 +14,6 @@ use lemma_core::{
 };
 use lemma_engine::agent::{InputDelivery, InputDisposition, SendInputRequest, SessionEventKind};
 use lemma_exec::tool::CancelToken;
-use lemma_store::db;
 use lemma_store::session::MessageStatus;
 use serde_json::json;
 use tokio::sync::Notify;
@@ -96,12 +95,11 @@ impl Adapter for GateThenText {
 #[tokio::test]
 async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let env = setup(&db, StalledAdapter, false).await?;
+    let env = setup(StalledAdapter, false).await?;
 
     env.agent.abort_session(env.session_id);
     env.agent.send_input(env.request()).await?;
-    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
+    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0)?);
     let mut events = Vec::new();
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::TextDelta { .. }) {
@@ -142,7 +140,7 @@ async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
             usage: None,
         }
     );
-    let session = env.sessions.find(env.session_id).await?;
+    let session = env.sessions.find(env.session_id);
     assert_eq!(session.and_then(|c| c.leaf_id), Some(assistant.id));
     Ok(())
 }
@@ -150,9 +148,7 @@ async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
 #[tokio::test]
 async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succeeds()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let env = setup(
-        &db,
         SlowBashWithSiblingAdapter {
             steps: AtomicUsize::new(0),
         },
@@ -161,7 +157,7 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
     .await?;
 
     env.agent.send_input(env.request()).await?;
-    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
+    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0)?);
     let mut events = Vec::new();
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::ToolCallStarted { .. }) {
@@ -188,7 +184,7 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
         "{:?}",
         messages[4]
     );
-    let session = env.sessions.find(env.session_id).await?;
+    let session = env.sessions.find(env.session_id);
     assert_eq!(session.and_then(|c| c.leaf_id), Some(messages[4].id));
 
     let next_events = env
@@ -207,12 +203,11 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
 #[tokio::test]
 async fn abort_before_first_stream_delta_settles_empty_aborted_assistant()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let gate = Arc::new(Notify::new());
-    let env = setup(&db, GateThenText(Arc::clone(&gate)), false).await?;
+    let env = setup(GateThenText(Arc::clone(&gate)), false).await?;
 
     env.agent.send_input(env.request()).await?;
-    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
+    let mut live = Box::pin(env.agent.watch_session(env.session_id, 0)?);
     while let Some(ev) = live.next().await {
         if matches!(ev.kind, SessionEventKind::TurnStarted { .. }) {
             env.agent.abort_session(env.session_id);

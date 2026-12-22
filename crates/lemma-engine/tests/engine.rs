@@ -7,8 +7,6 @@ use std::fs;
 
 use common::DataDir;
 use lemma_engine::{Engine, EngineOpenError};
-use lemma_store::db;
-use lemma_store::fault::{self, Table};
 
 fn open_error(result: Result<Engine, EngineOpenError>) -> EngineOpenError {
     match result {
@@ -122,46 +120,56 @@ async fn the_first_open_creates_secrets_json_that_later_opens_reuse() -> Result<
 }
 
 #[tokio::test]
-async fn a_lemma_db_that_cannot_be_opened_fails_the_database_step() -> Result<(), Box<dyn Error>> {
-    let dir = DataDir::new();
-    fs::create_dir_all(dir.0.join("lemma.db"))?;
+async fn an_unparsable_settings_file_stops_startup_by_name_and_is_kept()
+-> Result<(), Box<dyn Error>> {
+    for name in ["providers.json", "drafts.json"] {
+        let dir = DataDir::new();
+        fs::create_dir_all(&dir.0)?;
+        let path = dir.0.join(name);
+        fs::write(&path, "not json")?;
 
-    let error = open_error(Engine::open(&dir.0).await);
+        let error = open_error(Engine::open(&dir.0).await);
 
-    assert!(matches!(error, EngineOpenError::Database(_)), "{error:?}");
-    assert!(error.to_string().contains("lemma.db"), "{error}");
+        assert!(
+            matches!(
+                (name, &error),
+                ("providers.json", EngineOpenError::Providers(_))
+                    | ("drafts.json", EngineOpenError::Sessions(_))
+            ),
+            "{name}: {error:?}"
+        );
+        assert!(
+            error.to_string().contains(&path.display().to_string()),
+            "{error}"
+        );
+        assert_eq!(fs::read_to_string(&path)?, "not json", "{name} is kept");
+    }
     Ok(())
 }
 
 #[tokio::test]
-async fn a_migration_failure_fails_the_migration_step() -> Result<(), Box<dyn Error>> {
+async fn built_in_providers_that_cannot_be_stored_fail_the_providers_step()
+-> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
-    Engine::open(&dir.0).await?.close().await;
-    let db = db::open(&dir.0.join("lemma.db")).await?;
-    fault::corrupt_migration_checksums(&db).await?;
-    db.close().await;
+    fs::create_dir_all(dir.0.join("providers.json.tmp"))?;
 
     let error = open_error(Engine::open(&dir.0).await);
 
-    assert!(matches!(error, EngineOpenError::Migration(_)), "{error:?}");
-    assert!(error.to_string().contains("lemma.db"), "{error}");
+    assert!(matches!(error, EngineOpenError::Providers(_)), "{error:?}");
+    assert!(error.to_string().contains("providers.json"), "{error}");
     Ok(())
 }
 
 #[tokio::test]
-async fn a_sessions_path_that_is_a_file_fails_the_session_index_step() -> Result<(), Box<dyn Error>>
-{
+async fn a_sessions_path_that_is_a_file_fails_the_sessions_step() -> Result<(), Box<dyn Error>> {
     let dir = DataDir::new();
     fs::create_dir_all(&dir.0)?;
     fs::write(dir.0.join("sessions"), "not a directory")?;
 
     let error = open_error(Engine::open(&dir.0).await);
 
-    assert!(
-        matches!(error, EngineOpenError::SessionIndex(_)),
-        "{error:?}"
-    );
-    assert!(error.to_string().contains("sync session index"), "{error}");
+    assert!(matches!(error, EngineOpenError::Sessions(_)), "{error:?}");
+    assert!(error.to_string().contains("open sessions"), "{error}");
     Ok(())
 }
 
@@ -183,19 +191,8 @@ async fn a_second_engine_on_the_same_data_dir_is_rejected_by_lemma_lock()
 }
 
 #[tokio::test]
-async fn a_dropped_providers_table_fails_the_provider_seed_step() -> Result<(), Box<dyn Error>> {
-    let dir = DataDir::new();
-    Engine::open(&dir.0).await?.close().await;
-    let db = db::open(&dir.0.join("lemma.db")).await?;
-    fault::drop_table(&db, Table::Providers).await?;
-    db.close().await;
-
-    let error = open_error(Engine::open(&dir.0).await);
-    assert!(
-        matches!(error, EngineOpenError::ProviderSeed(_)),
-        "{error:?}"
-    );
-
+async fn a_lock_file_that_cannot_be_opened_fails_and_shutdown_is_repeatable()
+-> Result<(), Box<dyn Error>> {
     let lock_dir = DataDir::new();
     fs::create_dir_all(lock_dir.0.join("lemma.lock"))?;
     let lock_err = open_error(Engine::open(&lock_dir.0).await);

@@ -23,8 +23,6 @@ use futures::{StreamExt, stream};
 use lemma_proto::lemma::v1;
 use lemma_proto::lemma::v1::field_violation::{Field, Rule};
 use lemma_proto::lemma::v1::not_found::Resource;
-use lemma_store::db;
-use lemma_store::fault::{self, Table};
 use serde_json::{Value, json};
 
 const SEND_INPUT: &str = "/lemma.v1.AgentService/SendInput";
@@ -1059,8 +1057,8 @@ async fn a_turn_fails_before_it_starts_once_the_bound_directory_is_gone()
 }
 
 #[tokio::test]
-async fn a_database_failure_during_a_turn_leaves_it_and_its_follow_up_running()
--> Result<(), Box<dyn Error>> {
+async fn a_follow_up_queued_while_a_tool_runs_starts_after_the_turn() -> Result<(), Box<dyn Error>>
+{
     let mut setup = setup().await?;
     let started = setup
         .engine
@@ -1096,10 +1094,6 @@ async fn a_database_failure_during_a_turn_leaves_it_and_its_follow_up_running()
         queued.body["disposition"],
         "INPUT_DISPOSITION_QUEUED_FOLLOW_UP"
     );
-
-    let db = db::open(&setup.engine.data_dir().join("lemma.db")).await?;
-    fault::drop_table(&db, Table::SessionIndex).await?;
-    db.close().await;
 
     setup.release_tool()?;
     let (rest_frames, end) = setup.engine.finish(&mut frames).await?;

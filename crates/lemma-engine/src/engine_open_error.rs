@@ -16,18 +16,12 @@ pub enum EngineOpenError {
     /// `secrets.json` could not be parsed.
     #[error("secrets.json: {0}")]
     SecretsJson(JsonError),
-    /// `lemma.db` could not be opened or created.
-    #[error("open lemma.db: {0}")]
-    Database(String),
-    /// A migration of `lemma.db` failed.
-    #[error("migrate lemma.db: {0}")]
-    Migration(String),
-    /// Seeding built-in predefined and web providers failed.
-    #[error("seed providers: {0}")]
-    ProviderSeed(ProviderError),
-    /// Synchronizing `session_index` from `sessions/*.jsonl` failed.
-    #[error("sync session index: {0}")]
-    SessionIndex(SessionError),
+    /// `providers.json` could not be read, parsed, or seeded with the built-in providers.
+    #[error("open providers: {0}")]
+    Providers(ProviderError),
+    /// `drafts.json` could not be read or parsed, or `sessions/` could not be listed.
+    #[error("open sessions: {0}")]
+    Sessions(SessionError),
     /// Binding the loopback TCP listener failed.
     #[error("bind loopback listener: {0}")]
     Bind(String),

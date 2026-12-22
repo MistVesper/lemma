@@ -102,9 +102,9 @@ it("loads the addon from the resources directory when packaged", async () => {
 
 it("rejects and kills the engine when it fails to open", async () => {
     const started = engine.start();
-    proc.emit("message", { type: "failed", reason: "open lemma.db: locked" });
+    proc.emit("message", { type: "failed", reason: "open providers: locked" });
 
-    await expect(started).rejects.toThrow("open lemma.db: locked");
+    await expect(started).rejects.toThrow("open providers: locked");
     expect(proc.kill).toHaveBeenCalled();
     expect(engine.endpoint()).toBeNull();
 });

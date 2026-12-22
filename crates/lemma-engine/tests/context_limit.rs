@@ -15,7 +15,6 @@ use lemma_core::{
     StreamEvent, ToolCall, Usage,
 };
 use lemma_engine::agent::SessionEventKind;
-use lemma_store::db;
 use lemma_store::session::MessageStatus;
 
 use crate::common::{logged_messages, setup_with_window};
@@ -83,10 +82,8 @@ fn is_context_limit(failure: &Failure) -> bool {
 #[tokio::test]
 async fn a_step_over_the_window_after_tool_results_fails_without_sending_it()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let env = setup_with_window(
-        &db,
         ToolThenOverWindow {
             calls: Arc::clone(&calls),
             input_tokens: 200_000,
@@ -134,10 +131,8 @@ async fn a_step_over_the_window_after_tool_results_fails_without_sending_it()
 
 #[tokio::test]
 async fn a_step_within_the_window_is_sent() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let env = setup_with_window(
-        &db,
         ToolThenOverWindow {
             calls: Arc::clone(&calls),
             input_tokens: 1_000,
@@ -163,9 +158,8 @@ async fn a_step_within_the_window_is_sent() -> Result<(), Box<dyn Error>> {
 #[tokio::test]
 async fn a_first_request_over_the_window_fails_before_any_model_call() -> Result<(), Box<dyn Error>>
 {
-    let db = db::in_memory().await?;
     let calls = Arc::new(AtomicUsize::new(0));
-    let env = setup_with_window(&db, TextOnly(Arc::clone(&calls)), false, 1).await?;
+    let env = setup_with_window(TextOnly(Arc::clone(&calls)), false, 1).await?;
 
     let events = env.run(env.request()).await?;
 

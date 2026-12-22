@@ -14,7 +14,6 @@ use lemma_core::{
     StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall, ToolCallReplay,
 };
 use lemma_engine::agent::{BranchTarget, SendInputRequest, SessionEventKind};
-use lemma_store::db;
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 use serde_json::json;
 use uuid::Uuid;
@@ -84,9 +83,8 @@ fn text(text: &str) -> ContentBlock {
 #[tokio::test]
 async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let recorded = Arc::new(Mutex::new(Vec::new()));
-    let env = setup(&db, RecordingAdapter(Arc::clone(&recorded)), true).await?;
+    let env = setup(RecordingAdapter(Arc::clone(&recorded)), true).await?;
 
     let first_events = env
         .run(SendInputRequest {
@@ -167,9 +165,8 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
 #[tokio::test]
 async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sanitized()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let recorded = Arc::new(Mutex::new(Vec::new()));
-    let env = setup(&db, RecordingAdapter(Arc::clone(&recorded)), true).await?;
+    let env = setup(RecordingAdapter(Arc::clone(&recorded)), true).await?;
 
     let user = stored(
         env.session_id,

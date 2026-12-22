@@ -267,7 +267,9 @@ fn web_function_from_proto(
 mod tests {
     use std::collections::HashMap;
     use std::error::Error;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
+    use std::{env, fs, io};
 
     use axum::http::HeaderMap;
     use buffa::Message;
@@ -279,8 +281,10 @@ mod tests {
         FailureReason, ModelError, ModelRequest, RegistryProvider,
     };
     use lemma_proto::lemma::v1;
-    use lemma_store::db;
-    use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
+    use lemma_store::provider::{
+        CreateProviderInput, ProviderError, ProviderModel, ProviderService,
+    };
+    use uuid::Uuid;
 
     use super::ProviderRpc;
     use crate::rpc::service_stub::ProviderService as _;
@@ -321,18 +325,21 @@ mod tests {
         }
     }
 
-    async fn service() -> Result<Arc<ProviderService<StubConnector>>, Box<dyn Error>> {
-        Ok(Arc::new(ProviderService::new(
-            db::in_memory().await?,
-            "test-secret-key",
-            StubConnector,
-        )))
+    fn data_dir() -> io::Result<PathBuf> {
+        let dir = env::temp_dir().join(format!("lemma-provider-rpc-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    fn service(data_dir: &Path) -> Result<Arc<ProviderService<StubConnector>>, ProviderError> {
+        ProviderService::open(data_dir, "test-secret-key", StubConnector).map(Arc::new)
     }
 
     #[tokio::test]
     async fn new_models_carries_the_looked_up_window_and_the_format_defaults()
     -> Result<(), Box<dyn Error>> {
-        let rpc = ProviderRpc::new(service().await?);
+        let dir = data_dir()?;
+        let rpc = ProviderRpc::new(service(&dir)?);
         let body = Bytes::from(
             v1::NewModelsRequest {
                 api_format: v1::ApiFormat::Anthropic.into(),
@@ -378,13 +385,15 @@ mod tests {
             "the Anthropic defaults mount max_tokens: {:?}",
             models[0].params
         );
+        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 
     #[tokio::test]
     async fn the_stub_connector_lists_one_model_and_refuses_to_stream() -> Result<(), Box<dyn Error>>
     {
-        let domain = service().await?;
+        let dir = data_dir()?;
+        let domain = service(&dir)?;
         let created = domain
             .create(CreateProviderInput {
                 api_format: ApiFormat::Anthropic,
@@ -404,6 +413,7 @@ mod tests {
 
         assert_eq!(domain.fetch_models(created.id).await?, ["stub-model"]);
         assert!(domain.check(created.id, "stub-model").await.is_err());
+        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 }

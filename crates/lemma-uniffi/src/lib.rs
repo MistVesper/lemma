@@ -68,7 +68,7 @@ impl LemmaEngine {
         self.server.shutdown();
     }
 
-    /// Stops the loopback listener, closes the database, and releases `lemma.lock`.
+    /// Stops the loopback listener and releases `lemma.lock`.
     pub async fn shutdown(&self) {
         self.server.close().await;
     }

@@ -1,4 +1,4 @@
-//! Session flows against a migrated `session_index` table and `.jsonl` logs.
+//! Session flows against `.jsonl` logs, workspaces, and `drafts.json` in a temporary data directory.
 
 use std::env;
 use std::error::Error;

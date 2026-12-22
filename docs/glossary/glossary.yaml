@@ -115,7 +115,7 @@ sections:
       - en: custom provider
         zh: 自定义服务商
         anchors:
-          - crates/lemma-store/src/provider/provider_row.rs
+          - crates/lemma-store/src/provider/stored_provider.rs
         def:
           en: A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records.
           zh: 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。

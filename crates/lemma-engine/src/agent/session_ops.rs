@@ -15,12 +15,9 @@ use crate::agent::session_tree::SessionTree;
 
 impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// Lists all sessions in most-recently-updated order.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn list_sessions(&self) -> Result<Vec<Session>, SessionError> {
-        self.sessions.list_sessions().await
+    #[must_use]
+    pub fn list_sessions(&self) -> Vec<Session> {
+        self.sessions.list_sessions()
     }
 
     /// Creates a new session.
@@ -34,26 +31,28 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
 
     /// Reads the unsent composer text of `session_id`, or of the session not
     /// created yet when `None`.
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Store`] when the database fails.
-    pub async fn draft(&self, session_id: Option<Uuid>) -> Result<String, SessionError> {
+    pub async fn draft(&self, session_id: Option<Uuid>) -> String {
         self.sessions.draft(session_id).await
     }
 
     /// Stores `text` as the draft of `session_id`, or of the session not
-    /// created yet when `None`, deleting it when `text` is empty.
+    /// created yet when `None`, deleting it when `text` is empty. A session's draft is
+    /// stored under its tree lock, so a session being deleted cannot gain a new one.
     ///
     /// # Errors
     ///
     /// [`SessionError::NotFound`] when storing text for an absent session, or
-    /// [`SessionError::Store`] when the database fails.
+    /// [`SessionError::Store`] when writing the drafts fails.
     pub async fn set_draft(
         &self,
         session_id: Option<Uuid>,
         text: &str,
     ) -> Result<(), SessionError> {
+        let Some(id) = session_id else {
+            return self.sessions.set_draft(None, text).await;
+        };
+        let handle = self.runs.handle(id);
+        let _state = handle.lock_tree().await;
         self.sessions.set_draft(session_id, text).await
     }
 
@@ -113,25 +112,29 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             .await
     }
 
-    /// Aborts any active run, waits for it to settle outside the tree lock, marks the
-    /// handle deleted, drops open log handles, deletes `<id>.jsonl` then `session_index`,
-    /// and removes the session from the registry.
+    /// Aborts any active run, waits for it to settle outside the tree lock, closes the
+    /// session's tree and log, and deletes its files with [`SessionService::delete`](lemma_store::session::SessionService::delete).
+    ///
+    /// A failed deletion leaves the session listed and usable, and calling this again
+    /// finishes the job.
     ///
     /// # Errors
     ///
     /// [`SessionError::NotFound`] when missing or [`SessionError::Store`] on I/O failure.
     pub async fn delete_session(&self, session_id: Uuid) -> Result<(), SessionError> {
+        self.sessions
+            .find(session_id)
+            .ok_or(SessionError::NotFound)?;
         let handle = self.runs.handle(session_id);
         handle.slot.abort();
         handle.slot.wait_idle().await;
         let mut state = handle.lock_tree().await;
-        state.deleted = true;
         state.tree = None;
         state.log = None;
-        let res = self.sessions.delete(session_id).await;
+        self.sessions.delete(session_id).await?;
+        state.deleted = true;
         self.runs.remove(session_id);
-        drop(state);
-        res
+        Ok(())
     }
 
     /// Streams reader-coalesced [`WatchFrame`] batches for `session_id`.
@@ -141,14 +144,14 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     ///
     /// # Errors
     ///
-    /// [`AgentError::SessionNotFound`] when `session_id` does not exist, or [`AgentError::Store`] on database failure.
-    pub async fn watch_session_frames(
+    /// [`AgentError::SessionNotFound`] when `session_id` does not exist.
+    pub fn watch_session_frames(
         &self,
         session_id: Uuid,
         after_seq: u64,
         epoch: u64,
     ) -> Result<impl Stream<Item = WatchFrame> + Send + 'static + use<C, T>, AgentError> {
-        self.ensure_session_exists(session_id).await?;
+        self.ensure_session_exists(session_id)?;
         Ok(self
             .runs
             .watch_frames(session_id, after_seq, epoch, self.runs.coalesce_window))
@@ -158,13 +161,13 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     ///
     /// # Errors
     ///
-    /// [`AgentError::SessionNotFound`] when `session_id` does not exist, or [`AgentError::Store`] on database failure.
-    pub async fn watch_session(
+    /// [`AgentError::SessionNotFound`] when `session_id` does not exist.
+    pub fn watch_session(
         &self,
         session_id: Uuid,
         after_seq: u64,
     ) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C, T>, AgentError> {
-        self.ensure_session_exists(session_id).await?;
+        self.ensure_session_exists(session_id)?;
         let frames = self
             .runs
             .watch_frames(session_id, after_seq, 0, Duration::ZERO);
@@ -204,17 +207,10 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         self.runs.wait_all_idle().await;
     }
 
-    pub(super) async fn ensure_session_exists(&self, session_id: Uuid) -> Result<(), AgentError> {
-        if let Some(handle) = self.runs.existing_handle(session_id) {
-            let state = handle.lock_tree().await;
-            if !state.deleted && state.tree.is_some() {
-                return Ok(());
-            }
-        }
+    fn ensure_session_exists(&self, session_id: Uuid) -> Result<(), AgentError> {
         self.sessions
             .find(session_id)
-            .await?
-            .ok_or(AgentError::SessionNotFound)?;
-        Ok(())
+            .map(|_| ())
+            .ok_or(AgentError::SessionNotFound)
     }
 }

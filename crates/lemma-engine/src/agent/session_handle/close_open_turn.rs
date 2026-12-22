@@ -106,7 +106,7 @@ impl<A> SessionHandle<A> {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "appends one closing record per action under the handle's own tree and log"
+        reason = "appends the closing records under the handle's own tree and log"
     )]
     async fn append_closing_records(
         &self,
@@ -121,6 +121,7 @@ impl<A> SessionHandle<A> {
         let Some(mut current_leaf) = tree.meta.leaf_id else {
             return Ok(());
         };
+        let mut entries = Vec::with_capacity(actions.len());
         for action in actions {
             let now = Utc::now();
             let entry = match action {
@@ -142,16 +143,25 @@ impl<A> SessionHandle<A> {
                     now,
                 ),
             };
-            let record = SessionEntry::from(&entry);
-            let settled = session_log::append(log, sessions, tree, &record, |tree| {
-                tree.push_message(entry)
-            })
-            .await?;
-            current_leaf = settled.id;
-            if emit_events {
+            current_leaf = entry.id;
+            entries.push(entry);
+        }
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let records: Vec<SessionEntry> = entries.iter().map(SessionEntry::from).collect();
+        let settled = session_log::append(log, sessions, tree, &records, |tree| {
+            entries
+                .into_iter()
+                .map(|entry| tree.push_message(entry))
+                .collect::<Vec<_>>()
+        })
+        .await?;
+        if emit_events {
+            for message in settled {
                 self.slot.emit_at(
-                    settled.created_at,
-                    SessionEventKind::MessageSettled { message: settled },
+                    message.created_at,
+                    SessionEventKind::MessageSettled { message },
                 );
             }
         }

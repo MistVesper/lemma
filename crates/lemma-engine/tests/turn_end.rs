@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use futures::{StreamExt, stream};
-use lemma_store::db::{self, DbPool};
 use serde_json::json;
 use tokio::sync::Notify;
 use uuid::Uuid;
@@ -57,23 +56,9 @@ impl Adapter for Refuses {
     }
 }
 
-#[derive(Debug)]
-struct ClosesPool(DbPool);
-
-impl Adapter for ClosesPool {
-    async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        self.0.close().await;
-        Ok(Box::pin(stream::iter([Ok(StreamEvent::Done {
-            stop_reason: StopReason::Stop,
-            usage: None,
-        })])))
-    }
-}
-
 #[tokio::test]
 async fn a_tool_use_stop_without_tools_ends_the_turn_on_that_step() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let env = setup(&db, AsksForTool, false).await?;
+    let env = setup(AsksForTool, false).await?;
 
     let events = env.run(env.request()).await?;
 
@@ -126,8 +111,7 @@ async fn a_tool_use_stop_without_tools_ends_the_turn_on_that_step() -> Result<()
 
 #[tokio::test]
 async fn a_refused_model_call_ends_the_turn_with_the_model_message() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let env = setup(&db, Refuses, false).await?;
+    let env = setup(Refuses, false).await?;
 
     let events = env.run(env.request()).await?;
 
@@ -153,33 +137,8 @@ async fn a_refused_model_call_ends_the_turn_with_the_model_message() -> Result<(
 }
 
 #[tokio::test]
-async fn a_closed_database_still_finishes_the_turn_in_the_log() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let env = setup(&db, ClosesPool(db.clone()), false).await?;
-
-    let events = env.run(env.request()).await?;
-
-    assert!(
-        matches!(
-            events.last().map(|ev| &ev.kind),
-            Some(SessionEventKind::TurnDone)
-        ),
-        "{events:?}"
-    );
-    let messages = logged_messages(&env.sessions, env.session_id).await?;
-    let roles: Vec<_> = messages.iter().map(StoredMessage::role).collect();
-    assert_eq!(
-        roles,
-        ["user", "assistant"],
-        "the log keeps the turn the index missed"
-    );
-    Ok(())
-}
-
-#[tokio::test]
 async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
-    let env = setup(&db, AsksForTool, false).await?;
+    let env = setup(AsksForTool, false).await?;
     let missing = Uuid::new_v4();
     let dangling_assistant = StoredMessage {
         id: Uuid::new_v4(),
@@ -259,12 +218,11 @@ impl Adapter for FailsAfterGate {
 #[tokio::test]
 async fn a_failing_stream_clears_pending_follow_up_queue_before_turn_error()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let gate = Arc::new(Notify::new());
-    let env = setup(&db, FailsAfterGate(Arc::clone(&gate)), false).await?;
+    let env = setup(FailsAfterGate(Arc::clone(&gate)), false).await?;
 
     env.agent.send_input(env.request()).await?;
-    let mut watch = Box::pin(env.agent.watch_session(env.session_id, 0).await?);
+    let mut watch = Box::pin(env.agent.watch_session(env.session_id, 0)?);
     let mut events = Vec::new();
     while let Some(ev) = watch.next().await {
         if matches!(ev.kind, SessionEventKind::TextDelta { .. }) {

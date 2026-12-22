@@ -84,7 +84,7 @@ impl<A> SessionHandle<A> {
         let tree = match state.tree.take() {
             Some(tree) => tree,
             None => {
-                if sessions.find(self.session_id).await?.is_none() {
+                if sessions.find(self.session_id).is_none() {
                     return Err(SessionError::NotFound);
                 }
                 let parsed = read_parsed_log(&sessions.log_path(self.session_id)).await?;
@@ -128,7 +128,7 @@ impl<A> SessionHandle<A> {
         let id = turn.user_message_id;
         let entry = persist::user(id, self.session_id, parent_id, turn.content.clone());
         let record = SessionEntry::from(&entry);
-        session_log::append(log, sessions, tree, &record, |tree| {
+        session_log::append(log, sessions, tree, &[record], |tree| {
             tree.push_message(entry)
         })
         .await
@@ -142,7 +142,7 @@ impl<A> SessionHandle<A> {
         let mut state = self.lock_tree().await;
         let (tree, log) = self.ensure_loaded(&mut state, sessions).await?;
         let record = SessionEntry::from(&entry);
-        session_log::append(log, sessions, tree, &record, |tree| {
+        session_log::append(log, sessions, tree, &[record], |tree| {
             tree.push_message(entry)
         })
         .await
@@ -178,7 +178,7 @@ impl<A> SessionHandle<A> {
             leaf_id,
             updated_at: now,
         };
-        session_log::append(log, sessions, tree, &record, |tree| {
+        session_log::append(log, sessions, tree, &[record], |tree| {
             tree.apply_leaf(leaf_id, now);
         })
         .await?;
@@ -204,7 +204,7 @@ impl<A> SessionHandle<A> {
             label: label.clone(),
             created_at: now,
         };
-        let labeled = session_log::append(log, sessions, tree, &record, |tree| {
+        let labeled = session_log::append(log, sessions, tree, &[record], |tree| {
             tree.apply_label(index, label, now)
         })
         .await?;
@@ -227,7 +227,7 @@ impl<A> SessionHandle<A> {
             title: title.to_owned(),
             updated_at: now,
         };
-        session_log::append(log, sessions, tree, &record, |tree| {
+        session_log::append(log, sessions, tree, &[record], |tree| {
             tree.apply_rename(title.to_owned(), now);
         })
         .await?;
@@ -247,7 +247,6 @@ mod tests {
         ResolvedTurnPlan, StepParams, StopReason, ToolCall,
     };
     use lemma_exec::tool::CancelToken;
-    use lemma_store::db;
     use lemma_store::session::{
         Message as StoredMessage, MessageStatus, SessionError, SessionService, read_parsed_log,
     };
@@ -320,7 +319,7 @@ mod tests {
     async fn handle_guards_deleted_and_locked_eviction_and_updates_loaded_rename()
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
 
@@ -418,16 +417,16 @@ mod tests {
         ));
 
         let logged = read_parsed_log(&sessions.log_path(session.id)).await?;
-        let indexed = sessions
-            .find(session.id)
-            .await?
-            .ok_or("index row missing")?;
         assert_eq!(
             logged.session(),
             renamed,
             "the log replays the tree's metadata"
         );
-        assert_eq!(indexed, renamed, "the index follows each append");
+        assert_eq!(
+            sessions.find(session.id),
+            Some(renamed),
+            "the session list follows each append"
+        );
         assert_eq!(
             logged.messages,
             handle.list_messages(&sessions).await?.messages
@@ -462,7 +461,7 @@ mod tests {
     async fn a_turn_that_fails_to_close_is_closed_before_the_next_turn()
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let log_path = sessions.log_path(session.id);
         let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
@@ -491,6 +490,11 @@ mod tests {
             handle.list_messages(&sessions).await?.leaf_id,
             Some(user.id),
             "a failed close leaves the turn open in memory and in the log"
+        );
+        assert_eq!(
+            sessions.find(session.id).and_then(|listed| listed.leaf_id),
+            Some(user.id),
+            "a failed close leaves the session list unchanged"
         );
         assert_eq!(read_parsed_log(&log_path).await?.messages.len(), 1);
 
@@ -550,7 +554,7 @@ mod tests {
     async fn a_failed_turn_after_a_tool_result_still_records_its_failure()
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
         handle.slot.start_run(Uuid::new_v4(), CancelToken::new());
@@ -626,7 +630,7 @@ mod tests {
     async fn an_interrupted_turn_at_a_tool_result_is_closed_on_load() -> Result<(), Box<dyn Error>>
     {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
         let result = tool_result_leaf(&handle, &sessions, session.id).await?;
@@ -659,7 +663,7 @@ mod tests {
     async fn an_aborted_turn_after_tool_results_stays_closed_on_load() -> Result<(), Box<dyn Error>>
     {
         let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
-        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let handle: SessionHandle<()> = SessionHandle::new(session.id, 1);
         tool_result_leaf(&handle, &sessions, session.id).await?;

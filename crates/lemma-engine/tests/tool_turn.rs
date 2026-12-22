@@ -12,7 +12,6 @@ use serde_json::json;
 use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
 use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
 use lemma_engine::agent::SessionEventKind;
-use lemma_store::db;
 use lemma_store::session::MessageStatus;
 
 use crate::common::{logged_messages, setup};
@@ -61,13 +60,12 @@ impl Adapter for ToolThenText {
 #[tokio::test]
 async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
 -> Result<(), Box<dyn Error>> {
-    let db = db::in_memory().await?;
     let second_context = Arc::new(AtomicUsize::new(0));
     let adapter = ToolThenText {
         steps: AtomicUsize::new(0),
         second_context: Arc::clone(&second_context),
     };
-    let env = setup(&db, adapter, true).await?;
+    let env = setup(adapter, true).await?;
 
     let _ = env.run(env.request()).await?;
 
@@ -139,7 +137,7 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
         3,
         "the second step sees the user message, the call, and its result"
     );
-    let session = env.sessions.find(env.session_id).await?;
+    let session = env.sessions.find(env.session_id);
     assert_eq!(
         session.and_then(|c| c.leaf_id),
         Some(messages[3].id),
@@ -192,10 +190,8 @@ async fn malformed_tool_arguments_return_an_in_step_error_result_and_replay_vali
         }
     }
 
-    let db = db::in_memory().await?;
     let seen = Arc::new(Mutex::new(None));
     let env = setup(
-        &db,
         MalformedToolAdapter {
             seen_second_step: Arc::clone(&seen),
         },

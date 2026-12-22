@@ -292,7 +292,6 @@ mod tests {
         ModelRequest, ResolvedTurnPlan, StepParams, StopReason, StreamEvent,
     };
     use lemma_exec::tool::{CancelToken, LocalExecEnv, ToolRegistry};
-    use lemma_store::db;
     use lemma_store::session::{MessageStatus, SessionService, read_parsed_log};
     use tokio::fs::File;
     use uuid::Uuid;
@@ -328,7 +327,7 @@ mod tests {
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-loop-{}", Uuid::new_v4()));
         fs::create_dir_all(&dir)?;
-        let sessions = SessionService::new(db::in_memory().await?, &dir);
+        let sessions = SessionService::open(&dir).await?;
         let session = sessions.create(None).await?;
         let log_path = sessions.log_path(session.id);
         let runs: Arc<SessionRuns<TextAdapter>> = Arc::new(SessionRuns::default());

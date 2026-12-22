@@ -226,15 +226,14 @@ async fn invalid_requests_carry_their_failures() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
-async fn a_database_failure_is_an_internal_error() -> Result<(), Box<dyn Error>> {
+async fn a_storage_failure_is_an_internal_error() -> Result<(), Box<dyn Error>> {
     let mut engine = TestEngine::open().await?;
-    engine.close().await;
+    fs::write(engine.data_dir().join("sessions"), "not a directory")?;
 
-    let list = engine.call(LIST, &json!({})).await?;
     let create = engine.call(CREATE, &json!({})).await?;
 
-    assert_internal(&list, "db: ");
-    assert_internal(&create, "db: ");
+    assert_internal(&create, "session store: ");
+    engine.close().await;
     Ok(())
 }
 

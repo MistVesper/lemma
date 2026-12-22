@@ -30,7 +30,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
 | **predefined provider** | 预置服务商 | A single-format model provider seeded from `lemma-store`'s built-in catalog with default endpoints and models, whose stored database row remains editable and can be reset to preset defaults. | `crates/lemma-store/src/provider/preset.rs` |
-| **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/lemma-store/src/provider/provider_row.rs` |
+| **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/lemma-store/src/provider/stored_provider.rs` |
 | **web provider** | 网页搜索与抓取服务商 | A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional encrypted API key, and ordering in search/fetch fallback chains. | `crates/lemma-store/src/provider/web_provider_kind.rs` |
 | **API format** | API 格式 | The wire protocol of a model request (`openai`, `openai_responses`, `anthropic`, or `gemini`), defined by `lemma_core::ApiFormat`. | `crates/lemma-core/src/endpoint.rs` |
 | **model feature** | 模型特性 | A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options. | `crates/lemma-store/src/provider/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |

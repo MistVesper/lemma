@@ -123,7 +123,6 @@ impl<C: Connector> service_stub::AgentService for AgentRpc<C> {
                 request.after_seq,
                 request.epoch,
             )
-            .await
             .map_err(map_agent_error)?;
         Response::stream_ok(Box::pin(
             frames.map(|frame| Ok(watch_frame_to_proto(frame))),

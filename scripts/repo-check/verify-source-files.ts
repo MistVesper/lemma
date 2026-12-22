@@ -41,7 +41,9 @@ const packageEntries = new Set(
         )
         .flatMap((file) => entriesOf(file)),
 );
+const strict = process.argv.includes("--strict");
 const problems: string[] = [];
+const warnings: string[] = [];
 checkPathRuleCoverage(files, SOURCE_PATH_RULES, problems);
 
 for (const file of files) {
@@ -49,7 +51,20 @@ for (const file of files) {
         .readFileSync(path.join(ROOT_DIR, file), "utf8")
         .replaceAll("\r\n", "\n");
     const isTest = matches(TEST, file);
-    checkSourceFile(file, text, isTest, packageEntries, problems);
+    checkSourceFile(
+        file,
+        text,
+        isTest,
+        packageEntries,
+        strict,
+        problems,
+        warnings,
+    );
+}
+
+warnings.sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+for (const warning of warnings) {
+    console.warn(`WARN: ${warning}`);
 }
 
 reportProblems(problems, `${files.length} files`);

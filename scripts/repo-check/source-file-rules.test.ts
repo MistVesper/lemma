@@ -3,10 +3,20 @@ import test from "node:test";
 
 import { checkSourceFile } from "./source-file-rules.ts";
 
-function runCheck(file: string, text: string, isTest = false): string[] {
+function runCheckResult(
+    file: string,
+    text: string,
+    isTest = false,
+    strict = false,
+): { problems: string[]; warnings: string[] } {
     const problems: string[] = [];
-    checkSourceFile(file, text, isTest, new Set(), problems);
-    return problems;
+    const warnings: string[] = [];
+    checkSourceFile(file, text, isTest, new Set(), strict, problems, warnings);
+    return { problems, warnings };
+}
+
+function runCheck(file: string, text: string, isTest = false): string[] {
+    return runCheckResult(file, text, isTest, false).problems;
 }
 
 void test("checkSourceFile rejects catch-all module names while allowing Rust integration common/mod.rs", () => {
@@ -33,18 +43,53 @@ void test("checkSourceFile rejects mod.rs inside Rust src directories", () => {
     assert.ok(problems.some((p) => p.includes("instead of mod.rs")));
 });
 
-void test("checkSourceFile excludes trailing Rust #[cfg(test)] mod tests from the line limit", () => {
+void test("checkSourceFile excludes trailing Rust #[cfg(test)] mod tests and applies soft/hard line limits", () => {
     const prod = "pub fn f() {}\n".repeat(300);
     const unitTests = `\n#[cfg(test)]\nmod tests {\n${"    #[test]\n    fn ok() {}\n".repeat(20)}}\n`;
     assert.deepEqual(
-        runCheck("crates/lemma-core/src/sample.rs", prod + unitTests),
+        runCheckResult("crates/lemma-core/src/sample.rs", prod + unitTests),
+        { problems: [], warnings: [] },
+    );
+
+    const overSoft = "pub fn f() {}\n".repeat(301);
+    const softDefault = runCheckResult(
+        "crates/lemma-core/src/sample.rs",
+        overSoft + unitTests,
+    );
+    assert.deepEqual(softDefault.problems, []);
+    assert.ok(
+        softDefault.warnings.some((w) =>
+            w.includes("301 lines, over the 300-line soft target"),
+        ),
+    );
+
+    const softStrict = runCheckResult(
+        "crates/lemma-core/src/sample.rs",
+        overSoft + unitTests,
+        false,
+        true,
+    );
+    assert.deepEqual(softStrict.warnings, []);
+    assert.ok(
+        softStrict.problems.some((p) =>
+            p.includes("301 lines, over the 300-line limit"),
+        ),
+    );
+
+    const atHard = "pub fn f() {}\n".repeat(500);
+    assert.deepEqual(
+        runCheckResult("crates/lemma-core/src/sample.rs", atHard + unitTests)
+            .problems,
         [],
     );
 
-    const overProd = "pub fn f() {}\n".repeat(301);
+    const overHard = "pub fn f() {}\n".repeat(501);
     assert.ok(
-        runCheck("crates/lemma-core/src/sample.rs", overProd + unitTests).some(
-            (p) => p.includes("301 lines, over the 300-line limit"),
+        runCheckResult(
+            "crates/lemma-core/src/sample.rs",
+            overHard + unitTests,
+        ).problems.some((p) =>
+            p.includes("501 lines, over the 500-line limit"),
         ),
     );
 });

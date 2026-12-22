@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::agent::branch_target::BranchTarget;
 
-/// Estimated bytes of one tree beyond its messages: the session row plus empty indexes.
+/// Estimated bytes of one tree beyond its messages: the session metadata plus empty indexes.
 const TREE_OVERHEAD_BYTES: usize = 256;
 
 /// Estimated bytes each message adds outside [`StoredMessage::approx_bytes`]: its `Arc`

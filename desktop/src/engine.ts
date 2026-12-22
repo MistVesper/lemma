@@ -34,9 +34,9 @@ export interface EngineProcess {
     /** Returns the active loopback endpoint while ready, or `null` otherwise. */
     endpoint(): EngineEndpoint | null;
     /**
-     * Asks the engine to close its database and exit, killing a ready engine
-     * that outlives the 5s grace period. An engine that is still opening is
-     * awaited until the host closes it once the open completes.
+     * Asks the engine to settle its runs and exit, killing a ready engine that
+     * outlives the 5s grace period. An engine that is still opening is awaited
+     * until the host closes it once the open completes.
      */
     stop(): Promise<void>;
 }

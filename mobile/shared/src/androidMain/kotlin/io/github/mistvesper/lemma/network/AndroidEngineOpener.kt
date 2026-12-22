@@ -40,7 +40,7 @@ class AndroidEngineOpener(
         shutdownScope.launch { close() }
     }
 
-    /** Stops the loopback listener, closes the database, and releases `lemma.lock`. */
+    /** Stops the loopback listener and releases `lemma.lock`. */
     suspend fun close() = mutex.withLock {
         val started = engine
         engine = null

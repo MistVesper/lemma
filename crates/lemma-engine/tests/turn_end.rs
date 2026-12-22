@@ -1,5 +1,4 @@
-//! Turns that end without running a tool, on a model or tree failure, or
-//! despite a store index failure.
+//! Turns that end without running a tool or on a model or tree failure.
 
 mod common;
 

@@ -48,7 +48,7 @@ pub(crate) fn settled(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "maps every immutable assistant record column directly"
+    reason = "maps every immutable assistant record field directly"
 )]
 pub(crate) fn assistant(
     id: Uuid,

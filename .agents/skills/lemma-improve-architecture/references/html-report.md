@@ -87,4 +87,4 @@ One larger card: the candidate name, one sentence on why, and an anchor link to 
 
 ## Tone
 
-Plain and concise, with the architectural nouns and verbs from [vocabulary.md](vocabulary.md): "The provider module is shallow: its interface nearly matches its implementation." "Model listing leaks across the seam." "Two adapters justify the seam: SeaORM in production, in-memory SQLite in tests." No hedging; a sentence that could be a bullet becomes one, and a bullet that could be cut is cut.
+Plain and concise, with the architectural nouns and verbs from [vocabulary.md](vocabulary.md): "The provider module is shallow: its interface nearly matches its implementation." "Model listing leaks across the seam." "Two adapters justify the seam: `ReqwestTransport` in production, `ScriptedTransport` in tests." No hedging; a sentence that could be a bullet becomes one, and a bullet that could be cut is cut.

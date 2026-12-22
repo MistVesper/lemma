@@ -8,8 +8,8 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入，并索引于 `session_index`。删除会话会一并删除其日志、索引行与草稿。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
-| **草稿** | draft | 某个会话（或尚未创建的会话）中未发送的输入框文本，经 `SessionService.SetDraft` 存于 `lemma.db`；客户端在输入停顿、切换会话或停止时保存草稿。 | `crates/lemma-store/src/session/session_service/drafts.rs` |
+| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其工作区、草稿与日志。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **草稿** | draft | 某个会话（或尚未创建的会话）中未发送的输入框文本，经 `SessionService.SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。 | `crates/lemma-store/src/session/session_service/drafts.rs` |
 | **叶子** | leaf | `leaf_id` 指向的活动节点；下一条用户消息追加在其下，每一轮中的每次追加都会移动它。 | `crates/lemma-store/src/session/item.rs` |
 | **分支** | branch | 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。 | `crates/lemma-engine/src/agent/branch_target.rs` |
 | **上下文路径** | context path | 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断的轮中未获回应的工具调用。 | `crates/lemma-engine/src/agent/loaded_tree.rs` |
@@ -29,7 +29,7 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **预置服务商** | predefined provider | 由 `lemma-store` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其数据库行支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-store/src/provider/preset.rs` |
+| **预置服务商** | predefined provider | 由 `lemma-store` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其存储的设置支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-store/src/provider/preset.rs` |
 | **自定义服务商** | custom provider | 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。 | `crates/lemma-store/src/provider/stored_provider.rs` |
 | **网页搜索与抓取服务商** | web provider | 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的加密 API 密钥以及在搜索与抓取回退链中的顺序。 | `crates/lemma-store/src/provider/web_provider_kind.rs` |
 | **API 格式** | API format | 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_core::ApiFormat` 定义。 | `crates/lemma-core/src/endpoint.rs` |
@@ -48,7 +48,7 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`lemma.db`、`sessions/`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/lemma-engine/src/engine.rs` |
+| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`secrets.json`、`workspaces/`）组装的 Connect 服务。 | `crates/lemma-engine/src/engine.rs` |
 | **回环服务** | loopback server | `lemma-engine` 中的 `LoopbackServer`：监听于 `127.0.0.1:<port>`、带回环 `Host` 校验与每次启动生成的 256 位 Bearer 凭据鉴权的 `Engine` 服务（桌面端与 Android 使用）。 | `crates/lemma-engine/src/loopback_server.rs` |
 | **失败** | failure | `errors.proto` 中的 `Failure` 消息，作为引擎每个错误的唯一详情；其种类等于 Connect 错误码，其原因选择本地化文案，`detail` 存放原始英文诊断信息。 | `proto/lemma/v1/errors.proto` |
 

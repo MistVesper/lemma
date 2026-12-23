@@ -12,7 +12,7 @@ import { appendDesktopLog } from "./desktop-log";
 import { createEngineProcess } from "./engine";
 import {
     createWindow,
-    isTitleBarState,
+    isTitleBarTheme,
     loadApp,
     loadFatalPage,
     titleBarOverlay,
@@ -37,9 +37,9 @@ let engineStopping = false;
 const activeWindow = (): BrowserWindow | null =>
     mainWindow !== null && !mainWindow.isDestroyed() ? mainWindow : null;
 
-ipcMain.on("set-titlebar", (_event, state: unknown) => {
-    if (!isTitleBarState(state)) {
-        console.error("titlebar state rejected:", state);
+ipcMain.on("set-titlebar", (_event, theme: unknown) => {
+    if (!isTitleBarTheme(theme)) {
+        console.error("titlebar theme rejected:", theme);
         return;
     }
     const window = activeWindow();
@@ -47,9 +47,9 @@ ipcMain.on("set-titlebar", (_event, state: unknown) => {
         return;
     }
     try {
-        window.setTitleBarOverlay(titleBarOverlay(state));
+        window.setTitleBarOverlay(titleBarOverlay(theme));
     } catch (err) {
-        console.error("titlebar overlay rejected:", state, err);
+        console.error("titlebar overlay rejected:", theme, err);
     }
 });
 

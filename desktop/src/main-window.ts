@@ -6,7 +6,7 @@ import { isAppUrl } from "./app-protocol";
 import { fatalPageDataUrl } from "./fatal-page";
 import { themeColors } from "./gen/theme-colors";
 import { TITLEBAR_HEIGHT } from "./titlebar";
-import type { TitleBarState } from "./titlebar";
+import type { TitleBarTheme } from "./titlebar";
 
 export const loadFatalPage = (window: BrowserWindow | null, detail: string) => {
     if (window === null || window.isDestroyed()) {
@@ -28,28 +28,23 @@ export const loadApp = (window: BrowserWindow | null) => {
     });
 };
 
-export const titleBarOverlay = (state: TitleBarState) => ({
-    color: themeColors[state.theme][state.surface],
-    symbolColor: themeColors[state.theme].foreground,
+export const titleBarOverlay = (theme: TitleBarTheme) => ({
+    color: themeColors[theme].background,
+    symbolColor: themeColors[theme].foreground,
     height: TITLEBAR_HEIGHT,
 });
 
-export const isTitleBarState = (value: unknown): value is TitleBarState =>
-    typeof value === "object" &&
-    value !== null &&
-    "theme" in value &&
-    (value.theme === "light" || value.theme === "dark") &&
-    "surface" in value &&
-    (value.surface === "sidebar" || value.surface === "background");
+export const isTitleBarTheme = (value: unknown): value is TitleBarTheme =>
+    value === "light" || value === "dark";
 
 export const createWindow = () => {
-    const initialState = initialTitleBarState();
+    const theme = nativeTheme.shouldUseDarkColors ? "dark" : "light";
     const window = new BrowserWindow({
         width: 1280,
         height: 800,
-        backgroundColor: themeColors[initialState.theme].background,
+        backgroundColor: themeColors[theme].background,
         titleBarStyle: "hidden",
-        titleBarOverlay: titleBarOverlay(initialState),
+        titleBarOverlay: titleBarOverlay(theme),
         ...(process.platform === "darwin"
             ? {}
             : { icon: path.join(__dirname, "..", "..", "icons", "icon.png") }),
@@ -82,11 +77,6 @@ export const createWindow = () => {
     });
     return window;
 };
-
-const initialTitleBarState = (): TitleBarState => ({
-    theme: nativeTheme.shouldUseDarkColors ? "dark" : "light",
-    surface: "background",
-});
 
 const openExternalLink = (url: string) => {
     if (URL.parse(url)?.protocol === "https:") {

@@ -50,12 +50,9 @@ it("reaches the desktop shell when the preload exposes its bridge", async () => 
     const platform = getPlatform();
 
     expect(platform.titlebarHeight).toBe(40);
-    platform.window.setTitleBar({ theme: "dark", surface: "background" });
+    platform.window.setTitleBar("dark");
     platform.window.toggleMaximize();
-    expect(setTitleBar).toHaveBeenCalledWith({
-        theme: "dark",
-        surface: "background",
-    });
+    expect(setTitleBar).toHaveBeenCalledWith("dark");
     expect(toggleMaximize).toHaveBeenCalledOnce();
     await expect(platform.directoryPicker?.pick()).resolves.toBe(
         "C:\\work\\project",

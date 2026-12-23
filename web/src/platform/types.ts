@@ -1,7 +1,7 @@
-import type { TitleBarState } from "../../../desktop/src/titlebar";
+import type { TitleBarTheme } from "../../../desktop/src/titlebar";
 
 export interface WindowCapabilities {
-    setTitleBar(state: TitleBarState): void;
+    setTitleBar(theme: TitleBarTheme): void;
     toggleMaximize(): void;
 }
 

@@ -46,7 +46,7 @@ class TurnStepTest {
     }
 
     @Test
-    fun thinkingBecomesAProseStepNamedByItsFirstLineThatRunsUntilItsBlockCloses() {
+    fun thinkingBecomesAProseStepNamedByItsFirstLine() {
         val steps =
             buildTurnSteps(
                 listOf(
@@ -72,7 +72,7 @@ class TurnStepTest {
                     "First line",
                     1_000,
                     null,
-                    true,
+                    false,
                     StepDetail.Prose("\n  First line\nSecond line"),
                 ),
                 TurnStep(
@@ -84,12 +84,36 @@ class TurnStepTest {
                     false,
                     StepDetail.Prose("   \n  "),
                 ),
-                TurnStep("a3:thinking:0", null, "", 3_000, null, true, StepDetail.Prose("")),
+                TurnStep("a3:thinking:0", null, "", 3_000, null, false, StepDetail.Prose("")),
                 TurnStep("a4:thinking:0", null, "", 3_000, 4_000, false, StepDetail.Prose("")),
             ),
             steps,
         )
         assertEquals(true, steps.first().plainArgument)
+    }
+
+    @Test
+    fun aThinkingBlockRunsOnlyInTheOpenFinalStepUntilItsBlockCloses() {
+        val openFinal =
+            listOf(
+                stepOf("a1", "q1", thinkingOf("Earlier", startedAt = 1_000), status = streaming),
+                stepOf("a2", "a1", thinkingOf("Final", startedAt = 2_000), status = streaming),
+            )
+        val closedFinal =
+            listOf(
+                stepOf("a1", "q1", thinkingOf("Earlier", startedAt = 1_000), status = streaming),
+                stepOf("a2", "a1", thinkingOf("Final", 2_000, 3_000), status = streaming),
+            )
+
+        assertEquals(listOf(false, true), buildTurnSteps(openFinal, open = true).map { it.running })
+        assertEquals(
+            listOf(false, false),
+            buildTurnSteps(openFinal, open = false).map { it.running },
+        )
+        assertEquals(
+            listOf(false, false),
+            buildTurnSteps(closedFinal, open = true).map { it.running },
+        )
     }
 
     @Test
@@ -230,6 +254,25 @@ class TurnStepTest {
                     open = true,
                 )
                 .map { it.isError to it.selfHealed },
+        )
+    }
+
+    @Test
+    fun aFailedCallOfAnEarlierStepHealsOnlyOnceTheTurnCloses() {
+        val items =
+            listOf(
+                stepOf("a1", "q1", callOf("c1")),
+                resultOf("t1", "a1", "c1", isError = true),
+                stepOf("a2", "t1", status = streaming),
+            )
+
+        assertEquals(
+            listOf(true to false),
+            buildTurnSteps(items, open = true).map { it.isError to it.selfHealed },
+        )
+        assertEquals(
+            listOf(true to true),
+            buildTurnSteps(items, open = false).map { it.isError to it.selfHealed },
         )
     }
 }

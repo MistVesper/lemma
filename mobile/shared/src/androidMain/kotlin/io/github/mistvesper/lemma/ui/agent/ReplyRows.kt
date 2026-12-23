@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.client.ClientFailure
+import io.github.mistvesper.lemma.core.Failure
+import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -85,9 +87,12 @@ internal fun ReplyOutcome(
                 modifier = modifier,
             )
         MessageStatus.ERROR ->
-            closed.failure?.let { failure ->
-                FailureNoticeText(failureNotice(ClientFailure.Answered(failure)), modifier)
-            }
+            FailureNoticeText(
+                failureNotice(
+                    ClientFailure.Answered(closed.failure ?: Failure(FailureReason.Internal, ""))
+                ),
+                modifier,
+            )
         else ->
             Column(modifier = modifier) {
                 if (closed.contentFiltered) {

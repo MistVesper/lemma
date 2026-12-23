@@ -30,7 +30,7 @@ class AndroidEngineOpener(
 ) : EngineOpener {
     private val mutex = Mutex()
     private var engine: LemmaEngine? = null
-    private var shutdownJob: Job? = null
+    @Volatile private var shutdownJob: Job? = null
 
     override suspend fun open(): LemmaApi {
         installPlatformVerifier()

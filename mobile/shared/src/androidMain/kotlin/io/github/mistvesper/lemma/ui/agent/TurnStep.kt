@@ -49,11 +49,12 @@ internal data class TurnStep(
 /**
  * The steps of a turn's assistant steps and tool results ([items]) in block order. A tool call
  * pairs with the result between its step and the next one; it runs until that result settles or,
- * without a result, while the turn is [open].
+ * without a result, while the turn is [open]. A thinking block runs until its block closes, and
+ * only in the final step of an [open] turn.
  */
 internal fun buildTurnSteps(items: List<Message>, open: Boolean): List<TurnStep> {
     val finalIndex = items.indexOfLast { it.role == MessageRole.ASSISTANT }
-    val finalDone = items.getOrNull(finalIndex)?.status == MessageStatus.DONE
+    val finalDone = !open && items.getOrNull(finalIndex)?.status == MessageStatus.DONE
     val steps = mutableListOf<Pair<TurnStep, Boolean>>()
     items.forEachIndexed { index, step ->
         if (step.role != MessageRole.ASSISTANT) return@forEachIndexed
@@ -62,7 +63,9 @@ internal fun buildTurnSteps(items: List<Message>, open: Boolean): List<TurnStep>
         step.blocks.forEachIndexed { blockIndex, block ->
             when (block) {
                 is ContentBlock.Thinking ->
-                    thinkingStep(step, block.v1, blockIndex)?.let { steps += it to false }
+                    thinkingStep(step, block.v1, blockIndex, open && index == finalIndex)?.let {
+                        steps += it to false
+                    }
                 is ContentBlock.ToolCall -> {
                     val call = block.v1
                     steps += toolStep(call, results[call.id], open) to laterStepDone
@@ -98,7 +101,12 @@ private fun resultsAfter(items: List<Message>, stepIndex: Int): Map<String, Mess
     }
 }
 
-private fun thinkingStep(step: Message, block: ThinkingBlock, blockIndex: Int): TurnStep? {
+private fun thinkingStep(
+    step: Message,
+    block: ThinkingBlock,
+    blockIndex: Int,
+    streaming: Boolean,
+): TurnStep? {
     if (block.thinking.isEmpty() && block.startedAt == null) return null
     return TurnStep(
         id = "${step.id}:thinking:$blockIndex",
@@ -106,7 +114,7 @@ private fun thinkingStep(step: Message, block: ThinkingBlock, blockIndex: Int): 
         argument = block.thinking.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
         startedAt = block.startedAt,
         finishedAt = block.finishedAt,
-        running = block.finishedAt == null,
+        running = streaming && block.finishedAt == null,
         detail = StepDetail.Prose(block.thinking),
     )
 }

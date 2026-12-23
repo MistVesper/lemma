@@ -15,9 +15,9 @@ use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
 };
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
-    FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRequest,
-    ParamDomain, ParamSpec,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
+    Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError,
+    ModelRequest, ParamDomain, ParamSpec, TextContent,
 };
 use lemma_engine::Engine;
 use lemma_engine::agent::{
@@ -205,6 +205,12 @@ pub(crate) fn choice(values: &[&str], default_value: Option<&str>) -> ParamDomai
         values: values.iter().map(|&value| value.to_owned()).collect(),
         default_value: default_value.map(str::to_owned),
     }
+}
+
+pub(crate) fn text_block(text: &str) -> ContentBlock {
+    ContentBlock::Text(TextContent {
+        text: text.to_owned(),
+    })
 }
 
 /// Messages of `session_id` replayed from its log, in append order.

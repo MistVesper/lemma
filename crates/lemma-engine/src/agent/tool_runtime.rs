@@ -77,7 +77,7 @@ mod tests {
 
     use lemma_core::ToolCall;
     use lemma_exec::tool::{ExecCommandResult, ExecEnv, ReadFileTool, ToolError, ToolRegistry};
-    use serde_json::{Map, json};
+    use serde_json::json;
 
     use super::ToolRuntime;
 
@@ -128,19 +128,15 @@ mod tests {
         assert!(out_invalid.is_error);
         assert!(out_invalid.content.starts_with("invalid tool arguments: "));
 
-        let unknown = ToolCall::new("c2", "missing", Map::new());
+        let unknown = ToolCall::from_value("c2", "missing", json!({}), None);
         let out_unknown = runtime.run(&unknown, &noop).await;
         assert!(out_unknown.is_error);
 
-        let mut ok_args = Map::new();
-        ok_args.insert("path".to_owned(), json!("a.txt"));
-        let ok_call = ToolCall::new("c3", "read_file", ok_args);
+        let ok_call = ToolCall::from_value("c3", "read_file", json!({ "path": "a.txt" }), None);
         let out_ok = runtime.run(&ok_call, &noop).await;
         assert!(!out_ok.is_error && out_ok.content == "ok");
 
-        let mut fail_args = Map::new();
-        fail_args.insert("path".to_owned(), json!("fail"));
-        let fail_call = ToolCall::new("c4", "read_file", fail_args);
+        let fail_call = ToolCall::from_value("c4", "read_file", json!({ "path": "fail" }), None);
         let out_fail = runtime.run(&fail_call, &noop).await;
         assert!(out_fail.is_error);
         assert_eq!(

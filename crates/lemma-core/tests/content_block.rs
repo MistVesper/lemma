@@ -36,11 +36,6 @@ fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_js
     assert_eq!(*details, None, "tool result details defaults");
     assert_eq!(*started_at, None, "tool result start defaults");
     assert_eq!(*finished_at, None, "tool result finish defaults");
-    assert_eq!(
-        result.tool_calls().count(),
-        0,
-        "non-assistant message has no tool calls"
-    );
     let encoded = serde_json::to_string(&result)?;
     assert!(
         !encoded.contains("started_at") && !encoded.contains("details"),
@@ -91,11 +86,6 @@ fn blocks_and_tool_results_load_without_optional_fields() -> Result<(), serde_js
         }],
     });
     assert!(web_search.is_visible(), "web search block is visible");
-    assert_eq!(
-        web_search.plain_text(),
-        None,
-        "web search has no plain text"
-    );
     for block in [opaque, signed_call, web_search] {
         let decoded: ContentBlock = serde_json::from_str(&serde_json::to_string(&block)?)?;
         assert_eq!(decoded, block, "replay block round-trips");

@@ -10,6 +10,13 @@ use serde_json::json;
 
 use crate::common::{ScriptedTransport, ask, collect, collect_outcomes, endpoint};
 
+const FORMATS: [ApiFormat; 4] = [
+    ApiFormat::OpenAiCompatible,
+    ApiFormat::OpenAiResponses,
+    ApiFormat::Anthropic,
+    ApiFormat::Gemini,
+];
+
 struct Row {
     name: &'static str,
     format: ApiFormat,
@@ -627,7 +634,7 @@ async fn a_stream_without_its_terminal_event_is_interrupted_after_its_events()
 #[tokio::test]
 async fn a_stream_without_any_recognizable_event_is_an_endpoint_mismatch()
 -> Result<(), Box<dyn Error>> {
-    for format in ApiFormat::ALL {
+    for format in FORMATS {
         for body in ["<html>not a stream</html>", "data: {}\n\n"] {
             let transport = ScriptedTransport::streaming(body);
 
@@ -680,7 +687,7 @@ async fn a_non_streamed_body_that_does_not_parse_is_an_endpoint_mismatch()
 
 #[tokio::test]
 async fn a_model_list_that_does_not_parse_is_an_endpoint_mismatch() -> Result<(), Box<dyn Error>> {
-    for format in ApiFormat::ALL {
+    for format in FORMATS {
         let transport = ScriptedTransport::listing(json!({ "items": [] }));
 
         let result = HttpConnector::new(transport)

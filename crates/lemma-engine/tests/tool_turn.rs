@@ -14,7 +14,7 @@ use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
 use lemma_engine::agent::SessionEventKind;
 use lemma_store::session::MessageStatus;
 
-use crate::common::{logged_messages, setup};
+use crate::common::{logged_messages, setup, text_block};
 
 #[derive(Debug)]
 struct ToolThenText {
@@ -70,11 +70,18 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
     let _ = env.run(env.request()).await?;
 
     let messages = logged_messages(&env.sessions, env.session_id).await?;
-    let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
-    assert_eq!(
-        roles,
-        ["user", "assistant", "tool", "assistant"],
-        "roles in order"
+    let bodies: Vec<_> = messages.iter().map(|m| &m.body).collect();
+    assert!(
+        matches!(
+            bodies[..],
+            [
+                Message::User { .. },
+                Message::Assistant { .. },
+                Message::ToolResult { .. },
+                Message::Assistant { .. }
+            ]
+        ),
+        "roles in order: {bodies:?}"
     );
     let parents: Vec<_> = messages.iter().map(|m| m.parent_id).collect();
     assert_eq!(
@@ -91,24 +98,21 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
         messages.iter().all(|m| m.status == MessageStatus::Done),
         "statuses: {messages:?}"
     );
-    let Some(call) = messages[1].body.tool_calls().next() else {
-        return Err("assistant message has no tool call".into());
+    let [
+        ContentBlock::Thinking(choosing),
+        ContentBlock::ToolCall(call),
+    ] = messages[1].body.content()
+    else {
+        return Err(format!("not a thought and a call: {:?}", messages[1].body).into());
     };
     assert_eq!(call.id, "call-1", "assistant keeps tool call");
-    for index in [1, 3] {
-        let thinking = messages[index]
-            .body
-            .content()
-            .iter()
-            .find_map(|block| match block {
-                ContentBlock::Thinking(thinking) => Some(thinking),
-                _ => None,
-            });
-        let Some(thinking) = thinking else {
-            return Err(format!("message {index} has no thinking block").into());
-        };
+    let [ContentBlock::Thinking(answering), answer] = messages[3].body.content() else {
+        return Err(format!("not a thought and an answer: {:?}", messages[3].body).into());
+    };
+    assert_eq!(*answer, text_block("all done"), "final answer");
+    for thinking in [choosing, answering] {
         let (Some(started), Some(finished)) = (thinking.started_at, thinking.finished_at) else {
-            return Err(format!("message {index} has no thinking timing").into());
+            return Err(format!("no thinking timing: {thinking:?}").into());
         };
         assert!(started <= finished, "thinking finish follows its start");
     }
@@ -131,7 +135,6 @@ async fn a_tool_call_extends_one_branch_and_moves_the_leaf_to_the_final_answer()
     );
     assert_eq!(tool_call_id, "call-1", "the result answers the call");
     assert!(is_error, "an unknown tool reports an error");
-    assert_eq!(messages[3].body.visible_text(), "all done", "final answer");
     assert_eq!(
         second_context.load(Ordering::SeqCst),
         3,
@@ -225,18 +228,14 @@ async fn malformed_tool_arguments_return_an_in_step_error_result_and_replay_vali
         replayed_call.arguments.is_empty() && replayed_call.invalid_arguments.is_none(),
         "replayed call carries valid empty JSON object map: {replayed_call:?}"
     );
-    let tool_err = step2_history
-        .iter()
-        .find_map(|m| match m {
-            Message::ToolResult {
-                content, is_error, ..
-            } => Some((*is_error, content[0].plain_text().unwrap_or_default())),
-            _ => None,
-        })
-        .ok_or("missing ToolResult")?;
     assert!(
-        tool_err.0 && tool_err.1.contains("invalid tool arguments"),
-        "model received syntax error diagnostic: {tool_err:?}"
+        step2_history.iter().any(|m| matches!(
+            m,
+            Message::ToolResult { content, is_error: true, .. }
+                if matches!(&content[..], [ContentBlock::Text(diagnostic)]
+                    if diagnostic.text.contains("invalid tool arguments"))
+        )),
+        "model received syntax error diagnostic: {step2_history:?}"
     );
     Ok(())
 }

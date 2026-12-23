@@ -8,7 +8,9 @@ use std::task::Poll;
 use std::time::Duration;
 
 use futures::{StreamExt, stream};
-use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent};
+use lemma_core::{
+    Adapter, BoxEventStream, Message, ModelError, ModelRequest, StopReason, StreamEvent,
+};
 use lemma_store::session::{MessageStatus, SessionLogWriter};
 use tokio::{task, time};
 
@@ -78,21 +80,17 @@ async fn an_input_dropped_at_any_point_either_never_starts_or_runs_to_its_reply(
         }
         dropped_after_starting += 1;
         let _: Vec<_> = watch_events(&env.agent, env.session_id, 0)?.collect().await;
-        let statuses: Vec<_> = env
-            .agent
-            .list_messages(env.session_id)
-            .await?
-            .messages
-            .iter()
-            .map(|message| (message.role(), message.status))
-            .collect();
-        assert_eq!(
-            statuses,
-            [
-                ("user", MessageStatus::Done),
-                ("assistant", MessageStatus::Done)
-            ],
-            "dropped at poll {polls}"
+        let messages = env.agent.list_messages(env.session_id).await?.messages;
+        let settled: Vec<_> = messages.iter().map(|m| (&m.body, m.status)).collect();
+        assert!(
+            matches!(
+                settled[..],
+                [
+                    (Message::User { .. }, MessageStatus::Done),
+                    (Message::Assistant { .. }, MessageStatus::Done)
+                ]
+            ),
+            "dropped at poll {polls}: {settled:?}"
         );
     }
     assert!(

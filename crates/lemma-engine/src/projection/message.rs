@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_reply_shows_its_blocks_without_what_only_the_provider_reads() {
-        let mut call = ToolCall::new("c1", "bash", serde_json::Map::new());
+        let mut call = ToolCall::from_value("c1", "bash", json!({}), None);
         call.invalid_arguments = Some("expected a JSON object, got 1".to_owned());
         let text = ContentBlock::Text(TextContent {
             text: "answer".to_owned(),

@@ -414,9 +414,8 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
         Some("root"),
         "projected label"
     );
-    assert_eq!(messages[0].role(), "user");
-    assert_eq!(messages[2].role(), "assistant");
-    assert_eq!(messages[3].role(), "tool");
+    let bodies: Vec<_> = messages.iter().map(|m| &m.body).collect();
+    assert_eq!(bodies, [&m0.body, &m1.body, &m2.body, &m3.body]);
     assert_eq!(messages[2].status, MessageStatus::Error);
     assert_eq!(
         messages[2].failure,

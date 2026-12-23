@@ -138,18 +138,16 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
     let requests = recorded.lock().unwrap_or_else(PoisonError::into_inner);
     assert_eq!(requests.len(), 3, "three turns recorded");
     assert_eq!(
-        requests[1]
-            .iter()
-            .map(Message::visible_text)
-            .collect::<Vec<_>>(),
-        ["root one", "reply", "branched question"]
+        requests[1].iter().map(Message::content).collect::<Vec<_>>(),
+        [
+            [text("root one")],
+            [text("reply")],
+            [text("branched question")]
+        ]
     );
     assert_eq!(
-        requests[2]
-            .iter()
-            .map(Message::visible_text)
-            .collect::<Vec<_>>(),
-        ["fresh root"]
+        requests[2].iter().map(Message::content).collect::<Vec<_>>(),
+        [[text("fresh root")]]
     );
     assert!(matches!(
         branch_events.first().map(|ev| &ev.kind),
@@ -308,7 +306,7 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
         &sent[1].content()[1],
         ContentBlock::ToolCall(c) if c.id == "a1" && c.replay.is_some()
     ));
-    assert_eq!(sent[3].visible_text(), "partial text");
+    assert_eq!(sent[3].content()[1], text("partial text"));
     assert_eq!(
         sent[3].content().len(),
         2,
@@ -318,6 +316,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
         &sent[3].content()[0],
         ContentBlock::Thinking(t) if t.thinking == "foreign reasoning" && t.replay.is_none()
     ));
-    assert_eq!(sent[4].visible_text(), "hello");
+    assert_eq!(sent[4].content(), [text("hello")]);
     Ok(())
 }

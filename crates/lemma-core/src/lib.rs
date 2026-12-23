@@ -38,7 +38,7 @@ pub use model_param::{
     ParamViolation, TurnParams, WebSearchMode,
 };
 pub use model_request::ModelRequest;
-pub use param_catalog::{find_catalog_entry, new_model_defaults, validate_and_normalize_params};
+pub use param_catalog::{new_model_defaults, validate_and_normalize_params};
 pub use param_catalog_data::{
     CAPABILITY_CATALOG, CapabilityCatalogEntry, PARAM_CATALOG, ParamCatalogEntry, TemplateDomain,
 };

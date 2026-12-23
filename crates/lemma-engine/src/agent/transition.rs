@@ -219,7 +219,7 @@ mod tests {
         TextContent, TurnParams, WebSearchMode, resolve_turn_params,
     };
     use lemma_store::session::{MessageStatus, Session as SessionMeta};
-    use serde_json::Map;
+    use serde_json::json;
 
     use super::*;
     use crate::agent::send_input::{QueueDelivery, QueuedInput};
@@ -349,7 +349,7 @@ mod tests {
     }
 
     fn call(id: &str) -> ToolCall {
-        ToolCall::new(id, "bash", Map::new())
+        ToolCall::from_value(id, "bash", json!({}), None)
     }
 
     fn step(

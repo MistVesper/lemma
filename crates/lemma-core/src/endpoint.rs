@@ -19,14 +19,6 @@ pub enum ApiFormat {
 }
 
 impl ApiFormat {
-    /// All supported API formats in declaration order.
-    pub const ALL: [Self; 4] = [
-        Self::OpenAiCompatible,
-        Self::OpenAiResponses,
-        Self::Anthropic,
-        Self::Gemini,
-    ];
-
     /// Wire string stored for this format: `"openai"`, `"openai_responses"`,
     /// `"anthropic"`, or `"gemini"`.
     #[must_use]

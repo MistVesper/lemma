@@ -19,7 +19,7 @@ use lemma_engine::agent::{
     WatchFrame,
 };
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
-use serde_json::Map;
+use serde_json::json;
 use tokio::sync::Notify;
 use tokio::{task, time};
 use uuid::Uuid;
@@ -319,10 +319,11 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
     let step = message(
         Some(first.id),
         Message::Assistant {
-            content: vec![ContentBlock::ToolCall(ToolCall::new(
+            content: vec![ContentBlock::ToolCall(ToolCall::from_value(
                 "c1",
                 "bash",
-                Map::new(),
+                json!({}),
+                None,
             ))],
             stop_reason: StopReason::ToolUse,
             usage: None,

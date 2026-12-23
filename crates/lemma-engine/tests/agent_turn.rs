@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::common::{logged_messages, watch_events};
+use crate::common::{logged_messages, text_block, watch_events};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -304,8 +304,14 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
             .any(|event| matches!(event.kind, SessionEventKind::ToolCallStarted { .. }))
     );
     let messages = logged_messages(&setup.sessions, session_id).await?;
-    let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
-    assert_eq!(roles, ["user", "assistant"]);
+    let bodies: Vec<_> = messages.iter().map(|m| &m.body).collect();
+    assert!(
+        matches!(
+            bodies[..],
+            [Message::User { .. }, Message::Assistant { .. }]
+        ),
+        "{bodies:?}"
+    );
     Ok(())
 }
 
@@ -640,18 +646,17 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         )),
         "the queued follow-up is cleared: {events:?}"
     );
-    let statuses: Vec<_> = logged_messages(&sessions, session_id)
-        .await?
-        .iter()
-        .map(|message| (message.role(), message.status))
-        .collect();
-    assert_eq!(
-        statuses,
-        [
-            ("user", MessageStatus::Done),
-            ("assistant", MessageStatus::Aborted)
-        ],
-        "the log keeps the aborted turn"
+    let messages = logged_messages(&sessions, session_id).await?;
+    let settled: Vec<_> = messages.iter().map(|m| (&m.body, m.status)).collect();
+    assert!(
+        matches!(
+            settled[..],
+            [
+                (Message::User { .. }, MessageStatus::Done),
+                (Message::Assistant { .. }, MessageStatus::Aborted)
+            ]
+        ),
+        "the log keeps the aborted turn: {settled:?}"
     );
     Ok(())
 }
@@ -759,17 +764,16 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
 struct SteerAndFollowUpAdapter {
     step: AtomicUsize,
     gate: Arc<Notify>,
-    seen_contexts: Arc<Mutex<Vec<Vec<String>>>>,
+    seen_contexts: Arc<Mutex<Vec<Vec<Message>>>>,
 }
 
 impl Adapter for SteerAndFollowUpAdapter {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let step = self.step.fetch_add(1, Ordering::SeqCst);
-        let texts: Vec<String> = req.messages.iter().map(Message::visible_text).collect();
         self.seen_contexts
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .push(texts);
+            .push(req.messages);
         match step {
             0 => {
                 let cmd = if cfg!(windows) {
@@ -978,7 +982,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         &ev.kind,
         SessionEventKind::MessageSettled { message }
             if matches!(&message.body, Message::ToolResult { tool_call_id, is_error: true, .. }
-                if tool_call_id == "t2" && message.body.visible_text() == "Skipped due to user steering.")
+                if tool_call_id == "t2" && message.body.content() == [text_block("Skipped due to user steering.")])
     )));
     let turn_dones = events
         .iter()
@@ -1000,14 +1004,20 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
     assert!(
         contexts[1]
             .iter()
-            .any(|t| t == "Skipped due to user steering.")
+            .any(|m| m.content() == [text_block("Skipped due to user steering.")])
     );
-    assert_eq!(contexts[1].last().map(String::as_str), Some("pivot now"));
     assert_eq!(
-        contexts[2].last().map(String::as_str),
-        Some("one more steer")
+        contexts[1].last().map(Message::content),
+        Some([text_block("pivot now")].as_slice())
     );
-    assert_eq!(contexts[3].last().map(String::as_str), Some("run after"));
+    assert_eq!(
+        contexts[2].last().map(Message::content),
+        Some([text_block("one more steer")].as_slice())
+    );
+    assert_eq!(
+        contexts[3].last().map(Message::content),
+        Some([text_block("run after")].as_slice())
+    );
     Ok(())
 }
 
@@ -1076,17 +1086,20 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
         requests[1]
             .messages
             .iter()
-            .map(Message::visible_text)
+            .map(Message::content)
             .collect::<Vec<_>>(),
-        ["root two"]
+        [[text_block("root two")]]
     );
     assert_eq!(
         requests[2]
             .messages
             .iter()
-            .map(Message::visible_text)
+            .map(Message::content)
             .collect::<Vec<_>>(),
-        ["turn one", "branch off assistant"]
+        [
+            [text_block("turn one")],
+            [text_block("branch off assistant")]
+        ]
     );
 
     assert!(matches!(

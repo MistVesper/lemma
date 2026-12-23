@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::content_block::{ContentBlock, ToolCall};
+use crate::content_block::ContentBlock;
 use crate::usage::Usage;
 
 /// Why a generation ended.
@@ -69,28 +69,5 @@ impl Message {
             | Self::Assistant { content, .. }
             | Self::ToolResult { content, .. } => content,
         }
-    }
-
-    /// Concatenates text blocks separated by spaces, omitting thinking and
-    /// tool-call blocks.
-    #[must_use]
-    pub fn visible_text(&self) -> String {
-        self.content()
-            .iter()
-            .filter_map(|b| b.plain_text())
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    /// Every tool call contained in an assistant message.
-    pub fn tool_calls(&self) -> impl Iterator<Item = &ToolCall> {
-        let content: &[ContentBlock] = match self {
-            Self::Assistant { content, .. } => content,
-            Self::User { .. } | Self::ToolResult { .. } => &[],
-        };
-        content.iter().filter_map(|b| match b {
-            ContentBlock::ToolCall(call) => Some(call),
-            _ => None,
-        })
     }
 }

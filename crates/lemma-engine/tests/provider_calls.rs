@@ -510,7 +510,12 @@ async fn web_providers_are_enabled_and_reordered() -> Result<(), Box<dyn Error>>
 #[tokio::test]
 async fn every_api_format_keeps_its_models() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
-    for api_format in ApiFormat::ALL {
+    for api_format in [
+        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiResponses,
+        ApiFormat::Anthropic,
+        ApiFormat::Gemini,
+    ] {
         let created = call!(
             engine,
             CreateProvider(CreateProviderRequest {

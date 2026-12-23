@@ -1,9 +1,10 @@
 package io.github.mistvesper.lemma.i18n
 
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.InvalidArgument
-import io.github.mistvesper.gen.lemma.v1.Unavailable
+import io.github.mistvesper.lemma.client.ClientFailure
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.FieldViolation
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.allStringResources
 import org.jetbrains.compose.resources.StringResource
@@ -14,17 +15,17 @@ private const val GENERAL_NAME = "failure_reason_internal"
 data class FailureNotice(val text: UiText, val detail: String)
 
 /** [failure] as the notice a spot that displays one text shows. */
-fun failureNotice(failure: Failure): FailureNotice =
+fun failureNotice(failure: ClientFailure): FailureNotice =
     FailureNotice(failureText(failure), failure.detail)
 
 /** The localized text of [failure]: one line per field violation, else the text of its reason. */
-fun failureText(failure: Failure): UiText {
+fun failureText(failure: ClientFailure): UiText {
     val violations = violations(failure)
     return if (violations.isEmpty()) reasonText(failure) else lines(violations)
 }
 
 /** The localized text of the violations [failure] names for [field]; null when it names none. */
-fun fieldText(failure: Failure, field: FieldViolation.Field): UiText? {
+fun fieldText(failure: ClientFailure, field: Field): UiText? {
     val named = violations(failure).filter { it.field == field }
     return if (named.isEmpty()) null else lines(named)
 }
@@ -32,61 +33,77 @@ fun fieldText(failure: Failure, field: FieldViolation.Field): UiText? {
 /**
  * The localized text of [failure] apart from the violations of [inline]; null when none is left.
  */
-fun otherText(failure: Failure, inline: Set<FieldViolation.Field>): UiText? {
+fun otherText(failure: ClientFailure, inline: Set<Field>): UiText? {
     val violations = violations(failure)
     if (violations.isEmpty()) return reasonText(failure)
     val rest = violations.filterNot { it.field in inline }
     return if (rest.isEmpty()) null else lines(rest)
 }
 
-private fun violations(failure: Failure): List<FieldViolation> {
-    if (failure.kindCase != Failure.KindCase.INVALID_ARGUMENT) return emptyList()
-    val argument = failure.invalidArgument
-    return if (argument.reason == InvalidArgument.Reason.REASON_FIELD) argument.fieldsList
-    else emptyList()
+private fun violations(failure: ClientFailure): List<FieldViolation> {
+    if (failure !is ClientFailure.Answered) return emptyList()
+    val reason = failure.failure.reason
+    return if (reason is FailureReason.InvalidFields) reason.v1 else emptyList()
 }
 
 private fun lines(violations: List<FieldViolation>): UiText =
     UiText.Lines(violations.map(::violationText))
 
 private fun violationText(violation: FieldViolation): UiText {
-    val rule = resourceOrNull(name("rule", violation.rule.name, "RULE_"))
-    val field = resourceOrNull(name("field", violation.field.name, "FIELD_"))
+    val rule = resourceOrNull(ruleName(violation.rule))
+    val field = resourceOrNull(fieldName(violation.field))
     if (rule == null || field == null) return UiText.Resource(general())
     return UiText.Resource(rule, listOf(UiText.Resource(field)))
 }
 
-private fun reasonText(failure: Failure): UiText = UiText.Resource(resource(reasonName(failure)))
+private fun ruleName(rule: FieldRule): String = "failure_rule_${rule.name.lowercase()}"
 
-private fun reasonName(failure: Failure): String =
-    when (failure.kindCase) {
-        Failure.KindCase.INVALID_ARGUMENT ->
-            name("reason", failure.invalidArgument.reason.name, "REASON_")
-        Failure.KindCase.NOT_FOUND ->
-            name("reason", "${failure.notFound.resource.name}_NOT_FOUND", "RESOURCE_")
-        Failure.KindCase.FAILED_PRECONDITION ->
-            name("reason", failure.failedPrecondition.reason.name, "REASON_")
-        Failure.KindCase.UNAUTHENTICATED ->
-            name("reason", failure.unauthenticated.reason.name, "REASON_")
-        Failure.KindCase.PERMISSION_DENIED ->
-            name("reason", failure.permissionDenied.reason.name, "REASON_")
-        Failure.KindCase.RESOURCE_EXHAUSTED ->
-            name("reason", failure.resourceExhausted.reason.name, "REASON_")
-        Failure.KindCase.UNAVAILABLE -> unavailableName(failure.unavailable.reason)
-        Failure.KindCase.DATA_LOSS,
-        Failure.KindCase.INTERNAL,
-        Failure.KindCase.KIND_NOT_SET -> GENERAL_NAME
+private fun fieldName(field: Field): String =
+    when (field) {
+        Field.ProviderIdentifier -> "failure_field_provider_identifier"
+        Field.ProviderBaseUrl -> "failure_field_provider_base_url"
+        is Field.ModelId -> "failure_field_model_id"
+        is Field.ModelParam -> "failure_field_model_param"
+        is Field.ModelContextWindow -> "failure_field_model_context_window"
+        Field.SessionTitle -> "failure_field_session_title"
+        Field.MessageContent -> "failure_field_message_content"
+        Field.Model -> "failure_field_model"
     }
 
-private fun unavailableName(reason: Unavailable.Reason): String {
-    val clientOnly =
-        reason == Unavailable.Reason.REASON_ENGINE_DISCONNECTED ||
-            reason == Unavailable.Reason.REASON_REQUEST_TIMEOUT
-    return name(if (clientOnly) "client" else "reason", reason.name, "REASON_")
-}
+private fun reasonText(failure: ClientFailure): UiText =
+    UiText.Resource(resource(reasonName(failure)))
 
-private fun name(group: String, value: String, prefix: String): String =
-    "failure_${group}_${value.removePrefix(prefix).lowercase()}"
+private fun reasonName(failure: ClientFailure): String =
+    when (failure) {
+        ClientFailure.EngineDisconnected -> "failure_client_engine_disconnected"
+        ClientFailure.RequestTimeout -> "failure_client_request_timeout"
+        is ClientFailure.Answered -> reasonName(failure.failure.reason)
+    }
+
+private fun reasonName(reason: FailureReason): String =
+    when (reason) {
+        is FailureReason.InvalidFields -> GENERAL_NAME
+        FailureReason.ContextLimit -> "failure_reason_context_limit"
+        FailureReason.ProviderRejected -> "failure_reason_provider_rejected"
+        FailureReason.SessionNotFound -> "failure_reason_session_not_found"
+        FailureReason.ProviderNotFound -> "failure_reason_provider_not_found"
+        FailureReason.MessageNotFound -> "failure_reason_message_not_found"
+        FailureReason.DirectoryNotFound -> "failure_reason_directory_not_found"
+        FailureReason.ModelNotFound -> "failure_reason_model_not_found"
+        FailureReason.SessionBusy -> "failure_reason_session_busy"
+        FailureReason.ApiKeyRequired -> "failure_reason_api_key_required"
+        FailureReason.EndpointMismatch -> "failure_reason_endpoint_mismatch"
+        FailureReason.ApiKeyInvalid -> "failure_reason_api_key_invalid"
+        FailureReason.ProviderDenied -> "failure_reason_provider_denied"
+        FailureReason.RateLimited -> "failure_reason_rate_limited"
+        FailureReason.QuotaExhausted -> "failure_reason_quota_exhausted"
+        FailureReason.RateOrQuota -> "failure_reason_rate_or_quota"
+        FailureReason.ProviderUnreachable -> "failure_reason_provider_unreachable"
+        FailureReason.ProviderFailure -> "failure_reason_provider_failure"
+        FailureReason.ProviderTimeout -> "failure_reason_provider_timeout"
+        FailureReason.ReplyInterrupted -> "failure_reason_reply_interrupted"
+        FailureReason.Internal -> GENERAL_NAME
+    }
 
 private fun resource(name: String): StringResource = resourceOrNull(name) ?: general()
 

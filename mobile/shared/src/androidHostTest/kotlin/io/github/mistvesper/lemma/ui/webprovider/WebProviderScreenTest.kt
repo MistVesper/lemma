@@ -14,16 +14,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
-import io.github.mistvesper.gen.lemma.v1.UpdateWebProviderRequest
-import io.github.mistvesper.gen.lemma.v1.WebProvider
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.sampleWebProvider
+import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
+import io.github.mistvesper.lemma.core.WebFunction
+import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -77,17 +76,11 @@ class WebProviderScreenTest {
             listOf(
                 Call(
                     "updateWebProvider",
-                    updateWebProviderRequest {
-                        id = "exa"
-                        enabled = true
-                    },
+                    UpdateWebProviderRequest(id = "exa", apiKey = null, enabled = true),
                 ),
                 Call(
                     "updateWebProvider",
-                    updateWebProviderRequest {
-                        id = "native"
-                        enabled = false
-                    },
+                    UpdateWebProviderRequest(id = "native", apiKey = null, enabled = false),
                 ),
             ),
             api.calls.filter { it.name == "updateWebProvider" },
@@ -101,10 +94,7 @@ class WebProviderScreenTest {
         assertEquals(
             Call(
                 "updateWebProvider",
-                updateWebProviderRequest {
-                    id = "exa"
-                    apiKey = "sk-screen"
-                },
+                UpdateWebProviderRequest(id = "exa", apiKey = "sk-screen", enabled = null),
             ),
             api.calls.last(),
         )
@@ -123,7 +113,7 @@ class WebProviderScreenTest {
         assertEquals(
             Call(
                 "setWebProviderOrder",
-                SetWebProviderOrderRequest.Function.FUNCTION_SEARCH,
+                WebFunction.SEARCH,
                 listOf("exa", "deepseek"),
             ),
             api.calls.last(),
@@ -132,7 +122,7 @@ class WebProviderScreenTest {
         assertEquals(
             Call(
                 "setWebProviderOrder",
-                SetWebProviderOrderRequest.Function.FUNCTION_FETCH,
+                WebFunction.FETCH,
                 listOf("deepseek", "native", "exa"),
             ),
             api.calls.last(),
@@ -180,24 +170,26 @@ class WebProviderScreenTest {
 }
 
 private fun native() =
-    sampleWebProvider("native", WebProvider.Kind.KIND_NATIVE, "Native", enabled = true) {
-        fetchRank = 2
+    sampleWebProvider("native", WebProviderKind.NATIVE, "Native", enabled = true) {
+        copy(fetchRank = 2)
     }
 
 private fun exa() =
-    sampleWebProvider("exa", WebProvider.Kind.KIND_EXA, "Exa", enabled = false) {
-        apiKey = "sk-exa"
-        searchRank = 1
-        fetchRank = 1
+    sampleWebProvider("exa", WebProviderKind.EXA, "Exa", enabled = false) {
+        copy(apiKey = "sk-exa", searchRank = 1, fetchRank = 1)
     }
 
 private fun deepSeek() =
-    sampleWebProvider("deepseek", WebProvider.Kind.KIND_DEEPSEEK, "DeepSeek", enabled = false)
+    sampleWebProvider("deepseek", WebProviderKind.DEEP_SEEK, "DeepSeek", enabled = false)
 
-private fun WebProvider.patched(req: UpdateWebProviderRequest) = copy {
-    if (req.hasApiKey()) {
-        apiKey = req.apiKey
-        if (req.apiKey.isEmpty()) enabled = false
-    }
-    if (req.hasEnabled()) enabled = req.enabled
+private fun WebProvider.patched(req: UpdateWebProviderRequest): WebProvider {
+    val key = req.apiKey
+    val withKey =
+        if (key != null) {
+            copy(apiKey = key, enabled = if (key.isEmpty()) false else enabled)
+        } else {
+            this
+        }
+    val enabledValue = req.enabled
+    return if (enabledValue != null) withKey.copy(enabled = enabledValue) else withKey
 }

@@ -1,13 +1,10 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.contentBlock
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.message
-import io.github.mistvesper.gen.lemma.v1.webSearchBlock
-import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.core.ContentBlock
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.WebSearchBlock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
@@ -15,7 +12,7 @@ import kotlin.test.assertSame
 
 class TurnStepTest {
 
-    private val streaming = MessageStatus.MESSAGE_STATUS_UNSPECIFIED
+    private val streaming = MessageStatus.DONE
 
     @Test
     fun toolArgumentsShowTheirPathCommandQueryOrUrl() {
@@ -97,7 +94,8 @@ class TurnStepTest {
 
     @Test
     fun stepsKeepBlockOrderAndPairEachCallWithTheResultBeforeTheNextStep() {
-        val webSearch = contentBlock { webSearch = webSearchBlock { query = "q" } }
+        val webSearch =
+            ContentBlock.WebSearch(WebSearchBlock(id = "w1", query = "q", sources = emptyList()))
         val items =
             listOf(
                 stepOf(
@@ -107,15 +105,12 @@ class TurnStepTest {
                     callOf("c1"),
                     textOf("Intermediate"),
                     webSearch,
-                    contentBlock {},
+                    textOf(""),
                     thinkingOf("Plan 2", 300, 400),
                     callOf("c2", "read_file", """{"path":"a.kt"}"""),
                 ),
                 resultOf("t1", "a1", "c1", output = "first"),
-                message {
-                    id = "x1"
-                    role = MessageRole.MESSAGE_ROLE_TOOL
-                },
+                userMessage("x1", "a1", "", null).copy(role = MessageRole.TOOL),
                 resultOf("t2", "x1", "c2", output = "val a = 1"),
                 stepOf(
                     "a2",
@@ -150,7 +145,7 @@ class TurnStepTest {
     fun aCallRunsUntilItsResultSettlesOrWhileItsOpenTurnWaitsForTheResult() {
         val call = stepOf("a1", "q1", callOf("c1"), callOf("c2"))
         val running =
-            resultOf("tool-call:c1", "a1", "c1", output = "partial").copy { status = streaming }
+            resultOf("tool-call:c1", "a1", "c1", output = "partial").copy(status = streaming)
 
         fun states(open: Boolean, vararg results: Message) =
             buildTurnSteps(listOf(call) + results, open).map {
@@ -177,12 +172,11 @@ class TurnStepTest {
     fun aSettledResultIsDescribedOnceWithItsTimesWhileItsCallStaysTheSame() {
         val call = stepOf("a1", "q1", callOf("c1"))
         val result =
-            resultOf("t1", "a1", "c1").copy {
-                blocks += contentBlock {}
-                toolResult = toolResult.copy {
-                    startedAt = epochTimestamp(1_000)
-                    finishedAt = epochTimestamp(1_500)
-                }
+            resultOf("t1", "a1", "c1").let { base ->
+                base.copy(
+                    blocks = base.blocks + thinkingOf("meta", 1L, 2L),
+                    toolResult = base.toolResult?.copy(startedAt = 1_000L, finishedAt = 1_500L),
+                )
             }
 
         val first = buildTurnSteps(listOf(call, result), open = false).single()
@@ -223,7 +217,7 @@ class TurnStepTest {
             healed(
                 stepOf("a1", "q1", callOf("c1")),
                 resultOf("t1", "a1", "c1", isError = true),
-                stepOf("a2", "t1", status = MessageStatus.MESSAGE_STATUS_ERROR),
+                stepOf("a2", "t1", status = MessageStatus.ERROR),
             ),
         )
         assertEquals(

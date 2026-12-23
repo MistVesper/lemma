@@ -1,21 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.InputDelivery
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.SessionEvent
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.messageSettled
-import io.github.mistvesper.gen.lemma.v1.queuedInput
-import io.github.mistvesper.gen.lemma.v1.sessionEvent
-import io.github.mistvesper.gen.lemma.v1.stepStarted
-import io.github.mistvesper.gen.lemma.v1.toolCallStarted
-import io.github.mistvesper.gen.lemma.v1.webSearchFinished
-import io.github.mistvesper.gen.lemma.v1.webSearchStarted
 import io.github.mistvesper.lemma.client.at
-import io.github.mistvesper.lemma.client.epochTimestamp
-import io.github.mistvesper.lemma.client.generalFailure
+import io.github.mistvesper.lemma.client.failure
 import io.github.mistvesper.lemma.client.sampleMessageSettled
 import io.github.mistvesper.lemma.client.sampleQueueUpdated
 import io.github.mistvesper.lemma.client.sampleStepStarted
@@ -27,6 +13,18 @@ import io.github.mistvesper.lemma.client.sampleTurnAborted
 import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnStarted
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.QueueDelivery
+import io.github.mistvesper.lemma.core.QueuedInput
+import io.github.mistvesper.lemma.core.SessionEvent
+import io.github.mistvesper.lemma.core.SessionEventKind
+import io.github.mistvesper.lemma.core.StepStart
+import io.github.mistvesper.lemma.core.ToolCallStart
+import io.github.mistvesper.lemma.core.WebSearchBlock
+import io.github.mistvesper.lemma.core.WebSearchStart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,7 +32,7 @@ import kotlin.test.assertSame
 
 class SessionEventReducerTest {
 
-    private val streaming = MessageStatus.MESSAGE_STATUS_UNSPECIFIED
+    private val streaming = MessageStatus.DONE
     private val earlier = listOf(askOf("q0"), stepOf("a0", "q0", textOf("Hi")))
 
     private fun watching(messages: List<Message> = earlier, leafId: String? = "a0") =
@@ -94,7 +92,7 @@ class SessionEventReducerTest {
         )
         assertEquals(
             listOf(thinkingOf("Check", startedAt = 1_200)),
-            states[4].live.unsettled.single().blocksList,
+            states[4].live.unsettled.single().blocks,
         )
         assertEquals("Fri", states[7].live.unsettled.single().content)
         val done = states.last()
@@ -140,10 +138,22 @@ class SessionEventReducerTest {
         listOf(
                 sampleTextDelta(1, 0, "lost"),
                 sampleToolCallUpdated(2, "missing", "lost"),
-                sessionEvent { messageSettled = messageSettled {} },
-                sessionEvent { webSearchStarted = webSearchStarted { id = "ws" } },
-                sessionEvent { webSearchFinished = webSearchFinished { id = "ws" } },
-                sessionEvent { seq = 3 },
+                SessionEvent(
+                    seq = 3L,
+                    occurredAt = 0L,
+                    kind =
+                        SessionEventKind.WebSearchStarted(
+                            WebSearchStart(blockIndex = 0, id = "ws", query = "")
+                        ),
+                ),
+                SessionEvent(
+                    seq = 4L,
+                    occurredAt = 0L,
+                    kind =
+                        SessionEventKind.WebSearchFinished(
+                            WebSearchBlock(id = "ws", query = "", sources = emptyList())
+                        ),
+                ),
             )
             .forEach { assertSame(state, applySessionEvent(state, it)) }
         val stepped = state.after(sampleStepStarted(1, "a0", "q0"))
@@ -174,20 +184,21 @@ class SessionEventReducerTest {
     fun aSettledToolResultReplacesItsRunningResultByCallId() {
         val running =
             runningToolResult(
-                toolCallStarted {
-                    callId = "c1"
-                    name = "bash"
-                },
+                ToolCallStart(blockIndex = 0, callId = "c1", name = "bash", arguments = ""),
                 "a1",
                 null,
             )
         val other =
             runningToolResult(
-                toolCallStarted { callId = "c2" },
+                ToolCallStart(blockIndex = 0, callId = "c2", name = "", arguments = ""),
                 "a1",
                 null,
             )
-        val step = assistantStep(stepStarted { messageId = "a2" }, null)
+        val step =
+            assistantStep(
+                StepStart(messageId = "a2", parentId = "", providerId = "", model = ""),
+                null,
+            )
         val state = WatchState(earlier, "tool-call:c1", openLive(listOf(running, other, step)))
 
         val settled = state.after(sampleMessageSettled(1, resultOf("t1", "a1", "c1")))
@@ -198,24 +209,27 @@ class SessionEventReducerTest {
 
     @Test
     fun queueUpdatesAndTurnOutcomesUpdateTheLiveState() {
-        val queued = queuedInput {
-            messageId = "q2"
-            content = "Next"
-            delivery = InputDelivery.INPUT_DELIVERY_FOLLOW_UP
-        }
+        val queued =
+            QueuedInput(
+                messageId = "q2",
+                content = "Next",
+                providerId = "",
+                model = "",
+                delivery = QueueDelivery.FOLLOW_UP,
+            )
         val streamingStep = stepOf("a1", "q1", textOf("Hal"), status = streaming)
         val open = WatchState(earlier, "a1", openLive(listOf(streamingStep)))
 
         assertEquals(listOf(queued), open.after(sampleQueueUpdated(1, listOf(queued))).live.queued)
         assertEquals(
-            listOf(MessageStatus.MESSAGE_STATUS_DONE, MessageStatus.MESSAGE_STATUS_ABORTED),
+            listOf(MessageStatus.DONE, MessageStatus.ABORTED),
             listOf(sampleTurnDone(1), sampleTurnAborted(1)).map {
                 open.after(it).messages.last().status
             },
         )
-        val failed = open.after(sampleTurnError(1, generalFailure("boom")))
+        val failed = open.after(sampleTurnError(1, failure(FailureReason.Internal, "boom")))
         assertEquals(
-            listOf("a1", MessageStatus.MESSAGE_STATUS_ERROR, generalFailure("boom")),
+            listOf("a1", MessageStatus.ERROR, failure(FailureReason.Internal, "boom")),
             failed.messages.last().let { listOf(it.id, it.status, it.failure) },
         )
     }
@@ -225,12 +239,12 @@ class SessionEventReducerTest {
         val user = userMessage("q1", "a0", "Hi", null)
         val first = stepOf("a1", "q1", status = streaming)
         val state = WatchState(earlier, "a1", openLive(listOf(user, first)))
-        val event = sampleTextDelta(1, 0, "Hello").copy { occurredAt = epochTimestamp(5) }
+        val event = sampleTextDelta(1, 0, "Hello").copy(occurredAt = 5L)
 
         val next = state.after(event)
 
         assertSame(user, next.live.unsettled.first())
         assertEquals("Hello", next.live.unsettled.last().content)
-        assertEquals(MessageRole.MESSAGE_ROLE_ASSISTANT, next.live.unsettled.last().role)
+        assertEquals(MessageRole.ASSISTANT, next.live.unsettled.last().role)
     }
 }

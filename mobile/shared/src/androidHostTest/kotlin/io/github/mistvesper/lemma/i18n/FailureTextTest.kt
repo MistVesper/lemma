@@ -1,17 +1,5 @@
 package io.github.mistvesper.lemma.i18n
 
-import io.github.mistvesper.gen.lemma.v1.DataLoss
-import io.github.mistvesper.gen.lemma.v1.FailedPrecondition
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.Internal
-import io.github.mistvesper.gen.lemma.v1.InvalidArgument
-import io.github.mistvesper.gen.lemma.v1.NotFound
-import io.github.mistvesper.gen.lemma.v1.PermissionDenied
-import io.github.mistvesper.gen.lemma.v1.ResourceExhausted
-import io.github.mistvesper.gen.lemma.v1.Unauthenticated
-import io.github.mistvesper.gen.lemma.v1.Unavailable
-import io.github.mistvesper.lemma.client.dataLossFailure
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.failedPreconditionFailure
 import io.github.mistvesper.lemma.client.fieldFailure
@@ -24,6 +12,9 @@ import io.github.mistvesper.lemma.client.resourceExhaustedFailure
 import io.github.mistvesper.lemma.client.unauthenticatedFailure
 import io.github.mistvesper.lemma.client.unavailableFailure
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,67 +29,43 @@ private val VIOLATION_CASES =
         Triple(
             "failure_rule_required",
             "failure_field_provider_identifier",
-            violation(
-                FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
-                FieldViolation.Rule.RULE_REQUIRED,
-            ),
+            violation(Field.ProviderIdentifier, FieldRule.REQUIRED),
         ),
         Triple(
             "failure_rule_malformed",
             "failure_field_provider_base_url",
-            violation(
-                FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
-                FieldViolation.Rule.RULE_MALFORMED,
-            ),
+            violation(Field.ProviderBaseUrl, FieldRule.MALFORMED),
         ),
         Triple(
             "failure_rule_out_of_range",
             "failure_field_model_param",
-            violation(
-                FieldViolation.Field.FIELD_MODEL_PARAM,
-                FieldViolation.Rule.RULE_OUT_OF_RANGE,
-            ),
+            violation(Field.ModelParam(0, "temperature"), FieldRule.OUT_OF_RANGE),
         ),
         Triple(
             "failure_rule_taken",
             "failure_field_model_id",
-            violation(FieldViolation.Field.FIELD_MODEL_ID, FieldViolation.Rule.RULE_TAKEN),
+            violation(Field.ModelId(0), FieldRule.TAKEN),
+        ),
+        Triple(
+            "failure_rule_required",
+            "failure_field_model_context_window",
+            violation(Field.ModelContextWindow(0), FieldRule.REQUIRED),
         ),
         Triple(
             "failure_rule_required",
             "failure_field_session_title",
-            violation(
-                FieldViolation.Field.FIELD_SESSION_TITLE,
-                FieldViolation.Rule.RULE_REQUIRED,
-            ),
+            violation(Field.SessionTitle, FieldRule.REQUIRED),
         ),
         Triple(
             "failure_rule_required",
             "failure_field_message_content",
-            violation(
-                FieldViolation.Field.FIELD_MESSAGE_CONTENT,
-                FieldViolation.Rule.RULE_REQUIRED,
-            ),
+            violation(Field.MessageContent, FieldRule.REQUIRED),
         ),
         Triple(
             "failure_rule_required",
             "failure_field_model",
-            violation(FieldViolation.Field.FIELD_MODEL, FieldViolation.Rule.RULE_REQUIRED),
+            violation(Field.Model, FieldRule.REQUIRED),
         ),
-    )
-
-private val UNKNOWN_REASON_CASES =
-    listOf(
-        Failure.newBuilder()
-            .setUnauthenticated(Unauthenticated.newBuilder().setReasonValue(999))
-            .build(),
-        Failure.newBuilder()
-            .setPermissionDenied(PermissionDenied.newBuilder().setReasonValue(999))
-            .build(),
-        Failure.newBuilder()
-            .setResourceExhausted(ResourceExhausted.newBuilder().setReasonValue(999))
-            .build(),
-        Failure.newBuilder().setUnavailable(Unavailable.newBuilder().setReasonValue(999)).build(),
     )
 
 class FailureTextTest {
@@ -108,47 +75,46 @@ class FailureTextTest {
         val expected =
             listOf(
                 "failure_reason_context_limit" to
-                    invalidArgumentFailure(InvalidArgument.Reason.REASON_CONTEXT_LIMIT),
+                    invalidArgumentFailure(FailureReason.ContextLimit),
                 "failure_reason_provider_rejected" to
-                    invalidArgumentFailure(InvalidArgument.Reason.REASON_PROVIDER_REJECTED),
+                    invalidArgumentFailure(FailureReason.ProviderRejected),
                 "failure_reason_session_not_found" to
-                    notFoundFailure(NotFound.Resource.RESOURCE_SESSION),
+                    notFoundFailure(FailureReason.SessionNotFound),
                 "failure_reason_provider_not_found" to
-                    notFoundFailure(NotFound.Resource.RESOURCE_PROVIDER),
+                    notFoundFailure(FailureReason.ProviderNotFound),
                 "failure_reason_message_not_found" to
-                    notFoundFailure(NotFound.Resource.RESOURCE_MESSAGE),
+                    notFoundFailure(FailureReason.MessageNotFound),
                 "failure_reason_directory_not_found" to
-                    notFoundFailure(NotFound.Resource.RESOURCE_DIRECTORY),
-                "failure_reason_model_not_found" to
-                    notFoundFailure(NotFound.Resource.RESOURCE_MODEL),
+                    notFoundFailure(FailureReason.DirectoryNotFound),
+                "failure_reason_model_not_found" to notFoundFailure(FailureReason.ModelNotFound),
                 "failure_reason_session_busy" to
-                    failedPreconditionFailure(FailedPrecondition.Reason.REASON_SESSION_BUSY),
+                    failedPreconditionFailure(FailureReason.SessionBusy),
                 "failure_reason_api_key_required" to
-                    failedPreconditionFailure(FailedPrecondition.Reason.REASON_API_KEY_REQUIRED),
+                    failedPreconditionFailure(FailureReason.ApiKeyRequired),
                 "failure_reason_endpoint_mismatch" to
-                    failedPreconditionFailure(FailedPrecondition.Reason.REASON_ENDPOINT_MISMATCH),
+                    failedPreconditionFailure(FailureReason.EndpointMismatch),
                 "failure_reason_api_key_invalid" to
-                    unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID),
+                    unauthenticatedFailure(FailureReason.ApiKeyInvalid),
                 "failure_reason_provider_denied" to
-                    permissionDeniedFailure(PermissionDenied.Reason.REASON_PROVIDER_DENIED),
+                    permissionDeniedFailure(FailureReason.ProviderDenied),
                 "failure_reason_rate_limited" to
-                    resourceExhaustedFailure(ResourceExhausted.Reason.REASON_RATE_LIMITED),
+                    resourceExhaustedFailure(FailureReason.RateLimited),
                 "failure_reason_quota_exhausted" to
-                    resourceExhaustedFailure(ResourceExhausted.Reason.REASON_QUOTA_EXHAUSTED),
+                    resourceExhaustedFailure(FailureReason.QuotaExhausted),
                 "failure_reason_rate_or_quota" to
-                    resourceExhaustedFailure(ResourceExhausted.Reason.REASON_RATE_OR_QUOTA),
+                    resourceExhaustedFailure(FailureReason.RateOrQuota),
                 "failure_client_engine_disconnected" to engineDisconnectedFailure(),
                 "failure_client_request_timeout" to requestTimeoutFailure(),
                 "failure_reason_provider_unreachable" to
-                    unavailableFailure(Unavailable.Reason.REASON_PROVIDER_UNREACHABLE),
+                    unavailableFailure(FailureReason.ProviderUnreachable),
                 "failure_reason_provider_failure" to
-                    unavailableFailure(Unavailable.Reason.REASON_PROVIDER_FAILURE),
+                    unavailableFailure(FailureReason.ProviderFailure),
                 "failure_reason_provider_timeout" to
-                    unavailableFailure(Unavailable.Reason.REASON_PROVIDER_TIMEOUT),
+                    unavailableFailure(FailureReason.ProviderTimeout),
                 "failure_reason_reply_interrupted" to
-                    unavailableFailure(Unavailable.Reason.REASON_REPLY_INTERRUPTED),
-                GENERAL to dataLossFailure(DataLoss.Reason.REASON_API_KEY_UNREADABLE),
+                    unavailableFailure(FailureReason.ReplyInterrupted),
                 GENERAL to generalFailure(),
+                GENERAL to fieldFailure(emptyList()),
             )
 
         assertEquals(
@@ -206,6 +172,7 @@ class FailureTextTest {
                     "failure_field_provider_base_url",
                     "failure_field_model_id",
                     "failure_field_model_param",
+                    "failure_field_model_context_window",
                     "failure_field_session_title",
                     "failure_field_message_content",
                     "failure_field_model",
@@ -220,64 +187,20 @@ class FailureTextTest {
 
     @Test
     fun anUnsetKindOrUnknownValueFallsBackToTheGeneralText() {
-        val unset = Failure.newBuilder().setDetail("raw").build()
-        val unknownReason =
-            Failure.newBuilder().setNotFound(NotFound.newBuilder().setResourceValue(999)).build()
-        val unknownRule =
-            fieldFailure(
-                listOf(
-                    FieldViolation.newBuilder()
-                        .setField(FieldViolation.Field.FIELD_MODEL)
-                        .setRuleValue(999)
-                        .build()
-                )
-            )
-        val unknownField =
-            fieldFailure(
-                listOf(
-                    FieldViolation.newBuilder()
-                        .setFieldValue(999)
-                        .setRule(FieldViolation.Rule.RULE_REQUIRED)
-                        .build()
-                )
-            )
-        val unspecified = notFoundFailure(NotFound.Resource.RESOURCE_UNSPECIFIED)
-        val unspecifiedArgument =
-            Failure.newBuilder()
-                .setInvalidArgument(
-                    InvalidArgument.newBuilder()
-                        .setReason(InvalidArgument.Reason.REASON_UNSPECIFIED)
-                )
-                .build()
-        val unknownInternalReason =
-            Failure.newBuilder().setInternal(Internal.newBuilder().setReasonValue(999)).build()
-
+        val noViolations = fieldFailure(emptyList())
         val general = UiText.Resource(resource(GENERAL))
-        val generalLine = UiText.Lines(listOf(general))
-        val cases =
-            listOf(
-                unset,
-                unknownReason,
-                unknownRule,
-                unknownField,
-                unspecified,
-                unspecifiedArgument,
-                unknownInternalReason,
-            ) + UNKNOWN_REASON_CASES
 
-        assertEquals(
-            listOf(general, general, generalLine, generalLine, general, general, general) +
-                List(UNKNOWN_REASON_CASES.size) { general },
-            cases.map(::failureText),
-        )
+        assertEquals(general, failureText(noViolations))
+        assertEquals(general, otherText(noViolations, emptySet()))
+        assertEquals(null, fieldText(noViolations, Field.Model))
     }
 
     @Test
     fun aFailureWithoutInlineFieldsKeepsEveryViolationAsItsOwnLine() {
         val violations =
             listOf(
-                violation(FieldViolation.Field.FIELD_MODEL_ID, FieldViolation.Rule.RULE_REQUIRED),
-                violation(FieldViolation.Field.FIELD_MODEL_ID, FieldViolation.Rule.RULE_TAKEN),
+                violation(Field.ModelId(0), FieldRule.REQUIRED),
+                violation(Field.ModelId(0), FieldRule.TAKEN),
             )
         val failure = fieldFailure(violations, detail = "two rows")
 
@@ -304,14 +227,11 @@ class FailureTextTest {
         val failure =
             fieldFailure(
                 listOf(
-                    violation(
-                        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
-                        FieldViolation.Rule.RULE_MALFORMED,
-                    ),
-                    violation(FieldViolation.Field.FIELD_MODEL_ID, FieldViolation.Rule.RULE_TAKEN),
+                    violation(Field.ProviderBaseUrl, FieldRule.MALFORMED),
+                    violation(Field.ModelId(0), FieldRule.TAKEN),
                 )
             )
-        val inline = setOf(FieldViolation.Field.FIELD_PROVIDER_BASE_URL)
+        val inline = setOf(Field.ProviderBaseUrl)
 
         assertEquals(
             UiText.Lines(
@@ -322,7 +242,7 @@ class FailureTextTest {
                     )
                 )
             ),
-            fieldText(failure, FieldViolation.Field.FIELD_PROVIDER_BASE_URL),
+            fieldText(failure, Field.ProviderBaseUrl),
         )
         assertEquals(
             UiText.Lines(
@@ -335,8 +255,8 @@ class FailureTextTest {
             ),
             otherText(failure, inline),
         )
-        assertEquals(null, fieldText(failure, FieldViolation.Field.FIELD_SESSION_TITLE))
-        assertEquals(null, otherText(failure, inline + FieldViolation.Field.FIELD_MODEL_ID))
+        assertEquals(null, fieldText(failure, Field.SessionTitle))
+        assertEquals(null, otherText(failure, inline + Field.ModelId(0)))
         assertEquals(
             UiText.Resource(resource(GENERAL)),
             otherText(generalFailure(), inline),

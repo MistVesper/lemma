@@ -1,9 +1,9 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.MessageRole
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.data.ModelSelection
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,17 +68,17 @@ class ModelSelectionsTest {
     fun theLastUsedModelIsTheModelOfTheNewestReplyThatNamesOne() {
         val newestFirst =
             listOf(
-                msg("4", MessageRole.MESSAGE_ROLE_USER),
-                msg("3", MessageRole.MESSAGE_ROLE_ASSISTANT),
+                msg("4", MessageRole.USER),
+                msg("3", MessageRole.ASSISTANT),
                 msg(
                     "2",
-                    MessageRole.MESSAGE_ROLE_ASSISTANT,
+                    MessageRole.ASSISTANT,
                     providerId = "openai",
                     model = "gpt-4o-mini",
                 ),
                 msg(
                     "1",
-                    MessageRole.MESSAGE_ROLE_ASSISTANT,
+                    MessageRole.ASSISTANT,
                     providerId = "openai",
                     model = "gpt-4o",
                 ),
@@ -92,18 +92,15 @@ class ModelSelectionsTest {
 
     @Test
     fun noModelIsLastUsedUnlessTheNewestReplyNamesAnOfferedModel() {
-        val older =
-            msg("1", MessageRole.MESSAGE_ROLE_ASSISTANT, providerId = "openai", model = "gpt-4o")
+        val older = msg("1", MessageRole.ASSISTANT, providerId = "openai", model = "gpt-4o")
 
-        assertNull(
-            lastUsedSelection(listOf(msg("2", MessageRole.MESSAGE_ROLE_USER)), listOf(openai))
-        )
+        assertNull(lastUsedSelection(listOf(msg("2", MessageRole.USER)), listOf(openai)))
         assertNull(
             lastUsedSelection(
                 listOf(
                     msg(
                         "2",
-                        MessageRole.MESSAGE_ROLE_ASSISTANT,
+                        MessageRole.ASSISTANT,
                         providerId = "disabled",
                         model = "m1",
                     ),
@@ -114,7 +111,7 @@ class ModelSelectionsTest {
         )
         assertNull(
             lastUsedSelection(
-                listOf(msg("2", MessageRole.MESSAGE_ROLE_ASSISTANT, model = "gpt-4o"), older),
+                listOf(msg("2", MessageRole.ASSISTANT, model = "gpt-4o"), older),
                 listOf(openai),
             )
         )

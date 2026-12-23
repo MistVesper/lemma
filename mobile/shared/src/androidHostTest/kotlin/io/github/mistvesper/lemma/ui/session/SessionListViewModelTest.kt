@@ -2,25 +2,12 @@ package io.github.mistvesper.lemma.ui.session
 
 import androidx.lifecycle.SavedStateHandle
 import com.russhwolf.settings.MapSettings
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.NotFound
-import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.gen.lemma.v1.WatchSessionStatusesResponse
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.sessionStatus
-import io.github.mistvesper.gen.lemma.v1.turnAborted
-import io.github.mistvesper.gen.lemma.v1.turnDone
-import io.github.mistvesper.gen.lemma.v1.turnError
-import io.github.mistvesper.gen.lemma.v1.turnOutcome
-import io.github.mistvesper.gen.lemma.v1.watchSessionStatusesResponse
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
-import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.client.failure
 import io.github.mistvesper.lemma.client.fieldFailure
-import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageTree
@@ -33,6 +20,13 @@ import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionStatus
+import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
@@ -148,8 +142,8 @@ class SessionListViewModelTest {
             fieldFailure(
                 listOf(
                     violation(
-                        FieldViolation.Field.FIELD_SESSION_TITLE,
-                        FieldViolation.Rule.RULE_REQUIRED,
+                        Field.SessionTitle,
+                        FieldRule.REQUIRED,
                     )
                 )
             )
@@ -173,7 +167,7 @@ class SessionListViewModelTest {
         api.onListSessions = { listOf(trip, work) }
         val agent = agent()
         val viewModel = viewModel(agent)
-        val gone = notFoundFailure(NotFound.Resource.RESOURCE_SESSION, "no such session")
+        val gone = notFoundFailure(FailureReason.SessionNotFound, "no such session")
         api.onRenameSession = { _, _ -> throw ServiceException(gone) }
 
         viewModel.openRename(trip)
@@ -194,7 +188,7 @@ class SessionListViewModelTest {
     fun deletingTheOpenSessionClosesIt() = runTest {
         api.onListSessions = { listOf(trip, work) }
         api.onListMessages = {
-            sampleMessageTree(listOf(sampleMessage("q1", MessageRole.MESSAGE_ROLE_USER)))
+            sampleMessageTree(listOf(sampleMessage("q1", MessageRole.USER)))
         }
         val agent = agent()
         val viewModel = viewModel(agent)
@@ -220,21 +214,23 @@ class SessionListViewModelTest {
         advanceUntilIdle()
     }
 
-    private fun runningStatusThenFailure(id: String): Flow<WatchSessionStatusesResponse> = flow {
+    private fun runningStatusThenFailure(id: String): Flow<List<SessionStatus>> = flow {
         emit(
-            watchSessionStatusesResponse {
-                changed += sessionStatus {
-                    sessionId = id
-                    activeMessageId = "q1"
-                }
-            }
+            listOf(
+                SessionStatus(
+                    sessionId = id,
+                    activeMessageId = "q1",
+                    lastOutcome = null,
+                    updatedAt = 0L,
+                )
+            )
         )
         throw ServiceException(engineDisconnectedFailure())
     }
 
     @Test
     fun runningMarkersComeFromEachLoadAndTheTurnsInBetween() = runTest {
-        api.onListSessions = { listOf(trip.copy { activeMessageId = "q1" }, work) }
+        api.onListSessions = { listOf(trip.copy(activeMessageId = "q1"), work) }
         api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
         val agent = agent()
         val viewModel = viewModel(agent)
@@ -313,7 +309,7 @@ class SessionListViewModelTest {
             flowOf(
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q1", content = "Hello"),
-                    sampleTurnError(2, generalFailure("boom")),
+                    sampleTurnError(2, failure(FailureReason.Internal, "boom")),
                 )
             )
         }
@@ -371,35 +367,48 @@ class SessionListViewModelTest {
                 flow { throw ServiceException(engineDisconnectedFailure()) }
             } else {
                 flowOf(
-                    watchSessionStatusesResponse {},
-                    watchSessionStatusesResponse {
-                        changed += sessionStatus {
-                            sessionId = "trip"
-                            activeMessageId = "q1"
-                            updatedAt = epochTimestamp(1_000L)
-                        }
-                    },
-                    watchSessionStatusesResponse {
-                        changed += sessionStatus {
-                            sessionId = "trip"
-                            lastOutcome = turnOutcome { done = turnDone {} }
-                        }
-                        changed += sessionStatus {
-                            sessionId = "work"
-                            lastOutcome = turnOutcome {
-                                error = turnError { failure = generalFailure("boom") }
-                            }
-                        }
-                        changed += sessionStatus {
-                            sessionId = "other"
-                            lastOutcome = turnOutcome { aborted = turnAborted {} }
-                        }
-                        changed += sessionStatus {
-                            sessionId = "empty-outcome"
-                            lastOutcome = turnOutcome {}
-                        }
-                        changed += sessionStatus { sessionId = "no-outcome" }
-                    },
+                    emptyList<SessionStatus>(),
+                    listOf(
+                        SessionStatus(
+                            sessionId = "trip",
+                            activeMessageId = "q1",
+                            lastOutcome = null,
+                            updatedAt = 1_000L,
+                        )
+                    ),
+                    listOf(
+                        SessionStatus(
+                            sessionId = "trip",
+                            activeMessageId = null,
+                            lastOutcome = TurnOutcome.Done,
+                            updatedAt = 0L,
+                        ),
+                        SessionStatus(
+                            sessionId = "work",
+                            activeMessageId = null,
+                            lastOutcome =
+                                TurnOutcome.Error(failure(FailureReason.Internal, "boom")),
+                            updatedAt = 0L,
+                        ),
+                        SessionStatus(
+                            sessionId = "other",
+                            activeMessageId = null,
+                            lastOutcome = TurnOutcome.Aborted,
+                            updatedAt = 0L,
+                        ),
+                        SessionStatus(
+                            sessionId = "empty-outcome",
+                            activeMessageId = null,
+                            lastOutcome = null,
+                            updatedAt = 0L,
+                        ),
+                        SessionStatus(
+                            sessionId = "no-outcome",
+                            activeMessageId = null,
+                            lastOutcome = null,
+                            updatedAt = 0L,
+                        ),
+                    ),
                 )
             }
         }
@@ -417,7 +426,7 @@ class SessionListViewModelTest {
         assertEquals(Finished, viewModel.markerOf(trip))
         assertEquals(Failed, viewModel.markerOf(work))
         assertNull(viewModel.markerOf(sampleSession("open-done", "Open")))
-        assertEquals(0L, viewModel.sessions.first { it.id == "trip" }.updatedAt.seconds)
+        assertEquals(0L, viewModel.sessions.first { it.id == "trip" }.updatedAt)
     }
 
     @Test
@@ -425,9 +434,7 @@ class SessionListViewModelTest {
         val openSession = sampleSession("open", "Open")
         api.onListSessions = { listOf(trip, work, openSession) }
         val statusChannel =
-            kotlinx.coroutines.channels.Channel<
-                io.github.mistvesper.gen.lemma.v1.WatchSessionStatusesResponse
-            >(
+            kotlinx.coroutines.channels.Channel<List<SessionStatus>>(
                 kotlinx.coroutines.channels.Channel.UNLIMITED
             )
         api.onWatchSessionStatuses = {
@@ -437,12 +444,14 @@ class SessionListViewModelTest {
         val viewModel = viewModel(agent)
 
         statusChannel.send(
-            watchSessionStatusesResponse {
-                changed += sessionStatus {
-                    sessionId = "trip"
-                    lastOutcome = turnOutcome { done = turnDone {} }
-                }
-            }
+            listOf(
+                SessionStatus(
+                    sessionId = "trip",
+                    activeMessageId = null,
+                    lastOutcome = TurnOutcome.Done,
+                    updatedAt = 0L,
+                )
+            )
         )
         advanceUntilIdle()
         assertEquals(Finished, viewModel.markerOf(trip))
@@ -450,17 +459,20 @@ class SessionListViewModelTest {
         open(agent, openSession)
 
         statusChannel.send(
-            watchSessionStatusesResponse {
-                changed += sessionStatus {
-                    sessionId = "trip"
-                    activeMessageId = "q1"
-                    updatedAt = epochTimestamp(1_000L)
-                }
-                changed += sessionStatus {
-                    sessionId = "open"
-                    lastOutcome = turnOutcome { done = turnDone {} }
-                }
-            }
+            listOf(
+                SessionStatus(
+                    sessionId = "trip",
+                    activeMessageId = "q1",
+                    lastOutcome = null,
+                    updatedAt = 1_000L,
+                ),
+                SessionStatus(
+                    sessionId = "open",
+                    activeMessageId = null,
+                    lastOutcome = TurnOutcome.Done,
+                    updatedAt = 0L,
+                ),
+            )
         )
         statusChannel.close()
         advanceUntilIdle()
@@ -470,20 +482,20 @@ class SessionListViewModelTest {
         assertNull(viewModel.markerOf(openSession))
         assertEquals(
             1_000L,
-            viewModel.sessions.first { it.id == "trip" }.updatedAt.seconds * 1_000L,
+            viewModel.sessions.first { it.id == "trip" }.updatedAt,
         )
     }
 
     @Test
     fun statusStreamRetriesWithAWaitThatDoublesUntilAFrameArrives() = runTest {
         api.onListSessions = { listOf(trip) }
-        val streams: List<Flow<WatchSessionStatusesResponse>> =
+        val streams: List<Flow<List<SessionStatus>>> =
             listOf(
                 flow { throw ServiceException(engineDisconnectedFailure()) },
                 flow { throw ServiceException(engineDisconnectedFailure()) },
                 runningStatusThenFailure("trip"),
                 flow { throw ServiceException(engineDisconnectedFailure()) },
-                flowOf(watchSessionStatusesResponse {}),
+                flowOf(emptyList<SessionStatus>()),
             )
         var attempts = 0
         api.onWatchSessionStatuses = { streams[attempts++] }

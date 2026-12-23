@@ -1,9 +1,5 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.gen.lemma.v1.ApiFormat
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.createProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
@@ -11,6 +7,11 @@ import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureText
@@ -54,7 +55,7 @@ class NewProviderViewModelTest {
         val stored = sampleProvider("proxy")
         api.onCreateProvider = { stored }
         val viewModel = viewModel()
-        viewModel.apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
+        viewModel.apiFormat = ApiFormat.ANTHROPIC
         viewModel.identifier = " my proxy "
         viewModel.name = "  "
         viewModel.apiKey = " sk-1 "
@@ -64,14 +65,17 @@ class NewProviderViewModelTest {
         viewModel.save()
         advanceUntilIdle()
 
-        val expected = createProviderRequest {
-            apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
-            identifier = "my proxy"
-            name = "my proxy"
-            baseUrl = "https://api.example.com"
-            apiKey = "sk-1"
-            apiPath = "/v1/messages"
-        }
+        val expected =
+            CreateProviderRequest(
+                apiFormat = ApiFormat.ANTHROPIC,
+                identifier = "my proxy",
+                name = "my proxy",
+                baseUrl = "https://api.example.com",
+                apiKey = "sk-1",
+                apiPath = "/v1/messages",
+                modelsPath = "",
+                models = emptyList(),
+            )
         assertEquals(listOf(Call("createProvider", expected)), api.calls)
         assertEquals(listOf(stored), created)
         assertEquals(stored, viewModel.created)
@@ -88,28 +92,23 @@ class NewProviderViewModelTest {
         viewModel.save()
         advanceUntilIdle()
 
-        val expected = createProviderRequest {
-            apiFormat = ApiFormat.API_FORMAT_OPENAI
-            identifier = "proxy"
-            name = "Proxy"
-            baseUrl = "https://api.example.com"
-            apiKey = ""
-            apiPath = ""
-        }
+        val expected =
+            CreateProviderRequest(
+                apiFormat = ApiFormat.OPEN_AI_COMPATIBLE,
+                identifier = "proxy",
+                name = "Proxy",
+                baseUrl = "https://api.example.com",
+                apiKey = "",
+                apiPath = "",
+                modelsPath = "",
+                models = emptyList(),
+            )
         assertEquals(listOf(Call("createProvider", expected)), api.calls)
     }
 
     @Test
     fun aViolationOfTheIdentifierShowsUnderTheIdentifierField() = runTest {
-        val failure =
-            fieldFailure(
-                listOf(
-                    violation(
-                        FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
-                        FieldViolation.Rule.RULE_TAKEN,
-                    )
-                )
-            )
+        val failure = fieldFailure(listOf(violation(Field.ProviderIdentifier, FieldRule.TAKEN)))
         api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
         viewModel.identifier = "openai"
@@ -127,15 +126,7 @@ class NewProviderViewModelTest {
 
     @Test
     fun aViolationOfTheBaseUrlShowsUnderTheBaseUrlField() = runTest {
-        val failure =
-            fieldFailure(
-                listOf(
-                    violation(
-                        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
-                        FieldViolation.Rule.RULE_MALFORMED,
-                    )
-                )
-            )
+        val failure = fieldFailure(listOf(violation(Field.ProviderBaseUrl, FieldRule.MALFORMED)))
         api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
         viewModel.identifier = "openai"
@@ -154,11 +145,8 @@ class NewProviderViewModelTest {
         val failure =
             fieldFailure(
                 listOf(
-                    violation(
-                        FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
-                        FieldViolation.Rule.RULE_REQUIRED,
-                    ),
-                    violation(FieldViolation.Field.FIELD_MODEL_ID, FieldViolation.Rule.RULE_TAKEN),
+                    violation(Field.ProviderIdentifier, FieldRule.REQUIRED),
+                    violation(Field.ModelId(0), FieldRule.TAKEN),
                 ),
                 detail = "duplicate row",
             )
@@ -182,10 +170,7 @@ class NewProviderViewModelTest {
             viewModel.error?.text,
         )
         assertEquals("duplicate row", viewModel.error?.detail)
-        assertEquals(
-            fieldText(failure, FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER),
-            viewModel.identifierError,
-        )
+        assertEquals(fieldText(failure, Field.ProviderIdentifier), viewModel.identifierError)
     }
 
     @Test
@@ -206,15 +191,7 @@ class NewProviderViewModelTest {
 
     @Test
     fun aSecondSaveClearsTheViolationsOfTheFirst() = runTest {
-        val failure =
-            fieldFailure(
-                listOf(
-                    violation(
-                        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
-                        FieldViolation.Rule.RULE_REQUIRED,
-                    )
-                )
-            )
+        val failure = fieldFailure(listOf(violation(Field.ProviderBaseUrl, FieldRule.REQUIRED)))
         var failing = true
         api.onCreateProvider = {
             if (failing) throw ServiceException(failure) else sampleProvider("openai")

@@ -17,12 +17,11 @@ use lemma_core::wire::{
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
     Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError,
-    ModelRequest, ParamDomain, ParamSpec, TextContent,
+    ModelRequest, ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
 };
 use lemma_engine::Engine;
 use lemma_engine::agent::{
-    Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
-    WebSearchMode,
+    Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent,
 };
 use lemma_exec::adapter::ReqwestTransport;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};

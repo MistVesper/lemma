@@ -14,11 +14,11 @@ use futures::{StreamExt, stream};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
     Failure, FailureReason, Message, ModelCapabilities, ModelError, ModelRequest, ParamDomain,
-    ParamSpec, StopReason, StreamEvent, TextContent, ToolCall,
+    ParamSpec, StopReason, StreamEvent, TextContent, ToolCall, TurnParams, WebSearchMode,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
-    SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, TurnParams, WebSearchMode,
+    SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome,
 };
 use lemma_exec::adapter::ReqwestTransport;
 use lemma_store::provider::{

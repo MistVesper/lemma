@@ -32,7 +32,6 @@ mod work;
 
 pub use agent_error::AgentError;
 pub use branch_target::BranchTarget;
-pub use lemma_core::{TurnParams, WebSearchMode};
 pub use send_input::{
     InputDelivery, InputDisposition, QueueDelivery, QueuedInput, SendInputRequest, SendInputResult,
 };

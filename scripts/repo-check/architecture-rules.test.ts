@@ -53,6 +53,28 @@ void test("checkCrateArchitecture applies dependency rules to dev, build, and ta
     ]);
 });
 
+void test("checkCrateArchitecture rejects dependencies between crates of one shared layer", () => {
+    const problems: string[] = [];
+    checkCrateArchitecture(
+        "",
+        [
+            {
+                path: "crates/lemma-surface/Cargo.toml",
+                text: '[package]\nname = "lemma-surface"\n[dependencies]\nlemma-core.workspace = true\nlemma-store.workspace = true\n[lints]\nworkspace = true\n',
+            },
+            {
+                path: "crates/lemma-store/Cargo.toml",
+                text: '[package]\nname = "lemma-store"\n[dev-dependencies]\nlemma-surface.workspace = true\n[lints]\nworkspace = true\n',
+            },
+        ],
+        problems,
+    );
+    assert.deepEqual(problems, [
+        "crates/lemma-surface/Cargo.toml: lemma-surface (layer 1) cannot depend on sibling crate lemma-store (layer 1)",
+        "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on sibling crate lemma-surface (layer 1)",
+    ]);
+});
+
 void test("checkNpmDependencyRanges enforces full ^x.y.z npm ranges", () => {
     const problems: string[] = [];
     checkNpmDependencyRanges(

@@ -8,7 +8,7 @@ Read this before changing anything under `crates/`. Terms follow the [glossary](
 
 | Layer | Crates | Responsibility |
 | --- | --- | --- |
-| Contracts | `lemma-core` | Canonical trace types, the `Failure` type, algebraic model parameter catalog, adapter traits, and the `wire` types clients exchange with the engine |
+| Contracts | `lemma-core` | Canonical trace types, the `Failure` type, algebraic model parameter catalog with the request parameter and web search mode rules clients share, adapter traits, and the `wire` types clients exchange with the engine |
 | Persistence | `lemma-store` | append-only JSONL session trees and the in-memory session list, atomically replaced JSON files for providers and drafts, and provider/model catalog with compiled presets and context windows for new models looked up in a day-long in-memory cache of models.dev |
 | Surface | `lemma-surface` | View state of one open session, reduced without I/O from user actions, engine replies, and watch frames into the turn list, step details, session tree, and the calls and watches the client performs; also model selection and the watch reconnect delay |
 | Execution | `lemma-exec` | Vendor wire adapters, HTTP transport, the models.dev registry download, web backends, and cancellable file, shell, and web tool execution |
@@ -18,6 +18,11 @@ Read this before changing anything under `crates/`. Terms follow the [glossary](
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) enforces flat crate layout and dependencies on lower layers only, never on a crate of the same layer, across normal, dev, build, and target dependency sections ([crates/AGENTS.md](../crates/AGENTS.md)).
 
 Reduce the session view state that all three clients share in `crates/lemma-surface`, which does no I/O. Keep the composer buffer, IME composition, layout, navigation, session list grouping, the assembly of localized text, and single-client behavior in the clients (`web/`, `desktop/`, `mobile/`). Place domain state, persistence, wire contracts, and model or tool execution shared across all three clients in the other shared crates under `crates/`.
+
+Each client runs `lemma-surface` in its own process with one `SessionSurface` per open session, performs the calls and watches it returns, and reports each result under the ticket of that call or watch. Of streamed tool output that has not settled, the crate keeps only the first and last 32 KiB and a line counting the bytes omitted in between. The clients call the crate through two bindings:
+
+- **Web and desktop:** [`gen-wire.ts`](../scripts/wire/gen-wire.ts) runs `export-wire` for the types in `web/src/gen/wire/` and `export-surface` for the types in `web/src/gen/surface/`, which import shared types from `wire/`. It then compiles the crate for `wasm32-unknown-unknown` into `web/src/gen/surface.wasm` and fails if the module has any import. `web/src/surface/` calls the module's C ABI functions, which exchange JSON through its linear memory. The desktop page fetches the module from `app://lemma`, so the `app` scheme is registered with `supportFetchAPI`.
+- **Android:** the app calls the `SessionSurface` object of `lemma-uniffi` directly; UniFFI generates the types of `lemma-surface` into the Kotlin package `io.github.mistvesper.lemma.surface`.
 
 ## Runtimes
 

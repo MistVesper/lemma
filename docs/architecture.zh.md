@@ -8,7 +8,7 @@
 
 | 层 | Crate | 职责 |
 | --- | --- | --- |
-| 契约 | `lemma-core` | 规范消息追踪类型、`Failure` 类型、代数模型参数目录、适配器 trait，以及客户端与引擎交换的 `wire` 类型 |
+| 契约 | `lemma-core` | 规范消息追踪类型、`Failure` 类型、代数模型参数目录及客户端共用的请求参数与网页搜索模式规则、适配器 trait，以及客户端与引擎交换的 `wire` 类型 |
 | 持久化 | `lemma-store` | 只增不改的 JSONL 会话树与内存会话列表、以原子替换方式写入的服务商与草稿 JSON 文件，以及含编译期预置的服务商与模型目录（新模型的上下文窗口从内存中缓存一天的 models.dev 数据查得） |
 | 视图状态 | `lemma-surface` | 单个已打开会话的视图状态：以零 I/O 方式将用户操作、引擎应答与订阅帧归约为轮次列表、步骤详情、会话树，以及由客户端执行的调用与订阅；另含模型选择与订阅重连延迟 |
 | 执行 | `lemma-exec` | 厂商线上格式适配器、HTTP 传输、models.dev 数据下载、网页搜索与抓取后端，以及可取消的文件、终端与网页搜索与抓取工具执行 |
@@ -18,6 +18,11 @@
 [`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局，并在普通、开发、构建与目标平台依赖段中检查每个 crate 只依赖更低层、绝不依赖同层 crate（[crates/AGENTS.md](../crates/AGENTS.md)）。
 
 三端共享的会话视图状态归约放在 `crates/lemma-surface`，该 crate 不执行任何 I/O。输入框缓冲区、输入法合成（IME）、布局、导航、会话列表分组、本地化文案拼接与单端特有行为留在客户端（`web/`、`desktop/`、`mobile/`）。三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的其他共享 crate。
+
+每个客户端都在自身进程内运行 `lemma-surface`，为每个已打开的会话持有一个 `SessionSurface`，执行其返回的调用与订阅，并以该调用或订阅的票据回报结果。对尚未落定的流式工具输出，该 crate 只保留首尾各 32 KiB，并以一行文字标明其间省略的字节数。客户端通过两种绑定调用该 crate：
+
+- **网页端与桌面端**：[`gen-wire.ts`](../scripts/wire/gen-wire.ts) 运行 `export-wire` 生成 `web/src/gen/wire/` 中的类型，运行 `export-surface` 生成 `web/src/gen/surface/` 中的类型，后者从 `wire/` 导入共用类型；随后以 `wasm32-unknown-unknown` 为 target 将该 crate 编译为 `web/src/gen/surface.wasm`，模块含有任何外部导入时即失败。`web/src/surface/` 调用该模块的 C ABI 函数，经其线性内存交换 JSON。桌面端页面从 `app://lemma` 获取该模块，因此 `app` 协议在注册时启用了 `supportFetchAPI`。
+- **Android**：应用直接调用 `lemma-uniffi` 的 `SessionSurface` 对象；UniFFI 将 `lemma-surface` 的类型生成到 Kotlin 包 `io.github.mistvesper.lemma.surface`。
 
 ## 运行时
 

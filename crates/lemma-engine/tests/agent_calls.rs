@@ -974,9 +974,8 @@ async fn closing_the_engine_saves_the_partial_reply_of_a_running_turn() -> Resul
 
     chat.engine.close().await;
 
-    let (logged, _) = SessionLogWriter::load(chat.session_log()).await?;
-    let statuses: Vec<_> = logged
-        .messages
+    let (_, messages, _) = SessionLogWriter::load(chat.session_log()).await?;
+    let statuses: Vec<_> = messages
         .iter()
         .map(|message| (message.status, message.body.visible_text()))
         .collect();

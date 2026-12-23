@@ -80,33 +80,11 @@ pub enum SessionEntry {
 
 /// Complete session state reconstructed by replaying a `.jsonl` log.
 #[derive(Debug)]
-pub struct ParsedSessionLog {
-    /// Session UUID from `Header`.
-    pub id: Uuid,
-    /// Optional bound directory from `Header`.
-    pub directory: Option<String>,
-    /// Latest session title.
-    pub title: String,
-    /// Active leaf UUID reconstructed from message appends and explicit `Leaf` entries.
-    pub leaf_id: Option<Uuid>,
-    /// Latest mutation timestamp across all entries.
-    pub updated_at: DateTime<Utc>,
+pub(crate) struct ParsedSessionLog {
+    /// Metadata of the header, latest rename, active leaf, and latest mutation.
+    pub(crate) session: Session,
     /// All settled messages in append order with labels projected.
-    pub messages: Vec<Message>,
-}
-
-impl ParsedSessionLog {
-    /// Session metadata replayed from the log.
-    #[must_use]
-    pub fn session(&self) -> Session {
-        Session {
-            id: self.id,
-            title: self.title.clone(),
-            leaf_id: self.leaf_id,
-            directory: self.directory.clone(),
-            updated_at: self.updated_at,
-        }
-    }
+    pub(crate) messages: Vec<Message>,
 }
 
 impl From<&Message> for SessionEntry {
@@ -239,11 +217,13 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
     }
 
     Ok(ParsedSessionLog {
-        id,
-        directory,
-        title,
-        leaf_id,
-        updated_at,
+        session: Session {
+            id,
+            title,
+            leaf_id,
+            directory,
+            updated_at,
+        },
         messages,
     })
 }

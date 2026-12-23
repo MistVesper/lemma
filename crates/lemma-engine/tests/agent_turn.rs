@@ -135,6 +135,23 @@ impl Connector for StalledConnector {
     }
 }
 
+/// An enabled model that calls tools.
+fn provider_model(id: &str) -> ProviderModel {
+    ProviderModel {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        enabled: true,
+        context_window: 128_000,
+        vendor: String::new(),
+        release_date: String::new(),
+        capabilities: ModelCapabilities {
+            tools: true,
+            ..Default::default()
+        },
+        params: Vec::new(),
+    }
+}
+
 struct Setup {
     provider_id: Uuid,
     sessions: SessionService,
@@ -169,12 +186,6 @@ impl Setup {
                 api_path: String::new(),
                 models_path: String::new(),
                 models: vec![ProviderModel {
-                    id: "model-a".to_owned(),
-                    name: "model-a".to_owned(),
-                    enabled: true,
-                    context_window: 128_000,
-                    vendor: String::new(),
-                    release_date: String::new(),
                     capabilities: ModelCapabilities {
                         tools: tool_calling,
                         stream_include_usage: true,
@@ -186,6 +197,7 @@ impl Setup {
                             default_value: Some(true),
                         },
                     }],
+                    ..provider_model("model-a")
                 }],
             })
             .await?
@@ -492,11 +504,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("model-a")],
         })
         .await?
         .id;
@@ -582,11 +590,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("model-a")],
         })
         .await?
         .id;
@@ -672,11 +676,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("model-a")],
         })
         .await?
         .id;
@@ -891,11 +891,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "m",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("m")],
         })
         .await?
         .id;

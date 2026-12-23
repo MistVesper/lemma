@@ -1,6 +1,3 @@
-//! JSON settings files, replaced atomically on disk. A [`JsonFile`] keeps an
-//! in-memory copy that changes only after its file does.
-
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,10 +8,10 @@ use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 use tokio::task;
 
-/// A value of type `T` held in memory and persisted as one JSON file; clones share
-/// the value.
+/// A value of type `T` held in memory and persisted as one JSON file that is replaced
+/// atomically; clones share the value, which changes only after its file does.
 #[derive(Debug, Clone)]
-pub struct JsonFile<T> {
+pub(crate) struct JsonFile<T> {
     path: PathBuf,
     value: Arc<Mutex<T>>,
 }
@@ -27,7 +24,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
     ///
     /// [`io::Error`] naming `path` when the file cannot be read or parsed; the
     /// file is left as it was.
-    pub fn open(path: PathBuf) -> io::Result<Self> {
+    pub(crate) fn open(path: PathBuf) -> io::Result<Self> {
         let value = match fs::read(&path) {
             Ok(json) => {
                 serde_json::from_slice(&json).map_err(|e| with_path("parse", &path, &e.into()))?
@@ -43,7 +40,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
 
     /// Returns what `view` extracts from the current value, after any update in
     /// progress.
-    pub async fn read<R>(&self, view: impl FnOnce(&T) -> R) -> R {
+    pub(crate) async fn read<R>(&self, view: impl FnOnce(&T) -> R) -> R {
         view(&*self.value.lock().await)
     }
 
@@ -55,7 +52,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
     ///
     /// The error of `change`, or an [`io::Error`] naming the file when it cannot
     /// be written. The value is unchanged in both cases.
-    pub async fn update<R, E: From<io::Error>>(
+    pub(crate) async fn update<R, E: From<io::Error>>(
         &self,
         change: impl FnOnce(&mut T) -> Result<R, E>,
     ) -> Result<R, E>
@@ -83,7 +80,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
 /// # Errors
 ///
 /// [`io::Error`] naming `path`; an existing file keeps its content.
-pub fn write<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+fn write<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     replace(path, value).map_err(|e| with_path("write", path, &e))
 }
 
@@ -109,4 +106,140 @@ fn with_path(action: &str, path: &Path, error: &io::Error) -> io::Error {
         error.kind(),
         format!("{action} {}: {error}", path.display()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    mod update;
+
+    use std::env;
+    use std::error::Error;
+    use std::fs;
+    use std::io;
+    use std::path::{Path, PathBuf};
+
+    use uuid::Uuid;
+
+    use super::{JsonFile, write};
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> io::Result<Self> {
+            let dir = env::temp_dir().join(format!("lemma-json-file-{}", Uuid::new_v4()));
+            fs::create_dir_all(&dir)?;
+            Ok(Self(dir))
+        }
+
+        fn file(&self) -> PathBuf {
+            self.0.join("settings.json")
+        }
+
+        /// Occupying this path with a directory makes every write fail.
+        fn staged(&self) -> PathBuf {
+            self.0.join("settings.json.tmp")
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn assert_names(error: &io::Error, path: &Path) {
+        assert!(
+            error.to_string().contains(&path.display().to_string()),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn write_replaces_the_file_and_leaves_no_staged_file() -> Result<(), Box<dyn Error>> {
+        let dir = TempDir::new()?;
+        fs::write(dir.file(), "a longer previous content")?;
+
+        write(&dir.file(), &7)?;
+
+        assert_eq!(fs::read_to_string(dir.file())?, "7");
+        assert!(!dir.staged().exists(), "the staged file is renamed");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            let mode = fs::metadata(dir.file())?.permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "only the owner can access the file");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_write_that_cannot_stage_keeps_the_file() -> Result<(), Box<dyn Error>> {
+        let dir = TempDir::new()?;
+        fs::write(dir.file(), "1")?;
+        fs::create_dir(dir.staged())?;
+
+        let Err(error) = write(&dir.file(), &2) else {
+            return Err("the write succeeded".into());
+        };
+
+        assert_names(&error, &dir.file());
+        assert_eq!(fs::read_to_string(dir.file())?, "1");
+        Ok(())
+    }
+
+    #[test]
+    fn a_write_that_cannot_rename_keeps_the_target() -> Result<(), Box<dyn Error>> {
+        let dir = TempDir::new()?;
+        fs::create_dir(dir.file())?;
+        fs::write(dir.file().join("kept"), "kept")?;
+
+        let Err(error) = write(&dir.file(), &2) else {
+            return Err("the write succeeded".into());
+        };
+
+        assert_names(&error, &dir.file());
+        assert_eq!(fs::read_to_string(dir.file().join("kept"))?, "kept");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_missing_file_opens_as_the_default_and_is_not_created() -> Result<(), Box<dyn Error>>
+    {
+        let dir = TempDir::new()?;
+
+        let settings = JsonFile::<u32>::open(dir.file())?;
+
+        assert_eq!(settings.read(|value| *value).await, 0);
+        assert!(!dir.file().exists(), "open does not create the file");
+        Ok(())
+    }
+
+    #[test]
+    fn an_unparsable_file_fails_to_open_and_is_kept() -> Result<(), Box<dyn Error>> {
+        let dir = TempDir::new()?;
+        fs::write(dir.file(), "not json")?;
+
+        let Err(error) = JsonFile::<u32>::open(dir.file()) else {
+            return Err("the file opened".into());
+        };
+
+        assert_names(&error, &dir.file());
+        assert_eq!(fs::read_to_string(dir.file())?, "not json");
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_file_fails_to_open() -> Result<(), Box<dyn Error>> {
+        let dir = TempDir::new()?;
+        fs::create_dir(dir.file())?;
+
+        let Err(error) = JsonFile::<u32>::open(dir.file()) else {
+            return Err("a directory opened".into());
+        };
+
+        assert_names(&error, &dir.file());
+        assert!(dir.file().is_dir(), "the target is left as it was");
+        Ok(())
+    }
 }

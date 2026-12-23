@@ -15,7 +15,7 @@ use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, ContextWindowRegistry,
     Endpoint, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
     ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams,
-    WebSearchMode,
+    WebSearchMode, new_model_defaults,
 };
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, ProviderSource,
@@ -137,10 +137,23 @@ fn service(dir: &TempDir) -> Result<ProviderService<EndpointConnector>, Provider
     ProviderService::open(&dir.0, EndpointConnector)
 }
 
+/// An enabled model with the defaults of its format.
+fn provider_model(id: &str) -> ProviderModel {
+    let (capabilities, params) = new_model_defaults(ApiFormat::OpenAiCompatible);
+    ProviderModel {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        enabled: true,
+        context_window: 128_000,
+        vendor: String::new(),
+        release_date: String::new(),
+        capabilities,
+        params,
+    }
+}
+
 fn models(ids: &[&str]) -> Vec<ProviderModel> {
-    ids.iter()
-        .map(|id| ProviderModel::new(id, ApiFormat::OpenAiCompatible, 128_000))
-        .collect()
+    ids.iter().copied().map(provider_model).collect()
 }
 
 fn violations(error: Option<ProviderError>) -> Vec<FieldViolation> {
@@ -418,11 +431,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
         .update(
             before.id,
             UpdateProviderInput {
-                models: Some(vec![ProviderModel::new(
-                    "   ",
-                    ApiFormat::OpenAiCompatible,
-                    128_000,
-                )]),
+                models: Some(vec![provider_model("   ")]),
                 ..Default::default()
             },
         )
@@ -438,7 +447,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
                             default_value: Some(true),
                         },
                     }],
-                    ..ProviderModel::new("m-1", ApiFormat::OpenAiCompatible, 128_000)
+                    ..provider_model("m-1")
                 }]),
                 ..Default::default()
             },
@@ -457,7 +466,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
                             default_value: None,
                         },
                     }],
-                    ..ProviderModel::new("m-1", ApiFormat::OpenAiCompatible, 128_000)
+                    ..provider_model("m-1")
                 }]),
                 ..Default::default()
             },
@@ -993,8 +1002,11 @@ async fn a_model_without_a_context_window_names_its_row() -> Result<(), Box<dyn 
     let rejected = providers
         .create(CreateProviderInput {
             models: vec![
-                ProviderModel::new("m-1", ApiFormat::OpenAiCompatible, 128_000),
-                ProviderModel::new("m-2", ApiFormat::OpenAiCompatible, 0),
+                provider_model("m-1"),
+                ProviderModel {
+                    context_window: 0,
+                    ..provider_model("m-2")
+                },
             ],
             ..new_provider("main")
         })

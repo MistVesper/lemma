@@ -184,8 +184,8 @@ impl<A> SessionHandle<A> {
             Some(session) => session,
             None => {
                 let path = self.sessions.log_path(self.session_id);
-                let (parsed, log) = SessionLogWriter::load(path).await?;
-                let tree = LoadedTree::from_session(parsed.session(), parsed.messages);
+                let (session, messages, log) = SessionLogWriter::load(path).await?;
+                let tree = LoadedTree::from_session(session, messages);
                 let closing = transition::close_interrupted(&tree, Utc::now(), Uuid::new_v4);
                 let run = None;
                 let mut session = LoadedSession { tree, log, run };

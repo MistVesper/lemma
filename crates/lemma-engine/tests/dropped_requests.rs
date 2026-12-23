@@ -39,7 +39,7 @@ async fn a_rename_whose_request_is_dropped_still_reaches_the_log_and_the_list()
 
     env.agent.list_messages(env.session_id).await?;
 
-    let (logged, _) = SessionLogWriter::load(env.session_log()).await?;
+    let (logged, ..) = SessionLogWriter::load(env.session_log()).await?;
     assert_eq!(logged.title, "kept");
     let listed = env.sessions.find(env.session_id);
     assert_eq!(listed.map(|session| session.title), Some("kept".to_owned()));

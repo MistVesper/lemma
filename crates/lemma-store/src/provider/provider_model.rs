@@ -38,8 +38,7 @@ pub struct ProviderModel {
 impl ProviderModel {
     /// Builds an enabled model with the default capabilities and parameter specs of
     /// `api_format` and a context window of `context_window` tokens.
-    #[must_use]
-    pub fn new(id: &str, api_format: ApiFormat, context_window: u32) -> Self {
+    pub(crate) fn new(id: &str, api_format: ApiFormat, context_window: u32) -> Self {
         let (capabilities, params) = new_model_defaults(api_format);
         Self {
             id: id.to_owned(),

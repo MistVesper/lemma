@@ -10,13 +10,12 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, TimeDelta, Utc};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Failure, FailureReason, Field, FieldRule, FieldViolation, Message as CoreMessage, ModelError,
-    ModelRequest, StopReason, TextContent,
+    Failure, FailureReason, Field, FieldRule, FieldViolation, Message as CoreMessage,
+    ModelCapabilities, ModelError, ModelRequest, StopReason, TextContent,
 };
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
-    Message, MessageStatus, ParsedSessionLog, Session, SessionEntry, SessionError,
-    SessionLogWriter, SessionService,
+    Message, MessageStatus, Session, SessionEntry, SessionError, SessionLogWriter, SessionService,
 };
 use tokio::task::JoinSet;
 use uuid::Uuid;
@@ -128,7 +127,7 @@ async fn append(
     session_id: Uuid,
     records: &[SessionEntry],
 ) -> Result<(), Box<dyn Error>> {
-    let (_, mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
+    let (.., mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
     log.append(records).await?;
     Ok(())
 }
@@ -164,12 +163,12 @@ async fn logged_messages(
     sessions: &SessionService,
     session_id: Uuid,
 ) -> Result<Vec<Message>, SessionError> {
-    Ok(read_log(&sessions.log_path(session_id)).await?.messages)
+    Ok(read_log(&sessions.log_path(session_id)).await?.1)
 }
 
-async fn read_log(path: &Path) -> Result<ParsedSessionLog, SessionError> {
-    let (parsed, _) = SessionLogWriter::load(path.to_owned()).await?;
-    Ok(parsed)
+async fn read_log(path: &Path) -> Result<(Session, Vec<Message>), SessionError> {
+    let (session, messages, _) = SessionLogWriter::load(path.to_owned()).await?;
+    Ok((session, messages))
 }
 
 fn record_line(message: &Message) -> Result<Vec<u8>, serde_json::Error> {
@@ -372,13 +371,9 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
 
-    let empty = read_log(&log_path).await?;
-    assert_eq!(
-        empty.session(),
-        session,
-        "a new log replays the created session"
-    );
-    assert!(empty.messages.is_empty(), "a new log has no messages");
+    let (created, messages) = read_log(&log_path).await?;
+    assert_eq!(created, session, "a new log replays the created session");
+    assert!(messages.is_empty(), "a new log has no messages");
 
     let m0 = entry(None, "m0", at(0));
     let m1 = assistant_entry(Some(m0.id), "a1", None, at(10));
@@ -408,23 +403,23 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
         append(&sessions, session.id, &[record]).await?;
     }
 
-    let parsed = read_log(&log_path).await?;
-    let ids: Vec<Uuid> = parsed.messages.iter().map(|m| m.id).collect();
+    let (replayed, messages) = read_log(&log_path).await?;
+    let ids: Vec<Uuid> = messages.iter().map(|m| m.id).collect();
     assert_eq!(ids, [m0.id, m1.id, m2.id, m3.id], "append order");
-    assert_eq!(parsed.leaf_id, Some(m2.id), "active leaf");
-    assert_eq!(parsed.title, "Plans");
-    assert_eq!(parsed.updated_at, at(50), "latest entry timestamp");
+    assert_eq!(replayed.leaf_id, Some(m2.id), "active leaf");
+    assert_eq!(replayed.title, "Plans");
+    assert_eq!(replayed.updated_at, at(50), "latest entry timestamp");
     assert_eq!(
-        parsed.messages[0].label.as_deref(),
+        messages[0].label.as_deref(),
         Some("root"),
         "projected label"
     );
-    assert_eq!(parsed.messages[0].role(), "user");
-    assert_eq!(parsed.messages[2].role(), "assistant");
-    assert_eq!(parsed.messages[3].role(), "tool");
-    assert_eq!(parsed.messages[2].status, MessageStatus::Error);
+    assert_eq!(messages[0].role(), "user");
+    assert_eq!(messages[2].role(), "assistant");
+    assert_eq!(messages[3].role(), "tool");
+    assert_eq!(messages[2].status, MessageStatus::Error);
     assert_eq!(
-        parsed.messages[2].failure,
+        messages[2].failure,
         Some(Failure::new(
             FailureReason::ReplyInterrupted,
             "upstream closed".to_owned()
@@ -474,9 +469,8 @@ async fn a_stored_failure_round_trips_its_reason_and_detail() -> Result<(), Box<
         append_messages(&sessions, session.id, &[&message]).await?;
     }
 
-    let parsed = read_log(&sessions.log_path(session.id)).await?;
-    let replayed: Vec<Option<Failure>> =
-        parsed.messages.iter().map(|m| m.failure.clone()).collect();
+    let messages = logged_messages(&sessions, session.id).await?;
+    let replayed: Vec<Option<Failure>> = messages.into_iter().map(|m| m.failure).collect();
     let expected: Vec<Option<Failure>> = failures.into_iter().map(Some).collect();
     assert_eq!(replayed, expected, "every failure survives the log");
     Ok(())
@@ -551,7 +545,7 @@ async fn records_past_the_last_good_record_are_cut_by_the_next_append() -> Resul
     let sessions = SessionService::open(&data.0).await?;
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
     let first = entry(None, "first", at(0));
     log.append(&[SessionEntry::from(&first)]).await?;
     let saved = fs::read(&log_path)?;
@@ -581,7 +575,7 @@ async fn a_torn_tail_is_cut_by_the_first_append_and_kept_by_load() -> Result<(),
     let torn = [header.as_slice(), b"{\"type\":\"leaf\""].concat();
     fs::write(&log_path, &torn)?;
 
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
     assert_eq!(fs::read(&log_path)?, torn, "loading modifies nothing");
     let message = entry(None, "first", at(0));
     log.append(&[SessionEntry::from(&message)]).await?;
@@ -601,7 +595,7 @@ async fn a_log_shorter_than_its_last_good_record_is_an_error_and_kept() -> Resul
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
     let header = fs::read(&log_path)?;
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
     let first = entry(None, "first", at(0));
     log.append(&[SessionEntry::from(&first)]).await?;
     fs::write(&log_path, &header)?;
@@ -624,7 +618,7 @@ async fn a_writer_appends_again_after_a_failed_append() -> Result<(), Box<dyn Er
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
     let header = fs::read(&log_path)?;
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
     let message = entry(None, "first", at(0));
     let records = [SessionEntry::from(&message)];
 
@@ -658,11 +652,16 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
             api_key: "sk-original".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![ProviderModel {
+                id: "model-a".to_owned(),
+                name: "model-a".to_owned(),
+                enabled: true,
+                context_window: 128_000,
+                vendor: String::new(),
+                release_date: String::new(),
+                capabilities: ModelCapabilities::default(),
+                params: Vec::new(),
+            }],
         })
         .await?;
     let session = sessions.create(None).await?;

@@ -212,8 +212,8 @@ pub(crate) async fn logged_messages(
     sessions: &SessionService,
     session_id: Uuid,
 ) -> Result<Vec<StoredMessage>, Box<dyn Error>> {
-    let (parsed, _) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
-    Ok(parsed.messages)
+    let (_, messages, _) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
+    Ok(messages)
 }
 
 /// Events of `session_id` with `seq > after_seq`, flattened from the engine's watch frames.
@@ -232,7 +232,7 @@ pub(crate) async fn append_logged(
     session_id: Uuid,
     messages: &[&StoredMessage],
 ) -> Result<(), Box<dyn Error>> {
-    let (_, mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
+    let (.., mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
     for &message in messages {
         log.append(&[SessionEntry::from(message)]).await?;
     }

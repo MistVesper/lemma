@@ -4,10 +4,17 @@ import test from "node:test";
 import { selectChecks } from "./check-plan.ts";
 
 const DEPENDENTS: Readonly<Record<string, readonly string[]>> = {
-    "lemma-core": ["lemma-engine", "lemma-exec", "lemma-store", "lemma-uniffi"],
+    "lemma-core": [
+        "lemma-engine",
+        "lemma-exec",
+        "lemma-store",
+        "lemma-surface",
+        "lemma-uniffi",
+    ],
     "lemma-engine": ["lemma-daemon", "lemma-napi", "lemma-uniffi"],
     "lemma-exec": ["lemma-engine"],
     "lemma-store": ["lemma-engine"],
+    "lemma-surface": ["lemma-uniffi"],
 };
 
 void test("selectChecks cascades web/src/ui changes into web, desktop, source, and deadcode checks", () => {
@@ -92,6 +99,42 @@ void test("selectChecks runs every client's checks when lemma-core sources chang
     );
     assert.ok(!testPlan.commands.includes("just web-build"));
     assert.deepEqual(testPlan.consentRequired, []);
+});
+
+void test("selectChecks runs every client's checks and the wasm lint when lemma-surface sources change", () => {
+    const wasmLint =
+        "cargo clippy -p lemma-surface --target wasm32-unknown-unknown -- -D warnings";
+    const plan = selectChecks(
+        ["crates/lemma-surface/src/session_surface.rs"],
+        DEPENDENTS,
+    );
+    assert.ok(plan.commands.includes("just web-build"));
+    assert.ok(plan.commands.includes("just web-test"));
+    assert.ok(plan.commands.includes("just desktop-build"));
+    assert.ok(
+        plan.commands.includes(
+            "cargo clippy -p lemma-surface -p lemma-uniffi --all-targets -- -D warnings",
+        ),
+    );
+    assert.ok(plan.commands.includes(wasmLint));
+    assert.deepEqual(plan.consentRequired, [
+        "just mobile-android-lint-check",
+        "just mobile-android-build",
+        "just mobile-android-test",
+    ]);
+
+    const corePlan = selectChecks(
+        ["crates/lemma-core/src/param_controls.rs"],
+        DEPENDENTS,
+    );
+    assert.ok(corePlan.commands.includes(wasmLint));
+
+    const workspacePlan = selectChecks(
+        ["Cargo.lock", "crates/lemma-surface/src/session_surface.rs"],
+        DEPENDENTS,
+    );
+    assert.ok(workspacePlan.commands.includes("just rust-lint-check"));
+    assert.ok(!workspacePlan.commands.includes(wasmLint));
 });
 
 void test("selectChecks maps each client's host crate to that client's checks", () => {

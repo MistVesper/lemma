@@ -32,7 +32,7 @@ npm ci
 
 ### 运行各客户端
 
-- **守护进程与网页端**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。网页端热重载开发可配合已启动的守护进程运行 `just web-dev`。
+- **守护进程与网页端**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。网页端热重载开发可配合已启动的守护进程运行 `just web-dev`。网页端脚本通过 Cargo 运行 `lemma-core` 的 `export-wire` 来生成 TypeScript 传输类型，因此仅开发网页端也需要 Rust 工具链。
 - **桌面端**：`just desktop-dev` 构建 `lemma-napi` 与网页端渲染层并启动 Electron（[desktop/AGENTS.md](../desktop/AGENTS.md)）。`just desktop-package` 打包 release 构建的应用，`just desktop-make` 还会为当前平台生成安装包。
 - **Android**：`just mobile-android-build` 默认仅针对 `arm64-v8a` 打包 debug APK（在 Android Studio 中则自动匹配当前连接设备的首选 ABI；可通过 `-Plemma.android.abis=all` 或逗号分隔子集如 `-Plemma.android.abis=x86_64` 覆盖，加 `-Plemma.rust.profile=release` 则默认构建全部 4 个 ABI 的 release JNI 库，见 [mobile/AGENTS.md](../mobile/AGENTS.md)）。
 
@@ -42,7 +42,7 @@ npm ci
 
 | 变量 | 读取方 | 含义 |
 | --- | --- | --- |
-| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`secrets.json`、`workspaces/` 与 `logs/` 所在的数据目录（默认 `./data`） |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | `lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`workspaces/` 与 `logs/` 所在的数据目录（默认 `./data`） |
 | `LEMMA_PORT` | `lemma-daemon` | `lemma-daemon` 在 `127.0.0.1` 上监听的 TCP 端口（默认 `1025`） |
 | `RUST_LOG` | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 终端与 `logs/` 日志输出的 `tracing` 过滤指令（默认 `info`） |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | 未打包桌面端加载 `lemma-napi` 所用的 Cargo profile（默认 `debug`） |

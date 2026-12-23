@@ -6,7 +6,7 @@ Design deep modules: a lot of behavior behind a small interface, placed at a cle
 
 Use these terms exactly; do not substitute "component", "service", "API", "layer", "wrapper", or "boundary". Consistent language is the point.
 
-- **Module**: anything with an interface and an implementation, at any scale: a function, a type, a crate, a feature store, or a slice spanning proto, RPC crate, and client. Avoid: unit, component, service.
+- **Module**: anything with an interface and an implementation, at any scale: a function, a type, a crate, a feature store, or a slice spanning wire types, engine, and client. Avoid: unit, component, service.
 - **Interface**: everything a caller must know to use the module correctly: the type signature, plus invariants, ordering constraints, error modes, required configuration, and performance characteristics. Avoid: API, signature.
 - **Implementation**: the code inside a module. Distinct from adapter: a small adapter can have a large implementation (a vendor wire adapter), and a large adapter a small one (an in-memory fake).
 - **Depth**: leverage at the interface, the behavior a caller or test can exercise per unit of interface it has to learn. A module is deep when much behavior sits behind a small interface, shallow when the interface is nearly as complex as the implementation.

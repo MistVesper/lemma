@@ -32,7 +32,7 @@ npm ci
 
 ### Run the clients
 
-- **Daemon and web:** `just web-build` then `just rust-dev` (`lemma-daemon` embeds `web/dist` at compile time and serves `http://127.0.0.1:1025`). For hot reload against a running daemon, run `just web-dev`.
+- **Daemon and web:** `just web-build` then `just rust-dev` (`lemma-daemon` embeds `web/dist` at compile time and serves `http://127.0.0.1:1025`). For hot reload against a running daemon, run `just web-dev`. The web scripts generate the TypeScript wire types by running `export-wire` of `lemma-core` through Cargo, so web-only work also needs the Rust toolchain.
 - **Desktop:** `just desktop-dev` builds `lemma-napi`, builds the web renderer, and launches Electron ([desktop/AGENTS.md](../desktop/AGENTS.md)). `just desktop-package` packages a release build of the app, and `just desktop-make` also makes its installers for the host platform.
 - **Android:** `just mobile-android-build` assembles the debug APK for `arm64-v8a` (or the connected device's primary ABI in Android Studio; pass `-Plemma.android.abis=all` or a comma-separated subset such as `-Plemma.android.abis=x86_64` to override, and `-Plemma.rust.profile=release` for release JNI libs across all four ABIs; [mobile/AGENTS.md](../mobile/AGENTS.md)).
 
@@ -42,7 +42,7 @@ npm ci
 
 | Variable | Reader | Meaning |
 | --- | --- | --- |
-| `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `secrets.json`, `workspaces/`, and `logs/` (default `./data`) |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `workspaces/`, and `logs/` (default `./data`) |
 | `LEMMA_PORT` | `lemma-daemon` | TCP port `lemma-daemon` binds on `127.0.0.1` (default `1025`) |
 | `RUST_LOG` | `lemma-daemon`, `lemma-napi`, `lemma-uniffi` | `tracing` filter directives for the console and `logs/` output (default `info`) |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | Cargo profile of `lemma-napi` for unpackaged runs (default `debug`) |

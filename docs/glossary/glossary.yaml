@@ -21,8 +21,8 @@ sections:
         anchors:
           - crates/lemma-store/src/session/session_service/drafts.rs
         def:
-          en: "The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through `SessionService.SetDraft`; clients save it after a typing pause and when they switch sessions or stop."
-          zh: "某个会话（或尚未创建的会话）中未发送的输入框文本，经 `SessionService.SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。"
+          en: "The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through the `wire` request `SetDraft`; clients save it after a typing pause and when they switch sessions or stop."
+          zh: "某个会话（或尚未创建的会话）中未发送的输入框文本，经 `wire` 请求 `SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。"
       - en: leaf
         zh: 叶子
         anchors:
@@ -125,8 +125,8 @@ sections:
         anchors:
           - crates/lemma-store/src/provider/web_provider_kind.rs
         def:
-          en: A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional encrypted API key, and ordering in search/fetch fallback chains.
-          zh: 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的加密 API 密钥以及在搜索与抓取回退链中的顺序。
+          en: A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional API key, and ordering in search/fetch fallback chains.
+          zh: 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的 API 密钥以及在搜索与抓取回退链中的顺序。
       - en: API format
         zh: API 格式
         forbid_zh: ["API 方言", "API 协议"]
@@ -192,22 +192,15 @@ sections:
         anchors:
           - crates/lemma-engine/src/engine.rs
         def:
-          en: "`Engine` in `lemma-engine`: the Connect services assembled over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `secrets.json`, `workspaces/`)."
-          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`secrets.json`、`workspaces/`）组装的 Connect 服务。"
-      - en: loopback server
-        zh: 回环服务
-        anchors:
-          - crates/lemma-engine/src/loopback_server.rs
-        def:
-          en: "`LoopbackServer` in `lemma-engine`: an `Engine` served on `127.0.0.1:<port>` behind loopback `Host` verification and a per-launch 256-bit Bearer token (used by desktop and Android)."
-          zh: "`lemma-engine` 中的 `LoopbackServer`：监听于 `127.0.0.1:<port>`、带回环 `Host` 校验与每次启动生成的 256 位 Bearer 凭据鉴权的 `Engine` 服务（桌面端与 Android 使用）。"
+          en: "`Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `workspaces/`, `logs/`)."
+          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`workspaces/`、`logs/`）应答 `wire` 请求与事件流订阅。"
       - en: failure
         zh: 失败
         anchors:
-          - proto/lemma/v1/errors.proto
+          - crates/lemma-core/src/failure.rs
         def:
-          en: A `Failure` message in `errors.proto` attached as the single detail of every engine error; its kind equals the Connect code, its reason selects the localized text, and its `detail` carries the raw English diagnostic.
-          zh: "`errors.proto` 中的 `Failure` 消息，作为引擎每个错误的唯一详情；其种类等于 Connect 错误码，其原因选择本地化文案，`detail` 存放原始英文诊断信息。"
+          en: "The `Failure` type in `lemma-core`, returned with every engine error: its `FailureReason` selects the localized text in `i18n/messages/failure.yaml`, with `InvalidFields` listing the field violations of the request, and its `detail` carries the raw English diagnostic."
+          zh: "`lemma-core` 中的 `Failure` 类型，随引擎的每个错误返回：其 `FailureReason` 选择 `i18n/messages/failure.yaml` 中的本地化文案，其中 `InvalidFields` 列出请求的字段校验错误；`detail` 存放原始英文诊断信息。"
 
 terminology:
   - id: abbreviations
@@ -350,12 +343,6 @@ terminology:
         note:
           en: "Network proxy between Lemma and a provider"
           zh: "Lemma 与服务商之间的网络代理服务器"
-      - en: secret key
-        zh: 主密钥
-        forbid_zh: ["加密密钥"]
-        note:
-          en: "`secret_key` in `secrets.json`"
-          zh: "`secrets.json` 中的 `secret_key`"
       - en: shell
         zh: 终端
         note:

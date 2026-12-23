@@ -18,7 +18,7 @@ Read [references/vocabulary.md](references/vocabulary.md) before exploring and u
 - If the user named a direction (a module, a crate, a feature, a pain point), take it.
 - Otherwise run `git log --oneline` over a long stretch and let the files and areas that keep changing pull attention first. Deepening pays off where future changes land. With no clear hot spot, widen the net.
 - Read the root `AGENTS.md`, [architecture.md](../../../docs/architecture.md), the subtree `AGENTS.md` for the area, and [testing.md](../../../docs/testing.md).
-- Treat the designs architecture.md maps as settled: the three runtimes, the engine and its file storage, the provider adapters, and the wire contract in `proto/lemma/v1`. Decisions and their rationale live in commit bodies; read `git log` on the files involved before calling a shape accidental. Surface a candidate that contradicts a settled design only when the friction is real enough to reopen it, and mark it as such.
+- Treat the designs architecture.md maps as settled: the three runtimes, the engine and its file storage, the provider adapters, and the wire contract in `crates/lemma-core/src/wire.rs`. Decisions and their rationale live in commit bodies; read `git log` on the files involved before calling a shape accidental. Surface a candidate that contradicts a settled design only when the friction is real enough to reopen it, and mark it as such.
 
 ## 2. Explore
 
@@ -26,7 +26,7 @@ Spawn a subagent with a fresh context to walk the scoped code. Explore organical
 
 - Where does understanding one concept require bouncing between many small modules?
 - Where is a module shallow, its interface nearly as complex as its implementation?
-- Where does the same business logic live in several callers that each re-derive it, such as the same mapping in a store and a component, or parallel handlers across RPC crates?
+- Where does the same business logic live in several callers that each re-derive it, such as the same mapping in a store and a component, or parallel handling across host crates?
 - Where were pure functions extracted only for testability while the real bugs hide in how they are called (no locality)?
 - Where do tightly coupled modules leak across their seams?
 - Which parts are untested, or hard to test through their current interface?

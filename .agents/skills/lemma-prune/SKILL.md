@@ -1,17 +1,17 @@
 ---
 name: lemma-prune
-description: Use when auditing Lemma code, APIs, proto contracts, configuration, tests, docs, or dependencies for removable maintenance obligations — unused or half-wired features, redundant states or caches, over-scoped capabilities, or replaceable dependencies — or when assessing a proposed removal.
+description: Use when auditing Lemma code, APIs, wire contracts, configuration, tests, docs, or dependencies for removable maintenance obligations — unused or half-wired features, redundant states or caches, over-scoped capabilities, or replaceable dependencies — or when assessing a proposed removal.
 ---
 
 # Pruning Lemma obligations
 
-Find changes that remove maintained obligations — APIs, proto fields, states, configuration paths, dependencies, tests, or documentation — preferring a few well-evidenced candidates over raw deletion counts. Distinguish a survey from permission to implement its proposals; behavior-preserving code cleanup belongs to [lemma-refactor](../lemma-refactor/SKILL.md), and module interface deepening belongs to [lemma-improve-architecture](../lemma-improve-architecture/SKILL.md).
+Find changes that remove maintained obligations — APIs, wire fields, states, configuration paths, dependencies, tests, or documentation — preferring a few well-evidenced candidates over raw deletion counts. Distinguish a survey from permission to implement its proposals; behavior-preserving code cleanup belongs to [lemma-refactor](../lemma-refactor/SKILL.md), and module interface deepening belongs to [lemma-improve-architecture](../lemma-improve-architecture/SKILL.md).
 
 ## Scope and settled boundaries
 
-Read the root [AGENTS.md](../../../AGENTS.md), [architecture.md](../../../docs/architecture.md) (before judging crates), [testing.md](../../../docs/testing.md), the subtree `AGENTS.md`, and `git log` on the files involved. Treat the boundaries mapped in `architecture.md` — the host runtimes, engine and its file storage, provider adapters, and shared Connect contract — as intentional unless the user reopens them; unused members inside an intentional design remain removable when the design's purpose survives.
+Read the root [AGENTS.md](../../../AGENTS.md), [architecture.md](../../../docs/architecture.md) (before judging crates), [testing.md](../../../docs/testing.md), the subtree `AGENTS.md`, and `git log` on the files involved. Treat the boundaries mapped in `architecture.md` — the host runtimes, engine and its file storage, provider adapters, and shared wire contract — as intentional unless the user reopens them; unused members inside an intentional design remain removable when the design's purpose survives.
 
-For broad surveys, split independent domains across subagents (turn loop and session tree; providers, adapters, and crypto; RPC crates and proto; web client; desktop shell; Android; scripts, CI, and docs) and require consumer evidence plus the strongest retention argument from each.
+For broad surveys, split independent domains across subagents (turn loop and session tree; providers and adapters; wire types, request handling, and host crates; web client; desktop shell; Android; scripts, CI, and docs) and require consumer evidence plus the strongest retention argument from each.
 
 ## Obligation probes
 
@@ -23,7 +23,7 @@ For broad surveys, split independent domains across subagents (turn loop and ses
 
 ## Reachability, ownership, and dependencies
 
-Search exact symbols, field reads/writes, enum variants, generated proto fields across Rust/TypeScript/Kotlin, config keys, environment variables, and `justfile` recipes across the full repository layout, including `.github/workflows/` and `scripts/`. Require a shipped producer and consumer beyond tests and type declarations. Removing a proto field requires `reserved` on its field number.
+Search exact symbols, field reads/writes, enum variants, generated wire fields across Rust/TypeScript/Kotlin, config keys, environment variables, and `justfile` recipes across the full repository layout, including `.github/workflows/` and `scripts/`. Require a shipped producer and consumer beyond tests and type declarations.
 
 Classify each candidate with its owner, producer/consumer path, removed cost, remaining surface, and strongest retention argument:
 

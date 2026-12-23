@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
-axum.workspace = true
 chrono.workspace = true
 futures.workspace = true
 lemma-core.workspace = true
@@ -23,6 +22,7 @@ uuid.workspace = true
 tracing-android.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 dunce.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

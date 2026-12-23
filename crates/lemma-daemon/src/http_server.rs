@@ -2,9 +2,10 @@ use std::io;
 
 use axum::routing::get;
 use axum::{Router, middleware};
-use lemma_engine::{Engine, require_loopback_host};
+use lemma_engine::Engine;
 use tokio::net::TcpListener;
 
+use crate::loopback_host::require_loopback_host;
 use crate::rpc;
 use crate::same_origin::require_same_origin;
 use crate::web;

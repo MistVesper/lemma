@@ -3,6 +3,7 @@
 //! only to requests addressed to a loopback host.
 
 mod http_server;
+mod loopback_host;
 mod rpc;
 mod same_origin;
 mod web;

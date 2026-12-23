@@ -1,13 +1,8 @@
-import { create } from "@bufbuild/protobuf";
 import { useTranslation } from "react-i18next";
 
-import {
-    FloatRangeDomainSchema,
-    IntRangeDomainSchema,
-    ParamSpecSchema,
-    StringListDomainSchema,
-} from "@/gen/lemma/v1/provider_pb";
-import type { ParamCatalogItem, ParamSpec } from "@/gen/lemma/v1/provider_pb";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { ParamDomain } from "@/gen/wire/ParamDomain";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { NumberField } from "@/ui";
 
 import { ConfigLine } from "./ConfigLine";
@@ -15,8 +10,8 @@ import { ConfigLine } from "./ConfigLine";
 const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 type NumericParamDomain = Extract<
-    ParamSpec["domain"],
-    { case: "intRange" | "floatRange" | "stringList" }
+    ParamDomain,
+    { kind: "int_range" | "float_range" | "string_list" }
 >;
 
 interface NumberFeatureFieldsProps {
@@ -27,8 +22,8 @@ interface NumberFeatureFieldsProps {
 }
 
 /**
- * Numeric bounds and new-session default controls for `intRange`, `floatRange`,
- * and `stringList` parameters.
+ * Numeric bounds and new-session default controls for `int_range`,
+ * `float_range`, and `string_list` parameters.
  */
 export function NumberFeatureFields({
     keyName,
@@ -37,16 +32,12 @@ export function NumberFeatureFields({
     onChange,
 }: NumberFeatureFieldsProps) {
     const { t } = useTranslation();
-    const template = catalog.template?.domain;
-    switch (domain.case) {
-        case "intRange": {
-            const min = toOptNum(domain.value.min);
-            const max = toOptNum(domain.value.max);
-            const def = toOptNum(domain.value.defaultValue);
+    const template = catalog.template.domain;
+    switch (domain.kind) {
+        case "int_range": {
+            const { min, max, default_value: def } = domain;
             const floor =
-                template?.case === "intRange"
-                    ? toOptNum(template.value.min)
-                    : undefined;
+                template.kind === "int_range" ? template.min : undefined;
             const unbounded = floor === undefined && min === undefined;
             const step = catalog.step ?? 1;
             const emit = (
@@ -54,19 +45,17 @@ export function NumberFeatureFields({
                 nextMax: number | undefined,
                 nextDef: number | undefined,
             ) =>
-                onChange(
-                    create(ParamSpecSchema, {
-                        key: keyName,
-                        domain: {
-                            case: "intRange",
-                            value: create(IntRangeDomainSchema, {
-                                min: toOptBig(nextMin),
-                                max: toOptBig(nextMax),
-                                defaultValue: toOptBig(nextDef),
-                            }),
-                        },
-                    }),
-                );
+                onChange({
+                    key: keyName,
+                    domain: {
+                        kind: "int_range",
+                        ...(nextMin === undefined ? {} : { min: nextMin }),
+                        ...(nextMax === undefined ? {} : { max: nextMax }),
+                        ...(nextDef === undefined
+                            ? {}
+                            : { default_value: nextDef }),
+                    },
+                });
             return (
                 <>
                     {!unbounded && (
@@ -113,64 +102,52 @@ export function NumberFeatureFields({
                 </>
             );
         }
-        case "floatRange": {
-            const { min, max, defaultValue } = domain.value;
-            const floor =
-                template?.case === "floatRange"
-                    ? template.value.min
-                    : undefined;
-            const ceiling =
-                template?.case === "floatRange"
-                    ? template.value.max
-                    : undefined;
+        case "float_range": {
+            const { min, max, default_value: def } = domain;
+            const bounds =
+                template.kind === "float_range" ? template : undefined;
             const step = catalog.step ?? 0.1;
             const emit = (
                 nextMin: number,
                 nextMax: number,
                 nextDef: number | undefined,
             ) =>
-                onChange(
-                    create(ParamSpecSchema, {
-                        key: keyName,
-                        domain: {
-                            case: "floatRange",
-                            value: create(FloatRangeDomainSchema, {
-                                min: nextMin,
-                                max: nextMax,
-                                defaultValue: nextDef,
-                            }),
-                        },
-                    }),
-                );
+                onChange({
+                    key: keyName,
+                    domain: {
+                        kind: "float_range",
+                        min: nextMin,
+                        max: nextMax,
+                        ...(nextDef === undefined
+                            ? {}
+                            : { default_value: nextDef }),
+                    },
+                });
             return (
                 <>
                     <NumberLine
                         label={t("provider.rangeMin")}
                         value={min}
-                        min={floor}
+                        min={bounds?.min}
                         max={max}
                         step={step}
                         integer={false}
                         placeholder={undefined}
-                        onChange={(nextMin) =>
-                            emit(nextMin ?? min, max, defaultValue)
-                        }
+                        onChange={(nextMin) => emit(nextMin ?? min, max, def)}
                     />
                     <NumberLine
                         label={t("provider.rangeMax")}
                         value={max}
                         min={min}
-                        max={ceiling}
+                        max={bounds?.max}
                         step={step}
                         integer={false}
                         placeholder={undefined}
-                        onChange={(nextMax) =>
-                            emit(min, nextMax ?? max, defaultValue)
-                        }
+                        onChange={(nextMax) => emit(min, nextMax ?? max, def)}
                     />
                     <NumberLine
                         label={t("provider.sessionDefault")}
-                        value={defaultValue}
+                        value={def}
                         min={min}
                         max={max}
                         step={step}
@@ -181,8 +158,8 @@ export function NumberFeatureFields({
                 </>
             );
         }
-        case "stringList": {
-            const current = domain.value.maxItems;
+        case "string_list": {
+            const current = domain.max_items;
             return (
                 <NumberLine
                     label={t("provider.maxSequences")}
@@ -192,17 +169,13 @@ export function NumberFeatureFields({
                     integer
                     placeholder={undefined}
                     onChange={(maxItems) =>
-                        onChange(
-                            create(ParamSpecSchema, {
-                                key: keyName,
-                                domain: {
-                                    case: "stringList",
-                                    value: create(StringListDomainSchema, {
-                                        maxItems: maxItems ?? current,
-                                    }),
-                                },
-                            }),
-                        )
+                        onChange({
+                            key: keyName,
+                            domain: {
+                                kind: "string_list",
+                                max_items: maxItems ?? current,
+                            },
+                        })
                     }
                 />
             );
@@ -253,12 +226,4 @@ function NumberLine({
             </div>
         </ConfigLine>
     );
-}
-
-function toOptNum(value: bigint | undefined): number | undefined {
-    return value === undefined ? undefined : Number(value);
-}
-
-function toOptBig(value: number | undefined): bigint | undefined {
-    return value === undefined ? undefined : BigInt(Math.round(value));
 }

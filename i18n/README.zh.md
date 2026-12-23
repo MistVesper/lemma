@@ -40,12 +40,13 @@ provider:
 
 ## 失败文案键
 
-`i18n/messages/failure.yaml` 存放 `lemma.v1.Failure`（`proto/lemma/v1/errors.proto`）的本地化文案，生成器从该契约推导出该文件必须包含的键：
+`i18n/messages/failure.yaml` 存放失败的本地化文案，分为四组，键名均为 lowerCamel：
 
-- `failure.<kind>.<reason>`：每个种类的原因枚举的每个取值对应一个键；种类取自 `Failure.kind` oneof 的字段名，原因取自去掉枚举前缀的枚举值名，二者均为 lowerCamel（`not_found` 与 `RESOURCE_SESSION` 得到 `failure.notFound.session`）。以 `_UNSPECIFIED` 结尾的取值与 `InvalidArgument.REASON_FIELD` 不生成键。
-- `failure.field.<field>`：`FieldViolation.Field` 的每个取值对应一个键；`failure.rule.<rule>`：`FieldViolation.Rule` 的每个取值对应一个键，均为 lowerCamel（`RULE_OUT_OF_RANGE` 得到 `failure.rule.outOfRange`）。
+- `failure.reason.<reason>`：[`failure.rs`](../crates/lemma-core/src/failure.rs) 中 `FailureReason` 的每个变体对应一个键，`InvalidFields` 除外，其文案由字段违规生成。
+- `failure.client.<cause>`：仅由客户端检测到的两种原因，即 `engineDisconnected` 与 `requestTimeout`。
+- `failure.field.<field>`：[`field_violation.rs`](../crates/lemma-core/src/field_violation.rs) 中 `Field` 的每个变体对应一个键；`failure.rule.<rule>`：同一文件中 `FieldRule` 的每个变体对应一个键（`OutOfRange` 得到 `failure.rule.outOfRange`）。
 
-每个 `failure.rule.*` 条目必须且只能声明 `field` 字符串参数，其值为 `failure.field.<field>` 的文案。键缺失或多余、规则条目声明了其他参数、条目缺少平台时，生成失败。
+每个条目都覆盖两个平台；每个 `failure.rule.*` 条目必须且只能声明 `field` 字符串参数，其值为 `failure.field.<field>` 的文案。[`failure_copy.rs`](../crates/lemma-core/tests/failure_copy.rs) 校验这些规则，并在键缺失或多余时失败；编辑该文件后运行 `cargo nextest run -p lemma-core`。
 
 ## 新增文案
 

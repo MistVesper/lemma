@@ -4,7 +4,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures::{Stream, StreamExt, stream};
 use lemma_core::ModelError;
-use reqwest::{Client, RequestBuilder, Response, header};
+use reqwest::{Client, ClientBuilder, RequestBuilder, Response, header};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::time;
@@ -91,32 +91,38 @@ pub struct ReqwestTransport {
     get_timeout: Duration,
 }
 
-impl Default for ReqwestTransport {
-    fn default() -> Self {
-        Self::with_timeouts(STREAM_IDLE_TIMEOUT, GET_TIMEOUT)
-    }
-}
-
 impl ReqwestTransport {
     /// Creates the transport with production connect, stream-idle, and GET timeouts.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    ///
+    /// # Errors
+    ///
+    /// [`ModelError`] when the HTTP client cannot be built.
+    pub fn new() -> Result<Self, ModelError> {
+        Self::with_timeouts(STREAM_IDLE_TIMEOUT, GET_TIMEOUT)
     }
 
     /// Creates the transport with a custom stream idle timeout and GET timeout.
-    #[must_use]
-    pub fn with_timeouts(stream_idle_timeout: Duration, get_timeout: Duration) -> Self {
-        let client = Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .build()
-            .unwrap_or_default();
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// [`ModelError`] when the HTTP client cannot be built.
+    pub fn with_timeouts(
+        stream_idle_timeout: Duration,
+        get_timeout: Duration,
+    ) -> Result<Self, ModelError> {
+        let client = build_client(Client::builder().connect_timeout(CONNECT_TIMEOUT))?;
+        Ok(Self {
             client,
             stream_idle_timeout,
             get_timeout,
-        }
+        })
     }
+}
+
+fn build_client(builder: ClientBuilder) -> Result<Client, ModelError> {
+    builder
+        .build()
+        .map_err(|cause| error::internal(format!("build HTTP client: {cause:?}")))
 }
 
 async fn send(req: RequestBuilder) -> Result<Response, TransportError> {
@@ -265,10 +271,11 @@ pub(crate) async fn collect_bytes(mut stream: ByteStream) -> Result<Vec<u8>, Mod
 #[cfg(test)]
 mod tests {
     use lemma_core::FailureReason;
+    use reqwest::Client;
     use serde::ser::Error as SerError;
     use serde::{Serialize, Serializer};
 
-    use super::serialize_body;
+    use super::{build_client, serialize_body};
 
     struct ToggleSerialize(bool);
 
@@ -293,6 +300,19 @@ mod tests {
                     && error.failure.detail.contains("serialize request: boom")
             ),
             "a failing serializer fails as internal with its cause: {failed:?}"
+        );
+    }
+
+    #[test]
+    fn build_client_reports_build_failures() {
+        let failed = build_client(Client::builder().user_agent("\n"));
+        assert!(
+            matches!(
+                &failed,
+                Err(error) if error.failure.reason == FailureReason::Internal
+                    && error.failure.detail.starts_with("build HTTP client:")
+            ),
+            "a client that cannot be built fails as internal with its cause: {failed:?}"
         );
     }
 }

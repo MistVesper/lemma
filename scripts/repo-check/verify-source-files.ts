@@ -10,7 +10,7 @@ import {
     matches,
 } from "./source-file-rules.ts";
 
-const SOURCE = /\.(?:rs|py|proto|kt|kts|[cm]?[jt]s|[jt]sx)$/u;
+const SOURCE = /\.(?:rs|py|kt|kts|[cm]?[jt]s|[jt]sx)$/u;
 const UNCHECKED = [/^\.agents\//u];
 const TEST = [
     /(?:^|\/)tests\//u,

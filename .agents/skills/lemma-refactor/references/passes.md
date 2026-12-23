@@ -12,7 +12,7 @@ npx --no-install jscpd --reporters ai --no-tips --max-gap-lines 1 --similarity 0
 ```
 
 1. Rank by large files with high `dup%`, read only the reported line ranges, and diff what diverges in `(renamed)`, `[~N gap]`, and `[~N ast]` pairs.
-2. **Skip and record why** when: the blocks operate on distinct domain types/enums despite shared structure; the repetition is intentional boilerplate (proto-to-domain mappings, vendor provider adapters, per-feature store setup in `web/src/features/*/store.ts`, route/RPC registration); the file is generated (`web/src/gen`, `desktop/src/gen`, proto/UniFFI bindings, `LemmaTokens.kt`); the abstraction would force a vague name (`processData`); or the pair is under ~10 lines.
+2. **Skip and record why** when: the blocks operate on distinct domain types/enums despite shared structure; the repetition is intentional boilerplate (domain-to-wire mappings, vendor provider adapters, per-feature store setup in `web/src/features/*/store.ts`, `Request` dispatch); the file is generated (`web/src/gen`, `desktop/src/gen`, UniFFI bindings, `LemmaTokens.kt`); the abstraction would force a vague name (`processData`); or the pair is under ~10 lines.
 3. **Refactor by clone kind** (place shared code per [AGENTS.md](../../../../AGENTS.md#conventions), using an existing shared crate rather than creating a new crate):
    - **Exact block:** extract a function named for its behavior, or a module when spanning features.
    - **Literal-only `(renamed)`:** extract a constant; **identifier `(renamed)`:** parameterize what varies (many in one file usually signal one missing data structure or helper).
@@ -24,7 +24,7 @@ npx --no-install jscpd --reporters ai --no-tips --max-gap-lines 1 --similarity 0
 
 Tools traverse from entry points, so deleting one dead item exposes its callees; loop in small batches until clean.
 
-- **TypeScript (`web`, `desktop`, `packages`, `scripts`):** run `just deadcode-check` (`knip`). Never use `jscpd --dead-code` for TypeScript — it misses Electron and script entries.
+- **TypeScript (`web`, `desktop`, `scripts`):** run `just deadcode-check` (`knip`). Never use `jscpd --dead-code` for TypeScript — it misses Electron and script entries.
 - **Rust:** with user consent to compile ([AGENTS.md](../../../../AGENTS.md#verification)), run:
 
   ```sh
@@ -33,7 +33,7 @@ Tools traverse from entry points, so deleting one dead item exposes its callees;
 
   Cross-crate `pub` items emit no compiler warning; check references across `crates/` before deleting.
 
-Before every deletion (unused file, export/`pub` visibility, symbol, import, or manifest dependency + lockfile), search the whole repository including `justfile`, `.github/workflows/`, `scripts/`, `proto/`, string lookups, UniFFI consumers in `mobile/`, Node-API consumers in `desktop/`, `web/index.html`, and Electron Forge config. Hand declared capabilities with no consumer (RPC fields, config keys) to [lemma-prune](../../lemma-prune/SKILL.md) instead of deleting them silently.
+Before every deletion (unused file, export/`pub` visibility, symbol, import, or manifest dependency + lockfile), search the whole repository including `justfile`, `.github/workflows/`, `scripts/`, string lookups, UniFFI consumers in `mobile/`, Node-API consumers in `desktop/`, `web/index.html`, and Electron Forge config. Hand declared capabilities with no consumer (wire fields, config keys) to [lemma-prune](../../lemma-prune/SKILL.md) instead of deleting them silently.
 
 ## 3. Complexity pass
 

@@ -1,8 +1,6 @@
-import type {
-    ApiFormat,
-    Model,
-    ParamCatalogItem,
-} from "@/gen/lemma/v1/provider_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 
 import { useProviders } from "./useProviders";
 

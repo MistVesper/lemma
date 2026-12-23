@@ -1,76 +1,94 @@
-import type { TFunction } from "i18next";
+import type { ParseKeys, TFunction } from "i18next";
 
-import {
-    DataLoss_Reason,
-    FailedPrecondition_Reason,
-    FieldViolation_Field,
-    FieldViolation_Rule,
-    Internal_Reason,
-    InvalidArgument_Reason,
-    NotFound_Resource,
-    PermissionDenied_Reason,
-    ResourceExhausted_Reason,
-    Unauthenticated_Reason,
-    Unavailable_Reason,
-} from "@/gen/lemma/v1/errors_pb";
-import type { Failure, FieldViolation } from "@/gen/lemma/v1/errors_pb";
+import type { Field } from "@/gen/wire/Field";
+import type { FieldRule } from "@/gen/wire/FieldRule";
+import type { FieldViolation } from "@/gen/wire/FieldViolation";
+import type { ClientFailure, ClientFailureReason } from "@/rpc/errors";
 
-import en from "./locales/en.json";
+type NameOf<Variant> = Variant extends string
+    ? Variant
+    : Extract<keyof Variant, string>;
 
-type LeafKeys<T, Prefix extends string> = {
-    [K in keyof T & string]: T[K] extends string
-        ? `${Prefix}${K}`
-        : LeafKeys<T[K], `${Prefix}${K}.`>;
-}[keyof T & string];
+/** Name of a request field, without the model row it may belong to. */
+export type FieldName = NameOf<Field>;
 
-type FailureKey = LeafKeys<typeof en.failure, "failure.">;
+type PlainReason = Extract<ClientFailureReason, string>;
 
-type RuleKey = Extract<FailureKey, `failure.rule.${string}`>;
+type FailureKey<Group extends string> = Extract<
+    ParseKeys,
+    `failure.${Group}.${string}`
+>;
 
-type FieldKey = Extract<FailureKey, `failure.field.${string}`>;
+const REASON_KEYS = {
+    context_limit: "failure.reason.contextLimit",
+    provider_rejected: "failure.reason.providerRejected",
+    session_not_found: "failure.reason.sessionNotFound",
+    provider_not_found: "failure.reason.providerNotFound",
+    message_not_found: "failure.reason.messageNotFound",
+    directory_not_found: "failure.reason.directoryNotFound",
+    model_not_found: "failure.reason.modelNotFound",
+    session_busy: "failure.reason.sessionBusy",
+    api_key_required: "failure.reason.apiKeyRequired",
+    endpoint_mismatch: "failure.reason.endpointMismatch",
+    api_key_invalid: "failure.reason.apiKeyInvalid",
+    provider_denied: "failure.reason.providerDenied",
+    rate_limited: "failure.reason.rateLimited",
+    quota_exhausted: "failure.reason.quotaExhausted",
+    rate_or_quota: "failure.reason.rateOrQuota",
+    provider_unreachable: "failure.reason.providerUnreachable",
+    provider_failure: "failure.reason.providerFailure",
+    provider_timeout: "failure.reason.providerTimeout",
+    reply_interrupted: "failure.reason.replyInterrupted",
+    internal: "failure.reason.internal",
+    engineDisconnected: "failure.client.engineDisconnected",
+    requestTimeout: "failure.client.requestTimeout",
+} as const satisfies Record<PlainReason, FailureKey<"reason" | "client">>;
 
-type EnumNames = Readonly<Record<number, string | undefined>>;
+const FIELD_KEYS = {
+    provider_identifier: "failure.field.providerIdentifier",
+    provider_base_url: "failure.field.providerBaseUrl",
+    model_id: "failure.field.modelId",
+    model_context_window: "failure.field.modelContextWindow",
+    model_param: "failure.field.modelParam",
+    session_title: "failure.field.sessionTitle",
+    message_content: "failure.field.messageContent",
+    model: "failure.field.model",
+} as const satisfies Record<FieldName, FailureKey<"field">>;
 
-const GENERAL_KEY = "failure.internal.general";
-
-const FAILURE_TEXTS: Record<string, Record<string, string>> = en.failure;
-
-const TEXT_KEYS: ReadonlySet<string> = new Set(
-    Object.entries(FAILURE_TEXTS).flatMap(([group, texts]) =>
-        Object.keys(texts).map((name) => `failure.${group}.${name}`),
-    ),
-);
-
-const RULE_KEYS: ReadonlySet<string> = new Set(
-    Object.keys(en.failure.rule).map((name) => `failure.rule.${name}`),
-);
-
-const FIELD_KEYS: ReadonlySet<string> = new Set(
-    Object.keys(en.failure.field).map((name) => `failure.field.${name}`),
-);
+const RULE_KEYS = {
+    required: "failure.rule.required",
+    malformed: "failure.rule.malformed",
+    out_of_range: "failure.rule.outOfRange",
+    taken: "failure.rule.taken",
+} as const satisfies Record<FieldRule, FailureKey<"rule">>;
 
 /**
  * Localized text of `failure`: one line per field violation, or the text of its
- * kind and reason; an absent failure reads as the general internal text.
+ * reason; an absent failure reads as the general internal text.
  */
 export function failureText(
-    failure: Failure | undefined,
+    failure: ClientFailure | undefined,
     t: TFunction,
 ): string {
-    const lines = fieldViolations(failure).map((violation) =>
-        violationText(violation, t),
-    );
-    return lines.length === 0 ? t(kindTextKey(failure)) : lines.join("\n");
+    const reason = failure?.reason ?? "internal";
+    if (typeof reason === "string") {
+        return t(REASON_KEYS[reason]);
+    }
+    return reason.invalid_fields.length === 0
+        ? t(REASON_KEYS.internal)
+        : reason.invalid_fields
+              .map((violation) => violationText(violation, t))
+              .join("\n");
 }
 
 /** Localized lines of the violations of `failure` that name `field`. */
 export function fieldViolationTexts(
-    failure: Failure,
-    field: FieldViolation_Field,
+    failure: ClientFailure,
+    field: FieldName,
     t: TFunction,
 ): string[] {
     return fieldViolations(failure)
-        .filter((violation) => violation.field === field)
+        .filter((violation) => fieldName(violation.field) === field)
         .map((violation) => violationText(violation, t));
 }
 
@@ -80,7 +98,7 @@ export function fieldViolationTexts(
  * text of a failure without violations.
  */
 export function surfaceFailureTexts(
-    failure: Failure,
+    failure: ClientFailure,
     drawn: (violation: FieldViolation) => boolean,
     t: TFunction,
 ): string[] {
@@ -98,13 +116,13 @@ export function surfaceFailureTexts(
  * failure that names no field.
  */
 export function formFailureTexts(
-    failure: Failure,
-    fields: readonly FieldViolation_Field[],
+    failure: ClientFailure,
+    fields: readonly FieldName[],
     t: TFunction,
 ): string[] {
     return surfaceFailureTexts(
         failure,
-        (violation) => fields.includes(violation.field),
+        (violation) => fields.includes(fieldName(violation.field)),
         t,
     );
 }
@@ -114,98 +132,44 @@ export function formFailureTexts(
  * `modelIndex`.
  */
 export function modelRowViolationTexts(
-    failure: Failure,
+    failure: ClientFailure,
     modelIndex: number,
     t: TFunction,
 ): string[] {
     return fieldViolations(failure)
-        .filter((violation) => violation.modelIndex === modelIndex)
+        .filter((violation) => violatedModelIndex(violation) === modelIndex)
         .map((violation) => violationText(violation, t));
 }
 
-function fieldViolations(
-    failure: Failure | undefined,
-): readonly FieldViolation[] {
-    const kind = failure?.kind;
-    return kind?.case === "invalidArgument" &&
-        kind.value.reason === InvalidArgument_Reason.FIELD
-        ? kind.value.fields
-        : [];
-}
-
-function kindTextKey(failure: Failure | undefined): FailureKey {
-    const kind = failure?.kind;
-    if (kind === undefined) {
-        return GENERAL_KEY;
+/** The model row `violation` names, if its field belongs to one. */
+export function violatedModelIndex({
+    field,
+}: FieldViolation): number | undefined {
+    if (typeof field === "string") {
+        return undefined;
     }
-    const reason = reasonName(kind);
-    if (kind.case === undefined || reason === undefined) {
-        return GENERAL_KEY;
+    if ("model_id" in field) {
+        return field.model_id.model_index;
     }
-    const key = `failure.${kind.case}.${reason}`;
-    return isTextKey(key) ? key : GENERAL_KEY;
+    return "model_param" in field
+        ? field.model_param.model_index
+        : field.model_context_window.model_index;
 }
 
-function violationText(violation: FieldViolation, t: TFunction): string {
-    const rule = enumName(FieldViolation_Rule, violation.rule);
-    const field = enumName(FieldViolation_Field, violation.field);
-    if (rule === undefined || field === undefined) {
-        return t(GENERAL_KEY);
+function fieldViolations({ reason }: ClientFailure): readonly FieldViolation[] {
+    return typeof reason === "string" ? [] : reason.invalid_fields;
+}
+
+function violationText({ field, rule }: FieldViolation, t: TFunction): string {
+    return t(RULE_KEYS[rule], { field: t(FIELD_KEYS[fieldName(field)]) });
+}
+
+function fieldName(field: Field): FieldName {
+    if (typeof field === "string") {
+        return field;
     }
-    const ruleKey = `failure.rule.${rule}`;
-    const fieldKey = `failure.field.${field}`;
-    if (!isRuleKey(ruleKey) || !isFieldKey(fieldKey)) {
-        return t(GENERAL_KEY);
+    if ("model_id" in field) {
+        return "model_id";
     }
-    return t(ruleKey, { field: t(fieldKey) });
-}
-
-function reasonName(kind: Failure["kind"]): string | undefined {
-    switch (kind.case) {
-        case "invalidArgument":
-            return enumName(InvalidArgument_Reason, kind.value.reason);
-        case "notFound":
-            return enumName(NotFound_Resource, kind.value.resource);
-        case "failedPrecondition":
-            return enumName(FailedPrecondition_Reason, kind.value.reason);
-        case "unauthenticated":
-            return enumName(Unauthenticated_Reason, kind.value.reason);
-        case "permissionDenied":
-            return enumName(PermissionDenied_Reason, kind.value.reason);
-        case "resourceExhausted":
-            return enumName(ResourceExhausted_Reason, kind.value.reason);
-        case "unavailable":
-            return enumName(Unavailable_Reason, kind.value.reason);
-        case "dataLoss":
-            return enumName(DataLoss_Reason, kind.value.reason);
-        case "internal":
-            return enumName(Internal_Reason, kind.value.reason);
-        case undefined:
-            return undefined;
-    }
-}
-
-function enumName(enumNames: EnumNames, value: number): string | undefined {
-    const name = enumNames[value];
-    return name === undefined ? undefined : lowerCamel(name);
-}
-
-function lowerCamel(name: string): string {
-    return name
-        .toLowerCase()
-        .replaceAll(/_(\w)/gu, (_match, letter: string) =>
-            letter.toUpperCase(),
-        );
-}
-
-function isTextKey(key: string): key is FailureKey {
-    return TEXT_KEYS.has(key);
-}
-
-function isRuleKey(key: string): key is RuleKey {
-    return RULE_KEYS.has(key);
-}
-
-function isFieldKey(key: string): key is FieldKey {
-    return FIELD_KEYS.has(key);
+    return "model_param" in field ? "model_param" : "model_context_window";
 }

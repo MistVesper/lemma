@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.Failure
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
@@ -18,8 +18,8 @@ class DraftSyncTest {
 
     private val api = FakeLemmaApi()
     private val loaded = mutableListOf<String>()
-    private val loadFailures = mutableListOf<Failure>()
-    private val saveFailures = mutableListOf<Failure>()
+    private val loadFailures = mutableListOf<ClientFailure>()
+    private val saveFailures = mutableListOf<ClientFailure>()
 
     private fun TestScope.drafts() =
         DraftSync(

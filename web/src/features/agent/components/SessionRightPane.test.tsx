@@ -1,14 +1,9 @@
-import { create } from "@bufbuild/protobuf";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { ParamState } from "@/features/provider";
-import {
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-} from "@/gen/lemma/v1/session_pb";
+import { wireMessage } from "@/testing/wire";
 
 import type { ConversationTurn } from "../conversation";
 import type { SessionTreeRow } from "../session-tree";
@@ -304,11 +299,7 @@ it("shows the advanced parameter pane and its empty state", async () => {
 });
 
 it("resolves inspected steps from liveTurn and closes when the step disappears", () => {
-    const userMsg = create(MessageSchema, {
-        id: "u1",
-        role: MessageRole.USER,
-        status: MessageStatus.DONE,
-    });
+    const userMsg = wireMessage({ id: "u1", role: "user", status: "done" });
     const settledStep = makeStep({ id: "s-settled" });
     const settledTurn: ConversationTurn = {
         id: "u0",

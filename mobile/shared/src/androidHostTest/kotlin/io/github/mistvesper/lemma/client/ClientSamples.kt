@@ -1,69 +1,63 @@
 package io.github.mistvesper.lemma.client
 
-import io.github.mistvesper.gen.lemma.v1.ApiFormat
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.Model
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.ProviderSource
-import io.github.mistvesper.gen.lemma.v1.QueuedInput
-import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.gen.lemma.v1.SessionEvent
-import io.github.mistvesper.gen.lemma.v1.ToolResultKt
-import io.github.mistvesper.gen.lemma.v1.TurnOutcome
-import io.github.mistvesper.gen.lemma.v1.TurnStartedKt
-import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
-import io.github.mistvesper.gen.lemma.v1.WebProvider
-import io.github.mistvesper.gen.lemma.v1.WebProviderKt
-import io.github.mistvesper.gen.lemma.v1.blockDelta
-import io.github.mistvesper.gen.lemma.v1.boolDomain
-import io.github.mistvesper.gen.lemma.v1.contentBlock
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.listMessagesResponse
-import io.github.mistvesper.gen.lemma.v1.message
-import io.github.mistvesper.gen.lemma.v1.messageSettled
-import io.github.mistvesper.gen.lemma.v1.model
-import io.github.mistvesper.gen.lemma.v1.modelCapabilities
-import io.github.mistvesper.gen.lemma.v1.paramSpec
-import io.github.mistvesper.gen.lemma.v1.provider
-import io.github.mistvesper.gen.lemma.v1.queueUpdated
-import io.github.mistvesper.gen.lemma.v1.session
-import io.github.mistvesper.gen.lemma.v1.sessionEvent
-import io.github.mistvesper.gen.lemma.v1.stepStarted
-import io.github.mistvesper.gen.lemma.v1.textBlock
-import io.github.mistvesper.gen.lemma.v1.textDelta
-import io.github.mistvesper.gen.lemma.v1.thinkingDelta
-import io.github.mistvesper.gen.lemma.v1.toolCallStarted
-import io.github.mistvesper.gen.lemma.v1.toolCallUpdated
-import io.github.mistvesper.gen.lemma.v1.toolResult
-import io.github.mistvesper.gen.lemma.v1.turnAborted
-import io.github.mistvesper.gen.lemma.v1.turnDone
-import io.github.mistvesper.gen.lemma.v1.turnError
-import io.github.mistvesper.gen.lemma.v1.turnStarted
-import io.github.mistvesper.gen.lemma.v1.watchSessionResponse
-import io.github.mistvesper.gen.lemma.v1.webProvider
+import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.BlockDelta
+import io.github.mistvesper.lemma.core.ContentBlock
+import io.github.mistvesper.lemma.core.Failure
+import io.github.mistvesper.lemma.core.ListMessagesReply
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.ModelCapabilities
+import io.github.mistvesper.lemma.core.ParamDomain
+import io.github.mistvesper.lemma.core.ParamSpec
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.ProviderSource
+import io.github.mistvesper.lemma.core.QueuedInput
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionEvent
+import io.github.mistvesper.lemma.core.SessionEventKind
+import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.StepStart
+import io.github.mistvesper.lemma.core.ToolCallOutput
+import io.github.mistvesper.lemma.core.ToolCallStart
+import io.github.mistvesper.lemma.core.ToolResult
+import io.github.mistvesper.lemma.core.TurnOutcome
+import io.github.mistvesper.lemma.core.TurnStart
+import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.WebProviderKind
 
 /**
  * An enabled OpenAI [Model] named and identified by [id], with a context window, usage in streams,
  * and streaming on; tool calling is on unless [tools] is false.
  */
-fun sampleModel(id: String, tools: Boolean = true): Model = model {
-    this.id = id
-    name = id
-    enabled = true
-    contextWindow = 1_000_000
-    capabilities = modelCapabilities {
-        this.tools = tools
-        streamIncludeUsage = true
-    }
-    params += paramSpec {
-        key = "stream"
-        flag = boolDomain { defaultValue = true }
-    }
-}
+fun sampleModel(id: String, tools: Boolean = true): Model =
+    Model(
+        id = id,
+        name = id,
+        enabled = true,
+        contextWindow = 1_000_000,
+        vendor = "",
+        releaseDate = "",
+        capabilities =
+            ModelCapabilities(
+                tools = tools,
+                imageInput = false,
+                audioInput = false,
+                videoInput = false,
+                fileInput = false,
+                developerRole = false,
+                streamIncludeUsage = true,
+                promptCacheKey = false,
+                encryptedReasoning = false,
+                deepseekWebSearch = false,
+                glmWebSearch = false,
+                googleSearch = false,
+                urlContext = false,
+            ),
+        params = listOf(ParamSpec("stream", ParamDomain.Bool(defaultValue = true))),
+    )
 
 /** An OpenAI custom [Provider] named and identified by [id] offering [models]. */
 fun sampleProvider(
@@ -72,18 +66,22 @@ fun sampleProvider(
     enabled: Boolean = true,
     apiKey: String = "sk-test",
     name: String = id,
-): Provider = provider {
-    this.id = id
-    source = ProviderSource.PROVIDER_SOURCE_CUSTOM
-    identifier = id
-    this.name = name
-    this.enabled = enabled
-    apiFormat = ApiFormat.API_FORMAT_OPENAI
-    baseUrl = "https://api.example.com/v1"
-    apiPath = ""
-    this.apiKey = apiKey
-    this.models.addAll(models.map { sampleModel(it) })
-}
+): Provider =
+    Provider(
+        id = id,
+        source = ProviderSource.CUSTOM,
+        vendor = "",
+        identifier = id,
+        name = name,
+        enabled = enabled,
+        apiFormat = ApiFormat.OPEN_AI_COMPATIBLE,
+        baseUrl = "https://api.example.com/v1",
+        apiPath = "",
+        modelsPath = "",
+        apiKey = apiKey,
+        models = models.map { sampleModel(it) },
+        presetModified = false,
+    )
 
 /** A predefined [Provider] serving Anthropic format with tool-capable [models]. */
 fun samplePredefinedProvider(
@@ -91,117 +89,143 @@ fun samplePredefinedProvider(
     vararg models: String,
     enabled: Boolean = false,
     apiKey: String = "",
-): Provider = provider {
-    this.id = id
-    source = ProviderSource.PROVIDER_SOURCE_PREDEFINED
-    identifier = id
-    name = id
-    this.enabled = enabled
-    apiFormat = ApiFormat.API_FORMAT_ANTHROPIC
-    this.apiKey = apiKey
-    this.models.addAll(models.map { sampleModel(it) })
-}
+): Provider =
+    Provider(
+        id = id,
+        source = ProviderSource.PREDEFINED,
+        vendor = "",
+        identifier = id,
+        name = id,
+        enabled = enabled,
+        apiFormat = ApiFormat.ANTHROPIC,
+        baseUrl = "",
+        apiPath = "",
+        modelsPath = "",
+        apiKey = apiKey,
+        models = models.map { sampleModel(it) },
+        presetModified = false,
+    )
 
-/** A Protobuf [WebProvider] sample for tests. */
+/** A [WebProvider] sample for tests, adjusted by [configure]. */
 fun sampleWebProvider(
     id: String,
-    kind: WebProvider.Kind,
+    kind: WebProviderKind,
     name: String,
     enabled: Boolean = false,
-    configure: WebProviderKt.Dsl.() -> Unit = {},
-): WebProvider = webProvider {
-    this.id = id
-    this.kind = kind
-    this.name = name
-    this.enabled = enabled
-    configure()
-}
+    configure: WebProvider.() -> WebProvider = { this },
+): WebProvider =
+    WebProvider(
+            id = id,
+            kind = kind,
+            name = name,
+            enabled = enabled,
+            apiKey = "",
+            searchRank = 0,
+            fetchRank = 0,
+        )
+        .configure()
 
-/** A settled Protobuf [Message] whose default text block is its [id]. */
+/** A settled [Message] whose default text block is its [id]. */
 fun sampleMessage(
     id: String,
     role: MessageRole,
     providerId: String? = null,
     model: String? = null,
     parentId: String? = null,
-): Message = message {
-    this.id = id
-    this.role = role
-    status = MessageStatus.MESSAGE_STATUS_DONE
-    if (id.isNotEmpty()) blocks += contentBlock { text = textBlock { text = id } }
-    if (providerId != null) this.providerId = providerId
-    if (model != null) this.model = model
-    if (parentId != null) this.parentId = parentId
-}
+): Message =
+    Message(
+        id = id,
+        parentId = parentId,
+        role = role,
+        blocks = if (id.isNotEmpty()) listOf(ContentBlock.Text(id)) else emptyList(),
+        providerId = providerId,
+        model = model,
+        status = MessageStatus.DONE,
+        createdAt = 0L,
+        failure = null,
+        toolResult = null,
+        label = null,
+        contentFiltered = false,
+    )
 
 /** Replaces a [Message]'s blocks with a single text block for [text], or none when empty. */
-fun Message.withText(text: String): Message = copy {
-    blocks.clear()
-    if (text.isNotEmpty()) blocks += contentBlock { this.text = textBlock { this.text = text } }
-}
+fun Message.withText(text: String): Message =
+    copy(blocks = if (text.isNotEmpty()) listOf(ContentBlock.Text(text)) else emptyList())
 
-/** A Protobuf tool-result [Message] linked to [callId]. */
+/** A tool-result [Message] linked to [callId], its result adjusted by [configure]. */
 fun sampleToolMessage(
     id: String,
     parentId: String?,
     callId: String,
     content: String = "",
-    configure: ToolResultKt.Dsl.() -> Unit = {},
-): Message = message {
-    this.id = id
-    role = MessageRole.MESSAGE_ROLE_TOOL
-    status = MessageStatus.MESSAGE_STATUS_DONE
-    if (parentId != null) this.parentId = parentId
-    if (content.isNotEmpty()) blocks += contentBlock { text = textBlock { text = content } }
-    toolResult = toolResult {
-        toolCallId = callId
-        toolName = "tool"
-        configure()
-    }
-}
+    configure: ToolResult.() -> ToolResult = { this },
+): Message =
+    Message(
+        id = id,
+        parentId = parentId,
+        role = MessageRole.TOOL,
+        blocks = if (content.isNotEmpty()) listOf(ContentBlock.Text(content)) else emptyList(),
+        providerId = null,
+        model = null,
+        status = MessageStatus.DONE,
+        createdAt = 0L,
+        failure = null,
+        toolResult =
+            ToolResult(
+                    toolCallId = callId,
+                    toolName = "tool",
+                    isError = false,
+                    details = null,
+                    startedAt = null,
+                    finishedAt = null,
+                )
+                .configure(),
+        label = null,
+        contentFiltered = false,
+    )
 
-/** Wraps [messages] into a Protobuf [ListMessagesResponse]. */
+/** Wraps [messages] into a [ListMessagesReply]. */
 fun sampleMessageTree(
     messages: List<Message>,
     leafId: String? = messages.lastOrNull()?.id,
     activeMessageId: String? = null,
-): ListMessagesResponse = listMessagesResponse {
-    this.messages.addAll(messages)
-    if (leafId != null) this.leafId = leafId
-    if (activeMessageId != null) this.activeMessageId = activeMessageId
-}
+): ListMessagesReply =
+    ListMessagesReply(messages = messages, leafId = leafId, activeMessageId = activeMessageId)
 
-/** A Protobuf [Session] titled [title], last updated at [updatedAt] epoch milliseconds. */
+/** A [Session] titled [title], last updated at [updatedAt] epoch milliseconds. */
 fun sampleSession(
     id: String,
     title: String = id,
     updatedAt: Long = 0L,
     activeMessageId: String? = null,
-): Session = session {
-    this.id = id
-    this.title = title
-    if (updatedAt > 0L) this.updatedAt = epochTimestamp(updatedAt)
-    if (activeMessageId != null) this.activeMessageId = activeMessageId
-}
+): Session =
+    Session(
+        id = id,
+        title = title,
+        leafId = null,
+        updatedAt = updatedAt,
+        directory = null,
+        activeMessageId = activeMessageId,
+    )
 
 /**
- * Wraps [events] into one [WatchSessionResponse] frame with optional [epoch], [reset], and
- * [lastOutcome].
+ * Wraps [events] into one [SessionFrame] frame with optional [epoch], [reset], and [lastOutcome].
  */
 fun sampleWatchFrame(
     vararg events: SessionEvent,
     epoch: Long = 1L,
     reset: Boolean = false,
     lastOutcome: TurnOutcome? = null,
-): WatchSessionResponse = watchSessionResponse {
-    this.epoch = epoch
-    this.reset = reset
-    this.events.addAll(events.toList())
-    if (lastOutcome != null) this.lastOutcome = lastOutcome
-}
+): SessionFrame =
+    SessionFrame(
+        events = events.toList(),
+        epoch = epoch,
+        reset = reset,
+        lastOutcome = lastOutcome,
+    )
 
 /** Default minimal watch frame ending a turn immediately. */
-fun defaultDoneFrame(): WatchSessionResponse =
+fun defaultDoneFrame(): SessionFrame =
     sampleWatchFrame(
         sampleTurnStarted(1L, "message-1"),
         sampleTurnDone(2L),
@@ -209,25 +233,30 @@ fun defaultDoneFrame(): WatchSessionResponse =
 
 /** Stamps [occurredAt] on a [SessionEvent] when [millis] is non-null. */
 fun SessionEvent.at(millis: Long?): SessionEvent =
-    if (millis == null) this else copy { occurredAt = epochTimestamp(millis) }
+    if (millis == null) this else copy(occurredAt = millis)
 
 fun sampleTurnStarted(
     seq: Long,
     messageId: String,
     parentId: String? = null,
     content: String = "",
-    configure: TurnStartedKt.Dsl.() -> Unit = {},
-): SessionEvent = sessionEvent {
-    this.seq = seq
-    turnStarted = turnStarted {
-        this.messageId = messageId
-        if (parentId != null) this.parentId = parentId
-        this.content = content
-        providerId = "openai"
-        model = "gpt-4o"
-        configure()
-    }
-}
+    configure: TurnStart.() -> TurnStart = { this },
+): SessionEvent =
+    SessionEvent(
+        seq = seq,
+        occurredAt = 0L,
+        kind =
+            SessionEventKind.TurnStarted(
+                TurnStart(
+                        messageId = messageId,
+                        parentId = parentId,
+                        content = content,
+                        providerId = "openai",
+                        model = "gpt-4o",
+                    )
+                    .configure()
+            ),
+    )
 
 fun sampleStepStarted(
     seq: Long,
@@ -235,43 +264,45 @@ fun sampleStepStarted(
     parentId: String,
     providerId: String = "openai",
     model: String = "gpt-4o",
-): SessionEvent = sessionEvent {
-    this.seq = seq
-    stepStarted = stepStarted {
-        this.messageId = messageId
-        this.parentId = parentId
-        this.providerId = providerId
-        this.model = model
-    }
-}
+): SessionEvent =
+    SessionEvent(
+        seq = seq,
+        occurredAt = 0L,
+        kind =
+            SessionEventKind.StepStarted(
+                StepStart(
+                    messageId = messageId,
+                    parentId = parentId,
+                    providerId = providerId,
+                    model = model,
+                )
+            ),
+    )
 
 fun sampleTextDelta(
     seq: Long,
     blockIndex: Int,
     content: String,
     at: Long? = null,
-): SessionEvent = sessionEvent {
-    this.seq = seq
-    if (at != null) occurredAt = epochTimestamp(at)
-    blockDelta = blockDelta {
-        this.blockIndex = blockIndex
-        text = textDelta { this.content = content }
-    }
-}
+): SessionEvent =
+    SessionEvent(
+        seq = seq,
+        occurredAt = at ?: 0L,
+        kind = SessionEventKind.TextDelta(BlockDelta(blockIndex = blockIndex, content = content)),
+    )
 
 fun sampleThinkingDelta(
     seq: Long,
     blockIndex: Int,
     content: String,
     at: Long? = null,
-): SessionEvent = sessionEvent {
-    this.seq = seq
-    if (at != null) occurredAt = epochTimestamp(at)
-    blockDelta = blockDelta {
-        this.blockIndex = blockIndex
-        thinking = thinkingDelta { this.content = content }
-    }
-}
+): SessionEvent =
+    SessionEvent(
+        seq = seq,
+        occurredAt = at ?: 0L,
+        kind =
+            SessionEventKind.ThinkingDelta(BlockDelta(blockIndex = blockIndex, content = content)),
+    )
 
 fun sampleToolCallStarted(
     seq: Long,
@@ -279,58 +310,53 @@ fun sampleToolCallStarted(
     callId: String,
     name: String,
     arguments: String,
-): SessionEvent = sessionEvent {
-    this.seq = seq
-    toolCallStarted = toolCallStarted {
-        this.blockIndex = blockIndex
-        this.callId = callId
-        this.name = name
-        this.arguments = arguments
-    }
-}
+): SessionEvent =
+    SessionEvent(
+        seq = seq,
+        occurredAt = 0L,
+        kind =
+            SessionEventKind.ToolCallStarted(
+                ToolCallStart(
+                    blockIndex = blockIndex,
+                    callId = callId,
+                    name = name,
+                    arguments = arguments,
+                )
+            ),
+    )
 
 fun sampleToolCallUpdated(
     seq: Long,
     callId: String,
     delta: String,
     at: Long? = null,
-): SessionEvent = sessionEvent {
-    this.seq = seq
-    if (at != null) occurredAt = epochTimestamp(at)
-    toolCallUpdated = toolCallUpdated {
-        this.callId = callId
-        outputDelta = delta
-    }
-}
+): SessionEvent =
+    SessionEvent(
+        seq = seq,
+        occurredAt = at ?: 0L,
+        kind =
+            SessionEventKind.ToolCallUpdated(ToolCallOutput(callId = callId, outputDelta = delta)),
+    )
 
 fun sampleMessageSettled(seq: Long, message: Message, at: Long? = null): SessionEvent =
-    sessionEvent {
-        this.seq = seq
-        if (at != null) occurredAt = epochTimestamp(at)
-        messageSettled = messageSettled { this.message = message }
-    }
+    SessionEvent(
+        seq = seq,
+        occurredAt = at ?: 0L,
+        kind = SessionEventKind.MessageSettled(message),
+    )
 
 fun sampleQueueUpdated(seq: Long, items: List<QueuedInput>, at: Long? = null): SessionEvent =
-    sessionEvent {
-        this.seq = seq
-        if (at != null) occurredAt = epochTimestamp(at)
-        queueUpdated = queueUpdated { this.items.addAll(items) }
-    }
+    SessionEvent(
+        seq = seq,
+        occurredAt = at ?: 0L,
+        kind = SessionEventKind.QueueUpdated(items),
+    )
 
-fun sampleTurnDone(seq: Long, at: Long? = null): SessionEvent = sessionEvent {
-    this.seq = seq
-    if (at != null) occurredAt = epochTimestamp(at)
-    turnDone = turnDone {}
-}
+fun sampleTurnDone(seq: Long, at: Long? = null): SessionEvent =
+    SessionEvent(seq = seq, occurredAt = at ?: 0L, kind = SessionEventKind.TurnDone)
 
-fun sampleTurnAborted(seq: Long, at: Long? = null): SessionEvent = sessionEvent {
-    this.seq = seq
-    if (at != null) occurredAt = epochTimestamp(at)
-    turnAborted = turnAborted {}
-}
+fun sampleTurnAborted(seq: Long, at: Long? = null): SessionEvent =
+    SessionEvent(seq = seq, occurredAt = at ?: 0L, kind = SessionEventKind.TurnAborted)
 
-fun sampleTurnError(seq: Long, failure: Failure, at: Long? = null): SessionEvent = sessionEvent {
-    this.seq = seq
-    if (at != null) occurredAt = epochTimestamp(at)
-    turnError = turnError { this.failure = failure }
-}
+fun sampleTurnError(seq: Long, failure: Failure, at: Long? = null): SessionEvent =
+    SessionEvent(seq = seq, occurredAt = at ?: 0L, kind = SessionEventKind.TurnError(failure))

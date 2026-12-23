@@ -1,28 +1,26 @@
 failure:
-  invalidArgument:
+  reason:
     contextLimit:
       en: "The conversation is longer than the model's context window, start a new session or switch models"
       zh: "会话内容超出模型的上下文上限，请新建会话或切换模型"
     providerRejected:
       en: "The provider rejected the request, see the details"
       zh: "服务商拒绝了请求，请查看详情"
-  notFound:
-    session:
+    sessionNotFound:
       en: "This session no longer exists"
       zh: "会话不存在"
-    provider:
+    providerNotFound:
       en: "This provider no longer exists"
       zh: "服务商不存在"
-    message:
+    messageNotFound:
       en: "This message no longer exists"
       zh: "消息不存在"
-    directory:
+    directoryNotFound:
       en: "This directory doesn't exist, choose another one"
       zh: "该目录不存在，请重新选择"
-    model:
+    modelNotFound:
       en: "This model can't be found, choose another one"
       zh: "找不到该模型，请选择其他模型"
-  failedPrecondition:
     sessionBusy:
       en: "Wait for the current reply to finish"
       zh: "请等待当前回复结束后再操作"
@@ -32,15 +30,12 @@ failure:
     endpointMismatch:
       en: "The provider's answer doesn't match its API format, check the base URL and model ID"
       zh: "服务商的响应与 API 格式不符，请检查接口地址和模型 ID"
-  unauthenticated:
     apiKeyInvalid:
       en: "The API key is invalid, update it in the provider settings"
       zh: "API 密钥无效，请在服务商设置中更新"
-  permissionDenied:
     providerDenied:
       en: "The provider denied access, check the account's permissions, region, or billing"
       zh: "服务商拒绝访问，请检查账户权限、地区或计费设置"
-  resourceExhausted:
     rateLimited:
       en: "The provider is limiting requests, try again later"
       zh: "服务商限流，请稍后重试"
@@ -50,13 +45,6 @@ failure:
     rateOrQuota:
       en: "The provider is limiting requests or the quota is used up, try again later or switch models"
       zh: "服务商限流或额度不足，请稍后重试或切换模型"
-  unavailable:
-    engineDisconnected:
-      en: "Connection failed, try again"
-      zh: "连接失败，请重试"
-    requestTimeout:
-      en: "The request timed out, try again"
-      zh: "请求超时，请重试"
     providerUnreachable:
       en: "Can't reach the provider, check the network, proxy, and base URL"
       zh: "连不上服务商，请检查网络、代理服务器和接口地址"
@@ -69,14 +57,16 @@ failure:
     replyInterrupted:
       en: "The reply was interrupted, try again"
       zh: "回复中断，请重试"
-  dataLoss:
-    apiKeyUnreadable:
-      en: "The saved API key can't be read, enter it again"
-      zh: "已保存的 API 密钥无法读取，请重新填写"
-  internal:
-    general:
+    internal:
       en: "Internal error"
       zh: "程序内部错误"
+  client:
+    engineDisconnected:
+      en: "Connection failed, try again"
+      zh: "连接失败，请重试"
+    requestTimeout:
+      en: "The request timed out, try again"
+      zh: "请求超时，请重试"
   field:
     providerIdentifier:
       en: "Provider ID"

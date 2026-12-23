@@ -1,7 +1,13 @@
-import { app, BrowserWindow, ipcMain, Menu } from "electron";
+import {
+    app,
+    BrowserWindow,
+    ipcMain,
+    Menu,
+    MessageChannelMain,
+} from "electron";
 import started from "electron-squirrel-startup";
 
-import { registerAppScheme, serveApp } from "./app-protocol";
+import { isAppUrl, registerAppScheme, serveApp } from "./app-protocol";
 import { appendDesktopLog } from "./desktop-log";
 import { createEngineProcess } from "./engine";
 import {
@@ -47,8 +53,18 @@ ipcMain.on("set-titlebar", (_event, state: unknown) => {
     }
 });
 
-ipcMain.on("engine-endpoint", (event) => {
-    event.returnValue = engine.endpoint();
+ipcMain.on("connect-engine", ({ senderFrame }) => {
+    if (
+        senderFrame === null ||
+        senderFrame !== activeWindow()?.webContents.mainFrame ||
+        !isAppUrl(senderFrame.url)
+    ) {
+        console.error("engine connection refused:", senderFrame?.url);
+        return;
+    }
+    const { port1, port2 } = new MessageChannelMain();
+    engine.connect(port1);
+    senderFrame.postMessage("engine-port", null, [port2]);
 });
 
 engine.onExit((detail) => {

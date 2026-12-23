@@ -1,0 +1,80 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
+use lemma_core::{Failure, FailureReason, Field, FieldRule, FieldViolation};
+use lemma_store::provider::ProviderError;
+use lemma_store::session::SessionError;
+use uuid::Uuid;
+
+use crate::agent::AgentError;
+use crate::failure_log;
+
+/// The failure for an error no user can fix, recorded as one error event.
+pub(crate) fn internal(detail: String) -> Failure {
+    let failure = Failure::new(FailureReason::Internal, detail);
+    failure_log::log(&failure, "request failed with an internal error");
+    failure
+}
+
+pub(super) fn parse_id(id: &str) -> Result<Uuid, Failure> {
+    Uuid::parse_str(id).map_err(|e| internal(format!("invalid id `{id}`: {e}")))
+}
+
+pub(super) fn from_provider(error: ProviderError) -> Failure {
+    match error {
+        ProviderError::Invalid(violations) => rejected(FailureReason::InvalidFields(violations)),
+        ProviderError::IdentifierTaken => broken_field(Field::ProviderIdentifier, FieldRule::Taken),
+        ProviderError::KeyRequired => rejected(FailureReason::ApiKeyRequired),
+        ProviderError::ModelRequired => broken_field(Field::Model, FieldRule::Required),
+        ProviderError::ModelNotFound => rejected(FailureReason::ModelNotFound),
+        ProviderError::NotFound => rejected(FailureReason::ProviderNotFound),
+        ProviderError::ModelParamsInvalid(_) | ProviderError::Store(_) => {
+            internal(error.to_string())
+        }
+        ProviderError::Fetch(failure) | ProviderError::Check(failure) => {
+            failure_log::log(&failure, "request failed on a provider failure");
+            failure
+        }
+    }
+}
+
+pub(super) fn from_session(error: SessionError) -> Failure {
+    match error {
+        SessionError::TitleRequired => broken_field(Field::SessionTitle, FieldRule::Required),
+        SessionError::NotFound => rejected(FailureReason::SessionNotFound),
+        SessionError::MessageNotFound => rejected(FailureReason::MessageNotFound),
+        SessionError::DirectoryNotFound(directory) => {
+            Failure::new(FailureReason::DirectoryNotFound, directory)
+        }
+        SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
+            internal(error.to_string())
+        }
+    }
+}
+
+pub(super) fn from_agent(error: AgentError) -> Failure {
+    match error {
+        AgentError::ContentRequired => broken_field(Field::MessageContent, FieldRule::Required),
+        AgentError::ModelRequired => broken_field(Field::Model, FieldRule::Required),
+        AgentError::ProviderNotFound => rejected(FailureReason::ProviderNotFound),
+        AgentError::Provider(error) => from_provider(error),
+        AgentError::SessionNotFound => rejected(FailureReason::SessionNotFound),
+        AgentError::MessageNotFound => rejected(FailureReason::MessageNotFound),
+        AgentError::SessionBusy => rejected(FailureReason::SessionBusy),
+        AgentError::DirectoryNotFound(directory) => {
+            Failure::new(FailureReason::DirectoryNotFound, directory)
+        }
+        AgentError::InvalidBranchPoint | AgentError::Store(_) | AgentError::Workspace(_) => {
+            internal(error.to_string())
+        }
+    }
+}
+
+fn rejected(reason: FailureReason) -> Failure {
+    Failure::new(reason, String::new())
+}
+
+fn broken_field(field: Field, rule: FieldRule) -> Failure {
+    rejected(FailureReason::InvalidFields(vec![FieldViolation::new(
+        field, rule,
+    )]))
+}

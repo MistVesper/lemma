@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use lemma_core::{Connector, ContextWindowRegistry};
 
-use crate::crypto;
 use crate::json_file::JsonFile;
 use crate::provider::preset;
 use crate::provider::provider_error::ProviderError;
@@ -24,7 +23,6 @@ use super::provider_view::ProviderView;
 /// providers.
 pub struct ProviderService<C> {
     pub(super) settings: JsonFile<ProviderFile>,
-    key: [u8; 32],
     pub(super) connector: C,
     pub(super) context_windows: Mutex<Option<(Instant, Arc<ContextWindowRegistry>)>>,
 }
@@ -44,80 +42,25 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::Store`] naming the file when it cannot be read or
     /// parsed; the file is left as it was.
-    pub fn open(data_dir: &Path, secret_key: &str, connector: C) -> Result<Self, ProviderError> {
+    pub fn open(data_dir: &Path, connector: C) -> Result<Self, ProviderError> {
         Ok(Self {
             settings: JsonFile::open(data_dir.join("providers.json"))?,
-            key: crypto::derive_key(secret_key),
             connector,
             context_windows: Mutex::new(None),
         })
     }
 
-    pub(super) fn seal_key(&self, plain: &str) -> Result<String, ProviderError> {
-        if plain.is_empty() {
-            return Ok(String::new());
-        }
-        crypto::seal(&self.key, plain).map_err(ProviderError::Seal)
-    }
-
-    pub(super) fn open_key(&self, stored: &str) -> Result<String, ProviderError> {
-        if stored.is_empty() {
-            return Ok(String::new());
-        }
-        crypto::open(&self.key, stored).map_err(ProviderError::KeyUnreadable)
-    }
-
-    pub(super) fn view(
-        &self,
-        provider: &StoredProvider,
-    ) -> Result<Option<ProviderView>, ProviderError> {
-        let (vendor, preset_modified) = match provider.source {
-            ProviderSource::Custom => (String::new(), false),
-            ProviderSource::Predefined => {
-                let Some(preset) = preset::find(&provider.identifier) else {
-                    return Ok(None);
-                };
-                (preset.vendor.to_owned(), preset.is_modified(provider))
-            }
-        };
-        Ok(Some(ProviderView {
-            id: provider.id,
-            source: provider.source,
-            vendor,
-            identifier: provider.identifier.clone(),
-            name: provider.name.clone(),
-            api_format: provider.api_format,
-            base_url: provider.base_url.clone(),
-            api_path: provider.api_path.clone(),
-            models_path: provider.models_path.clone(),
-            api_key: self.open_key(&provider.api_key)?,
-            models: provider.models.clone(),
-            enabled: provider.enabled,
-            preset_modified,
-        }))
-    }
-
     /// Lists predefined providers in catalog order, followed by custom providers in creation order.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::KeyUnreadable`] when opening a stored key fails.
-    pub async fn list(&self) -> Result<Vec<ProviderView>, ProviderError> {
+    pub async fn list(&self) -> Vec<ProviderView> {
         let mut views: Vec<_> = self
             .settings
-            .read(|settings| {
-                settings
-                    .providers
-                    .iter()
-                    .filter_map(|provider| self.view(provider).transpose())
-                    .collect::<Result<_, _>>()
-            })
-            .await?;
+            .read(|settings| settings.providers.iter().filter_map(view).collect())
+            .await;
         views.sort_by_key(|view| match view.source {
             ProviderSource::Predefined => (0, preset::catalog_index(&view.identifier).unwrap_or(0)),
             ProviderSource::Custom => (1, 0),
         });
-        Ok(views)
+        views
     }
 
     /// Validates and stores a new custom provider; a blank name stores the identifier.
@@ -126,8 +69,7 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::Invalid`] listing every rule the input broke,
     /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
-    /// [`ProviderError::IdentifierTaken`] when the custom identifier is taken,
-    /// [`ProviderError::Seal`] when sealing fails, and
+    /// [`ProviderError::IdentifierTaken`] when the custom identifier is taken, and
     /// [`ProviderError::Store`] when `providers.json` cannot be written.
     pub async fn create(&self, input: CreateProviderInput) -> Result<ProviderView, ProviderError> {
         let mut violations = Vec::new();
@@ -153,7 +95,7 @@ impl<C: Connector> ProviderService<C> {
             identifier: identifier.to_owned(),
             name: name.to_owned(),
             base_url: base_url.to_owned(),
-            api_key: self.seal_key(&input.api_key)?,
+            api_key: input.api_key,
             api_path: input.api_path.trim().to_owned(),
             models_path: input.models_path.trim().to_owned(),
             models: validated.models,
@@ -172,7 +114,7 @@ impl<C: Connector> ProviderService<C> {
                 Ok(provider)
             })
             .await?;
-        self.view(&created)?.ok_or(ProviderError::NotFound)
+        view(&created).ok_or(ProviderError::NotFound)
     }
 
     /// Deletes a custom provider.
@@ -196,4 +138,29 @@ impl<C: Connector> ProviderService<C> {
             })
             .await
     }
+}
+
+pub(super) fn view(provider: &StoredProvider) -> Option<ProviderView> {
+    let (vendor, preset_modified) = match provider.source {
+        ProviderSource::Custom => (String::new(), false),
+        ProviderSource::Predefined => {
+            let preset = preset::find(&provider.identifier)?;
+            (preset.vendor.to_owned(), preset.is_modified(provider))
+        }
+    };
+    Some(ProviderView {
+        id: provider.id,
+        source: provider.source,
+        vendor,
+        identifier: provider.identifier.clone(),
+        name: provider.name.clone(),
+        api_format: provider.api_format,
+        base_url: provider.base_url.clone(),
+        api_path: provider.api_path.clone(),
+        models_path: provider.models_path.clone(),
+        api_key: provider.api_key.clone(),
+        models: provider.models.clone(),
+        enabled: provider.enabled,
+        preset_modified,
+    })
 }

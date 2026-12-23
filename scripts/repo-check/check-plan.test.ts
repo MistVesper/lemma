@@ -4,7 +4,7 @@ import test from "node:test";
 import { selectChecks } from "./check-plan.ts";
 
 const DEPENDENTS: Readonly<Record<string, readonly string[]>> = {
-    "lemma-core": ["lemma-engine", "lemma-exec", "lemma-store"],
+    "lemma-core": ["lemma-engine", "lemma-exec", "lemma-store", "lemma-uniffi"],
     "lemma-engine": ["lemma-daemon", "lemma-napi", "lemma-uniffi"],
     "lemma-exec": ["lemma-engine"],
     "lemma-store": ["lemma-engine"],
@@ -72,16 +72,62 @@ void test("selectChecks expands lemma-engine edits to direct host dependents", (
     assert.deepEqual(plan.consentRequired, []);
 });
 
-void test("selectChecks marks workspace Rust and Android checks as requiring consent", () => {
-    const plan = selectChecks(["proto/lemma/v1/session.proto"], DEPENDENTS);
-    assert.ok(plan.commands.includes("just proto-build"));
-    assert.ok(plan.consentRequired.includes("just rust-lint-check"));
-    assert.ok(plan.consentRequired.includes("just rust-test"));
-    assert.ok(plan.consentRequired.includes("just mobile-android-test"));
+void test("selectChecks runs every client's checks when lemma-core sources change", () => {
+    const plan = selectChecks(
+        ["crates/lemma-core/src/wire/session.rs"],
+        DEPENDENTS,
+    );
+    assert.ok(plan.commands.includes("just web-build"));
+    assert.ok(plan.commands.includes("just web-test"));
+    assert.ok(plan.commands.includes("just desktop-build"));
+    assert.deepEqual(plan.consentRequired, [
+        "just mobile-android-lint-check",
+        "just mobile-android-build",
+        "just mobile-android-test",
+    ]);
 
-    const cargoPlan = selectChecks(["Cargo.toml"], DEPENDENTS);
-    assert.ok(cargoPlan.consentRequired.includes("just rust-lint-check"));
-    assert.ok(cargoPlan.consentRequired.includes("just rust-test"));
+    const testPlan = selectChecks(
+        ["crates/lemma-core/tests/wire.rs"],
+        DEPENDENTS,
+    );
+    assert.ok(!testPlan.commands.includes("just web-build"));
+    assert.deepEqual(testPlan.consentRequired, []);
+});
+
+void test("selectChecks maps each client's host crate to that client's checks", () => {
+    const napiPlan = selectChecks(["crates/lemma-napi/src/lib.rs"], DEPENDENTS);
+    assert.ok(napiPlan.commands.includes("just desktop-build"));
+    assert.ok(napiPlan.commands.includes("just desktop-test"));
+    assert.ok(!napiPlan.commands.includes("just web-test"));
+    assert.deepEqual(napiPlan.consentRequired, []);
+
+    const uniffiPlan = selectChecks(
+        ["crates/lemma-uniffi/uniffi.toml"],
+        DEPENDENTS,
+    );
+    assert.ok(uniffiPlan.consentRequired.includes("just mobile-android-test"));
+    assert.ok(!uniffiPlan.commands.includes("just desktop-build"));
+});
+
+void test("selectChecks rebuilds web and desktop when the wire generator changes", () => {
+    const plan = selectChecks(["scripts/wire/gen-wire.ts"], DEPENDENTS);
+    assert.ok(plan.commands.includes("just web-build"));
+    assert.ok(plan.commands.includes("just desktop-build"));
+    assert.deepEqual(plan.consentRequired, []);
+});
+
+void test("selectChecks marks workspace Rust and Android checks as requiring consent", () => {
+    const plan = selectChecks(
+        ["Cargo.toml", "mobile/shared/build.gradle.kts"],
+        DEPENDENTS,
+    );
+    assert.deepEqual(plan.consentRequired, [
+        "just rust-lint-check",
+        "just rust-test",
+        "just mobile-android-lint-check",
+        "just mobile-android-build",
+        "just mobile-android-test",
+    ]);
 });
 
 void test("selectChecks includes glossary-check when glossary.yaml or docs change", () => {
@@ -96,6 +142,36 @@ void test("selectChecks includes glossary-check and client checks when i18n sour
     assert.ok(plan.commands.includes("just glossary-check"));
     assert.ok(plan.commands.includes("just web-test"));
     assert.ok(plan.consentRequired.includes("just mobile-android-test"));
+});
+
+void test("selectChecks runs lemma-core checks when copy its tests read changes", () => {
+    for (const file of ["failure.yaml", "modelFeature.yaml"]) {
+        const plan = selectChecks([`i18n/messages/${file}`], DEPENDENTS);
+        assert.ok(
+            plan.commands.includes(
+                "cargo clippy -p lemma-core --all-targets -- -D warnings",
+            ),
+            file,
+        );
+        assert.ok(
+            plan.commands.includes("cargo nextest run -p lemma-core"),
+            file,
+        );
+        assert.ok(plan.commands.includes("just web-test"), file);
+    }
+
+    const mixedPlan = selectChecks(
+        ["i18n/messages/failure.yaml", "crates/lemma-store/src/session.rs"],
+        DEPENDENTS,
+    );
+    assert.ok(
+        mixedPlan.commands.includes(
+            "cargo nextest run -p lemma-core -p lemma-engine -p lemma-store",
+        ),
+    );
+
+    const otherPlan = selectChecks(["i18n/messages/provider.yaml"], DEPENDENTS);
+    assert.ok(!otherPlan.commands.includes("just rust-fmt-check"));
 });
 
 void test("selectChecks runs format checks across all TypeScript scopes when .oxfmtrc.json changes", () => {

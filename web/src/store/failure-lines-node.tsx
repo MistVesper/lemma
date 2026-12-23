@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import type { ClientFailure } from "@/rpc/errors";
 
 import { FailureLines } from "./failure-notice";
 
@@ -10,7 +10,7 @@ import { FailureLines } from "./failure-notice";
  * has no such lines.
  */
 export function failureLinesNode(
-    failure: Failure | undefined,
+    failure: ClientFailure | undefined,
     lines: readonly string[],
     t: TFunction,
 ): ReactNode | undefined {

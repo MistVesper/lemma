@@ -11,8 +11,7 @@ import {
     TooltipTrigger,
 } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS, knownApiFormat } from "../api-format";
-import { ProviderSource } from "../store";
+import { API_FORMAT_I18N_KEYS } from "../api-format";
 import type { Provider } from "../store";
 
 interface ProviderListPaneProps {
@@ -79,11 +78,7 @@ function ProviderGroup({
                         <TooltipContent side="right">
                             {displayName}
                             <span className="opacity-70">
-                                {t(
-                                    API_FORMAT_I18N_KEYS[
-                                        knownApiFormat(provider.apiFormat)
-                                    ],
-                                )}
+                                {t(API_FORMAT_I18N_KEYS[provider.apiFormat])}
                             </span>
                         </TooltipContent>
                     </Tooltip>
@@ -109,11 +104,9 @@ export function ProviderListPane({
 }: ProviderListPaneProps) {
     const { t } = useTranslation();
     const predefinedProviders = providers.filter(
-        (p) => p.source === ProviderSource.PREDEFINED,
+        (p) => p.source === "predefined",
     );
-    const customProviders = providers.filter(
-        (p) => p.source === ProviderSource.CUSTOM,
-    );
+    const customProviders = providers.filter((p) => p.source === "custom");
 
     return (
         <section

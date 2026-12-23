@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Message } from "@/gen/lemma/v1/session_pb";
 import { isShortcutIgnored } from "@/ui";
 
+import type { ClientMessage } from "./client-message";
 import type { ActiveRightPane } from "./components/SessionRightPane";
 import type { Conversation } from "./conversation";
 import { buildSessionTree } from "./session-tree";
@@ -39,7 +39,7 @@ const EMPTY_TREE = { rows: [] as SessionTreeRow[], pathCount: 0 };
 export function useSessionRightPane(
     sessionId: string,
     conversation: Conversation,
-    messages: readonly Message[],
+    messages: readonly ClientMessage[],
     treeLeafId: string | undefined,
 ): SessionRightPaneController {
     const [pane, setPane] = useState<RightPaneState>({ mode: "closed" });

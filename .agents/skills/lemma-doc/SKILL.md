@@ -11,7 +11,7 @@ Write enough to preserve the contract, then remove reasoning transcripts, repeti
 
 - Require an explicit scope for audits or trimming; default to `automatic` mode (report findings in review tasks, apply clear changes in edit tasks; ask calibration questions only when the user requests interactive mode).
 - Search tracked files only (`git ls-files`), excluding gitignored build outputs.
-- Update owners before derivatives: [proto/AGENTS.md](../../../proto/AGENTS.md) for RPC contracts, [design/README.md](../../../design/README.md) for design tokens, `lemma-uniffi` for UniFFI bindings, and [i18n/README.md](../../../i18n/README.md) for UI strings.
+- Update owners before derivatives: [`wire.rs`](../../../crates/lemma-core/src/wire.rs) for wire contracts, [design/README.md](../../../design/README.md) for design tokens, `lemma-uniffi` for UniFFI bindings, and [i18n/README.md](../../../i18n/README.md) for UI strings.
 
 ## Documentation workflow
 
@@ -19,7 +19,7 @@ Write enough to preserve the contract, then remove reasoning transcripts, repeti
 2. Place the page at its owning tier. Keep crate and package contracts beside their code; use `docs/` for cross-crate architecture, workflow, and shared conventions. Link to any fact that already has an authoritative home instead of copying it.
 3. Classify the page as tutorial or reference, then follow [document structure](../../../docs/AGENTS.md#document-structure).
 4. For paired documents, update the counterpart in the same pass with [glossary.yaml](../../../docs/glossary/glossary.yaml) loaded ([lemma-translate-docs](../lemma-translate-docs/SKILL.md)).
-5. Fact-check every operation, command, default, error, and platform difference against the current checkout: read the authoritative source (`justfile`, `package.json`, `Cargo.toml`, `.proto`, `design/tokens.json`), run claimed commands when permitted (or state how to verify commands needing keys, devices, or unapproved workspace builds), and delete anything that fails to reproduce.
+5. Fact-check every operation, command, default, error, and platform difference against the current checkout: read the authoritative source (`justfile`, `package.json`, `Cargo.toml`, `crates/lemma-core/src/wire.rs`, `design/tokens.json`), run claimed commands when permitted (or state how to verify commands needing keys, devices, or unapproved workspace builds), and delete anything that fails to reproduce.
 6. Run the checks in [Validation](#validation), then re-read the diff for accuracy and brevity.
 
 ## Editorial standard: preserve the complete proposition

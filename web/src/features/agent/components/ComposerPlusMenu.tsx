@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
+import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 import {
     Button,
     DropdownMenu,
@@ -64,20 +64,20 @@ export function ComposerPlusMenu({
                         }
                     >
                         <DropdownMenuRadioItem
-                            value={WebSearchMode.OFF}
+                            value="off"
                             closeOnClick
                         >
                             {t("session.webSearchOff")}
                         </DropdownMenuRadioItem>
                         <DropdownMenuRadioItem
-                            value={WebSearchMode.BUILTIN}
+                            value="builtin"
                             disabled={!builtinWebSearch}
                             closeOnClick
                         >
                             {t("session.webSearchBuiltin")}
                         </DropdownMenuRadioItem>
                         <DropdownMenuRadioItem
-                            value={WebSearchMode.TOOL}
+                            value="tool"
                             closeOnClick
                         >
                             {t("session.webSearchTool")}

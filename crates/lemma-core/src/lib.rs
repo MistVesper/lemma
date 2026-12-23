@@ -1,4 +1,4 @@
-//! Canonical agent trace types, algebraic model parameter catalog, and adapter contracts.
+//! Canonical agent trace types, algebraic model parameter catalog, adapter contracts, and client wire contracts.
 
 mod adapter;
 mod content_block;
@@ -20,6 +20,7 @@ mod thinking_replay;
 mod tool_call_replay;
 mod tool_spec;
 mod usage;
+pub mod wire;
 
 pub use adapter::{Adapter, BoxEventStream, Connector};
 pub use content_block::{
@@ -51,3 +52,6 @@ pub use thinking_replay::ThinkingReplay;
 pub use tool_call_replay::ToolCallReplay;
 pub use tool_spec::ToolSpec;
 pub use usage::Usage;
+
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();

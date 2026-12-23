@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import path from "node:path";
+import { MessageChannelMain } from "electron";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createEngineProcess } from "./engine";
@@ -28,6 +29,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("electron", () => ({
     app: mocks.app,
     utilityProcess: { fork: mocks.fork },
+    MessageChannelMain: class {
+        port1 = { close: () => {} };
+    },
 }));
 
 vi.mock("./desktop-log", () => ({ appendDesktopLog: mocks.appendDesktopLog }));
@@ -44,7 +48,12 @@ const fakeUtility = (): FakeUtility => {
     });
 };
 
-const READY = { type: "ready", port: 51234, token: "secret-token-hex" };
+const READY = { type: "ready" };
+
+const fakePort = () => {
+    const port = new MessageChannelMain().port1;
+    return { port, close: vi.spyOn(port, "close") };
+};
 
 let proc: FakeUtility;
 let engine: EngineProcess;
@@ -65,16 +74,10 @@ afterEach(() => {
 
 it("forks the engine host with the addon of the selected profile and userData", async () => {
     process.env.LEMMA_ENGINE_PROFILE = "release";
-    expect(engine.endpoint()).toBeNull();
     const started = engine.start();
     proc.emit("message", READY);
-    const endpoint = await started;
+    await started;
 
-    expect(endpoint).toEqual({
-        baseUrl: "http://127.0.0.1:51234",
-        token: "secret-token-hex",
-    });
-    expect(engine.endpoint()).toEqual(endpoint);
     expect(mocks.fork).toHaveBeenCalledWith(
         expect.stringMatching(/engine-host\.cjs$/u),
         [expect.stringContaining(`${path.sep}release${path.sep}`), "/userData"],
@@ -106,7 +109,6 @@ it("rejects and kills the engine when it fails to open", async () => {
 
     await expect(started).rejects.toThrow("open providers: locked");
     expect(proc.kill).toHaveBeenCalled();
-    expect(engine.endpoint()).toBeNull();
 });
 
 it("logs and ignores malformed messages while waiting for readiness", async () => {
@@ -142,7 +144,7 @@ it("refuses a second start while the engine runs", async () => {
     await expect(engine.start()).rejects.toThrow("engine already running");
 });
 
-it("notifies the exit listener and clears the endpoint when a ready engine crashes", async () => {
+it("notifies the exit listener when a ready engine crashes", async () => {
     const supersededExit = vi.fn<(detail: string) => void>();
     engine.onExit(supersededExit);
     const exits: string[] = [];
@@ -159,7 +161,6 @@ it("notifies the exit listener and clears the endpoint when a ready engine crash
     expect(mocks.appendDesktopLog).toHaveBeenCalledWith(
         "engine exited after ready with code 9",
     );
-    expect(engine.endpoint()).toBeNull();
 });
 
 it("asks the engine to stop and does not report the exit as a crash", async () => {
@@ -172,7 +173,6 @@ it("asks the engine to stop and does not report the exit as a crash", async () =
     await started;
 
     const stopped = engine.stop();
-    expect(engine.endpoint()).toBeNull();
     expect(proc.postMessage).toHaveBeenCalledWith({ type: "stop" }, []);
     proc.emit("exit", 0);
     await stopped;
@@ -226,10 +226,9 @@ it("awaits an engine that is still opening instead of the stop grace period", as
         new Error("engine exited before ready (code 0)"),
     );
     expect(exits).toEqual([]);
-    expect(engine.endpoint()).toBeNull();
 });
 
-it("keeps the endpoint unpublished when the engine announces readiness after a stop", async () => {
+it("does not report an exit as a crash when the engine announces readiness after a stop", async () => {
     const exits: string[] = [];
     engine.onExit((detail) => {
         exits.push(detail);
@@ -239,11 +238,49 @@ it("keeps the endpoint unpublished when the engine announces readiness after a s
     proc.emit("message", READY);
     await started;
 
-    expect(engine.endpoint()).toBeNull();
-
     proc.emit("exit", 0);
     await stopped;
 
     expect(proc.kill).not.toHaveBeenCalled();
     expect(exits).toEqual([]);
+});
+
+it("passes the port of a client to a ready engine", async () => {
+    const started = engine.start();
+    proc.emit("message", READY);
+    await started;
+    const { port, close } = fakePort();
+
+    engine.connect(port);
+
+    expect(proc.postMessage).toHaveBeenCalledExactlyOnceWith(
+        { type: "connect" },
+        [port],
+    );
+    expect(close).not.toHaveBeenCalled();
+});
+
+it("closes the port of a client while no ready engine runs", async () => {
+    const early = fakePort();
+    engine.connect(early.port);
+    const started = engine.start();
+    const opening = fakePort();
+    engine.connect(opening.port);
+    proc.emit("message", READY);
+    await started;
+    const stopped = engine.stop();
+    const stopping = fakePort();
+    engine.connect(stopping.port);
+    proc.emit("exit", 0);
+    await stopped;
+    const late = fakePort();
+    engine.connect(late.port);
+
+    for (const { close } of [early, opening, stopping, late]) {
+        expect(close).toHaveBeenCalledOnce();
+    }
+    expect(proc.postMessage).toHaveBeenCalledExactlyOnceWith(
+        { type: "stop" },
+        [],
+    );
 });

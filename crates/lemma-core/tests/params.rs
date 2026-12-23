@@ -1,6 +1,6 @@
 //! Parameter catalog validation, normalization, and turn resolution invariants.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, CacheControlWire, ModelCapabilities, PARAM_CATALOG,
@@ -125,6 +125,10 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
         ParamSpec {
             key: "stop".to_owned(),
             domain: ParamDomain::StringList { max_items: 0 },
+        },
+        ParamSpec {
+            key: "stop".to_owned(),
+            domain: ParamDomain::StringList { max_items: -1 },
         },
         ParamSpec {
             key: "stream".to_owned(),
@@ -306,7 +310,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
             },
         },
     ];
-    let mut explicit = BTreeMap::new();
+    let mut explicit = HashMap::new();
     explicit.insert("prompt_cache".to_owned(), ParamValue::Bool(true));
     explicit.insert(
         "prompt_cache_mode".to_owned(),
@@ -315,7 +319,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
     explicit.insert("temperature".to_owned(), ParamValue::Float(9.5));
     explicit.insert(
         "stop".to_owned(),
-        ParamValue::List(vec![
+        ParamValue::Strings(vec![
             String::new(),
             "A".to_owned(),
             "B".to_owned(),
@@ -602,12 +606,12 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         Some(BuiltinWebSearchWire::Anthropic { max_uses: Some(5) })
     );
 
-    let mut explicit = BTreeMap::new();
+    let mut explicit = HashMap::new();
     explicit.insert("web_search_max_uses".to_owned(), ParamValue::Int(3));
     explicit.insert("temperature".to_owned(), ParamValue::Int(1));
     explicit.insert(
         "stop_sequences".to_owned(),
-        ParamValue::List(vec!["END".to_owned()]),
+        ParamValue::Strings(vec!["END".to_owned()]),
     );
     explicit.insert("top_p".to_owned(), ParamValue::Bool(true));
     let explicit_plan = resolve_turn_params(

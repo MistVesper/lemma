@@ -1,0 +1,130 @@
+import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { Message } from "@/gen/wire/Message";
+import type { Model } from "@/gen/wire/Model";
+import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { Provider } from "@/gen/wire/Provider";
+import type { Session } from "@/gen/wire/Session";
+import type { SessionEvent } from "@/gen/wire/SessionEvent";
+import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { WebProvider } from "@/gen/wire/WebProvider";
+
+type Init<T, Required extends keyof T> = Partial<T> & Pick<T, Required>;
+
+/** `enabled` capabilities among otherwise absent ones. */
+export const wireCapabilities = (
+    enabled: Partial<ModelCapabilities> = {},
+): ModelCapabilities => ({
+    tools: false,
+    image_input: false,
+    audio_input: false,
+    video_input: false,
+    file_input: false,
+    developer_role: false,
+    stream_include_usage: false,
+    prompt_cache_key: false,
+    encrypted_reasoning: false,
+    deepseek_web_search: false,
+    glm_web_search: false,
+    google_search: false,
+    url_context: false,
+    ...enabled,
+});
+
+/** An enabled model without capabilities, named after its id. */
+export const wireModel = ({
+    id = "m1",
+    ...init
+}: Partial<Model> = {}): Model => ({
+    id,
+    name: id,
+    enabled: true,
+    contextWindow: 128_000,
+    vendor: "",
+    releaseDate: "",
+    capabilities: wireCapabilities(),
+    params: [],
+    ...init,
+});
+
+/** An enabled custom OpenAI provider without models, named after its id. */
+export const wireProvider = (init: Init<Provider, "id">): Provider => ({
+    source: "custom",
+    vendor: "",
+    identifier: init.id,
+    name: init.id,
+    enabled: true,
+    apiFormat: "openai",
+    baseUrl: "https://api.example.com",
+    apiPath: "",
+    modelsPath: "",
+    apiKey: "",
+    models: [],
+    presetModified: false,
+    ...init,
+});
+
+/** An OpenAI parameter of the parameter pane. */
+export const wireParamItem = (
+    init: Init<ParamCatalogItem, "template">,
+): ParamCatalogItem => ({
+    apiFormat: "openai",
+    surface: "params",
+    wire: init.template.key,
+    group: "",
+    vendors: [],
+    reasoning: false,
+    ...init,
+});
+
+/** An OpenAI capability of the capability switches. */
+export const wireCapabilityItem = (
+    init: Init<CapabilityCatalogItem, "key">,
+): CapabilityCatalogItem => ({
+    apiFormat: "openai",
+    surface: "capability",
+    wire: init.key,
+    vendors: [],
+    ...init,
+});
+
+/** An idle session. */
+export const wireSession = (init: Init<Session, "id">): Session => ({
+    title: "",
+    updatedAt: 0,
+    ...init,
+});
+
+/** A settled message without content. */
+export const wireMessage = (init: Init<Message, "id" | "role">): Message => ({
+    blocks: [],
+    status: "done",
+    createdAt: 0,
+    contentFiltered: false,
+    ...init,
+});
+
+/** Event `seq` of a run. */
+export const wireEvent = (
+    seq: number,
+    kind: SessionEvent["kind"],
+    occurredAt = 0,
+): SessionEvent => ({ seq, occurredAt, kind });
+
+/** A batch of the first epoch. */
+export const wireFrame = (
+    events: SessionEvent[],
+    init: Partial<SessionFrame> = {},
+): SessionFrame => ({ events, epoch: 1, reset: false, ...init });
+
+/** A disabled web provider without an API key, named after its id. */
+export const wireWebProvider = (
+    init: Init<WebProvider, "id" | "kind">,
+): WebProvider => ({
+    name: init.id,
+    enabled: false,
+    apiKey: "",
+    searchRank: 0,
+    fetchRank: 0,
+    ...init,
+});

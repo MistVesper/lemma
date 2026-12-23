@@ -1,18 +1,14 @@
 import { create } from "zustand";
 
-import { ProviderSource } from "@/gen/lemma/v1/provider_pb";
-import type {
-    ApiFormat,
-    CapabilityCatalogItem,
-    Model,
-    Provider,
-    ParamCatalogItem,
-} from "@/gen/lemma/v1/provider_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { Provider } from "@/gen/wire/Provider";
 import { providerClient } from "@/rpc/clients";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
-export { ProviderSource };
 export type { CapabilityCatalogItem, Model, ParamCatalogItem, Provider };
 
 export interface ProviderPatch {
@@ -65,7 +61,7 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
             set({ loadState: LOADING_STATE });
         }
         try {
-            const res = await providerClient.listProviders({});
+            const res = await providerClient.listProviders();
             set({
                 list: res.providers,
                 capabilityCatalog: res.capabilityCatalog,
@@ -78,35 +74,23 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
     }),
 
     create: async (input) => {
-        const res = await providerClient.createProvider(input);
-        if (res.provider === undefined) {
-            throw new Error("no provider in response");
-        }
-        const created = res.provider;
+        const created = await providerClient.createProvider({
+            ...input,
+            models: [],
+        });
         set((s) => ({ list: [...s.list, created] }));
         return created;
     },
 
     update: async (id, patch) => {
-        const res = await providerClient.updateProvider({
-            id,
-            name: patch.name,
-            baseUrl: patch.baseUrl,
-            apiKey: patch.apiKey,
-            enabled: patch.enabled,
-            apiPath: patch.apiPath,
-            modelsPath: patch.modelsPath,
-            models:
-                patch.models === undefined
-                    ? undefined
-                    : { models: patch.models },
-        });
-        replaceProvider(set, id, res.provider);
+        replaceProvider(
+            set,
+            await providerClient.updateProvider({ id, ...patch }),
+        );
     },
 
     reset: async (id) => {
-        const res = await providerClient.resetProvider({ id });
-        replaceProvider(set, id, res.provider);
+        replaceProvider(set, await providerClient.resetProvider({ id }));
     },
 
     remove: async (id) => {
@@ -114,28 +98,19 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
         set((s) => ({ list: s.list.filter((p) => p.id !== id) }));
     },
 
-    fetchModels: async (id) => {
-        const res = await providerClient.fetchModels({ id });
-        return res.models;
-    },
+    fetchModels: (id) => providerClient.fetchModels({ id }),
 
-    newModels: async (apiFormat, baseUrl, ids) => {
-        const res = await providerClient.newModels({ apiFormat, baseUrl, ids });
-        return res.models;
-    },
+    newModels: (apiFormat, baseUrl, ids) =>
+        providerClient.newModels({ apiFormat, baseUrl, ids }),
 
-    checkProvider: async (id, model) => {
-        await providerClient.checkProvider({ id, model });
-    },
+    checkProvider: (id, model) => providerClient.checkProvider({ id, model }),
 }));
 
 function replaceProvider(
     set: (updater: (state: ProviderState) => Partial<ProviderState>) => void,
-    id: string,
-    updated: Provider | undefined,
+    updated: Provider,
 ): void {
-    if (updated === undefined) {
-        return;
-    }
-    set((s) => ({ list: s.list.map((p) => (p.id === id ? updated : p)) }));
+    set((s) => ({
+        list: s.list.map((p) => (p.id === updated.id ? updated : p)),
+    }));
 }

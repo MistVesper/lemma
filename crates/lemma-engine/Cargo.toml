@@ -4,24 +4,15 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
-axum.workspace = true
-buffa.workspace = true
-buffa-types.workspace = true
 chrono.workspace = true
-connectrpc.workspace = true
 futures.workspace = true
-hex.workspace = true
 lemma-core.workspace = true
 lemma-exec.workspace = true
-lemma-proto.workspace = true
 lemma-store.workspace = true
 rand.workspace = true
-serde.workspace = true
 serde_json.workspace = true
-subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
-tower.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
@@ -30,14 +21,9 @@ uuid.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 tracing-android.workspace = true
 
-[build-dependencies]
-buffa-codegen.workspace = true
-connectrpc-codegen.workspace = true
-
 [dev-dependencies]
-base64.workspace = true
+axum.workspace = true
 dunce.workspace = true
-reqwest.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

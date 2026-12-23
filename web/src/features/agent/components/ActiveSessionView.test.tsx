@@ -1,7 +1,3 @@
-import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
-import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError } from "@connectrpc/connect";
 import {
     act,
     fireEvent,
@@ -14,40 +10,22 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ModelProviderGroup } from "@/features/provider";
 import { stopSessionStatusWatch } from "@/features/session";
+import type { Failure } from "@/gen/wire/Failure";
+import type { InputDisposition } from "@/gen/wire/InputDisposition";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { Message } from "@/gen/wire/Message";
+import type { MessageRole } from "@/gen/wire/MessageRole";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import {
-    InputDelivery,
-    InputDisposition,
-    ParamValueSchema,
-    QueuedInputSchema,
-    RequestParamsSchema,
-    SessionEventSchema,
-    WatchSessionResponseSchema,
-    WebSearchMode,
-} from "@/gen/lemma/v1/agent_pb";
-import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
-import {
-    FailureSchema,
-    InvalidArgument_Reason,
-    Unauthenticated_Reason,
-    Unavailable_Reason,
-} from "@/gen/lemma/v1/errors_pb";
-import {
-    ApiFormat,
-    ModelCapabilitiesSchema,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
-import type { ParamCatalogItem } from "@/gen/lemma/v1/provider_pb";
-import {
-    ListMessagesResponseSchema,
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-    SetMessageLabelResponseSchema,
-} from "@/gen/lemma/v1/session_pb";
-import type { ListMessagesResponse } from "@/gen/lemma/v1/session_pb";
+    wireCapabilities,
+    wireEvent,
+    wireFrame,
+    wireMessage,
+    wireModel,
+    wireParamItem,
+} from "@/testing/wire";
 import * as ui from "@/ui";
 import { toast, Toaster, TooltipProvider } from "@/ui";
 
@@ -58,14 +36,7 @@ import type { ModelSelection } from "../useModelSelection";
 import { ActiveSessionView } from "./ActiveSessionView";
 import type { ActiveSessionViewProps } from "./ActiveSessionView";
 
-type MessageInit = MessageInitShape<typeof MessageSchema>;
-
-type MessageExtra = Omit<
-    Extract<MessageInit, { $typeName?: never }>,
-    "$typeName"
->;
-
-type Stream = AsyncIterable<WatchSessionResponse>;
+type Stream = AsyncIterable<SessionFrame>;
 
 const firstButton = (name: string): HTMLElement => {
     const [button] = screen.getAllByRole("button", { name });
@@ -77,7 +48,7 @@ const firstButton = (name: string): HTMLElement => {
 
 const rpc = vi.hoisted(() => ({
     listMessages:
-        vi.fn<(req: { sessionId: string }) => Promise<ListMessagesResponse>>(),
+        vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     setSessionLeaf:
         vi.fn<
             (req: { sessionId: string; leafId?: string }) => Promise<unknown>
@@ -100,17 +71,14 @@ const rpc = vi.hoisted(() => ({
         vi.fn<
             (req: {
                 sessionId: string;
-                afterSeq: bigint;
-                epoch: bigint;
+                afterSeq: number;
+                epoch: number;
             }) => Stream
         >(),
-    abortSession: vi.fn<(req: { sessionId: string }) => Promise<unknown>>(),
-    getDraft:
-        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    abortSession: vi.fn<(req: { sessionId: string }) => Promise<void>>(),
+    getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
-        vi.fn<
-            (req: { sessionId?: string; text: string }) => Promise<unknown>
-        >(),
+        vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -135,85 +103,63 @@ const defaultProviders: ModelProviderGroup[] = [
         id: "p1",
         name: "Acme",
         enabled: true,
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai",
         models: [
-            create(ModelSchema, {
+            wireModel({
                 id: "m1",
                 name: "m1",
                 enabled: true,
-                capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+                capabilities: wireCapabilities({ tools: true }),
             }),
         ],
     },
 ];
 
 const defaultCatalog: ParamCatalogItem[] = [
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "temperature",
-        surface: ParamSurface.PARAMS,
+        surface: "params",
         step: 0.1,
-        template: create(ParamSpecSchema, {
+        template: {
             key: "temperature",
-            domain: { case: "floatRange", value: { min: 0, max: 2 } },
-        }),
+            domain: { kind: "float_range", min: 0, max: 2 },
+        },
     }),
 ];
 
-const protoRole = (role: "user" | "assistant" | "tool"): MessageRole =>
-    role === "user"
-        ? MessageRole.USER
-        : role === "tool"
-          ? MessageRole.TOOL
-          : MessageRole.ASSISTANT;
-
-const protoMessage = (
+const message = (
     id: string,
-    role: "user" | "assistant" | "tool",
+    role: MessageRole,
     content: string,
-    extra: MessageExtra = {},
-): MessageInit => ({
-    id,
-    role: protoRole(role),
-    blocks:
-        content === ""
-            ? []
-            : [{ kind: { case: "text", value: { text: content } } }],
-    status: MessageStatus.DONE,
-    providerId: role === "assistant" ? "p1" : "",
-    model: role === "assistant" ? "m1" : "",
-    createdAt: timestampFromDate(new Date(2026, 9, 31, 9, 5)),
-    ...extra,
+    extra: Partial<Message> = {},
+): Message =>
+    wireMessage({
+        id,
+        role,
+        blocks: content === "" ? [] : [{ case: "text", value: content }],
+        ...(role === "assistant" ? { providerId: "p1", model: "m1" } : {}),
+        createdAt: new Date(2026, 9, 31, 9, 5).getTime(),
+        ...extra,
+    });
+
+const history = (messages: Message[], leafId?: string): ListMessagesReply => ({
+    messages,
+    ...(leafId === undefined ? {} : { leafId }),
 });
 
-const history = (messages: MessageInit[], leafId = ""): ListMessagesResponse =>
-    create(ListMessagesResponseSchema, { messages, leafId });
+const providerFailure = (detail: string): Failure => ({
+    reason: "provider_failure",
+    detail,
+});
 
-const providerFailure = (detail: string) =>
-    create(FailureSchema, {
-        kind: {
-            case: "unavailable",
-            value: { reason: Unavailable_Reason.PROVIDER_FAILURE },
-        },
-        detail,
-    });
-
-const deltaFrame = (seq: bigint, content: string): WatchSessionResponse =>
-    create(WatchSessionResponseSchema, {
-        epoch: 1n,
-        events: [
-            create(SessionEventSchema, {
-                seq,
-                kind: {
-                    case: "blockDelta",
-                    value: {
-                        blockIndex: 0,
-                        part: { case: "text", value: { content } },
-                    },
-                },
-            }),
-        ],
-    });
+const deltaFrame = (seq: number, content: string): SessionFrame =>
+    wireFrame([
+        wireEvent(seq, {
+            case: "textDelta",
+            value: { blockIndex: 0, content },
+        }),
+    ]);
 
 const createGatedDeltaStream = (
     liveMs: number,
@@ -223,53 +169,39 @@ const createGatedDeltaStream = (
     finishGate: Promise<undefined>,
 ) =>
     async function* () {
-        yield create(WatchSessionResponseSchema, {
-            epoch: 1n,
-            events: [
-                create(SessionEventSchema, {
-                    seq: 1n,
-                    occurredAt: timestampFromDate(new Date(liveMs)),
-                    kind: {
-                        case: "turnStarted",
-                        value: {
-                            messageId: "u-live",
-                            parentId: "a2",
-                            content: "Live question",
-                            providerId: "p1",
-                            model: "m1",
-                        },
+        yield wireFrame([
+            wireEvent(
+                1,
+                {
+                    case: "turnStarted",
+                    value: {
+                        messageId: "u-live",
+                        parentId: "a2",
+                        content: "Live question",
+                        providerId: "p1",
+                        model: "m1",
                     },
-                }),
-                create(SessionEventSchema, {
-                    seq: 2n,
-                    kind: {
-                        case: "stepStarted",
-                        value: {
-                            messageId: "a-live",
-                            parentId: "u-live",
-                            providerId: "p1",
-                            model: "m1",
-                        },
-                    },
-                }),
-            ],
-        });
+                },
+                liveMs,
+            ),
+            wireEvent(2, {
+                case: "stepStarted",
+                value: {
+                    messageId: "a-live",
+                    parentId: "u-live",
+                    providerId: "p1",
+                    model: "m1",
+                },
+            }),
+        ]);
         await gate0;
-        yield deltaFrame(3n, "chunk-0 ");
+        yield deltaFrame(3, "chunk-0 ");
         await gate1;
-        yield deltaFrame(4n, "chunk-1 ");
+        yield deltaFrame(4, "chunk-1 ");
         await gate2;
-        yield deltaFrame(5n, "chunk-2 ");
+        yield deltaFrame(5, "chunk-2 ");
         await finishGate;
-        yield create(WatchSessionResponseSchema, {
-            epoch: 1n,
-            events: [
-                create(SessionEventSchema, {
-                    seq: 10n,
-                    kind: { case: "turnDone", value: {} },
-                }),
-            ],
-        });
+        yield wireFrame([wireEvent(10, { case: "turnDone" })]);
     };
 
 const countHistoricalCalls = (
@@ -284,15 +216,7 @@ const regenerateDisabledStates = () =>
 
 const doneStream = async function* () {
     await Promise.resolve();
-    yield create(WatchSessionResponseSchema, {
-        epoch: 1n,
-        events: [
-            create(SessionEventSchema, {
-                seq: 1n,
-                kind: { case: "turnDone", value: {} },
-            }),
-        ],
-    });
+    yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
 const renderActive = (props: Partial<ActiveSessionViewProps> = {}) =>
@@ -324,19 +248,15 @@ beforeEach(() => {
     rpc.listMessages.mockResolvedValue(history([]));
     rpc.sendInput.mockResolvedValue({
         messageId: "u-sent",
-        disposition: InputDisposition.STARTED,
+        disposition: "started",
     });
     rpc.watchSession.mockImplementation(doneStream);
-    rpc.abortSession.mockResolvedValue({});
+    rpc.abortSession.mockResolvedValue();
     rpc.setSessionLeaf.mockResolvedValue({});
-    rpc.getDraft.mockResolvedValue({ text: "" });
-    rpc.setDraft.mockResolvedValue({});
+    rpc.getDraft.mockResolvedValue("");
+    rpc.setDraft.mockResolvedValue();
     rpc.setMessageLabel.mockImplementation(({ label }) =>
-        Promise.resolve(
-            create(SetMessageLabelResponseSchema, {
-                message: protoMessage("u1", "user", "q", { label }),
-            }),
-        ),
+        Promise.resolve(message("u1", "user", "q", { label })),
     );
 });
 
@@ -347,9 +267,9 @@ afterEach(() => {
 it("renders loading skeleton and retryable error state when listMessages fails", async () => {
     const user = userEvent.setup();
     rpc.listMessages
-        .mockRejectedValueOnce(new ConnectError("down", Code.Unavailable))
+        .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED))
         .mockResolvedValueOnce(
-            history([protoMessage("u1", "user", "Recovered turn")], "u1"),
+            history([message("u1", "user", "Recovered turn")], "u1"),
         );
 
     renderActive();
@@ -370,19 +290,15 @@ it("keeps settled historical TurnView instances from re-rendering while a live t
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                protoMessage("u1", "user", "Historical Q1", {
-                    createdAt: timestampFromDate(new Date(HIST_1_MS)),
+                message("u1", "user", "Historical Q1", {
+                    createdAt: HIST_1_MS,
                 }),
-                protoMessage("a1", "assistant", "Historical A1", {
-                    parentId: "u1",
-                }),
-                protoMessage("u2", "user", "Historical Q2", {
+                message("a1", "assistant", "Historical A1", { parentId: "u1" }),
+                message("u2", "user", "Historical Q2", {
                     parentId: "a1",
-                    createdAt: timestampFromDate(new Date(HIST_2_MS)),
+                    createdAt: HIST_2_MS,
                 }),
-                protoMessage("a2", "assistant", "Historical A2", {
-                    parentId: "u2",
-                }),
+                message("a2", "assistant", "Historical A2", { parentId: "u2" }),
             ],
             "a2",
         ),
@@ -412,8 +328,8 @@ it("keeps settled historical TurnView instances from re-rendering while a live t
             {
                 providerId: "p1",
                 model: "m1",
-                webSearchMode: WebSearchMode.TOOL,
-                params: create(RequestParamsSchema),
+                webSearchMode: "tool",
+                params: { case: "explicit", value: {} },
             },
             "Live question",
         );
@@ -447,76 +363,67 @@ it("inspects ordered timeline steps and markdown code blocks in the right pane",
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                protoMessage("u1", "user", "Explain code"),
-                protoMessage("a1", "assistant", "", {
+                message("u1", "user", "Explain code"),
+                message("a1", "assistant", "", {
                     parentId: "u1",
                     blocks: [
                         {
-                            kind: {
-                                case: "thinking",
-                                value: {
-                                    thinking: "Checking files",
-                                    startedAt: timestampFromDate(
-                                        new Date(1000),
-                                    ),
-                                    finishedAt: timestampFromDate(
-                                        new Date(2200),
-                                    ),
-                                },
+                            case: "thinking",
+                            value: {
+                                thinking: "Checking files",
+                                startedAt: 1000,
+                                finishedAt: 2200,
                             },
                         },
                         {
-                            kind: {
-                                case: "toolCall",
-                                value: {
-                                    id: "tc1",
-                                    name: "read_file",
-                                    arguments: '{"path":"src/app.ts"}',
-                                },
+                            case: "toolCall",
+                            value: {
+                                id: "tc1",
+                                name: "read_file",
+                                arguments: '{"path":"src/app.ts"}',
                             },
                         },
                         {
-                            kind: {
-                                case: "toolCall",
-                                value: {
-                                    id: "tc2",
-                                    name: "bash",
-                                    arguments: '{"command":"npm test"}',
-                                },
+                            case: "toolCall",
+                            value: {
+                                id: "tc2",
+                                name: "bash",
+                                arguments: '{"command":"npm test"}',
                             },
                         },
                         {
-                            kind: {
-                                case: "toolCall",
-                                value: {
-                                    id: "tc3",
-                                    name: "web_search",
-                                    arguments: '{"query":"lemma"}',
-                                },
+                            case: "toolCall",
+                            value: {
+                                id: "tc3",
+                                name: "web_search",
+                                arguments: '{"query":"lemma"}',
                             },
                         },
                     ],
                 }),
-                protoMessage("t1", "tool", "const x = 1;", {
+                message("t1", "tool", "const x = 1;", {
                     parentId: "a1",
                     toolResult: {
                         toolCallId: "tc1",
+                        toolName: "read_file",
                         isError: false,
                         details: '{"path":"src/app.ts"}',
                     },
                 }),
-                protoMessage("t2", "tool", "boom", {
+                message("t2", "tool", "boom", {
                     parentId: "t1",
                     toolResult: {
                         toolCallId: "tc2",
+                        toolName: "bash",
                         isError: true,
                         details: '{"stderr":"boom","exit_code":1}',
                     },
                 }),
-                protoMessage("t3", "tool", "1. Lemma Docs", {
+                message("t3", "tool", "1. Lemma Docs", {
                     parentId: "t2",
                     toolResult: {
                         toolCallId: "tc3",
+                        toolName: "web_search",
                         isError: false,
                         details: JSON.stringify({
                             provider: "brave",
@@ -530,7 +437,7 @@ it("inspects ordered timeline steps and markdown code blocks in the right pane",
                         }),
                     },
                 }),
-                protoMessage(
+                message(
                     "a2",
                     "assistant",
                     "Here it is:\n\n```ts\nconst answer = 42;\n```\n",
@@ -581,13 +488,9 @@ it("toggles tree with Ctrl+K, switches branches, rewinds, restores, and labels n
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                protoMessage("u1", "user", "First question"),
-                protoMessage("a1", "assistant", "First reply", {
-                    parentId: "u1",
-                }),
-                protoMessage("a1b", "assistant", "Alt reply", {
-                    parentId: "u1",
-                }),
+                message("u1", "user", "First question"),
+                message("a1", "assistant", "First reply", { parentId: "u1" }),
+                message("a1b", "assistant", "Alt reply", { parentId: "u1" }),
             ],
             "a1",
         ),
@@ -653,12 +556,12 @@ it("retries failed turns with or without selected model and handles retry errors
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                protoMessage("u0", "user", "First"),
-                protoMessage("a0", "assistant", "Done", { parentId: "u0" }),
-                protoMessage("u1", "user", "Run task", { parentId: "a0" }),
-                protoMessage("a1", "assistant", "", {
+                message("u0", "user", "First"),
+                message("a0", "assistant", "Done", { parentId: "u0" }),
+                message("u1", "user", "Run task", { parentId: "a0" }),
+                message("a1", "assistant", "", {
                     parentId: "u1",
-                    status: MessageStatus.ERROR,
+                    status: "error",
                     failure: providerFailure("Upstream 500"),
                     providerId: "p-err",
                     model: "m-err",
@@ -675,9 +578,7 @@ it("retries failed turns with or without selected model and handles retry errors
         ),
     ).toBeDefined();
 
-    rpc.sendInput.mockRejectedValueOnce(
-        new ConnectError("down", Code.Unavailable),
-    );
+    rpc.sendInput.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
     await user.click(screen.getByRole("button", { name: "Retry with m-err" }));
     await waitFor(() => {
         expect(rpc.sendInput).toHaveBeenCalledWith(
@@ -686,8 +587,8 @@ it("retries failed turns with or without selected model and handles retry errors
                 content: "Run task",
                 providerId: "p-err",
                 model: "m-err",
-                delivery: InputDelivery.START,
-                branch: { case: "parentMessageId", value: "a0" },
+                delivery: "start",
+                branch: { case: "message", value: "a0" },
             }),
             expect.anything(),
         );
@@ -727,7 +628,7 @@ it("retries failed turns with or without selected model and handles retry errors
             expect.objectContaining({
                 providerId: "p1",
                 model: "m1",
-                branch: { case: "parentMessageId", value: "a0" },
+                branch: { case: "message", value: "a0" },
             }),
             expect.anything(),
         );
@@ -736,10 +637,10 @@ it("retries failed turns with or without selected model and handles retry errors
     rpc.listMessages.mockResolvedValueOnce(
         history(
             [
-                protoMessage("u0", "user", "First"),
-                protoMessage("a0", "assistant", "", {
+                message("u0", "user", "First"),
+                message("a0", "assistant", "", {
                     parentId: "u0",
-                    status: MessageStatus.ERROR,
+                    status: "error",
                     failure: providerFailure("Root error"),
                     providerId: "p-err",
                     model: "m-err",
@@ -772,32 +673,20 @@ it("shows a failure line under every failed reply and offers the actions of the 
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                protoMessage("u0", "user", "First"),
-                protoMessage("a0", "assistant", "", {
+                message("u0", "user", "First"),
+                message("a0", "assistant", "", {
                     parentId: "u0",
-                    status: MessageStatus.ERROR,
-                    failure: create(FailureSchema, {
-                        kind: {
-                            case: "invalidArgument",
-                            value: {
-                                reason: InvalidArgument_Reason.CONTEXT_LIMIT,
-                            },
-                        },
-                    }),
+                    status: "error",
+                    failure: { reason: "context_limit", detail: "" },
                 }),
-                protoMessage("u1", "user", "Second", { parentId: "a0" }),
-                protoMessage("a1", "assistant", "", {
+                message("u1", "user", "Second", { parentId: "a0" }),
+                message("a1", "assistant", "", {
                     parentId: "u1",
-                    status: MessageStatus.ERROR,
-                    failure: create(FailureSchema, {
-                        kind: {
-                            case: "unauthenticated",
-                            value: {
-                                reason: Unauthenticated_Reason.API_KEY_INVALID,
-                            },
-                        },
+                    status: "error",
+                    failure: {
+                        reason: "api_key_invalid",
                         detail: "upstream 401",
-                    }),
+                    },
                 }),
             ],
             "a1",
@@ -833,14 +722,11 @@ it("offers no actions for a failed turn whose failure maps to none", async () =>
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                protoMessage("u1", "user", "Hello"),
-                protoMessage("a1", "assistant", "", {
+                message("u1", "user", "Hello"),
+                message("a1", "assistant", "", {
                     parentId: "u1",
-                    status: MessageStatus.ERROR,
-                    failure: create(FailureSchema, {
-                        kind: { case: "internal", value: {} },
-                        detail: "db: closed",
-                    }),
+                    status: "error",
+                    failure: { reason: "internal", detail: "db: closed" },
                 }),
             ],
             "a1",
@@ -863,7 +749,7 @@ it("renders streaming step, queued count, steer, follow-up, abort error toast, a
 
     const abort = vi
         .fn<() => Promise<void>>()
-        .mockRejectedValueOnce(new ConnectError("down", Code.Unavailable))
+        .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED))
         .mockResolvedValueOnce();
     const steer = vi.fn<(target: TurnTarget, c: string) => Promise<void>>(() =>
         Promise.resolve(),
@@ -872,30 +758,28 @@ it("renders streaming step, queued count, steer, follow-up, abort error toast, a
         abort,
         steer,
         messages: [
-            protoMessage("u1", "user", "Run it"),
-            protoMessage("a1", "assistant", "", {
+            message("u1", "user", "Run it"),
+            message("a1", "assistant", "", {
                 parentId: "u1",
                 blocks: [
                     {
-                        kind: {
-                            case: "toolCall",
-                            value: { id: "c1", name: "bash", arguments: "{}" },
-                        },
+                        case: "toolCall",
+                        value: { id: "c1", name: "bash", arguments: "{}" },
                     },
                 ],
             }),
-        ].map((init) => create(MessageSchema, init)),
+        ],
         leafId: "a1",
         live: {
             ...openLive([]),
             queued: [
-                create(QueuedInputSchema, {
+                {
                     messageId: "q1",
                     content: "queued",
                     providerId: "p1",
                     model: "m1",
-                    delivery: InputDelivery.FOLLOW_UP,
-                }),
+                    delivery: "followUp",
+                },
             ],
         },
     });
@@ -994,8 +878,8 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling bran
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                protoMessage("u1", "user", "Explain it"),
-                protoMessage("a1", "assistant", "Initial answer", {
+                message("u1", "user", "Explain it"),
+                message("a1", "assistant", "Initial answer", {
                     parentId: "u1",
                 }),
             ],
@@ -1018,7 +902,7 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling bran
                 content: "Explain it",
                 providerId: "p1",
                 model: "m1",
-                branch: { case: "fromRoot", value: true },
+                branch: { case: "root" },
             }),
             expect.anything(),
         );
@@ -1044,26 +928,22 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling bran
     act(() => {
         useActiveSessionStore.setState({
             messages: [
-                protoMessage("u-no-m", "user", "No model"),
-                protoMessage("a-no-m", "assistant", "Settled without model", {
+                message("u-no-m", "user", "No model"),
+                wireMessage({
+                    id: "a-no-m",
+                    role: "assistant",
                     parentId: "u-no-m",
-                    providerId: "",
-                    model: "",
+                    blocks: [{ case: "text", value: "Settled without model" }],
                 }),
-                protoMessage("u-saved", "user", "Saved model turn", {
+                message("u-saved", "user", "Saved model turn", {
                     parentId: "a-no-m",
                 }),
-                protoMessage(
-                    "a-saved",
-                    "assistant",
-                    "Settled with saved model",
-                    {
-                        parentId: "u-saved",
-                        providerId: "p-saved",
-                        model: "m-saved",
-                    },
-                ),
-            ].map((init) => create(MessageSchema, init)),
+                message("a-saved", "assistant", "Settled with saved model", {
+                    parentId: "u-saved",
+                    providerId: "p-saved",
+                    model: "m-saved",
+                }),
+            ],
             leafId: "a-saved",
         });
     });
@@ -1075,14 +955,14 @@ it("ignores Ctrl+K inside composer and regenerates settled turns on sibling bran
             expect.objectContaining({
                 providerId: "p-saved",
                 model: "m-saved",
-                branch: { case: "parentMessageId", value: "a-no-m" },
+                branch: { case: "message", value: "a-no-m" },
             }),
             expect.anything(),
         );
     });
 });
 
-it("opens the advanced parameter pane from the plus menu and sends switched-on RequestParams", async () => {
+it("opens the advanced parameter pane from the plus menu and sends switched-on TurnParams", async () => {
     const user = userEvent.setup();
     renderActive({
         providers: [
@@ -1090,23 +970,18 @@ it("opens the advanced parameter pane from the plus menu and sends switched-on R
                 id: "p1",
                 name: "Acme",
                 enabled: true,
-                apiFormat: ApiFormat.OPENAI,
+                apiFormat: "openai",
                 models: [
-                    create(ModelSchema, {
+                    wireModel({
                         id: "m1",
                         name: "m1",
                         enabled: true,
-                        capabilities: create(ModelCapabilitiesSchema, {
-                            tools: true,
-                        }),
+                        capabilities: wireCapabilities({ tools: true }),
                         params: [
-                            create(ParamSpecSchema, {
+                            {
                                 key: "temperature",
-                                domain: {
-                                    case: "floatRange",
-                                    value: { min: 0, max: 2 },
-                                },
-                            }),
+                                domain: { kind: "float_range", min: 0, max: 2 },
+                            },
                         ],
                     }),
                 ],
@@ -1131,14 +1006,11 @@ it("opens the advanced parameter pane from the plus menu and sends switched-on R
         expect(rpc.sendInput).toHaveBeenCalledWith(
             expect.objectContaining({
                 content: "warm",
-                webSearchMode: WebSearchMode.TOOL,
-                params: create(RequestParamsSchema, {
-                    values: {
-                        temperature: create(ParamValueSchema, {
-                            kind: { case: "floatVal", value: 0 },
-                        }),
-                    },
-                }),
+                webSearchMode: "tool",
+                params: {
+                    case: "explicit",
+                    value: { temperature: { case: "float", value: 0 } },
+                },
             }),
             expect.anything(),
         );

@@ -3,12 +3,12 @@ package io.github.mistvesper.lemma.network
 import android.util.Log
 import io.github.mistvesper.lemma.client.EngineOpener
 import io.github.mistvesper.lemma.client.LemmaApi
-import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.engine.Engine
 import io.github.mistvesper.lemma.uniffi.EngineException
+import io.github.mistvesper.lemma.uniffi.LemmaEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -17,9 +17,10 @@ import kotlinx.coroutines.sync.withLock
 internal const val ENGINE_CLOSE_LOG_TAG = "LemmaEngine"
 
 /**
- * Opens clients of the loopback engine over [dataDir]; the engine starts once per opener, so the
+ * Opens clients of the in-process engine over [dataDir]; the engine starts once per opener, so the
  * app holds one opener for its process. Every [open] installs the platform verifier first, which
- * loads the native library.
+ * loads the native library, and waits for a shutdown still in flight, so that reopening starts
+ * after `lemma.lock` is released.
  */
 @Suppress("InjectDispatcher")
 class AndroidEngineOpener(
@@ -28,33 +29,36 @@ class AndroidEngineOpener(
     private val shutdownScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : EngineOpener {
     private val mutex = Mutex()
-    private var engine: Engine? = null
+    private var engine: LemmaEngine? = null
+    @Volatile private var shutdownJob: Job? = null
 
     override suspend fun open(): LemmaApi {
         installPlatformVerifier()
-        val started = engine()
-        return ConnectLemmaApi(LemmaRpcClient(started.baseUrl, started.bearerInterceptor))
+        return UniffiLemmaApi(engine())
     }
 
     override fun shutdown() {
-        shutdownScope.launch { close() }
+        shutdownJob = shutdownScope.launch { close() }
     }
 
-    /** Stops the loopback listener and releases `lemma.lock`. */
+    /** Stops the engine and releases `lemma.lock`. */
     suspend fun close() = mutex.withLock {
         val started = engine
         engine = null
-        if (started != null) closeQuietly { started.close() }
+        if (started != null) closeQuietly { started.shutdown() }
     }
 
-    private suspend fun engine(): Engine = mutex.withLock {
-        engine
-            ?: try {
-                    Engine.open(dataDir)
-                } catch (e: EngineException) {
-                    throw ServiceException(internalFailure(e.toString()), e)
-                }
-                .also { engine = it }
+    private suspend fun engine(): LemmaEngine {
+        shutdownJob?.join()
+        return mutex.withLock {
+            engine
+                ?: try {
+                        LemmaEngine.open(dataDir)
+                    } catch (e: EngineException) {
+                        throw e.toServiceException()
+                    }
+                    .also { engine = it }
+        }
     }
 }
 

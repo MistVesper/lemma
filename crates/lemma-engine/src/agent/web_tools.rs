@@ -7,8 +7,7 @@ use lemma_exec::tool::{
     WebSearchTool,
 };
 use lemma_store::provider::{
-    ProviderError, ProviderService, WebBackend, WebProviderKind, WebSearchBackend as StoredSearch,
-    WebSearchKind,
+    ProviderService, WebBackend, WebProviderKind, WebSearchBackend as StoredSearch, WebSearchKind,
 };
 
 #[derive(Debug, Default)]
@@ -20,14 +19,14 @@ pub(crate) struct PreparedWebBackends {
 pub(crate) async fn load_web_backends<C: Connector>(
     providers: &ProviderService<C>,
     enabled: bool,
-) -> Result<PreparedWebBackends, ProviderError> {
+) -> PreparedWebBackends {
     if !enabled {
-        return Ok(PreparedWebBackends::default());
+        return PreparedWebBackends::default();
     }
-    Ok(PreparedWebBackends {
-        search: providers.web_search_backends().await?,
-        fetch: providers.web_fetch_backends().await?,
-    })
+    PreparedWebBackends {
+        search: providers.web_search_backends().await,
+        fetch: providers.web_fetch_backends().await,
+    }
 }
 
 pub(crate) fn mount_web_tools<T: HttpTransport + Debug>(

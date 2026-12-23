@@ -1,14 +1,9 @@
-import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
-import {
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-} from "@/gen/lemma/v1/session_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
+import type { MessageRole } from "@/gen/wire/MessageRole";
+import { wireMessage } from "@/testing/wire";
 
+import type { ClientMessage } from "./client-message";
 import {
     replyState,
     resolveActivePath,
@@ -23,23 +18,15 @@ const message = (
     id: string,
     role: MessageRole,
     parentId: string | undefined,
-    init: MessageInitShape<typeof MessageSchema> = {},
-): Message =>
-    create(MessageSchema, {
-        id,
-        role,
-        status: MessageStatus.DONE,
-        ...(parentId === undefined ? {} : { parentId }),
-        ...init,
-    });
+    init: Partial<ClientMessage> = {},
+): ClientMessage => ({ ...wireMessage({ id, role }), parentId, ...init });
 
-const user = (id: string, parentId?: string) =>
-    message(id, MessageRole.USER, parentId);
+const user = (id: string, parentId?: string) => message(id, "user", parentId);
 const assistant = (
     id: string,
     parentId: string,
-    init: MessageInitShape<typeof MessageSchema> = {},
-) => message(id, MessageRole.ASSISTANT, parentId, init);
+    init: Partial<ClientMessage> = {},
+) => message(id, "assistant", parentId, init);
 
 const orphan = assistant("orphan", "missing");
 const u1 = user("u1", "orphan");
@@ -50,15 +37,15 @@ const u3 = user("u3", "a2");
 const messages = [orphan, u1, a1, u2, a2, u3];
 
 const live = (
-    unsettled: readonly Message[],
+    unsettled: readonly ClientMessage[],
     patch: Partial<LiveState> = {},
 ): LiveState => ({ ...openLive(unsettled), ...patch });
 
 describe("selectConversation", () => {
     it("splits the active path at the open turn and skips messages before the first question", () => {
-        const streaming = message("a3", MessageRole.ASSISTANT, "u3", {
-            status: MessageStatus.UNSPECIFIED,
-            blocks: [{ kind: { case: "text", value: { text: "partial" } } }],
+        const streaming = message("a3", "assistant", "u3", {
+            status: "unspecified",
+            blocks: [{ case: "text", value: "partial" }],
         });
         const conversation = selectConversation({
             messages: [...messages, assistant("a2b", "u2")],
@@ -123,11 +110,9 @@ describe("selectConversation", () => {
 
 describe("resolveActivePath and settledLeafId", () => {
     it("walks from the leaf to the root, preferring partial messages", () => {
-        const partialA2 = assistant("a2", "u2", {
-            status: MessageStatus.UNSPECIFIED,
-        });
-        const tool = message("tool-call:c1", MessageRole.TOOL, "a2", {
-            status: MessageStatus.UNSPECIFIED,
+        const partialA2 = assistant("a2", "u2", { status: "unspecified" });
+        const tool = message("tool-call:c1", "tool", "a2", {
+            status: "unspecified",
         });
 
         expect(
@@ -143,7 +128,7 @@ describe("resolveActivePath and settledLeafId", () => {
 });
 
 const turn = (
-    finalReply: Message | undefined,
+    finalReply: ClientMessage | undefined,
     open = false,
 ): ConversationTurn => ({
     id: "u1",
@@ -159,14 +144,10 @@ describe("replyState", () => {
         expect(replyState(turn(undefined))).toBeUndefined();
         expect(replyState(turn(a1))).toBe("done");
         expect(
-            replyState(
-                turn(assistant("x", "u1", { status: MessageStatus.ABORTED })),
-            ),
+            replyState(turn(assistant("x", "u1", { status: "aborted" }))),
         ).toBe("aborted");
         expect(
-            replyState(
-                turn(assistant("x", "u1", { status: MessageStatus.ERROR })),
-            ),
+            replyState(turn(assistant("x", "u1", { status: "error" }))),
         ).toBe("error");
     });
 });

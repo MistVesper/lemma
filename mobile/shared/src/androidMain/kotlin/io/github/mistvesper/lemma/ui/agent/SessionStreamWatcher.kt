@@ -1,11 +1,12 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.SessionEvent
-import io.github.mistvesper.gen.lemma.v1.TurnOutcome
-import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.reconnectDelayMillis
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.SessionEvent
+import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.TurnOutcome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transformWhile
@@ -18,7 +19,7 @@ internal sealed interface WatchOutcome {
     data class Completed(val lastOutcome: TurnOutcome?) : WatchOutcome
 
     /** The stream failed for [failure], which reconnecting cannot recover from. */
-    data class Failed(val failure: Failure) : WatchOutcome
+    data class Failed(val failure: ClientFailure) : WatchOutcome
 }
 
 /**
@@ -26,7 +27,7 @@ internal sealed interface WatchOutcome {
  * [onRestart] reloads the session and resolves true when a turn still runs.
  */
 internal class WatchHandlers(
-    val open: (afterSeq: Long, epoch: Long) -> Flow<WatchSessionResponse>,
+    val open: (afterSeq: Long, epoch: Long) -> Flow<SessionFrame>,
     val onReconnecting: (Boolean) -> Unit,
     val onBatch: (List<SessionEvent>) -> Unit,
     val onRestart: suspend () -> Boolean,
@@ -46,12 +47,23 @@ internal suspend fun watchSessionStream(
 ): WatchOutcome = StreamCursor(handlers, resumeBackoffMillis).run()
 
 /**
- * Whether a stream that failed for [failure] recovers by reconnecting; the rest are failures the
- * engine answered, which end the watch.
+ * Whether a stream that failed for [failure] recovers by reconnecting: a failure the engine never
+ * answered, or one a provider or an interrupted reply caused. Every other failure ends the watch.
  */
-internal fun reconnectsAfter(failure: Failure): Boolean =
-    failure.kindCase == Failure.KindCase.UNAVAILABLE ||
-        failure.kindCase == Failure.KindCase.INTERNAL
+internal fun reconnectsAfter(failure: ClientFailure): Boolean =
+    when (failure) {
+        ClientFailure.EngineDisconnected,
+        ClientFailure.RequestTimeout -> true
+        is ClientFailure.Answered ->
+            when (failure.failure.reason) {
+                FailureReason.ProviderUnreachable,
+                FailureReason.ProviderFailure,
+                FailureReason.ProviderTimeout,
+                FailureReason.ReplyInterrupted,
+                FailureReason.Internal -> true
+                else -> false
+            }
+    }
 
 /** How one stream attempt ended. */
 private enum class Attempt {
@@ -127,16 +139,16 @@ private class StreamCursor(
         return ended
     }
 
-    private fun accept(frame: WatchSessionResponse) {
+    private fun accept(frame: SessionFrame) {
         failures = 0
         setReconnecting(false)
         if (frame.epoch != 0L) epoch = frame.epoch
-        if (frame.hasLastOutcome()) lastOutcome = frame.lastOutcome
+        frame.lastOutcome?.let { lastOutcome = it }
         if (frame.reset) {
             restart = true
-        } else if (frame.eventsCount > 0) {
-            afterSeq = frame.eventsList.last().seq
-            handlers.onBatch(frame.eventsList)
+        } else if (frame.events.isNotEmpty()) {
+            afterSeq = frame.events.last().seq
+            handlers.onBatch(frame.events)
         }
     }
 

@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.gen.lemma.v1.ApiFormat
+import io.github.mistvesper.lemma.core.ApiFormat
 
 /**
  * The example base URL and the default request path a provider of one API format shows as hints.
@@ -9,14 +9,11 @@ internal data class ConnectionPlaceholders(val baseUrl: String, val apiPath: Str
 
 internal fun connectionPlaceholders(apiFormat: ApiFormat): ConnectionPlaceholders =
     when (apiFormat) {
-        ApiFormat.API_FORMAT_OPENAI_RESPONSES ->
+        ApiFormat.OPEN_AI_RESPONSES ->
             ConnectionPlaceholders("https://api.example.com/v1", "/responses")
-        ApiFormat.API_FORMAT_ANTHROPIC ->
-            ConnectionPlaceholders("https://api.example.com", "/v1/messages")
-        ApiFormat.API_FORMAT_GEMINI ->
+        ApiFormat.ANTHROPIC -> ConnectionPlaceholders("https://api.example.com", "/v1/messages")
+        ApiFormat.GEMINI ->
             ConnectionPlaceholders("https://api.example.com", "/v1beta/models/{model}:…")
-        ApiFormat.API_FORMAT_OPENAI,
-        ApiFormat.API_FORMAT_UNSPECIFIED,
-        ApiFormat.UNRECOGNIZED ->
+        ApiFormat.OPEN_AI_COMPATIBLE ->
             ConnectionPlaceholders("https://api.example.com/v1", "/chat/completions")
     }

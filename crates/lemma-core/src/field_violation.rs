@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 /// One request field that broke a rule.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FieldViolation {
     /// Field that broke the rule.
     pub field: Field,
@@ -12,6 +14,8 @@ pub struct FieldViolation {
 /// Request field named by a [`FieldViolation`]; `model_index` is the zero-based model row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Field {
     /// Identifier of a custom provider.
     ProviderIdentifier,
@@ -20,17 +24,17 @@ pub enum Field {
     /// Model ID of a model row.
     ModelId {
         /// Model row.
-        model_index: u32,
+        model_index: i32,
     },
     /// Context window of a model row.
     ModelContextWindow {
         /// Model row.
-        model_index: u32,
+        model_index: i32,
     },
     /// One parameter of a model row.
     ModelParam {
         /// Model row.
-        model_index: u32,
+        model_index: i32,
         /// Parameter key such as `temperature`.
         param_key: String,
     },
@@ -45,6 +49,8 @@ pub enum Field {
 /// Rule named by a [`FieldViolation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum FieldRule {
     /// The field is empty.
     Required,

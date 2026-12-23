@@ -1,6 +1,4 @@
-import { MessageRole, MessageStatus } from "@/gen/lemma/v1/session_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
-
+import type { ClientMessage } from "./client-message";
 import { NO_SEARCHES } from "./live-state";
 import type { LiveState } from "./live-state";
 import { buildTurnSteps } from "./step-details";
@@ -9,8 +7,8 @@ import type { TurnStep } from "./step-details";
 /** One user question with its assistant steps along the active path. */
 export interface ConversationTurn {
     id: string;
-    userMessage: Message;
-    finalReply: Message | undefined;
+    userMessage: ClientMessage;
+    finalReply: ClientMessage | undefined;
     steps: readonly TurnStep[];
     /** The turn still runs, so its reply may grow and its steps may run. */
     open: boolean;
@@ -25,20 +23,23 @@ export interface Conversation {
 export type ReplyState = "streaming" | "done" | "aborted" | "error";
 
 interface ConversationSource {
-    messages: readonly Message[];
+    messages: readonly ClientMessage[];
     leafId: string | undefined;
     live: LiveState | null;
 }
 
 interface TurnSegment {
-    user: Message;
-    items: Message[];
+    user: ClientMessage;
+    items: ClientMessage[];
 }
 
-const indexes = new WeakMap<readonly Message[], ReadonlyMap<string, Message>>();
+const indexes = new WeakMap<
+    readonly ClientMessage[],
+    ReadonlyMap<string, ClientMessage>
+>();
 const closedTurns = new WeakMap<
-    Message,
-    { items: readonly Message[]; turn: ConversationTurn }
+    ClientMessage,
+    { items: readonly ClientMessage[]; turn: ConversationTurn }
 >();
 let latest: { source: ConversationSource; conversation: Conversation } | null =
     null;
@@ -84,12 +85,12 @@ export function selectConversation(source: ConversationSource): Conversation {
  * one up among `unsettled` before `messages`.
  */
 export function resolveActivePath(
-    messages: readonly Message[],
-    unsettled: readonly Message[],
+    messages: readonly ClientMessage[],
+    unsettled: readonly ClientMessage[],
     leafId: string | undefined,
-): Message[] {
+): ClientMessage[] {
     const byId = messageIndex(messages);
-    const path: Message[] = [];
+    const path: ClientMessage[] = [];
     for (
         let message = findMessage(byId, unsettled, leafId);
         message !== undefined;
@@ -106,7 +107,7 @@ export function resolveActivePath(
  */
 export function settledLeafId(
     leafId: string | undefined,
-    unsettled: readonly Message[],
+    unsettled: readonly ClientMessage[],
 ): string | undefined {
     const partial = unsettled.find((m) => m.id === leafId);
     return partial === undefined
@@ -122,9 +123,9 @@ export function replyState(turn: ConversationTurn): ReplyState | undefined {
     switch (turn.finalReply?.status) {
         case undefined:
             return undefined;
-        case MessageStatus.ABORTED:
+        case "aborted":
             return "aborted";
-        case MessageStatus.ERROR:
+        case "error":
             return "error";
         default:
             return "done";
@@ -132,8 +133,8 @@ export function replyState(turn: ConversationTurn): ReplyState | undefined {
 }
 
 function messageIndex(
-    messages: readonly Message[],
-): ReadonlyMap<string, Message> {
+    messages: readonly ClientMessage[],
+): ReadonlyMap<string, ClientMessage> {
     const cached = indexes.get(messages);
     if (cached !== undefined) {
         return cached;
@@ -144,20 +145,20 @@ function messageIndex(
 }
 
 function findMessage(
-    byId: ReadonlyMap<string, Message>,
-    unsettled: readonly Message[],
+    byId: ReadonlyMap<string, ClientMessage>,
+    unsettled: readonly ClientMessage[],
     id: string | undefined,
-): Message | undefined {
+): ClientMessage | undefined {
     if (id === undefined) {
         return undefined;
     }
     return unsettled.find((m) => m.id === id) ?? byId.get(id);
 }
 
-function splitTurns(path: readonly Message[]): TurnSegment[] {
+function splitTurns(path: readonly ClientMessage[]): TurnSegment[] {
     const segments: TurnSegment[] = [];
     for (const message of path) {
-        if (message.role === MessageRole.USER) {
+        if (message.role === "user") {
             segments.push({ user: message, items: [] });
         } else {
             segments.at(-1)?.items.push(message);
@@ -184,9 +185,7 @@ function buildTurn(
     return {
         id: segment.user.id,
         userMessage: segment.user,
-        finalReply: segment.items.findLast(
-            (m) => m.role === MessageRole.ASSISTANT,
-        ),
+        finalReply: segment.items.findLast((m) => m.role === "assistant"),
         steps: buildTurnSteps(segment.items, open, searching),
         open,
     };

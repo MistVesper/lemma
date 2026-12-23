@@ -1,5 +1,5 @@
-import { ApiFormat, knownApiFormat } from "./api-format";
-import type { KnownApiFormat } from "./api-format";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+
 import type { ProviderPatch } from "./store";
 
 /** The editable connection settings of a provider. */
@@ -10,40 +10,32 @@ export interface ConnectionValues {
     modelsPath: string;
 }
 
-const CONNECTION_PLACEHOLDERS: Record<
-    KnownApiFormat,
+/** Example connection settings of each API format. */
+export const CONNECTION_PLACEHOLDERS: Record<
+    ApiFormat,
     { baseUrl: string; apiPath: string; modelsPath: string }
 > = {
-    [ApiFormat.OPENAI]: {
+    openai: {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/chat/completions",
         modelsPath: "/models",
     },
-    [ApiFormat.OPENAI_RESPONSES]: {
+    openai_responses: {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/responses",
         modelsPath: "/models",
     },
-    [ApiFormat.ANTHROPIC]: {
+    anthropic: {
         baseUrl: "https://api.example.com",
         apiPath: "/v1/messages",
         modelsPath: "/v1/models",
     },
-    [ApiFormat.GEMINI]: {
+    gemini: {
         baseUrl: "https://api.example.com",
         apiPath: "/v1beta/models/{model}:…",
         modelsPath: "/v1beta/models",
     },
 };
-
-/** Returns connection placeholders for a wire `ApiFormat`. */
-export function connectionPlaceholders(format: ApiFormat): {
-    baseUrl: string;
-    apiPath: string;
-    modelsPath: string;
-} {
-    return CONNECTION_PLACEHOLDERS[knownApiFormat(format)];
-}
 
 /** The trimmed fields of `values` that differ from `saved`. */
 export function connectionPatch(

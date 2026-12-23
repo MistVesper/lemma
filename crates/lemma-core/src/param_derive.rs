@@ -75,8 +75,8 @@ pub(crate) fn derive_turn_plan(
             ParamKey::PresencePenalty => wire.presence_penalty = val.as_float(),
             ParamKey::Seed => wire.seed = val.as_int(),
             ParamKey::MediaResolution => wire.media_resolution = val.as_str(),
-            ParamKey::Stop => wire.stop = val.as_list(),
-            ParamKey::StopSequences => wire.stop_sequences = val.as_list(),
+            ParamKey::Stop => wire.stop = val.as_strings(),
+            ParamKey::StopSequences => wire.stop_sequences = val.as_strings(),
         }
     }
 
@@ -127,8 +127,7 @@ pub(crate) fn derive_turn_plan(
         None => (false, false),
     };
 
-    let allow_local_search =
-        !matches!(web_search_mode, WebSearchMode::Off | WebSearchMode::Builtin);
+    let allow_local_search = web_search_mode == WebSearchMode::Tool;
     let allow_local_fetch = web_search_mode != WebSearchMode::Off;
     let thinking_enabled = derive_thinking_enabled(api_format, capabilities, &mounted, &wire);
 

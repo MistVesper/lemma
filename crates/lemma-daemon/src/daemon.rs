@@ -22,7 +22,6 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         .inspect_err(|e| tracing::error!(error = %e, "engine startup failed"))?;
     let listener = TcpListener::bind(("127.0.0.1", config.port)).await?;
     println!("listening on {}", listener.local_addr()?);
-    let router = engine.router();
     let stop_engine = engine.shutdown_fn();
     let shutdown = async move {
         match shutdown_signal().await {
@@ -37,7 +36,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
             }
         });
     };
-    lemma_daemon::serve(listener, router, shutdown).await?;
+    lemma_daemon::serve(listener, engine.clone(), shutdown).await?;
     engine.close().await;
     Ok(())
 }

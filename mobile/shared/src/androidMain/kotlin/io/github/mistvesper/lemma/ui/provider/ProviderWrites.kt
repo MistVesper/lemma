@@ -1,9 +1,9 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.CoroutineScope

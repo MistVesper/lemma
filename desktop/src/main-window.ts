@@ -1,7 +1,8 @@
 import path from "node:path";
 import { BrowserWindow, nativeTheme, shell } from "electron";
 
-import { APP_ORIGIN, isAppUrl } from "./app-protocol";
+import { APP_ORIGIN } from "./app-origin";
+import { isAppUrl } from "./app-protocol";
 import { fatalPageDataUrl } from "./fatal-page";
 import { themeColors } from "./gen/theme-colors";
 import { TITLEBAR_HEIGHT } from "./titlebar";

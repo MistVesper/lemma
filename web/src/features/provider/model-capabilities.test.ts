@@ -1,43 +1,31 @@
-import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 
-import {
-    ModelCapabilitiesSchema,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
+import { wireCapabilities, wireModel, wireParamItem } from "@/testing/wire";
 
 import { formatContextWindow, modelCapabilities } from "./model-capabilities";
 
-const param = (key: string) => create(ParamSpecSchema, { key });
+const param = (key: string): ParamSpec => ({ key, domain: { kind: "bool" } });
 
 const CATALOG = [
-    create(ParamCatalogItemSchema, {
+    wireParamItem({
         template: param("include_thoughts"),
-        surface: ParamSurface.PARAMS,
+        surface: "params",
         reasoning: true,
     }),
-    create(ParamCatalogItemSchema, {
-        template: param("web_search_max_uses"),
-        surface: ParamSurface.WEB,
-    }),
-    create(ParamCatalogItemSchema, {
-        template: param("stream"),
-        surface: ParamSurface.PARAMS,
-    }),
+    wireParamItem({ template: param("web_search_max_uses"), surface: "web" }),
+    wireParamItem({ template: param("stream"), surface: "params" }),
 ];
 
 it("lists mounted capabilities once each, in display order", () => {
-    const model = create(ModelSchema, {
-        capabilities: create(ModelCapabilitiesSchema, {
-            imageInput: true,
-            audioInput: true,
-            videoInput: true,
-            fileInput: true,
+    const model = wireModel({
+        capabilities: wireCapabilities({
+            image_input: true,
+            audio_input: true,
+            video_input: true,
+            file_input: true,
             tools: true,
-            deepseekWebSearch: true,
+            deepseek_web_search: true,
         }),
         params: [param("include_thoughts"), param("web_search_max_uses")],
     });
@@ -54,13 +42,9 @@ it("lists mounted capabilities once each, in display order", () => {
 });
 
 it("takes reasoning and web parameters from the catalog", () => {
-    const byReasoningParam = create(ModelSchema, {
-        params: [param("include_thoughts")],
-    });
-    const byWebParam = create(ModelSchema, {
-        params: [param("web_search_max_uses")],
-    });
-    const plain = create(ModelSchema, { params: [param("stream")] });
+    const byReasoningParam = wireModel({ params: [param("include_thoughts")] });
+    const byWebParam = wireModel({ params: [param("web_search_max_uses")] });
+    const plain = wireModel({ params: [param("stream")] });
 
     expect(modelCapabilities(byReasoningParam, CATALOG)).toEqual(["reasoning"]);
     expect(modelCapabilities(byReasoningParam, [])).toEqual([]);
@@ -69,14 +53,14 @@ it("takes reasoning and web parameters from the catalog", () => {
 });
 
 it("detects web capability from glm, google, and url flags", () => {
-    const byGlm = create(ModelSchema, {
-        capabilities: create(ModelCapabilitiesSchema, { glmWebSearch: true }),
+    const byGlm = wireModel({
+        capabilities: wireCapabilities({ glm_web_search: true }),
     });
-    const byGoogle = create(ModelSchema, {
-        capabilities: create(ModelCapabilitiesSchema, { googleSearch: true }),
+    const byGoogle = wireModel({
+        capabilities: wireCapabilities({ google_search: true }),
     });
-    const byUrl = create(ModelSchema, {
-        capabilities: create(ModelCapabilitiesSchema, { urlContext: true }),
+    const byUrl = wireModel({
+        capabilities: wireCapabilities({ url_context: true }),
     });
 
     expect(modelCapabilities(byGlm, [])).toEqual(["web"]);

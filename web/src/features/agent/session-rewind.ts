@@ -1,22 +1,12 @@
-import { MessageRole } from "@/gen/lemma/v1/session_pb";
-import type { ListMessagesResponse, Message } from "@/gen/lemma/v1/session_pb";
-
+import type { ClientMessage } from "./client-message";
 import type { LiveState } from "./live-state";
 import { messageText } from "./message-text";
-import { nonEmptyId } from "./send-parent";
 
 /** Pending rewind state while editing/branching from an earlier user question. */
 export interface RewindState {
     backupLeafId: string | undefined;
     parentId: string | undefined;
     previousDraft: string;
-}
-
-/** Parsed snapshot from `ListMessagesResponse`. */
-export interface ParsedMessageSnapshot {
-    messages: readonly Message[];
-    leafId: string | undefined;
-    activeMessageId: string | undefined;
 }
 
 /** Inserts a non-empty draft for `key` or deletes `key` when `text` is empty. */
@@ -40,7 +30,7 @@ export function buildRewindPatch(
     state: {
         sessionId: string | null;
         live: LiveState | null;
-        messages: readonly Message[];
+        messages: readonly ClientMessage[];
         rewind: RewindState | null;
         leafId: string | undefined;
         drafts: Record<string, string>;
@@ -52,7 +42,7 @@ export function buildRewindPatch(
         return null;
     }
     const user = messages.find(
-        (m) => m.id === userMessageId && m.role === MessageRole.USER,
+        (m) => m.id === userMessageId && m.role === "user",
     );
     if (user === undefined) {
         return null;
@@ -91,23 +81,11 @@ export function buildCancelRewindPatch(state: {
     };
 }
 
-/** `messages` with `rawLabel` on `messageId`; an empty label clears it. */
+/** `messages` with `label` on `messageId`. */
 export function withMessageLabel(
-    messages: readonly Message[],
+    messages: readonly ClientMessage[],
     messageId: string,
-    rawLabel: string | undefined,
-): readonly Message[] {
-    const label = nonEmptyId(rawLabel);
+    label: string | undefined,
+): readonly ClientMessage[] {
     return messages.map((m) => (m.id === messageId ? { ...m, label } : m));
-}
-
-/** Maps a `ListMessagesResponse` into settled messages and normalized pointers. */
-export function parseMessageList(
-    res: ListMessagesResponse,
-): ParsedMessageSnapshot {
-    return {
-        messages: res.messages,
-        leafId: nonEmptyId(res.leafId),
-        activeMessageId: nonEmptyId(res.activeMessageId),
-    };
 }

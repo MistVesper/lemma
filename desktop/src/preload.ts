@@ -1,26 +1,18 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-import type { EngineEndpoint } from "./engine";
-import { TITLEBAR_HEIGHT } from "./titlebar";
+import { APP_ORIGIN } from "./app-origin";
+import { ENGINE_PORT_MESSAGE, TITLEBAR_HEIGHT } from "./titlebar";
 import type { DesktopBridge, TitleBarState } from "./titlebar";
 
-const isEndpoint = (value: unknown): value is EngineEndpoint =>
-    typeof value === "object" &&
-    value !== null &&
-    "baseUrl" in value &&
-    typeof value.baseUrl === "string" &&
-    "token" in value &&
-    typeof value.token === "string";
-
-const rawEndpoint: unknown = ipcRenderer.sendSync("engine-endpoint");
-const endpoint: EngineEndpoint = isEndpoint(rawEndpoint)
-    ? rawEndpoint
-    : { baseUrl: "http://127.0.0.1:0", token: "" };
+ipcRenderer.on("engine-port", (event) => {
+    window.postMessage(ENGINE_PORT_MESSAGE, APP_ORIGIN, event.ports);
+});
 
 const bridge: DesktopBridge = {
-    baseUrl: endpoint.baseUrl,
-    token: endpoint.token,
     titlebarHeight: TITLEBAR_HEIGHT,
+    connectEngine: (): void => {
+        ipcRenderer.send("connect-engine");
+    },
     setTitleBar: (state: TitleBarState): void => {
         ipcRenderer.send("set-titlebar", state);
     },

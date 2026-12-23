@@ -1,3 +1,9 @@
+[crates.lemma_core.bindings.kotlin]
+package_name = "io.github.mistvesper.lemma.core"
+android = true
+generate_immutable_records = true
+
 [crates.lemma_uniffi.bindings.kotlin]
 package_name = "io.github.mistvesper.lemma.uniffi"
 android = true
+generate_immutable_records = true

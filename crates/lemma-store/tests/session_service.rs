@@ -461,10 +461,6 @@ async fn a_stored_failure_round_trips_its_reason_and_detail() -> Result<(), Box<
         Failure::new(FailureReason::ProviderDenied, String::new()),
         Failure::new(FailureReason::RateLimited, "upstream 429".to_owned()),
         Failure::new(FailureReason::ProviderFailure, "upstream 503".to_owned()),
-        Failure::new(
-            FailureReason::ApiKeyUnreadable,
-            "crypto: decrypt failed".to_owned(),
-        ),
         Failure::new(FailureReason::Internal, "unexpected None".to_owned()),
         Failure::new(
             FailureReason::InvalidFields(vec![FieldViolation::new(
@@ -658,7 +654,7 @@ async fn a_writer_appends_again_after_a_failed_append() -> Result<(), Box<dyn Er
 async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
-    let providers = ProviderService::open(&data.0, "test-secret-key", DummyConnector)?;
+    let providers = ProviderService::open(&data.0, DummyConnector)?;
     let sessions = SessionService::open(&data.0).await?;
     let provider = providers
         .create(CreateProviderInput {

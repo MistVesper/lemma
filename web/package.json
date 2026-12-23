@@ -19,10 +19,10 @@
         "dev": "vite",
         "format": "oxfmt",
         "format:check": "oxfmt --check",
-        "gen": "npm run gen:tokens && npm run gen:i18n && npm run gen:proto",
+        "gen": "npm run gen:tokens && npm run gen:i18n && npm run gen:wire",
         "gen:i18n": "node ../scripts/i18n/gen-i18n.ts",
-        "gen:proto": "node ../scripts/proto/gen-proto.ts",
         "gen:tokens": "node ../scripts/design-token/gen-tokens.ts",
+        "gen:wire": "node ../scripts/wire/gen-wire.ts",
         "lint": "oxlint",
         "prebuild": "npm run gen",
         "prebuild:desktop": "npm run gen",
@@ -37,9 +37,6 @@
     },
     "dependencies": {
         "@base-ui/react": "^1.9.0",
-        "@bufbuild/protobuf": "^2.17.0",
-        "@connectrpc/connect": "^2.4.1",
-        "@connectrpc/connect-web": "^2.4.1",
         "@fontsource-variable/noto-sans": "^5.3.1",
         "@fontsource/maple-mono": "^5.3.1",
         "@lobehub/icons-static-svg": "^1.107.0",
@@ -63,7 +60,6 @@
         "zustand": "^5.1.0"
     },
     "devDependencies": {
-        "@bufbuild/protoc-gen-es": "^2.17.0",
         "@shadcn/lint": "^0.2.5",
         "@tailwindcss/vite": "^4.3.5",
         "@testing-library/dom": "^10.4.2",

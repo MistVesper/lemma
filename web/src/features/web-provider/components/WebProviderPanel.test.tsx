@@ -1,15 +1,12 @@
-import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import {
-    SetWebProviderOrderRequest_Function as WebFunction,
-    WebProvider_Kind,
-    WebProviderSchema,
-} from "@/gen/lemma/v1/provider_pb";
-import type { WebProvider } from "@/gen/lemma/v1/provider_pb";
+import type { WebFunction } from "@/gen/wire/WebFunction";
+import type { WebProvider } from "@/gen/wire/WebProvider";
+import type { WebProviderKind } from "@/gen/wire/WebProviderKind";
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { wireWebProvider } from "@/testing/wire";
 import { Toaster, TooltipProvider } from "@/ui";
 
 import { useWebProviderStore } from "../store";
@@ -27,42 +24,29 @@ interface OrderRequest {
 }
 
 const rpc = vi.hoisted(() => ({
-    listWebProviders:
-        vi.fn<(req: object) => Promise<{ providers: WebProvider[] }>>(),
-    updateWebProvider:
-        vi.fn<(req: UpdateRequest) => Promise<{ provider?: WebProvider }>>(),
-    setWebProviderOrder:
-        vi.fn<(req: OrderRequest) => Promise<{ providers: WebProvider[] }>>(),
+    listWebProviders: vi.fn<(req: object) => Promise<WebProvider[]>>(),
+    updateWebProvider: vi.fn<(req: UpdateRequest) => Promise<WebProvider>>(),
+    setWebProviderOrder: vi.fn<(req: OrderRequest) => Promise<WebProvider[]>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
-const provider = (kind: WebProvider_Kind, patch: object = {}) =>
-    create(WebProviderSchema, {
+const provider = (kind: WebProviderKind, patch: object = {}) =>
+    wireWebProvider({
         id: `${kind}-id`,
         kind,
-        name: {
-            [WebProvider_Kind.UNSPECIFIED]: "Unknown",
-            [WebProvider_Kind.NATIVE]: "Native",
-            [WebProvider_Kind.EXA]: "Exa",
-            [WebProvider_Kind.DEEPSEEK]: "DeepSeek",
-        }[kind],
-        enabled: kind !== WebProvider_Kind.DEEPSEEK,
-        apiKey: kind === WebProvider_Kind.EXA ? "sk-exa" : "",
-        searchRank: kind === WebProvider_Kind.EXA ? 0 : 1,
-        fetchRank:
-            kind === WebProvider_Kind.NATIVE
-                ? 0
-                : kind === WebProvider_Kind.EXA
-                  ? 1
-                  : 2,
+        name: { native: "Native", exa: "Exa", deepSeek: "DeepSeek" }[kind],
+        enabled: kind !== "deepSeek",
+        apiKey: kind === "exa" ? "sk-exa" : "",
+        searchRank: kind === "exa" ? 0 : 1,
+        fetchRank: kind === "native" ? 0 : kind === "exa" ? 1 : 2,
         ...patch,
     });
 
 const fixtures = () => [
-    provider(WebProvider_Kind.NATIVE),
-    provider(WebProvider_Kind.EXA),
-    provider(WebProvider_Kind.DEEPSEEK),
+    provider("native"),
+    provider("exa"),
+    provider("deepSeek"),
 ];
 
 const renderPanel = () =>
@@ -100,26 +84,26 @@ beforeEach(() => {
     useWebProviderStore.setState(useWebProviderStore.getInitialState());
     currentProviders = fixtures();
     rpc.listWebProviders.mockImplementation(() =>
-        Promise.resolve({ providers: currentProviders }),
+        Promise.resolve(currentProviders),
     );
     rpc.updateWebProvider.mockImplementation(({ id, apiKey, enabled }) => {
         const current = currentProviders.find((item) => item.id === id);
         if (current === undefined) {
-            return Promise.resolve({});
+            return Promise.reject(new Error(`no provider ${id}`));
         }
         const nextKey = apiKey ?? current.apiKey;
-        const updated = create(WebProviderSchema, {
+        const updated = wireWebProvider({
             ...current,
             apiKey: nextKey,
             enabled:
-                nextKey === "" && current.kind !== WebProvider_Kind.NATIVE
+                nextKey === "" && current.kind !== "native"
                     ? false
                     : (enabled ?? current.enabled),
         });
         currentProviders = currentProviders.map((item) =>
             item.id === id ? updated : item,
         );
-        return Promise.resolve({ provider: updated });
+        return Promise.resolve(updated);
     });
 });
 
@@ -211,7 +195,7 @@ it("saves, clears, and toggles backends while updating live meta chains", async 
     await user.click(deepseek.getByRole("button", { name: "Save" }));
 
     expect(rpc.updateWebProvider).toHaveBeenCalledWith({
-        id: "3-id",
+        id: "deepSeek-id",
         apiKey: "sk-ds",
     });
     expect(deepseek.getByLabelText("API key")).toHaveProperty("value", "sk-ds");
@@ -219,7 +203,7 @@ it("saves, clears, and toggles backends while updating live meta chains", async 
 
     await user.click(deepseek.getByRole("switch", { name: "Enable DeepSeek" }));
     expect(rpc.updateWebProvider.mock.lastCall?.[0]).toEqual({
-        id: "3-id",
+        id: "deepSeek-id",
         enabled: true,
     });
     expect(
@@ -231,7 +215,7 @@ it("saves, clears, and toggles backends while updating live meta chains", async 
     const exa = backend("Exa");
     await user.click(exa.getByRole("button", { name: "Clear" }));
     expect(rpc.updateWebProvider.mock.lastCall?.[0]).toEqual({
-        id: "2-id",
+        id: "exa-id",
         apiKey: "",
     });
     expect(exa.getByLabelText("API key")).toHaveProperty("value", "");
@@ -245,7 +229,7 @@ it("saves, clears, and toggles backends while updating live meta chains", async 
     await user.type(exa.getByLabelText("API key"), "  sk-exa-2  ");
     await user.click(exa.getByRole("switch", { name: "Enable Exa" }));
     expect(rpc.updateWebProvider.mock.lastCall?.[0]).toEqual({
-        id: "2-id",
+        id: "exa-id",
         apiKey: "sk-exa-2",
         enabled: true,
     });
@@ -279,7 +263,7 @@ it("shows inactive meta when all backends for a tool are disabled", async () => 
 it("renders load failure with retry action that recovers backends", async () => {
     const user = userEvent.setup();
     rpc.listWebProviders.mockRejectedValueOnce(
-        new ConnectError("down", Code.Unavailable),
+        new RpcError(ENGINE_DISCONNECTED),
     );
     renderPanel();
 
@@ -297,9 +281,7 @@ it("reports save, clear, toggle, and reorder failures via toast and keeps draft"
     renderPanel();
     await screen.findByRole("group", { name: "DeepSeek" });
 
-    rpc.updateWebProvider.mockRejectedValue(
-        new ConnectError("down", Code.Unavailable),
-    );
+    rpc.updateWebProvider.mockRejectedValue(new RpcError(ENGINE_DISCONNECTED));
     const deepseek = backend("DeepSeek");
     await user.type(deepseek.getByLabelText("API key"), "sk-fail");
     await user.click(deepseek.getByRole("button", { name: "Save" }));
@@ -326,7 +308,7 @@ it("reports save, clear, toggle, and reorder failures via toast and keeps draft"
     ).toBe("true");
 
     rpc.setWebProviderOrder.mockRejectedValueOnce(
-        new ConnectError("down", Code.Unavailable),
+        new RpcError(ENGINE_DISCONNECTED),
     );
     await user.click(
         order("Search backend order").getByRole("button", {
@@ -334,23 +316,18 @@ it("reports save, clear, toggle, and reorder failures via toast and keeps draft"
         }),
     );
     expect(rpc.setWebProviderOrder).toHaveBeenCalledWith({
-        function: WebFunction.SEARCH,
-        ids: ["3-id", "2-id"],
+        function: "search",
+        ids: ["deepSeek-id", "exa-id"],
     });
 });
 
 it("reorders via up and down buttons and drag-and-drop while ignoring cross-list drops", async () => {
     const user = userEvent.setup();
-    rpc.setWebProviderOrder.mockResolvedValue({
-        providers: [
-            provider(WebProvider_Kind.EXA, { searchRank: 1, fetchRank: 1 }),
-            provider(WebProvider_Kind.DEEPSEEK, {
-                searchRank: 0,
-                fetchRank: 2,
-            }),
-            provider(WebProvider_Kind.NATIVE, { fetchRank: 0 }),
-        ],
-    });
+    rpc.setWebProviderOrder.mockResolvedValue([
+        provider("exa", { searchRank: 1, fetchRank: 1 }),
+        provider("deepSeek", { searchRank: 0, fetchRank: 2 }),
+        provider("native", { fetchRank: 0 }),
+    ]);
     renderPanel();
     await screen.findByRole("group", { name: "Exa" });
 
@@ -360,8 +337,8 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
         }),
     );
     expect(rpc.setWebProviderOrder.mock.lastCall?.[0]).toEqual({
-        function: WebFunction.SEARCH,
-        ids: ["3-id", "2-id"],
+        function: "search",
+        ids: ["deepSeek-id", "exa-id"],
     });
 
     await user.click(
@@ -370,8 +347,8 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
         }),
     );
     expect(rpc.setWebProviderOrder.mock.lastCall?.[0]).toEqual({
-        function: WebFunction.FETCH,
-        ids: ["2-id", "1-id", "3-id"],
+        function: "fetch",
+        ids: ["exa-id", "native-id", "deepSeek-id"],
     });
 
     const searchExa = orderRow("Search backend order", "Exa");
@@ -403,8 +380,8 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
     fireEvent.dragOver(searchDeepSeek);
     fireEvent.drop(searchDeepSeek);
     expect(rpc.setWebProviderOrder.mock.lastCall?.[0]).toEqual({
-        function: WebFunction.SEARCH,
-        ids: ["2-id", "3-id"],
+        function: "search",
+        ids: ["exa-id", "deepSeek-id"],
     });
 
     fireEvent.dragStart(fetchNative, { dataTransfer });
@@ -417,7 +394,7 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
         useWebProviderStore.setState({
             list: useWebProviderStore
                 .getState()
-                .list.filter((item) => item.kind !== WebProvider_Kind.NATIVE),
+                .list.filter((item) => item.kind !== "native"),
         });
     });
     fireEvent.drop(orderRow("Fetch backend order", "Exa"));

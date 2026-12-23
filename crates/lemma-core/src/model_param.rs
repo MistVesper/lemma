@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -6,6 +6,8 @@ use thiserror::Error;
 /// Static boolean capabilities mounted on a model.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ModelCapabilities {
     /// Function tool calling.
     pub tools: bool,
@@ -38,6 +40,8 @@ pub struct ModelCapabilities {
 /// Algebraic value domain declared for a mounted model parameter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamDomain {
     /// Boolean flag parameter with an optional session default.
     Bool {
@@ -78,12 +82,14 @@ pub enum ParamDomain {
     /// Bounded list of non-empty strings (such as stop sequences).
     StringList {
         /// Maximum number of items (`>= 1`).
-        max_items: u32,
+        max_items: i32,
     },
 }
 
 /// One mounted request parameter specification on a model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ParamSpec {
     /// Canonical parameter key from the parameter catalog.
     pub key: String,
@@ -92,7 +98,10 @@ pub struct ParamSpec {
 }
 
 /// Runtime value supplied for one parameter on a user turn.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "case", content = "value", rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamValue {
     /// Boolean value.
     Bool(bool),
@@ -103,7 +112,7 @@ pub enum ParamValue {
     /// Wire enum string value.
     Str(String),
     /// List of strings.
-    List(Vec<String>),
+    Strings(Vec<String>),
 }
 
 impl ParamValue {
@@ -145,8 +154,8 @@ impl ParamValue {
         }
     }
 
-    pub(crate) fn as_list(&self) -> Vec<String> {
-        if let Self::List(items) = self {
+    pub(crate) fn as_strings(&self) -> Vec<String> {
+        if let Self::Strings(items) = self {
             items.clone()
         } else {
             Vec::new()
@@ -174,21 +183,24 @@ pub(crate) fn clamp_f64(val: f64, min: f64, max: f64) -> Option<f64> {
 }
 
 /// Per-turn parameter selection semantics.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "case", content = "value", rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum TurnParams {
-    /// Omitted `RequestParams`: apply every mounted parameter's `default_value`.
+    /// Applies every mounted parameter's `default_value`.
     #[default]
     ModelDefaults,
-    /// Present `RequestParams`: send only explicitly provided mounted keys.
-    Explicit(BTreeMap<String, ParamValue>),
+    /// Sends only the given mounted keys.
+    Explicit(HashMap<String, ParamValue>),
 }
 
 /// Per-turn web search routing mode.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum WebSearchMode {
-    /// Unspecified: equivalent to [`Self::Tool`].
-    #[default]
-    Unspecified,
     /// Disables both vendor built-in web search and local web tools.
     Off,
     /// Enables vendor built-in web search when mounted on the model.
@@ -198,7 +210,10 @@ pub enum WebSearchMode {
 }
 
 /// Client UI surface where a capability or parameter appears.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ParamSurface {
     /// Static model capability switch in the model editor.
     Capability,

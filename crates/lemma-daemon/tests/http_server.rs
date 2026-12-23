@@ -1,45 +1,37 @@
-//! The HTTP application over a stub API and the web build in `web/dist`,
-//! addressed to a loopback host unless a test says otherwise.
+//! The HTTP application over a temporary engine and the web build in
+//! `web/dist`, addressed to a loopback host unless a test says otherwise.
+
+mod common;
 
 use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderName, Request, Response, StatusCode, header};
-use axum::routing::post;
-use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use common::open_engine;
 use tower::ServiceExt;
 
-const API: &str = "/lemma.v1.SessionService/ListSessions";
 const LOOPBACK_HOST: &str = "127.0.0.1:1025";
 
-fn api() -> Router {
-    Router::new().route(API, post(|| async { "api" }))
-}
-
 async fn send(request: Request<Body>) -> Result<Response<Body>, Box<dyn Error>> {
-    Ok(lemma_daemon::app(api()).oneshot(request).await?)
+    let (_dir, engine) = open_engine().await?;
+    let response = lemma_daemon::app(engine.clone()).oneshot(request).await?;
+    engine.close().await;
+    Ok(response)
 }
 
-async fn get(uri: &str) -> Result<Response<Body>, Box<dyn Error>> {
+async fn get_from(host: &str, uri: &str) -> Result<Response<Body>, Box<dyn Error>> {
     send(
         Request::get(uri)
-            .header(header::HOST, LOOPBACK_HOST)
-            .body(Body::empty())?,
-    )
-    .await
-}
-
-async fn post_api(host: &str) -> Result<Response<Body>, Box<dyn Error>> {
-    send(
-        Request::post(API)
             .header(header::HOST, host)
             .body(Body::empty())?,
     )
     .await
+}
+
+async fn get(uri: &str) -> Result<Response<Body>, Box<dyn Error>> {
+    get_from(LOOPBACK_HOST, uri).await
 }
 
 fn header_of(response: &Response<Body>, name: HeaderName) -> Option<&str> {
@@ -111,15 +103,10 @@ async fn a_missing_file_is_not_found() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
-async fn api_routes_answer_before_the_web_build() -> Result<(), Box<dyn Error>> {
-    let response = post_api(LOOPBACK_HOST).await?;
+async fn a_plain_request_to_the_socket_path_is_a_bad_request() -> Result<(), Box<dyn Error>> {
+    let response = get("/rpc").await?;
 
-    assert_eq!(response.status(), StatusCode::OK, "status");
-    assert_eq!(
-        to_bytes(response.into_body(), usize::MAX).await?,
-        "api",
-        "body"
-    );
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "status");
     Ok(())
 }
 
@@ -133,16 +120,11 @@ async fn requests_addressed_to_a_loopback_host_are_served() -> Result<(), Box<dy
         "127.8.9.1:1025",
         "[::1]:1025",
     ] {
-        let response = post_api(host).await?;
+        let response = get_from(host, "/").await?;
 
         assert_eq!(response.status(), StatusCode::OK, "{host}");
     }
-    let absolute = send(
-        Request::post(format!("http://localhost:1025{API}"))
-            .header(header::HOST, "evil.example:1025")
-            .body(Body::empty())?,
-    )
-    .await?;
+    let absolute = get_from("evil.example:1025", "http://localhost:1025/").await?;
     assert_eq!(
         absolute.status(),
         StatusCode::OK,
@@ -153,52 +135,29 @@ async fn requests_addressed_to_a_loopback_host_are_served() -> Result<(), Box<dy
 
 #[tokio::test]
 async fn requests_addressed_to_any_other_host_are_forbidden() -> Result<(), Box<dyn Error>> {
-    for host in [
-        "evil.example:1025",
-        "localhost.evil.example",
-        "localhost.",
-        "192.168.1.2:1025",
-        "[::ffff:127.0.0.1]:1025",
-        "",
-    ] {
-        let api = post_api(host).await?;
-        let page = send(
-            Request::get("/")
-                .header(header::HOST, host)
-                .body(Body::empty())?,
-        )
-        .await?;
+    for path in ["/", "/rpc", "/missing.png"] {
+        for host in [
+            "evil.example:1025",
+            "localhost.evil.example",
+            "localhost.",
+            "192.168.1.2:1025",
+            "[::ffff:127.0.0.1]:1025",
+            "",
+        ] {
+            let response = get_from(host, path).await?;
 
-        assert_eq!(api.status(), StatusCode::FORBIDDEN, "API for {host:?}");
-        assert_eq!(page.status(), StatusCode::FORBIDDEN, "page for {host:?}");
+            assert_eq!(
+                response.status(),
+                StatusCode::FORBIDDEN,
+                "{path} for {host:?}"
+            );
+        }
+        let hostless = send(Request::get(path).body(Body::empty())?).await?;
+        assert_eq!(
+            hostless.status(),
+            StatusCode::FORBIDDEN,
+            "{path} without a host"
+        );
     }
-    let hostless = send(Request::post(API).body(Body::empty())?).await?;
-    assert_eq!(
-        hostless.status(),
-        StatusCode::FORBIDDEN,
-        "a request without a host"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn serve_answers_until_shutdown() -> Result<(), Box<dyn Error>> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let address = listener.local_addr()?;
-    let (stop, stopped) = oneshot::channel::<()>();
-    let server = tokio::spawn(lemma_daemon::serve(listener, api(), async {
-        stopped.await.ok();
-    }));
-
-    let body = reqwest::Client::new()
-        .post(format!("http://{address}{API}"))
-        .send()
-        .await?
-        .text()
-        .await?;
-    stop.send(()).map_err(|()| "the server stopped early")?;
-
-    assert_eq!(body, "api", "body");
-    server.await??;
     Ok(())
 }

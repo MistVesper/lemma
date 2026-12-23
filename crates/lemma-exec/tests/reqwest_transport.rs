@@ -49,7 +49,7 @@ fn key() -> Vec<(String, String)> {
 async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
 
-    let mut stream = ReqwestTransport::new()
+    let mut stream = ReqwestTransport::new()?
         .post_stream(
             format!("{base}/stream"),
             key(),
@@ -85,7 +85,7 @@ async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<
     let base = serve(router).await?;
 
     let mut stream =
-        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))
+        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))?
             .post_stream(
                 format!("{base}/stall"),
                 Vec::new(),
@@ -117,7 +117,7 @@ async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout
     let base = serve(Router::new().route("/silent", post(pending::<()>))).await?;
 
     let result =
-        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))
+        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))?
             .post_stream(
                 format!("{base}/silent"),
                 Vec::new(),
@@ -146,7 +146,7 @@ async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout
 async fn an_error_status_fails_with_the_status_and_body() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
 
-    let result = ReqwestTransport::new()
+    let result = ReqwestTransport::new()?
         .post_stream(
             format!("{base}/stream"),
             Vec::new(),
@@ -182,7 +182,7 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
         socket.shutdown().await
     });
 
-    let result = ReqwestTransport::new()
+    let result = ReqwestTransport::new()?
         .post_stream(
             format!("http://{address}/stream"),
             Vec::new(),
@@ -216,7 +216,7 @@ async fn an_error_body_is_read_up_to_64_kib() -> Result<(), Box<dyn Error>> {
     ))
     .await?;
 
-    let result = ReqwestTransport::new()
+    let result = ReqwestTransport::new()?
         .post_stream(
             format!("{base}/stream"),
             Vec::new(),
@@ -250,7 +250,7 @@ async fn a_get_returns_the_json_body() -> Result<(), Box<dyn Error>> {
     );
     let base = serve(router).await?;
 
-    let body: Value = ReqwestTransport::new()
+    let body: Value = ReqwestTransport::new()?
         .get_json(format!("{base}/models"), key())
         .await?;
 
@@ -274,12 +274,12 @@ async fn a_get_bytes_returns_bounded_bodies_and_rejects_oversized_responses()
     );
     let base = serve(router).await?;
 
-    let body = ReqwestTransport::new()
+    let body = ReqwestTransport::new()?
         .get_bytes(format!("{base}/page"), key(), 1024)
         .await?;
     assert_eq!(&body[..], b"<p>key</p>");
 
-    let too_large = ReqwestTransport::new()
+    let too_large = ReqwestTransport::new()?
         .get_bytes(format!("{base}/page"), key(), 4)
         .await;
     let Err(err) = too_large else {
@@ -298,7 +298,7 @@ async fn a_get_bytes_returns_bounded_bodies_and_rejects_oversized_responses()
 async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/models", get(|| async { "<html>" }))).await?;
 
-    let result = ReqwestTransport::new()
+    let result = ReqwestTransport::new()?
         .get_json(format!("{base}/models"), Vec::new())
         .await;
 
@@ -325,7 +325,7 @@ async fn a_get_whose_answer_never_arrives_fails_as_a_provider_timeout() -> Resul
     let base = serve(Router::new().route("/models", get(pending::<()>))).await?;
 
     let result =
-        ReqwestTransport::with_timeouts(Duration::from_secs(10), Duration::from_millis(80))
+        ReqwestTransport::with_timeouts(Duration::from_secs(10), Duration::from_millis(80))?
             .get_json(format!("{base}/models"), Vec::new())
             .await;
 
@@ -362,7 +362,7 @@ async fn a_get_whose_json_body_is_cut_off_fails_as_an_interrupted_reply()
         socket.shutdown().await
     });
 
-    let result = ReqwestTransport::new()
+    let result = ReqwestTransport::new()?
         .get_json(format!("http://{address}/models"), Vec::new())
         .await;
 
@@ -390,7 +390,7 @@ async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dy
     let address = listener.local_addr()?;
     drop(listener);
 
-    let result = ReqwestTransport::new()
+    let result = ReqwestTransport::new()?
         .post_stream(
             format!("http://{address}/stream"),
             Vec::new(),
@@ -429,7 +429,7 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
                 .await;
         }
     });
-    let mut stream = ReqwestTransport::new()
+    let mut stream = ReqwestTransport::new()?
         .post_stream(
             format!("http://{addr}/cut"),
             Vec::new(),
@@ -459,7 +459,7 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
         }),
     );
     let base = serve(chunked_router).await?;
-    let oversized = ReqwestTransport::new()
+    let oversized = ReqwestTransport::new()?
         .get_bytes(format!("{base}/chunked"), Vec::new(), 5)
         .await;
     assert!(

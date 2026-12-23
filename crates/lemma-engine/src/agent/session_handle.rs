@@ -330,7 +330,7 @@ mod tests {
                 ModelCapabilities::default(),
                 &[],
                 &TurnParams::ModelDefaults,
-                WebSearchMode::default(),
+                WebSearchMode::Tool,
             );
             let turn = Arc::new(Turn {
                 message_id,

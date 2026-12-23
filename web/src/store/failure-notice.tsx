@@ -1,9 +1,9 @@
 import type { TFunction } from "i18next";
 import { useState } from "react";
 
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import { failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import {
     Button,
     Collapsible,
@@ -89,7 +89,7 @@ export function FailureLine({
     failure,
     t,
 }: {
-    failure: Failure | undefined;
+    failure: ClientFailure | undefined;
     t: TFunction;
 }) {
     return (

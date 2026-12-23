@@ -1,11 +1,10 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import com.google.protobuf.Timestamp
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.QueuedInput
+import io.github.mistvesper.lemma.core.Failure
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.QueuedInput
 
 /**
  * What the client tracks while it watches a session run: the optimistic user message, the streaming
@@ -43,7 +42,7 @@ internal fun closeTurn(
     state: WatchState,
     status: MessageStatus,
     failure: Failure?,
-    at: Timestamp?,
+    at: Long?,
 ): WatchState {
     if (!state.live.turnOpen) return state
     val unsettled = state.live.unsettled
@@ -54,8 +53,8 @@ internal fun closeTurn(
             state.messages +
                 unsettled.map { message ->
                     val settled =
-                        if (message.role == MessageRole.MESSAGE_ROLE_USER) {
-                            MessageStatus.MESSAGE_STATUS_DONE
+                        if (message.role == MessageRole.USER) {
+                            MessageStatus.DONE
                         } else {
                             status
                         }
@@ -66,9 +65,8 @@ internal fun closeTurn(
     val leafIndex = messages.indexOfLast { it.id == state.leafId }
     val leaf = messages.getOrNull(leafIndex)
     return when {
-        status == MessageStatus.MESSAGE_STATUS_DONE || leaf == null ->
-            WatchState(messages, state.leafId, live)
-        leaf.role == MessageRole.MESSAGE_ROLE_ASSISTANT -> {
+        status == MessageStatus.DONE || leaf == null -> WatchState(messages, state.leafId, live)
+        leaf.role == MessageRole.ASSISTANT -> {
             val marked = leaf.withStatus(status, failure, at)
             val next =
                 if (marked === leaf) messages

@@ -1,9 +1,9 @@
-import { Code, ConnectError } from "@connectrpc/connect";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { toast, Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
@@ -12,12 +12,9 @@ import { SessionComposer } from "./SessionComposer";
 type Props = ComponentProps<typeof SessionComposer>;
 
 const rpc = vi.hoisted(() => ({
-    getDraft:
-        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
-        vi.fn<
-            (req: { sessionId?: string; text: string }) => Promise<unknown>
-        >(),
+        vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -52,8 +49,8 @@ const renderComposer = (props: Partial<Props>) => {
 beforeEach(() => {
     useActiveSessionStore.getState().reset();
     toast.dismiss();
-    rpc.getDraft.mockReset().mockResolvedValue({ text: "" });
-    rpc.setDraft.mockReset().mockResolvedValue({});
+    rpc.getDraft.mockReset().mockResolvedValue("");
+    rpc.setDraft.mockReset().mockResolvedValue();
 });
 
 it("submits trimmed draft on Enter, supports follow-up and steer while streaming, and guards IME/Shift+Enter", async () => {
@@ -158,7 +155,7 @@ it("disables the input without a model", () => {
 
 it("shows the stored draft of each session and saves the typed draft when the session changes or the composer closes", async () => {
     const user = userEvent.setup();
-    rpc.getDraft.mockResolvedValueOnce({ text: "half" });
+    rpc.getDraft.mockResolvedValueOnce("half");
     const { rerender, unmount } = renderComposer({ sessionKey: "stored" });
 
     const textarea = await screen.findByDisplayValue("half");
@@ -185,7 +182,7 @@ it("shows the stored draft of each session and saves the typed draft when the se
 
 it("reports a failed draft load and a failed draft save with their reasons", async () => {
     const user = userEvent.setup();
-    const down = new ConnectError("down", Code.Unavailable);
+    const down = new RpcError(ENGINE_DISCONNECTED);
     rpc.getDraft.mockRejectedValueOnce(down);
     rpc.setDraft.mockRejectedValue(down);
     const { rerender } = renderComposer({ sessionKey: "unreachable" });
@@ -205,7 +202,7 @@ it("reports a failed draft load and a failed draft save with their reasons", asy
 
 it("shows nothing when a draft save was canceled", async () => {
     const user = userEvent.setup();
-    rpc.setDraft.mockRejectedValue(new ConnectError("canceled", Code.Canceled));
+    rpc.setDraft.mockRejectedValue(new DOMException("canceled", "AbortError"));
     const { rerender } = renderComposer({ sessionKey: "first" });
 
     await user.type(screen.getByRole("textbox"), "lost");

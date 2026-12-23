@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.client
 
-/** Opens a [LemmaApi] against the in-process loopback engine. */
+/** Opens a [LemmaApi] against the in-process engine. */
 interface EngineOpener {
 
     /**

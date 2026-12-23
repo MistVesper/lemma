@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::error::Error;
 
 use lemma_core::{
@@ -66,7 +66,7 @@ fn candidate_values(template: TemplateDomain) -> Vec<ParamValue> {
             .iter()
             .map(|value| ParamValue::Str((*value).to_owned()))
             .collect(),
-        TemplateDomain::StringList(_) => vec![ParamValue::List(vec!["END".to_owned()])],
+        TemplateDomain::StringList(_) => vec![ParamValue::Strings(vec!["END".to_owned()])],
     }
 }
 
@@ -76,7 +76,7 @@ async fn sent_request(
     value: Option<ParamValue>,
 ) -> Result<(String, Value), Box<dyn Error>> {
     let mut specs = vec![entry.template.to_param_spec(entry.key)];
-    let mut params = BTreeMap::new();
+    let mut params = HashMap::new();
     for (key, prerequisite) in prerequisites {
         specs.push(catalog_spec(entry.api_format, *key)?);
         params.insert(key.as_str().to_owned(), prerequisite.clone());

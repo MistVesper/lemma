@@ -179,7 +179,7 @@ mod tests {
             capabilities,
             &[],
             &TurnParams::ModelDefaults,
-            WebSearchMode::default(),
+            WebSearchMode::Tool,
         );
         Arc::new(Turn {
             message_id: Uuid::from_u128(number),

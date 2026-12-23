@@ -13,6 +13,7 @@ const CONSENT_COMMANDS = new Set([
 const RUST_WORKSPACE_FILES =
     /^(?:Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|clippy\.toml$)/u;
 const RUST_CRATE = /^crates\/(lemma-[^/]+)\//u;
+const CORE_COPY_FILE = /^i18n\/messages\/(?:failure|modelFeature)\.yaml$/u;
 const DOC_FILE = /(?:\.md$|\.pairing\.yaml$)/u;
 
 export function selectChecks(
@@ -39,7 +40,6 @@ export function selectChecks(
     const touchesCode = (pattern: RegExp) =>
         nonDocFiles.some((f) => pattern.test(f));
 
-    const proto = touchesCode(/^proto\//u);
     const design = touchesCode(/^(?:design|scripts\/design-token)\//u);
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
@@ -52,22 +52,32 @@ export function selectChecks(
         ),
     ];
     const rustCrates = [
-        ...new Set(
-            touchedRustCrates.flatMap((crate) => [
+        ...new Set([
+            ...touchedRustCrates.flatMap((crate) => [
                 crate,
                 ...(crateDependents[crate] ?? []),
             ]),
-        ),
+            ...(touchesCode(CORE_COPY_FILE) ? ["lemma-core"] : []),
+        ]),
     ].toSorted();
     const touchesCrates = touchesCode(/^crates\//u);
     const rustWorkspace =
-        proto ||
         touches(RUST_WORKSPACE_FILES) ||
         (touchesCrates && touchedRustCrates.length === 0);
     const rust = rustWorkspace || rustCrates.length > 0;
-    const web = proto || design || tsShared || touchesCode(/^(?:web|i18n)\//u);
-    const desktop = design || tsShared || web || touchesCode(/^desktop\//u);
-    const mobile = proto || design || touchesCode(/^(?:mobile|i18n)\//u);
+    const wire = touchesCode(/^crates\/lemma-core\/src\//u);
+    const web =
+        wire ||
+        design ||
+        tsShared ||
+        touchesCode(/^(?:web|i18n|scripts\/wire)\//u);
+    const desktopHost =
+        touches(/^desktop\//u) || touchesCode(/^crates\/lemma-napi\//u);
+    const desktop = design || tsShared || web || desktopHost;
+    const mobile =
+        wire ||
+        design ||
+        touchesCode(/^(?:mobile|i18n|crates\/lemma-uniffi)\//u);
     const docs = touches(
         /(?:\.md$|\.pairing\.yaml$|^docs\/glossary\/glossary\.yaml$|^i18n\/|^scripts\/|^justfile$)/u,
     );
@@ -80,11 +90,8 @@ export function selectChecks(
     const deadcode = touchesCode(
         /^(?:web\/|desktop\/|scripts\/|knip\.json$|package\.json$)/u,
     );
-    const glossary = docs || source || proto;
+    const glossary = docs || source;
 
-    if (proto) {
-        addRecipes("proto-lint-check", "proto-fmt-check", "proto-build");
-    }
     if (design) {
         addRecipes("design-gen");
     }
@@ -92,7 +99,7 @@ export function selectChecks(
         addRecipes("web-fmt-check", "web-lint-check", "web-build", "web-test");
     }
     if (desktop) {
-        if (touches(/^desktop\//u) || design || tsShared) {
+        if (desktopHost || design || tsShared) {
             addRecipes(
                 "desktop-fmt-check",
                 "desktop-lint-check",

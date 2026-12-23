@@ -88,7 +88,7 @@ pub(crate) fn validate_models(
     let mut violations = Vec::new();
     let mut out = Vec::with_capacity(models.len());
     let mut seen: HashSet<String> = HashSet::with_capacity(models.len());
-    for (mut model, model_index) in models.into_iter().zip(0u32..) {
+    for (mut model, model_index) in models.into_iter().zip(0..) {
         model.id = model.id.trim().to_owned();
         model.name = model.name.trim().to_owned();
         if model.name.is_empty() {
@@ -107,7 +107,7 @@ pub(crate) fn validate_models(
                 FieldRule::Taken,
             ));
         }
-        if model.context_window == 0 {
+        if model.context_window < 1 {
             violations.push(FieldViolation::new(
                 Field::ModelContextWindow { model_index },
                 FieldRule::Required,

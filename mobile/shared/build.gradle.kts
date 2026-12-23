@@ -1,4 +1,3 @@
-import groovy.json.JsonOutput
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -34,111 +33,9 @@ val generateStrings =
         inputs.dir(rootProject.file("i18n/messages"))
         inputs.dir(rootProject.file("scripts/i18n"))
         inputs.dir(rootProject.file("scripts/shared"))
-        inputs.file(rootProject.file("proto/lemma/v1/errors.proto"))
         outputs.file("src/commonMain/composeResources/values/strings.xml")
         outputs.file("src/commonMain/composeResources/values-zh/strings.xml")
         outputs.dir(rootProject.file("web/src/i18n/locales"))
-    }
-
-val hostOs = org.gradle.internal.os.OperatingSystem.current()
-val hostArch =
-    if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "aarch_64" else "x86_64"
-val protocClassifier =
-    when {
-        hostOs.isWindows -> "windows-x86_64"
-        hostOs.isMacOsX -> "osx-$hostArch"
-        else -> "linux-$hostArch"
-    }
-
-val protoGenerators = configurations.create("protoGenerators") { isTransitive = false }
-val protoGeneratorsDir = layout.buildDirectory.dir("proto-generators")
-
-dependencies {
-    protoGenerators(
-        variantOf(libs.protoc) {
-            classifier(protocClassifier)
-            artifactType("exe")
-        }
-    )
-    protoGenerators(libs.connect.kotlin.protocGen)
-}
-
-val installProtoGenerators =
-    tasks.register<Sync>("installProtoGenerators") {
-        val protocName = if (hostOs.isWindows) "protoc.exe" else "protoc"
-        from(protoGenerators)
-        into(protoGeneratorsDir)
-        rename { name ->
-            if (name.endsWith(".jar")) "protoc-gen-connect-kotlin.jar" else protocName
-        }
-        filePermissions { user { execute = true } }
-    }
-
-abstract class BufGenerate : Exec() {
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-}
-
-val generateProtoBindings =
-    tasks.register<BufGenerate>("generateProtoBindings") {
-        val protoDir = rootProject.file("proto")
-        workingDir = protoDir
-        outputDir.set(layout.buildDirectory.dir("generated/source/bufgen"))
-        val outPath =
-            outputDir.get().asFile.toRelativeString(protoDir).replace(File.separatorChar, '/')
-        val connectPluginJar =
-            protoGeneratorsDir
-                .get()
-                .file("protoc-gen-connect-kotlin.jar")
-                .asFile
-                .toRelativeString(protoDir)
-                .replace(File.separatorChar, '/')
-        val template =
-            JsonOutput.toJson(
-                mapOf(
-                    "version" to "v2",
-                    "clean" to true,
-                    "managed" to
-                        mapOf(
-                            "enabled" to true,
-                            "override" to
-                                listOf(
-                                    mapOf(
-                                        "file_option" to "java_multiple_files",
-                                        "value" to true,
-                                    ),
-                                    mapOf(
-                                        "file_option" to "java_package_prefix",
-                                        "value" to "io.github.mistvesper.gen",
-                                    ),
-                                ),
-                        ),
-                    "plugins" to
-                        listOf(
-                            mapOf(
-                                "protoc_builtin" to "java",
-                                "out" to outPath,
-                                "opt" to listOf("lite"),
-                            ),
-                            mapOf(
-                                "protoc_builtin" to "kotlin",
-                                "out" to outPath,
-                                "opt" to listOf("lite"),
-                            ),
-                            mapOf(
-                                "local" to listOf("java", "-jar", connectPluginJar),
-                                "out" to outPath,
-                            ),
-                        ),
-                )
-            )
-        val templateArg = if (hostOs.isWindows) template.replace("\"", "\\\"") else template
-        val javaBin = File(System.getProperty("java.home"), "bin")
-        val path = listOf(protoGeneratorsDir.get().asFile, javaBin, System.getenv("PATH"))
-        environment("PATH", path.joinToString(File.pathSeparator))
-        commandLine("buf", "generate", "--template", templateArg)
-        inputs.files(installProtoGenerators)
-        inputs.dir(rootProject.file("proto/lemma"))
-        inputs.file(rootProject.file("proto/buf.yaml"))
     }
 
 kotlin {
@@ -162,7 +59,6 @@ kotlin {
         androidResources {
             enable = true
         }
-        withJava()
         withHostTest {
             isIncludeAndroidResources = true
         }
@@ -170,7 +66,6 @@ kotlin {
 
     sourceSets {
         androidMain {
-            kotlin.srcDir(generateProtoBindings)
             kotlin.srcDir(generateDesignTokens)
             kotlin.srcDir("build/generated/source/uniffi")
             dependencies {
@@ -189,12 +84,6 @@ kotlin {
                 implementation(libs.markdown.renderer)
                 implementation(libs.markdown.renderer.m3)
                 implementation(libs.highlights)
-                implementation(libs.connect.kotlin)
-                implementation(libs.connect.kotlin.okhttp)
-                implementation(libs.connect.kotlin.javalite.ext)
-                implementation(libs.okhttp)
-                implementation(libs.protobuf.javalite)
-                implementation(libs.protobuf.kotlin.lite)
                 implementation(libs.kotlinx.coroutines.android)
                 implementation(project.dependencies.variantOf(libs.jna) { artifactType("aar") })
                 runtimeOnly(libs.rustls.platform.verifier)
@@ -231,23 +120,6 @@ detekt {
 
 composeCompiler {
     stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
-}
-
-tasks
-    .withType<dev.detekt.gradle.Detekt>()
-    .named { it == "detektMainAndroid" }
-    .configureEach {
-        libraries.from(
-            tasks.named<JavaCompile>("compileAndroidMainJavaWithJavac").flatMap {
-                it.destinationDirectory
-            }
-        )
-    }
-
-androidComponents {
-    onVariants {
-        it.sources.java?.addGeneratedSourceDirectory(generateProtoBindings, BufGenerate::outputDir)
-    }
 }
 
 val allAndroidAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
@@ -296,12 +168,13 @@ val androidNdkDir = androidSdkDir?.let { sdk ->
 val uniffiGeneratedDir = layout.buildDirectory.dir("generated/source/uniffi")
 val lemmaJniLibsDir = layout.projectDirectory.dir("src/androidMain/jniLibs")
 val lemmaRustCrates =
-    listOf("lemma-proto", "lemma-core", "lemma-store", "lemma-exec", "lemma-engine", "lemma-uniffi")
+    listOf("lemma-core", "lemma-store", "lemma-exec", "lemma-engine", "lemma-uniffi")
 
 fun Task.registerLemmaRustInputs() {
     inputs.file(rootProject.file("Cargo.toml"))
     inputs.file(rootProject.file("Cargo.lock"))
-    inputs.dir(rootProject.file("proto/lemma"))
+    inputs.file(rootProject.file("rust-toolchain.toml"))
+    inputs.file(rootProject.file(".cargo/config.toml"))
     inputs.dir(rootProject.file("crates/lemma-store/presets"))
     lemmaRustCrates.forEach { crate ->
         inputs.dir(rootProject.file("crates/$crate/src"))
@@ -325,10 +198,12 @@ tasks.withType<Test>().configureEach {
         "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
         "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
     )
-    systemProperty(
-        "uniffi.component.lemma_uniffi.libraryOverride",
-        rootProject.file(lemmaHostLibPath).absolutePath,
-    )
+    listOf("lemma_core", "lemma_uniffi").forEach { component ->
+        systemProperty(
+            "uniffi.component.$component.libraryOverride",
+            rootProject.file(lemmaHostLibPath).absolutePath,
+        )
+    }
 }
 
 val generateUniffiBindings =
@@ -359,6 +234,8 @@ val generateUniffiBindings =
         inputs.file(rootProject.file("crates/lemma-uniffi/uniffi.toml"))
         inputs.file(rootProject.file(lemmaHostLibPath))
         outputs.dir(uniffiGeneratedDir)
+        val outputDir = uniffiGeneratedDir.get().asFile
+        doFirst { outputDir.deleteRecursively() }
     }
 
 val buildLemmaUniffiJniLibs =

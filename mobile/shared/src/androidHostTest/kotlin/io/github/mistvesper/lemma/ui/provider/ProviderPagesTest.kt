@@ -27,12 +27,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.ProviderSource
-import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.provider
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
@@ -42,6 +36,11 @@ import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.ProviderSource
+import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -61,18 +60,21 @@ class ProviderPagesTest {
         FakeLemmaApi().apply {
             onListProviders = { stored.toList() }
             onCreateProvider = { req ->
-                provider {
-                    id = "provider-${stored.size + 1}"
-                    source = ProviderSource.PROVIDER_SOURCE_CUSTOM
-                    identifier = req.identifier
-                    name = req.name
-                    enabled = true
-                    apiFormat = req.apiFormat
-                    baseUrl = req.baseUrl
-                    apiPath = req.apiPath
-                    apiKey = req.apiKey
-                    models.addAll(req.modelsList)
-                }
+                Provider(
+                        id = "provider-${stored.size + 1}",
+                        source = ProviderSource.CUSTOM,
+                        vendor = "",
+                        identifier = req.identifier,
+                        name = req.name,
+                        enabled = true,
+                        apiFormat = req.apiFormat,
+                        baseUrl = req.baseUrl,
+                        apiPath = req.apiPath,
+                        modelsPath = "",
+                        apiKey = req.apiKey,
+                        models = req.models,
+                        presetModified = false,
+                    )
                     .also { stored += it }
             }
             onUpdateProvider = { req ->
@@ -187,10 +189,10 @@ class ProviderPagesTest {
         compose.onNodeWithText("Fetch model list").performClick()
         inDialog(hasContentDescription("Back")).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
-        assertEquals(listOf("gpt-4o", "o3"), stored.single().modelsList.map { it.id })
+        assertEquals(listOf("gpt-4o", "o3"), stored.single().models.map { it.id })
 
         compose.onAllNodesWithContentDescription("Remove model")[0].performScrollTo().performClick()
-        assertEquals(listOf("o3"), stored.single().modelsList.map { it.id })
+        assertEquals(listOf("o3"), stored.single().models.map { it.id })
         compose.onNodeWithContentDescription("Add model").performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("custom")
         compose.onAllNodesWithContentDescription("Add model")[1].performScrollTo().performClick()
@@ -198,7 +200,7 @@ class ProviderPagesTest {
         compose.onNodeWithContentDescription("Cancel").performScrollTo().performClick()
 
         compose.onNodeWithContentDescription("Cancel").assertDoesNotExist()
-        assertEquals(listOf("custom", "o3"), stored.single().modelsList.map { it.id })
+        assertEquals(listOf("custom", "o3"), stored.single().models.map { it.id })
     }
 
     @Test
@@ -210,7 +212,7 @@ class ProviderPagesTest {
             .performScrollTo()
             .performClick()
 
-        assertFalse(stored.single().modelsList.single().capabilities.tools)
+        assertFalse(stored.single().models.single().capabilities.tools)
     }
 
     @Test
@@ -331,12 +333,12 @@ class ProviderPagesTest {
                 fieldFailure(
                     listOf(
                         violation(
-                            FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
-                            FieldViolation.Rule.RULE_TAKEN,
+                            Field.ProviderIdentifier,
+                            FieldRule.TAKEN,
                         ),
                         violation(
-                            FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
-                            FieldViolation.Rule.RULE_MALFORMED,
+                            Field.ProviderBaseUrl,
+                            FieldRule.MALFORMED,
                         ),
                     )
                 )
@@ -362,14 +364,12 @@ class ProviderPagesTest {
     }
 }
 
-private fun Provider.patched(req: UpdateProviderRequest): Provider = copy {
-    if (req.hasName()) name = req.name
-    if (req.hasBaseUrl()) baseUrl = req.baseUrl
-    if (req.hasApiKey()) apiKey = req.apiKey
-    if (req.hasApiPath()) apiPath = req.apiPath
-    if (req.hasEnabled()) enabled = req.enabled
-    if (req.hasModels()) {
-        models.clear()
-        models.addAll(req.models.modelsList)
-    }
-}
+private fun Provider.patched(req: UpdateProviderRequest): Provider =
+    copy(
+        name = req.name ?: name,
+        baseUrl = req.baseUrl ?: baseUrl,
+        apiKey = req.apiKey ?: apiKey,
+        apiPath = req.apiPath ?: apiPath,
+        enabled = req.enabled ?: enabled,
+        models = req.models ?: models,
+    )

@@ -4,13 +4,13 @@ Use these examples to identify the governing principle rather than copying them 
 
 ## Preserve every factual clause
 
-**Original:** "Deleting a provider deliberately leaves historical rows intact: `messages.provider_id` has no foreign key, so past turns keep their provider ID even after the provider is removed."
+**Original:** "Deleting a provider deliberately leaves the session logs intact: message records refer to a provider only by `provider_id`, so past turns keep their provider ID even after the provider is removed."
 
 **Over-trimmed:** "Past turns keep their provider ID."
 
-**Balanced:** "`messages.provider_id` has no foreign key so deleting a provider preserves historical turns."
+**Balanced:** "Message records refer to a provider only by `provider_id`, so deleting a provider preserves historical turns."
 
-Preserve every proposition while removing decoration and repetition. The missing foreign key and the preservation of historical turns are separate facts.
+Preserve every proposition while removing decoration and repetition. The reference by ID and the preservation of historical turns are separate facts.
 
 ## Explicit skill scope is functional
 
@@ -22,17 +22,17 @@ Keep the explicit limitation because it changes how an agent applies the workflo
 
 ## Preserve ownership and timing
 
-**Over-trimmed:** "The loop writes a placeholder for each step."
+**Over-trimmed:** "The loop saves a message for each step."
 
-**Balanced:** "Each step appends an assistant message with status `streaming` before calling the model and settles it with the final content, status, and usage afterwards."
+**Balanced:** "Each step emits `StepStarted` before calling the model and appends its assistant message to the session log only after the reply ends, with the final content, status, and usage."
 
-Ordering relative to the model call and the fields settled afterwards are caller-visible: a client reading the tree mid-step sees the placeholder.
+Ordering relative to the model call and the fields saved at the end are caller-visible: a client reading the tree mid-step finds no message for that step.
 
 ## Doc comments include failures
 
-**Over-trimmed:** "Opens a sealed key."
+**Over-trimmed:** "Opens a JSON settings file."
 
-**Balanced:** "Decrypts a provider API key sealed under the current secret key. Fails when the key was sealed under a different secret key; changing the secret key makes every sealed key unreadable."
+**Balanced:** "Loads `path`, or starts from the default value without creating the file when it is missing. Fails with an error naming `path` when the file cannot be read or parsed, and leaves the file as it was."
 
 Errors and their preconditions are caller-visible contract facts.
 
@@ -46,11 +46,11 @@ What the absence does is the contract; that the field is optional is already in 
 
 ## Keep a concise mapping
 
-**Over-trimmed:** "Maps errors to messages."
+**Over-trimmed:** "Maps errors to failures."
 
-**Balanced:** "Translates the `Failure` detail when one is present, then falls back by Connect code for network and timeout failures, and to the internal-error text otherwise."
+**Balanced:** "Returns the `Failure` the engine answered with, `requestTimeout` for an expired deadline, nothing for a request the client cancelled, and an `internal` failure with the error's message otherwise."
 
-Keep the precedence and the fallback; let the table show its own entries.
+Keep every outcome and the fallback; let the code show how each case is detected.
 
 ## Delete reasoning transcripts entirely
 
@@ -88,8 +88,8 @@ Keep the fuller sentence unless a link or surrounding contract already lists the
 
 ## State contract limitations without debt inventories
 
-**Over-trimmed:** Omitting that changing the secret key makes every stored provider key unreadable.
+**Over-trimmed:** Omitting that `providers.json` stores API keys in plaintext, so a copy of the file exposes them.
 
 **Over-detailed:** Listing private helpers to rename with no caller or maintainer consequence.
 
-**Balanced:** Keep the secret-key consequence in the README or doc comment; open a GitHub issue for ordinary cleanup.
+**Balanced:** Keep the plaintext consequence in the README or doc comment; open a GitHub issue for ordinary cleanup.

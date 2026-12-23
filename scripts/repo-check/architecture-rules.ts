@@ -1,7 +1,6 @@
 import { isRecord } from "../shared/type-guards.ts";
 
 const CRATE_LAYERS: Readonly<Record<string, number>> = {
-    "lemma-proto": 0,
     "lemma-core": 0,
     "lemma-store": 1,
     "lemma-exec": 2,
@@ -12,8 +11,6 @@ const CRATE_LAYERS: Readonly<Record<string, number>> = {
 };
 
 const FLAT_CRATE_MANIFEST = /^crates\/lemma-[^/]+\/Cargo\.toml$/u;
-const PROTO_BUILD_SCRIPT = /^crates\/lemma-proto\/build\.rs$/u;
-export const PROTO_SOURCE = /^proto\/lemma\/v1\/[^/]+\.proto$/u;
 const DEPENDENCY_SECTION =
     /^\[(?:target\..+\.)?(?:dev-|build-)?dependencies\]$/u;
 const WEB_UI_SOURCE = /^web\/src\/ui\//u;
@@ -33,8 +30,6 @@ export interface PathRule {
 
 export const ARCHITECTURE_PATH_RULES: readonly PathRule[] = [
     { name: "FLAT_CRATE_MANIFEST", pattern: FLAT_CRATE_MANIFEST },
-    { name: "PROTO_BUILD_SCRIPT", pattern: PROTO_BUILD_SCRIPT },
-    { name: "PROTO_SOURCE", pattern: PROTO_SOURCE },
     { name: "WEB_UI_SOURCE", pattern: WEB_UI_SOURCE },
     { name: "MOBILE_FEATURE", pattern: MOBILE_FEATURE },
 ];
@@ -118,36 +113,6 @@ export function checkCrateArchitecture(
                     `${manifest.path}: host crate ${name} cannot depend on sibling host crate ${dep}`,
                 );
             }
-        }
-    }
-}
-
-export function checkProtoBuildList(
-    protoFiles: readonly string[],
-    buildRsPath: string,
-    buildRsText: string,
-    problems: string[],
-): void {
-    const listed = new Set(
-        [
-            ...buildRsText.matchAll(
-                /"(?:\.\.\/)+proto\/(lemma\/v1\/[^"]+\.proto)"/gu,
-            ),
-        ].map((m) => `proto/${m[1]}`),
-    );
-    if (listed.size === 0) {
-        problems.push(`${buildRsPath}: lists no proto files`);
-    }
-    for (const file of protoFiles) {
-        if (!listed.has(file)) {
-            problems.push(
-                `${buildRsPath}: missing ${file} in the proto file list`,
-            );
-        }
-    }
-    for (const entry of listed) {
-        if (!protoFiles.includes(entry)) {
-            problems.push(`${buildRsPath}: stale proto entry ${entry}`);
         }
     }
 }

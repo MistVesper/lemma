@@ -1,8 +1,8 @@
 import type { TFunction } from "i18next";
 
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
 import { failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import { copyText, toast } from "@/ui";
 
 /**
@@ -22,7 +22,7 @@ export function showFailureToast(cause: unknown, t: TFunction): void {
  * and detail is replaced instead of stacked.
  */
 export function showFailureTextToast(
-    failure: Failure,
+    failure: ClientFailure,
     text: string,
     t: TFunction,
 ): void {

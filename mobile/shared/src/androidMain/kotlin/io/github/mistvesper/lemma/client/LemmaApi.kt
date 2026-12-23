@@ -1,26 +1,26 @@
 package io.github.mistvesper.lemma.client
 
-import io.github.mistvesper.gen.lemma.v1.ApiFormat
-import io.github.mistvesper.gen.lemma.v1.CreateProviderRequest
-import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
-import io.github.mistvesper.gen.lemma.v1.ListProvidersResponse
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.Model
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.SendInputRequest
-import io.github.mistvesper.gen.lemma.v1.SendInputResponse
-import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
-import io.github.mistvesper.gen.lemma.v1.UpdateProviderRequest
-import io.github.mistvesper.gen.lemma.v1.UpdateWebProviderRequest
-import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
-import io.github.mistvesper.gen.lemma.v1.WatchSessionStatusesResponse
-import io.github.mistvesper.gen.lemma.v1.WebProvider
+import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.ListMessagesReply
+import io.github.mistvesper.lemma.core.ListProvidersReply
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.SendInputReply
+import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.SessionStatus
+import io.github.mistvesper.lemma.core.UpdateProviderRequest
+import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
+import io.github.mistvesper.lemma.core.WebFunction
+import io.github.mistvesper.lemma.core.WebProvider
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The Lemma services directly over generated Protobuf contracts; every call throws
- * [ServiceException] on failure.
+ * The Lemma services directly over the engine's contracts; every call throws [ServiceException] on
+ * failure.
  */
 interface LemmaApi {
 
@@ -35,7 +35,7 @@ interface LemmaApi {
     suspend fun deleteSession(id: String)
 
     /** Lists the session's message tree, oldest first, with its active leaf and running turn. */
-    suspend fun listMessages(sessionId: String): ListMessagesResponse
+    suspend fun listMessages(sessionId: String): ListMessagesReply
 
     /** Moves the session's active path to end at [leafId]; null rewinds it before the root. */
     suspend fun setSessionLeaf(sessionId: String, leafId: String?)
@@ -55,7 +55,7 @@ interface LemmaApi {
     suspend fun setDraft(sessionId: String?, text: String)
 
     /** Lists every provider together with the canonical capability and parameter catalogs. */
-    suspend fun listProviders(): ListProvidersResponse
+    suspend fun listProviders(): ListProvidersReply
 
     suspend fun createProvider(request: CreateProviderRequest): Provider
 
@@ -79,25 +79,18 @@ interface LemmaApi {
 
     suspend fun updateWebProvider(request: UpdateWebProviderRequest): WebProvider
 
-    suspend fun setWebProviderOrder(
-        function: SetWebProviderOrderRequest.Function,
-        ids: List<String>,
-    ): List<WebProvider>
+    suspend fun setWebProviderOrder(function: WebFunction, ids: List<String>): List<WebProvider>
 
-    suspend fun sendInput(request: SendInputRequest): SendInputResponse
+    suspend fun sendInput(request: SendInputRequest): SendInputReply
 
     /**
      * Streams batched session events on [sessionId] after [afterSeq] within [epoch], closing once
      * the session drains back to idle.
      */
-    fun watchSession(
-        sessionId: String,
-        afterSeq: Long = 0L,
-        epoch: Long = 0L,
-    ): Flow<WatchSessionResponse>
+    fun watchSession(sessionId: String, afterSeq: Long = 0L, epoch: Long = 0L): Flow<SessionFrame>
 
     /** Streams real-time status changes across all sessions. */
-    fun watchSessionStatuses(): Flow<WatchSessionStatusesResponse>
+    fun watchSessionStatuses(): Flow<List<SessionStatus>>
 
     /** Clears pending queues and aborts any active run on [sessionId]. */
     suspend fun abortSession(sessionId: String)

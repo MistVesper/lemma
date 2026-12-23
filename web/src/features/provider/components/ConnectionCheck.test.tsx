@@ -1,15 +1,9 @@
-import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import {
-    FailureSchema,
-    Unauthenticated_Reason,
-} from "@/gen/lemma/v1/errors_pb";
+import { RpcError } from "@/rpc/errors";
 
-import { ApiFormat } from "../api-format";
 import { ConnectionCheck } from "./ConnectionCheck";
 
 type Props = Parameters<typeof ConnectionCheck>[0];
@@ -20,7 +14,7 @@ const props = (patch: Partial<Props> = {}): Props => ({
         apiKey: "key",
         baseUrl: "url",
         apiPath: "path",
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai",
     },
     disabled: false,
     onCheck: () => Promise.resolve(),
@@ -46,20 +40,10 @@ it("checks the picked model and shows the classified failure with its detail", a
     const user = userEvent.setup();
     const onCheck = vi.fn<(model: string) => Promise<void>>(() =>
         Promise.reject(
-            new ConnectError("unauthorized", Code.Unauthenticated, undefined, [
-                {
-                    desc: FailureSchema,
-                    value: create(FailureSchema, {
-                        kind: {
-                            case: "unauthenticated",
-                            value: {
-                                reason: Unauthenticated_Reason.API_KEY_INVALID,
-                            },
-                        },
-                        detail: "upstream 401: invalid key",
-                    }),
-                },
-            ]),
+            new RpcError({
+                reason: "api_key_invalid",
+                detail: "upstream 401: invalid key",
+            }),
         ),
     );
     render(<ConnectionCheck {...props({ onCheck })} />);
@@ -89,7 +73,10 @@ it("shows a request failure as the check result", async () => {
             {...props({
                 onCheck: () =>
                     Promise.reject(
-                        new ConnectError("db: closed", Code.Internal),
+                        new RpcError({
+                            reason: "internal",
+                            detail: "db: closed",
+                        }),
                     ),
             })}
         />,
@@ -107,7 +94,7 @@ it("shows no result when the check was canceled", async () => {
         <ConnectionCheck
             {...props({
                 onCheck: () =>
-                    Promise.reject(new ConnectError("canceled", Code.Canceled)),
+                    Promise.reject(new DOMException("canceled", "AbortError")),
             })}
         />,
     );
@@ -134,7 +121,7 @@ it("drops a result once the connection settings change", async () => {
                     apiKey: "other",
                     baseUrl: "url",
                     apiPath: "path",
-                    apiFormat: ApiFormat.OPENAI,
+                    apiFormat: "openai",
                 },
                 onCheck: () => answer.promise,
             })}
@@ -181,7 +168,9 @@ it("keeps the newer check when an older one finishes late", async () => {
     await user.click(checkButton());
     await screen.findByText("The provider answered.");
     await act(async () => {
-        first.reject(new ConnectError("db: closed", Code.Internal));
+        first.reject(
+            new RpcError({ reason: "internal", detail: "db: closed" }),
+        );
         await expect(first.promise).rejects.toThrow("db: closed");
     });
 

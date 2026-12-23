@@ -1,83 +1,66 @@
-import { create } from "@bufbuild/protobuf";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
+import type { Model } from "@/gen/wire/Model";
 import {
-    ApiFormat,
-    BoolDomainSchema,
-    CapabilityCatalogItemSchema,
-    EnumDomainSchema,
-    ModelCapabilitiesSchema,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
-import type { Model } from "@/gen/lemma/v1/provider_pb";
+    wireCapabilities,
+    wireCapabilityItem,
+    wireModel,
+    wireParamItem,
+} from "@/testing/wire";
 
 import { ModelEditDialog } from "./ModelEditDialog";
 
 const capCatalog = [
-    create(CapabilityCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireCapabilityItem({
+        apiFormat: "openai",
         key: "tools",
-        surface: ParamSurface.CAPABILITY,
+        surface: "capability",
         wire: "tools[].function",
     }),
-    create(CapabilityCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireCapabilityItem({
+        apiFormat: "openai",
         key: "image_input",
-        surface: ParamSurface.CAPABILITY,
+        surface: "capability",
         wire: "image_url",
     }),
-    create(CapabilityCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireCapabilityItem({
+        apiFormat: "openai",
         key: "deepseek_web_search",
-        surface: ParamSurface.WEB,
+        surface: "web",
         wire: "deepseek_web_search",
         vendors: ["deepseek"],
     }),
 ];
 
 const paramCatalog = [
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PILL,
+    wireParamItem({
+        apiFormat: "openai",
+        surface: "pill",
         wire: "reasoning_effort",
-        template: create(ParamSpecSchema, {
+        template: {
             key: "reasoning_effort",
-            domain: {
-                case: "choice",
-                value: create(EnumDomainSchema, {
-                    values: ["low", "medium", "high"],
-                }),
-            },
-        }),
+            domain: { kind: "enum", values: ["low", "medium", "high"] },
+        },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PARAMS,
+    wireParamItem({
+        apiFormat: "openai",
+        surface: "params",
         wire: "store",
-        template: create(ParamSpecSchema, {
-            key: "store",
-            domain: { case: "flag", value: create(BoolDomainSchema) },
-        }),
+        template: { key: "store", domain: { kind: "bool" } },
     }),
 ];
 
-const chatModel = (
-    patch: Omit<Partial<Model>, "$typeName" | "$unknown"> = {},
-): Model => ({
-    ...create(ModelSchema, {
+const chatModel = (patch: Partial<Model> = {}): Model =>
+    wireModel({
         id: "gpt-x",
         name: "GPT X",
-        enabled: true,
-        capabilities: create(ModelCapabilitiesSchema, { tools: true }),
-    }),
-    ...patch,
-});
+        contextWindow: 0,
+        capabilities: wireCapabilities({ tools: true }),
+        ...patch,
+    });
 
 const renderDialog = (model: Model | null) => {
     const onSave = vi.fn<(model: Model) => void>();
@@ -85,7 +68,7 @@ const renderDialog = (model: Model | null) => {
     render(
         <ModelEditDialog
             model={model}
-            apiFormat={ApiFormat.OPENAI}
+            apiFormat="openai"
             capabilityCatalog={capCatalog}
             paramCatalog={paramCatalog}
             onSave={onSave}
@@ -221,18 +204,16 @@ it("switches capabilities and adds, configures, and removes web capabilities and
 
     expect(saved()?.capabilities).toMatchObject({
         tools: false,
-        imageInput: true,
-        deepseekWebSearch: false,
+        image_input: true,
+        deepseek_web_search: false,
     });
     expect(saved()?.params).toMatchObject([
         {
             key: "reasoning_effort",
             domain: {
-                case: "choice",
-                value: {
-                    values: ["low", "medium", "high"],
-                    defaultValue: "high",
-                },
+                kind: "enum",
+                values: ["low", "medium", "high"],
+                default_value: "high",
             },
         },
     ]);

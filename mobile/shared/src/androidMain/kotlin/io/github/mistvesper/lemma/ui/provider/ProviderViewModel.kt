@@ -5,9 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.launch
@@ -82,7 +82,7 @@ internal class ProviderViewModel(private val api: LemmaApi) : ViewModel() {
             state =
                 try {
                     val listed = api.listProviders()
-                    ProviderListState.Ready(listed.providersList)
+                    ProviderListState.Ready(listed.providers)
                 } catch (e: ServiceException) {
                     ProviderListState.Error(failureNotice(e.failure))
                 }

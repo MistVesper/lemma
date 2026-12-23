@@ -1,12 +1,9 @@
-import { MessageRole, MessageStatus } from "@/gen/lemma/v1/session_pb";
-import type {
-    Message,
-    ThinkingBlock,
-    ToolCallBlock,
-    WebSearchBlock,
-} from "@/gen/lemma/v1/session_pb";
+import type { ThinkingBlock } from "@/gen/wire/ThinkingBlock";
+import type { ToolCallBlock } from "@/gen/wire/ToolCallBlock";
+import type { WebSearchBlock } from "@/gen/wire/WebSearchBlock";
 
-import { epochMs, isSettled, messageText } from "./message-text";
+import type { ClientMessage } from "./client-message";
+import { isSettled, messageText } from "./message-text";
 import {
     nonEmptyString,
     parseJsonObject,
@@ -58,34 +55,32 @@ export function formatToolArgument(name: string, rawArgs: string): string {
  * turn is `open`.
  */
 export function buildTurnSteps(
-    items: readonly Message[],
+    items: readonly ClientMessage[],
     open: boolean,
     searching: ReadonlySet<string>,
 ): TurnStep[] {
     const runs = items.flatMap((message, index) =>
-        message.role === MessageRole.ASSISTANT
+        message.role === "assistant"
             ? [{ step: message, results: resultsAfter(items, index) }]
             : [],
     );
-    const finalDone = runs.at(-1)?.step.status === MessageStatus.DONE;
+    const finalDone = runs.at(-1)?.step.status === "done";
     const steps: TurnStep[] = [];
     let failed: TurnStep[] = [];
     for (const [runIndex, { step, results }] of runs.entries()) {
         const laterStepDone = finalDone && runIndex < runs.length - 1;
         for (const [blockIndex, block] of step.blocks.entries()) {
-            switch (block.kind.case) {
+            switch (block.case) {
                 case "thinking":
-                    steps.push(
-                        thinkingStep(step, block.kind.value, blockIndex),
-                    );
+                    steps.push(thinkingStep(step, block.value, blockIndex));
                     break;
                 case "webSearch":
-                    steps.push(webSearchStep(block.kind.value, searching));
+                    steps.push(webSearchStep(block.value, searching));
                     break;
                 case "toolCall": {
                     const call = toolCallStep(
-                        block.kind.value,
-                        results.get(block.kind.value.id),
+                        block.value,
+                        results.get(block.value.id),
                         open,
                         laterStepDone,
                     );
@@ -109,12 +104,12 @@ export function buildTurnSteps(
 }
 
 function resultsAfter(
-    items: readonly Message[],
+    items: readonly ClientMessage[],
     stepIndex: number,
-): Map<string | undefined, Message> {
-    const results = new Map<string | undefined, Message>();
+): Map<string | undefined, ClientMessage> {
+    const results = new Map<string | undefined, ClientMessage>();
     for (const message of items.slice(stepIndex + 1)) {
-        if (message.role === MessageRole.ASSISTANT) {
+        if (message.role === "assistant") {
             break;
         }
         results.set(message.toolResult?.toolCallId, message);
@@ -124,7 +119,7 @@ function resultsAfter(
 
 function toolCallStep(
     call: ToolCallBlock,
-    result: Message | undefined,
+    result: ClientMessage | undefined,
     open: boolean,
     laterStepDone: boolean,
 ): TurnStep {
@@ -158,7 +153,7 @@ interface DescribedToolCall {
     detail: DetailPayload;
 }
 
-const describedResults = new WeakMap<Message, DescribedToolCall>();
+const describedResults = new WeakMap<ClientMessage, DescribedToolCall>();
 
 /**
  * The display argument and parsed output of `run`, parsed once per settled
@@ -166,7 +161,7 @@ const describedResults = new WeakMap<Message, DescribedToolCall>();
  */
 function describeToolCall(
     run: ToolCallRun,
-    result: Message | undefined,
+    result: ClientMessage | undefined,
 ): DescribedToolCall {
     const cached =
         result === undefined ? undefined : describedResults.get(result);
@@ -182,7 +177,7 @@ function describeToolCall(
 }
 
 function thinkingStep(
-    step: Message,
+    step: ClientMessage,
     block: ThinkingBlock,
     blockIndex: number,
 ): TurnStep {
@@ -191,8 +186,8 @@ function thinkingStep(
         kind: "thinking",
         argument: firstNonBlankLine(block.thinking),
         plainArgument: true,
-        startedAt: epochMs(block.startedAt),
-        finishedAt: epochMs(block.finishedAt),
+        startedAt: block.startedAt,
+        finishedAt: block.finishedAt,
         isError: false,
         selfHealed: false,
         state:

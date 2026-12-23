@@ -1,15 +1,10 @@
-import { create } from "@bufbuild/protobuf";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import {
-    ApiFormat,
-    ModelSchema,
-    ProviderSchema,
-    ProviderSource,
-} from "@/gen/lemma/v1/provider_pb";
-import type { Model, Provider } from "@/gen/lemma/v1/provider_pb";
+import type { Model } from "@/gen/wire/Model";
+import type { Provider } from "@/gen/wire/Provider";
 import { READY_STATE } from "@/store/loaded-hook";
+import { wireModel, wireProvider } from "@/testing/wire";
 
 import { useProviderStore } from "./store";
 import { useModelOptions } from "./useModelOptions";
@@ -30,18 +25,18 @@ const rpc = vi.hoisted(() => ({
 vi.mock("@/rpc/clients", () => ({ providerClient: rpc }));
 
 const model = (id: string, enabled = true): Model =>
-    create(ModelSchema, { id, name: `Model ${id}`, enabled });
+    wireModel({ id, name: `Model ${id}`, enabled });
 
 const provider = (
     patch: Omit<Partial<Provider>, "$typeName" | "$unknown"> = {},
 ): Provider => ({
-    ...create(ProviderSchema, {
+    ...wireProvider({
         id: "custom",
-        source: ProviderSource.CUSTOM,
+        source: "custom",
         identifier: "custom",
         name: "Custom",
         enabled: true,
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai",
     }),
     ...patch,
 });
@@ -57,7 +52,7 @@ it("offers enabled models of enabled providers and lists every provider with its
         list: [
             provider({
                 id: "deepseek-id",
-                source: ProviderSource.PREDEFINED,
+                source: "predefined",
                 name: "DeepSeek",
                 models: [model("deepseek-flash")],
             }),

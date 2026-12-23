@@ -1,11 +1,12 @@
 import type { TFunction } from "i18next";
 
+import type { ClientMessage } from "./client-message";
 import type { ComposerDockState } from "./components/ComposerDock";
 import { replyState } from "./conversation";
 import type { ConversationTurn } from "./conversation";
 import { failureActions } from "./failure-actions";
 import type { LiveState } from "./live-state";
-import { epochMs, messageText } from "./message-text";
+import { messageText } from "./message-text";
 import type { ModelSelection } from "./useModelSelection";
 
 /** Resolves the top composer dock state for rewind or failed-turn recovery. */
@@ -44,21 +45,31 @@ export function resolveComposerDock(input: {
     return {
         kind: "failure",
         actions,
-        retryModel: input.model?.model ?? lastReply.model,
+        retryModel: input.model?.model ?? lastReply.model ?? "",
         onRetry: () =>
             input.onRetry(
                 input.model ?? {
-                    providerId: lastReply.providerId,
-                    model: lastReply.model,
+                    providerId: lastReply.providerId ?? "",
+                    model: lastReply.model ?? "",
                 },
                 messageText(lastTurn.userMessage),
                 lastTurn.userMessage.parentId ?? "",
             ),
         onSwitchModel: input.onSwitchModel,
         onOpenProviderSettings: () =>
-            input.onOpenProviderSettings(lastReply.providerId),
+            input.onOpenProviderSettings(lastReply.providerId ?? ""),
         onNewSession: input.onNewSession,
     };
+}
+
+/** The model that wrote `reply`; null for an outcome no model answered. */
+export function replyModel({
+    providerId,
+    model,
+}: ClientMessage): ModelSelection | null {
+    return providerId === undefined || model === undefined
+        ? null
+        : { providerId, model };
 }
 
 /**
@@ -85,7 +96,7 @@ export function runningComposerStatus(
     return {
         stepLabel,
         queuedCount: live.queued.length,
-        startedAtMs: epochMs(liveTurn?.userMessage.createdAt),
+        startedAtMs: liveTurn?.userMessage.createdAt,
         warn: live.reconnecting,
         onStop,
     };

@@ -1,51 +1,49 @@
-import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
+import type { Failure } from "@/gen/wire/Failure";
+import type { FailureReason } from "@/gen/wire/FailureReason";
 
-import {
-    FailureSchema,
-    Internal_Reason,
-    Unavailable_Reason,
-} from "@/gen/lemma/v1/errors_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
+/** Cause of a {@link ClientFailure}: the engine's, or one only a client detects. */
+export type ClientFailureReason =
+    | FailureReason
+    | "engineDisconnected"
+    | "requestTimeout";
 
-/**
- * The failure a request answered with, or undefined when the request was
- * canceled; a failure the client infers from the transport carries no detail.
- */
-export function toFailure(cause: unknown): Failure | undefined {
-    if (cause instanceof ConnectError) {
-        const failure = cause.findDetails(FailureSchema).at(0);
-        if (failure !== undefined) {
-            return failure;
-        }
-        if (cause.code === Code.Canceled) {
-            return undefined;
-        }
-        if (cause.code === Code.Unavailable) {
-            return unavailableFailure(Unavailable_Reason.ENGINE_DISCONNECTED);
-        }
-        if (cause.code === Code.Unknown && cause.cause instanceof TypeError) {
-            return unavailableFailure(Unavailable_Reason.ENGINE_DISCONNECTED);
-        }
-        if (cause.code === Code.DeadlineExceeded) {
-            return unavailableFailure(Unavailable_Reason.REQUEST_TIMEOUT);
-        }
-        return internalFailure(cause.rawMessage);
+/** Why a request failed, as the engine answered or as the client found. */
+export interface ClientFailure extends Pick<Failure, "detail"> {
+    reason: ClientFailureReason;
+}
+
+/** A request that failed with `failure`. */
+export class RpcError extends Error {
+    override readonly name = "RpcError";
+    readonly failure: ClientFailure;
+
+    constructor(failure: ClientFailure) {
+        super(JSON.stringify(failure));
+        this.failure = failure;
     }
-    return internalFailure(
-        cause instanceof Error ? cause.message : String(cause),
-    );
 }
 
-function unavailableFailure(reason: Unavailable_Reason): Failure {
-    return create(FailureSchema, {
-        kind: { case: "unavailable", value: { reason } },
-    });
-}
+/** The failure of a request whose channel to the engine closed. */
+export const ENGINE_DISCONNECTED: ClientFailure = {
+    reason: "engineDisconnected",
+    detail: "",
+};
 
-function internalFailure(detail: string): Failure {
-    return create(FailureSchema, {
-        kind: { case: "internal", value: { reason: Internal_Reason.GENERAL } },
-        detail,
-    });
+const REQUEST_TIMEOUT: ClientFailure = { reason: "requestTimeout", detail: "" };
+
+/** The failure a request ended with, or undefined when the client cancelled it. */
+export function toFailure(cause: unknown): ClientFailure | undefined {
+    if (cause instanceof RpcError) {
+        return cause.failure;
+    }
+    if (cause instanceof DOMException && cause.name === "AbortError") {
+        return undefined;
+    }
+    if (cause instanceof DOMException && cause.name === "TimeoutError") {
+        return REQUEST_TIMEOUT;
+    }
+    return {
+        reason: "internal",
+        detail: cause instanceof Error ? cause.message : String(cause),
+    };
 }

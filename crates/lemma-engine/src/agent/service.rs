@@ -79,7 +79,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             )
             .await?;
         let web_backends =
-            web_tools::load_web_backends(&self.providers, self.web_http.is_some()).await?;
+            web_tools::load_web_backends(&self.providers, self.web_http.is_some()).await;
         let session = self
             .sessions
             .find(req.session_id)

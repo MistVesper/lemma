@@ -6,7 +6,6 @@ import {
     checkMobileBoundaries,
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
-    checkProtoBuildList,
     crateDependents,
 } from "./architecture-rules.ts";
 
@@ -51,25 +50,6 @@ void test("checkCrateArchitecture applies dependency rules to dev, build, and ta
         "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-exec (layer 2)",
         "crates/lemma-store/Cargo.toml: lemma-store (layer 1) cannot depend on higher-layer lemma-daemon (layer 4)",
         "crates/lemma-store/Cargo.toml: shared crate lemma-store cannot depend on host crate lemma-daemon",
-    ]);
-});
-
-void test("checkProtoBuildList detects missing proto files in lemma-proto build.rs", () => {
-    const problems: string[] = [];
-    checkProtoBuildList(
-        ["proto/lemma/v1/errors.proto", "proto/lemma/v1/new.proto"],
-        "crates/lemma-proto/build.rs",
-        '".files(&["../../proto/lemma/v1/errors.proto"])"',
-        problems,
-    );
-    assert.equal(problems.length, 1);
-});
-
-void test("checkProtoBuildList fails when build.rs lists no proto files", () => {
-    const problems: string[] = [];
-    checkProtoBuildList([], "crates/lemma-proto/build.rs", "", problems);
-    assert.deepEqual(problems, [
-        "crates/lemma-proto/build.rs: lists no proto files",
     ]);
 });
 

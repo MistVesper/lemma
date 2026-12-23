@@ -10,7 +10,7 @@
                 "scripts/*/{verify,gen}-*.ts",
                 "scripts/**/*.test.ts"
             ],
-            "ignoreBinaries": ["buf", "just"],
+            "ignoreBinaries": ["just"],
             "project": ["scripts/**/*.ts"],
             "ignoreDependencies": [
                 "autocorrect-node",
@@ -18,9 +18,7 @@
                 "markdownlint-cli2"
             ]
         },
-        "web": {
-            "ignoreDependencies": ["@bufbuild/protoc-gen-es"]
-        },
+        "web": {},
         "desktop": {}
     }
 }

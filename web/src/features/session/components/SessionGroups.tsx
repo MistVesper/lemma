@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Session } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/wire/Session";
 import { FailureNotice } from "@/store/failure-notice";
 import {
     Button,

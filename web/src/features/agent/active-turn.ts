@@ -1,30 +1,19 @@
-import { timestampNow } from "@bufbuild/protobuf/wkt";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { SendInputReply } from "@/gen/wire/SendInputReply";
+import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
+import type { SessionFrame } from "@/gen/wire/SessionFrame";
 
-import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
-import type {
-    InputDisposition,
-    WatchSessionResponse,
-} from "@/gen/lemma/v1/agent_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
-
+import type { ClientMessage } from "./client-message";
 import { openLive } from "./live-state";
 import type { LiveState, WatchState } from "./live-state";
 import { userMessage } from "./partial-message";
-import type { SendBranch } from "./send-parent";
-import type { ParsedMessageSnapshot, RewindState } from "./session-rewind";
+import type { RewindState } from "./session-rewind";
 import { executeActiveTurn } from "./turn-execution";
 import type { TurnTarget } from "./turn-target";
 
-export interface SendTurnInputRequest extends TurnTarget {
-    sessionId: string;
-    content: string;
-    delivery: InputDelivery;
-    branch?: SendBranch;
-}
-
 /** The active session fields a turn watch writes. */
 export interface WatchPatch {
-    messages?: readonly Message[];
+    messages?: readonly ClientMessage[];
     leafId?: string | undefined;
     live?: LiveState | null;
     rewind?: RewindState | null;
@@ -33,20 +22,20 @@ export interface WatchPatch {
 export interface ActiveTurnPorts {
     patchStore: (patch: WatchPatch) => void;
     sendInput: (
-        req: SendTurnInputRequest,
+        req: SendInputRequest,
         signal: AbortSignal,
-    ) => Promise<{ messageId: string; disposition: InputDisposition }>;
+    ) => Promise<SendInputReply>;
     watchSession: (
         sessionId: string,
-        afterSeq: bigint,
-        epoch: bigint,
+        afterSeq: number,
+        epoch: number,
         signal: AbortSignal,
-    ) => AsyncIterable<WatchSessionResponse>;
+    ) => AsyncIterable<SessionFrame>;
     abortSession: (sessionId: string) => Promise<unknown>;
     reloadSnapshot: (
         sessionId: string,
         isCurrent: () => boolean,
-    ) => Promise<ParsedMessageSnapshot | null>;
+    ) => Promise<ListMessagesReply | null>;
     onUserMessageStarted?:
         | ((sessionId: string, messageId: string) => void)
         | undefined;
@@ -73,7 +62,7 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
         own: LiveWatch,
         initial: WatchState,
         sendStep?: {
-            user: Message;
+            user: ClientMessage;
             run: (signal: AbortSignal) => Promise<string>;
             onRollback: () => void;
         },
@@ -104,11 +93,11 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
         },
         send: async (input: {
             sessionId: string;
-            messages: readonly Message[];
+            messages: readonly ClientMessage[];
             previousLeafId: string | undefined;
             previousRewind: RewindState | null;
             targetParentId: string | undefined;
-            branch: SendBranch;
+            branch: SendInputRequest["branch"];
             target: TurnTarget;
             content: string;
             onRollback: () => void;
@@ -117,7 +106,7 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
                 crypto.randomUUID(),
                 input.targetParentId,
                 input.content,
-                timestampNow(),
+                Date.now(),
             );
             await runWatch(
                 {
@@ -138,7 +127,7 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
                                 ...input.target,
                                 sessionId: input.sessionId,
                                 content: input.content,
-                                delivery: InputDelivery.START,
+                                delivery: "start",
                                 branch: input.branch,
                             },
                             signal,
@@ -158,7 +147,7 @@ export function createActiveTurnRunner(ports: ActiveTurnPorts) {
         },
         watch: async (input: {
             sessionId: string;
-            messages: readonly Message[];
+            messages: readonly ClientMessage[];
             leafId: string | undefined;
         }): Promise<void> => {
             await runWatch(

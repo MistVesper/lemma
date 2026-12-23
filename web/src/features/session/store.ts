@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
-import type { SessionStatus } from "@/gen/lemma/v1/agent_pb";
-import type { Session } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/wire/Session";
+import type { SessionStatus } from "@/gen/wire/SessionStatus";
 import { agentClient, sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
@@ -61,8 +61,8 @@ export const useSessionStore = create<SessionState>()((set, get) => {
                 set({ loadState: LOADING_STATE });
             }
             try {
-                const res = await sessionClient.listSessions({});
-                set({ list: res.sessions, loadState: READY_STATE });
+                const list = await sessionClient.listSessions();
+                set({ list, loadState: READY_STATE });
                 ensureStatusWatch();
             } catch (error) {
                 set({ loadState: { status: "error", error } });
@@ -70,23 +70,15 @@ export const useSessionStore = create<SessionState>()((set, get) => {
         }),
 
         create: async (directory) => {
-            const res = await sessionClient.createSession(
+            const session = await sessionClient.createSession(
                 directory === undefined ? {} : { directory },
             );
-            const session = res.session;
-            if (session === undefined) {
-                throw new Error("no session in response");
-            }
             set((s) => ({ list: [session, ...s.list] }));
             return session.id;
         },
 
         rename: async (id, title) => {
-            const res = await sessionClient.renameSession({ id, title });
-            const session = res.session;
-            if (session === undefined) {
-                return;
-            }
+            const session = await sessionClient.renameSession({ id, title });
             set((s) => ({
                 list: s.list.map((c) => (c.id === id ? session : c)),
             }));
@@ -128,17 +120,14 @@ export const useSessionStore = create<SessionState>()((set, get) => {
                     if (status === undefined) {
                         return c;
                     }
-                    const activeId = nonEmpty(status.activeMessageId);
-                    const updated =
-                        status.updatedAt === undefined
-                            ? c
-                            : { ...c, updatedAt: status.updatedAt };
+                    const activeId = status.activeMessageId;
+                    const updated = { ...c, updatedAt: status.updatedAt };
                     if (activeId !== undefined) {
                         unseenDoneIds = withoutId(unseenDoneIds, c.id);
                         erroredIds = withoutId(erroredIds, c.id);
                         return { ...updated, activeMessageId: activeId };
                     }
-                    switch (status.lastOutcome?.kind.case) {
+                    switch (status.lastOutcome?.case) {
                         case "error":
                             erroredIds = withId(erroredIds, c.id);
                             unseenDoneIds = withoutId(unseenDoneIds, c.id);
@@ -183,16 +172,15 @@ export const useSessionStore = create<SessionState>()((set, get) => {
         },
 
         setActiveTurn: (id, activeMessageId) => {
-            const active = nonEmpty(activeMessageId);
             set((s) => ({
                 list: s.list.map((c) =>
                     c.id === id
-                        ? active === undefined
+                        ? activeMessageId === undefined
                             ? clearActiveMessage(c)
-                            : { ...c, activeMessageId: active }
+                            : { ...c, activeMessageId }
                         : c,
                 ),
-                ...(active === undefined
+                ...(activeMessageId === undefined
                     ? {}
                     : {
                           unseenDoneIds: withoutId(s.unseenDoneIds, id),
@@ -211,12 +199,11 @@ async function runStatusWatch(
     for (;;) {
         try {
             // oxlint-disable-next-line no-await-in-loop -- the watch consumes one status stream before it reconnects
-            for await (const res of agentClient.watchSessionStatuses(
-                {},
-                { signal },
+            for await (const changed of agentClient.watchSessionStatuses(
+                signal,
             )) {
                 failures = 0;
-                onBatch(res.changed);
+                onBatch(changed);
             }
             failures += 1;
         } catch {
@@ -228,10 +215,6 @@ async function runStatusWatch(
             return;
         }
     }
-}
-
-function nonEmpty(value: string | undefined): string | undefined {
-    return value === undefined || value === "" ? undefined : value;
 }
 
 function withoutId(set: Set<string>, id: string): Set<string> {

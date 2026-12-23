@@ -1,5 +1,3 @@
-import { create } from "@bufbuild/protobuf";
-
 import { buildRequestParams, requestParams } from "@/features/provider";
 import type {
     ModelProviderGroup,
@@ -7,8 +5,7 @@ import type {
     ParamState,
     RequestParam,
 } from "@/features/provider";
-import { RequestParamsSchema } from "@/gen/lemma/v1/agent_pb";
-import type { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
+import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 import { useStoredValue } from "@/store/useStoredValue";
 
 import {
@@ -70,7 +67,7 @@ export function useSessionRequest(
             webSearchMode,
         };
         if (target === undefined) {
-            return { ...base, params: create(RequestParamsSchema) };
+            return { ...base, params: { case: "explicit", value: {} } };
         }
         const params = requestParams(
             target.model,

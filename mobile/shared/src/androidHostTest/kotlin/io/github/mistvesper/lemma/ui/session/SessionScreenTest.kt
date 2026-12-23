@@ -21,13 +21,6 @@ import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import com.russhwolf.settings.MapSettings
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
-import io.github.mistvesper.gen.lemma.v1.contentBlock
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.toolCallBlock
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
@@ -43,10 +36,16 @@ import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.client.withText
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.ui.agent.SessionStage
+import io.github.mistvesper.lemma.ui.agent.callOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
@@ -142,8 +141,8 @@ class SessionScreenTest {
                 fieldFailure(
                     listOf(
                         violation(
-                            FieldViolation.Field.FIELD_SESSION_TITLE,
-                            FieldViolation.Rule.RULE_REQUIRED,
+                            Field.SessionTitle,
+                            FieldRule.REQUIRED,
                         )
                     )
                 )
@@ -257,22 +256,13 @@ class SessionScreenTest {
         api.onListMessages = { sessionId ->
             sampleMessageTree(
                 listOf(
-                    sampleMessage("$sessionId-q", MessageRole.MESSAGE_ROLE_USER),
+                    sampleMessage("$sessionId-q", MessageRole.USER),
                     sampleMessage(
                             "$sessionId-a",
-                            MessageRole.MESSAGE_ROLE_ASSISTANT,
+                            MessageRole.ASSISTANT,
                             parentId = "$sessionId-q",
                         )
-                        .copy {
-                            blocks.clear()
-                            blocks += contentBlock {
-                                toolCall = toolCallBlock {
-                                    id = "c1"
-                                    name = "bash"
-                                    arguments = "{}"
-                                }
-                            }
-                        },
+                        .copy(blocks = listOf(callOf("c1", "bash", "{}"))),
                 ),
                 leafId = "$sessionId-a",
             )
@@ -299,19 +289,18 @@ class SessionScreenTest {
                 listOf(
                     sampleMessage(
                         "q$index",
-                        MessageRole.MESSAGE_ROLE_USER,
+                        MessageRole.USER,
                         parentId = prevAssistant,
                     ),
                     sampleMessage(
                         "a$index",
-                        MessageRole.MESSAGE_ROLE_ASSISTANT,
+                        MessageRole.ASSISTANT,
                         parentId = "q$index",
                     ),
                 )
             }
-        val q31 = sampleMessage("q31", MessageRole.MESSAGE_ROLE_USER, parentId = "a30")
-        val running =
-            sampleMessage("a31", MessageRole.MESSAGE_ROLE_ASSISTANT, parentId = "q31").withText("")
+        val q31 = sampleMessage("q31", MessageRole.USER, parentId = "a30")
+        val running = sampleMessage("a31", MessageRole.ASSISTANT, parentId = "q31").withText("")
         api.onListSessions = { listOf(sampleSession("long", "Long")) }
         api.onListMessages = {
             sampleMessageTree(
@@ -320,7 +309,7 @@ class SessionScreenTest {
                 activeMessageId = "q31",
             )
         }
-        val frames = Channel<WatchSessionResponse>(Channel.UNLIMITED)
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
         showSession()
         compose.onNodeWithContentDescription("Show sessions").performClick()

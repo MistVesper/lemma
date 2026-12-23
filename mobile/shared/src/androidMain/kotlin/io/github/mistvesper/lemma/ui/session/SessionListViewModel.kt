@@ -5,14 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.gen.lemma.v1.SessionStatus
-import io.github.mistvesper.gen.lemma.v1.TurnOutcome
-import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.reconnectDelayMillis
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionStatus
+import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -26,7 +25,7 @@ import kotlinx.coroutines.launch
 
 private const val DEFAULT_STATUS_RETRY_MILLIS = 500L
 
-private val INLINE_FIELDS = setOf(FieldViolation.Field.FIELD_SESSION_TITLE)
+private val INLINE_FIELDS = setOf(Field.SessionTitle)
 
 /** Explicit load state of the session drawer list. */
 internal sealed interface SessionListState {
@@ -89,7 +88,7 @@ internal class SessionListViewModel(
             try {
                 val loaded = api.listSessions()
                 state = SessionListState.Ready(loaded)
-                running = loaded.filter { it.hasActiveMessageId() }.map { it.id }.toSet()
+                running = loaded.filter { it.activeMessageId != null }.map { it.id }.toSet()
             } catch (e: ServiceException) {
                 val notice = failureNotice(e.failure)
                 if (state is SessionListState.Ready) {
@@ -149,7 +148,7 @@ internal class SessionListViewModel(
                 closeRename()
             } catch (e: ServiceException) {
                 val failure = e.failure
-                renameTitleError = fieldText(failure, FieldViolation.Field.FIELD_SESSION_TITLE)
+                renameTitleError = fieldText(failure, Field.SessionTitle)
                 renameError =
                     otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
             }
@@ -178,7 +177,7 @@ internal class SessionListViewModel(
             try {
                 api.watchSessionStatuses().collect { batch ->
                     failures = 0
-                    applyStatuses(batch.changedList)
+                    applyStatuses(batch)
                 }
                 return
             } catch (_: ServiceException) {
@@ -194,19 +193,12 @@ internal class SessionListViewModel(
         updateReady { list ->
             list.map { session ->
                 val status = byId[session.id] ?: return@map session
-                session.copy {
-                    if (status.hasActiveMessageId()) {
-                        activeMessageId = status.activeMessageId
-                    } else {
-                        clearActiveMessageId()
-                    }
-                    if (status.hasUpdatedAt()) updatedAt = status.updatedAt
-                }
+                session.copy(activeMessageId = status.activeMessageId, updatedAt = status.updatedAt)
             }
         }
         for (status in changed) {
             val id = status.sessionId
-            if (status.hasActiveMessageId()) {
+            if (status.activeMessageId != null) {
                 running += id
                 finished -= id
                 failed -= id
@@ -218,19 +210,17 @@ internal class SessionListViewModel(
     }
 
     private fun applyOutcomeMarker(id: String, status: SessionStatus) {
-        if (!status.hasLastOutcome()) return
-        val kind: TurnOutcome.KindCase = status.lastOutcome.kindCase
-        when (kind) {
-            TurnOutcome.KindCase.DONE -> {
+        when (status.lastOutcome) {
+            TurnOutcome.Done -> {
                 failed -= id
                 if (agent.openSession?.id != id) finished += id
             }
-            TurnOutcome.KindCase.ERROR -> {
+            is TurnOutcome.Error -> {
                 failed += id
                 finished -= id
             }
-            TurnOutcome.KindCase.ABORTED,
-            TurnOutcome.KindCase.KIND_NOT_SET -> Unit
+            TurnOutcome.Aborted,
+            null -> Unit
         }
     }
 

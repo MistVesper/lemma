@@ -5,12 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
-import io.github.mistvesper.gen.lemma.v1.WebProvider
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
+import io.github.mistvesper.lemma.core.WebFunction
+import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.launch
@@ -43,8 +43,7 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
         get() = (state as? WebProviderState.Ready)?.providers.orEmpty()
 
     val searchProviders: List<WebProvider>
-        get() =
-            providers.filter { it.kind != WebProvider.Kind.KIND_NATIVE }.sortedBy { it.searchRank }
+        get() = providers.filter { it.kind != WebProviderKind.NATIVE }.sortedBy { it.searchRank }
 
     val fetchProviders: List<WebProvider>
         get() = providers.sortedBy { it.fetchRank }
@@ -85,10 +84,7 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
             try {
                 val saved =
                     api.updateWebProvider(
-                        updateWebProviderRequest {
-                            this.id = id
-                            this.apiKey = apiKey
-                        }
+                        UpdateWebProviderRequest(id = id, apiKey = apiKey, enabled = null)
                     )
                 store(saved)
                 apiKeys = apiKeys - id
@@ -105,21 +101,14 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
         viewModelScope.launch {
             mutationMutex.withLock {
                 val current = providers.find { it.id == id } ?: return@withLock
-                if (
-                    enabled &&
-                        current.kind != WebProvider.Kind.KIND_NATIVE &&
-                        current.apiKey.isBlank()
-                ) {
+                if (enabled && current.kind != WebProviderKind.NATIVE && current.apiKey.isBlank()) {
                     return@withLock
                 }
-                store(current.copy { this.enabled = enabled })
+                store(current.copy(enabled = enabled))
                 try {
                     val saved =
                         api.updateWebProvider(
-                            updateWebProviderRequest {
-                                this.id = id
-                                this.enabled = enabled
-                            }
+                            UpdateWebProviderRequest(id = id, apiKey = null, enabled = enabled)
                         )
                     store(saved)
                 } catch (e: ServiceException) {
@@ -130,12 +119,12 @@ internal class WebProviderViewModel(private val api: LemmaApi) : ViewModel() {
         }
     }
 
-    fun move(function: SetWebProviderOrderRequest.Function, id: String, direction: Int) {
+    fun move(function: WebFunction, id: String, direction: Int) {
         actionError = null
         viewModelScope.launch {
             mutationMutex.withLock {
                 val ordered =
-                    if (function == SetWebProviderOrderRequest.Function.FUNCTION_SEARCH) {
+                    if (function == WebFunction.SEARCH) {
                         searchProviders
                     } else {
                         fetchProviders

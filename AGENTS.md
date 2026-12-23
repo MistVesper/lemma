@@ -4,7 +4,7 @@ Lemma runs LLM agents for web, desktop, and Android clients from one Rust core. 
 
 ## Conventions
 
-- **Scaffold with generators** (`cargo new`, `buf init`, `npm create`).
+- **Scaffold with generators** (`cargo new`, `npm create`).
 - **Names, modules, and types explain themselves.** Use plain terms, one term per concept ([glossary](docs/glossary/README.md)), singular for one item or modifier (`lemma-store`, `features/provider/`, `ProviderPanel`), and plural for collections (`crates/`, `messages: Vec<Message>`, `list_messages`). Keep one primary item per file with public entry points above private helpers in order of first use.
 - **Keep control flow linear and internal parameters explicit.** Use guard clauses and early returns to avoid deep nesting; require explicit arguments on internal functions, constructors, and types, reserving defaults for user-facing or external configuration entry points.
 - **No inline comments by default, and enforce rules via lints.** Design rationale belongs in docs or commit bodies; doc comments use the compact subtree `AGENTS.md` forms; deferred work goes to GitHub issues. Encode repeatable conventions in Clippy, oxlint, Detekt, or `just source-check` (`just source-check`, Clippy, and oxlint enforce file size, naming, marker, and debug-output bans).

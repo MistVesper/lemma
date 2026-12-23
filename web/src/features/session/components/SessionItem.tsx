@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Session } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/wire/Session";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -18,7 +18,7 @@ import {
     Trash2Icon,
 } from "@/ui";
 
-import { formatSessionTime, sessionUpdatedMs } from "../grouping";
+import { formatSessionTime } from "../grouping";
 
 interface SessionItemProps {
     session: Session;
@@ -121,7 +121,7 @@ export function SessionItem({
     onDelete,
 }: SessionItemProps) {
     const { t } = useTranslation();
-    const timeText = formatSessionTime(sessionUpdatedMs(session));
+    const timeText = formatSessionTime(session.updatedAt);
     const titleLabel =
         session.title === "" ? t("sidebar.newSession") : session.title;
 

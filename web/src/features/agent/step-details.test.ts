@@ -1,78 +1,68 @@
-import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
-import {
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-} from "@/gen/lemma/v1/session_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
+import type { ContentBlock } from "@/gen/wire/ContentBlock";
+import { wireMessage } from "@/testing/wire";
 
+import type { ClientMessage } from "./client-message";
 import { NO_SEARCHES } from "./live-state";
 import { buildTurnSteps, formatToolArgument } from "./step-details";
 
-type BlockInit = NonNullable<
-    MessageInitShape<typeof MessageSchema>["blocks"]
->[number];
-
-const text = (value: string): BlockInit => ({
-    kind: { case: "text", value: { text: value } },
-});
+const text = (value: string): ContentBlock => ({ case: "text", value });
 
 const thinking = (
     value: string,
     startedMs: number,
     finishedMs?: number,
-): BlockInit => ({
-    kind: {
-        case: "thinking",
-        value: {
-            thinking: value,
-            startedAt: timestampFromMs(startedMs),
-            ...(finishedMs === undefined
-                ? {}
-                : { finishedAt: timestampFromMs(finishedMs) }),
-        },
+): ContentBlock => ({
+    case: "thinking",
+    value: {
+        thinking: value,
+        startedAt: startedMs,
+        ...(finishedMs === undefined ? {} : { finishedAt: finishedMs }),
     },
 });
 
-const toolCall = (id: string, name: string, args = "{}"): BlockInit => ({
-    kind: { case: "toolCall", value: { id, name, arguments: args } },
+const toolCall = (id: string, name: string, args = "{}"): ContentBlock => ({
+    case: "toolCall",
+    value: { id, name, arguments: args },
 });
 
-const webSearch = (id: string, query: string): BlockInit => ({
-    kind: {
-        case: "webSearch",
-        value: {
-            id,
-            query,
-            sources: [{ title: "Lemma", url: "https://lemma.test" }],
-        },
+const webSearch = (id: string, query: string): ContentBlock => ({
+    case: "webSearch",
+    value: {
+        id,
+        query,
+        sources: [{ title: "Lemma", url: "https://lemma.test", snippet: "" }],
     },
 });
 
 const step = (
     id: string,
-    blocks: BlockInit[],
-    status = MessageStatus.DONE,
-): Message =>
-    create(MessageSchema, { id, role: MessageRole.ASSISTANT, status, blocks });
+    blocks: ContentBlock[],
+    status: ClientMessage["status"] = "done",
+): ClientMessage => ({
+    ...wireMessage({ id, role: "assistant", blocks }),
+    status,
+});
 
 const result = (
     id: string,
     callId: string,
     output: string,
-    init: { isError?: boolean; status?: MessageStatus } = {},
-): Message =>
-    create(MessageSchema, {
+    init: Pick<Partial<ClientMessage>, "status"> & { isError?: boolean } = {},
+): ClientMessage => ({
+    ...wireMessage({
         id,
-        role: MessageRole.TOOL,
-        status: init.status ?? MessageStatus.DONE,
+        role: "tool",
         blocks: output === "" ? [] : [text(output)],
-        toolResult: { toolCallId: callId, isError: init.isError ?? false },
-    });
+        toolResult: {
+            toolCallId: callId,
+            toolName: "bash",
+            isError: init.isError ?? false,
+        },
+    }),
+    status: init.status ?? "done",
+});
 
 describe("formatToolArgument", () => {
     it.each([
@@ -104,7 +94,7 @@ describe("buildTurnSteps", () => {
             step(
                 "a2",
                 [thinking("Second thought", 2000), webSearch("ws1", "lemma")],
-                MessageStatus.UNSPECIFIED,
+                "unspecified",
             ),
         ];
 
@@ -125,7 +115,9 @@ describe("buildTurnSteps", () => {
             plainArgument: true,
             detail: {
                 kind: "web",
-                hits: [{ title: "Lemma", url: "https://lemma.test" }],
+                hits: [
+                    { title: "Lemma", url: "https://lemma.test", snippet: "" },
+                ],
             },
         });
         expect(closed.map((s) => s.state)).toEqual([
@@ -159,7 +151,7 @@ describe("buildTurnSteps", () => {
     it("shows a running result's raw output and parses a settled result once", () => {
         const call = toolCall("c1", "read_file", '{"path":"src/main.ts"}');
         const running = result("tool-call:c1", "c1", '"partial', {
-            status: MessageStatus.UNSPECIFIED,
+            status: "unspecified",
         });
         const settled = result("r1", "c1", JSON.stringify("const x = 1;"));
         const items = [step("a1", [call]), settled];
@@ -211,7 +203,7 @@ describe("buildTurnSteps", () => {
         );
         const unrecovered = buildTurnSteps(
             [
-                step("a1", [toolCall("c1", "bash")], MessageStatus.ERROR),
+                step("a1", [toolCall("c1", "bash")], "error"),
                 result("r1", "c1", "boom", { isError: true }),
             ],
             false,

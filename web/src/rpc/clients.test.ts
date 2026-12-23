@@ -1,65 +1,76 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import type { PlatformAdapter } from "@/platform/types";
+
+import { toFailure } from "./errors";
+
+const mocks = vi.hoisted(() => ({
+    openChannel: vi.fn<PlatformAdapter["openChannel"]>(),
+}));
+
+vi.mock("@/platform/platform", () => ({ getPlatform: () => mocks }));
+
+const sent: unknown[] = [];
 
 const loadClients = () => {
     vi.resetModules();
     return import("./clients");
 };
 
+beforeEach(() => {
+    sent.length = 0;
+    mocks.openChannel.mockResolvedValue({
+        send: (line) => {
+            sent.push(JSON.parse(line));
+        },
+    });
+});
+
 afterEach(() => {
-    delete window.lemmaDesktop;
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 
-it("wires every service client to the browser transport without an Authorization header", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(() =>
-        Promise.resolve(
-            new Response(JSON.stringify({ sessions: [] }), {
-                status: 200,
-                headers: { "content-type": "application/json" },
-            }),
-        ),
-    );
-    vi.stubGlobal("fetch", fetch);
-    const { agentClient, providerClient, sessionClient } = await loadClients();
-
-    expect(agentClient).toBeDefined();
-    expect(providerClient).toBeDefined();
-    expect(sessionClient).toBeDefined();
-    await expect(sessionClient.listSessions({})).resolves.toMatchObject({
-        sessions: [],
-    });
-    expect(fetch).toHaveBeenCalledOnce();
-    const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers);
-    expect(headers.get("Authorization")).toBeNull();
-});
-
-it("attaches the desktop Bearer token to loopback RPC requests", async () => {
-    window.lemmaDesktop = {
-        baseUrl: "http://127.0.0.1:54321",
-        token: "hex-secret-token",
-        titlebarHeight: 40,
-        setTitleBar: () => {},
-        toggleMaximize: () => {},
-        pickDirectory: () => Promise.resolve(null),
-    };
-    const fetch = vi.fn<typeof globalThis.fetch>(() =>
-        Promise.resolve(
-            new Response(JSON.stringify({ sessions: [] }), {
-                status: 200,
-                headers: { "content-type": "application/json" },
-            }),
-        ),
-    );
-    vi.stubGlobal("fetch", fetch);
+it("opens the platform's channel with the first request", async () => {
     const { sessionClient } = await loadClients();
+    expect(mocks.openChannel).not.toHaveBeenCalled();
 
-    await expect(sessionClient.listSessions({})).resolves.toMatchObject({
-        sessions: [],
+    void sessionClient.listSessions();
+
+    await vi.waitFor(() => {
+        expect(sent).toEqual([{ id: 1, method: "listSessions" }]);
     });
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch.mock.calls[0]?.[0]).toBe(
-        "http://127.0.0.1:54321/lemma.v1.SessionService/ListSessions",
-    );
-    const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers);
-    expect(headers.get("Authorization")).toBe("Bearer hex-secret-token");
+    expect(mocks.openChannel).toHaveBeenCalledOnce();
+});
+
+it("gives up on each request that reaches a provider after 15 seconds", async () => {
+    const { providerClient } = await loadClients();
+    const params = { id: "p1", model: "m1" };
+    const catalog = { apiFormat: "openai", baseUrl: "", ids: [] } as const;
+
+    for (const request of [
+        () => providerClient.checkProvider(params),
+        () => providerClient.fetchModels({ id: "p1" }),
+        () => providerClient.newModels({ ...catalog, ids: [] }),
+    ]) {
+        const deadline = new AbortController();
+        const timeout = vi
+            .spyOn(AbortSignal, "timeout")
+            .mockReturnValueOnce(deadline.signal);
+        const answered = request().catch(toFailure);
+
+        deadline.abort(new DOMException("late", "TimeoutError"));
+
+        // oxlint-disable-next-line no-await-in-loop -- each request has its own deadline
+        expect(await answered).toEqual({
+            reason: "requestTimeout",
+            detail: "",
+        });
+        expect(timeout).toHaveBeenLastCalledWith(15_000);
+    }
+    await vi.waitFor(() => {
+        expect(sent.slice(-2)).toEqual([
+            { id: 3, method: "newModels", params: { ...catalog, ids: [] } },
+            { id: 3, cancel: true },
+        ]);
+    });
 });

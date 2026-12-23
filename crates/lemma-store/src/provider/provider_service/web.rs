@@ -15,14 +15,10 @@ use super::web_provider::{
 
 impl<C: Connector> ProviderService<C> {
     /// Lists every configured web provider ordered by [`WebProviderKind`].
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::KeyUnreadable`] when opening a stored key fails.
-    pub async fn list_web(&self) -> Result<Vec<WebProviderView>, ProviderError> {
+    pub async fn list_web(&self) -> Vec<WebProviderView> {
         let mut stored = self.stored_web().await;
         stored.sort_by_key(|web| web.kind);
-        stored.iter().map(|web| self.web_view(web)).collect()
+        stored.into_iter().map(web_view).collect()
     }
 
     /// Atomically updates a web provider's API key or enabled flag.
@@ -31,9 +27,8 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// [`ProviderError::NotFound`] when the provider is absent,
     /// [`ProviderError::KeyRequired`] when enabling a non-native provider
-    /// without a key, [`ProviderError::Seal`] when sealing a key fails,
-    /// [`ProviderError::KeyUnreadable`] when opening a stored key fails, and
-    /// [`ProviderError::Store`] when `providers.json` cannot be written.
+    /// without a key, and [`ProviderError::Store`] when `providers.json` cannot
+    /// be written.
     pub async fn update_web(
         &self,
         id: Uuid,
@@ -56,14 +51,14 @@ impl<C: Connector> ProviderService<C> {
                 if web.kind != WebProviderKind::Native && enabled && !has_key {
                     return Err(ProviderError::KeyRequired);
                 }
-                if let Some(key) = input.api_key.as_deref() {
-                    web.api_key = self.seal_key(key)?;
+                if let Some(key) = input.api_key {
+                    web.api_key = key;
                 }
                 web.enabled = enabled;
                 Ok(web.clone())
             })
             .await?;
-        self.web_view(&updated)
+        Ok(web_view(updated))
     }
 
     /// Replaces the complete fallback order for a web function.
@@ -71,8 +66,7 @@ impl<C: Connector> ProviderService<C> {
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when the ids are not exactly the
-    /// providers supporting the function, [`ProviderError::KeyUnreadable`] when
-    /// opening a stored key fails, and [`ProviderError::Store`] when
+    /// providers supporting the function and [`ProviderError::Store`] when
     /// `providers.json` cannot be written.
     pub async fn set_web_order(
         &self,
@@ -103,16 +97,12 @@ impl<C: Connector> ProviderService<C> {
                 Ok(())
             })
             .await?;
-        self.list_web().await
+        Ok(self.list_web().await)
     }
 
     /// Resolves enabled web search backends in fallback order, excluding
     /// keyless accounts and native fetch.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::KeyUnreadable`] when a stored key cannot be opened.
-    pub async fn web_search_backends(&self) -> Result<Vec<WebSearchBackend>, ProviderError> {
+    pub async fn web_search_backends(&self) -> Vec<WebSearchBackend> {
         let mut stored = self.stored_web().await;
         stored.sort_by_key(|web| (web.search_rank, web.kind));
         let mut backends = Vec::new();
@@ -128,19 +118,15 @@ impl<C: Connector> ProviderService<C> {
             backends.push(WebSearchBackend {
                 kind,
                 base_url: web.kind.base_url().to_owned(),
-                api_key: self.open_web_key(&web)?,
+                api_key: web.api_key,
             });
         }
-        Ok(backends)
+        backends
     }
 
     /// Resolves enabled web fetch backends in fallback order, excluding
     /// keyless accounts.
-    ///
-    /// # Errors
-    ///
-    /// [`ProviderError::KeyUnreadable`] when a stored key cannot be opened.
-    pub async fn web_fetch_backends(&self) -> Result<Vec<WebBackend>, ProviderError> {
+    pub async fn web_fetch_backends(&self) -> Vec<WebBackend> {
         let mut stored = self.stored_web().await;
         stored.sort_by_key(|web| (web.fetch_rank, web.kind));
         let mut backends = Vec::new();
@@ -151,10 +137,10 @@ impl<C: Connector> ProviderService<C> {
             backends.push(WebBackend {
                 kind: web.kind,
                 base_url: web.kind.base_url().to_owned(),
-                api_key: self.open_web_key(&web)?,
+                api_key: web_key(web),
             });
         }
-        Ok(backends)
+        backends
     }
 
     async fn stored_web(&self) -> Vec<StoredWebProvider> {
@@ -162,25 +148,25 @@ impl<C: Connector> ProviderService<C> {
             .read(|settings| settings.web_providers.clone())
             .await
     }
+}
 
-    fn web_view(&self, web: &StoredWebProvider) -> Result<WebProviderView, ProviderError> {
-        Ok(WebProviderView {
-            id: web.id,
-            kind: web.kind,
-            name: web.kind.name().to_owned(),
-            enabled: web.enabled,
-            api_key: self.open_web_key(web)?,
-            search_rank: web.search_rank,
-            fetch_rank: web.fetch_rank,
-        })
+fn web_view(web: StoredWebProvider) -> WebProviderView {
+    WebProviderView {
+        id: web.id,
+        kind: web.kind,
+        name: web.kind.name().to_owned(),
+        enabled: web.enabled,
+        search_rank: web.search_rank,
+        fetch_rank: web.fetch_rank,
+        api_key: web_key(web),
     }
+}
 
-    fn open_web_key(&self, web: &StoredWebProvider) -> Result<String, ProviderError> {
-        if web.kind == WebProviderKind::Native {
-            Ok(String::new())
-        } else {
-            self.open_key(&web.api_key)
-        }
+fn web_key(web: StoredWebProvider) -> String {
+    if web.kind == WebProviderKind::Native {
+        String::new()
+    } else {
+        web.api_key
     }
 }
 

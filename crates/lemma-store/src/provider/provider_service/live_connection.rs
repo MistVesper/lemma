@@ -16,9 +16,8 @@ impl<C: Connector> ProviderService<C> {
     /// # Errors
     ///
     /// [`ProviderError::NotFound`] when no such provider or its predefined
-    /// catalog entry exists, [`ProviderError::ModelNotFound`] when the provider
-    /// does not list the model, and [`ProviderError::KeyUnreadable`] when opening
-    /// the key fails.
+    /// catalog entry exists and [`ProviderError::ModelNotFound`] when the
+    /// provider does not list the model.
     pub async fn bind(
         &self,
         id: Uuid,
@@ -31,9 +30,8 @@ impl<C: Connector> ProviderService<C> {
             return Err(ProviderError::ModelNotFound);
         };
         let plan = target.resolve_turn(provider.api_format, web_search_mode, turn_params);
-        let endpoint = self.endpoint(&provider)?;
         Ok(ProviderBinding {
-            adapter: self.connector.connect(endpoint),
+            adapter: self.connector.connect(endpoint(&provider)),
             api_format: provider.api_format,
             context_window: target.context_window,
             plan,
@@ -60,30 +58,28 @@ impl<C: Connector> ProviderService<C> {
             .await
     }
 
-    pub(super) fn endpoint(&self, provider: &StoredProvider) -> Result<Endpoint, ProviderError> {
-        Ok(Endpoint {
-            api_format: provider.api_format,
-            api_key: self.open_key(&provider.api_key)?,
-            base_url: provider.base_url.clone(),
-            api_path: provider.api_path.clone(),
-            models_path: provider.models_path.clone(),
-        })
-    }
-
     /// Fetches the live model list using a stored provider's endpoint and key.
     ///
     /// # Errors
     ///
-    /// [`ProviderError::NotFound`] when no such provider exists,
-    /// [`ProviderError::KeyUnreadable`] when opening the key fails, and
+    /// [`ProviderError::NotFound`] when no such provider exists and
     /// [`ProviderError::Fetch`] carrying the adapter's failure when the endpoint
     /// request fails.
     pub async fn fetch_models(&self, id: Uuid) -> Result<Vec<String>, ProviderError> {
         let provider = self.find_verified_provider(id).await?;
-        let endpoint = self.endpoint(&provider)?;
         self.connector
-            .list_models(endpoint)
+            .list_models(endpoint(&provider))
             .await
             .map_err(|e| ProviderError::Fetch(e.failure))
+    }
+}
+
+pub(super) fn endpoint(provider: &StoredProvider) -> Endpoint {
+    Endpoint {
+        api_format: provider.api_format,
+        api_key: provider.api_key.clone(),
+        base_url: provider.base_url.clone(),
+        api_path: provider.api_path.clone(),
+        models_path: provider.models_path.clone(),
     }
 }

@@ -4,30 +4,6 @@ md_files := "for f in $(git ls-files '*.md'); do [ -e \"$f\" ] && echo \"$f\"; d
 default:
     @just --list
 
-# Lint contracts
-[group('proto')]
-[working-directory('proto')]
-proto-lint-check:
-    buf lint
-
-# Check contract formatting
-[group('proto')]
-[working-directory('proto')]
-proto-fmt-check:
-    buf format --diff --exit-code
-
-# Format contracts
-[group('proto')]
-[working-directory('proto')]
-proto-fmt:
-    buf format --write
-
-# Build contracts
-[group('proto')]
-[working-directory('proto')]
-proto-build:
-    buf build
-
 # Run clippy with warnings denied
 [group('rust')]
 rust-lint-check:

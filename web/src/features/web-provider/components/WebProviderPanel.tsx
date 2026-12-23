@@ -13,7 +13,7 @@ import {
     Skeleton,
 } from "@/ui";
 
-import { isWebProviderActive, WebProviderKind } from "../store";
+import { isWebProviderActive } from "../store";
 import type { WebFunction, WebProvider } from "../store";
 import { useWebProviders } from "../useWebProviders";
 import { WebProviderDetail } from "./WebProviderDetail";
@@ -24,7 +24,7 @@ export function WebProviderPanel() {
     const { t } = useTranslation();
     const store = useWebProviders();
     const searchProviders = store.list
-        .filter((provider) => provider.kind !== WebProviderKind.NATIVE)
+        .filter((provider) => provider.kind !== "native")
         .toSorted((a, b) => a.searchRank - b.searchRank);
     const fetchProviders = store.list.toSorted(
         (a, b) => a.fetchRank - b.fetchRank,

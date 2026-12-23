@@ -1,33 +1,15 @@
-import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import { FailureSchema, Unavailable_Reason } from "@/gen/lemma/v1/errors_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
-import {
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-} from "@/gen/lemma/v1/session_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
+import type { ContentBlock } from "@/gen/wire/ContentBlock";
+import type { Failure } from "@/gen/wire/Failure";
+import { wireMessage } from "@/testing/wire";
 
+import type { ClientMessage } from "../client-message";
 import type { ConversationTurn } from "../conversation";
 import type { TurnStep } from "../step-details";
 import { TurnView } from "./TurnView";
-
-type BlockInit = NonNullable<
-    MessageInitShape<typeof MessageSchema>["blocks"]
->[number];
-
-const STATUS = {
-    done: MessageStatus.DONE,
-    aborted: MessageStatus.ABORTED,
-    error: MessageStatus.ERROR,
-    streaming: MessageStatus.UNSPECIFIED,
-};
 
 const paragraphText =
     (text: string) =>
@@ -39,42 +21,38 @@ const baseItem = (
     role: "user" | "assistant",
     patch: {
         content?: string;
-        status?: keyof typeof STATUS;
+        status?: ClientMessage["status"];
         model?: string;
         createdAtMs?: number;
         thinkingFinishedMs?: number;
         failure?: Failure;
         contentFiltered?: boolean;
     } = {},
-): Message => {
-    const blocks: BlockInit[] = [];
+): ClientMessage => {
+    const blocks: ContentBlock[] = [];
     if (patch.thinkingFinishedMs !== undefined) {
         blocks.push({
-            kind: {
-                case: "thinking",
-                value: {
-                    thinking: "plan",
-                    finishedAt: timestampFromMs(patch.thinkingFinishedMs),
-                },
-            },
+            case: "thinking",
+            value: { thinking: "plan", finishedAt: patch.thinkingFinishedMs },
         });
     }
     if (patch.content !== undefined && patch.content !== "") {
-        blocks.push({ kind: { case: "text", value: { text: patch.content } } });
+        blocks.push({ case: "text", value: patch.content });
     }
-    return create(MessageSchema, {
-        id,
-        role: role === "user" ? MessageRole.USER : MessageRole.ASSISTANT,
-        status: STATUS[patch.status ?? "done"],
-        providerId: role === "assistant" ? "p1" : "",
-        model: patch.model ?? (role === "assistant" ? "m1" : ""),
-        blocks,
-        contentFiltered: patch.contentFiltered ?? false,
-        ...(patch.failure === undefined ? {} : { failure: patch.failure }),
-        ...(patch.createdAtMs === undefined
-            ? {}
-            : { createdAt: timestampFromMs(patch.createdAtMs) }),
-    });
+    return {
+        ...wireMessage({
+            id,
+            role,
+            blocks,
+            createdAt: patch.createdAtMs ?? 0,
+            contentFiltered: patch.contentFiltered ?? false,
+            ...(role === "assistant"
+                ? { providerId: "p1", model: patch.model ?? "m1" }
+                : {}),
+        }),
+        status: patch.status ?? "done",
+        failure: patch.failure,
+    };
 };
 
 const makeStep = (patch: Partial<TurnStep>): TurnStep => ({
@@ -95,7 +73,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
     const onInspectStep = vi.fn<(step: TurnStep) => void>();
     const onInspectCode = vi.fn<(code: string, language: string) => void>();
     const onRegenerate =
-        vi.fn<(turn: ConversationTurn, reply: Message) => void>();
+        vi.fn<(turn: ConversationTurn, reply: ClientMessage) => void>();
 
     const multiToolTurn: ConversationTurn = {
         id: "t1",
@@ -230,7 +208,7 @@ it("renders TurnView summaries, step variants, settled actions, streaming, abort
                 userMessage: baseItem("u3", "user", { content: "Fallback" }),
                 finalReply: baseItem("a3", "assistant", {
                     content: "Streaming reply",
-                    status: "streaming",
+                    status: "unspecified",
                 }),
                 steps: [
                     makeStep({
@@ -310,13 +288,10 @@ it("shows a failure line with its detail under a failed reply and notes a filter
     const user = userEvent.setup();
     const onInspectStep = vi.fn<(step: TurnStep) => void>();
     const onInspectCode = vi.fn<(code: string, language: string) => void>();
-    const failure = create(FailureSchema, {
-        kind: {
-            case: "unavailable",
-            value: { reason: Unavailable_Reason.REPLY_INTERRUPTED },
-        },
+    const failure: Failure = {
+        reason: "reply_interrupted",
         detail: "stream ended without a terminal event",
-    });
+    };
 
     const { rerender } = render(
         <TurnView

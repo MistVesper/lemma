@@ -1,6 +1,5 @@
 import type { RequestParam } from "@/features/provider";
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
-import { ParamSurface } from "@/gen/lemma/v1/provider_pb";
+import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 
 /** A per-turn parameter that sends one of its wire values. */
 export type ChoiceParam = Extract<RequestParam, { kind: "bool" | "choice" }>;
@@ -9,7 +8,7 @@ export type ChoiceParam = Extract<RequestParam, { kind: "bool" | "choice" }>;
 export function pillParams(params: readonly RequestParam[]): ChoiceParam[] {
     return params.filter(
         (param): param is ChoiceParam =>
-            param.meta.surface === ParamSurface.PILL &&
+            param.meta.surface === "pill" &&
             (param.kind === "bool" || param.kind === "choice"),
     );
 }
@@ -33,8 +32,7 @@ export function paneParams(
 ): RequestParam[] {
     return params.filter(
         ({ meta }) =>
-            meta.surface === ParamSurface.PARAMS ||
-            (meta.surface === ParamSurface.WEB &&
-                webSearchMode === WebSearchMode.BUILTIN),
+            meta.surface === "params" ||
+            (meta.surface === "web" && webSearchMode === "builtin"),
     );
 }

@@ -1,18 +1,9 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.DataLoss
-import io.github.mistvesper.gen.lemma.v1.FailedPrecondition
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.NotFound
-import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
-import io.github.mistvesper.gen.lemma.v1.turnAborted
-import io.github.mistvesper.gen.lemma.v1.turnError
-import io.github.mistvesper.gen.lemma.v1.turnOutcome
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.dataLossFailure
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.failedPreconditionFailure
+import io.github.mistvesper.lemma.client.failure
 import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.notFoundFailure
@@ -20,6 +11,11 @@ import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.sampleTextDelta
 import io.github.mistvesper.lemma.client.sampleWatchFrame
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.TurnOutcome
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -43,7 +39,7 @@ class SessionStreamWatcherTest {
     private var restarts = 0
 
     private fun handlers(
-        vararg streams: Flow<WatchSessionResponse>,
+        vararg streams: Flow<SessionFrame>,
         running: Boolean = false,
     ): WatchHandlers {
         val queue = ArrayDeque(streams.toList())
@@ -74,13 +70,13 @@ class SessionStreamWatcherTest {
 
     private fun delta(seq: Long) = sampleTextDelta(seq, 0, "x")
 
-    private fun broken(vararg frames: WatchSessionResponse): Flow<WatchSessionResponse> = flow {
+    private fun broken(vararg frames: SessionFrame): Flow<SessionFrame> = flow {
         frames.forEach { emit(it) }
         throw ServiceException(requestTimeoutFailure())
     }
 
-    private val failed = turnOutcome { error = turnError { failure = generalFailure("boom") } }
-    private val aborted = turnOutcome { this.aborted = turnAborted {} }
+    private val failed = TurnOutcome.Error(failure(FailureReason.Internal, "boom"))
+    private val aborted = TurnOutcome.Aborted
 
     @Test
     fun onlyUnavailableAndInternalFailuresReconnect() {
@@ -88,18 +84,9 @@ class SessionStreamWatcherTest {
             listOf(engineDisconnectedFailure(), requestTimeoutFailure(), generalFailure())
         val ending =
             listOf(
-                notFoundFailure(NotFound.Resource.RESOURCE_SESSION),
-                failedPreconditionFailure(FailedPrecondition.Reason.REASON_SESSION_BUSY),
-                dataLossFailure(DataLoss.Reason.REASON_API_KEY_UNREADABLE),
-                fieldFailure(
-                    listOf(
-                        violation(
-                            FieldViolation.Field.FIELD_SESSION_TITLE,
-                            FieldViolation.Rule.RULE_REQUIRED,
-                        )
-                    )
-                ),
-                Failure.getDefaultInstance(),
+                notFoundFailure(FailureReason.SessionNotFound),
+                failedPreconditionFailure(FailureReason.SessionBusy),
+                fieldFailure(listOf(violation(Field.SessionTitle, FieldRule.REQUIRED))),
             )
 
         assertTrue(reconnecting.all(::reconnectsAfter))
@@ -166,16 +153,14 @@ class SessionStreamWatcherTest {
             watchSessionStream(
                 handlers(
                     flow { throw ServiceException(requestTimeoutFailure()) },
-                    flow {
-                        throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_SESSION))
-                    },
+                    flow { throw ServiceException(notFoundFailure(FailureReason.SessionNotFound)) },
                     flowOf(sampleWatchFrame(delta(1))),
                 ),
                 resumeBackoffMillis = 10,
             )
 
         assertEquals(
-            WatchOutcome.Failed(notFoundFailure(NotFound.Resource.RESOURCE_SESSION)),
+            WatchOutcome.Failed(notFoundFailure(FailureReason.SessionNotFound)),
             outcome,
         )
         assertEquals(2, opened.size)
@@ -185,15 +170,7 @@ class SessionStreamWatcherTest {
 
     @Test
     fun aFieldViolationEndsTheWatchWithoutRetrying() = runTest {
-        val failure =
-            fieldFailure(
-                listOf(
-                    violation(
-                        FieldViolation.Field.FIELD_SESSION_TITLE,
-                        FieldViolation.Rule.RULE_REQUIRED,
-                    )
-                )
-            )
+        val failure = fieldFailure(listOf(violation(Field.SessionTitle, FieldRule.REQUIRED)))
         val outcome =
             watchSessionStream(
                 handlers(

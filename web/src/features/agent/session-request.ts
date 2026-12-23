@@ -4,8 +4,8 @@ import type {
     ParamState,
     RequestParam,
 } from "@/features/provider";
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
-import type { Model } from "@/gen/lemma/v1/provider_pb";
+import type { Model } from "@/gen/wire/Model";
+import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 import {
     readStoredValue,
     removeStoredValue,
@@ -22,11 +22,7 @@ export interface SessionRequest {
     params: Record<string, Record<string, ParamState>>;
 }
 
-const WEB_SEARCH_MODES = [
-    WebSearchMode.OFF,
-    WebSearchMode.BUILTIN,
-    WebSearchMode.TOOL,
-] as const;
+const WEB_SEARCH_MODES: readonly WebSearchMode[] = ["off", "builtin", "tool"];
 
 /** Reads stored request choices, dropping anything malformed. */
 export const SESSION_REQUEST_CODEC: StoredCodec<SessionRequest> = {
@@ -66,14 +62,11 @@ export function webSearchModeFor(
 ): WebSearchMode {
     if (
         chosen !== undefined &&
-        (chosen !== WebSearchMode.BUILTIN ||
-            hasBuiltinWebSearch(model, paramCatalog))
+        (chosen !== "builtin" || hasBuiltinWebSearch(model, paramCatalog))
     ) {
         return chosen;
     }
-    return model === undefined || model.capabilities?.tools === true
-        ? WebSearchMode.TOOL
-        : WebSearchMode.OFF;
+    return model === undefined || model.capabilities.tools ? "tool" : "off";
 }
 
 /**

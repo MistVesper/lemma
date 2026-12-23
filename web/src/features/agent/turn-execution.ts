@@ -1,10 +1,8 @@
-import { timestampNow } from "@bufbuild/protobuf/wkt";
-
-import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
+import type { SessionEventKind } from "@/gen/wire/SessionEventKind";
+import type { ClientFailure } from "@/rpc/errors";
 
 import type { ActiveTurnPorts } from "./active-turn";
+import type { ClientMessage } from "./client-message";
 import { createFrameBatcher } from "./frame-batcher";
 import { closeTurn, openLive } from "./live-state";
 import type { TurnOutcomeKind, WatchState } from "./live-state";
@@ -21,7 +19,7 @@ export interface TurnExecutionContext {
     ports: ActiveTurnPorts;
     sendStep?:
         | {
-              user: Message;
+              user: ClientMessage;
               run: (signal: AbortSignal) => Promise<string>;
               onRollback: () => void;
           }
@@ -54,9 +52,12 @@ export async function executeActiveTurn(
         batcher.cancel();
         commit();
     };
-    const close = (kind: TurnOutcomeKind, failure: Failure | undefined) => {
+    const close = (
+        kind: TurnOutcomeKind,
+        failure: ClientFailure | undefined,
+    ) => {
         outcome = kind;
-        state = closeTurn(state, kind, failure, timestampNow());
+        state = closeTurn(state, kind, failure, Date.now());
         commitNow();
     };
     const finish = () => {
@@ -121,7 +122,8 @@ export async function executeActiveTurn(
                         );
                     }
                     structural ||=
-                        kind.case !== "blockDelta" &&
+                        kind.case !== "textDelta" &&
+                        kind.case !== "thinkingDelta" &&
                         kind.case !== "toolCallUpdated";
                 }
                 if (structural) {
@@ -148,10 +150,9 @@ export async function executeActiveTurn(
                 if (!state.live.turnOpen) {
                     return;
                 }
-                const last = lastOutcome?.kind;
-                switch (last?.case) {
+                switch (lastOutcome?.case) {
                     case "error":
-                        close("error", last.value.failure);
+                        close("error", lastOutcome.value);
                         break;
                     case "aborted":
                         close("aborted", undefined);
@@ -172,9 +173,7 @@ export async function executeActiveTurn(
     }
 }
 
-function terminalOutcome(
-    kind: SessionEvent["kind"],
-): TurnOutcomeKind | undefined {
+function terminalOutcome(kind: SessionEventKind): TurnOutcomeKind | undefined {
     switch (kind.case) {
         case "turnDone":
             return "done";

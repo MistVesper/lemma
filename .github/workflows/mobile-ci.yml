@@ -18,6 +18,7 @@ on:
     paths:
       - "mobile/**"
       - "crates/lemma-core/**"
+      - "crates/lemma-surface/**"
       - "crates/lemma-store/**"
       - "crates/lemma-exec/**"
       - "crates/lemma-engine/**"
@@ -44,6 +45,7 @@ on:
     paths:
       - "mobile/**"
       - "crates/lemma-core/**"
+      - "crates/lemma-surface/**"
       - "crates/lemma-store/**"
       - "crates/lemma-exec/**"
       - "crates/lemma-engine/**"

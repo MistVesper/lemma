@@ -173,49 +173,23 @@ class UniffiLemmaApiTest {
         assertTrue(initial.models.all { it.capabilities.tools })
         assertEquals("", initial.apiKey)
         assertFalse(initial.enabled)
-        val rejected =
-            assertFailsWith<ServiceException> {
-                api.updateProvider(
-                    UpdateProviderRequest(
-                        id = initial.id,
-                        name = null,
-                        baseUrl = null,
-                        apiKey = null,
-                        enabled = true,
-                        apiPath = null,
-                        modelsPath = null,
-                        models = null,
-                    )
-                )
-            }
+        fun patch(apiKey: String?, enabled: Boolean?) =
+            UpdateProviderRequest(
+                id = initial.id,
+                name = null,
+                baseUrl = null,
+                apiKey = apiKey,
+                enabled = enabled,
+                apiPath = null,
+                modelsPath = null,
+                models = null,
+            )
+
+        val rejected = assertFailsWith<ServiceException> { api.updateProvider(patch(null, true)) }
         assertEquals(FailureReason.ApiKeyRequired, rejected.answered().reason)
 
-        val keyed =
-            api.updateProvider(
-                UpdateProviderRequest(
-                    id = initial.id,
-                    name = null,
-                    baseUrl = null,
-                    apiKey = "sk-deepseek",
-                    enabled = null,
-                    apiPath = null,
-                    modelsPath = null,
-                    models = null,
-                )
-            )
-        val updated =
-            api.updateProvider(
-                UpdateProviderRequest(
-                    id = initial.id,
-                    name = null,
-                    baseUrl = null,
-                    apiKey = null,
-                    enabled = true,
-                    apiPath = null,
-                    modelsPath = null,
-                    models = null,
-                )
-            )
+        val keyed = api.updateProvider(patch("sk-deepseek", null))
+        val updated = api.updateProvider(patch(null, true))
 
         assertEquals("sk-deepseek", keyed.apiKey)
         assertFalse(keyed.enabled)

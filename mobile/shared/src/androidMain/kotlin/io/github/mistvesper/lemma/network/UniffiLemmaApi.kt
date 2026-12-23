@@ -57,6 +57,7 @@ private const val PROVIDER_CALL_TIMEOUT_MILLIS = 15_000L
  * [Dispatchers.IO] and throws [ServiceException] on failure, and a watch ends with the flow that
  * collected it.
  */
+@Suppress("InjectDispatcher")
 class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
 
     override suspend fun listSessions(): List<Session> =
@@ -176,10 +177,12 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
         }
 
     private suspend fun providerCall(request: Request): Reply =
-        try {
-            withTimeout(PROVIDER_CALL_TIMEOUT_MILLIS) { call(request) }
-        } catch (e: TimeoutCancellationException) {
-            throw ServiceException(ClientFailure.RequestTimeout, e)
+        withContext(Dispatchers.IO) {
+            try {
+                withTimeout(PROVIDER_CALL_TIMEOUT_MILLIS) { call(request) }
+            } catch (e: TimeoutCancellationException) {
+                throw ServiceException(ClientFailure.RequestTimeout, e)
+            }
         }
 }
 
@@ -197,7 +200,7 @@ internal fun EngineException.toServiceException(): ServiceException =
             is EngineException.Failed -> ClientFailure.Answered(failure)
             is EngineException.Closed -> ClientFailure.EngineDisconnected
             is EngineException.Open ->
-                ClientFailure.Answered(Failure(FailureReason.Internal, message))
+                ClientFailure.Answered(Failure(FailureReason.Internal, detail))
         },
         this,
     )

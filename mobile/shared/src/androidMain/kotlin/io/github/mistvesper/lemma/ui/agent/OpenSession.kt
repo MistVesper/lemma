@@ -42,6 +42,9 @@ internal class OpenSession(
     private var watchJob: Job = Job().apply { complete() }
     private var runner: LiveTurnRunner? = null
     private var localIds = 0
+
+    /** The failure only the client knows for each message a failed turn docked it on. */
+    private val clientFailures = mutableMapOf<String, ClientFailure>()
     private var messages by mutableStateOf(emptyList<Message>())
     private var leafId by mutableStateOf<String?>(null)
     private var rewind by mutableStateOf<Rewind?>(null)
@@ -64,7 +67,10 @@ internal class OpenSession(
     /** The failed reply that ended the last closed turn, or null when that turn did not fail. */
     fun turnFailure(): TurnFailure? {
         val failed = conversation.failedStep ?: return null
-        val failure = failed.failure?.let { ClientFailure.Answered(it) } ?: return null
+        val failure =
+            failed.failure?.let { ClientFailure.Answered(it) }
+                ?: clientFailures[failed.id]
+                ?: return null
         return TurnFailure(failed.id, failure, failed.providerId.orEmpty(), failed.model.orEmpty())
     }
 
@@ -205,6 +211,7 @@ internal class OpenSession(
                     onTurn = onTurn,
                     onCommit = ::commit,
                     onFinish = ::finish,
+                    onClientFailure = { messageId, failure -> clientFailures[messageId] = failure },
                 ),
                 initial,
             )

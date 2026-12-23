@@ -569,7 +569,7 @@ class ProviderDetailViewModelTest {
     @Test
     fun deletingReportsTheProviderOnlyOnceTheServiceDeletesIt() = runTest {
         api.onDeleteProvider = {
-            throw ServiceException(notFoundFailure(NotFound.Resource.RESOURCE_PROVIDER))
+            throw ServiceException(notFoundFailure(FailureReason.ProviderNotFound))
         }
         val viewModel = viewModel()
 
@@ -577,7 +577,7 @@ class ProviderDetailViewModelTest {
         advanceUntilIdle()
         assertEquals(emptyList(), deletions)
         assertEquals(
-            failureNotice(notFoundFailure(NotFound.Resource.RESOURCE_PROVIDER)),
+            failureNotice(notFoundFailure(FailureReason.ProviderNotFound)),
             viewModel.error,
         )
 
@@ -705,15 +705,13 @@ class ProviderDetailViewModelTest {
 }
 
 private fun updateRequest(
-    id: String = "openai",
-    name: String? = null,
     baseUrl: String? = null,
     apiKey: String? = null,
     enabled: Boolean? = null,
     apiPath: String? = null,
     models: List<Model>? = null,
 ): UpdateProviderRequest =
-    UpdateProviderRequest(id, name, baseUrl, apiKey, enabled, apiPath, null, models)
+    UpdateProviderRequest("openai", null, baseUrl, apiKey, enabled, apiPath, null, models)
 
 private fun modelsPatchRequest(vararg added: Model): UpdateProviderRequest =
     updateRequest(models = added.toList())

@@ -357,6 +357,19 @@ class SessionListViewModelTest {
         assertNull(viewModel.markerOf(trip))
     }
 
+    private fun statusOf(
+        id: String,
+        activeMessageId: String? = null,
+        outcome: TurnOutcome? = null,
+        updatedAt: Long = 0L,
+    ) =
+        SessionStatus(
+            sessionId = id,
+            activeMessageId = activeMessageId,
+            lastOutcome = outcome,
+            updatedAt = updatedAt,
+        )
+
     @Test
     fun statusStreamUpdatesMarkersAndRetriesAfterAFailure() = runTest {
         api.onListSessions = { listOf(trip, work) }
@@ -368,46 +381,16 @@ class SessionListViewModelTest {
             } else {
                 flowOf(
                     emptyList<SessionStatus>(),
+                    listOf(statusOf("trip", activeMessageId = "q1", updatedAt = 1_000L)),
                     listOf(
-                        SessionStatus(
-                            sessionId = "trip",
-                            activeMessageId = "q1",
-                            lastOutcome = null,
-                            updatedAt = 1_000L,
-                        )
-                    ),
-                    listOf(
-                        SessionStatus(
-                            sessionId = "trip",
-                            activeMessageId = null,
-                            lastOutcome = TurnOutcome.Done,
-                            updatedAt = 0L,
+                        statusOf("trip", outcome = TurnOutcome.Done),
+                        statusOf(
+                            "work",
+                            outcome = TurnOutcome.Error(failure(FailureReason.Internal, "boom")),
                         ),
-                        SessionStatus(
-                            sessionId = "work",
-                            activeMessageId = null,
-                            lastOutcome =
-                                TurnOutcome.Error(failure(FailureReason.Internal, "boom")),
-                            updatedAt = 0L,
-                        ),
-                        SessionStatus(
-                            sessionId = "other",
-                            activeMessageId = null,
-                            lastOutcome = TurnOutcome.Aborted,
-                            updatedAt = 0L,
-                        ),
-                        SessionStatus(
-                            sessionId = "empty-outcome",
-                            activeMessageId = null,
-                            lastOutcome = null,
-                            updatedAt = 0L,
-                        ),
-                        SessionStatus(
-                            sessionId = "no-outcome",
-                            activeMessageId = null,
-                            lastOutcome = null,
-                            updatedAt = 0L,
-                        ),
+                        statusOf("other", outcome = TurnOutcome.Aborted),
+                        statusOf("empty-outcome"),
+                        statusOf("no-outcome"),
                     ),
                 )
             }

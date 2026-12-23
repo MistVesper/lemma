@@ -210,7 +210,7 @@ internal class SessionListViewModel(
     }
 
     private fun applyOutcomeMarker(id: String, status: SessionStatus) {
-        when (val outcome = status.lastOutcome) {
+        when (status.lastOutcome) {
             TurnOutcome.Done -> {
                 failed -= id
                 if (agent.openSession?.id != id) finished += id

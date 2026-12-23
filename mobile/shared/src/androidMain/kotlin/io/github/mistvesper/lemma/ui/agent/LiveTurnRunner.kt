@@ -28,8 +28,9 @@ import kotlinx.coroutines.withContext
 internal const val STREAM_COMMIT_INTERVAL_MS = 16L
 
 /**
- * What a [LiveTurnRunner] reads and calls; [onCommit] writes a run's state to the open session and
- * [onFinish] hands back the final state once the watch ends. Every callback runs on [scope].
+ * What a [LiveTurnRunner] reads and calls; [onCommit] writes a run's state to the open session,
+ * [onFinish] hands back the final state once the watch ends, and [onClientFailure] names the
+ * message that carries a failure only the client knows. Every callback runs on [scope].
  */
 internal data class LiveTurnHost(
     val api: LemmaApi,
@@ -41,6 +42,7 @@ internal data class LiveTurnHost(
     val onTurn: (TurnState) -> Unit,
     val onCommit: (WatchState) -> Unit,
     val onFinish: (WatchState) -> Unit,
+    val onClientFailure: (String, ClientFailure) -> Unit,
 )
 
 /** The optimistic [user] message of [request], which starts a run once the engine accepts it. */
@@ -165,18 +167,26 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
     }
 
     private fun fail(failure: ClientFailure) {
-        close(TurnState.Failed, MessageStatus.ERROR, (failure as? ClientFailure.Answered)?.failure)
+        val answered = failure as? ClientFailure.Answered
+        val closed = close(TurnState.Failed, MessageStatus.ERROR, answered?.failure)
+        val docked = closed?.leafId
+        if (answered == null && docked != null) host.onClientFailure(docked, failure)
     }
 
-    /** Ends the open turn with [status] and, when it failed, [failure]. */
-    private fun close(turnState: TurnState, status: MessageStatus, failure: Failure?) {
+    /** Ends the open turn with [status] and, when it failed, [failure]; the state it closed. */
+    private fun close(
+        turnState: TurnState,
+        status: MessageStatus,
+        failure: Failure?,
+    ): WatchState? {
         val closed =
             synchronized(lock) {
-                if (!state.live.turnOpen) return
+                if (!state.live.turnOpen) return null
                 closeTurn(state, status, failure, nowMillis()).also { state = it }
             }
         endWith(turnState)
         commits.trySend(Commit(closed, immediate = true))
+        return closed
     }
 
     private fun endWith(turnState: TurnState) {

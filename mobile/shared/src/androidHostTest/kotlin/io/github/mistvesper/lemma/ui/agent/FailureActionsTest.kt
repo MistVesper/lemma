@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.failedPreconditionFailure
 import io.github.mistvesper.lemma.client.fieldFailure
@@ -65,7 +66,7 @@ class FailureActionsTest {
 
     @Test
     fun anUnknownReasonKeepsTheActionsItsKindAlwaysOffers() {
-        val cases =
+        val cases: List<Pair<ClientFailure, List<FailureAction>>> =
             listOf(
                 invalidArgumentFailure(FailureReason.ProviderRejected) to emptyList(),
                 invalidArgumentFailure(FailureReason.InvalidFields(emptyList())) to emptyList(),

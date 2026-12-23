@@ -236,8 +236,8 @@ class WebProviderViewModelTest {
         api.onSetWebProviderOrder = { function, ids ->
             stored.map {
                 when (function) {
-                    WebFunction.SEARCH -> it.copy(searchRank = ids.indexOf(id))
-                    else -> it.copy(fetchRank = ids.indexOf(id))
+                    WebFunction.SEARCH -> it.copy(searchRank = ids.indexOf(it.id))
+                    else -> it.copy(fetchRank = ids.indexOf(it.id))
                 }
             }
         }

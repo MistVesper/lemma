@@ -164,14 +164,17 @@ private fun List<ContentBlock>.closingThinking(
     keepIndex: Int,
 ): MutableList<ContentBlock> =
     mapIndexedTo(ArrayList(size + 1)) { index, block ->
-        val thinking = block as? ContentBlock.Thinking
-        if (
-            thinking == null || at == null || index == keepIndex || thinking.v1.finishedAt != null
-        ) {
-            block
-        } else {
-            ContentBlock.Thinking(thinking.v1.copy(finishedAt = at))
-        }
+        block.closingThinkingAt(at, index, keepIndex)
     }
+
+/**
+ * This thinking block closed at [at], and any other block unchanged: the block at [keepIndex] keeps
+ * its thinking open, and so does a block whose thinking already closed.
+ */
+private fun ContentBlock.closingThinkingAt(at: Long?, index: Int, keepIndex: Int): ContentBlock {
+    val thinking = this as? ContentBlock.Thinking ?: return this
+    if (at == null || index == keepIndex || thinking.v1.finishedAt != null) return this
+    return ContentBlock.Thinking(thinking.v1.copy(finishedAt = at))
+}
 
 private fun textContent(text: String): ContentBlock = ContentBlock.Text(text)

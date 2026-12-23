@@ -20,10 +20,10 @@ uniffi::setup_scaffolding!();
 #[derive(Debug, Error, uniffi::Error)]
 pub enum EngineError {
     /// A startup step of [`LemmaEngine::open`] failed.
-    #[error("{message}")]
+    #[error("{detail}")]
     Open {
         /// The startup step that failed.
-        message: String,
+        detail: String,
     },
     /// The engine has been shut down.
     #[error("the engine is closed")]
@@ -60,7 +60,7 @@ impl LemmaEngine {
             .map_err(|e| {
                 tracing::error!(error = %e, "engine startup failed");
                 EngineError::Open {
-                    message: e.to_string(),
+                    detail: e.to_string(),
                 }
             })
     }

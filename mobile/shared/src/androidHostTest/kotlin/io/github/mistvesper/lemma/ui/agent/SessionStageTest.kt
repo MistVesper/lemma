@@ -63,7 +63,7 @@ import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListMessagesReply
-import io.github.mistvesper.lemma.core.MessageRole as ProtoMessageRole
+import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.core.QueueDelivery
 import io.github.mistvesper.lemma.core.QueuedInput
@@ -186,10 +186,7 @@ class SessionStageTest {
         text: String,
         parentId: String? = null,
         label: String? = null,
-    ) =
-        sampleMessage(id, ProtoMessageRole.USER, parentId = parentId)
-            .withText(text)
-            .copy(label = label)
+    ) = sampleMessage(id, MessageRole.USER, parentId = parentId).withText(text).copy(label = label)
 
     private fun reply(
         id: String,
@@ -197,9 +194,7 @@ class SessionStageTest {
         content: String = "",
         blocks: List<ContentBlock> =
             if (content.isEmpty()) emptyList() else listOf(ContentBlock.Text(content)),
-    ) =
-        sampleMessage(id, ProtoMessageRole.ASSISTANT, "openai", "gpt-4o", parentId)
-            .copy(blocks = blocks)
+    ) = sampleMessage(id, MessageRole.ASSISTANT, "openai", "gpt-4o", parentId).copy(blocks = blocks)
 
     private fun toolOutput(
         id: String,

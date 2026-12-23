@@ -39,7 +39,7 @@ import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListMessagesReply
-import io.github.mistvesper.lemma.core.MessageRole as ProtoMessageRole
+import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageRole.ASSISTANT as Assistant
 import io.github.mistvesper.lemma.core.MessageRole.USER as User
 import io.github.mistvesper.lemma.core.MessageStatus
@@ -128,7 +128,7 @@ class AgentViewModelTest {
             }
 
     private val AgentViewModel.messages
-        get() = path.filter { it.role != ProtoMessageRole.TOOL }
+        get() = path.filter { it.role != MessageRole.TOOL }
 
     private val AgentViewModel.shown
         get() = messages.map { Triple(it.role, it.content, it.status) }

@@ -30,9 +30,9 @@ Ordering relative to the model call and the fields settled afterwards are caller
 
 ## Doc comments include failures
 
-**Over-trimmed:** "Opens a sealed key."
+**Over-trimmed:** "Opens a JSON settings file."
 
-**Balanced:** "Decrypts a provider API key sealed under the current secret key. Fails when the key was sealed under a different secret key; changing the secret key makes every sealed key unreadable."
+**Balanced:** "Loads `path`, or starts from the default value without creating the file when it is missing. Fails with an error naming `path` when the file cannot be read or parsed, and leaves the file as it was."
 
 Errors and their preconditions are caller-visible contract facts.
 
@@ -46,11 +46,11 @@ What the absence does is the contract; that the field is optional is already in 
 
 ## Keep a concise mapping
 
-**Over-trimmed:** "Maps errors to messages."
+**Over-trimmed:** "Maps errors to failures."
 
-**Balanced:** "Translates the `Failure` detail when one is present, then falls back by Connect code for network and timeout failures, and to the internal-error text otherwise."
+**Balanced:** "Returns the `Failure` the engine answered with, `requestTimeout` for an expired deadline, nothing for a request the client cancelled, and an `internal` failure with the error's message otherwise."
 
-Keep the precedence and the fallback; let the table show its own entries.
+Keep every outcome and the fallback; let the code show how each case is detected.
 
 ## Delete reasoning transcripts entirely
 
@@ -88,8 +88,8 @@ Keep the fuller sentence unless a link or surrounding contract already lists the
 
 ## State contract limitations without debt inventories
 
-**Over-trimmed:** Omitting that changing the secret key makes every stored provider key unreadable.
+**Over-trimmed:** Omitting that `providers.json` stores API keys in plaintext, so a copy of the file exposes them.
 
 **Over-detailed:** Listing private helpers to rename with no caller or maintainer consequence.
 
-**Balanced:** Keep the secret-key consequence in the README or doc comment; open a GitHub issue for ordinary cleanup.
+**Balanced:** Keep the plaintext consequence in the README or doc comment; open a GitHub issue for ordinary cleanup.

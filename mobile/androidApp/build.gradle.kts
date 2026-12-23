@@ -46,7 +46,6 @@ kover {
         filters {
             excludes {
                 packages(
-                    "io.github.mistvesper.gen",
                     "io.github.mistvesper.lemma.core",
                     "io.github.mistvesper.lemma.uniffi",
                     "lemma.mobile.shared.generated.resources",

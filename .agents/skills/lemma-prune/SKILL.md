@@ -9,9 +9,9 @@ Find changes that remove maintained obligations — APIs, wire fields, states, c
 
 ## Scope and settled boundaries
 
-Read the root [AGENTS.md](../../../AGENTS.md), [architecture.md](../../../docs/architecture.md) (before judging crates), [testing.md](../../../docs/testing.md), the subtree `AGENTS.md`, and `git log` on the files involved. Treat the boundaries mapped in `architecture.md` — the host runtimes, engine and its file storage, provider adapters, and shared wire contract — as intentional unless the user reopens them; unused members inside an intentional design remain removable when the design's purpose survives.
+Read the root [AGENTS.md](../../../AGENTS.md), [architecture.md](../../../docs/architecture.md) (before judging crates), [testing.md](../../../docs/testing.md), the subtree `AGENTS.md`, and `git log` on the files involved. Treat the boundaries mapped in `architecture.md` — the host runtimes, engine and its file storage, provider adapters, shared wire contract, and shared session view state — as intentional unless the user reopens them; unused members inside an intentional design remain removable when the design's purpose survives.
 
-For broad surveys, split independent domains across subagents (turn loop and session tree; providers and adapters; wire types, request handling, and host crates; web client; desktop shell; Android; scripts, CI, and docs) and require consumer evidence plus the strongest retention argument from each.
+For broad surveys, split independent domains across subagents (turn loop and session tree; session view state; providers and adapters; wire types, request handling, and host crates; web client; desktop shell; Android; scripts, CI, and docs) and require consumer evidence plus the strongest retention argument from each.
 
 ## Obligation probes
 

@@ -1357,6 +1357,7 @@ dependencies = [
  "jni",
  "lemma-core",
  "lemma-engine",
+ "lemma-surface",
  "rustls-platform-verifier",
  "thiserror",
  "tracing",

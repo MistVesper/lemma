@@ -18,6 +18,7 @@ bindgen = ["uniffi/cli"]
 jni.workspace = true
 lemma-core = { workspace = true, features = ["uniffi"] }
 lemma-engine.workspace = true
+lemma-surface = { workspace = true, features = ["uniffi"] }
 thiserror.workspace = true
 tracing.workspace = true
 uniffi = { workspace = true, features = ["tokio"] }

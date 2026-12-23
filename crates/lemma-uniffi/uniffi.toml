@@ -3,6 +3,11 @@ package_name = "io.github.mistvesper.lemma.core"
 android = true
 generate_immutable_records = true
 
+[crates.lemma_surface.bindings.kotlin]
+package_name = "io.github.mistvesper.lemma.surface"
+android = true
+generate_immutable_records = true
+
 [crates.lemma_uniffi.bindings.kotlin]
 package_name = "io.github.mistvesper.lemma.uniffi"
 android = true

@@ -1,7 +1,8 @@
 //! UniFFI facade for Android: the engine answering calls and watches in process
-//! over a data directory.
+//! over a data directory, and the view state of open sessions.
 
 mod platform_verifier;
+mod surface;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,6 +14,11 @@ use lemma_core::wire::{
 use lemma_engine::logging::{Console, install};
 use lemma_engine::{Engine, Watch};
 use thiserror::Error;
+
+pub use surface::{
+    SessionSurface, offers_builtin_web_search, pick_model, reconnect_delay_ms,
+    status_update_applies, web_search_mode_for,
+};
 
 uniffi::setup_scaffolding!();
 

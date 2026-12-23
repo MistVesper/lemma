@@ -15,17 +15,12 @@ export const serveApp = () => {
 };
 
 export const serveWebFile = (request: Request): Promise<Response> => {
-    const parsed = URL.parse(request.url);
-    if (
-        parsed === null ||
-        parsed.protocol !== "app:" ||
-        parsed.host !== "lemma"
-    ) {
+    if (!isAppUrl(request.url)) {
         return Promise.resolve(new Response(null, { status: 404 }));
     }
     let decodedPath: string;
     try {
-        decodedPath = decodeURIComponent(parsed.pathname);
+        decodedPath = decodeURIComponent(new URL(request.url).pathname);
     } catch {
         return Promise.resolve(new Response(null, { status: 400 }));
     }

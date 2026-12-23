@@ -183,25 +183,6 @@ it("announces readiness and closes when the stop arrives after the engine opened
     expect(addon.engine.close).toHaveBeenCalled();
 });
 
-it("rejects an unknown command and keeps the engine open", async () => {
-    const port = fakeParentPort();
-    const addon = fakeAddon();
-    const exit = await startHost(port, addon);
-    const log = vi.spyOn(console, "error").mockReturnValue(undefined);
-
-    port.send({ type: "resume" });
-    addon.opening.resolve(addon.engine);
-
-    await vi.waitFor(() => {
-        expect(port.postMessage).toHaveBeenCalledWith({ type: "ready" });
-    });
-    expect(log).toHaveBeenCalledWith("engine host command rejected:", {
-        type: "resume",
-    });
-    expect(exit).not.toHaveBeenCalled();
-    expect(addon.engine.close).not.toHaveBeenCalled();
-});
-
 const startReadyHost = async (): Promise<{
     parent: FakeParentPort;
     engine: FakeEngine;

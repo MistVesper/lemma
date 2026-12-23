@@ -168,7 +168,14 @@ val androidNdkDir = androidSdkDir?.let { sdk ->
 val uniffiGeneratedDir = layout.buildDirectory.dir("generated/source/uniffi")
 val lemmaJniLibsDir = layout.projectDirectory.dir("src/androidMain/jniLibs")
 val lemmaRustCrates =
-    listOf("lemma-core", "lemma-store", "lemma-exec", "lemma-engine", "lemma-uniffi")
+    listOf(
+        "lemma-core",
+        "lemma-store",
+        "lemma-surface",
+        "lemma-exec",
+        "lemma-engine",
+        "lemma-uniffi",
+    )
 
 fun Task.registerLemmaRustInputs() {
     inputs.file(rootProject.file("Cargo.toml"))
@@ -198,7 +205,7 @@ tasks.withType<Test>().configureEach {
         "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
         "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
     )
-    listOf("lemma_core", "lemma_uniffi").forEach { component ->
+    listOf("lemma_core", "lemma_surface", "lemma_uniffi").forEach { component ->
         systemProperty(
             "uniffi.component.$component.libraryOverride",
             rootProject.file(lemmaHostLibPath).absolutePath,

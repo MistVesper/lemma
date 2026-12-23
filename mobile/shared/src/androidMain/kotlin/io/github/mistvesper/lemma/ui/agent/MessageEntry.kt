@@ -1,8 +1,8 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
 
 /** One immutable entry of the message list: a question, or the reply that answers it. */
 @Immutable
@@ -33,12 +33,12 @@ internal sealed interface MessageEntry {
         val steps = buildTurnSteps(items, open)
 
         val finalReply: Message? = items.lastOrNull {
-            it.role == MessageRole.MESSAGE_ROLE_ASSISTANT
+            it.role == MessageRole.ASSISTANT
         }
 
         /** Whether the reply runs without any block of its final step to show yet. */
         val pending: Boolean
-            get() = open && finalReply?.blocksList.isNullOrEmpty()
+            get() = open && finalReply?.blocks.isNullOrEmpty()
 
         /** The final step of the closed reply, or null while it runs or holds no step. */
         val closedReply: Message?

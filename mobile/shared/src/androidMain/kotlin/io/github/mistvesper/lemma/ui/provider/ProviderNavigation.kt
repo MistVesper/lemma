@@ -11,7 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.toRoute
 import io.github.mistvesper.lemma.client.LemmaApi
-import io.github.mistvesper.lemma.client.isPredefined
+import io.github.mistvesper.lemma.core.ProviderSource
 
 /**
  * Adds the AI provider pages under [ProviderGraph] over [api]. A detail page whose provider is
@@ -66,7 +66,7 @@ private fun ProviderDetailDestination(
             val provider = state.providers.find { it.id == id }
             when {
                 provider == null -> SideEffect(Unit) { onBack() }
-                provider.isPredefined ->
+                provider.source == ProviderSource.PREDEFINED ->
                     PredefinedProviderDetailScreen(
                         viewModel =
                             viewModel {

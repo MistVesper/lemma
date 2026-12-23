@@ -48,13 +48,13 @@ internal fun PredefinedProviderDetailScreen(
                 else stringResource(Res.string.provider_enable_needs_key),
         )
         ConnectionCheck(
-            models = provider.modelsList.map { it.id },
+            models = provider.models.map { it.id },
             model = viewModel.checkModel,
             result = viewModel.checkResult,
             enabled = !viewModel.dirty && provider.apiKey.isNotBlank(),
             onPickModel = { viewModel.pickedCheckModel = it },
             onCheck = viewModel::check,
         )
-        PredefinedModelList(models = provider.modelsList)
+        PredefinedModelList(models = provider.models)
     }
 }

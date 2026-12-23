@@ -23,8 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.lemma.client.epochMillis
+import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -135,9 +134,7 @@ internal fun SessionDrawer(
                                 )
                             }
                             items(group.sessions, key = { it.id }) { session ->
-                                val updatedAt =
-                                    if (session.hasUpdatedAt()) session.updatedAt.epochMillis()
-                                    else 0L
+                                val updatedAt = session.updatedAt
                                 SessionRow(
                                     session = session,
                                     time = formatSessionTime(updatedAt, today, timeZone),

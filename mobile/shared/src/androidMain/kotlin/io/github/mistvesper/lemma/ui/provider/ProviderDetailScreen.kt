@@ -101,7 +101,7 @@ internal fun ProviderDetailScreen(
             onApiPathChange = { viewModel.apiPath = it },
         )
         ConnectionCheck(
-            models = provider.modelsList.map { it.id },
+            models = provider.models.map { it.id },
             model = viewModel.checkModel,
             result = viewModel.checkResult,
             enabled = !viewModel.dirty,
@@ -109,7 +109,7 @@ internal fun ProviderDetailScreen(
             onCheck = viewModel::check,
         )
         ModelList(
-            models = provider.modelsList,
+            models = provider.models,
             fetching = viewModel.fetching,
             fetchEnabled = !viewModel.dirty,
             onFetch = viewModel::fetchModels,
@@ -147,7 +147,7 @@ internal fun ProviderDetailScreen(
     viewModel.fetched?.let { remote ->
         FetchModelsDialog(
             remote = remote,
-            existing = provider.modelsList.map { it.id },
+            existing = provider.models.map { it.id },
             onAdd = viewModel::addFetched,
             onDismiss = viewModel::dismissFetched,
         )

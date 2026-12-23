@@ -1,8 +1,8 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
 
 /**
  * A session's active [path], oldest first, and its list entries split at the turn that still runs:
@@ -32,7 +32,7 @@ internal class Conversation(
     val failedStep: Message?
         get() {
             val reply = settled.lastOrNull() as? MessageEntry.Reply ?: return null
-            return reply.finalReply?.takeIf { it.status == MessageStatus.MESSAGE_STATUS_ERROR }
+            return reply.finalReply?.takeIf { it.status == MessageStatus.ERROR }
         }
 }
 
@@ -126,7 +126,7 @@ private fun splitTurns(path: List<Message>): MutableList<Segment> {
     var start = 0
     for (index in path.indices) {
         val message = path[index]
-        if (message.role != MessageRole.MESSAGE_ROLE_USER) continue
+        if (message.role != MessageRole.USER) continue
         if (question != null || index > start) {
             segments += Segment(question, path.subList(start, index))
         }

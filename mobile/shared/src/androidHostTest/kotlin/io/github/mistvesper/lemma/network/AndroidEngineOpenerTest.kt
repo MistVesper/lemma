@@ -1,10 +1,12 @@
 package io.github.mistvesper.lemma.network
 
-import io.github.mistvesper.gen.lemma.v1.Internal
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.FailureReason
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -49,7 +51,8 @@ class AndroidEngineOpenerTest {
 
         val failure = assertFailsWith<ServiceException> { engineOpener.open() }
 
-        assertEquals(Internal.Reason.REASON_GENERAL, failure.failure.internal.reason)
+        val answered = assertIs<ClientFailure.Answered>(failure.failure)
+        assertEquals(FailureReason.Internal, answered.failure.reason)
         assertTrue(failure.failure.detail.isNotEmpty())
     }
 
@@ -63,5 +66,24 @@ class AndroidEngineOpenerTest {
             )
 
         assertFailsWith<UnsatisfiedLinkError> { engineOpener.open() }
+    }
+
+    @Test
+    fun openWaitsForAnInFlightShutdownBeforeReopeningTheEngine() = runTest {
+        val engineOpener =
+            AndroidEngineOpener(
+                dataDir.newFolder().path,
+                installPlatformVerifier = {},
+                shutdownScope = this,
+            )
+
+        val before = engineOpener.open()
+        engineOpener.shutdown()
+        val after = engineOpener.open()
+
+        assertEquals(emptyList(), after.listSessions())
+        val stale = assertFailsWith<ServiceException> { before.listSessions() }
+        assertEquals(ClientFailure.EngineDisconnected, stale.failure)
+        engineOpener.close()
     }
 }

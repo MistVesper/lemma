@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.Failure
+import io.github.mistvesper.lemma.client.ClientFailure
 
 /**
  * The failed reply [messageId] that ended the last turn, why it failed, and the [providerId] and
@@ -8,7 +8,7 @@ import io.github.mistvesper.gen.lemma.v1.Failure
  */
 internal data class TurnFailure(
     val messageId: String,
-    val failure: Failure,
+    val failure: ClientFailure,
     val providerId: String,
     val model: String,
 )

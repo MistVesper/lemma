@@ -1,9 +1,5 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.Unauthenticated
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
@@ -11,6 +7,9 @@ import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.unauthenticatedFailure
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -60,7 +59,7 @@ class PredefinedProviderDetailViewModelTest {
         assertFalse(viewModel.provider.enabled)
         assertEquals(emptyList(), api.calls)
 
-        api.onUpdateProvider = { stored.copy { apiKey = "sk-draft" } }
+        api.onUpdateProvider = { stored.copy(apiKey = "sk-draft") }
         viewModel.save()
         advanceUntilIdle()
 
@@ -68,23 +67,12 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals("sk-draft", viewModel.provider.apiKey)
         assertEquals("sk-draft", viewModel.apiKey)
         assertFalse(viewModel.dirty)
-        assertEquals(
-            listOf(
-                Call(
-                    "updateProvider",
-                    updateProviderRequest {
-                        id = "deepseek"
-                        apiKey = "sk-draft"
-                    },
-                )
-            ),
-            api.calls,
-        )
+        assertEquals(listOf(Call("updateProvider", keyRequest("deepseek", "sk-draft"))), api.calls)
     }
 
     @Test
     fun discardingRestoresTheStoredKeyAndClearingSavesEmptyKey() = runTest {
-        val viewModel = viewModel(stored.copy { apiKey = "sk-saved" })
+        val viewModel = viewModel(stored.copy(apiKey = "sk-saved"))
         assertEquals("sk-saved", viewModel.apiKey)
         assertFalse(viewModel.dirty)
 
@@ -98,12 +86,7 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals("sk-saved", viewModel.apiKey)
         assertFalse(viewModel.dirty)
 
-        api.onUpdateProvider = {
-            stored.copy {
-                apiKey = ""
-                enabled = false
-            }
-        }
+        api.onUpdateProvider = { stored.copy(apiKey = "", enabled = false) }
         viewModel.apiKey = ""
         assertTrue(viewModel.dirty)
         viewModel.save()
@@ -112,28 +95,13 @@ class PredefinedProviderDetailViewModelTest {
         assertEquals("", viewModel.apiKey)
         assertFalse(viewModel.canEnable)
         assertFalse(viewModel.dirty)
-        assertEquals(
-            Call(
-                "updateProvider",
-                updateProviderRequest {
-                    id = "deepseek"
-                    apiKey = ""
-                },
-            ),
-            api.calls.last(),
-        )
+        assertEquals(Call("updateProvider", keyRequest("deepseek", "")), api.calls.last())
     }
 
     @Test
     fun rejectedImmediateChangesRevert() = runTest {
         api.onUpdateProvider = { throw ServiceException(engineDisconnectedFailure()) }
-        val viewModel =
-            viewModel(
-                stored.copy {
-                    apiKey = "sk-saved"
-                    enabled = true
-                }
-            )
+        val viewModel = viewModel(stored.copy(apiKey = "sk-saved", enabled = true))
 
         viewModel.setEnabled(false)
         advanceUntilIdle()
@@ -143,15 +111,9 @@ class PredefinedProviderDetailViewModelTest {
 
     @Test
     fun theConnectivityCheckUsesTheStoredProviderAndPickedModel() = runTest {
-        val rejected = unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID)
+        val rejected = unauthenticatedFailure(FailureReason.ApiKeyInvalid)
         api.onCheckProvider = { _, _ -> throw ServiceException(rejected) }
-        val viewModel =
-            viewModel(
-                stored.copy {
-                    apiKey = "sk-saved"
-                    enabled = true
-                }
-            )
+        val viewModel = viewModel(stored.copy(apiKey = "sk-saved", enabled = true))
 
         viewModel.pickedCheckModel = "deepseek-v4-pro"
         viewModel.check()
@@ -211,7 +173,7 @@ class PredefinedProviderDetailViewModelTest {
         viewModel.save()
         viewModel.save()
         advanceUntilIdle()
-        reply.complete(stored.copy { apiKey = "sk-draft" })
+        reply.complete(stored.copy(apiKey = "sk-draft"))
         advanceUntilIdle()
 
         assertEquals(listOf("updateProvider"), api.calls.map { it.name })
@@ -223,10 +185,10 @@ class PredefinedProviderDetailViewModelTest {
     fun aCheckResultBelongsToTheKeyAndModelItRanWith() = runTest {
         val replies = mutableMapOf<String, CompletableDeferred<String>>()
         api.onCheckProvider = { _, model -> replies.getValue(model).await() }
-        api.onUpdateProvider = { stored.copy { apiKey = "sk-rotated" } }
+        api.onUpdateProvider = { stored.copy(apiKey = "sk-rotated") }
         replies["deepseek-flash"] = CompletableDeferred()
         replies["deepseek-v4-pro"] = CompletableDeferred()
-        val viewModel = viewModel(stored.copy { apiKey = "sk-saved" })
+        val viewModel = viewModel(stored.copy(apiKey = "sk-saved"))
 
         viewModel.check()
         advanceUntilIdle()
@@ -245,3 +207,15 @@ class PredefinedProviderDetailViewModelTest {
         assertNull(viewModel.checkResult)
     }
 }
+
+private fun keyRequest(id: String, apiKey: String) =
+    UpdateProviderRequest(
+        id = id,
+        name = null,
+        baseUrl = null,
+        apiKey = apiKey,
+        enabled = null,
+        apiPath = null,
+        modelsPath = null,
+        models = null,
+    )

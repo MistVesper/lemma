@@ -36,8 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
@@ -165,7 +165,7 @@ private fun ScrollToNewestButton(
 
 /** Who wrote [message]: the provider's name and the model, or the model alone. */
 internal fun messageSource(message: Message, providers: List<Provider>): String? {
-    val model = message.model.takeIf { it.isNotEmpty() } ?: return null
+    val model = message.model?.takeIf { it.isNotEmpty() } ?: return null
     val name = providers.find { it.id == message.providerId }?.name
     return if (name.isNullOrEmpty()) model else "$name · $model"
 }

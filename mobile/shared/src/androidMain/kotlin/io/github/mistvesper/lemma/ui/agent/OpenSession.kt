@@ -4,14 +4,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.mistvesper.gen.lemma.v1.InputDelivery
-import io.github.mistvesper.gen.lemma.v1.InputDisposition
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.core.InputDelivery
+import io.github.mistvesper.lemma.core.InputDisposition
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -43,6 +42,9 @@ internal class OpenSession(
     private var watchJob: Job = Job().apply { complete() }
     private var runner: LiveTurnRunner? = null
     private var localIds = 0
+
+    /** The failure only the client knows for each message a failed turn docked it on. */
+    private val clientFailures = mutableMapOf<String, ClientFailure>()
     private var messages by mutableStateOf(emptyList<Message>())
     private var leafId by mutableStateOf<String?>(null)
     private var rewind by mutableStateOf<Rewind?>(null)
@@ -65,7 +67,11 @@ internal class OpenSession(
     /** The failed reply that ended the last closed turn, or null when that turn did not fail. */
     fun turnFailure(): TurnFailure? {
         val failed = conversation.failedStep ?: return null
-        return TurnFailure(failed.id, failed.failure, failed.providerId, failed.model)
+        val failure =
+            failed.failure?.let { ClientFailure.Answered(it) }
+                ?: clientFailures[failed.id]
+                ?: return null
+        return TurnFailure(failed.id, failure, failed.providerId.orEmpty(), failed.model.orEmpty())
     }
 
     /** Loads the session, passing its active path newest first to [onLoaded], then any run. */
@@ -73,10 +79,10 @@ internal class OpenSession(
         loadJob = scope.launch {
             try {
                 val loaded = api.listMessages(id)
-                messages = loaded.messagesList
+                messages = loaded.messages
                 leafId = loaded.leafIdOrNull
                 onLoaded(conversation.path.asReversed())
-                if (loaded.hasActiveMessageId()) watch()
+                if (loaded.activeMessageId != null) watch()
             } catch (e: ServiceException) {
                 onError(failureNotice(e.failure))
             }
@@ -98,7 +104,7 @@ internal class OpenSession(
         }
         scope.launch {
             pendingLoad.join()
-            if (turnRunning) enqueueInput(text, selection, InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
+            if (turnRunning) enqueueInput(text, selection, InputDelivery.FOLLOW_UP)
             else startTurn(text, selection, requestParentId)
         }
     }
@@ -108,7 +114,7 @@ internal class OpenSession(
         val question =
             conversation.path
                 .takeWhile { it.id != messageId }
-                .lastOrNull { it.role == MessageRole.MESSAGE_ROLE_USER } ?: return
+                .lastOrNull { it.role == MessageRole.USER } ?: return
         send(question.content, selection, question.parentIdOrNull.orEmpty())
     }
 
@@ -159,13 +165,13 @@ internal class OpenSession(
 
     private fun startTurn(text: String, selection: ModelSelection?, requestParentId: String?) {
         val parentId = if (requestParentId == null) leafId else requestParentId.ifEmpty { null }
-        val user = userMessage("local-${localIds++}", parentId, text, epochTimestamp(nowMillis()))
+        val user = userMessage("local-${localIds++}", parentId, text, nowMillis())
         val request =
             buildSendInputRequest(
                 id,
                 text,
                 selection,
-                InputDelivery.INPUT_DELIVERY_START,
+                InputDelivery.START,
                 requestParentId,
             )
         runFrom(WatchState(messages, user.id, openLive(listOf(user))), PendingSend(user, request))
@@ -183,7 +189,7 @@ internal class OpenSession(
                 onError(failureNotice(e.failure))
                 return
             }
-        if (sent.disposition == InputDisposition.INPUT_DISPOSITION_STARTED) {
+        if (sent.disposition == InputDisposition.STARTED) {
             watchJob.join()
             watch()
         }
@@ -205,6 +211,7 @@ internal class OpenSession(
                     onTurn = onTurn,
                     onCommit = ::commit,
                     onFinish = ::finish,
+                    onClientFailure = { messageId, failure -> clientFailures[messageId] = failure },
                 ),
                 initial,
             )
@@ -246,6 +253,6 @@ private fun List<Message>.withLabel(messageId: String, saved: Message): List<Mes
     if (it.id != messageId) {
         it
     } else {
-        it.copy { if (saved.hasLabel()) label = saved.label else clearLabel() }
+        it.copy(label = saved.label)
     }
 }

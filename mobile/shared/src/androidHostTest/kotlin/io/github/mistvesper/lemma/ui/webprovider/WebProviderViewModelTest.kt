@@ -1,15 +1,14 @@
 package io.github.mistvesper.lemma.ui.webprovider
 
-import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
-import io.github.mistvesper.gen.lemma.v1.UpdateWebProviderRequest
-import io.github.mistvesper.gen.lemma.v1.WebProvider
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.updateWebProviderRequest
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.sampleWebProvider
+import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
+import io.github.mistvesper.lemma.core.WebFunction
+import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -109,10 +108,7 @@ class WebProviderViewModelTest {
         assertEquals(
             Call(
                 "updateWebProvider",
-                updateWebProviderRequest {
-                    id = "exa"
-                    apiKey = "sk-new"
-                },
+                UpdateWebProviderRequest(id = "exa", apiKey = "sk-new", enabled = null),
             ),
             api.calls.last(),
         )
@@ -128,10 +124,7 @@ class WebProviderViewModelTest {
         assertEquals(
             Call(
                 "updateWebProvider",
-                updateWebProviderRequest {
-                    id = "exa"
-                    apiKey = ""
-                },
+                UpdateWebProviderRequest(id = "exa", apiKey = "", enabled = null),
             ),
             api.calls.last(),
         )
@@ -160,7 +153,7 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
         assertEquals(1, api.calls.count { it.name == "updateWebProvider" })
 
-        answer.complete(exa().copy { apiKey = "sk-new" })
+        answer.complete(exa().copy(apiKey = "sk-new"))
         advanceUntilIdle()
         assertFalse(viewModel.isSaving("exa"))
     }
@@ -203,24 +196,15 @@ class WebProviderViewModelTest {
             listOf(
                 Call(
                     "updateWebProvider",
-                    updateWebProviderRequest {
-                        id = "exa"
-                        enabled = true
-                    },
+                    UpdateWebProviderRequest(id = "exa", apiKey = null, enabled = true),
                 ),
                 Call(
                     "updateWebProvider",
-                    updateWebProviderRequest {
-                        id = "native"
-                        enabled = false
-                    },
+                    UpdateWebProviderRequest(id = "native", apiKey = null, enabled = false),
                 ),
                 Call(
                     "updateWebProvider",
-                    updateWebProviderRequest {
-                        id = "native"
-                        enabled = true
-                    },
+                    UpdateWebProviderRequest(id = "native", apiKey = null, enabled = true),
                 ),
             ),
             api.calls.filter { it.name == "updateWebProvider" },
@@ -252,33 +236,32 @@ class WebProviderViewModelTest {
         api.onSetWebProviderOrder = { function, ids ->
             stored.map {
                 when (function) {
-                    SetWebProviderOrderRequest.Function.FUNCTION_SEARCH ->
-                        it.copy { searchRank = ids.indexOf(id) }
-                    else -> it.copy { fetchRank = ids.indexOf(id) }
+                    WebFunction.SEARCH -> it.copy(searchRank = ids.indexOf(it.id))
+                    else -> it.copy(fetchRank = ids.indexOf(it.id))
                 }
             }
         }
         val viewModel = viewModel()
         advanceUntilIdle()
 
-        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "exa", -1)
+        viewModel.move(WebFunction.SEARCH, "exa", -1)
         advanceUntilIdle()
         assertEquals(
             Call(
                 "setWebProviderOrder",
-                SetWebProviderOrderRequest.Function.FUNCTION_SEARCH,
+                WebFunction.SEARCH,
                 listOf("exa", "deepseek"),
             ),
             api.calls.last(),
         )
         assertEquals(listOf("exa", "deepseek"), viewModel.searchProviders.map { it.id })
 
-        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_FETCH, "native", -1)
+        viewModel.move(WebFunction.FETCH, "native", -1)
         advanceUntilIdle()
         assertEquals(
             Call(
                 "setWebProviderOrder",
-                SetWebProviderOrderRequest.Function.FUNCTION_FETCH,
+                WebFunction.FETCH,
                 listOf("deepseek", "native", "exa"),
             ),
             api.calls.last(),
@@ -291,9 +274,9 @@ class WebProviderViewModelTest {
         val viewModel = viewModel()
         advanceUntilIdle()
 
-        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "missing", 1)
-        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "deepseek", -1)
-        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_FETCH, "native", 1)
+        viewModel.move(WebFunction.SEARCH, "missing", 1)
+        viewModel.move(WebFunction.SEARCH, "deepseek", -1)
+        viewModel.move(WebFunction.FETCH, "native", 1)
         advanceUntilIdle()
 
         assertEquals(0, api.calls.count { it.name == "setWebProviderOrder" })
@@ -306,7 +289,7 @@ class WebProviderViewModelTest {
         advanceUntilIdle()
         val before = viewModel.providers
 
-        viewModel.move(SetWebProviderOrderRequest.Function.FUNCTION_SEARCH, "exa", -1)
+        viewModel.move(WebFunction.SEARCH, "exa", -1)
         advanceUntilIdle()
 
         assertEquals(before, viewModel.providers)
@@ -315,24 +298,26 @@ class WebProviderViewModelTest {
 }
 
 private fun native() =
-    sampleWebProvider("native", WebProvider.Kind.KIND_NATIVE, "Native", enabled = true) {
-        fetchRank = 2
+    sampleWebProvider("native", WebProviderKind.NATIVE, "Native", enabled = true) {
+        copy(fetchRank = 2)
     }
 
 private fun exa() =
-    sampleWebProvider("exa", WebProvider.Kind.KIND_EXA, "Exa", enabled = false) {
-        apiKey = "sk-exa"
-        searchRank = 1
-        fetchRank = 1
+    sampleWebProvider("exa", WebProviderKind.EXA, "Exa", enabled = false) {
+        copy(apiKey = "sk-exa", searchRank = 1, fetchRank = 1)
     }
 
 private fun deepSeek() =
-    sampleWebProvider("deepseek", WebProvider.Kind.KIND_DEEPSEEK, "DeepSeek", enabled = false)
+    sampleWebProvider("deepseek", WebProviderKind.DEEP_SEEK, "DeepSeek", enabled = false)
 
-private fun WebProvider.patched(req: UpdateWebProviderRequest) = copy {
-    if (req.hasApiKey()) {
-        apiKey = req.apiKey
-        if (req.apiKey.isEmpty()) enabled = false
-    }
-    if (req.hasEnabled()) enabled = req.enabled
+private fun WebProvider.patched(req: UpdateWebProviderRequest): WebProvider {
+    val key = req.apiKey
+    val withKey =
+        if (key != null) {
+            copy(apiKey = key, enabled = if (key.isEmpty()) false else enabled)
+        } else {
+            this
+        }
+    val enabledValue = req.enabled
+    return if (enabledValue != null) withKey.copy(enabled = enabledValue) else withKey
 }

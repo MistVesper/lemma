@@ -31,27 +31,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import com.russhwolf.settings.MapSettings
-import io.github.mistvesper.gen.lemma.v1.ContentBlock
-import io.github.mistvesper.gen.lemma.v1.InputDelivery
-import io.github.mistvesper.gen.lemma.v1.InputDisposition
-import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
-import io.github.mistvesper.gen.lemma.v1.MessageRole as ProtoMessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.SendInputRequest
-import io.github.mistvesper.gen.lemma.v1.Unauthenticated
-import io.github.mistvesper.gen.lemma.v1.Unavailable
-import io.github.mistvesper.gen.lemma.v1.WatchSessionResponse
-import io.github.mistvesper.gen.lemma.v1.contentBlock
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.queuedInput
-import io.github.mistvesper.gen.lemma.v1.sendInputResponse
-import io.github.mistvesper.gen.lemma.v1.textBlock
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.at
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
-import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.client.failure
 import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageSettled
@@ -70,9 +56,20 @@ import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnError
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
-import io.github.mistvesper.lemma.client.unauthenticatedFailure
-import io.github.mistvesper.lemma.client.unavailableFailure
 import io.github.mistvesper.lemma.client.withText
+import io.github.mistvesper.lemma.core.BranchTarget
+import io.github.mistvesper.lemma.core.ContentBlock
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.InputDelivery
+import io.github.mistvesper.lemma.core.InputDisposition
+import io.github.mistvesper.lemma.core.ListMessagesReply
+import io.github.mistvesper.lemma.core.MessageRole as ProtoMessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.QueueDelivery
+import io.github.mistvesper.lemma.core.QueuedInput
+import io.github.mistvesper.lemma.core.SendInputReply
+import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import java.time.Duration
@@ -110,25 +107,25 @@ class SessionStageTest {
         FakeLemmaApi().apply {
             onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) }
             onSendInput = { req ->
-                sendInputResponse {
-                    if (req.delivery == InputDelivery.INPUT_DELIVERY_START) {
-                        messageId = "q${calls.count { it.name == "sendInput" }}"
-                        disposition = InputDisposition.INPUT_DISPOSITION_STARTED
-                    } else {
-                        messageId = "queued"
-                        disposition = InputDisposition.INPUT_DISPOSITION_QUEUED_FOLLOW_UP
-                    }
+                if (req.delivery == InputDelivery.START) {
+                    SendInputReply(
+                        messageId = "q${calls.count { it.name == "sendInput" }}",
+                        disposition = InputDisposition.STARTED,
+                    )
+                } else {
+                    SendInputReply(
+                        messageId = "queued",
+                        disposition = InputDisposition.QUEUED_FOLLOW_UP,
+                    )
                 }
             }
         }
     private var providerRequests = 0
     private val openedProviders = mutableListOf<String>()
     private val unreachable = "Connection failed, try again"
-    private val interrupted =
-        unavailableFailure(Unavailable.Reason.REASON_REPLY_INTERRUPTED, "upstream closed")
-    private val providerFailure =
-        unavailableFailure(Unavailable.Reason.REASON_PROVIDER_FAILURE, "upstream 500")
-    private val keyFailure = unauthenticatedFailure(Unauthenticated.Reason.REASON_API_KEY_INVALID)
+    private val interrupted = failure(FailureReason.ReplyInterrupted, "upstream closed")
+    private val providerFailure = failure(FailureReason.ProviderFailure, "upstream 500")
+    private val keyFailure = failure(FailureReason.ApiKeyInvalid)
     private val elapsedTime =
         SemanticsMatcher("shows the elapsed time") { node ->
             node.config
@@ -190,23 +187,19 @@ class SessionStageTest {
         parentId: String? = null,
         label: String? = null,
     ) =
-        sampleMessage(id, ProtoMessageRole.MESSAGE_ROLE_USER, parentId = parentId)
+        sampleMessage(id, ProtoMessageRole.USER, parentId = parentId)
             .withText(text)
-            .copy { if (label != null) this.label = label }
+            .copy(label = label)
 
     private fun reply(
         id: String,
         parentId: String,
         content: String = "",
         blocks: List<ContentBlock> =
-            if (content.isEmpty()) emptyList()
-            else listOf(contentBlock { text = textBlock { text = content } }),
+            if (content.isEmpty()) emptyList() else listOf(ContentBlock.Text(content)),
     ) =
-        sampleMessage(id, ProtoMessageRole.MESSAGE_ROLE_ASSISTANT, "openai", "gpt-4o", parentId)
-            .copy {
-                this.blocks.clear()
-                this.blocks.addAll(blocks)
-            }
+        sampleMessage(id, ProtoMessageRole.ASSISTANT, "openai", "gpt-4o", parentId)
+            .copy(blocks = blocks)
 
     private fun toolOutput(
         id: String,
@@ -216,7 +209,7 @@ class SessionStageTest {
         details: String = "",
     ) =
         sampleToolMessage(id, parentId, callId, content = content) {
-            if (details.isNotEmpty()) this.details = details
+            copy(details = if (details.isNotEmpty()) details else this.details)
         }
 
     @Test
@@ -354,7 +347,7 @@ class SessionStageTest {
 
     @Test
     fun aStepThatStreamsNothingYetShowsThatTheModelThinks() {
-        val frames = Channel<WatchSessionResponse>(Channel.UNLIMITED)
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
         showStage()
 
@@ -431,12 +424,9 @@ class SessionStageTest {
     fun aFailedTurnOffersItsActionsUntilItIsRetried() {
         api.onSendInput = { _ ->
             if (api.calls.count { it.name == "sendInput" } == 1) {
-                throw ServiceException(providerFailure)
+                throw ServiceException(ClientFailure.Answered(providerFailure))
             }
-            sendInputResponse {
-                messageId = "q2"
-                disposition = InputDisposition.INPUT_DISPOSITION_STARTED
-            }
+            SendInputReply(messageId = "q2", disposition = InputDisposition.STARTED)
         }
         api.onWatchSession = { _, _, _ ->
             flowOf(
@@ -462,8 +452,8 @@ class SessionStageTest {
         assertEquals("Hello", req.content)
         assertEquals("openai", req.providerId)
         assertEquals("gpt-4o", req.model)
-        assertEquals(InputDelivery.INPUT_DELIVERY_START, req.delivery)
-        assertTrue(req.fromRoot)
+        assertEquals(InputDelivery.START, req.delivery)
+        assertTrue(req.branch == BranchTarget.Root)
     }
 
     @Test
@@ -472,10 +462,7 @@ class SessionStageTest {
             sampleMessageTree(
                 listOf(
                     userMessage("q1", "q1"),
-                    reply("a1", "q1").copy {
-                        status = MessageStatus.MESSAGE_STATUS_ERROR
-                        failure = keyFailure
-                    },
+                    reply("a1", "q1").copy(status = MessageStatus.ERROR, failure = keyFailure),
                 ),
                 leafId = "a1",
             )
@@ -497,15 +484,9 @@ class SessionStageTest {
             sampleMessageTree(
                 listOf(
                     userMessage("q1", "q1"),
-                    reply("a1", "q1").copy {
-                        status = MessageStatus.MESSAGE_STATUS_ERROR
-                        failure = interrupted
-                    },
+                    reply("a1", "q1").copy(status = MessageStatus.ERROR, failure = interrupted),
                     userMessage("q2", "Next", "a1"),
-                    reply("a2", "q2").copy {
-                        status = MessageStatus.MESSAGE_STATUS_ERROR
-                        failure = providerFailure
-                    },
+                    reply("a2", "q2").copy(status = MessageStatus.ERROR, failure = providerFailure),
                 ),
                 leafId = "a2",
             )
@@ -523,7 +504,7 @@ class SessionStageTest {
 
     @Test
     fun aFailedReplyExpandsItsDetailAndCollapsesItAgain() {
-        api.onSendInput = { throw ServiceException(interrupted) }
+        api.onSendInput = { throw ServiceException(ClientFailure.Answered(interrupted)) }
         showStage()
 
         send("Hello")
@@ -540,10 +521,8 @@ class SessionStageTest {
             sampleMessageTree(
                 listOf(
                     userMessage("q1", "Hello"),
-                    reply("a1", "q1", "Partial answer").copy {
-                        status = MessageStatus.MESSAGE_STATUS_ERROR
-                        failure = interrupted
-                    },
+                    reply("a1", "q1", "Partial answer")
+                        .copy(status = MessageStatus.ERROR, failure = interrupted),
                 ),
                 leafId = "a1",
             )
@@ -565,7 +544,7 @@ class SessionStageTest {
                     sampleStepStarted(2, "a1", "q1"),
                     sampleMessageSettled(
                         3,
-                        stepOf("a1", "q1", textOf("Half")).copy { contentFiltered = true },
+                        stepOf("a1", "q1", textOf("Half")).copy(contentFiltered = true),
                     ),
                     sampleTurnDone(4),
                 )
@@ -601,7 +580,7 @@ class SessionStageTest {
             flowOf(
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q2", parentId = "q1", content = "Next") {
-                        model = "gpt-4o-mini"
+                        copy(model = "gpt-4o-mini")
                     },
                     sampleTurnDone(2),
                 )
@@ -613,12 +592,12 @@ class SessionStageTest {
         val req = lastSendRequest()
         assertEquals("Next", req.content)
         assertEquals("gpt-4o-mini", req.model)
-        assertEquals(SendInputRequest.BranchCase.BRANCH_NOT_SET, req.branchCase)
+        assertEquals(BranchTarget.ActiveLeaf, req.branch)
     }
 
     @Test
     fun aRunningTurnSupportsFollowUpSteerQueuedCountAndStopping() {
-        val frames = Channel<WatchSessionResponse>(Channel.UNLIMITED)
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
         showStage()
 
@@ -630,12 +609,12 @@ class SessionStageTest {
         compose.onNode(hasSetTextAction()).performTextInput("More")
         compose.onNodeWithText("Steer").assertIsDisplayed()
         compose.onNodeWithContentDescription("Follow up").performClick()
-        waitForDelivery(InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
+        waitForDelivery(InputDelivery.FOLLOW_UP)
         compose.onNodeWithText("Steer").assertDoesNotExist()
 
         compose.onNode(hasSetTextAction()).performTextInput("Pivot")
         compose.onNodeWithText("Steer").performClick()
-        waitForDelivery(InputDelivery.INPUT_DELIVERY_STEER)
+        waitForDelivery(InputDelivery.STEER)
 
         val started = elapsedSeconds()
         compose.mainClock.advanceTimeBy(2_000)
@@ -643,8 +622,8 @@ class SessionStageTest {
 
         val queued =
             listOf(
-                queuedSample("q2", "Pivot", InputDelivery.INPUT_DELIVERY_STEER),
-                queuedSample("q3", "More", InputDelivery.INPUT_DELIVERY_FOLLOW_UP),
+                queuedSample("q2", "Pivot", InputDelivery.STEER),
+                queuedSample("q3", "More", InputDelivery.FOLLOW_UP),
             )
         frames.trySend(
             sampleWatchFrame(
@@ -678,17 +657,20 @@ class SessionStageTest {
         }
     }
 
-    private fun queuedSample(id: String, text: String, delivery: InputDelivery) = queuedInput {
-        messageId = id
-        content = text
-        providerId = "openai"
-        model = "gpt-4o"
-        this.delivery = delivery
-    }
+    private fun queuedSample(id: String, text: String, delivery: InputDelivery): QueuedInput =
+        QueuedInput(
+            messageId = id,
+            content = text,
+            providerId = "openai",
+            model = "gpt-4o",
+            delivery =
+                if (delivery == InputDelivery.STEER) QueueDelivery.STEER
+                else QueueDelivery.FOLLOW_UP,
+        )
 
     @Test
     fun aBrokenStreamShowsAReconnectHintUntilItResumes() {
-        val resumed = Channel<WatchSessionResponse>(Channel.UNLIMITED)
+        val resumed = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, afterSeq, _ ->
             if (afterSeq == 0L) {
                 flow {
@@ -723,7 +705,7 @@ class SessionStageTest {
         api.onListMessages = {
             sampleMessageTree(
                 listOf(
-                    userMessage("q1", "q1").copy { createdAt = epochTimestamp(asked) },
+                    userMessage("q1", "q1").copy(createdAt = asked),
                     reply("a1", "q1"),
                 ),
                 leafId = "a1",
@@ -769,7 +751,7 @@ class SessionStageTest {
 
     @Test
     fun aThinkingStepCountsItsTimeInTheTimeline() {
-        val frames = Channel<WatchSessionResponse>(Channel.UNLIMITED)
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
         showStage()
         val start = System.currentTimeMillis()
@@ -796,23 +778,23 @@ class SessionStageTest {
 
     @Test
     fun toolStepsShowFailuresLiveStreamingResultsAndLongArgumentsInTheirDetails() {
-        val frames = Channel<WatchSessionResponse>(Channel.UNLIMITED)
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
         showStage()
         val start = System.currentTimeMillis() - 5_000
         val arguments = (1..40).joinToString(",", "{", "}") { "\"key$it\":$it" }
         val failedBash =
             sampleToolMessage("t1", "a1", "c1", content = "denied") {
-                toolName = "bash"
-                isError = true
-                startedAt = epochTimestamp(start)
-                finishedAt = epochTimestamp(start + 1_200)
+                copy(
+                    toolName = "bash",
+                    isError = true,
+                    startedAt = start,
+                    finishedAt = start + 1_200,
+                )
             }
         val fixedRead =
             sampleToolMessage("t2", "t1", "c2", content = "ok") {
-                toolName = "read"
-                startedAt = epochTimestamp(start + 1_300)
-                finishedAt = epochTimestamp(start + 2_000)
+                copy(toolName = "read", startedAt = start + 1_300, finishedAt = start + 2_000)
             }
 
         send("Read the files")
@@ -955,13 +937,13 @@ class SessionStageTest {
             )
     }
 
-    private fun forkedTree(running: Boolean = false): ListMessagesResponse =
+    private fun forkedTree(running: Boolean = false): ListMessagesReply =
         sampleMessageTree(
             listOf(
                 userMessage("q1", "Trip plan"),
                 reply("a1", "q1", "Two routes"),
                 userMessage("q2", "Coast road?", parentId = "a1"),
-                reply("a2", "q2", "Scenic").copy { label = "Keep" },
+                reply("a2", "q2", "Scenic").copy(label = "Keep"),
                 userMessage("q3", "Mountain pass?", parentId = "a1"),
                 reply("a3", "q3", "Faster"),
             ),
@@ -969,7 +951,7 @@ class SessionStageTest {
             activeMessageId = if (running) "q3" else null,
         )
 
-    private fun showForkedSession(tree: ListMessagesResponse = forkedTree()): AgentViewModel {
+    private fun showForkedSession(tree: ListMessagesReply = forkedTree()): AgentViewModel {
         api.onListMessages = { tree }
         val viewModel = showStage()
         compose.onNodeWithText("Session tree").assertDoesNotExist()

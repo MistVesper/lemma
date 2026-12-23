@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.stepStarted
+import io.github.mistvesper.lemma.core.StepStart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,7 +24,7 @@ class ConversationTest {
 
     @Test
     fun theActivePathWalksParentsFromTheLeafLookingUpPartialMessagesFirst() {
-        val partial = tree.last().copy { blocks.clear() }
+        val partial = tree.last().copy(blocks = emptyList())
         val loop = listOf(askOf("x", "y"), askOf("y", "x")).associateBy { it.id }
 
         assertEquals(
@@ -43,10 +42,7 @@ class ConversationTest {
         val asked = userMessage("q3", "a3", "More", null)
         val step =
             assistantStep(
-                stepStarted {
-                    messageId = "a4"
-                    parentId = "q3"
-                },
+                StepStart(messageId = "a4", parentId = "q3", providerId = "", model = ""),
                 null,
             )
 
@@ -117,13 +113,13 @@ class ConversationTest {
         val again = builder.build(tree.toList(), "a3", null)
         val relabeled =
             builder.build(
-                tree.map { if (it.id == "a1") it.copy { label = "pin" } else it },
+                tree.map { if (it.id == "a1") it.copy(label = "pin") else it },
                 "a3",
                 null,
             )
         val renamed =
             builder.build(
-                tree.map { if (it.id == "q2") it.copy { label = "pin" } else it },
+                tree.map { if (it.id == "q2") it.copy(label = "pin") else it },
                 "a3",
                 null,
             )

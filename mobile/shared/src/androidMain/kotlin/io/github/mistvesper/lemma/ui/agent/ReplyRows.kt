@@ -16,7 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
+import io.github.mistvesper.lemma.client.ClientFailure
+import io.github.mistvesper.lemma.core.Failure
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
@@ -76,15 +79,20 @@ internal fun ReplyOutcome(
 ) {
     val closed = row.closed
     when (closed.status) {
-        MessageStatus.MESSAGE_STATUS_ABORTED ->
+        MessageStatus.ABORTED ->
             Text(
                 text = stringResource(Res.string.agent_aborted_notice),
                 style = LemmaTheme.typography.small,
                 color = LemmaTheme.colors.subtleForeground,
                 modifier = modifier,
             )
-        MessageStatus.MESSAGE_STATUS_ERROR ->
-            FailureNoticeText(failureNotice(closed.failure), modifier)
+        MessageStatus.ERROR ->
+            FailureNoticeText(
+                failureNotice(
+                    ClientFailure.Answered(closed.failure ?: Failure(FailureReason.Internal, ""))
+                ),
+                modifier,
+            )
         else ->
             Column(modifier = modifier) {
                 if (closed.contentFiltered) {

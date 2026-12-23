@@ -1,16 +1,15 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_ASSISTANT as Assistant
-import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_TOOL as Tool
-import io.github.mistvesper.gen.lemma.v1.MessageRole.MESSAGE_ROLE_USER as User
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.Unavailable
-import io.github.mistvesper.gen.lemma.v1.copy
+import io.github.mistvesper.lemma.client.failure
 import io.github.mistvesper.lemma.client.sampleMessage
-import io.github.mistvesper.lemma.client.unavailableFailure
 import io.github.mistvesper.lemma.client.withText
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageRole.ASSISTANT as Assistant
+import io.github.mistvesper.lemma.core.MessageRole.TOOL as Tool
+import io.github.mistvesper.lemma.core.MessageRole.USER as User
+import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.i18n.UiText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,8 +21,7 @@ private fun resource(name: String): StringResource = Res.allStringResources.getV
 
 class SessionTreeTest {
 
-    private val interrupted =
-        unavailableFailure(Unavailable.Reason.REASON_REPLY_INTERRUPTED, "stream closed")
+    private val interrupted = failure(FailureReason.ReplyInterrupted, "stream closed")
 
     private fun message(
         id: String,
@@ -47,9 +45,7 @@ class SessionTreeTest {
                 message("a1", Assistant, "u1"),
                 message("t1", Tool, "a1", content = "A"),
                 message("t2", Tool, "t1", content = "B"),
-                message("a2", Assistant, "t2", content = "Done reading.").copy {
-                    label = "settled"
-                },
+                message("a2", Assistant, "t2", content = "Done reading.").copy(label = "settled"),
             )
 
         assertEquals(
@@ -73,10 +69,8 @@ class SessionTreeTest {
                 message("a1", Assistant, "u1", content = "reply 1"),
                 message("t1", Tool, "a1", content = "tool out"),
                 message("u2a", User, "t1", content = "branch off"),
-                message("a2a", Assistant, "u2a").copy {
-                    status = MessageStatus.MESSAGE_STATUS_ERROR
-                    failure = interrupted
-                },
+                message("a2a", Assistant, "u2a")
+                    .copy(status = MessageStatus.ERROR, failure = interrupted),
                 message("u2c", User, "t1", content = "branch off 2"),
                 message("u2b", User, "t1", content = "branch active"),
                 message("a2b", Assistant, "u2b", content = "active leaf"),
@@ -131,7 +125,7 @@ class SessionTreeTest {
         val messages =
             listOf(
                 message("d1", User, "missing", content = "dangling"),
-                message("a1", Assistant, "d1").copy { model = "" },
+                message("a1", Assistant, "d1").copy(model = ""),
                 message("t1", Tool, "a1"),
             )
 

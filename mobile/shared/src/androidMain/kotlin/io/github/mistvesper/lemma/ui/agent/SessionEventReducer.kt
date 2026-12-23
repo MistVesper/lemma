@@ -1,54 +1,45 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import com.google.protobuf.Timestamp
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.SessionEvent
-import io.github.mistvesper.gen.lemma.v1.StepStarted
-import io.github.mistvesper.gen.lemma.v1.ToolCallStarted
-import io.github.mistvesper.gen.lemma.v1.ToolCallUpdated
-import io.github.mistvesper.gen.lemma.v1.TurnStarted
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.SessionEvent
+import io.github.mistvesper.lemma.core.SessionEventKind
+import io.github.mistvesper.lemma.core.StepStart
+import io.github.mistvesper.lemma.core.ToolCallOutput
+import io.github.mistvesper.lemma.core.ToolCallStart
+import io.github.mistvesper.lemma.core.TurnStart
 
 /**
  * [state] after [event]. Events build partial messages only for what the engine has not settled, so
  * replaying a run over a snapshot that already holds its settled messages leaves them in place.
  */
 internal fun applySessionEvent(state: WatchState, event: SessionEvent): WatchState {
-    val at = if (event.hasOccurredAt()) event.occurredAt else null
-    val kind: SessionEvent.KindCase = event.kindCase
-    return when (kind) {
-        SessionEvent.KindCase.TURN_STARTED -> startTurn(state, event.turnStarted, at)
-        SessionEvent.KindCase.STEP_STARTED -> startStep(state, event.stepStarted, at)
-        SessionEvent.KindCase.BLOCK_DELTA ->
-            updateStep(state) { it.withBlockDelta(event.blockDelta, at) }
-        SessionEvent.KindCase.TOOL_CALL_STARTED -> startToolCall(state, event.toolCallStarted, at)
-        SessionEvent.KindCase.TOOL_CALL_UPDATED -> appendToolOutput(state, event.toolCallUpdated)
-        SessionEvent.KindCase.MESSAGE_SETTLED ->
-            if (event.messageSettled.hasMessage()) {
-                settleMessage(state, event.messageSettled.message)
-            } else {
-                state
-            }
-        SessionEvent.KindCase.QUEUE_UPDATED ->
-            state.copy(live = state.live.copy(queued = event.queueUpdated.itemsList))
-        SessionEvent.KindCase.TURN_DONE ->
-            closeTurn(state, MessageStatus.MESSAGE_STATUS_DONE, null, at)
-        SessionEvent.KindCase.TURN_ABORTED ->
-            closeTurn(state, MessageStatus.MESSAGE_STATUS_ABORTED, null, at)
-        SessionEvent.KindCase.TURN_ERROR ->
-            closeTurn(state, MessageStatus.MESSAGE_STATUS_ERROR, event.turnError.failure, at)
-        SessionEvent.KindCase.WEB_SEARCH_STARTED,
-        SessionEvent.KindCase.WEB_SEARCH_FINISHED,
-        SessionEvent.KindCase.KIND_NOT_SET -> state
+    val at = event.occurredAt.takeIf { it > 0L }
+    return when (val kind = event.kind) {
+        is SessionEventKind.TurnStarted -> startTurn(state, kind.v1, at)
+        is SessionEventKind.StepStarted -> startStep(state, kind.v1, at)
+        is SessionEventKind.TextDelta ->
+            updateStep(state) { it.withBlockDelta(kind.v1, thinking = false, at) }
+        is SessionEventKind.ThinkingDelta ->
+            updateStep(state) { it.withBlockDelta(kind.v1, thinking = true, at) }
+        is SessionEventKind.ToolCallStarted -> startToolCall(state, kind.v1, at)
+        is SessionEventKind.ToolCallUpdated -> appendToolOutput(state, kind.v1)
+        is SessionEventKind.MessageSettled -> settleMessage(state, kind.v1)
+        is SessionEventKind.QueueUpdated -> state.copy(live = state.live.copy(queued = kind.v1))
+        SessionEventKind.TurnDone -> closeTurn(state, MessageStatus.DONE, null, at)
+        SessionEventKind.TurnAborted -> closeTurn(state, MessageStatus.ABORTED, null, at)
+        is SessionEventKind.TurnError -> closeTurn(state, MessageStatus.ERROR, kind.v1, at)
+        is SessionEventKind.WebSearchStarted,
+        is SessionEventKind.WebSearchFinished -> state
     }
 }
 
-private fun startTurn(state: WatchState, turn: TurnStarted, at: Timestamp?): WatchState {
+private fun startTurn(state: WatchState, turn: TurnStart, at: Long?): WatchState {
     val known =
         state.messages.any { it.id == turn.messageId } ||
             state.live.unsettled.any { it.id == turn.messageId }
-    val parentId = turn.parentId.takeIf { turn.hasParentId() && it.isNotEmpty() }
+    val parentId = turn.parentId?.takeIf { it.isNotEmpty() }
     val unsettled =
         if (known) {
             state.live.unsettled
@@ -62,7 +53,7 @@ private fun startTurn(state: WatchState, turn: TurnStarted, at: Timestamp?): Wat
     )
 }
 
-private fun startStep(state: WatchState, step: StepStarted, at: Timestamp?): WatchState {
+private fun startStep(state: WatchState, step: StepStart, at: Long?): WatchState {
     if (state.messages.any { it.id == step.messageId }) return state.copy(leafId = step.messageId)
     return WatchState(
         state.messages,
@@ -73,13 +64,13 @@ private fun startStep(state: WatchState, step: StepStarted, at: Timestamp?): Wat
 
 private inline fun updateStep(state: WatchState, update: (Message) -> Message): WatchState {
     val unsettled = state.live.unsettled
-    val index = unsettled.indexOfLast { it.role == MessageRole.MESSAGE_ROLE_ASSISTANT }
+    val index = unsettled.indexOfLast { it.role == MessageRole.ASSISTANT }
     if (index < 0) return state
     val next = unsettled.toMutableList().also { it[index] = update(unsettled[index]) }
     return state.copy(live = state.live.copy(unsettled = next))
 }
 
-private fun startToolCall(state: WatchState, call: ToolCallStarted, at: Timestamp?): WatchState {
+private fun startToolCall(state: WatchState, call: ToolCallStart, at: Long?): WatchState {
     val settled =
         state.messages.any {
             it.parentIdOrNull == state.leafId && it.isResultOf(call.callId)
@@ -93,7 +84,7 @@ private fun startToolCall(state: WatchState, call: ToolCallStarted, at: Timestam
     )
 }
 
-private fun appendToolOutput(state: WatchState, update: ToolCallUpdated): WatchState {
+private fun appendToolOutput(state: WatchState, update: ToolCallOutput): WatchState {
     val unsettled = state.live.unsettled
     val index = unsettled.indexOfFirst { it.isResultOf(update.callId) }
     if (index < 0) return state
@@ -105,7 +96,7 @@ private fun appendToolOutput(state: WatchState, update: ToolCallUpdated): WatchS
 }
 
 private fun settleMessage(state: WatchState, message: Message): WatchState {
-    val callId = message.toolResult.toolCallId.takeIf { message.hasToolResult() }
+    val callId = message.toolResult?.toolCallId
     val unsettled =
         state.live.unsettled.filterNot {
             it.id == message.id || (callId != null && it.isResultOf(callId))
@@ -118,5 +109,4 @@ private fun settleMessage(state: WatchState, message: Message): WatchState {
     )
 }
 
-private fun Message.isResultOf(callId: String): Boolean =
-    hasToolResult() && toolResult.toolCallId == callId
+private fun Message.isResultOf(callId: String): Boolean = toolResult?.toolCallId == callId

@@ -1,64 +1,86 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import com.google.protobuf.Timestamp
-import io.github.mistvesper.gen.lemma.v1.BlockDelta
-import io.github.mistvesper.gen.lemma.v1.ContentBlock
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.StepStarted
-import io.github.mistvesper.gen.lemma.v1.ToolCallStarted
-import io.github.mistvesper.gen.lemma.v1.contentBlock
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.message
-import io.github.mistvesper.gen.lemma.v1.textBlock
-import io.github.mistvesper.gen.lemma.v1.thinkingBlock
-import io.github.mistvesper.gen.lemma.v1.toolResult
+import io.github.mistvesper.lemma.core.BlockDelta
+import io.github.mistvesper.lemma.core.ContentBlock
+import io.github.mistvesper.lemma.core.Failure
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.StepStart
+import io.github.mistvesper.lemma.core.ThinkingBlock
+import io.github.mistvesper.lemma.core.ToolCallStart
+import io.github.mistvesper.lemma.core.ToolResult
 
 /** A user message under [parentId] whose only block is the text [content]. */
 internal fun userMessage(
     id: String,
     parentId: String?,
     content: String,
-    createdAt: Timestamp?,
-): Message = message {
-    this.id = id
-    if (parentId != null) this.parentId = parentId
-    role = MessageRole.MESSAGE_ROLE_USER
-    blocks += textContent(content)
-    if (createdAt != null) this.createdAt = createdAt
-}
+    createdAt: Long?,
+): Message =
+    Message(
+        id = id,
+        parentId = parentId,
+        role = MessageRole.USER,
+        blocks = listOf(textContent(content)),
+        providerId = null,
+        model = null,
+        status = MessageStatus.DONE,
+        createdAt = createdAt ?: 0L,
+        failure = null,
+        toolResult = null,
+        label = null,
+        contentFiltered = false,
+    )
 
 /** The empty assistant step that [step] opens. */
-internal fun assistantStep(step: StepStarted, createdAt: Timestamp?): Message = message {
-    id = step.messageId
-    if (step.parentId.isNotEmpty()) parentId = step.parentId
-    role = MessageRole.MESSAGE_ROLE_ASSISTANT
-    providerId = step.providerId
-    model = step.model
-    if (createdAt != null) this.createdAt = createdAt
-}
+internal fun assistantStep(step: StepStart, createdAt: Long?): Message =
+    Message(
+        id = step.messageId,
+        parentId = step.parentId.takeIf { it.isNotEmpty() },
+        role = MessageRole.ASSISTANT,
+        blocks = emptyList(),
+        providerId = step.providerId,
+        model = step.model,
+        status = MessageStatus.DONE,
+        createdAt = createdAt ?: 0L,
+        failure = null,
+        toolResult = null,
+        label = null,
+        contentFiltered = false,
+    )
 
 /**
  * The tool result of running [call] under [parentId], keyed `tool-call:<callId>` until the engine
  * settles it under its own ID.
  */
 internal fun runningToolResult(
-    call: ToolCallStarted,
+    call: ToolCallStart,
     parentId: String?,
-    startedAt: Timestamp?,
-): Message = message {
-    id = "tool-call:${call.callId}"
-    if (parentId != null) this.parentId = parentId
-    role = MessageRole.MESSAGE_ROLE_TOOL
-    if (startedAt != null) createdAt = startedAt
-    toolResult = toolResult {
-        toolCallId = call.callId
-        toolName = call.name
-        if (startedAt != null) this.startedAt = startedAt
-    }
-}
+    startedAt: Long?,
+): Message =
+    Message(
+        id = "tool-call:${call.callId}",
+        parentId = parentId,
+        role = MessageRole.TOOL,
+        blocks = emptyList(),
+        providerId = null,
+        model = null,
+        status = MessageStatus.DONE,
+        createdAt = startedAt ?: 0L,
+        failure = null,
+        toolResult =
+            ToolResult(
+                toolCallId = call.callId,
+                toolName = call.name,
+                isError = false,
+                details = null,
+                startedAt = startedAt,
+                finishedAt = null,
+            ),
+        label = null,
+        contentFiltered = false,
+    )
 
 /**
  * The assistant message that records how a turn ended after [parentId] when the turn holds no
@@ -68,98 +90,91 @@ internal fun outcomeMessage(
     parentId: String,
     status: MessageStatus,
     failure: Failure?,
-    createdAt: Timestamp?,
-): Message = message {
-    id = "$parentId:outcome"
-    this.parentId = parentId
-    role = MessageRole.MESSAGE_ROLE_ASSISTANT
-    this.status = status
-    if (failure != null) this.failure = failure
-    if (createdAt != null) this.createdAt = createdAt
-}
+    createdAt: Long?,
+): Message =
+    Message(
+        id = "$parentId:outcome",
+        parentId = parentId,
+        role = MessageRole.ASSISTANT,
+        blocks = emptyList(),
+        providerId = null,
+        model = null,
+        status = status,
+        createdAt = createdAt ?: 0L,
+        failure = failure,
+        toolResult = null,
+        label = null,
+        contentFiltered = false,
+    )
 
 /**
  * This message with the streamed text or thinking [delta] appended to the block at its visible
  * index, or to a new block when that index holds another kind; the delta closes the other open
  * thinking blocks at [at].
  */
-internal fun Message.withBlockDelta(delta: BlockDelta, at: Timestamp?): Message {
+internal fun Message.withBlockDelta(delta: BlockDelta, thinking: Boolean, at: Long?): Message {
     val index = delta.blockIndex
-    val part: BlockDelta.PartCase = delta.partCase
-    return when (part) {
-        BlockDelta.PartCase.TEXT -> {
-            val blocks = blocksList.closingThinking(at, keepIndex = -1)
-            val existing = blocks.getOrNull(index)?.takeIf { it.hasText() }
-            if (existing == null) {
-                blocks += textContent(delta.text.content)
-            } else {
-                blocks[index] = textContent(existing.text.text + delta.text.content)
-            }
-            withBlocks(blocks)
+    val blocks = blocks.closingThinking(at, keepIndex = if (thinking) index else -1)
+    if (!thinking) {
+        val existing = blocks.getOrNull(index) as? ContentBlock.Text
+        if (existing == null) {
+            blocks += textContent(delta.content)
+        } else {
+            blocks[index] = textContent(existing.v1 + delta.content)
         }
-        BlockDelta.PartCase.THINKING -> {
-            val blocks = blocksList.closingThinking(at, keepIndex = index)
-            val existing = blocks.getOrNull(index)?.takeIf { it.hasThinking() }
-            if (existing == null) {
-                blocks += contentBlock {
-                    thinking = thinkingBlock {
-                        thinking = delta.thinking.content
-                        if (at != null) startedAt = at
-                    }
-                }
-            } else {
-                val value = existing.thinking
-                blocks[index] = contentBlock {
-                    thinking = value.copy { thinking = value.thinking + delta.thinking.content }
-                }
-            }
-            withBlocks(blocks)
+    } else {
+        val existing = blocks.getOrNull(index) as? ContentBlock.Thinking
+        if (existing == null) {
+            blocks +=
+                ContentBlock.Thinking(
+                    ThinkingBlock(thinking = delta.content, startedAt = at, finishedAt = null)
+                )
+        } else {
+            blocks[index] =
+                ContentBlock.Thinking(
+                    existing.v1.copy(thinking = existing.v1.thinking + delta.content)
+                )
         }
-        BlockDelta.PartCase.PART_NOT_SET -> this
     }
+    return withBlocks(blocks)
 }
 
 /** This running tool result with [delta] appended to its output. */
 internal fun Message.withToolOutput(delta: String): Message =
     withBlocks(
-        listOf(textContent(blocksList.firstOrNull()?.let { it.text.text }.orEmpty() + delta))
+        listOf(textContent((blocks.firstOrNull() as? ContentBlock.Text)?.v1.orEmpty() + delta))
     )
 
 /**
  * This message settled locally with [status] and [failure], its open thinking blocks closed at
  * [at]; an unchanged message keeps its identity.
  */
-internal fun Message.withStatus(status: MessageStatus, failure: Failure?, at: Timestamp?): Message {
-    val blocks = blocksList.closingThinking(at, keepIndex = -1)
-    val unchanged = blocks.indices.all { blocks[it] === blocksList[it] }
-    val sameFailure = (failure ?: Failure.getDefaultInstance()) == this.failure
+internal fun Message.withStatus(status: MessageStatus, failure: Failure?, at: Long?): Message {
+    val blocks = blocks.closingThinking(at, keepIndex = -1)
+    val unchanged = blocks.indices.all { blocks[it] === this.blocks[it] }
+    val sameFailure = this.failure == failure
     if (this.status == status && sameFailure && unchanged) return this
-    return copy {
-        this.status = status
-        if (failure == null) clearFailure() else this.failure = failure
-        this.blocks.clear()
-        this.blocks.addAll(blocks)
-    }
+    return copy(status = status, failure = failure, blocks = blocks)
 }
 
-private fun Message.withBlocks(blocks: List<ContentBlock>): Message = copy {
-    this.blocks.clear()
-    this.blocks.addAll(blocks)
-}
+private fun Message.withBlocks(blocks: List<ContentBlock>): Message = copy(blocks = blocks)
 
 private fun List<ContentBlock>.closingThinking(
-    at: Timestamp?,
+    at: Long?,
     keepIndex: Int,
 ): MutableList<ContentBlock> =
     mapIndexedTo(ArrayList(size + 1)) { index, block ->
-        val open = block.hasThinking() && !block.thinking.hasFinishedAt()
-        if (at == null || index == keepIndex || !open) {
-            block
-        } else {
-            contentBlock { thinking = block.thinking.copy { finishedAt = at } }
-        }
+        block.closingThinkingAt(at, index, keepIndex)
     }
 
-private fun textContent(text: String): ContentBlock = contentBlock {
-    this.text = textBlock { this.text = text }
+/**
+ * This thinking block closed at [at], and any other block unchanged: the block at [keepIndex] keeps
+ * its thinking open, and so does a block whose thinking already closed.
+ */
+private fun ContentBlock.closingThinkingAt(at: Long?, index: Int, keepIndex: Int): ContentBlock {
+    val thinking = this as? ContentBlock.Thinking ?: return this
+    if (at == null || index == keepIndex || thinking.v1.finishedAt != null) return this
+    return ContentBlock.Thinking(thinking.v1.copy(finishedAt = at))
 }
+
+private fun textContent(text: String): ContentBlock = ContentBlock.Text(text)

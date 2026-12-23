@@ -1,8 +1,9 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
+import io.github.mistvesper.lemma.client.ClientFailure
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureText
 
@@ -48,7 +49,7 @@ private class TreeBuilder(
 
     private fun node(message: Message): TreeNode {
         visited += message.id
-        if (message.role == MessageRole.MESSAGE_ROLE_USER) {
+        if (message.role == MessageRole.USER) {
             val children = children(message.id)
             val row =
                 TreeRow(
@@ -64,14 +65,14 @@ private class TreeBuilder(
         }
         val chain = mutableListOf(message)
         var next = unvisitedChildren(message.id).singleOrNull()
-        while (next != null && next.role != MessageRole.MESSAGE_ROLE_USER) {
+        while (next != null && next.role != MessageRole.USER) {
             visited += next.id
             chain += next
             next = unvisitedChildren(next.id).singleOrNull()
         }
         val tail = chain.last()
         val children = children(tail.id)
-        val replies = chain.filter { it.role == MessageRole.MESSAGE_ROLE_ASSISTANT }
+        val replies = chain.filter { it.role == MessageRole.ASSISTANT }
         val reply = replies.lastOrNull() ?: tail
         val text = replies.lastOrNull { it.content.isNotEmpty() }?.content
         val row =
@@ -90,4 +91,5 @@ private class TreeBuilder(
 
 /** What a reply row without text shows: why it failed, or else its model. */
 private fun Message.failureTitle(): UiText =
-    if (hasFailure()) failureText(failure) else UiText.Raw(model)
+    if (failure != null) failureText(ClientFailure.Answered(failure))
+    else UiText.Raw(model.orEmpty())

@@ -16,8 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.gen.lemma.v1.SetWebProviderOrderRequest
-import io.github.mistvesper.gen.lemma.v1.WebProvider
+import io.github.mistvesper.lemma.core.WebFunction
+import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
@@ -87,7 +88,7 @@ internal fun WebProviderScreen(
                         description = stringResource(Res.string.provider_web_backends_desc),
                     ) {
                         val backends =
-                            state.providers.sortedBy { it.kind == WebProvider.Kind.KIND_NATIVE }
+                            state.providers.sortedBy { it.kind == WebProviderKind.NATIVE }
                         backends.forEachIndexed { index, provider ->
                             if (index > 0) HorizontalDivider(color = LemmaTheme.colors.border)
                             WebProviderBackend(
@@ -108,7 +109,7 @@ internal fun WebProviderScreen(
                         providers = viewModel.searchProviders,
                         onMove = { id, direction ->
                             viewModel.move(
-                                SetWebProviderOrderRequest.Function.FUNCTION_SEARCH,
+                                WebFunction.SEARCH,
                                 id,
                                 direction,
                             )
@@ -120,7 +121,7 @@ internal fun WebProviderScreen(
                         providers = viewModel.fetchProviders,
                         onMove = { id, direction ->
                             viewModel.move(
-                                SetWebProviderOrderRequest.Function.FUNCTION_FETCH,
+                                WebFunction.FETCH,
                                 id,
                                 direction,
                             )
@@ -149,7 +150,7 @@ private fun WebProviderBackend(
     onSaveApiKey: () -> Unit,
     onDiscardApiKey: () -> Unit,
 ) {
-    val isNative = provider.kind == WebProvider.Kind.KIND_NATIVE
+    val isNative = provider.kind == WebProviderKind.NATIVE
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = provider.name,

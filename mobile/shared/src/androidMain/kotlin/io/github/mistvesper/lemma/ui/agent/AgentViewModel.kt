@@ -6,12 +6,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.InputDelivery
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.Session
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.InputDelivery
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
@@ -126,7 +126,7 @@ internal class AgentViewModel(
     fun loadProviders() {
         viewModelScope.launch {
             try {
-                val loaded = api.listProviders().providersList
+                val loaded = api.listProviders().providers
                 providers = loaded
                 providersLoaded = true
                 val pending = pendingSessionPath
@@ -180,7 +180,7 @@ internal class AgentViewModel(
         openSession?.let { session ->
             clearInput(session.id)
             if (session.turnRunning) {
-                session.enqueue(text, selection, InputDelivery.INPUT_DELIVERY_FOLLOW_UP)
+                session.enqueue(text, selection, InputDelivery.FOLLOW_UP)
             } else {
                 session.send(text, selection, null)
             }
@@ -205,7 +205,7 @@ internal class AgentViewModel(
         val text = input.trim()
         if (text.isEmpty()) return
         clearInput(session.id)
-        session.enqueue(text, selection, InputDelivery.INPUT_DELIVERY_STEER)
+        session.enqueue(text, selection, InputDelivery.STEER)
     }
 
     fun stop() {

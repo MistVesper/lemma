@@ -1,6 +1,5 @@
 package io.github.mistvesper.lemma.ui.provider
 
-import io.github.mistvesper.gen.lemma.v1.copy
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
@@ -59,7 +58,7 @@ class ProviderViewModelTest {
         viewModel.remove("openai")
         advanceUntilIdle()
         val gemini = sampleProvider("gemini")
-        val disabled = openai.copy { enabled = false }
+        val disabled = openai.copy(enabled = false)
 
         viewModel.store(disabled)
         viewModel.store(gemini)

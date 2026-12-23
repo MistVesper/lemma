@@ -9,30 +9,34 @@ pub(crate) async fn connect(State(engine): State<Engine>, upgrade: WebSocketUpgr
     upgrade.on_upgrade(|socket| relay(engine, socket))
 }
 
-/// Carries each line as one text message until either side ends. The two
-/// directions run independently, so a client that reads slowly is still heard.
+/// Carries each line as one text message until either side ends, then completes
+/// the closing handshake. The two directions run independently, so a client that
+/// reads slowly is still heard.
 async fn relay(engine: Engine, socket: WebSocket) {
     let connection = ClientConnection::open(engine);
-    let (outgoing, incoming) = socket.split();
+    let (mut outgoing, incoming) = socket.split();
     tokio::select! {
-        () = send_lines(&connection, outgoing) => {}
+        () = send_lines(&connection, &mut outgoing) => {}
         () = receive_lines(&connection, incoming) => {}
     }
+    drop(connection);
+    let _ = outgoing.close().await;
 }
 
-async fn send_lines(connection: &ClientConnection, mut outgoing: SplitSink<WebSocket, Message>) {
+async fn send_lines(connection: &ClientConnection, outgoing: &mut SplitSink<WebSocket, Message>) {
     while let Some(line) = connection.next().await {
         if outgoing.send(Message::text(line)).await.is_err() {
             return;
         }
     }
-    let _ = outgoing.send(Message::Close(None)).await;
 }
 
 async fn receive_lines(connection: &ClientConnection, mut incoming: SplitStream<WebSocket>) {
     while let Some(Ok(message)) = incoming.next().await {
-        if let Message::Text(line) = message {
-            connection.receive(line.as_str().to_owned());
+        match message {
+            Message::Text(line) => connection.receive(line.as_str().to_owned()),
+            Message::Close(_) => return,
+            Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {}
         }
     }
 }

@@ -268,6 +268,23 @@ it("closes the port of a client once when the engine ends its connection", async
     expect(engine.connection.close).toHaveBeenCalledOnce();
 });
 
+it("closes both ends of a connection that ends while it opens", async () => {
+    const { parent, engine } = await startReadyHost();
+    const client = fakePort();
+    engine.connect.mockImplementationOnce((onFrame) => {
+        onFrame(null);
+        return engine.connection;
+    });
+
+    parent.send({ type: "connect" }, [client]);
+
+    await vi.waitFor(() => {
+        expect(engine.connection.close).toHaveBeenCalledOnce();
+    });
+    expect(client.close).toHaveBeenCalledOnce();
+    expect(client.start).not.toHaveBeenCalled();
+});
+
 it("closes the port of a client while the engine is still opening", async () => {
     const parent = fakeParentPort();
     const addon = fakeAddon();

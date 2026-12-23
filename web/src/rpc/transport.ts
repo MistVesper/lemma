@@ -101,7 +101,16 @@ export function createTransport(
         const { receivers, send } = connection;
         lastId += 1;
         const id = lastId;
-        let arrival = Promise.withResolvers<Answer>();
+        const queue: Answer[] = [];
+        let waiter: ((answer: Answer) => void) | null = null;
+        const deliver = (answer: Answer) => {
+            if (waiter === null) {
+                queue.push(answer);
+                return;
+            }
+            waiter(answer);
+            waiter = null;
+        };
         const cancel = () => {
             if (receivers.delete(id)) {
                 send({ id, cancel: true });
@@ -109,15 +118,19 @@ export function createTransport(
         };
         const abort = () => {
             cancel();
-            arrival.resolve({ id, end: true });
+            deliver({ id, end: true });
         };
-        receivers.set(id, (answer) => arrival.resolve(answer));
+        receivers.set(id, deliver);
         signal?.addEventListener("abort", abort, { once: true });
         send({ id, ...request });
         return {
             next: async () => {
-                const answer = await arrival.promise;
-                arrival = Promise.withResolvers();
+                let answer = queue.shift();
+                if (answer === undefined) {
+                    const arrival = Promise.withResolvers<Answer>();
+                    waiter = arrival.resolve;
+                    answer = await arrival.promise;
+                }
                 signal?.throwIfAborted();
                 if ("error" in answer) {
                     throw new RpcError(answer.error);

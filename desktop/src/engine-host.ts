@@ -40,25 +40,31 @@ const loadAddon = (file: string): Addon => {
 };
 
 const connect = (engine: AddonEngine, port: MessagePortMain): void => {
-    const connection = engine.connect((line) => {
+    let connection: AddonConnection | null = null;
+    const disconnect = (): void => {
+        if (!openPorts.delete(port)) {
+            return;
+        }
+        connection?.close();
+        port.close();
+    };
+    openPorts.add(port);
+    const opened = engine.connect((line) => {
         if (line === null) {
             disconnect();
             return;
         }
         port.postMessage(line);
     });
-    const disconnect = (): void => {
-        if (!openPorts.delete(port)) {
-            return;
-        }
-        connection.close();
-        port.close();
-    };
-    openPorts.add(port);
+    if (!openPorts.has(port)) {
+        opened.close();
+        return;
+    }
+    connection = opened;
     port.on("message", (event) => {
         const line: unknown = event.data;
         if (typeof line === "string") {
-            connection.send(line);
+            opened.send(line);
         }
     });
     port.on("close", disconnect);

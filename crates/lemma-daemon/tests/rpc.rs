@@ -260,6 +260,20 @@ async fn a_socket_that_closes_ends_its_calls() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
+async fn a_client_that_closes_its_socket_gets_a_close_frame_back() -> Result<(), Box<dyn Error>> {
+    let daemon = Daemon::start().await?;
+    let mut client = daemon.open(&[]).await?;
+    assert!(client.has_sessions(1, 0).await?, "the socket is in use");
+
+    client.0.close(None).await?;
+
+    let last = time::timeout(PATIENCE, client.0.next()).await?;
+    assert!(matches!(last, Some(Ok(Message::Close(_)))), "{last:?}");
+    daemon.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_line_that_breaks_the_protocol_closes_the_socket() -> Result<(), Box<dyn Error>> {
     let daemon = Daemon::start().await?;
     let mut client = daemon.open(&[]).await?;

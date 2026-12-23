@@ -305,3 +305,23 @@ it("reports a channel that closes while the consumer handles a batch", async () 
     expect(await failureOf(statuses.next())).toEqual(DISCONNECTED);
     expect(channel().sent).toHaveLength(1);
 });
+
+it("delivers a batch before the failure of a channel that closes right after it", async () => {
+    const { transport, channel } = setUp();
+    const statuses = transport.watch(
+        { method: "watchSessionStatuses" },
+        new AbortController().signal,
+    );
+    const first = statuses.next();
+    await settle();
+
+    channel().answer({
+        id: 1,
+        batch: { case: "watchSessionStatuses", value: [status("s1")] },
+    });
+    channel().close();
+
+    expect(await first).toEqual({ done: false, value: [status("s1")] });
+    expect(await failureOf(statuses.next())).toEqual(DISCONNECTED);
+    expect(channel().sent).toHaveLength(1);
+});

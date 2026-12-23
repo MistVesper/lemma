@@ -34,7 +34,7 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node buf just mr-boxington
+          install_args: node just mr-boxington
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
@@ -60,18 +60,6 @@ jobs:
       - name: Check unused code
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: just deadcode-check
-
-      - name: Lint proto
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: just proto-lint-check
-
-      - name: Format-check proto
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: just proto-fmt-check
-
-      - name: Build proto
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: just proto-build
 
       - name: Generate design tokens
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

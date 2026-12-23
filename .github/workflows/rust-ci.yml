@@ -25,7 +25,6 @@ on:
       - "clippy.toml"
       - "codecov.yml"
       - "crates/**"
-      - "proto/**"
       - "i18n/messages/failure.yaml"
       - "i18n/messages/modelFeature.yaml"
       - "justfile"
@@ -42,7 +41,6 @@ on:
       - "clippy.toml"
       - "codecov.yml"
       - "crates/**"
-      - "proto/**"
       - "i18n/messages/failure.yaml"
       - "i18n/messages/modelFeature.yaml"
       - "justfile"
@@ -76,7 +74,7 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node buf just mr-boxington
+          install_args: node just mr-boxington
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
@@ -144,7 +142,7 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: protobuf just mr-boxington
+          install_args: just mr-boxington
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1
@@ -179,7 +177,7 @@ jobs:
       - name: Setup mise tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: protobuf cargo-nextest just mr-boxington ${{ matrix.os == 'ubuntu-latest' && 'aqua:taiki-e/cargo-llvm-cov' || '' }}
+          install_args: cargo-nextest just mr-boxington ${{ matrix.os == 'ubuntu-latest' && 'aqua:taiki-e/cargo-llvm-cov' || '' }}
 
       - name: Rust cache
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1

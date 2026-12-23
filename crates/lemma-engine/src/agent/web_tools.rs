@@ -67,9 +67,9 @@ pub(crate) fn mount_web_tools(
         })
         .collect::<Vec<_>>();
     if !search.is_empty() {
-        registry.register(WebSearchTool::with_cancel(search, cancel.clone()));
+        registry.register(WebSearchTool::new(search, cancel.clone()));
     }
     if !fetch.is_empty() {
-        registry.register(WebFetchTool::with_cancel(fetch, cancel.clone()));
+        registry.register(WebFetchTool::new(fetch, cancel.clone()));
     }
 }

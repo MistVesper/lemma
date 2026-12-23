@@ -159,14 +159,17 @@ async fn search_uses_the_primary_spec_translates_fallback_and_formats_dual_chann
             }
         ]
     });
-    let tool = WebSearchTool::new(vec![
-        Box::new(SearchStub::new("deepseek", true, Arc::clone(&calls))),
-        Box::new(SearchStub::with_payload(
-            "exa",
-            payload.clone(),
-            Arc::clone(&calls),
-        )),
-    ]);
+    let tool = WebSearchTool::new(
+        vec![
+            Box::new(SearchStub::new("deepseek", true, Arc::clone(&calls))),
+            Box::new(SearchStub::with_payload(
+                "exa",
+                payload.clone(),
+                Arc::clone(&calls),
+            )),
+        ],
+        CancelToken::new(),
+    );
     assert_eq!(
         Tool::<()>::spec(&tool).description,
         "primary search schema",
@@ -210,10 +213,13 @@ async fn search_uses_the_primary_spec_translates_fallback_and_formats_dual_chann
 #[tokio::test]
 async fn search_reports_every_failed_backend_with_the_last_error_kind() {
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let tool = WebSearchTool::new(vec![
-        Box::new(SearchStub::new("deepseek", true, Arc::clone(&calls))),
-        Box::new(SearchStub::new("exa", true, calls)),
-    ]);
+    let tool = WebSearchTool::new(
+        vec![
+            Box::new(SearchStub::new("deepseek", true, Arc::clone(&calls))),
+            Box::new(SearchStub::new("exa", true, calls)),
+        ],
+        CancelToken::new(),
+    );
 
     let error = tool
         .execute(json!({"query": "lemma", "count": 2}), &(), &|_| {})
@@ -230,10 +236,13 @@ async fn search_reports_every_failed_backend_with_the_last_error_kind() {
     assert!(message.contains("exa unavailable"), "{message}");
 
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let tool = WebSearchTool::new(vec![
-        Box::new(SearchStub::new("exa", true, Arc::clone(&calls))),
-        Box::new(SearchStub::failing_validation("deepseek", calls)),
-    ]);
+    let tool = WebSearchTool::new(
+        vec![
+            Box::new(SearchStub::new("exa", true, Arc::clone(&calls))),
+            Box::new(SearchStub::failing_validation("deepseek", calls)),
+        ],
+        CancelToken::new(),
+    );
     let error = tool
         .execute(json!({"query": "lemma", "numResults": 2}), &(), &|_| {})
         .await
@@ -251,7 +260,10 @@ async fn search_reports_every_failed_backend_with_the_last_error_kind() {
 #[tokio::test]
 async fn search_rejects_bad_arguments() {
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let tool = WebSearchTool::new(vec![Box::new(SearchStub::new("exa", false, calls))]);
+    let tool = WebSearchTool::new(
+        vec![Box::new(SearchStub::new("exa", false, calls))],
+        CancelToken::new(),
+    );
     for args in [json!({}), json!({"query": " "}), json!({"query": 4})] {
         let error = tool
             .execute(args, &(), &|_| {})
@@ -278,29 +290,32 @@ async fn search_rejects_bad_arguments() {
 #[test]
 #[should_panic(expected = "web_search requires a backend")]
 fn search_cannot_be_constructed_without_a_backend() {
-    let _ = WebSearchTool::new(vec![]);
+    let _ = WebSearchTool::new(vec![], CancelToken::new());
 }
 
 #[tokio::test]
 async fn fetch_falls_back_only_after_an_error_and_formats_titled_and_untitled_pages()
 -> Result<(), Box<dyn Error>> {
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let tool = WebFetchTool::new(vec![
-        Box::new(FetchStub {
-            name: "exa",
-            title: "",
-            fail: true,
-            validation: false,
-            calls: Arc::clone(&calls),
-        }),
-        Box::new(FetchStub {
-            name: "native",
-            title: "",
-            fail: false,
-            validation: false,
-            calls: Arc::clone(&calls),
-        }),
-    ]);
+    let tool = WebFetchTool::new(
+        vec![
+            Box::new(FetchStub {
+                name: "exa",
+                title: "",
+                fail: true,
+                validation: false,
+                calls: Arc::clone(&calls),
+            }),
+            Box::new(FetchStub {
+                name: "native",
+                title: "",
+                fail: false,
+                validation: false,
+                calls: Arc::clone(&calls),
+            }),
+        ],
+        CancelToken::new(),
+    );
     assert_eq!(Tool::<()>::spec(&tool).name, "web_fetch", "spec name");
 
     let untitled = tool
@@ -321,13 +336,16 @@ async fn fetch_falls_back_only_after_an_error_and_formats_titled_and_untitled_pa
         "fallback calls"
     );
 
-    let primary = WebFetchTool::new(vec![Box::new(FetchStub {
-        name: "exa",
-        title: "Example Title",
-        fail: false,
-        validation: false,
-        calls: Arc::new(Mutex::new(Vec::new())),
-    })]);
+    let primary = WebFetchTool::new(
+        vec![Box::new(FetchStub {
+            name: "exa",
+            title: "Example Title",
+            fail: false,
+            validation: false,
+            calls: Arc::new(Mutex::new(Vec::new())),
+        })],
+        CancelToken::new(),
+    );
     let titled = primary
         .execute(json!({"url": "https://example.com/direct"}), &(), &|_| {})
         .await?;
@@ -351,22 +369,25 @@ async fn fetch_falls_back_only_after_an_error_and_formats_titled_and_untitled_pa
 #[tokio::test]
 async fn fetch_reports_every_failed_backend_with_the_last_error_kind_and_validates_the_url() {
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let tool = WebFetchTool::new(vec![
-        Box::new(FetchStub {
-            name: "native",
-            title: "",
-            fail: true,
-            validation: false,
-            calls: Arc::clone(&calls),
-        }),
-        Box::new(FetchStub {
-            name: "exa",
-            title: "",
-            fail: true,
-            validation: false,
-            calls,
-        }),
-    ]);
+    let tool = WebFetchTool::new(
+        vec![
+            Box::new(FetchStub {
+                name: "native",
+                title: "",
+                fail: true,
+                validation: false,
+                calls: Arc::clone(&calls),
+            }),
+            Box::new(FetchStub {
+                name: "exa",
+                title: "",
+                fail: true,
+                validation: false,
+                calls,
+            }),
+        ],
+        CancelToken::new(),
+    );
     let error = tool
         .execute(json!({"url": "https://example.com"}), &(), &|_| {})
         .await
@@ -380,22 +401,25 @@ async fn fetch_reports_every_failed_backend_with_the_last_error_kind_and_validat
     assert!(message.contains("native unavailable"), "{message}");
     assert!(message.contains("exa unavailable"), "{message}");
 
-    let validating = WebFetchTool::new(vec![
-        Box::new(FetchStub {
-            name: "native",
-            title: "",
-            fail: true,
-            validation: false,
-            calls: Arc::new(Mutex::new(Vec::new())),
-        }),
-        Box::new(FetchStub {
-            name: "exa",
-            title: "",
-            fail: true,
-            validation: true,
-            calls: Arc::new(Mutex::new(Vec::new())),
-        }),
-    ]);
+    let validating = WebFetchTool::new(
+        vec![
+            Box::new(FetchStub {
+                name: "native",
+                title: "",
+                fail: true,
+                validation: false,
+                calls: Arc::new(Mutex::new(Vec::new())),
+            }),
+            Box::new(FetchStub {
+                name: "exa",
+                title: "",
+                fail: true,
+                validation: true,
+                calls: Arc::new(Mutex::new(Vec::new())),
+            }),
+        ],
+        CancelToken::new(),
+    );
     let error = validating
         .execute(json!({"url": "https://example.com"}), &(), &|_| {})
         .await
@@ -425,7 +449,7 @@ async fn fetch_reports_every_failed_backend_with_the_last_error_kind_and_validat
 #[test]
 #[should_panic(expected = "web_fetch requires a backend")]
 fn fetch_cannot_be_constructed_without_a_backend() {
-    let _ = WebFetchTool::new(vec![]);
+    let _ = WebFetchTool::new(vec![], CancelToken::new());
 }
 
 #[tokio::test]
@@ -433,7 +457,7 @@ async fn cancelled_web_tools_abort_without_trying_fallback_backends() {
     let search_calls = Arc::new(Mutex::new(Vec::new()));
     let cancel = CancelToken::new();
     cancel.cancel();
-    let search_tool = WebSearchTool::with_cancel(
+    let search_tool = WebSearchTool::new(
         vec![
             Box::new(SearchStub::new("exa", false, Arc::clone(&search_calls))),
             Box::new(SearchStub::new(
@@ -456,7 +480,7 @@ async fn cancelled_web_tools_abort_without_trying_fallback_backends() {
     );
 
     let fetch_calls = Arc::new(Mutex::new(Vec::new()));
-    let fetch_tool = WebFetchTool::with_cancel(
+    let fetch_tool = WebFetchTool::new(
         vec![Box::new(FetchStub {
             name: "native",
             title: "t",

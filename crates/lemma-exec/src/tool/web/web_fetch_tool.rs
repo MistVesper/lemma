@@ -14,24 +14,15 @@ pub struct WebFetchTool {
 }
 
 impl WebFetchTool {
-    /// Creates a fetch tool with backends in fallback order.
+    /// Creates a fetch tool with `backends` in fallback order, bound to `cancel` so turn
+    /// cancellation aborts in-flight requests.
     ///
     /// # Panics
     ///
-    /// Panics when `backends` is empty; the tool is registered only when the
-    /// fetch order has an enabled provider.
+    /// Panics when `backends` is empty; the tool is registered only when the fetch order has
+    /// an enabled provider.
     #[must_use]
-    pub fn new(backends: Vec<Box<dyn WebFetchBackend>>) -> Self {
-        Self::with_cancel(backends, CancelToken::new())
-    }
-
-    /// Creates a fetch tool bound to `cancel` so turn cancellation aborts in-flight requests.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `backends` is empty.
-    #[must_use]
-    pub fn with_cancel(backends: Vec<Box<dyn WebFetchBackend>>, cancel: CancelToken) -> Self {
+    pub fn new(backends: Vec<Box<dyn WebFetchBackend>>, cancel: CancelToken) -> Self {
         assert!(!backends.is_empty(), "web_fetch requires a backend");
         Self { backends, cancel }
     }

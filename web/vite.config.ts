@@ -45,7 +45,15 @@ function themeBootScript(): Plugin {
 export default defineConfig({
     plugins: [react(), tailwindcss(), themeBootScript()],
     resolve: { tsconfigPaths: true },
-    server: { proxy: { "/lemma.v1.": "http://127.0.0.1:1025" } },
+    server: {
+        proxy: {
+            "/rpc": {
+                target: "ws://127.0.0.1:1025",
+                ws: true,
+                changeOrigin: false,
+            },
+        },
+    },
     test: {
         environment: "happy-dom",
         isolate: true,

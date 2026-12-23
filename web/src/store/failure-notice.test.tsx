@@ -1,9 +1,9 @@
-import { Code, ConnectError } from "@connectrpc/connect";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
 import { i18n } from "@/i18n";
+import { RpcError } from "@/rpc/errors";
 
 import { FailureLine, FailureLines, FailureNotice } from "./failure-notice";
 
@@ -25,7 +25,7 @@ it("shows the failure text and copies its detail", async () => {
     const user = userEvent.setup();
     render(
         <FailureNotice
-            cause={new ConnectError("db: closed", Code.Internal)}
+            cause={new RpcError({ reason: "internal", detail: "db: closed" })}
             t={t}
         />,
     );
@@ -41,7 +41,7 @@ it("keeps the detail hidden until its toggle opens it", async () => {
     const user = userEvent.setup();
     render(
         <FailureNotice
-            cause={new ConnectError("db: closed", Code.Internal)}
+            cause={new RpcError({ reason: "internal", detail: "db: closed" })}
             t={t}
         />,
     );
@@ -90,7 +90,7 @@ it("collapses a detail once another failure replaces it", async () => {
 it("shows nothing for a canceled request", () => {
     const { container } = render(
         <FailureNotice
-            cause={new ConnectError("canceled", Code.Canceled)}
+            cause={new DOMException("canceled", "AbortError")}
             t={t}
         />,
     );

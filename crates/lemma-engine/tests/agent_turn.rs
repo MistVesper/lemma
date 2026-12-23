@@ -203,12 +203,12 @@ impl Setup {
         Agent::new(self.sessions.clone(), Arc::clone(&self.providers), None)
     }
 
-    fn agent_with_web(&self) -> Agent<RecordingConnector> {
-        Agent::new(
+    fn agent_with_web(&self) -> Result<Agent<RecordingConnector>, ModelError> {
+        Ok(Agent::new(
             self.sessions.clone(),
             Arc::clone(&self.providers),
-            Some(ReqwestTransport::new()),
-        )
+            Some(ReqwestTransport::new()?),
+        ))
     }
 
     fn request(&self, session_id: Uuid) -> SendInputRequest {
@@ -306,7 +306,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
     let s1 = setup.sessions.create(None).await?.id;
-    let agent = setup.agent_with_web();
+    let agent = setup.agent_with_web()?;
     let _ = run_and_watch(&agent, setup.request(s1)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools

@@ -51,7 +51,7 @@ impl Engine {
     pub async fn open(data_dir: &Path) -> Result<Self, EngineOpenError> {
         let data_dir_lock = DataDirLock::acquire(data_dir)?;
         logging::attach_file(data_dir);
-        let transport = ReqwestTransport::new();
+        let transport = ReqwestTransport::new().map_err(EngineOpenError::HttpClient)?;
         let providers = open_providers(data_dir, HttpConnector::new(transport.clone()))
             .await
             .map(Arc::new)

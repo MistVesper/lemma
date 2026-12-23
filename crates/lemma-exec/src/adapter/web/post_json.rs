@@ -47,6 +47,7 @@ pub(crate) async fn post_json<T: HttpTransport, S: Serialize>(
 
 #[cfg(test)]
 mod tests {
+    use lemma_core::ModelError;
     use serde::ser::Error as SerError;
     use serde::{Serialize, Serializer};
 
@@ -65,9 +66,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn post_json_reports_serialization_error_as_execution_error() {
+    async fn post_json_reports_serialization_error_as_execution_error() -> Result<(), ModelError> {
         let res = post_json(
-            &ReqwestTransport::new(),
+            &ReqwestTransport::new()?,
             "https://example.com".to_owned(),
             &Redactor::new("https://example.com", ""),
             Vec::new(),
@@ -79,5 +80,6 @@ mod tests {
             res,
             Err(ToolError::Execution(msg)) if msg.contains("cannot serialize")
         ));
+        Ok(())
     }
 }

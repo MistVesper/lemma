@@ -1,6 +1,7 @@
 use std::io;
 use std::path::PathBuf;
 
+use lemma_core::ModelError;
 use lemma_store::provider::ProviderError;
 use lemma_store::session::SessionError;
 use thiserror::Error;
@@ -22,6 +23,9 @@ pub enum EngineOpenError {
         /// The file system error.
         source: io::Error,
     },
+    /// The HTTP client for provider calls could not be built.
+    #[error("{0}")]
+    HttpClient(ModelError),
     /// `providers.json` could not be read, parsed, or seeded with the built-in providers.
     #[error("open providers: {0}")]
     Providers(ProviderError),

@@ -1,5 +1,5 @@
-//! The Lemma daemon binary: serves the Connect router from `lemma-engine`
-//! and the embedded web build.
+//! The Lemma daemon binary: serves an engine over the `/rpc` WebSocket
+//! beside the embedded web build.
 
 use std::error::Error;
 

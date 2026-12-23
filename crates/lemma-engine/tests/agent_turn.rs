@@ -5,7 +5,6 @@ mod common;
 
 use std::env;
 use std::error::Error;
-use std::fmt::Debug;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -21,7 +20,7 @@ use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
     SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, TurnParams, WebSearchMode,
 };
-use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
+use lemma_exec::adapter::ReqwestTransport;
 use lemma_store::provider::{
     CreateProviderInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
 };
@@ -211,15 +210,11 @@ impl Setup {
         })
     }
 
-    fn agent(&self) -> Agent<RecordingConnector> {
-        Agent::new(self.sessions.clone(), Arc::clone(&self.providers), None)
-    }
-
-    fn agent_with_web(&self) -> Result<Agent<RecordingConnector>, ModelError> {
+    fn agent(&self) -> Result<Agent<RecordingConnector>, ModelError> {
         Ok(Agent::new(
             self.sessions.clone(),
             Arc::clone(&self.providers),
-            Some(ReqwestTransport::new()?),
+            ReqwestTransport::new()?,
         ))
     }
 
@@ -244,8 +239,8 @@ impl Setup {
     }
 }
 
-async fn run_and_watch<C: Connector, T: HttpTransport + Debug>(
-    agent: &Agent<C, T>,
+async fn run_and_watch<C: Connector>(
+    agent: &Agent<C>,
     req: SendInputRequest,
 ) -> Result<Vec<SessionEvent>, AgentError> {
     let session_id = req.session_id;
@@ -278,7 +273,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     let idle_watch: Vec<_> = agent
         .watch_session_frames(session_id, 0, 0)?
@@ -315,10 +310,10 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 }
 
 #[tokio::test]
-async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(), Box<dyn Error>> {
+async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
     let s1 = setup.sessions.create(None).await?.id;
-    let agent = setup.agent_with_web()?;
+    let agent = setup.agent()?;
     let _ = run_and_watch(&agent, setup.request(s1)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools
@@ -402,7 +397,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     let Some(directory) = session.directory else {
         return Err("the session stores its directory".into());
     };
-    let agent = setup.agent();
+    let agent = setup.agent()?;
     let _ = run_and_watch(&agent, setup.request(session.id)).await?;
     let prompt = setup.requests()[0]
         .system_prompt
@@ -438,7 +433,7 @@ async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspace
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     assert!(matches!(
         agent
@@ -509,7 +504,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions, providers, None);
+    let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
 
     let started = agent
         .send_input(SendInputRequest {
@@ -595,7 +590,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions.clone(), providers, None);
+    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
 
     agent
         .send_input(SendInputRequest {
@@ -681,7 +676,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions, providers, None);
+    let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
 
     assert_eq!(agent.active_message_id(session_id), None);
 
@@ -897,7 +892,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         .id;
     let session_id = sessions.create(None).await?.id;
     let workspace = sessions.workspace_path(session_id);
-    let agent: Agent<_> = Agent::new(sessions.clone(), providers, None);
+    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
 
     agent
         .send_input(SendInputRequest {
@@ -1020,7 +1015,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
 async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     let first_events = run_and_watch(
         &agent,
@@ -1132,7 +1127,7 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
     let session_ws = setup.sessions.workspace_path(session_id);
     fs::create_dir_all(&session_ws)?;
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     let mut statuses = Box::pin(agent.watch_session_statuses());
     agent.send_input(setup.request(session_id)).await?;

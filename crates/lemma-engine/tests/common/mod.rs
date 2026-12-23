@@ -24,7 +24,7 @@ use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
     WebSearchMode,
 };
-use lemma_exec::adapter::HttpTransport;
+use lemma_exec::adapter::ReqwestTransport;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
     Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
@@ -217,11 +217,11 @@ pub(crate) async fn logged_messages(
 }
 
 /// Events of `session_id` with `seq > after_seq`, flattened from the engine's watch frames.
-pub(crate) fn watch_events<C: Connector, T: HttpTransport + Debug>(
-    agent: &Agent<C, T>,
+pub(crate) fn watch_events<C: Connector>(
+    agent: &Agent<C>,
     session_id: Uuid,
     after_seq: u64,
-) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C, T>, AgentError> {
+) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C>, AgentError> {
     let frames = agent.watch_session_frames(session_id, after_seq, 0)?;
     Ok(frames.flat_map(|frame| stream::iter(frame.events)))
 }
@@ -375,7 +375,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
         })
         .await?
         .id;
-    let agent = Agent::new(sessions.clone(), providers, None);
+    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
     Ok(TestEnv {
         agent,
         sessions,

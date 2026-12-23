@@ -1,10 +1,8 @@
-use std::fmt::Debug;
 use std::path::Path;
 use std::sync::Arc;
 
 use futures::Stream;
 use lemma_core::Connector;
-use lemma_exec::adapter::HttpTransport;
 use lemma_exec::tool::CancelToken;
 use lemma_store::session::{Message as StoredMessage, Session, SessionError};
 use uuid::Uuid;
@@ -16,7 +14,7 @@ use crate::agent::session_event::{SessionStatusSnapshot, WatchFrame};
 use crate::agent::session_tree::SessionTree;
 use crate::agent::session_watch;
 
-impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
+impl<C: Connector> Agent<C> {
     /// Lists all sessions in most-recently-updated order.
     #[must_use]
     pub fn list_sessions(&self) -> Vec<Session> {
@@ -138,7 +136,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
         session_id: Uuid,
         after_seq: u64,
         epoch: u64,
-    ) -> Result<impl Stream<Item = WatchFrame> + Send + 'static + use<C, T>, AgentError> {
+    ) -> Result<impl Stream<Item = WatchFrame> + Send + 'static + use<C>, AgentError> {
         Ok(session_watch::watch_frames(
             Arc::clone(&self.open_sessions),
             self.open_sessions.open(session_id)?,
@@ -150,7 +148,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     /// Subscribes to global session running/outcome changes across all sessions.
     pub fn watch_session_statuses(
         &self,
-    ) -> impl Stream<Item = Vec<SessionStatusSnapshot>> + Send + 'static + use<C, T> {
+    ) -> impl Stream<Item = Vec<SessionStatusSnapshot>> + Send + 'static + use<C> {
         self.open_sessions
             .statuses
             .subscribe(self.open_sessions.shutdown.clone())

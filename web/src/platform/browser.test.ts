@@ -44,7 +44,7 @@ it("offers no desktop capabilities", () => {
 
     expect(adapter.directoryPicker).toBeNull();
     expect(adapter.titlebarHeight).toBe(0);
-    adapter.window.setTitleBar({ theme: "light", surface: "sidebar" });
+    adapter.window.setTitleBar("light");
     adapter.window.toggleMaximize();
 });
 

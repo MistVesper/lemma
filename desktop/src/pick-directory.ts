@@ -4,11 +4,8 @@ import type { BrowserWindow } from "electron";
 export const pickDirectory = async (
     window: BrowserWindow,
 ): Promise<string | null> => {
-    const result = await dialog.showOpenDialog(window, {
+    const { filePaths } = await dialog.showOpenDialog(window, {
         properties: ["openDirectory"],
     });
-    if (result.canceled) {
-        return null;
-    }
-    return result.filePaths[0] ?? null;
+    return filePaths[0] ?? null;
 };

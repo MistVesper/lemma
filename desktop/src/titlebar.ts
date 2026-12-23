@@ -1,11 +1,8 @@
 /** Height in CSS pixels of the window's titlebar overlay. */
 export const TITLEBAR_HEIGHT = 40;
 
-/** Theme and surface that the window's titlebar overlay follows. */
-export interface TitleBarState {
-    theme: "light" | "dark";
-    surface: "sidebar" | "background";
-}
+/** Theme that the window's titlebar overlay follows. */
+export type TitleBarTheme = "light" | "dark";
 
 /**
  * Data of the window message that hands the page the engine port it asked for
@@ -26,7 +23,7 @@ export interface DesktopBridge {
      * cannot return one, and carries one JSON line per message.
      */
     connectEngine(): void;
-    setTitleBar(state: TitleBarState): void;
+    setTitleBar(theme: TitleBarTheme): void;
     toggleMaximize(): void;
     /**
      * Shows the native directory picker; resolves the chosen absolute path, or

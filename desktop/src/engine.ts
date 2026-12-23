@@ -4,8 +4,7 @@ import type { MessagePortMain, UtilityProcess } from "electron";
 
 import { appendDesktopLog } from "./desktop-log";
 import { addonFile } from "./engine-addon";
-import { isHostEvent } from "./engine-host-protocol";
-import type { HostCommand } from "./engine-host-protocol";
+import type { HostCommand, HostEvent } from "./engine-host-protocol";
 
 const READY_TIMEOUT_MS = 10_000;
 const STOP_GRACE_MS = 5_000;
@@ -95,11 +94,7 @@ export function createEngineProcess(): EngineProcess {
                 proc.kill();
             }, READY_TIMEOUT_MS);
 
-            proc.on("message", (message: unknown) => {
-                if (!isHostEvent(message)) {
-                    console.error("engine message rejected:", message);
-                    return;
-                }
+            proc.on("message", (message: HostEvent) => {
                 clearTimeout(timer);
                 if (message.type === "ready") {
                     run.ready = true;

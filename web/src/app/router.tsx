@@ -2,13 +2,12 @@ import { createBrowserRouter, replace } from "react-router";
 
 import { refreshSessions } from "@/features/session";
 
-import type { RouteHandle } from "./route-handle";
 import { paths } from "./route-paths";
 import { SETTINGS_PAGES } from "./settings/settings-pages";
 import { AppLayout } from "./shell/AppLayout";
 import { SplashScreen } from "./shell/SplashScreen";
 
-/** The app's routes; every `handle` is a `RouteHandle`. */
+/** The app's routes. */
 export const router = createBrowserRouter([
     {
         HydrateFallback: SplashScreen,
@@ -30,7 +29,6 @@ export const router = createBrowserRouter([
                     },
                     {
                         path: paths.settings,
-                        handle: { pinnedSidebar: true } satisfies RouteHandle,
                         lazy: async () => ({
                             Component: (
                                 await import("./settings/SettingsLayout")

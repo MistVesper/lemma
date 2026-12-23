@@ -12,10 +12,7 @@ export function TitleBar() {
     const { resolvedTheme } = useTheme();
 
     useEffect(() => {
-        windowCaps.setTitleBar({
-            theme: resolvedTheme === "dark" ? "dark" : "light",
-            surface: "background",
-        });
+        windowCaps.setTitleBar(resolvedTheme === "dark" ? "dark" : "light");
     }, [windowCaps, resolvedTheme]);
 
     return titlebarHeight > 0 ? (

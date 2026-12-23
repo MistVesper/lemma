@@ -538,7 +538,7 @@ it("opens and closes the sidebar sheet across mobile routes", async () => {
     });
 });
 
-it("paints the desktop title bar for the route and theme", async () => {
+it("paints the desktop title bar for the theme", async () => {
     const user = userEvent.setup();
     const bridge = desktopBridge();
     window.lemmaDesktop = bridge;
@@ -547,10 +547,7 @@ it("paints the desktop title bar for the route and theme", async () => {
 
     await sessionRows();
     await waitFor(() => {
-        expect(bridge.setTitleBar).toHaveBeenLastCalledWith({
-            theme: "dark",
-            surface: "background",
-        });
+        expect(bridge.setTitleBar).toHaveBeenLastCalledWith("dark");
     });
 
     await user.dblClick(titleBar());
@@ -564,9 +561,6 @@ it("paints the desktop title bar with the light theme by default", async () => {
 
     await sessionRows();
     await waitFor(() => {
-        expect(bridge.setTitleBar).toHaveBeenLastCalledWith({
-            theme: "light",
-            surface: "background",
-        });
+        expect(bridge.setTitleBar).toHaveBeenLastCalledWith("light");
     });
 });

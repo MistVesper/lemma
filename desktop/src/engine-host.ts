@@ -1,7 +1,6 @@
 import type { MessagePortMain } from "electron";
 
-import { isHostCommand } from "./engine-host-protocol";
-import type { HostEvent } from "./engine-host-protocol";
+import type { HostCommand, HostEvent } from "./engine-host-protocol";
 
 interface AddonConnection {
     send(line: string): void;
@@ -16,6 +15,11 @@ interface AddonEngine {
 
 interface Addon {
     start(dataDir: string): Promise<AddonEngine>;
+}
+
+interface HostMessage {
+    data: HostCommand;
+    ports: MessagePortMain[];
 }
 
 interface HostState {
@@ -88,15 +92,10 @@ const run = async (): Promise<void> => {
         );
     }
     const state: HostState = { engine: null, stopRequested: false };
-    parent.on("message", (event) => {
-        const command: unknown = event.data;
-        if (!isHostCommand(command)) {
-            console.error("engine host command rejected:", command);
-            return;
-        }
+    parent.on("message", ({ data: command, ports }: HostMessage) => {
         const opened = state.engine;
         if (command.type === "connect") {
-            for (const port of event.ports) {
+            for (const port of ports) {
                 if (opened === null) {
                     port.close();
                 } else {

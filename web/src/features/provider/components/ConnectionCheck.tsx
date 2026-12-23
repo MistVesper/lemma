@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { toFailure } from "@/rpc/errors";
 import type { ClientFailure } from "@/rpc/errors";
 import { FailureLine } from "@/store/failure-notice";
@@ -33,7 +32,6 @@ export interface ConnectionTarget {
     apiKey: string;
     baseUrl: string;
     apiPath: string;
-    apiFormat: ApiFormat;
 }
 
 type Snapshot = ConnectionTarget & { model: string };
@@ -75,7 +73,6 @@ const matchesSnapshot = (
     snapshot.apiKey === target.apiKey &&
     snapshot.baseUrl === target.baseUrl &&
     snapshot.apiPath === target.apiPath &&
-    snapshot.apiFormat === target.apiFormat &&
     snapshot.model === model;
 
 /** Settings row that sends a test request for one model through the connection. */

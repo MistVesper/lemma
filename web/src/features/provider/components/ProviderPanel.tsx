@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/store/failure-notice";
 import { showFailureToast } from "@/store/failure-toast";
-import type { LoadState } from "@/store/loaded-hook";
 import {
     Button,
     Empty,
@@ -14,39 +13,11 @@ import {
     SettingsPage,
 } from "@/ui";
 
-import type { Provider } from "../store";
+import type { NewProvider } from "../store";
 import { useProviders } from "../useProviders";
 import { NewProviderForm } from "./NewProviderForm";
-import type { NewProviderData } from "./NewProviderForm";
 import { ProviderDetail } from "./ProviderDetail";
 import { ProviderListPane } from "./ProviderListPane";
-
-type PanelView =
-    | { kind: "loading" }
-    | { kind: "error"; error: unknown }
-    | { kind: "creating" }
-    | { kind: "empty" }
-    | { kind: "detail"; provider: Provider };
-
-function resolvePanelView(
-    creating: boolean,
-    loadState: LoadState,
-    selected: Provider | null,
-): PanelView {
-    if (loadState.status === "loading") {
-        return { kind: "loading" };
-    }
-    if (loadState.status === "error") {
-        return { kind: "error", error: loadState.error };
-    }
-    if (creating) {
-        return { kind: "creating" };
-    }
-    if (selected === null) {
-        return { kind: "empty" };
-    }
-    return { kind: "detail", provider: selected };
-}
 
 /**
  * Provider settings with `initialSelectedId` open first, or the first provider
@@ -67,18 +38,9 @@ export function ProviderPanel({
         : (store.list[0]?.id ?? null);
     const selected =
         store.list.find((p) => p.id === effectiveSelectedId) ?? null;
-    const view = resolvePanelView(creating, store.loadState, selected);
 
-    const handleSaveNew = async (data: NewProviderData) => {
-        const provider = await store.create({
-            apiFormat: data.apiFormat,
-            identifier: data.identifier,
-            name: data.name,
-            baseUrl: data.baseUrl,
-            apiKey: data.apiKey,
-            apiPath: data.apiPath,
-            modelsPath: data.modelsPath,
-        });
+    const handleSaveNew = async (data: NewProvider) => {
+        const provider = await store.create(data);
         setSelectedId(provider.id);
         setCreating(false);
     };
@@ -110,52 +72,17 @@ export function ProviderPanel({
         />
     );
 
-    if (view.kind === "creating") {
-        return (
-            <NewProviderForm
-                index={listPane}
-                onSave={handleSaveNew}
-                onCancel={() => setCreating(false)}
-            />
-        );
+    if (store.loadState.status === "loading") {
+        return <SettingsPage index={listPane}>{null}</SettingsPage>;
     }
 
-    if (view.kind === "detail") {
-        const { provider } = view;
+    if (store.loadState.status === "error") {
         return (
-            <ProviderDetail
-                key={provider.id}
-                index={listPane}
-                provider={provider}
-                capabilityCatalog={store.capabilityCatalog}
-                paramCatalog={store.paramCatalog}
-                onNewModels={(apiFormat, baseUrl, ids) =>
-                    store.newModels(apiFormat, baseUrl, ids)
-                }
-                onSave={(patch) => store.update(provider.id, patch)}
-                onToggleEnabled={(enabled) =>
-                    void applyPatch(() =>
-                        store.update(provider.id, { enabled }),
-                    )
-                }
-                onModelsChange={(models) =>
-                    store.update(provider.id, { models })
-                }
-                onFetchModels={() => store.fetchModels(provider.id)}
-                onCheck={(model) => store.checkProvider(provider.id, model)}
-                onReset={() => store.reset(provider.id)}
-                onDelete={() => handleDelete(provider.id)}
-            />
-        );
-    }
-
-    return (
-        <SettingsPage index={listPane}>
-            {view.kind === "error" && (
+            <SettingsPage index={listPane}>
                 <Empty>
                     <EmptyDescription>
                         <FailureNotice
-                            cause={view.error}
+                            cause={store.loadState.error}
                             t={t}
                         />
                     </EmptyDescription>
@@ -169,8 +96,23 @@ export function ProviderPanel({
                         </Button>
                     </EmptyContent>
                 </Empty>
-            )}
-            {view.kind === "empty" && (
+            </SettingsPage>
+        );
+    }
+
+    if (creating) {
+        return (
+            <NewProviderForm
+                index={listPane}
+                onSave={handleSaveNew}
+                onCancel={() => setCreating(false)}
+            />
+        );
+    }
+
+    if (selected === null) {
+        return (
+            <SettingsPage index={listPane}>
                 <Empty>
                     <EmptyHeader>
                         <EmptyTitle>{t("provider.emptyList")}</EmptyTitle>
@@ -187,7 +129,29 @@ export function ProviderPanel({
                         </Button>
                     </EmptyContent>
                 </Empty>
-            )}
-        </SettingsPage>
+            </SettingsPage>
+        );
+    }
+
+    return (
+        <ProviderDetail
+            key={selected.id}
+            index={listPane}
+            provider={selected}
+            capabilityCatalog={store.capabilityCatalog}
+            paramCatalog={store.paramCatalog}
+            onNewModels={(apiFormat, baseUrl, ids) =>
+                store.newModels(apiFormat, baseUrl, ids)
+            }
+            onSave={(patch) => store.update(selected.id, patch)}
+            onToggleEnabled={(enabled) =>
+                void applyPatch(() => store.update(selected.id, { enabled }))
+            }
+            onModelsChange={(models) => store.update(selected.id, { models })}
+            onFetchModels={() => store.fetchModels(selected.id)}
+            onCheck={(model) => store.checkProvider(selected.id, model)}
+            onReset={() => store.reset(selected.id)}
+            onDelete={() => handleDelete(selected.id)}
+        />
     );
 }

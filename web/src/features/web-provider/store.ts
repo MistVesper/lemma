@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import type { UpdateWebProviderRequest } from "@/gen/wire/UpdateWebProviderRequest";
 import type { WebFunction } from "@/gen/wire/WebFunction";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 import { providerClient } from "@/rpc/clients";
@@ -8,10 +9,7 @@ import type { LoadState } from "@/store/loaded-hook";
 
 export type { WebFunction, WebProvider };
 
-export interface WebProviderPatch {
-    apiKey?: string;
-    enabled?: boolean;
-}
+export type WebProviderPatch = Omit<UpdateWebProviderRequest, "id">;
 
 export interface WebProviderState {
     list: WebProvider[];

@@ -1,8 +1,5 @@
 import { ENGINE_PORT_MESSAGE } from "../../../desktop/src/titlebar";
-import type {
-    DesktopBridge,
-    TitleBarState,
-} from "../../../desktop/src/titlebar";
+import type { DesktopBridge } from "../../../desktop/src/titlebar";
 import type {
     DirectoryPicker,
     EngineChannel,
@@ -25,14 +22,7 @@ export class DesktopAdapter implements PlatformAdapter {
     constructor(bridge: DesktopBridge) {
         this.#bridge = bridge;
         this.titlebarHeight = bridge.titlebarHeight;
-        this.window = {
-            setTitleBar: (state: TitleBarState): void => {
-                bridge.setTitleBar(state);
-            },
-            toggleMaximize: (): void => {
-                bridge.toggleMaximize();
-            },
-        };
+        this.window = bridge;
         this.directoryPicker = { pick: () => bridge.pickDirectory() };
     }
 

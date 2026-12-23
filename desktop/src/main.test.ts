@@ -92,7 +92,7 @@ vi.mock("./engine", () => ({ createEngineProcess: () => mocks.engine }));
 
 vi.mock("./main-window", () => ({
     createWindow: mocks.createWindow,
-    isTitleBarState: () => true,
+    isTitleBarTheme: () => true,
     loadApp: mocks.loadApp,
     loadFatalPage: mocks.loadFatalPage,
     titleBarOverlay: vi.fn<() => Record<string, unknown>>(),

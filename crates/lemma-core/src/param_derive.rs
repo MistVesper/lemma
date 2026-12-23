@@ -108,7 +108,6 @@ pub(crate) fn derive_turn_plan(
         api_format,
         capabilities,
         specs,
-        &mounted,
         web_search_mode,
         explicit_ws_ctx,
         explicit_ws_max_uses,
@@ -146,51 +145,33 @@ pub(crate) fn derive_turn_plan(
     }
 }
 
-fn derive_builtin_web_search(
+/// The built-in web search a model mounts, configured with the defaults of `specs`.
+pub(crate) fn mounted_builtin_web_search(
     api_format: ApiFormat,
     capabilities: ModelCapabilities,
     specs: &[ParamSpec],
-    mounted: &HashSet<ParamKey>,
-    mode: WebSearchMode,
-    explicit_ctx: Option<String>,
-    explicit_max_uses: Option<i64>,
 ) -> Option<BuiltinWebSearchWire> {
-    if mode != WebSearchMode::Builtin {
-        return None;
-    }
+    let mounts = |key: ParamKey| specs.iter().any(|spec| spec.key == key.as_str());
+    let openai = || {
+        mounts(ParamKey::WebSearchContextSize).then(|| BuiltinWebSearchWire::Openai {
+            context_size: enum_default(specs, ParamKey::WebSearchContextSize),
+        })
+    };
+    let anthropic = || {
+        mounts(ParamKey::WebSearchMaxUses).then(|| BuiltinWebSearchWire::Anthropic {
+            max_uses: int_default(specs, ParamKey::WebSearchMaxUses),
+        })
+    };
+    let deepseek = capabilities
+        .deepseek_web_search
+        .then_some(BuiltinWebSearchWire::DeepSeek);
+    let glm = capabilities
+        .glm_web_search
+        .then_some(BuiltinWebSearchWire::Glm);
     match api_format {
-        ApiFormat::OpenAiCompatible => {
-            if mounted.contains(&ParamKey::WebSearchContextSize) {
-                let context_size =
-                    explicit_ctx.or_else(|| enum_default(specs, ParamKey::WebSearchContextSize));
-                Some(BuiltinWebSearchWire::Openai { context_size })
-            } else if capabilities.deepseek_web_search {
-                Some(BuiltinWebSearchWire::DeepSeek)
-            } else if capabilities.glm_web_search {
-                Some(BuiltinWebSearchWire::Glm)
-            } else {
-                None
-            }
-        }
-        ApiFormat::OpenAiResponses => {
-            mounted.contains(&ParamKey::WebSearchContextSize).then(|| {
-                BuiltinWebSearchWire::Openai {
-                    context_size: explicit_ctx
-                        .or_else(|| enum_default(specs, ParamKey::WebSearchContextSize)),
-                }
-            })
-        }
-        ApiFormat::Anthropic => {
-            if mounted.contains(&ParamKey::WebSearchMaxUses) {
-                let max_uses =
-                    explicit_max_uses.or_else(|| int_default(specs, ParamKey::WebSearchMaxUses));
-                Some(BuiltinWebSearchWire::Anthropic { max_uses })
-            } else if capabilities.deepseek_web_search {
-                Some(BuiltinWebSearchWire::DeepSeek)
-            } else {
-                None
-            }
-        }
+        ApiFormat::OpenAiCompatible => openai().or(deepseek).or(glm),
+        ApiFormat::OpenAiResponses => openai(),
+        ApiFormat::Anthropic => anthropic().or(deepseek),
         ApiFormat::Gemini => (capabilities.google_search || capabilities.url_context).then_some(
             BuiltinWebSearchWire::Gemini {
                 google_search: capabilities.google_search,
@@ -198,6 +179,31 @@ fn derive_builtin_web_search(
             },
         ),
     }
+}
+
+fn derive_builtin_web_search(
+    api_format: ApiFormat,
+    capabilities: ModelCapabilities,
+    specs: &[ParamSpec],
+    mode: WebSearchMode,
+    explicit_ctx: Option<String>,
+    explicit_max_uses: Option<i64>,
+) -> Option<BuiltinWebSearchWire> {
+    if mode != WebSearchMode::Builtin {
+        return None;
+    }
+    let search = mounted_builtin_web_search(api_format, capabilities, specs)?;
+    Some(match search {
+        BuiltinWebSearchWire::Openai { context_size } => BuiltinWebSearchWire::Openai {
+            context_size: explicit_ctx.or(context_size),
+        },
+        BuiltinWebSearchWire::Anthropic { max_uses } => BuiltinWebSearchWire::Anthropic {
+            max_uses: explicit_max_uses.or(max_uses),
+        },
+        BuiltinWebSearchWire::DeepSeek
+        | BuiltinWebSearchWire::Glm
+        | BuiltinWebSearchWire::Gemini { .. } => search,
+    })
 }
 
 fn derive_thinking_enabled(

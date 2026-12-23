@@ -1,0 +1,34 @@
+use crate::endpoint::ApiFormat;
+use crate::model_param::{ModelCapabilities, ParamSpec, WebSearchMode};
+use crate::param_derive;
+
+/// Whether a model mounts the built-in web search its vendor offers under `api_format`.
+#[must_use]
+pub fn offers_builtin_web_search(
+    api_format: ApiFormat,
+    capabilities: ModelCapabilities,
+    specs: &[ParamSpec],
+) -> bool {
+    param_derive::mounted_builtin_web_search(api_format, capabilities, specs).is_some()
+}
+
+/// The web search mode of a turn: `chosen` while the model supports it, else local tools for
+/// a model that calls tools and off for the rest.
+#[must_use]
+pub fn web_search_mode_for(
+    chosen: Option<WebSearchMode>,
+    api_format: ApiFormat,
+    capabilities: ModelCapabilities,
+    specs: &[ParamSpec],
+) -> WebSearchMode {
+    match chosen {
+        Some(mode @ (WebSearchMode::Off | WebSearchMode::Tool)) => mode,
+        Some(WebSearchMode::Builtin)
+            if offers_builtin_web_search(api_format, capabilities, specs) =>
+        {
+            WebSearchMode::Builtin
+        }
+        Some(WebSearchMode::Builtin) | None if capabilities.tools => WebSearchMode::Tool,
+        Some(WebSearchMode::Builtin) | None => WebSearchMode::Off,
+    }
+}

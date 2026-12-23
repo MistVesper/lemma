@@ -1,14 +1,12 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
-import io.github.mistvesper.gen.lemma.v1.ContentBlock
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageRole
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.ThinkingBlock
-import io.github.mistvesper.gen.lemma.v1.ToolCallBlock
-import io.github.mistvesper.gen.lemma.v1.ToolResult
-import io.github.mistvesper.lemma.client.epochMillis
+import io.github.mistvesper.lemma.core.ContentBlock
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.ThinkingBlock
+import io.github.mistvesper.lemma.core.ToolCallBlock
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -54,25 +52,23 @@ internal data class TurnStep(
  * without a result, while the turn is [open].
  */
 internal fun buildTurnSteps(items: List<Message>, open: Boolean): List<TurnStep> {
-    val finalIndex = items.indexOfLast { it.role == MessageRole.MESSAGE_ROLE_ASSISTANT }
-    val finalDone = items.getOrNull(finalIndex)?.status == MessageStatus.MESSAGE_STATUS_DONE
+    val finalIndex = items.indexOfLast { it.role == MessageRole.ASSISTANT }
+    val finalDone = items.getOrNull(finalIndex)?.status == MessageStatus.DONE
     val steps = mutableListOf<Pair<TurnStep, Boolean>>()
     items.forEachIndexed { index, step ->
-        if (step.role != MessageRole.MESSAGE_ROLE_ASSISTANT) return@forEachIndexed
+        if (step.role != MessageRole.ASSISTANT) return@forEachIndexed
         val laterStepDone = finalDone && index < finalIndex
         val results = resultsAfter(items, index)
-        step.blocksList.forEachIndexed { blockIndex, block ->
-            val kind: ContentBlock.KindCase = block.kindCase
-            when (kind) {
-                ContentBlock.KindCase.THINKING ->
-                    thinkingStep(step, block.thinking, blockIndex)?.let { steps += it to false }
-                ContentBlock.KindCase.TOOL_CALL -> {
-                    val call = block.toolCall
+        step.blocks.forEachIndexed { blockIndex, block ->
+            when (block) {
+                is ContentBlock.Thinking ->
+                    thinkingStep(step, block.v1, blockIndex)?.let { steps += it to false }
+                is ContentBlock.ToolCall -> {
+                    val call = block.v1
                     steps += toolStep(call, results[call.id], open) to laterStepDone
                 }
-                ContentBlock.KindCase.TEXT,
-                ContentBlock.KindCase.WEB_SEARCH,
-                ContentBlock.KindCase.KIND_NOT_SET -> Unit
+                is ContentBlock.Text,
+                is ContentBlock.WebSearch -> Unit
             }
         }
     }
@@ -96,20 +92,21 @@ private val TurnStep.succeeded
 
 private fun resultsAfter(items: List<Message>, stepIndex: Int): Map<String, Message> = buildMap {
     for (message in items.subList(stepIndex + 1, items.size)) {
-        if (message.role == MessageRole.MESSAGE_ROLE_ASSISTANT) break
-        if (message.hasToolResult()) put(message.toolResult.toolCallId, message)
+        if (message.role == MessageRole.ASSISTANT) break
+        val result = message.toolResult
+        if (result != null) put(result.toolCallId, message)
     }
 }
 
 private fun thinkingStep(step: Message, block: ThinkingBlock, blockIndex: Int): TurnStep? {
-    if (block.thinking.isEmpty() && !block.hasStartedAt()) return null
+    if (block.thinking.isEmpty() && block.startedAt == null) return null
     return TurnStep(
         id = "${step.id}:thinking:$blockIndex",
         toolName = null,
         argument = block.thinking.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
-        startedAt = if (block.hasStartedAt()) block.startedAt.epochMillis() else null,
-        finishedAt = if (block.hasFinishedAt()) block.finishedAt.epochMillis() else null,
-        running = !step.isSettled && !block.hasFinishedAt(),
+        startedAt = block.startedAt,
+        finishedAt = block.finishedAt,
+        running = block.finishedAt == null,
         detail = StepDetail.Prose(block.thinking),
     )
 }
@@ -120,7 +117,7 @@ private fun thinkingStep(step: Message, block: ThinkingBlock, blockIndex: Int): 
  */
 private fun toolStep(call: ToolCallBlock, result: Message?, open: Boolean): TurnStep {
     if (result == null) return describeCall(call, null, running = open)
-    if (!result.isSettled) return describeCall(call, result, running = true)
+    if (result.id.startsWith("tool-call:")) return describeCall(call, result, running = true)
     settledCalls[result]
         ?.takeIf { it.call === call }
         ?.let {
@@ -132,21 +129,19 @@ private fun toolStep(call: ToolCallBlock, result: Message?, open: Boolean): Turn
 }
 
 private fun describeCall(call: ToolCallBlock, result: Message?, running: Boolean): TurnStep {
-    val toolResult = if (result == null) ToolResult.getDefaultInstance() else result.toolResult
+    val toolResult = result?.toolResult
     val run =
         ToolCallRun(
             name = call.name,
             arguments = call.arguments,
             output =
-                result
-                    ?.blocksList
-                    .orEmpty()
-                    .filter { it.hasText() }
-                    .joinToString("\n") {
-                        it.text.text
-                    },
-            details = toolResult.details,
-            isError = toolResult.isError,
+                if (result == null) {
+                    ""
+                } else {
+                    result.blocks.filterIsInstance<ContentBlock.Text>().joinToString("\n") { it.v1 }
+                },
+            details = toolResult?.details.orEmpty(),
+            isError = toolResult?.isError ?: false,
             running = running,
         )
     val argument = formatToolArgument(call.name, call.arguments)
@@ -155,8 +150,8 @@ private fun describeCall(call: ToolCallBlock, result: Message?, running: Boolean
         id = call.id,
         toolName = call.name,
         argument = argument,
-        startedAt = if (toolResult.hasStartedAt()) toolResult.startedAt.epochMillis() else null,
-        finishedAt = if (toolResult.hasFinishedAt()) toolResult.finishedAt.epochMillis() else null,
+        startedAt = toolResult?.startedAt,
+        finishedAt = toolResult?.finishedAt,
         running = running,
         detail = output.detail,
         via = output.via,

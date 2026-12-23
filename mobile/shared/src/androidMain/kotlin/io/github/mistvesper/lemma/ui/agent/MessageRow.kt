@@ -1,7 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
-import io.github.mistvesper.gen.lemma.v1.Message
+import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.ui.components.MarkdownChunk
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 

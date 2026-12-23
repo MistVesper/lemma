@@ -1,18 +1,20 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.InputDelivery
-import io.github.mistvesper.gen.lemma.v1.ListMessagesResponse
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.MessageStatus
-import io.github.mistvesper.gen.lemma.v1.SendInputRequest
-import io.github.mistvesper.gen.lemma.v1.SessionEvent
-import io.github.mistvesper.gen.lemma.v1.TurnOutcome
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.sendInputRequest
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.epochTimestamp
+import io.github.mistvesper.lemma.core.BranchTarget
+import io.github.mistvesper.lemma.core.Failure
+import io.github.mistvesper.lemma.core.InputDelivery
+import io.github.mistvesper.lemma.core.ListMessagesReply
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.MessageStatus
+import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.SessionEvent
+import io.github.mistvesper.lemma.core.SessionEventKind
+import io.github.mistvesper.lemma.core.TurnOutcome
+import io.github.mistvesper.lemma.core.TurnParams
+import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.data.ModelSelection
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
@@ -98,7 +100,7 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
                 fail(e.failure)
                 return false
             }
-        val user = pending.user.copy { id = sent.messageId }
+        val user = pending.user.copy(id = sent.messageId)
         update { WatchState(it.messages, user.id, openLive(listOf(user))) }
         return true
     }
@@ -131,12 +133,13 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
             synchronized(lock) {
                 for (event in events) {
                     state = applySessionEvent(state, event)
-                    val kind: SessionEvent.KindCase = event.kindCase
+                    val kind = event.kind
                     kind.endedTurn()?.let(::endWith)
                     structural =
                         structural ||
-                            (kind != SessionEvent.KindCase.BLOCK_DELTA &&
-                                kind != SessionEvent.KindCase.TOOL_CALL_UPDATED)
+                            (kind !is SessionEventKind.TextDelta &&
+                                kind !is SessionEventKind.ThinkingDelta &&
+                                kind !is SessionEventKind.ToolCallUpdated)
                 }
                 state
             }
@@ -145,33 +148,24 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
 
     private suspend fun restart(): Boolean {
         val loaded = host.api.listMessages(host.sessionId)
-        update { WatchState(loaded.messagesList, loaded.leafIdOrNull, openLive(emptyList())) }
-        return loaded.hasActiveMessageId()
+        update { WatchState(loaded.messages, loaded.leafIdOrNull, openLive(emptyList())) }
+        return loaded.activeMessageId != null
     }
 
     private fun end(lastOutcome: TurnOutcome?) {
         if (lastOutcome == null) {
-            close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, null)
+            close(TurnState.Done, MessageStatus.DONE, null)
             return
         }
-        val kind: TurnOutcome.KindCase = lastOutcome.kindCase
-        when (kind) {
-            TurnOutcome.KindCase.ERROR ->
-                close(
-                    TurnState.Failed,
-                    MessageStatus.MESSAGE_STATUS_ERROR,
-                    lastOutcome.error.failure,
-                )
-            TurnOutcome.KindCase.ABORTED ->
-                close(TurnState.Aborted, MessageStatus.MESSAGE_STATUS_ABORTED, null)
-            TurnOutcome.KindCase.DONE,
-            TurnOutcome.KindCase.KIND_NOT_SET ->
-                close(TurnState.Done, MessageStatus.MESSAGE_STATUS_DONE, null)
+        when (lastOutcome) {
+            is TurnOutcome.Error -> close(TurnState.Failed, MessageStatus.ERROR, lastOutcome.v1)
+            TurnOutcome.Aborted -> close(TurnState.Aborted, MessageStatus.ABORTED, null)
+            TurnOutcome.Done -> close(TurnState.Done, MessageStatus.DONE, null)
         }
     }
 
-    private fun fail(failure: Failure) {
-        close(TurnState.Failed, MessageStatus.MESSAGE_STATUS_ERROR, failure)
+    private fun fail(failure: ClientFailure) {
+        close(TurnState.Failed, MessageStatus.ERROR, (failure as? ClientFailure.Answered)?.failure)
     }
 
     /** Ends the open turn with [status] and, when it failed, [failure]. */
@@ -179,7 +173,7 @@ internal class LiveTurnRunner(private val host: LiveTurnHost, initial: WatchStat
         val closed =
             synchronized(lock) {
                 if (!state.live.turnOpen) return
-                closeTurn(state, status, failure, epochTimestamp(nowMillis())).also { state = it }
+                closeTurn(state, status, failure, nowMillis()).also { state = it }
             }
         endWith(turnState)
         commits.trySend(Commit(closed, immediate = true))
@@ -200,29 +194,33 @@ internal fun buildSendInputRequest(
     selection: ModelSelection?,
     delivery: InputDelivery,
     requestParentId: String?,
-): SendInputRequest = sendInputRequest {
-    this.sessionId = sessionId
-    this.content = content
-    selection?.let {
-        providerId = it.providerId
-        model = it.model
-    }
-    this.delivery = delivery
-    if (requestParentId != null) {
-        if (requestParentId.isEmpty()) fromRoot = true else parentMessageId = requestParentId
-    }
-}
+): SendInputRequest =
+    SendInputRequest(
+        sessionId = sessionId,
+        content = content,
+        providerId = selection?.providerId.orEmpty(),
+        model = selection?.model.orEmpty(),
+        delivery = delivery,
+        branch =
+            when (requestParentId) {
+                null -> BranchTarget.ActiveLeaf
+                "" -> BranchTarget.Root
+                else -> BranchTarget.Message(requestParentId)
+            },
+        webSearchMode = WebSearchMode.OFF,
+        params = TurnParams.ModelDefaults,
+    )
 
 /** The active leaf of this snapshot, or null when the session has none. */
-internal val ListMessagesResponse.leafIdOrNull: String?
-    get() = if (hasLeafId()) leafId else null
+internal val ListMessagesReply.leafIdOrNull: String?
+    get() = leafId
 
 internal fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
-private fun SessionEvent.KindCase.endedTurn(): TurnState? =
+private fun SessionEventKind.endedTurn(): TurnState? =
     when (this) {
-        SessionEvent.KindCase.TURN_DONE -> TurnState.Done
-        SessionEvent.KindCase.TURN_ABORTED -> TurnState.Aborted
-        SessionEvent.KindCase.TURN_ERROR -> TurnState.Failed
+        SessionEventKind.TurnDone -> TurnState.Done
+        SessionEventKind.TurnAborted -> TurnState.Aborted
+        is SessionEventKind.TurnError -> TurnState.Failed
         else -> null
     }

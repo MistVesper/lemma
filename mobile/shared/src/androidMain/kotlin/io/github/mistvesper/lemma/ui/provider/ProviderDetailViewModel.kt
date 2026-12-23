@@ -5,15 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.Model
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.providerModelsPatch
-import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.withTools
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.Model
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -21,11 +18,11 @@ import io.github.mistvesper.lemma.i18n.fieldText
 import io.github.mistvesper.lemma.i18n.otherText
 import kotlinx.coroutines.launch
 
-private val INLINE_FIELDS = setOf(FieldViolation.Field.FIELD_PROVIDER_BASE_URL)
+private val INLINE_FIELDS = setOf(Field.ProviderBaseUrl)
 
 /**
- * Edits one custom provider directly over Protobuf [Provider] and [Model] messages, building the
- * models it adds with the engine.
+ * Edits one custom provider directly over core [Provider] and [Model] messages, building the models
+ * it adds with the engine.
  */
 internal class ProviderDetailViewModel(
     private val api: LemmaApi,
@@ -97,18 +94,23 @@ internal class ProviderDetailViewModel(
         val trimmedPath = apiPath.trim()
         writes.launch {
             try {
-                val request = updateProviderRequest {
-                    id = provider.id
-                    if (trimmedKey != provider.apiKey) apiKey = trimmedKey
-                    if (trimmedUrl != provider.baseUrl) baseUrl = trimmedUrl
-                    if (trimmedPath != provider.apiPath) apiPath = trimmedPath
-                }
+                val request =
+                    UpdateProviderRequest(
+                        id = provider.id,
+                        name = null,
+                        baseUrl = trimmedUrl.takeIf { it != provider.baseUrl },
+                        apiKey = trimmedKey.takeIf { it != provider.apiKey },
+                        enabled = null,
+                        apiPath = trimmedPath.takeIf { it != provider.apiPath },
+                        modelsPath = null,
+                        models = null,
+                    )
                 show(api.updateProvider(request))
                 check.clear()
                 discardEdits()
             } catch (e: ServiceException) {
                 val failure = e.failure
-                baseUrlError = fieldText(failure, FieldViolation.Field.FIELD_PROVIDER_BASE_URL)
+                baseUrlError = fieldText(failure, Field.ProviderBaseUrl)
                 error = otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
             } finally {
                 saving = false
@@ -125,11 +127,17 @@ internal class ProviderDetailViewModel(
 
     fun setEnabled(enabled: Boolean) {
         clearFailure()
-        writes.update({ it.copy { this.enabled = enabled } }) { changed ->
-            updateProviderRequest {
-                id = changed.id
-                this.enabled = changed.enabled
-            }
+        writes.update({ it.copy(enabled = enabled) }) { changed ->
+            UpdateProviderRequest(
+                id = changed.id,
+                name = null,
+                baseUrl = null,
+                apiKey = null,
+                enabled = changed.enabled,
+                apiPath = null,
+                modelsPath = null,
+                models = null,
+            )
         }
     }
 
@@ -150,10 +158,16 @@ internal class ProviderDetailViewModel(
             try {
                 val saved =
                     api.updateProvider(
-                        updateProviderRequest {
-                            id = provider.id
-                            this.name = name
-                        }
+                        UpdateProviderRequest(
+                            id = provider.id,
+                            name = name,
+                            baseUrl = null,
+                            apiKey = null,
+                            enabled = null,
+                            apiPath = null,
+                            modelsPath = null,
+                            models = null,
+                        )
                     )
                 show(saved)
                 nameDraft = null
@@ -179,7 +193,7 @@ internal class ProviderDetailViewModel(
 
     fun addModel(model: String) {
         val id = model.trim()
-        if (id.isNotEmpty() && provider.modelsList.none { it.id == id }) {
+        if (id.isNotEmpty() && provider.models.none { it.id == id }) {
             clearFailure()
             addNewModels(listOf(id)) { current, added -> added + current }
         }
@@ -191,7 +205,11 @@ internal class ProviderDetailViewModel(
 
     fun setToolCalling(model: String, toolCalling: Boolean) {
         setModels { current ->
-            current.map { if (it.id == model) it.withTools(toolCalling) else it }
+            current.map {
+                if (it.id == model)
+                    it.copy(capabilities = it.capabilities.copy(tools = toolCalling))
+                else it
+            }
         }
     }
 
@@ -213,7 +231,7 @@ internal class ProviderDetailViewModel(
     fun addFetched(picked: List<String>) {
         fetched = null
         clearFailure()
-        val ids = picked.filterNot { id -> provider.modelsList.any { it.id == id } }
+        val ids = picked.filterNot { id -> provider.models.any { it.id == id } }
         if (ids.isNotEmpty()) {
             addNewModels(ids) { current, added -> current + added }
         }
@@ -251,20 +269,23 @@ internal class ProviderDetailViewModel(
 
     private fun saveModels(transform: (List<Model>) -> List<Model>) {
         writes.update({ previous ->
-            val updated = transform(previous.modelsList)
-            if (updated == previous.modelsList) {
+            val updated = transform(previous.models)
+            if (updated == previous.models) {
                 null
             } else {
-                previous.copy {
-                    models.clear()
-                    models.addAll(updated)
-                }
+                previous.copy(models = updated)
             }
         }) { changed ->
-            updateProviderRequest {
-                id = changed.id
-                models = providerModelsPatch { models.addAll(changed.modelsList) }
-            }
+            UpdateProviderRequest(
+                id = changed.id,
+                name = null,
+                baseUrl = null,
+                apiKey = null,
+                enabled = null,
+                apiPath = null,
+                modelsPath = null,
+                models = changed.models,
+            )
         }
     }
 

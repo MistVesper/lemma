@@ -3,9 +3,9 @@ package io.github.mistvesper.lemma.ui.provider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.mistvesper.gen.lemma.v1.Provider
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.failureNotice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -26,7 +26,7 @@ internal class ProviderCheck(
 
     val model: String?
         get() {
-            val available = provider().modelsList
+            val available = provider().models
             return pickedModel()?.takeIf { picked -> available.any { it.id == picked } }
                 ?: available.firstOrNull()?.id
         }

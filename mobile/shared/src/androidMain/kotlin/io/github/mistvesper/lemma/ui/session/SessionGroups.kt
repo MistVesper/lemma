@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.ui.session
 
-import io.github.mistvesper.gen.lemma.v1.Session
-import io.github.mistvesper.lemma.client.epochMillis
+import io.github.mistvesper.lemma.core.Session
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -50,9 +49,9 @@ internal fun groupSessions(
 ): List<SessionGroup> {
     val byPeriod =
         sessions
-            .sortedByDescending { if (it.hasUpdatedAt()) it.updatedAt.epochMillis() else 0L }
+            .sortedByDescending { it.updatedAt }
             .groupBy { session ->
-                val updatedAt = if (session.hasUpdatedAt()) session.updatedAt.epochMillis() else 0L
+                val updatedAt = session.updatedAt
                 val day = Instant.fromEpochMilliseconds(updatedAt).toLocalDateTime(timeZone)
                 val days = day.date.daysUntil(today)
                 when {

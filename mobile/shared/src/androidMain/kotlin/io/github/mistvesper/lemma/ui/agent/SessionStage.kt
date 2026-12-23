@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.gen.lemma.v1.Session
+import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.plainTextClipEntry

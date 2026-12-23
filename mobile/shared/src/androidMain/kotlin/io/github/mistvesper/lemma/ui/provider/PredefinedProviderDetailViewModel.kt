@@ -5,11 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.copy
-import io.github.mistvesper.gen.lemma.v1.updateProviderRequest
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 
@@ -60,10 +59,16 @@ internal class PredefinedProviderDetailViewModel(
             try {
                 val saved =
                     api.updateProvider(
-                        updateProviderRequest {
-                            id = provider.id
-                            apiKey = trimmed
-                        }
+                        UpdateProviderRequest(
+                            id = provider.id,
+                            name = null,
+                            baseUrl = null,
+                            apiKey = trimmed,
+                            enabled = null,
+                            apiPath = null,
+                            modelsPath = null,
+                            models = null,
+                        )
                     )
                 show(saved)
                 check.clear()
@@ -84,11 +89,17 @@ internal class PredefinedProviderDetailViewModel(
     fun setEnabled(enabled: Boolean) {
         if (enabled && !canEnable) return
         error = null
-        writes.update({ it.copy { this.enabled = enabled } }) { changed ->
-            updateProviderRequest {
-                id = changed.id
-                this.enabled = changed.enabled
-            }
+        writes.update({ it.copy(enabled = enabled) }) { changed ->
+            UpdateProviderRequest(
+                id = changed.id,
+                name = null,
+                baseUrl = null,
+                apiKey = null,
+                enabled = changed.enabled,
+                apiPath = null,
+                modelsPath = null,
+                models = null,
+            )
         }
     }
 

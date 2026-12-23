@@ -27,8 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.lemma.client.isPredefined
+import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.ProviderSource
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaButton
@@ -102,7 +102,8 @@ internal fun ProviderListScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
                     } else {
-                        val (predefined, custom) = viewModel.matches.partition { it.isPredefined }
+                        val (predefined, custom) =
+                            viewModel.matches.partition { it.source == ProviderSource.PREDEFINED }
                         ProviderGroup(
                             label = stringResource(Res.string.provider_predefined_group),
                             providers = predefined,

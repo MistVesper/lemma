@@ -36,8 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.gen.lemma.v1.Message
-import io.github.mistvesper.gen.lemma.v1.Provider
+import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res

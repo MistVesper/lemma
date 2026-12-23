@@ -5,13 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.gen.lemma.v1.ApiFormat
-import io.github.mistvesper.gen.lemma.v1.Failure
-import io.github.mistvesper.gen.lemma.v1.FieldViolation
-import io.github.mistvesper.gen.lemma.v1.Provider
-import io.github.mistvesper.gen.lemma.v1.createProviderRequest
+import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.ApiFormat
+import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.fieldText
@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 
 private val INLINE_FIELDS =
     setOf(
-        FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER,
-        FieldViolation.Field.FIELD_PROVIDER_BASE_URL,
+        Field.ProviderIdentifier,
+        Field.ProviderBaseUrl,
     )
 
 /**
@@ -33,7 +33,7 @@ internal class NewProviderViewModel(
     private val onCreate: (Provider) -> Unit,
 ) : ViewModel() {
 
-    var apiFormat by mutableStateOf(ApiFormat.API_FORMAT_OPENAI)
+    var apiFormat by mutableStateOf(ApiFormat.OPEN_AI_COMPATIBLE)
     var identifier by mutableStateOf("")
     var name by mutableStateOf("")
     var apiKey by mutableStateOf("")
@@ -70,14 +70,16 @@ internal class NewProviderViewModel(
             try {
                 val provider =
                     api.createProvider(
-                        createProviderRequest {
-                            apiFormat = this@NewProviderViewModel.apiFormat
-                            identifier = id
-                            name = this@NewProviderViewModel.name.trim().ifEmpty { id }
-                            baseUrl = this@NewProviderViewModel.baseUrl.trim()
-                            apiKey = this@NewProviderViewModel.apiKey.trim()
-                            apiPath = this@NewProviderViewModel.apiPath.trim()
-                        }
+                        CreateProviderRequest(
+                            apiFormat = this@NewProviderViewModel.apiFormat,
+                            identifier = id,
+                            name = this@NewProviderViewModel.name.trim().ifEmpty { id },
+                            baseUrl = this@NewProviderViewModel.baseUrl.trim(),
+                            apiKey = this@NewProviderViewModel.apiKey.trim(),
+                            apiPath = this@NewProviderViewModel.apiPath.trim(),
+                            modelsPath = "",
+                            models = emptyList(),
+                        )
                     )
                 onCreate(provider)
                 created = provider
@@ -89,9 +91,9 @@ internal class NewProviderViewModel(
         }
     }
 
-    private fun show(failure: Failure) {
-        identifierError = fieldText(failure, FieldViolation.Field.FIELD_PROVIDER_IDENTIFIER)
-        baseUrlError = fieldText(failure, FieldViolation.Field.FIELD_PROVIDER_BASE_URL)
+    private fun show(failure: ClientFailure) {
+        identifierError = fieldText(failure, Field.ProviderIdentifier)
+        baseUrlError = fieldText(failure, Field.ProviderBaseUrl)
         error = otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
     }
 }

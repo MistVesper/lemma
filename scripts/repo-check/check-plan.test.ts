@@ -109,28 +109,25 @@ void test("selectChecks maps each client's host crate to that client's checks", 
     assert.ok(!uniffiPlan.commands.includes("just desktop-build"));
 });
 
-void test("selectChecks rebuilds web and desktop when a contract generator changes", () => {
-    for (const script of [
-        "scripts/proto/gen-proto.ts",
-        "scripts/wire/gen-wire.ts",
-    ]) {
-        const plan = selectChecks([script], DEPENDENTS);
-        assert.ok(plan.commands.includes("just web-build"), script);
-        assert.ok(plan.commands.includes("just desktop-build"), script);
-        assert.deepEqual(plan.consentRequired, [], script);
-    }
+void test("selectChecks rebuilds web and desktop when the wire generator changes", () => {
+    const plan = selectChecks(["scripts/wire/gen-wire.ts"], DEPENDENTS);
+    assert.ok(plan.commands.includes("just web-build"));
+    assert.ok(plan.commands.includes("just desktop-build"));
+    assert.deepEqual(plan.consentRequired, []);
 });
 
 void test("selectChecks marks workspace Rust and Android checks as requiring consent", () => {
-    const plan = selectChecks(["proto/lemma/v1/session.proto"], DEPENDENTS);
-    assert.ok(plan.commands.includes("just proto-build"));
-    assert.ok(plan.consentRequired.includes("just rust-lint-check"));
-    assert.ok(plan.consentRequired.includes("just rust-test"));
-    assert.ok(plan.consentRequired.includes("just mobile-android-test"));
-
-    const cargoPlan = selectChecks(["Cargo.toml"], DEPENDENTS);
-    assert.ok(cargoPlan.consentRequired.includes("just rust-lint-check"));
-    assert.ok(cargoPlan.consentRequired.includes("just rust-test"));
+    const plan = selectChecks(
+        ["Cargo.toml", "mobile/shared/build.gradle.kts"],
+        DEPENDENTS,
+    );
+    assert.deepEqual(plan.consentRequired, [
+        "just rust-lint-check",
+        "just rust-test",
+        "just mobile-android-lint-check",
+        "just mobile-android-build",
+        "just mobile-android-test",
+    ]);
 });
 
 void test("selectChecks includes glossary-check when glossary.yaml or docs change", () => {

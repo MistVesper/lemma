@@ -4,12 +4,10 @@ import path from "node:path";
 import { ROOT_DIR, git, readText } from "../shared/repository.ts";
 import {
     ARCHITECTURE_PATH_RULES,
-    PROTO_SOURCE,
     checkCrateArchitecture,
     checkMobileBoundaries,
     checkNpmDependencyRanges,
     checkPathRuleCoverage,
-    checkProtoBuildList,
 } from "./architecture-rules.ts";
 import { reportProblems } from "./report-problems.ts";
 
@@ -39,15 +37,6 @@ const crateManifests = loadEntries(
 );
 checkCrateArchitecture(workspaceCargo, crateManifests, problems);
 
-const protoFiles = tracked.filter((file) => PROTO_SOURCE.test(file));
-const buildRsPath = "crates/lemma-proto/build.rs";
-checkProtoBuildList(
-    protoFiles,
-    buildRsPath,
-    readText(buildRsPath) ?? "",
-    problems,
-);
-
 const npmManifests = loadEntries(
     (file) => file === "package.json" || file.endsWith("/package.json"),
 );
@@ -59,8 +48,5 @@ const kotlinSources = loadEntries(
 checkMobileBoundaries(kotlinSources, problems);
 
 const totalChecked =
-    crateManifests.length +
-    protoFiles.length +
-    npmManifests.length +
-    kotlinSources.length;
+    crateManifests.length + npmManifests.length + kotlinSources.length;
 reportProblems(problems, `${totalChecked} architecture inputs`);

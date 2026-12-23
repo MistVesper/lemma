@@ -14,7 +14,7 @@ export function checkFileName(
 ): void {
     const base = path.posix.basename(file);
     const stem = base.split(".")[0] ?? base;
-    if (/\.(?:rs|py|proto)$/u.test(file)) {
+    if (/\.(?:rs|py)$/u.test(file)) {
         const binary =
             /\/src\/bin\/[^/]+\.rs$/u.test(file) && KEBAB_CASE.test(stem);
         if (!SNAKE_CASE.test(stem) && !binary) {

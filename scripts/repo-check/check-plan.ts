@@ -40,7 +40,6 @@ export function selectChecks(
     const touchesCode = (pattern: RegExp) =>
         nonDocFiles.some((f) => pattern.test(f));
 
-    const proto = touchesCode(/^proto\//u);
     const design = touchesCode(/^(?:design|scripts\/design-token)\//u);
     const tsShared = touches(
         /^(?:\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.base\.json)$/u,
@@ -63,22 +62,19 @@ export function selectChecks(
     ].toSorted();
     const touchesCrates = touchesCode(/^crates\//u);
     const rustWorkspace =
-        proto ||
         touches(RUST_WORKSPACE_FILES) ||
         (touchesCrates && touchedRustCrates.length === 0);
     const rust = rustWorkspace || rustCrates.length > 0;
     const wire = touchesCode(/^crates\/lemma-core\/src\//u);
     const web =
-        proto ||
         wire ||
         design ||
         tsShared ||
-        touchesCode(/^(?:web|i18n|scripts\/(?:proto|wire))\//u);
+        touchesCode(/^(?:web|i18n|scripts\/wire)\//u);
     const desktopHost =
         touches(/^desktop\//u) || touchesCode(/^crates\/lemma-napi\//u);
     const desktop = design || tsShared || web || desktopHost;
     const mobile =
-        proto ||
         wire ||
         design ||
         touchesCode(/^(?:mobile|i18n|crates\/lemma-uniffi)\//u);
@@ -94,11 +90,8 @@ export function selectChecks(
     const deadcode = touchesCode(
         /^(?:web\/|desktop\/|scripts\/|knip\.json$|package\.json$)/u,
     );
-    const glossary = docs || source || proto;
+    const glossary = docs || source;
 
-    if (proto) {
-        addRecipes("proto-lint-check", "proto-fmt-check", "proto-build");
-    }
     if (design) {
         addRecipes("design-gen");
     }

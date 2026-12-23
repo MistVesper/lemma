@@ -46,6 +46,8 @@ mod web_output;
 
 #[cfg(all(test, feature = "ts"))]
 mod ts_export;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
 
 pub use client_failure::ClientFailure;
 pub use dock_view::{DockView, FailedTurn};

@@ -24,7 +24,7 @@ version = "0.1.0"
 [workspace.dependencies]
 axum = "0.8.9"
 bytes = "1.12.1"
-chrono = { version = "0.4.45", features = ["serde"] }
+chrono = { version = "0.4.45", default-features = false, features = ["now", "serde"] }
 dotenvy = "0.15.7"
 dunce = "1.0.5"
 futures = "0.3.34"

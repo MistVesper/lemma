@@ -3,8 +3,8 @@ import { pathToFileURL } from "node:url";
 import type { CustomScheme } from "electron";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { APP_ORIGIN } from "./app-origin";
 import {
-    APP_ORIGIN,
     isAppUrl,
     registerAppScheme,
     serveApp,

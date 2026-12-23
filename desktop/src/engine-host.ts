@@ -1,8 +1,15 @@
+import type { MessagePortMain } from "electron";
+
 import { isHostCommand } from "./engine-host-protocol";
 import type { HostEvent } from "./engine-host-protocol";
 
+interface AddonConnection {
+    send(line: string): void;
+    close(): void;
+}
+
 interface AddonEngine {
-    endpoint(): { port: number; token: string };
+    connect(onFrame: (line: string | null) => void): AddonConnection;
     shutdown(): void;
     close(): Promise<void>;
 }
@@ -18,6 +25,7 @@ interface HostState {
 
 const [addonPath, dataDir] = process.argv.slice(2);
 const parent = process.parentPort;
+const openPorts = new Set<MessagePortMain>();
 
 const post = (event: HostEvent): void => {
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parentPort takes no target origin
@@ -29,6 +37,32 @@ const loadAddon = (file: string): Addon => {
     process.dlopen(module, file);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the addon's exports are declared by lemma-napi, which this build loads
     return module.exports as Addon;
+};
+
+const connect = (engine: AddonEngine, port: MessagePortMain): void => {
+    const connection = engine.connect((line) => {
+        if (line === null) {
+            disconnect();
+            return;
+        }
+        port.postMessage(line);
+    });
+    const disconnect = (): void => {
+        if (!openPorts.delete(port)) {
+            return;
+        }
+        connection.close();
+        port.close();
+    };
+    openPorts.add(port);
+    port.on("message", (event) => {
+        const line: unknown = event.data;
+        if (typeof line === "string") {
+            connection.send(line);
+        }
+    });
+    port.on("close", disconnect);
+    port.start();
 };
 
 const closeEngine = (engine: AddonEngine): void => {
@@ -54,8 +88,18 @@ const run = async (): Promise<void> => {
             console.error("engine host command rejected:", command);
             return;
         }
-        state.stopRequested = true;
         const opened = state.engine;
+        if (command.type === "connect") {
+            for (const port of event.ports) {
+                if (opened === null) {
+                    port.close();
+                } else {
+                    connect(opened, port);
+                }
+            }
+            return;
+        }
+        state.stopRequested = true;
         state.engine = null;
         if (opened !== null) {
             closeEngine(opened);
@@ -68,8 +112,7 @@ const run = async (): Promise<void> => {
         return;
     }
     state.engine = opened;
-    const { port, token } = opened.endpoint();
-    post({ type: "ready", port, token });
+    post({ type: "ready" });
 };
 
 // oxlint-disable-next-line unicorn/prefer-top-level-await -- the engine host is bundled as CommonJS, which has no top-level await

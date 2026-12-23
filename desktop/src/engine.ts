@@ -1,6 +1,6 @@
 import path from "node:path";
 import { app, utilityProcess } from "electron";
-import type { UtilityProcess } from "electron";
+import type { MessagePortMain, UtilityProcess } from "electron";
 
 import { appendDesktopLog } from "./desktop-log";
 import { addonFile } from "./engine-addon";
@@ -9,11 +9,6 @@ import type { HostCommand } from "./engine-host-protocol";
 
 const READY_TIMEOUT_MS = 10_000;
 const STOP_GRACE_MS = 5_000;
-
-export interface EngineEndpoint {
-    readonly baseUrl: string;
-    readonly token: string;
-}
 
 interface Running {
     proc: UtilityProcess;
@@ -26,13 +21,13 @@ interface Running {
 export interface EngineProcess {
     /** Calls `listener` when a ready engine exits without being stopped. */
     onExit(listener: (detail: string) => void): void;
+    /** Starts the engine process, which opens the engine over `userData`. */
+    start(): Promise<void>;
     /**
-     * Starts the engine process, which opens the engine over the `userData`
-     * directory and binds its loopback HTTP server.
+     * Connects the client holding the other end of `port` to a ready engine;
+     * closes `port` when none is running.
      */
-    start(): Promise<EngineEndpoint>;
-    /** Returns the active loopback endpoint while ready, or `null` otherwise. */
-    endpoint(): EngineEndpoint | null;
+    connect(port: MessagePortMain): void;
     /**
      * Asks the engine to settle its runs and exit, killing a ready engine that
      * outlives the 5s grace period. An engine that is still opening is awaited
@@ -49,21 +44,32 @@ const addonPath = (): string => {
     return path.join(__dirname, "../../../target", profile, addonFile());
 };
 
-const post = (proc: UtilityProcess, command: HostCommand): void => {
-    proc.postMessage(command, []);
+const post = (
+    proc: UtilityProcess,
+    command: HostCommand,
+    ports: MessagePortMain[],
+): void => {
+    proc.postMessage(command, ports);
 };
+
+const isServing = (run: Running): boolean => run.ready && !run.stopping;
 
 /** Creates an isolated engine process controller. */
 export function createEngineProcess(): EngineProcess {
     let running: Running | null = null;
-    let currentEndpoint: EngineEndpoint | null = null;
     let exitListener: ((detail: string) => void) | null = null;
 
     return {
         onExit: (listener) => {
             exitListener = listener;
         },
-        endpoint: () => currentEndpoint,
+        connect: (port) => {
+            if (running === null || !isServing(running)) {
+                port.close();
+                return;
+            }
+            post(running.proc, { type: "connect" }, [port]);
+        },
         start: async () => {
             if (running !== null) {
                 throw new Error("engine already running");
@@ -81,7 +87,7 @@ export function createEngineProcess(): EngineProcess {
                 stopping: false,
             };
             running = run;
-            const readiness = Promise.withResolvers<EngineEndpoint>();
+            const readiness = Promise.withResolvers<"ready">();
             const timer = setTimeout(() => {
                 readiness.reject(
                     new Error("engine did not report readiness within 10s"),
@@ -97,10 +103,7 @@ export function createEngineProcess(): EngineProcess {
                 clearTimeout(timer);
                 if (message.type === "ready") {
                     run.ready = true;
-                    readiness.resolve({
-                        baseUrl: `http://127.0.0.1:${message.port}`,
-                        token: message.token,
-                    });
+                    readiness.resolve("ready");
                 } else {
                     readiness.reject(new Error(message.reason));
                     proc.kill();
@@ -108,14 +111,12 @@ export function createEngineProcess(): EngineProcess {
             });
             proc.on("exit", (code) => {
                 clearTimeout(timer);
-                const wasReady = currentEndpoint !== null;
                 running = null;
-                currentEndpoint = null;
                 exit.resolve("exited");
                 readiness.reject(
                     new Error(`engine exited before ready (code ${code})`),
                 );
-                if (wasReady) {
+                if (isServing(run)) {
                     appendDesktopLog(
                         `engine exited after ready with code ${code}`,
                     );
@@ -123,20 +124,15 @@ export function createEngineProcess(): EngineProcess {
                 }
             });
 
-            const resolved = await readiness.promise;
-            if (!run.stopping) {
-                currentEndpoint = resolved;
-            }
-            return resolved;
+            await readiness.promise;
         },
         stop: async () => {
             const current = running;
             if (current === null) {
                 return;
             }
-            currentEndpoint = null;
             current.stopping = true;
-            post(current.proc, { type: "stop" });
+            post(current.proc, { type: "stop" }, []);
             if (!current.ready) {
                 await current.exited;
                 return;

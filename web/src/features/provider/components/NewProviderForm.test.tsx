@@ -5,11 +5,11 @@ import { expect, it, vi } from "vitest";
 
 import { RpcError } from "@/rpc/errors";
 
+import type { NewProvider } from "../store";
 import { NewProviderForm } from "./NewProviderForm";
-import type { NewProviderData } from "./NewProviderForm";
 
 const renderForm = (
-    onSave = vi.fn<(data: NewProviderData) => Promise<void>>(() =>
+    onSave = vi.fn<(data: NewProvider) => Promise<void>>(() =>
         Promise.resolve(),
     ),
     onCancel = vi.fn<() => void>(),
@@ -110,7 +110,7 @@ it("creates a Gemini provider with its own name and custom paths", async () => {
 it("shows the violations of a refused save under the inputs they name", async () => {
     const user = userEvent.setup();
     renderForm(
-        vi.fn<(data: NewProviderData) => Promise<void>>(() =>
+        vi.fn<(data: NewProvider) => Promise<void>>(() =>
             Promise.reject(
                 new RpcError({
                     reason: {
@@ -146,7 +146,7 @@ it("shows the violations of a refused save under the inputs they name", async ()
 it("shows why the provider could not be created", async () => {
     const user = userEvent.setup();
     renderForm(
-        vi.fn<(data: NewProviderData) => Promise<void>>(() =>
+        vi.fn<(data: NewProvider) => Promise<void>>(() =>
             Promise.reject(
                 new RpcError({ reason: "internal", detail: "db: closed" }),
             ),
@@ -168,7 +168,7 @@ it("shows why the provider could not be created", async () => {
 
 it("shows nothing when saving was canceled", async () => {
     const user = userEvent.setup();
-    const onSave = vi.fn<(data: NewProviderData) => Promise<void>>(() =>
+    const onSave = vi.fn<(data: NewProvider) => Promise<void>>(() =>
         Promise.reject(new DOMException("canceled", "AbortError")),
     );
     renderForm(onSave);

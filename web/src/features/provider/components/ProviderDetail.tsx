@@ -219,7 +219,6 @@ export function ProviderDetail({
                         apiKey: values.apiKey,
                         baseUrl: values.baseUrl,
                         apiPath: values.apiPath,
-                        apiFormat: provider.apiFormat,
                     }}
                     disabled={dirty || missingKey}
                     onCheck={onCheck}

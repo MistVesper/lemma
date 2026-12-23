@@ -10,12 +10,7 @@ type Props = Parameters<typeof ConnectionCheck>[0];
 
 const props = (patch: Partial<Props> = {}): Props => ({
     models: ["m1", "m2"],
-    target: {
-        apiKey: "key",
-        baseUrl: "url",
-        apiPath: "path",
-        apiFormat: "openai",
-    },
+    target: { apiKey: "key", baseUrl: "url", apiPath: "path" },
     disabled: false,
     onCheck: () => Promise.resolve(),
     ...patch,
@@ -117,12 +112,7 @@ it("drops a result once the connection settings change", async () => {
     rerender(
         <ConnectionCheck
             {...props({
-                target: {
-                    apiKey: "other",
-                    baseUrl: "url",
-                    apiPath: "path",
-                    apiFormat: "openai",
-                },
+                target: { apiKey: "other", baseUrl: "url", apiPath: "path" },
                 onCheck: () => answer.promise,
             })}
         />,

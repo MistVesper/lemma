@@ -2,34 +2,20 @@ import { create } from "zustand";
 
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
+import type { UpdateProviderRequest } from "@/gen/wire/UpdateProviderRequest";
 import { providerClient } from "@/rpc/clients";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
 export type { CapabilityCatalogItem, Model, ParamCatalogItem, Provider };
 
-export interface ProviderPatch {
-    name?: string;
-    baseUrl?: string;
-    apiKey?: string;
-    enabled?: boolean;
-    apiPath?: string;
-    modelsPath?: string;
-    models?: Model[];
-}
+export type ProviderPatch = Omit<UpdateProviderRequest, "id">;
 
-export interface NewProvider {
-    apiFormat: ApiFormat;
-    identifier: string;
-    name: string;
-    baseUrl: string;
-    apiKey: string;
-    apiPath: string;
-    modelsPath: string;
-}
+export type NewProvider = Omit<CreateProviderRequest, "models">;
 
 export interface ProviderState {
     list: Provider[];

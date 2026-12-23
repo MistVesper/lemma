@@ -1,19 +1,17 @@
-import { Outlet } from "react-router";
+import { Outlet, useMatch } from "react-router";
 
 import { SidebarProvider } from "@/ui";
 
-import { useRouteHandle } from "../useRouteHandle";
 import { useStoredSidebar } from "./useStoredSidebar";
 
 const NOOP = () => {};
 
 /**
  * The root layout route of the app. It holds the sidebar state across the
- * layouts below, keeping the sidebar open while a route declares
- * `pinnedSidebar`.
+ * layouts below, keeping the sidebar open on the settings routes.
  */
 export function AppLayout() {
-    const pinned = useRouteHandle().pinnedSidebar === true;
+    const pinned = useMatch("/settings/*") !== null;
     const sidebar = useStoredSidebar();
 
     return (

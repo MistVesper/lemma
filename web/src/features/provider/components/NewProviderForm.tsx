@@ -22,17 +22,12 @@ import {
 
 import { API_FORMAT_I18N_KEYS, API_FORMATS } from "../api-format";
 import type { ConnectionValues } from "../connection";
+import type { NewProvider } from "../store";
 import { ConnectionFields } from "./ConnectionFields";
-
-export interface NewProviderData extends ConnectionValues {
-    apiFormat: ApiFormat;
-    identifier: string;
-    name: string;
-}
 
 interface NewProviderFormProps {
     index?: ReactNode;
-    onSave: (data: NewProviderData) => Promise<void>;
+    onSave: (data: NewProvider) => Promise<void>;
     onCancel: () => void;
 }
 

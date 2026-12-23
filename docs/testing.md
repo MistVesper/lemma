@@ -33,6 +33,7 @@ All four areas separate non-blocking coverage reporting (`just rust-cov`, `just 
 | `just source-check` | Tracked source files and crate/client boundaries | Pull request (`Repo CI`) and pre-push | Warns above 300 production lines; fails above 500 lines and on naming, marker, or boundary violations |
 | `just source-check-strict` | Tracked source files and crate/client boundaries | Periodic consolidation | Fails above the 300-line production file target and on naming, marker, or boundary violations |
 | `just deadcode-check` | TypeScript (`web/`, `desktop/`, `scripts/`) via `knip` | Pull request (`Repo CI`) and pre-push | Fails on unused files, exports, or dependencies ([knip.json](../knip.json)) |
+| `just rust-lint-check` | Rust workspace, then `lemma-surface` for `wasm32-unknown-unknown` | Pull request (`Rust CI`); `just check-plan` selects it or its per-crate form pre-push | Fails on any Clippy warning; the second run lints `wasm.rs`, which only that target compiles |
 | `just dup-check` | Source files via `jscpd` | Periodic consolidation ([lemma-refactor](../.agents/skills/lemma-refactor/SKILL.md)) | Prints clone counts and exits 0 (no failure threshold in [.jscpd.json](../.jscpd.json)) |
 | `just rust-cov-strict`, `just web-cov-strict`, `just desktop-cov-strict`, `just mobile-android-cov-strict` | Rust, Web, Desktop, Android | Periodic consolidation | Enforces 100% coverage across each area |
 
@@ -41,7 +42,9 @@ All four areas separate non-blocking coverage reporting (`just rust-cov`, `just 
 Prefer shipping implementations and fake only the model network boundary:
 
 - Use temporary directories for Rust storage and tools, create storage faults in the file system (such as a directory in the place of a staged file), and feed scripted vendor SSE or loopback HTTP responses into real adapters, `Engine`, and `ClientConnection`.
+- Test the reduction of the session view state in `crates/lemma-surface`, once for all three clients. Its tests are deterministic: they pass the current time into `SessionSurface`, answer every returned effect themselves, and need no I/O, timer, or engine.
 - On Android, run `SettingsRepository` over `MapSettings` and test `UniffiLemmaApi` against the host build of `lemma-uniffi` in the test process with a loopback mock model server.
+- Run web tests against the real `surface.wasm`: `virtualServers` in [web/vite.config.ts](../web/vite.config.ts) lets `happy-dom` fetch it from `web/src/gen/` without a dev server.
 - Use vitest fake timers for time-dependent web logic.
 
 ## Writing tests

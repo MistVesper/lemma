@@ -3,7 +3,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
 use lemma_core::wire::{Reply, Request, WatchRequest};
 use lemma_core::{Failure, FailureReason};
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
@@ -18,7 +17,6 @@ use crate::data_dir_lock::DataDirLock;
 use crate::engine_open_error::EngineOpenError;
 use crate::logging;
 use crate::request::{self, RequestHandler};
-use crate::rpc;
 use crate::watch::Watch;
 
 type HostConnector = HttpConnector<ReqwestTransport>;
@@ -36,7 +34,6 @@ pub struct Engine {
 struct EngineInner {
     handler: RequestHandler<HostConnector>,
     agent: Arc<Agent<HostConnector>>,
-    router: Router,
     /// Read by every local call while it runs, and written only by [`Engine::close`].
     local_calls: Arc<RwLock<()>>,
     data_dir_lock: DataDirLock,
@@ -67,21 +64,14 @@ impl Engine {
             Arc::clone(&providers),
             Some(transport),
         ));
-        let router = rpc::build_router(Arc::clone(&providers), &agent);
         Ok(Self {
             inner: Arc::new(EngineInner {
                 handler: RequestHandler::new(providers, Arc::clone(&agent)),
                 agent,
-                router,
                 local_calls: Arc::default(),
                 data_dir_lock,
             }),
         })
-    }
-
-    /// The Connect router serving the engine's services.
-    pub fn router(&self) -> Router {
-        self.inner.router.clone()
     }
 
     /// Answers `request` with the [`Reply`] variant of the same name.

@@ -1,1 +1,1 @@
-doc-valid-idents = ["ConnectRPC", "DeepSeek", "OpenAI", "UniFFI", ".."]
+doc-valid-idents = ["DeepSeek", "OpenAI", "UniFFI", ".."]

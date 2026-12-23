@@ -28,7 +28,4 @@ pub enum EngineOpenError {
     /// `drafts.json` could not be read or parsed, or `sessions/` could not be listed.
     #[error("open sessions: {0}")]
     Sessions(SessionError),
-    /// Binding the loopback TCP listener failed.
-    #[error("bind loopback listener: {0}")]
-    Bind(String),
 }

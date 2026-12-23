@@ -92,7 +92,6 @@ mod tests {
                 title: String::new(),
                 leaf_id: messages.last().map(|message| message.id),
                 directory: None,
-                created_at: now(),
                 updated_at: now(),
             };
             Self {
@@ -316,7 +315,6 @@ mod tests {
     fn a_missing_ancestor_is_an_error() {
         let orphan = persist::settled(
             Uuid::from_u128(1),
-            Uuid::from_u128(900),
             Some(Uuid::from_u128(404)),
             persist::user("input".to_owned()),
             now(),

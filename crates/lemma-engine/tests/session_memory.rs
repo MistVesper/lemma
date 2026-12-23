@@ -84,10 +84,9 @@ fn answer(text: &str) -> [Result<StreamEvent, ModelError>; 2] {
     ]
 }
 
-fn message(env_session: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMessage {
+fn message(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
     StoredMessage {
         id: Uuid::new_v4(),
-        session_id: env_session,
         parent_id,
         body,
         status: MessageStatus::Done,
@@ -151,13 +150,12 @@ async fn loading_an_interrupted_turn_closes_it_without_calling_the_model()
     };
     let env = setup(adapter, false).await?;
     let user = message(
-        env.session_id,
         None,
         Message::User {
             content: text("crashed turn"),
         },
     );
-    append_logged(&env.sessions, &[&user]).await?;
+    append_logged(&env.sessions, env.session_id, &[&user]).await?;
 
     let loaded = env.agent.list_messages(env.session_id).await?;
 
@@ -263,7 +261,6 @@ async fn an_idle_unwatched_session_reads_its_log_again() -> Result<(), Box<dyn E
     env.run(env.request()).await?;
     let leaf = env.agent.list_messages(env.session_id).await?.leaf_id;
     let elsewhere = message(
-        env.session_id,
         leaf,
         Message::Assistant {
             content: text("written while the session was not in memory"),
@@ -271,7 +268,7 @@ async fn an_idle_unwatched_session_reads_its_log_again() -> Result<(), Box<dyn E
             usage: None,
         },
     );
-    append_logged(&env.sessions, &[&elsewhere]).await?;
+    append_logged(&env.sessions, env.session_id, &[&elsewhere]).await?;
 
     let reloaded = env.agent.list_messages(env.session_id).await?;
 
@@ -316,11 +313,10 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
     let env = setup(Answers::default(), false).await?;
     let user = |parent_id| {
         let content = text("question");
-        message(env.session_id, parent_id, Message::User { content })
+        message(parent_id, Message::User { content })
     };
     let first = user(None);
     let step = message(
-        env.session_id,
         Some(first.id),
         Message::Assistant {
             content: vec![ContentBlock::ToolCall(ToolCall::new(
@@ -333,7 +329,6 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
         },
     );
     let result = message(
-        env.session_id,
         Some(step.id),
         Message::ToolResult {
             tool_call_id: "c1".to_owned(),
@@ -347,7 +342,6 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
     );
     let steer = user(Some(result.id));
     let reply = message(
-        env.session_id,
         Some(steer.id),
         Message::Assistant {
             content: text("steered"),
@@ -355,7 +349,12 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
             usage: None,
         },
     );
-    append_logged(&env.sessions, &[&first, &step, &result, &steer, &reply]).await?;
+    append_logged(
+        &env.sessions,
+        env.session_id,
+        &[&first, &step, &result, &steer, &reply],
+    )
+    .await?;
 
     env.agent
         .set_session_leaf(env.session_id, Some(result.id))

@@ -100,7 +100,6 @@ impl SessionService {
             title: String::new(),
             leaf_id: None,
             directory: directory.clone(),
-            created_at: now,
             updated_at: now,
         };
         let header = SessionEntry::Header {

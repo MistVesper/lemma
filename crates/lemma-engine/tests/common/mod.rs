@@ -226,13 +226,14 @@ pub(crate) fn watch_events<C: Connector, T: HttpTransport + Debug>(
     Ok(frames.flat_map(|frame| stream::iter(frame.events)))
 }
 
-/// Appends `messages` to their session logs as an earlier engine run would have.
+/// Appends `messages` to the log of `session_id` as an earlier engine run would have.
 pub(crate) async fn append_logged(
     sessions: &SessionService,
+    session_id: Uuid,
     messages: &[&StoredMessage],
 ) -> Result<(), Box<dyn Error>> {
+    let (_, mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
     for &message in messages {
-        let (_, mut log) = SessionLogWriter::load(sessions.log_path(message.session_id)).await?;
         log.append(&[SessionEntry::from(message)]).await?;
     }
     Ok(())

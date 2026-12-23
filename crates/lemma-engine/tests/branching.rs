@@ -43,12 +43,11 @@ impl Adapter for RecordingAdapter {
     }
 }
 
-fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMessage {
+fn stored(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
     let now = DateTime::from_timestamp_millis(NEXT_MILLIS.fetch_add(1, Ordering::Relaxed))
         .unwrap_or_default();
     StoredMessage {
         id: Uuid::new_v4(),
-        session_id,
         parent_id,
         body,
         status: MessageStatus::Done,
@@ -169,14 +168,12 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     let env = setup(RecordingAdapter(Arc::clone(&recorded)), true).await?;
 
     let user = stored(
-        env.session_id,
         None,
         Message::User {
             content: vec![text("start")],
         },
     );
     let mut same_origin_assistant = stored(
-        env.session_id,
         Some(user.id),
         Message::Assistant {
             content: vec![
@@ -204,7 +201,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     same_origin_assistant.model = Some("m".to_owned());
 
     let tool_result = stored(
-        env.session_id,
         Some(same_origin_assistant.id),
         Message::ToolResult {
             tool_call_id: "a1".to_owned(),
@@ -218,7 +214,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     );
 
     let mut foreign_model_assistant = stored(
-        env.session_id,
         Some(tool_result.id),
         Message::Assistant {
             content: vec![
@@ -249,7 +244,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     foreign_model_assistant.model = Some("other-model".to_owned());
 
     let unsigned_thinking_only_shell = stored(
-        env.session_id,
         Some(foreign_model_assistant.id),
         Message::Assistant {
             content: vec![
@@ -269,7 +263,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     unsigned_shell.status = MessageStatus::Aborted;
 
     let mut empty_placeholder = stored(
-        env.session_id,
         Some(unsigned_shell.id),
         Message::Assistant {
             content: vec![text("")],
@@ -281,6 +274,7 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
 
     append_logged(
         &env.sessions,
+        env.session_id,
         &[
             &user,
             &same_origin_assistant,

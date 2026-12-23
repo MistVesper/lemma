@@ -227,7 +227,6 @@ mod tests {
             title: "Original".to_owned(),
             leaf_id,
             directory: None,
-            created_at: DateTime::UNIX_EPOCH,
             updated_at: DateTime::UNIX_EPOCH,
         }
     }
@@ -241,7 +240,6 @@ mod tests {
         let id = Uuid::new_v4();
         tree.push(Arc::new(StoredMessage {
             id,
-            session_id: tree.meta.id,
             parent_id,
             body,
             status,

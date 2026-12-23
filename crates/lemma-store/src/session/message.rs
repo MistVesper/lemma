@@ -8,8 +8,6 @@ use uuid::Uuid;
 pub struct Message {
     /// Message id.
     pub id: Uuid,
-    /// Owning session id.
-    pub session_id: Uuid,
     /// Parent message id; `None` for root messages.
     pub parent_id: Option<Uuid>,
     /// Canonical message payload.
@@ -68,7 +66,6 @@ mod tests {
     fn sample(body: CoreMessage) -> Message {
         Message {
             id: Uuid::new_v4(),
-            session_id: Uuid::new_v4(),
             parent_id: None,
             body,
             status: MessageStatus::Done,

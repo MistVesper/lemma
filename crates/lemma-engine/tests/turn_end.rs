@@ -141,7 +141,6 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
     let missing = Uuid::new_v4();
     let dangling_assistant = StoredMessage {
         id: Uuid::new_v4(),
-        session_id: env.session_id,
         parent_id: Some(missing),
         body: Message::Assistant {
             content: Vec::new(),
@@ -156,7 +155,7 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
         label: None,
         created_at: Utc::now(),
     };
-    append_logged(&env.sessions, &[&dangling_assistant]).await?;
+    append_logged(&env.sessions, env.session_id, &[&dangling_assistant]).await?;
 
     let events = env.run(env.request()).await?;
 

@@ -126,7 +126,6 @@ mod tests {
     fn stored(body: Message) -> StoredMessage {
         StoredMessage {
             id: Uuid::from_u128(1),
-            session_id: Uuid::from_u128(2),
             parent_id: None,
             body,
             status: MessageStatus::Done,

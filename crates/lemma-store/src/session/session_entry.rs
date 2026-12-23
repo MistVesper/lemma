@@ -89,8 +89,6 @@ pub struct ParsedSessionLog {
     pub title: String,
     /// Active leaf UUID reconstructed from message appends and explicit `Leaf` entries.
     pub leaf_id: Option<Uuid>,
-    /// Creation timestamp from `Header`.
-    pub created_at: DateTime<Utc>,
     /// Latest mutation timestamp across all entries.
     pub updated_at: DateTime<Utc>,
     /// All settled messages in append order with labels projected.
@@ -106,7 +104,6 @@ impl ParsedSessionLog {
             title: self.title.clone(),
             leaf_id: self.leaf_id,
             directory: self.directory.clone(),
-            created_at: self.created_at,
             updated_at: self.updated_at,
         }
     }
@@ -200,7 +197,6 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 index_by_id.insert(message_id, messages.len());
                 messages.push(Message {
                     id: message_id,
-                    session_id: id,
                     parent_id,
                     body: *body,
                     status,
@@ -247,7 +243,6 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
         directory,
         title,
         leaf_id,
-        created_at,
         updated_at,
         messages,
     })

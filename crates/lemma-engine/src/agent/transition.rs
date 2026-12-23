@@ -243,7 +243,6 @@ mod tests {
                 title: String::new(),
                 leaf_id: None,
                 directory: None,
-                created_at: at(0),
                 updated_at: at(0),
             };
             Self {

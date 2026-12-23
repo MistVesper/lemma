@@ -1,21 +1,8 @@
-import { create } from "@bufbuild/protobuf";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
 import type { ModelProviderGroup } from "@/features/provider";
-import {
-    ParamValueSchema,
-    RequestParamsSchema,
-    WebSearchMode,
-} from "@/gen/lemma/v1/agent_pb";
-import {
-    ApiFormat,
-    ModelCapabilitiesSchema,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
+import { wireCapabilities, wireModel, wireParamItem } from "@/testing/wire";
 
 import { SESSION_REQUEST_CODEC, sessionRequestKey } from "./session-request";
 import type { TurnTarget } from "./turn-target";
@@ -25,24 +12,21 @@ import { useSessionRequest } from "./useSessionRequest";
 const M1: ModelSelection = { providerId: "p1", model: "m1" };
 
 const CATALOG = [
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "stream",
-        surface: ParamSurface.PARAMS,
-        template: create(ParamSpecSchema, {
-            key: "stream",
-            domain: { case: "flag", value: {} },
-        }),
+        surface: "params",
+        template: { key: "stream", domain: { kind: "bool" } },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "temperature",
-        surface: ParamSurface.PARAMS,
+        surface: "params",
         step: 0.1,
-        template: create(ParamSpecSchema, {
+        template: {
             key: "temperature",
-            domain: { case: "floatRange", value: { min: 0, max: 2 } },
-        }),
+            domain: { kind: "float_range", min: 0, max: 2 },
+        },
     }),
 ];
 
@@ -54,32 +38,30 @@ const chat = (
         id: "p1",
         name: "Acme",
         enabled: true,
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai",
         models: [
-            create(ModelSchema, {
+            wireModel({
                 id: "m1",
                 name: "Model One",
                 enabled: true,
-                capabilities: create(ModelCapabilitiesSchema, {
+                capabilities: wireCapabilities({
                     tools: true,
-                    deepseekWebSearch,
+                    deepseek_web_search: deepseekWebSearch,
                 }),
                 params: [
-                    create(ParamSpecSchema, {
+                    {
                         key: "stream",
-                        domain: { case: "flag", value: { defaultValue: true } },
-                    }),
-                    create(ParamSpecSchema, {
+                        domain: { kind: "bool", default_value: true },
+                    },
+                    {
                         key: "temperature",
                         domain: {
-                            case: "floatRange",
-                            value: {
-                                min: 0,
-                                max: 2,
-                                defaultValue: temperature,
-                            },
+                            kind: "float_range",
+                            min: 0,
+                            max: 2,
+                            default_value: temperature,
                         },
-                    }),
+                    },
                 ],
             }),
         ],
@@ -111,17 +93,14 @@ it("targets a turn with the model defaults and pins them for the session", () =>
     expect(first).toEqual({
         providerId: "p1",
         model: "m1",
-        webSearchMode: WebSearchMode.TOOL,
-        params: create(RequestParamsSchema, {
-            values: {
-                stream: create(ParamValueSchema, {
-                    kind: { case: "flag", value: true },
-                }),
-                temperature: create(ParamValueSchema, {
-                    kind: { case: "floatVal", value: 0.7 },
-                }),
+        webSearchMode: "tool",
+        params: {
+            case: "explicit",
+            value: {
+                stream: { case: "bool", value: true },
+                temperature: { case: "float", value: 0.7 },
             },
-        }),
+        },
     });
     rerender({ groups: chat(1.2) });
 
@@ -133,18 +112,13 @@ it("targets a turn with the model defaults and pins them for the session", () =>
 it("keeps the web search mode the session chose", () => {
     localStorage.setItem(
         sessionRequestKey("s1"),
-        SESSION_REQUEST_CODEC.serialize({
-            webSearchMode: WebSearchMode.OFF,
-            params: {},
-        }),
+        SESSION_REQUEST_CODEC.serialize({ webSearchMode: "off", params: {} }),
     );
     const { result } = renderHook(() =>
         useSessionRequest("s1", chat(0.7), CATALOG, M1),
     );
 
-    expect(targetOf(result.current.turnTarget, M1)?.webSearchMode).toBe(
-        WebSearchMode.OFF,
-    );
+    expect(targetOf(result.current.turnTarget, M1)?.webSearchMode).toBe("off");
 });
 
 it("sends empty params for a model the providers no longer list", () => {
@@ -160,8 +134,8 @@ it("sends empty params for a model the providers no longer list", () => {
     ).toEqual({
         providerId: "p9",
         model: "gone",
-        webSearchMode: WebSearchMode.TOOL,
-        params: create(RequestParamsSchema),
+        webSearchMode: "tool",
+        params: { case: "explicit", value: {} },
     });
     expect(localStorage.getItem(sessionRequestKey("s1"))).toBeNull();
 });
@@ -171,7 +145,7 @@ it("switches the selected model's parameters and the session's web search mode",
         useSessionRequest("s1", chat(0.7, true), CATALOG, M1),
     );
     expect(result.current.builtinWebSearch).toBe(true);
-    expect(result.current.webSearchMode).toBe(WebSearchMode.TOOL);
+    expect(result.current.webSearchMode).toBe("tool");
     expect(
         Object.fromEntries(
             result.current.params.map(({ name, state }) => [name, state]),
@@ -189,21 +163,18 @@ it("switches the selected model's parameters and the session's web search mode",
         });
     });
     act(() => {
-        result.current.setWebSearchMode(WebSearchMode.BUILTIN);
+        result.current.setWebSearchMode("builtin");
     });
 
-    expect(result.current.webSearchMode).toBe(WebSearchMode.BUILTIN);
+    expect(result.current.webSearchMode).toBe("builtin");
     expect(targetOf(result.current.turnTarget, M1)).toEqual({
         providerId: "p1",
         model: "m1",
-        webSearchMode: WebSearchMode.BUILTIN,
-        params: create(RequestParamsSchema, {
-            values: {
-                stream: create(ParamValueSchema, {
-                    kind: { case: "flag", value: true },
-                }),
-            },
-        }),
+        webSearchMode: "builtin",
+        params: {
+            case: "explicit",
+            value: { stream: { case: "bool", value: true } },
+        },
     });
 });
 

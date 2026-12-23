@@ -1,10 +1,8 @@
-import type {
-    SessionEvent,
-    TurnOutcome,
-    WatchSessionResponse,
-} from "@/gen/lemma/v1/agent_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import type { SessionEvent } from "@/gen/wire/SessionEvent";
+import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { TurnOutcome } from "@/gen/wire/TurnOutcome";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import { abortableDelay } from "@/store/abortable-delay";
 import { reconnectDelayMs } from "@/store/reconnect-delay";
 
@@ -13,9 +11,9 @@ import { isTerminalWatchFailure } from "./terminal-watch-error";
 export interface WatchReconnectHandlers {
     signal: AbortSignal;
     openStream: (
-        afterSeq: bigint,
-        epoch: bigint,
-    ) => AsyncIterable<WatchSessionResponse>;
+        afterSeq: number,
+        epoch: number,
+    ) => AsyncIterable<SessionFrame>;
     applyBatch: (events: readonly SessionEvent[]) => void;
     /**
      * Reloads the session after a `reset` frame or a stream that ended without
@@ -27,12 +25,12 @@ export interface WatchReconnectHandlers {
     onEnd: (lastOutcome: TurnOutcome | undefined) => void;
     onAborted: () => void;
     /** The engine refused the watch; `failure` is what it answered with. */
-    onFailed: (failure: Failure) => void;
+    onFailed: (failure: ClientFailure) => void;
     onReconnecting: (reconnecting: boolean) => void;
 }
 
 /**
- * Consumes a batched `WatchSession` stream, tracking `(afterSeq, epoch)` across
+ * Consumes a batched `watchSession` stream, tracking `(afterSeq, epoch)` across
  * transport drops. While the watch is active, every stream that throws and
  * every stream that ends without any frame reconnects after a delay that grows
  * with each consecutive failure and resets once a frame arrives; a failure only
@@ -45,8 +43,8 @@ export async function consumeWatchWithReconnect(
     h: WatchReconnectHandlers,
 ): Promise<void> {
     const cursor = {
-        afterSeq: 0n,
-        epoch: 0n,
+        afterSeq: 0,
+        epoch: 0,
         restart: false,
         reconnecting: false,
         lastOutcome: undefined as TurnOutcome | undefined,
@@ -81,9 +79,7 @@ export async function consumeWatchWithReconnect(
                 sawFrame = true;
                 failures = 0;
                 setReconnecting(false);
-                if (frame.epoch !== 0n) {
-                    cursor.epoch = frame.epoch;
-                }
+                cursor.epoch = frame.epoch;
                 if (frame.lastOutcome !== undefined) {
                     cursor.lastOutcome = frame.lastOutcome;
                 }
@@ -98,8 +94,8 @@ export async function consumeWatchWithReconnect(
                 }
             }
             if (cursor.restart) {
-                cursor.afterSeq = 0n;
-                cursor.epoch = 0n;
+                cursor.afterSeq = 0;
+                cursor.epoch = 0;
                 continue;
             }
             if (sawFrame) {
@@ -108,8 +104,8 @@ export async function consumeWatchWithReconnect(
                 return;
             }
             cursor.restart = true;
-            cursor.afterSeq = 0n;
-            cursor.epoch = 0n;
+            cursor.afterSeq = 0;
+            cursor.epoch = 0;
         } catch (cause) {
             if (h.signal.aborted) {
                 setReconnecting(false);

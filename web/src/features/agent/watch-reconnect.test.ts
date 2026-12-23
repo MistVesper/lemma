@@ -1,56 +1,33 @@
-import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
-import {
-    SessionEventSchema,
-    TurnOutcomeSchema,
-    WatchSessionResponseSchema,
-} from "@/gen/lemma/v1/agent_pb";
-import type {
-    SessionEvent,
-    TurnOutcome,
-    WatchSessionResponse,
-} from "@/gen/lemma/v1/agent_pb";
-import { FailureSchema } from "@/gen/lemma/v1/errors_pb";
+import type { SessionEvent } from "@/gen/wire/SessionEvent";
+import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { TurnOutcome } from "@/gen/wire/TurnOutcome";
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import type { ClientFailureReason } from "@/rpc/errors";
+import { wireEvent, wireFrame } from "@/testing/wire";
 
 import { consumeWatchWithReconnect } from "./watch-reconnect";
 import type { WatchReconnectHandlers } from "./watch-reconnect";
 
-const DONE = create(TurnOutcomeSchema, { kind: { case: "done", value: {} } });
+const DONE: TurnOutcome = { case: "done" };
 
-const refused = (
-    code: Code,
-    value: MessageInitShape<typeof FailureSchema>,
-): ConnectError =>
-    new ConnectError("refused", code, undefined, [
-        { desc: FailureSchema, value },
-    ]);
-
-const textDelta = (seq: bigint): SessionEvent =>
-    create(SessionEventSchema, {
-        seq,
-        kind: {
-            case: "blockDelta",
-            value: {
-                blockIndex: 0,
-                part: { case: "text", value: { content: "hi" } },
-            },
-        },
+const textDelta = (seq: number): SessionEvent =>
+    wireEvent(seq, {
+        case: "textDelta",
+        value: { blockIndex: 0, content: "hi" },
     });
 
 const frame = (
     events: readonly SessionEvent[],
-    extra: { epoch?: bigint; reset?: boolean; lastOutcome?: TurnOutcome } = {},
-): WatchSessionResponse =>
-    create(WatchSessionResponseSchema, { events: [...events], ...extra });
+    extra: Partial<SessionFrame> = {},
+): SessionFrame => wireFrame([...events], extra);
 
 async function* stream(
-    items: readonly WatchSessionResponse[],
+    items: readonly SessionFrame[],
     failure?: Error,
-): AsyncGenerator<WatchSessionResponse> {
+): AsyncGenerator<SessionFrame> {
     await Promise.resolve();
     yield* items;
     if (failure !== undefined) {
@@ -58,7 +35,7 @@ async function* stream(
     }
 }
 
-const rejected = (cause: Error): AsyncIterable<WatchSessionResponse> => ({
+const rejected = (cause: Error): AsyncIterable<SessionFrame> => ({
     [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(cause) }),
 });
 
@@ -136,14 +113,14 @@ it("starts the wait over at 500 ms once a frame arrives", async () => {
     const { openStream, applyBatch, onEnd, onReconnecting, run } = makeWatch();
     openStream
         .mockReturnValueOnce(
-            stream([frame([textDelta(1n)])], new Error("dropped")),
+            stream([frame([textDelta(1)])], new Error("dropped")),
         )
         .mockReturnValueOnce(rejected(new Error("dropped")))
         .mockReturnValueOnce(
-            stream([frame([textDelta(2n)])], new Error("dropped")),
+            stream([frame([textDelta(2)])], new Error("dropped")),
         )
         .mockReturnValueOnce(
-            stream([frame([textDelta(3n)], { lastOutcome: DONE })]),
+            stream([frame([textDelta(3)], { lastOutcome: DONE })]),
         );
 
     const running = run();
@@ -155,10 +132,10 @@ it("starts the wait over at 500 ms once a frame arrives", async () => {
     await running;
 
     expect(cursors(openStream)).toEqual([
-        [0n, 0n],
-        [1n, 0n],
-        [1n, 0n],
-        [2n, 0n],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [2, 1],
     ]);
     expect(applyBatch).toHaveBeenCalledTimes(3);
     expect(onEnd).toHaveBeenCalledWith(DONE);
@@ -176,7 +153,7 @@ it("counts a stream that ended without any frame and watches the run again from 
     openStream
         .mockReturnValueOnce(stream([]))
         .mockReturnValueOnce(stream([]))
-        .mockReturnValueOnce(stream([frame([textDelta(1n)], { epoch: 4n })]));
+        .mockReturnValueOnce(stream([frame([textDelta(1)], { epoch: 4 })]));
 
     const running = run();
     await vi.advanceTimersByTimeAsync(500);
@@ -186,9 +163,9 @@ it("counts a stream that ended without any frame and watches the run again from 
 
     expect(onRestart).toHaveBeenCalledTimes(2);
     expect(cursors(openStream)).toEqual([
-        [0n, 0n],
-        [0n, 0n],
-        [0n, 0n],
+        [0, 0],
+        [0, 0],
+        [0, 0],
     ]);
     expect(onEnd).toHaveBeenCalledWith(undefined);
     expect(onReconnecting.mock.calls).toEqual([[true], [false]]);
@@ -198,16 +175,16 @@ it("restarts at once on a reset frame without counting a failure", async () => {
     const { openStream, onRestart, onEnd, onReconnecting, run } = makeWatch();
     openStream
         .mockReturnValueOnce(
-            stream([frame([textDelta(1n)], { epoch: 2n, reset: true })]),
+            stream([frame([textDelta(1)], { epoch: 2, reset: true })]),
         )
-        .mockReturnValueOnce(stream([frame([textDelta(2n)])]));
+        .mockReturnValueOnce(stream([frame([textDelta(2)])]));
 
     await run();
 
     expect(onRestart).toHaveBeenCalledOnce();
     expect(cursors(openStream)).toEqual([
-        [0n, 0n],
-        [0n, 0n],
+        [0, 0],
+        [0, 0],
     ]);
     expect(onReconnecting).not.toHaveBeenCalled();
     expect(onEnd).toHaveBeenCalledWith(undefined);
@@ -252,24 +229,20 @@ it("does not retry an error the abort caused", async () => {
     expect(onReconnecting).not.toHaveBeenCalled();
 });
 
-it.each([
-    [Code.NotFound, { kind: { case: "notFound", value: {} }, detail: "gone" }],
-    [
-        Code.InvalidArgument,
-        { kind: { case: "invalidArgument", value: {} }, detail: "bad request" },
-    ],
-] as const)(
-    "ends the watch on a %s failure without retrying",
-    async (code, value) => {
+it.each<ClientFailureReason>(["session_not_found", { invalid_fields: [] }])(
+    "ends the watch on the failure %j without retrying",
+    async (reason) => {
         const { openStream, onEnd, onAborted, onFailed, onReconnecting, run } =
             makeWatch();
-        openStream.mockImplementation(() => rejected(refused(code, value)));
+        openStream.mockImplementation(() =>
+            rejected(new RpcError({ reason, detail: "gone" })),
+        );
 
         await run();
 
         expect(openStream).toHaveBeenCalledOnce();
         expect(onFailed).toHaveBeenCalledOnce();
-        expect(onFailed.mock.calls[0]?.[0].detail).toBe(value.detail);
+        expect(onFailed.mock.calls[0]?.[0].detail).toBe("gone");
         expect(onAborted).not.toHaveBeenCalled();
         expect(onEnd).not.toHaveBeenCalled();
         expect(onReconnecting).not.toHaveBeenCalled();
@@ -280,7 +253,7 @@ it("ends the watch without text when the request was canceled", async () => {
     const { openStream, onEnd, onAborted, onFailed, onReconnecting, run } =
         makeWatch();
     openStream.mockImplementation(() =>
-        rejected(new ConnectError("canceled", Code.Canceled)),
+        rejected(new DOMException("canceled", "AbortError")),
     );
 
     await run();
@@ -296,15 +269,10 @@ it("clears the reconnect indicator when a refused stream ends the watch", async 
     vi.useFakeTimers();
     const { openStream, onFailed, onReconnecting, run } = makeWatch();
     openStream
-        .mockReturnValueOnce(
-            rejected(new ConnectError("down", Code.Unavailable)),
-        )
+        .mockReturnValueOnce(rejected(new RpcError(ENGINE_DISCONNECTED)))
         .mockReturnValueOnce(
             rejected(
-                refused(Code.NotFound, {
-                    kind: { case: "notFound", value: {} },
-                    detail: "gone",
-                }),
+                new RpcError({ reason: "session_not_found", detail: "gone" }),
             ),
         );
 
@@ -317,14 +285,14 @@ it("clears the reconnect indicator when a refused stream ends the watch", async 
     expect(onFailed.mock.calls[0]?.[0].detail).toBe("gone");
 });
 
-it("keeps retrying unavailable and internal failures", async () => {
+it("keeps retrying dropped connections and internal failures", async () => {
     vi.useFakeTimers();
     const { controller, openStream, onFailed, run } = makeWatch();
     openStream
+        .mockReturnValueOnce(rejected(new RpcError(ENGINE_DISCONNECTED)))
         .mockReturnValueOnce(
-            rejected(new ConnectError("down", Code.Unavailable)),
+            rejected(new RpcError({ reason: "internal", detail: "boom" })),
         )
-        .mockReturnValueOnce(rejected(new ConnectError("boom", Code.Internal)))
         .mockReturnValueOnce(rejected(new Error("offline")));
 
     const running = run();

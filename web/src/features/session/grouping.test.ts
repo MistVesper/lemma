@@ -1,23 +1,20 @@
-import { create } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
-import { SessionSchema } from "@/gen/lemma/v1/session_pb";
+import { wireSession } from "@/testing/wire";
 
 import {
     directoryBasename,
     formatSessionTime,
     groupSessions,
-    sessionUpdatedMs,
     VISIBLE_SESSION_LIMIT,
     visibleDirectorySessions,
 } from "./grouping";
 
 const mk = (id: string, updatedAtMs: number, directory?: string) =>
-    create(SessionSchema, {
+    wireSession({
         id,
         title: id,
-        updatedAt: timestampFromMs(updatedAtMs),
+        updatedAt: updatedAtMs,
         ...(directory === undefined ? {} : { directory }),
     });
 
@@ -45,11 +42,6 @@ describe("groupSessions", () => {
 
     it("returns an empty array for no sessions", () => {
         expect(groupSessions([])).toEqual([]);
-    });
-
-    it("reads the last activity of a session, zero when unknown", () => {
-        expect(sessionUpdatedMs(mk("a", 1234))).toBe(1234);
-        expect(sessionUpdatedMs(create(SessionSchema, { id: "b" }))).toBe(0);
     });
 });
 

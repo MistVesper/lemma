@@ -1,6 +1,4 @@
-import { timestampMs } from "@bufbuild/protobuf/wkt";
-
-import type { Session } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/wire/Session";
 import { formatClockTime } from "@/ui";
 
 export interface DirectoryGroup {
@@ -17,9 +15,7 @@ const COLLAPSE_THRESHOLD = 5;
  */
 export function groupSessions(sessions: readonly Session[]): DirectoryGroup[] {
     const byDirectory = new Map<string, Session[]>();
-    const sorted = sessions.toSorted(
-        (a, b) => sessionUpdatedMs(b) - sessionUpdatedMs(a),
-    );
+    const sorted = sessions.toSorted((a, b) => b.updatedAt - a.updatedAt);
     for (const session of sorted) {
         const key = session.directory ?? "";
         const items = byDirectory.get(key);
@@ -33,11 +29,6 @@ export function groupSessions(sessions: readonly Session[]): DirectoryGroup[] {
         directory,
         items,
     }));
-}
-
-/** Milliseconds since the epoch of the session's last activity; 0 when unknown. */
-export function sessionUpdatedMs(session: Session): number {
-    return session.updatedAt === undefined ? 0 : timestampMs(session.updatedAt);
 }
 
 /** Terminal path segment of `directory`, or `defaultLabel` when unbound. */

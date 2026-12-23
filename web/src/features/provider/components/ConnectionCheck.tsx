@@ -2,8 +2,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import { FailureLine } from "@/store/failure-notice";
 import {
     Button,
@@ -17,12 +18,10 @@ import {
     XIcon,
 } from "@/ui";
 
-import type { ApiFormat } from "../api-format";
-
 type CheckResult =
     | { status: "checking" }
     | { status: "passed" }
-    | { status: "failed"; failure: Failure };
+    | { status: "failed"; failure: ClientFailure };
 
 type CheckStatus = CheckResult["status"] | "idle";
 

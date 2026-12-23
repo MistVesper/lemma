@@ -1,5 +1,5 @@
-import { ParamSurface } from "@/gen/lemma/v1/provider_pb";
-import type { Model, ParamCatalogItem } from "@/gen/lemma/v1/provider_pb";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 
 /** A capability badge shown on a model row. */
 export type ModelCapability =
@@ -33,36 +33,33 @@ export function modelCapabilities(
     const mounted = new Set(model.params.map((param) => param.key));
     const mountsParam = (matches: (item: ParamCatalogItem) => boolean) =>
         paramCatalog.some(
-            (item) =>
-                item.template !== undefined &&
-                mounted.has(item.template.key) &&
-                matches(item),
+            (item) => mounted.has(item.template.key) && matches(item),
         );
     const found = new Set<ModelCapability>();
-    if (caps?.imageInput === true) {
+    if (caps.image_input) {
         found.add("image");
     }
-    if (caps?.audioInput === true) {
+    if (caps.audio_input) {
         found.add("audio");
     }
-    if (caps?.videoInput === true) {
+    if (caps.video_input) {
         found.add("video");
     }
-    if (caps?.fileInput === true) {
+    if (caps.file_input) {
         found.add("file");
     }
-    if (caps?.tools === true) {
+    if (caps.tools) {
         found.add("tools");
     }
     if (mountsParam((item) => item.reasoning)) {
         found.add("reasoning");
     }
     if (
-        caps?.deepseekWebSearch === true ||
-        caps?.glmWebSearch === true ||
-        caps?.googleSearch === true ||
-        caps?.urlContext === true ||
-        mountsParam((item) => item.surface === ParamSurface.WEB)
+        caps.deepseek_web_search ||
+        caps.glm_web_search ||
+        caps.google_search ||
+        caps.url_context ||
+        mountsParam((item) => item.surface === "web")
     ) {
         found.add("web");
     }

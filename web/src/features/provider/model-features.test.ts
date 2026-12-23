@@ -1,104 +1,78 @@
-import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import {
-    ApiFormat,
-    BoolDomainSchema,
-    CapabilityCatalogItemSchema,
-    EnumDomainSchema,
-    ModelCapabilitiesSchema,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
+    wireCapabilities,
+    wireCapabilityItem,
+    wireModel,
+    wireParamItem,
+} from "@/testing/wire";
 
 import {
     basicCapabilityEntries,
     extendedFeatureEntries,
-    mountTemplateParam,
     withCapability,
     withModelParam,
 } from "./model-features";
 
 const capCatalog = [
-    create(CapabilityCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireCapabilityItem({
+        apiFormat: "openai",
         key: "tools",
-        surface: ParamSurface.CAPABILITY,
+        surface: "capability",
         wire: "tools[].function",
     }),
-    create(CapabilityCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireCapabilityItem({
+        apiFormat: "openai",
         key: "deepseek_web_search",
-        surface: ParamSurface.WEB,
+        surface: "web",
         wire: 'tools[].type: "deepseek_web_search"',
         vendors: ["deepseek"],
     }),
-    create(CapabilityCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireCapabilityItem({
+        apiFormat: "openai",
         key: "unknown_future_cap",
-        surface: ParamSurface.CAPABILITY,
+        surface: "capability",
         wire: "future",
     }),
 ];
 
 const paramCatalog = [
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PILL,
+    wireParamItem({
+        apiFormat: "openai",
+        surface: "pill",
         wire: "reasoning_effort",
         vendors: ["openai"],
-        template: create(ParamSpecSchema, {
+        template: {
             key: "reasoning_effort",
-            domain: {
-                case: "choice",
-                value: create(EnumDomainSchema, {
-                    values: ["low", "medium", "high"],
-                }),
-            },
-        }),
+            domain: { kind: "enum", values: ["low", "medium", "high"] },
+        },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PARAMS,
+    wireParamItem({
+        apiFormat: "openai",
+        surface: "params",
         wire: "stream",
-        template: create(ParamSpecSchema, {
+        template: {
             key: "stream",
-            domain: {
-                case: "flag",
-                value: create(BoolDomainSchema, { defaultValue: true }),
-            },
-        }),
-    }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PARAMS,
-        wire: "empty_template",
+            domain: { kind: "bool", default_value: true },
+        },
     }),
 ];
 
 describe("model-features", () => {
     it("projects basic capabilities, web capabilities, and parameter entries for the API format", () => {
-        const model = create(ModelSchema, {
+        const model = wireModel({
             id: "m1",
-            capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+            capabilities: wireCapabilities({ tools: true }),
             params: [
-                create(ParamSpecSchema, {
+                {
                     key: "stream",
-                    domain: {
-                        case: "flag",
-                        value: create(BoolDomainSchema, { defaultValue: true }),
-                    },
-                }),
+                    domain: { kind: "bool", default_value: true },
+                },
             ],
         });
 
-        const basic = basicCapabilityEntries(
-            model,
-            ApiFormat.OPENAI,
-            capCatalog,
-        );
+        const basic = basicCapabilityEntries(model, "openai", capCatalog);
         expect(basic).toEqual([
             {
                 key: "tools",
@@ -110,7 +84,7 @@ describe("model-features", () => {
 
         const extended = extendedFeatureEntries(
             model,
-            ApiFormat.OPENAI,
+            "openai",
             capCatalog,
             paramCatalog,
         );
@@ -122,43 +96,47 @@ describe("model-features", () => {
     });
 
     it("toggles capabilities and mounts, reorders, and unmounts parameters cleanly", () => {
-        const bare = create(ModelSchema, { id: "m1" });
+        const bare = wireModel({ id: "m1" });
         const withTools = withCapability(bare, "tools", true);
-        expect(withTools.capabilities?.tools).toBe(true);
-        expect(withCapability(withTools, "unknown", true)).toBe(withTools);
+        expect(withTools.capabilities.tools).toBe(true);
         const toggledOff = withCapability(withTools, "tools", false);
-        expect(toggledOff.capabilities?.tools).toBe(false);
+        expect(toggledOff.capabilities.tools).toBe(false);
 
-        const streamSpec = mountTemplateParam(paramCatalog[1]!);
-        const effortSpec = mountTemplateParam(paramCatalog[0]!);
-        expect(mountTemplateParam(paramCatalog[2]!).key).toBe("");
+        const streamSpec = paramCatalog[1]?.template;
+        const effortSpec = paramCatalog[0]?.template;
 
         const m1 = withModelParam(
             bare,
-            ApiFormat.OPENAI,
+            "openai",
             paramCatalog,
             "stream",
             streamSpec,
         );
         const m2 = withModelParam(
             m1,
-            ApiFormat.OPENAI,
+            "openai",
             paramCatalog,
             "reasoning_effort",
             effortSpec,
         );
-        const customSpec = create(ParamSpecSchema, { key: "unlisted" });
+        const customSpec: ParamSpec = {
+            key: "unlisted",
+            domain: { kind: "bool" },
+        };
         const m3 = withModelParam(
             m2,
-            ApiFormat.OPENAI,
+            "openai",
             paramCatalog,
             "unlisted",
             customSpec,
         );
-        const customSpec2 = create(ParamSpecSchema, { key: "unlisted_2" });
+        const customSpec2: ParamSpec = {
+            key: "unlisted_2",
+            domain: { kind: "bool" },
+        };
         const m3b = withModelParam(
             m3,
-            ApiFormat.OPENAI,
+            "openai",
             paramCatalog,
             "unlisted_2",
             customSpec2,
@@ -172,7 +150,7 @@ describe("model-features", () => {
 
         const m4 = withModelParam(
             m3b,
-            ApiFormat.OPENAI,
+            "openai",
             paramCatalog,
             "reasoning_effort",
             undefined,
@@ -184,27 +162,27 @@ describe("model-features", () => {
         ]);
     });
 
-    it("ignores unmapped localized keys cleanly when capability field lookup misses", () => {
+    it("ignores catalog capabilities the model does not have", () => {
         const syntheticCap = [
-            create(CapabilityCatalogItemSchema, {
-                apiFormat: ApiFormat.OPENAI,
+            wireCapabilityItem({
+                apiFormat: "openai",
                 key: "temperature",
-                surface: ParamSurface.CAPABILITY,
+                surface: "capability",
                 wire: "temperature",
             }),
-            create(CapabilityCatalogItemSchema, {
-                apiFormat: ApiFormat.OPENAI,
+            wireCapabilityItem({
+                apiFormat: "openai",
                 key: "temperature",
-                surface: ParamSurface.WEB,
+                surface: "web",
                 wire: "temperature",
             }),
         ];
-        const bare = create(ModelSchema, { id: "m1" });
+        const bare = wireModel({ id: "m1" });
+        expect(basicCapabilityEntries(bare, "openai", syntheticCap)).toEqual(
+            [],
+        );
         expect(
-            basicCapabilityEntries(bare, ApiFormat.OPENAI, syntheticCap),
-        ).toEqual([]);
-        expect(
-            extendedFeatureEntries(bare, ApiFormat.OPENAI, syntheticCap, []),
+            extendedFeatureEntries(bare, "openai", syntheticCap, []),
         ).toEqual([]);
     });
 });

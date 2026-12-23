@@ -1,9 +1,7 @@
-import { create } from "@bufbuild/protobuf";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
-import type { Model } from "@/gen/lemma/v1/provider_pb";
+import type { Model } from "@/gen/wire/Model";
 import { Input, SettingsField } from "@/ui";
 
 import { ContextWindowField } from "./ContextWindowField";
@@ -24,8 +22,7 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
     const nameField = useId();
     const vendorField = useId();
     const dateField = useId();
-    const patch = (fields: Partial<Model>) =>
-        onChange(create(ModelSchema, { ...model, ...fields }));
+    const patch = (fields: Partial<Model>) => onChange({ ...model, ...fields });
     return (
         <>
             <div className="grid gap-x-4 sm:grid-cols-2">

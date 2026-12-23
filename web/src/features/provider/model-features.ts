@@ -1,25 +1,14 @@
-import { clone, create } from "@bufbuild/protobuf";
-import type { DescField } from "@bufbuild/protobuf";
-import { reflect } from "@bufbuild/protobuf/reflect";
-
-import {
-    ModelCapabilitiesSchema,
-    ModelSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
-import type {
-    ApiFormat,
-    CapabilityCatalogItem,
-    Model,
-    ParamCatalogItem,
-    ParamSpec,
-} from "@/gen/lemma/v1/provider_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { Model } from "@/gen/wire/Model";
+import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import en from "@/i18n/locales/en.json";
 
-import { knownApiFormat } from "./api-format";
-
 export type ModelFeatureKey = keyof typeof en.modelFeature;
+
+export type CapabilityKey = ModelFeatureKey & keyof ModelCapabilities;
 
 export const BOOL_CHOICES = [
     [true, "true"],
@@ -33,11 +22,16 @@ export interface FeatureSummaryMeta {
 }
 
 export interface BasicCapabilityEntry extends FeatureSummaryMeta {
+    key: CapabilityKey;
     enabled: boolean;
 }
 
 export type ExtendedFeatureEntry =
-    | (FeatureSummaryMeta & { entryKind: "webCapability"; mounted: boolean })
+    | (FeatureSummaryMeta & {
+          entryKind: "webCapability";
+          key: CapabilityKey;
+          mounted: boolean;
+      })
     | (FeatureSummaryMeta & {
           entryKind: "param";
           catalog: ParamCatalogItem;
@@ -49,46 +43,20 @@ export function isModelFeatureKey(key: string): key is ModelFeatureKey {
     return Object.hasOwn(en.modelFeature, key);
 }
 
-/** The `ModelCapabilities` field whose proto name is the catalog `key`. */
-function capabilityField(key: string): DescField | undefined {
-    return ModelCapabilitiesSchema.fields.find((field) => field.name === key);
-}
-
-function capabilityEnabled(model: Model, field: DescField): boolean {
-    return (
-        model.capabilities !== undefined &&
-        reflect(ModelCapabilitiesSchema, model.capabilities).get(field) === true
-    );
-}
-
 /** Basic capability switch rows for `model` under `apiFormat`. */
 export function basicCapabilityEntries(
     model: Model,
     apiFormat: ApiFormat,
     capabilityCatalog: readonly CapabilityCatalogItem[],
 ): BasicCapabilityEntry[] {
-    const format = knownApiFormat(apiFormat);
-    return capabilityCatalog.flatMap((item) => {
-        if (
-            item.apiFormat !== format ||
-            item.surface !== ParamSurface.CAPABILITY ||
-            !isModelFeatureKey(item.key)
-        ) {
-            return [];
-        }
-        const field = capabilityField(item.key);
-        if (field === undefined) {
-            return [];
-        }
-        return [
-            {
-                key: item.key,
-                wire: item.wire,
-                vendors: item.vendors,
-                enabled: capabilityEnabled(model, field),
-            },
-        ];
-    });
+    return capabilityCatalog.flatMap(
+        ({ apiFormat: format, surface, key, wire, vendors }) =>
+            format === apiFormat &&
+            surface === "capability" &&
+            isCapabilityKey(model, key)
+                ? [{ key, wire, vendors, enabled: model.capabilities[key] }]
+                : [],
+    );
 }
 
 /**
@@ -101,39 +69,26 @@ export function extendedFeatureEntries(
     capabilityCatalog: readonly CapabilityCatalogItem[],
     paramCatalog: readonly ParamCatalogItem[],
 ): ExtendedFeatureEntry[] {
-    const format = knownApiFormat(apiFormat);
     const webCaps: ExtendedFeatureEntry[] = capabilityCatalog.flatMap(
-        (item) => {
-            if (
-                item.apiFormat !== format ||
-                item.surface !== ParamSurface.WEB ||
-                !isModelFeatureKey(item.key)
-            ) {
-                return [];
-            }
-            const field = capabilityField(item.key);
-            if (field === undefined) {
-                return [];
-            }
-            return [
-                {
-                    entryKind: "webCapability",
-                    key: item.key,
-                    wire: item.wire,
-                    vendors: item.vendors,
-                    mounted: capabilityEnabled(model, field),
-                },
-            ];
-        },
+        ({ apiFormat: format, surface, key, wire, vendors }) =>
+            format === apiFormat &&
+            surface === "web" &&
+            isCapabilityKey(model, key)
+                ? [
+                      {
+                          entryKind: "webCapability",
+                          key,
+                          wire,
+                          vendors,
+                          mounted: model.capabilities[key],
+                      },
+                  ]
+                : [],
     );
     const byKey = new Map(model.params.map((spec) => [spec.key, spec]));
     const params: ExtendedFeatureEntry[] = paramCatalog.flatMap((item) => {
-        const key = item.template?.key;
-        if (
-            item.apiFormat !== format ||
-            key === undefined ||
-            !isModelFeatureKey(key)
-        ) {
+        const { key } = item.template;
+        if (item.apiFormat !== apiFormat || !isModelFeatureKey(key)) {
             return [];
         }
         return [
@@ -153,19 +108,13 @@ export function extendedFeatureEntries(
 /** Returns `model` with capability `key` set to `enabled`. */
 export function withCapability(
     model: Model,
-    key: string,
+    key: CapabilityKey,
     enabled: boolean,
 ): Model {
-    const field = capabilityField(key);
-    if (field === undefined) {
-        return model;
-    }
-    const base =
-        model.capabilities === undefined
-            ? create(ModelCapabilitiesSchema)
-            : clone(ModelCapabilitiesSchema, model.capabilities);
-    reflect(ModelCapabilitiesSchema, base).set(field, enabled);
-    return create(ModelSchema, { ...model, capabilities: base });
+    return {
+        ...model,
+        capabilities: { ...model.capabilities, [key]: enabled },
+    };
 }
 
 /**
@@ -179,10 +128,9 @@ export function withModelParam(
     key: string,
     nextSpec: ParamSpec | undefined,
 ): Model {
-    const format = knownApiFormat(apiFormat);
     const order = new Map<string, number>();
     paramCatalog.forEach((item, index) => {
-        if (item.apiFormat === format && item.template !== undefined) {
+        if (item.apiFormat === apiFormat) {
             order.set(item.template.key, index);
         }
     });
@@ -193,15 +141,10 @@ export function withModelParam(
             (order.get(a.key) ?? Number.MAX_SAFE_INTEGER) -
             (order.get(b.key) ?? Number.MAX_SAFE_INTEGER),
     );
-    return create(ModelSchema, { ...model, params: next });
+    return { ...model, params: next };
 }
 
-/**
- * Clones the catalog template of an unmounted parameter for mounting on a
- * model.
- */
-export function mountTemplateParam(item: ParamCatalogItem): ParamSpec {
-    return item.template === undefined
-        ? create(ParamSpecSchema)
-        : clone(ParamSpecSchema, item.template);
+/** Whether the catalog `key` names a localized capability of `model`. */
+function isCapabilityKey(model: Model, key: string): key is CapabilityKey {
+    return isModelFeatureKey(key) && Object.hasOwn(model.capabilities, key);
 }

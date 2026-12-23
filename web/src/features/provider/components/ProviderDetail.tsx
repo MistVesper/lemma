@@ -2,18 +2,16 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { FieldViolation_Field } from "@/gen/lemma/v1/errors_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
-import type { ApiFormat } from "@/gen/lemma/v1/provider_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { Input, SettingsField, SettingsSectionCompact } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS, knownApiFormat } from "../api-format";
+import { API_FORMAT_I18N_KEYS } from "../api-format";
 import { connectionPatch } from "../connection";
 import type { ConnectionValues } from "../connection";
-import { ProviderSource } from "../store";
 import type {
     CapabilityCatalogItem,
     Model,
@@ -47,7 +45,7 @@ interface ProviderDetailProps {
     onDelete: () => Promise<void>;
 }
 
-const ON_SCREEN_FIELDS = [FieldViolation_Field.PROVIDER_BASE_URL] as const;
+const ON_SCREEN_FIELDS = ["provider_base_url"] as const;
 
 /**
  * Settings canvas of one predefined or custom provider: connection fields,
@@ -69,8 +67,8 @@ export function ProviderDetail({
 }: ProviderDetailProps) {
     const { t } = useTranslation();
     const nameId = useId();
-    const predefined = provider.source === ProviderSource.PREDEFINED;
-    const formatKey = API_FORMAT_I18N_KEYS[knownApiFormat(provider.apiFormat)];
+    const predefined = provider.source === "predefined";
+    const formatKey = API_FORMAT_I18N_KEYS[provider.apiFormat];
     const saved: ConnectionValues = {
         apiKey: provider.apiKey,
         baseUrl: provider.baseUrl,
@@ -80,7 +78,9 @@ export function ProviderDetail({
     const [draft, setDraft] = useState<ConnectionValues | null>(null);
     const [nameDraft, setNameDraft] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<Failure | undefined>(undefined);
+    const [failure, setFailure] = useState<ClientFailure | undefined>(
+        undefined,
+    );
 
     const values = draft ?? saved;
     const name = nameDraft ?? provider.name;
@@ -117,11 +117,7 @@ export function ProviderDetail({
     const baseUrlLines =
         failure === undefined
             ? []
-            : fieldViolationTexts(
-                  failure,
-                  FieldViolation_Field.PROVIDER_BASE_URL,
-                  t,
-              );
+            : fieldViolationTexts(failure, "provider_base_url", t);
     const formLines =
         failure === undefined
             ? []

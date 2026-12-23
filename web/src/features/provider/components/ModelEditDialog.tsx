@@ -1,14 +1,10 @@
-import { create } from "@bufbuild/protobuf";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
-import type {
-    ApiFormat,
-    CapabilityCatalogItem,
-    Model,
-    ParamCatalogItem,
-} from "@/gen/lemma/v1/provider_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import {
     Button,
     Dialog,
@@ -22,11 +18,10 @@ import {
     Switch,
 } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS, knownApiFormat } from "../api-format";
+import { API_FORMAT_I18N_KEYS } from "../api-format";
 import {
     basicCapabilityEntries,
     extendedFeatureEntries,
-    mountTemplateParam,
     withCapability,
     withModelParam,
 } from "../model-features";
@@ -97,7 +92,7 @@ function ModelEditForm({
 }) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState(model);
-    const formatKey = API_FORMAT_I18N_KEYS[knownApiFormat(apiFormat)];
+    const formatKey = API_FORMAT_I18N_KEYS[apiFormat];
     const capabilities = basicCapabilityEntries(
         draft,
         apiFormat,
@@ -124,7 +119,7 @@ function ModelEditForm({
                     apiFormat,
                     paramCatalog,
                     entry.key,
-                    mountTemplateParam(entry.catalog),
+                    entry.catalog.template,
                 ),
             );
         }
@@ -245,15 +240,13 @@ function ModelEditForm({
                 <Button
                     type="button"
                     onClick={() =>
-                        onSave(
-                            create(ModelSchema, {
-                                ...draft,
-                                name:
-                                    draft.name.trim() === ""
-                                        ? draft.id
-                                        : draft.name.trim(),
-                            }),
-                        )
+                        onSave({
+                            ...draft,
+                            name:
+                                draft.name.trim() === ""
+                                    ? draft.id
+                                    : draft.name.trim(),
+                        })
                     }
                 >
                     {t("common.save")}

@@ -5,7 +5,7 @@ Supplements [AGENTS.md](../AGENTS.md); TypeScript and component rules also gover
 ## Architecture and styling
 
 - **Platform boundary:** reach desktop capabilities only through `src/platform/`.
-- **Feature layout:** `src/features/<domain>/` exposes public components and hooks from `index.ts`, centralizes RPC calls and proto-to-view mapping in `store.ts`, and takes route paths as props instead of naming routes; `src/app/` owns routing and page shells.
+- **Feature layout:** `src/features/<domain>/` exposes public components and hooks from `index.ts`, centralizes RPC calls and wire-to-view mapping in `store.ts`, and takes route paths as props instead of naming routes; `src/app/` owns routing and page shells.
 - **UI and strings:** reuse `@/ui` controls (`web/src/ui/index.ts`) and compose settings pages from `SettingsPage`/`SettingsSection`/`SettingsField`/`SettingsRow`; route all user-facing strings through `i18n/` ([i18n/README.md](../i18n/README.md)).
 - **Boot sync:** `index.html` boot markup mirrors `src/app/shell/SplashScreen.tsx` and changes together with it.
 

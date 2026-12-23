@@ -1,13 +1,11 @@
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import type { TFunction } from "i18next";
 
-import { MessageRole, MessageStatus } from "@/gen/lemma/v1/session_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
 import { failureText } from "@/i18n/failure-text";
 import { formatClockTime } from "@/ui";
 
+import type { ClientMessage } from "./client-message";
 import { resolveActivePath } from "./conversation";
-import { epochMs, messageText } from "./message-text";
+import { messageText } from "./message-text";
 
 type TreeRailSegment = "tee" | "bar" | "empty";
 
@@ -36,7 +34,7 @@ interface TreeNode {
 }
 
 interface BuildContext {
-    childrenByParent: ReadonlyMap<string | undefined, Message[]>;
+    childrenByParent: ReadonlyMap<string | undefined, ClientMessage[]>;
     activeAncestors: ReadonlySet<string>;
     visited: Set<string>;
     t: TFunction;
@@ -46,7 +44,9 @@ interface BuildContext {
  * Fast `O(N)` leaf branch count over `allMessages` without allocating tree rows
  * while the tree drawer is closed.
  */
-export function countSessionPaths(allMessages: readonly Message[]): number {
+export function countSessionPaths(
+    allMessages: readonly ClientMessage[],
+): number {
     if (allMessages.length === 0) {
         return 0;
     }
@@ -71,7 +71,7 @@ export function countSessionPaths(allMessages: readonly Message[]): number {
  * tree; a failed reply without text shows its localized failure text.
  */
 export function buildSessionTree(
-    allMessages: readonly Message[],
+    allMessages: readonly ClientMessage[],
     activeLeafId: string | undefined,
     t: TFunction,
 ): { rows: SessionTreeRow[]; pathCount: number } {
@@ -135,12 +135,12 @@ export function buildSessionTree(
 }
 
 function buildCollapsedRoots(
-    allMessages: readonly Message[],
+    allMessages: readonly ClientMessage[],
     activeAncestors: ReadonlySet<string>,
     t: TFunction,
 ): TreeNode[] {
     const byId = new Map(allMessages.map((item) => [item.id, item]));
-    const childrenByParent = new Map<string | undefined, Message[]>();
+    const childrenByParent = new Map<string | undefined, ClientMessage[]>();
     for (const item of allMessages) {
         const key =
             item.parentId !== undefined && byId.has(item.parentId)
@@ -178,29 +178,29 @@ function buildChildren(
         .toSorted((a, b) => (a.onPath === b.onPath ? 0 : a.onPath ? -1 : 1));
 }
 
-function buildLogicalNode(rawItem: Message, ctx: BuildContext): TreeNode {
+function buildLogicalNode(rawItem: ClientMessage, ctx: BuildContext): TreeNode {
     ctx.visited.add(rawItem.id);
-    if (rawItem.role === MessageRole.USER) {
+    if (rawItem.role === "user") {
         const children = buildChildren(rawItem.id, ctx);
         return {
             id: rawItem.id,
             kind: "question",
             title: messageText(rawItem),
             label: rawItem.label,
-            meta: clockTime(rawItem.createdAt),
+            meta: formatClockTime(rawItem.createdAt),
             onPath: ctx.activeAncestors.has(rawItem.id),
             isLeaf: children.length === 0,
             children,
         };
     }
-    const chain: Message[] = [rawItem];
+    const chain: ClientMessage[] = [rawItem];
     let tail = rawItem;
     while (true) {
         const nextList = (ctx.childrenByParent.get(tail.id) ?? []).filter(
             (child) => !ctx.visited.has(child.id),
         );
         const only = nextList.length === 1 ? nextList[0] : undefined;
-        if (only === undefined || only.role === MessageRole.USER) {
+        if (only === undefined || only.role === "user") {
             break;
         }
         ctx.visited.add(only.id);
@@ -209,19 +209,18 @@ function buildLogicalNode(rawItem: Message, ctx: BuildContext): TreeNode {
     }
     const children = buildChildren(tail.id, ctx);
     const lastAssistant =
-        chain.findLast((item) => item.role === MessageRole.ASSISTANT) ?? tail;
+        chain.findLast((item) => item.role === "assistant") ?? tail;
     const answer = chain.findLast(
-        (item) =>
-            item.role === MessageRole.ASSISTANT && messageText(item) !== "",
+        (item) => item.role === "assistant" && messageText(item) !== "",
     );
     const text = nodeText(answer, lastAssistant, ctx.t);
-    const model = lastAssistant.model === "" ? undefined : lastAssistant.model;
+    const { model } = lastAssistant;
     return {
         id: tail.id,
         kind: "answer",
         title: text === "" ? (model ?? "") : text,
         label: chain.findLast((item) => item.label !== undefined)?.label,
-        meta: model ?? clockTime(lastAssistant.createdAt),
+        meta: model ?? formatClockTime(lastAssistant.createdAt),
         onPath: chain.some((item) => ctx.activeAncestors.has(item.id)),
         isLeaf: children.length === 0,
         children,
@@ -229,20 +228,15 @@ function buildLogicalNode(rawItem: Message, ctx: BuildContext): TreeNode {
 }
 
 function nodeText(
-    answer: Message | undefined,
-    lastAssistant: Message,
+    answer: ClientMessage | undefined,
+    lastAssistant: ClientMessage,
     t: TFunction,
 ): string {
     if (answer !== undefined) {
         return messageText(answer);
     }
-    if (lastAssistant.status !== MessageStatus.ERROR) {
+    if (lastAssistant.status !== "error") {
         return "";
     }
     return failureText(lastAssistant.failure, t);
-}
-
-function clockTime(value: Timestamp | undefined): string | undefined {
-    const ms = epochMs(value);
-    return ms === undefined ? undefined : formatClockTime(ms);
 }

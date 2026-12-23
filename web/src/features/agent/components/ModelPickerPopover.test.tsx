@@ -1,4 +1,3 @@
-import { create } from "@bufbuild/protobuf";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
@@ -7,13 +6,7 @@ import { expect, it, vi } from "vitest";
 
 import { requestParams } from "@/features/provider";
 import type { ParamState } from "@/features/provider";
-import {
-    ApiFormat,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
+import { wireModel, wireParamItem } from "@/testing/wire";
 
 import { ModelPickerPopover } from "./ModelPickerPopover";
 
@@ -139,54 +132,49 @@ it("switches the selected model's levels above the search and names the first on
     const user = userEvent.setup();
     const onChangeParam = vi.fn<PickerProps["onChangeParam"]>();
     const catalog = [
-        create(ParamCatalogItemSchema, {
-            apiFormat: ApiFormat.OPENAI,
+        wireParamItem({
+            apiFormat: "openai",
             wire: "reasoning_effort",
-            surface: ParamSurface.PILL,
-            template: create(ParamSpecSchema, {
+            surface: "pill",
+            template: {
                 key: "reasoning_effort",
-                domain: { case: "choice", value: { values: ["low", "high"] } },
-            }),
+                domain: { kind: "enum", values: ["low", "high"] },
+            },
         }),
-        create(ParamCatalogItemSchema, {
-            apiFormat: ApiFormat.OPENAI,
+        wireParamItem({
+            apiFormat: "openai",
             wire: "enable_thinking",
-            surface: ParamSurface.PILL,
-            template: create(ParamSpecSchema, {
-                key: "enable_thinking",
-                domain: { case: "flag", value: {} },
-            }),
+            surface: "pill",
+            template: { key: "enable_thinking", domain: { kind: "bool" } },
         }),
-        create(ParamCatalogItemSchema, {
-            apiFormat: ApiFormat.OPENAI,
+        wireParamItem({
+            apiFormat: "openai",
             wire: "temperature",
-            surface: ParamSurface.PARAMS,
+            surface: "params",
             step: 0.1,
-            template: create(ParamSpecSchema, {
+            template: {
                 key: "temperature",
-                domain: { case: "floatRange", value: { min: 0, max: 2 } },
-            }),
+                domain: { kind: "float_range", min: 0, max: 2 },
+            },
         }),
     ];
-    const modelSpec = create(ModelSchema, {
+    const modelSpec = wireModel({
         id: "m1",
         name: "Model One",
         params: [
-            create(ParamSpecSchema, {
+            {
                 key: "reasoning_effort",
                 domain: {
-                    case: "choice",
-                    value: { values: ["low", "high"], defaultValue: "low" },
+                    kind: "enum",
+                    values: ["low", "high"],
+                    default_value: "low",
                 },
-            }),
-            create(ParamSpecSchema, {
-                key: "enable_thinking",
-                domain: { case: "flag", value: {} },
-            }),
-            create(ParamSpecSchema, {
+            },
+            { key: "enable_thinking", domain: { kind: "bool" } },
+            {
                 key: "temperature",
-                domain: { case: "floatRange", value: { min: 0, max: 2 } },
-            }),
+                domain: { kind: "float_range", min: 0, max: 2 },
+            },
         ],
     });
 
@@ -206,12 +194,7 @@ it("switches the selected model's levels above the search and names the first on
                         models: [{ id: "m1", name: "Model One" }],
                     },
                 ]}
-                params={requestParams(
-                    modelSpec,
-                    ApiFormat.OPENAI,
-                    catalog,
-                    stored,
-                )}
+                params={requestParams(modelSpec, "openai", catalog, stored)}
                 onSelectModel={vi.fn<PickerProps["onSelectModel"]>()}
                 onChangeParam={(name, state) => {
                     onChangeParam(name, state);

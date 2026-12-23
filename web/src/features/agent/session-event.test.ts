@@ -1,20 +1,10 @@
-import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
-import {
-    InputDelivery,
-    QueuedInputSchema,
-    SessionEventSchema,
-} from "@/gen/lemma/v1/agent_pb";
-import type { SessionEvent } from "@/gen/lemma/v1/agent_pb";
-import {
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-} from "@/gen/lemma/v1/session_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
+import type { Message } from "@/gen/wire/Message";
+import type { QueuedInput } from "@/gen/wire/QueuedInput";
+import type { SessionEvent } from "@/gen/wire/SessionEvent";
+import type { SessionEventKind } from "@/gen/wire/SessionEventKind";
+import { wireEvent, wireMessage } from "@/testing/wire";
 
 import { openLive } from "./live-state";
 import type { WatchState } from "./live-state";
@@ -22,20 +12,12 @@ import { messageText } from "./message-text";
 import { userMessage } from "./partial-message";
 import { applySessionEvent } from "./session-event";
 
-type EventKind = NonNullable<
-    MessageInitShape<typeof SessionEventSchema>["kind"]
->;
+const event = (kind: SessionEventKind, atMs = 1000): SessionEvent =>
+    wireEvent(1, kind, atMs);
 
-type MessageInit = MessageInitShape<typeof MessageSchema>;
+const settled = wireMessage;
 
-const event = (kind: EventKind, atMs = 1000): SessionEvent =>
-    create(SessionEventSchema, { occurredAt: timestampFromMs(atMs), kind });
-
-const settled = (init: MessageInit): Message =>
-    create(MessageSchema, { status: MessageStatus.DONE, ...init });
-
-const text = (value: string) =>
-    ({ kind: { case: "text", value: { text: value } } }) as const;
+const text = (value: string) => ({ case: "text", value }) as const;
 
 const applyAll = (state: WatchState, events: SessionEvent[]): WatchState =>
     events.reduce(applySessionEvent, state);
@@ -45,29 +27,32 @@ const partialText = (state: WatchState): string | undefined => {
     return partial === undefined ? undefined : messageText(partial);
 };
 
-const u1 = settled({ id: "u1", role: MessageRole.USER, blocks: [text("hi")] });
+const u1 = settled({ id: "u1", role: "user", blocks: [text("hi")] });
 const a1 = settled({
     id: "a1",
     parentId: "u1",
-    role: MessageRole.ASSISTANT,
+    role: "assistant",
     providerId: "p1",
     model: "m1",
     blocks: [
         text("Checking."),
-        { kind: { case: "toolCall", value: { id: "c1", name: "bash" } } },
+        {
+            case: "toolCall",
+            value: { id: "c1", name: "bash", arguments: "{}" },
+        },
     ],
 });
 const r1 = settled({
     id: "r1",
     parentId: "a1",
-    role: MessageRole.TOOL,
+    role: "tool",
     blocks: [text("ok")],
-    toolResult: { toolCallId: "c1", toolName: "bash" },
+    toolResult: { toolCallId: "c1", toolName: "bash", isError: false },
 });
 const a2 = settled({
     id: "a2",
     parentId: "r1",
-    role: MessageRole.ASSISTANT,
+    role: "assistant",
     blocks: [text("Done.")],
 });
 
@@ -82,7 +67,7 @@ const runEvents = (): SessionEvent[] => [
             model: "m1",
         },
     }),
-    event({ case: "messageSettled", value: { message: u1 } }),
+    event({ case: "messageSettled", value: u1 }),
     event({
         case: "stepStarted",
         value: {
@@ -93,13 +78,10 @@ const runEvents = (): SessionEvent[] => [
         },
     }),
     event({
-        case: "blockDelta",
-        value: {
-            blockIndex: 0,
-            part: { case: "text", value: { content: "Checking." } },
-        },
+        case: "textDelta",
+        value: { blockIndex: 0, content: "Checking." },
     }),
-    event({ case: "messageSettled", value: { message: a1 } }),
+    event({ case: "messageSettled", value: a1 }),
     event({
         case: "toolCallStarted",
         value: { blockIndex: 1, callId: "c1", name: "bash", arguments: "{}" },
@@ -108,7 +90,7 @@ const runEvents = (): SessionEvent[] => [
         case: "toolCallUpdated",
         value: { callId: "c1", outputDelta: "ok" },
     }),
-    event({ case: "messageSettled", value: { message: r1 } }),
+    event({ case: "messageSettled", value: r1 }),
     event({
         case: "stepStarted",
         value: {
@@ -118,15 +100,9 @@ const runEvents = (): SessionEvent[] => [
             model: "m1",
         },
     }),
-    event({
-        case: "blockDelta",
-        value: {
-            blockIndex: 0,
-            part: { case: "text", value: { content: "Done." } },
-        },
-    }),
-    event({ case: "messageSettled", value: { message: a2 } }),
-    event({ case: "turnDone", value: {} }),
+    event({ case: "textDelta", value: { blockIndex: 0, content: "Done." } }),
+    event({ case: "messageSettled", value: a2 }),
+    event({ case: "turnDone" }),
 ];
 
 const watching = (
@@ -139,9 +115,7 @@ describe("applySessionEvent", () => {
         const sent: WatchState = {
             messages: [],
             leafId: "u1",
-            live: openLive([
-                userMessage("u1", undefined, "hi", timestampFromMs(1)),
-            ]),
+            live: openLive([userMessage("u1", undefined, "hi", 1)]),
         };
         const events = runEvents();
 
@@ -157,8 +131,8 @@ describe("applySessionEvent", () => {
         expect(streaming.live.unsettled[0]).toMatchObject({
             id: "a1",
             parentId: "u1",
-            role: MessageRole.ASSISTANT,
-            status: MessageStatus.UNSPECIFIED,
+            role: "assistant",
+            status: "unspecified",
             providerId: "p1",
             model: "m1",
         });
@@ -168,7 +142,7 @@ describe("applySessionEvent", () => {
         expect(running.live.unsettled[0]).toMatchObject({
             id: "tool-call:c1",
             parentId: "a1",
-            role: MessageRole.TOOL,
+            role: "tool",
             toolResult: { toolCallId: "c1", toolName: "bash" },
         });
         expect(partialText(running)).toBe("ok");
@@ -218,65 +192,43 @@ describe("applySessionEvent", () => {
         );
         const delta = (
             blockIndex: number,
-            part: "text" | "thinking",
+            part: "textDelta" | "thinkingDelta",
             content: string,
             atMs: number,
-        ) =>
-            event(
-                {
-                    case: "blockDelta",
-                    value: {
-                        blockIndex,
-                        part: { case: part, value: { content } },
-                    },
-                },
-                atMs,
-            );
+        ) => event({ case: part, value: { blockIndex, content } }, atMs);
 
         const state = applyAll(opened, [
-            delta(0, "thinking", "Plan", 1000),
-            delta(0, "thinking", " more", 1100),
-            delta(1, "thinking", "Second", 1200),
-            delta(2, "text", "Hello", 1300),
-            delta(2, "text", " world", 1400),
-            delta(3, "thinking", "Again", 1500),
+            delta(0, "thinkingDelta", "Plan", 1000),
+            delta(0, "thinkingDelta", " more", 1100),
+            delta(1, "thinkingDelta", "Second", 1200),
+            delta(2, "textDelta", "Hello", 1300),
+            delta(2, "textDelta", " world", 1400),
+            delta(3, "thinkingDelta", "Again", 1500),
         ]);
 
         expect(state.live.unsettled[0]?.blocks).toMatchObject([
             {
-                kind: {
-                    case: "thinking",
-                    value: {
-                        thinking: "Plan more",
-                        startedAt: timestampFromMs(1000),
-                        finishedAt: timestampFromMs(1200),
-                    },
+                case: "thinking",
+                value: {
+                    thinking: "Plan more",
+                    startedAt: 1000,
+                    finishedAt: 1200,
                 },
             },
             {
-                kind: {
-                    case: "thinking",
-                    value: {
-                        thinking: "Second",
-                        startedAt: timestampFromMs(1200),
-                        finishedAt: timestampFromMs(1300),
-                    },
+                case: "thinking",
+                value: {
+                    thinking: "Second",
+                    startedAt: 1200,
+                    finishedAt: 1300,
                 },
             },
-            { kind: { case: "text", value: { text: "Hello world" } } },
-            {
-                kind: {
-                    case: "thinking",
-                    value: {
-                        thinking: "Again",
-                        startedAt: timestampFromMs(1500),
-                    },
-                },
-            },
+            { case: "text", value: "Hello world" },
+            { case: "thinking", value: { thinking: "Again", startedAt: 1500 } },
         ]);
-        expect(
-            state.live.unsettled[0]?.blocks[3]?.kind.value,
-        ).not.toHaveProperty("finishedAt");
+        expect(state.live.unsettled[0]?.blocks[3]?.value).not.toHaveProperty(
+            "finishedAt",
+        );
     });
 
     it("tracks built-in web searches from start to cited sources", () => {
@@ -326,44 +278,46 @@ describe("applySessionEvent", () => {
         expect([...started.live.searching]).toEqual(["ws1"]);
         expect(started.live.unsettled[0]?.blocks).toMatchObject([
             {
-                kind: {
-                    case: "webSearch",
-                    value: { id: "ws1", query: "lemma", sources: [] },
-                },
+                case: "webSearch",
+                value: { id: "ws1", query: "lemma", sources: [] },
             },
         ]);
         expect([...finished.live.searching]).toEqual([]);
         expect(finished.live.unsettled[0]?.blocks).toMatchObject([
             {
-                kind: {
-                    case: "webSearch",
-                    value: { id: "ws1", query: "lemma", sources: [source] },
-                },
+                case: "webSearch",
+                value: { id: "ws1", query: "lemma", sources: [source] },
             },
             {
-                kind: {
-                    case: "webSearch",
-                    value: { id: "ws2", query: "rust", sources: [] },
-                },
+                case: "webSearch",
+                value: { id: "ws2", query: "rust", sources: [] },
             },
         ]);
     });
 
     it("reopens the turn for a steered or queued turn and records the queue", () => {
-        const queued = create(QueuedInputSchema, {
+        const queued: QueuedInput = {
             messageId: "u3",
             content: "later",
-            delivery: InputDelivery.FOLLOW_UP,
-        });
+            providerId: "p1",
+            model: "m1",
+            delivery: "followUp",
+        };
         const closed = applyAll(watching([u1, a1, r1, a2], "a2"), [
-            event({ case: "queueUpdated", value: { items: [queued] } }),
-            event({ case: "turnDone", value: {} }),
+            event({ case: "queueUpdated", value: [queued] }),
+            event({ case: "turnDone" }),
         ]);
         const followUp = applySessionEvent(
             closed,
             event({
                 case: "turnStarted",
-                value: { messageId: "u3", parentId: "a2", content: "later" },
+                value: {
+                    messageId: "u3",
+                    parentId: "a2",
+                    content: "later",
+                    providerId: "p1",
+                    model: "m1",
+                },
             }),
         );
 
@@ -376,48 +330,23 @@ describe("applySessionEvent", () => {
         expect(followUp.live.unsettled[0]).toMatchObject({
             id: "u3",
             parentId: "a2",
-            role: MessageRole.USER,
+            role: "user",
         });
         expect(partialText(followUp)).toBe("later");
     });
 
     it("ignores content events that match no partial message", () => {
         const state = watching([u1], "u1");
-        const ignored: EventKind[] = [
-            {
-                case: "blockDelta",
-                value: {
-                    blockIndex: 0,
-                    part: { case: "text", value: { content: "x" } },
-                },
-            },
+        const ignored: SessionEventKind[] = [
+            { case: "textDelta", value: { blockIndex: 0, content: "x" } },
             {
                 case: "toolCallUpdated",
                 value: { callId: "c9", outputDelta: "x" },
             },
-            { case: "messageSettled", value: {} },
-            { case: undefined },
         ];
 
         for (const kind of ignored) {
             expect(applySessionEvent(state, event(kind))).toBe(state);
         }
-        const opened = applySessionEvent(
-            state,
-            event({
-                case: "stepStarted",
-                value: {
-                    messageId: "a1",
-                    parentId: "u1",
-                    providerId: "p1",
-                    model: "m1",
-                },
-            }),
-        );
-        const partless = applySessionEvent(
-            opened,
-            event({ case: "blockDelta", value: { blockIndex: 0 } }),
-        );
-        expect(partless.live.unsettled[0]).toBe(opened.live.unsettled[0]);
     });
 });

@@ -1,162 +1,86 @@
-import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
-import {
-    ApiFormat,
-    BoolDomainSchema,
-    EnumDomainSchema,
-    FloatRangeDomainSchema,
-    IntRangeDomainSchema,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-    StringListDomainSchema,
-} from "@/gen/lemma/v1/provider_pb";
+import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
+import { wireModel, wireParamItem } from "@/testing/wire";
 
 import { buildRequestParams, requestParams } from "./request-params";
-import type { ParamState } from "./request-params";
+import type { ParamState, RequestParam } from "./request-params";
 
 const catalog = [
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PILL,
+    wireParamItem({
+        apiFormat: "openai",
+        surface: "pill",
         wire: "reasoning_effort",
-        template: create(ParamSpecSchema, { key: "reasoning_effort" }),
+        template: { key: "reasoning_effort", domain: { kind: "bool" } },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.WEB,
+    wireParamItem({
+        apiFormat: "openai",
+        surface: "web",
         wire: "web_search_options.search_context_size",
-        template: create(ParamSpecSchema, { key: "web_search_context_size" }),
+        template: { key: "web_search_context_size", domain: { kind: "bool" } },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PARAMS,
+    wireParamItem({
+        apiFormat: "openai",
+        surface: "params",
         wire: "temperature",
         step: 0.1,
-        template: create(ParamSpecSchema, { key: "temperature" }),
+        template: { key: "temperature", domain: { kind: "bool" } },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.ANTHROPIC,
-        surface: ParamSurface.PARAMS,
+    wireParamItem({
+        apiFormat: "anthropic",
+        surface: "params",
         wire: "top_p",
-        template: create(ParamSpecSchema, { key: "top_p" }),
-    }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
-        surface: ParamSurface.PARAMS,
-        wire: "orphan",
+        template: { key: "top_p", domain: { kind: "bool" } },
     }),
 ];
 
-const chatModel = create(ModelSchema, {
+const chatModel = wireModel({
     params: [
-        create(ParamSpecSchema, {
+        {
             key: "reasoning_effort",
             domain: {
-                case: "choice",
-                value: create(EnumDomainSchema, {
-                    values: ["low", "medium", "high"],
-                    defaultValue: "medium",
-                }),
+                kind: "enum",
+                values: ["low", "medium", "high"],
+                default_value: "medium",
             },
-        }),
-        create(ParamSpecSchema, {
-            key: "thinking",
-            domain: {
-                case: "choice",
-                value: create(EnumDomainSchema, { values: ["enabled"] }),
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "empty_choice",
-            domain: {
-                case: "choice",
-                value: create(EnumDomainSchema, { values: [] }),
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "effort",
-            domain: {
-                case: "choice",
-                value: create(EnumDomainSchema, { values: [] }),
-            },
-        }),
-        create(ParamSpecSchema, { key: "speed" }),
-        create(ParamSpecSchema, {
+        },
+        { key: "thinking", domain: { kind: "enum", values: ["enabled"] } },
+        { key: "empty_choice", domain: { kind: "enum", values: [] } },
+        { key: "effort", domain: { kind: "enum", values: [] } },
+        {
             key: "web_search_context_size",
             domain: {
-                case: "choice",
-                value: create(EnumDomainSchema, {
-                    values: ["low", "medium"],
-                    defaultValue: "medium",
-                }),
+                kind: "enum",
+                values: ["low", "medium"],
+                default_value: "medium",
             },
-        }),
-        create(ParamSpecSchema, {
+        },
+        {
             key: "max_completion_tokens",
-            domain: {
-                case: "intRange",
-                value: create(IntRangeDomainSchema, { min: 1n, max: 16_384n }),
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "seed",
-            domain: { case: "intRange", value: create(IntRangeDomainSchema) },
-        }),
-        create(ParamSpecSchema, {
-            key: "temperature",
-            domain: {
-                case: "floatRange",
-                value: create(FloatRangeDomainSchema, { min: 0, max: 2 }),
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "top_p",
-            domain: {
-                case: "floatRange",
-                value: create(FloatRangeDomainSchema, { min: 0, max: 1 }),
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "stop",
-            domain: {
-                case: "stringList",
-                value: create(StringListDomainSchema, { maxItems: 0 }),
-            },
-        }),
-        create(ParamSpecSchema, {
+            domain: { kind: "int_range", min: 1, max: 16_384 },
+        },
+        { key: "seed", domain: { kind: "int_range" } },
+        { key: "temperature", domain: { kind: "float_range", min: 0, max: 2 } },
+        { key: "top_p", domain: { kind: "float_range", min: 0, max: 1 } },
+        { key: "stop", domain: { kind: "string_list", max_items: 4 } },
+        {
             key: "stop_sequences",
-            domain: {
-                case: "stringList",
-                value: create(StringListDomainSchema, { maxItems: 2 }),
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "stream",
-            domain: {
-                case: "flag",
-                value: create(BoolDomainSchema, { defaultValue: true }),
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "store",
-            domain: { case: "flag", value: create(BoolDomainSchema) },
-        }),
+            domain: { kind: "string_list", max_items: 2 },
+        },
+        { key: "stream", domain: { kind: "bool", default_value: true } },
+        { key: "store", domain: { kind: "bool" } },
     ],
 });
 
 const statesOf = (stored: Record<string, ParamState> = {}) =>
     Object.fromEntries(
-        requestParams(chatModel, ApiFormat.OPENAI, catalog, stored).map(
+        requestParams(chatModel, "openai", catalog, stored).map(
             ({ name, state }) => [name, state],
         ),
     );
 
 describe("requestParams", () => {
-    it("initializes mounted parameters from model defaults and skips invalid domains", () => {
+    it("initializes mounted parameters from model defaults and skips a choice without values", () => {
         expect(statesOf()).toEqual({
             reasoning_effort: { kind: "choice", on: true, value: "medium" },
             thinking: { kind: "choice", on: false, value: "enabled" },
@@ -209,46 +133,42 @@ describe("requestParams", () => {
     });
 });
 
+const valuesOf = (params: RequestParam[], webSearchMode: WebSearchMode) => {
+    const sent = buildRequestParams(params, webSearchMode);
+    return sent.case === "explicit" ? sent.value : {};
+};
+
 describe("buildRequestParams", () => {
-    it("encodes switched-on parameters and gates web-surface parameters on BUILTIN mode", () => {
-        const params = requestParams(chatModel, ApiFormat.OPENAI, catalog, {
+    it("encodes switched-on parameters and gates web-surface parameters on built-in mode", () => {
+        const params = requestParams(chatModel, "openai", catalog, {
             max_completion_tokens: { kind: "int", on: true, value: 4096 },
             temperature: { kind: "float", on: true, value: 0.4 },
             stop: { kind: "list", on: true, value: ["END"] },
         });
 
-        const toolMode = buildRequestParams(params, WebSearchMode.TOOL);
-        expect(Object.keys(toolMode.values).toSorted()).toEqual([
+        const toolMode = valuesOf(params, "tool");
+        expect(Object.keys(toolMode).toSorted()).toEqual([
             "max_completion_tokens",
             "reasoning_effort",
             "stop",
             "stream",
             "temperature",
         ]);
-        expect(toolMode.values.reasoning_effort?.kind).toEqual({
-            case: "strVal",
+        expect(toolMode.reasoning_effort).toEqual({
+            case: "str",
             value: "medium",
         });
-        expect(toolMode.values.max_completion_tokens?.kind).toEqual({
-            case: "intVal",
-            value: 4096n,
+        expect(toolMode.max_completion_tokens).toEqual({
+            case: "int",
+            value: 4096,
         });
-        expect(toolMode.values.temperature?.kind).toEqual({
-            case: "floatVal",
-            value: 0.4,
-        });
-        expect(toolMode.values.stop?.kind).toMatchObject({
-            case: "listVal",
-            value: { items: ["END"] },
-        });
-        expect(toolMode.values.stream?.kind).toEqual({
-            case: "flag",
-            value: true,
-        });
+        expect(toolMode.temperature).toEqual({ case: "float", value: 0.4 });
+        expect(toolMode.stop).toEqual({ case: "strings", value: ["END"] });
+        expect(toolMode.stream).toEqual({ case: "bool", value: true });
 
-        const builtinMode = buildRequestParams(params, WebSearchMode.BUILTIN);
-        expect(builtinMode.values.web_search_context_size?.kind).toEqual({
-            case: "strVal",
+        const builtinMode = valuesOf(params, "builtin");
+        expect(builtinMode.web_search_context_size).toEqual({
+            case: "str",
             value: "medium",
         });
     });

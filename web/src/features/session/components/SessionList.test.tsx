@@ -1,42 +1,25 @@
-import { create } from "@bufbuild/protobuf";
-import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { WatchSessionStatusesResponse } from "@/gen/lemma/v1/agent_pb";
-import {
-    FailureSchema,
-    FieldViolation_Field,
-    FieldViolation_Rule,
-    InvalidArgument_Reason,
-} from "@/gen/lemma/v1/errors_pb";
-import { SessionSchema } from "@/gen/lemma/v1/session_pb";
-import type { Session } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/wire/Session";
+import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { wireSession } from "@/testing/wire";
 import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
 
 import { stopSessionStatusWatch, useSessionStore } from "../store";
 import { SessionList } from "./SessionList";
 import type { SessionListProps } from "./SessionList";
 
-interface Reply {
-    session?: Session | undefined;
-}
-
 const rpc = vi.hoisted(() => ({
-    listSessions: vi.fn<(req: object) => Promise<{ sessions: Session[] }>>(),
+    listSessions: vi.fn<(req: object) => Promise<Session[]>>(),
     renameSession:
-        vi.fn<(req: { id: string; title: string }) => Promise<Reply>>(),
-    deleteSession: vi.fn<(req: { id: string }) => Promise<object>>(),
+        vi.fn<(req: { id: string; title: string }) => Promise<Session>>(),
+    deleteSession: vi.fn<(req: { id: string }) => Promise<void>>(),
     watchSessionStatuses:
-        vi.fn<
-            (
-                req: object,
-                opts?: { signal?: AbortSignal },
-            ) => AsyncIterable<WatchSessionStatusesResponse>
-        >(),
+        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionStatus[]>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -51,9 +34,7 @@ vi.mock("@/rpc/clients", () => ({
 const NOW = new Date(2026, 9, 31, 12, 0, 0).getTime();
 const DAY = 24 * 60 * 60 * 1000;
 
-function idleStream(
-    signal?: AbortSignal,
-): AsyncIterable<WatchSessionStatusesResponse> {
+function idleStream(signal?: AbortSignal): AsyncIterable<SessionStatus[]> {
     return {
         [Symbol.asyncIterator]() {
             return {
@@ -77,12 +58,10 @@ const session = (
     directory?: string,
     extra?: { activeMessageId?: string },
 ) =>
-    create(SessionSchema, {
+    wireSession({
         id,
         title,
-        ...(ageMs === undefined
-            ? {}
-            : { updatedAt: timestampFromDate(new Date(NOW - ageMs)) }),
+        ...(ageMs === undefined ? {} : { updatedAt: NOW - ageMs }),
         ...(directory === undefined ? {} : { directory }),
         ...extra,
     });
@@ -125,21 +104,17 @@ beforeEach(() => {
     vi.resetAllMocks();
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     useSessionStore.setState(useSessionStore.getInitialState());
-    rpc.watchSessionStatuses.mockImplementation((_req, opts) =>
-        idleStream(opts?.signal),
-    );
-    rpc.listSessions.mockResolvedValue({
-        sessions: [
-            session("c1", "Trip plans", 0, "/work/alpha"),
-            session("c2", "", DAY),
-            session("c3", "Budget", 3 * DAY, "/work/alpha"),
-            session("c4", "Old notes", 30 * DAY),
-        ],
-    });
+    rpc.watchSessionStatuses.mockImplementation((signal) => idleStream(signal));
+    rpc.listSessions.mockResolvedValue([
+        session("c1", "Trip plans", 0, "/work/alpha"),
+        session("c2", "", DAY),
+        session("c3", "Budget", 3 * DAY, "/work/alpha"),
+        session("c4", "Old notes", 30 * DAY),
+    ]);
     rpc.renameSession.mockImplementation(({ id, title }) =>
-        Promise.resolve({ session: session(id, title, 0, "/work/alpha") }),
+        Promise.resolve(session(id, title, 0, "/work/alpha")),
     );
-    rpc.deleteSession.mockResolvedValue({});
+    rpc.deleteSession.mockResolvedValue();
 });
 
 afterEach(() => {
@@ -169,10 +144,8 @@ it("shows placeholders, then sessions grouped by directory with active markers",
 it("renders error state when initial load fails and recovers on Retry", async () => {
     const user = userEvent.setup();
     rpc.listSessions
-        .mockRejectedValueOnce(new ConnectError("down", Code.Unavailable))
-        .mockResolvedValueOnce({
-            sessions: [session("c1", "Trip plans", 0, "/work/alpha")],
-        });
+        .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED))
+        .mockResolvedValueOnce([session("c1", "Trip plans", 0, "/work/alpha")]);
 
     renderList();
 
@@ -225,16 +198,14 @@ it("highlights Default workspace when new-session directory is undefined", async
 
 it("collapses and expands directory groups and reveals overflow sessions", async () => {
     const user = userEvent.setup();
-    rpc.listSessions.mockResolvedValue({
-        sessions: [
-            session("s1", "One", 1000, "/work/many"),
-            session("s2", "Two", 2000, "/work/many"),
-            session("s3", "Three", 3000, "/work/many"),
-            session("s4", "Four", 4000, "/work/many"),
-            session("s5", "Five", 5000, "/work/many"),
-            session("s6", "Six", 6000, "/work/many"),
-        ],
-    });
+    rpc.listSessions.mockResolvedValue([
+        session("s1", "One", 1000, "/work/many"),
+        session("s2", "Two", 2000, "/work/many"),
+        session("s3", "Three", 3000, "/work/many"),
+        session("s4", "Four", 4000, "/work/many"),
+        session("s5", "Five", 5000, "/work/many"),
+        session("s6", "Six", 6000, "/work/many"),
+    ]);
     renderList({ activeSessionId: undefined });
 
     expect(await screen.findByText("One")).toBeDefined();
@@ -253,16 +224,14 @@ it("collapses and expands directory groups and reveals overflow sessions", async
 });
 
 it("renders live, error, unseen-done, and hover-time trailing indicators", async () => {
-    rpc.listSessions.mockResolvedValue({
-        sessions: [
-            session("live", "Live", 0, "/work/s", { activeMessageId: "m1" }),
-            session("err", "Errored", 0, "/work/s"),
-            session("done", "Unseen", 0, "/work/s"),
-            session("activeDone", "ActiveDone", 0, "/work/s"),
-            session("timed", "Timed", 0, "/work/t"),
-            session("notime", "NoTime", undefined, "/work/t"),
-        ],
-    });
+    rpc.listSessions.mockResolvedValue([
+        session("live", "Live", 0, "/work/s", { activeMessageId: "m1" }),
+        session("err", "Errored", 0, "/work/s"),
+        session("done", "Unseen", 0, "/work/s"),
+        session("activeDone", "ActiveDone", 0, "/work/s"),
+        session("timed", "Timed", 0, "/work/t"),
+        session("notime", "NoTime", undefined, "/work/t"),
+    ]);
 
     renderList({ activeSessionId: "activeDone" });
     expect(await screen.findByText("Live")).toBeDefined();
@@ -357,26 +326,12 @@ it("keeps the title when unchanged title submits", async () => {
 it("submits a blank title and shows the engine violation inline", async () => {
     const user = userEvent.setup();
     rpc.renameSession.mockRejectedValue(
-        new ConnectError("title required", Code.InvalidArgument, undefined, [
-            {
-                desc: FailureSchema,
-                value: {
-                    kind: {
-                        case: "invalidArgument",
-                        value: {
-                            reason: InvalidArgument_Reason.FIELD,
-                            fields: [
-                                {
-                                    field: FieldViolation_Field.SESSION_TITLE,
-                                    rule: FieldViolation_Rule.REQUIRED,
-                                },
-                            ],
-                        },
-                    },
-                    detail: "title must not be blank",
-                },
+        new RpcError({
+            reason: {
+                invalid_fields: [{ field: "session_title", rule: "required" }],
             },
-        ]),
+            detail: "title must not be blank",
+        }),
     );
     renderList();
 
@@ -395,9 +350,7 @@ it("submits a blank title and shows the engine violation inline", async () => {
 
 it("reports a failed rename and keeps the dialog open", async () => {
     const user = userEvent.setup();
-    rpc.renameSession.mockRejectedValue(
-        new ConnectError("down", Code.Unavailable),
-    );
+    rpc.renameSession.mockRejectedValue(new RpcError(ENGINE_DISCONNECTED));
     renderList();
 
     const input = await startRename(user, "Budget");
@@ -412,7 +365,7 @@ it("reports a failed rename and keeps the dialog open", async () => {
 it("shows nothing when a rename was canceled", async () => {
     const user = userEvent.setup();
     rpc.renameSession.mockRejectedValue(
-        new ConnectError("canceled", Code.Canceled),
+        new DOMException("canceled", "AbortError"),
     );
     renderList();
 
@@ -466,9 +419,7 @@ it("deletes a session once, only after confirmation", async () => {
 
 it("reports a failed delete and keeps the session", async () => {
     const user = userEvent.setup();
-    rpc.deleteSession.mockRejectedValue(
-        new ConnectError("down", Code.Unavailable),
-    );
+    rpc.deleteSession.mockRejectedValue(new RpcError(ENGINE_DISCONNECTED));
     renderList();
 
     await openActions(user, "Old notes");

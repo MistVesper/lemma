@@ -4,8 +4,6 @@ import {
     markSessionTurnFinished,
     setSessionActiveTurn,
 } from "@/features/session";
-import { InputDelivery } from "@/gen/lemma/v1/agent_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
 import { i18n } from "@/i18n";
 import { failureText } from "@/i18n/failure-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
@@ -15,6 +13,7 @@ import { LOADING_STATE } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
 import { createActiveTurnRunner } from "./active-turn";
+import type { ClientMessage } from "./client-message";
 import { createDraftSync } from "./draft-sync";
 import type { LiveState } from "./live-state";
 import { resolveSendParent } from "./send-parent";
@@ -32,7 +31,6 @@ import { forgetSessionRequest } from "./session-request";
 import {
     buildCancelRewindPatch,
     buildRewindPatch,
-    parseMessageList,
     setDraftEntry,
 } from "./session-rewind";
 import type { RewindState } from "./session-rewind";
@@ -44,7 +42,7 @@ export interface ActiveSessionState {
     rewind: RewindState | null;
     drafts: Record<string, string>;
     /** Settled messages of every branch in arrival order. */
-    messages: readonly Message[];
+    messages: readonly ClientMessage[];
     /** End of the active path, which may be a partial message of `live`. */
     leafId: string | undefined;
     /** The watched run, or null between runs. */
@@ -82,8 +80,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     let openGen = 0;
 
     const draftSync = createDraftSync({
-        read: async (sessionKey) =>
-            (await sessionClient.getDraft(draftSession(sessionKey))).text,
+        read: (sessionKey) => sessionClient.getDraft(draftSession(sessionKey)),
         save: (sessionKey, text) =>
             sessionClient.setDraft({ ...draftSession(sessionKey), text }),
         onSaveFailed: (error) => {
@@ -106,23 +103,15 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 
     const runner = createActiveTurnRunner({
         patchStore: (patch) => set(patch),
-        sendInput: ({ branch, ...req }, signal) =>
-            agentClient.sendInput(
-                branch === undefined ? req : { ...req, branch },
-                { signal },
-            ),
+        sendInput: (req, signal) => agentClient.sendInput(req, signal),
         watchSession: (sessionId, afterSeq, epoch, signal) =>
-            agentClient.watchSession(
-                { sessionId, afterSeq, epoch },
-                { signal },
-            ),
+            agentClient.watchSession({ sessionId, afterSeq, epoch }, signal),
         abortSession: (sessionId) => agentClient.abortSession({ sessionId }),
         reloadSnapshot: async (sessionId, isCurrent) => {
-            const res = await sessionClient.listMessages({ sessionId });
-            if (!isCurrent() || get().sessionId !== sessionId) {
-                return null;
-            }
-            return parseMessageList(res);
+            const snapshot = await sessionClient.listMessages({ sessionId });
+            return isCurrent() && get().sessionId === sessionId
+                ? snapshot
+                : null;
         },
         onUserMessageStarted: setSessionActiveTurn,
         onTurnOutcome: (sessionId, status) => {
@@ -153,7 +142,13 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         setMessageLabel: (sessionId, messageId, label) =>
             sessionClient.setMessageLabel({ sessionId, messageId, label }),
         sendQueuedRpc: (sessionId, target, content, delivery) =>
-            agentClient.sendInput({ ...target, sessionId, content, delivery }),
+            agentClient.sendInput({
+                ...target,
+                sessionId,
+                content,
+                delivery,
+                branch: { case: "activeLeaf" },
+            }),
     };
 
     return {
@@ -190,12 +185,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
             if (live !== null) {
                 if (explicitParentId === undefined) {
-                    await sendQueuedInput(
-                        ports,
-                        InputDelivery.FOLLOW_UP,
-                        target,
-                        content,
-                    );
+                    await sendQueuedInput(ports, "followUp", target, content);
                 }
                 return;
             }
@@ -227,9 +217,9 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             });
         },
         steer: (target, content) =>
-            sendQueuedInput(ports, InputDelivery.STEER, target, content),
+            sendQueuedInput(ports, "steer", target, content),
         followUp: (target, content) =>
-            sendQueuedInput(ports, InputDelivery.FOLLOW_UP, target, content),
+            sendQueuedInput(ports, "followUp", target, content),
         abort: () => runner.abort(),
         switchLeaf: (leafId) => switchActiveLeaf(ports, leafId),
         startRewind: (userMessageId) => {

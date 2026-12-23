@@ -3,21 +3,15 @@ import {
     markSessionSeen,
     setSessionActiveTurn,
 } from "@/features/session";
-import { InputDisposition } from "@/gen/lemma/v1/agent_pb";
-import type { InputDelivery } from "@/gen/lemma/v1/agent_pb";
-import type {
-    ListMessagesResponse,
-    SetMessageLabelResponse,
-} from "@/gen/lemma/v1/session_pb";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { Message } from "@/gen/wire/Message";
+import type { QueueDelivery } from "@/gen/wire/QueueDelivery";
+import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import { LOADING_STATE, READY_STATE } from "@/store/loaded-hook";
 
 import type { createActiveTurnRunner } from "./active-turn";
 import { adoptDraftRequest } from "./session-request";
-import {
-    parseMessageList,
-    setDraftEntry,
-    withMessageLabel,
-} from "./session-rewind";
+import { setDraftEntry, withMessageLabel } from "./session-rewind";
 import type { ActiveSessionState } from "./store";
 import type { TurnTarget } from "./turn-target";
 
@@ -41,7 +35,7 @@ export interface SessionActionPorts {
     get: () => ActiveSessionState;
     set: StoreSet;
     runner: Runner;
-    listMessages: (sessionId: string) => Promise<ListMessagesResponse>;
+    listMessages: (sessionId: string) => Promise<ListMessagesReply>;
     setSessionLeaf: (
         sessionId: string,
         leafId: string | undefined,
@@ -50,13 +44,13 @@ export interface SessionActionPorts {
         sessionId: string,
         messageId: string,
         label: string,
-    ) => Promise<SetMessageLabelResponse>;
+    ) => Promise<Message>;
     sendQueuedRpc: (
         sessionId: string,
         target: TurnTarget,
         content: string,
-        delivery: InputDelivery.STEER | InputDelivery.FOLLOW_UP,
-    ) => Promise<{ messageId: string; disposition: InputDisposition }>;
+        delivery: QueueDelivery,
+    ) => Promise<SendInputReply>;
 }
 
 /**
@@ -131,11 +125,11 @@ export async function openActiveSession(
         ports.set({ sessionId, loadState: LOADING_STATE, ...EMPTY_SESSION });
     }
     try {
-        const res = await ports.listMessages(sessionId);
+        const { messages, leafId, activeMessageId } =
+            await ports.listMessages(sessionId);
         if (gen !== ports.currentGen() || ports.get().sessionId !== sessionId) {
             return;
         }
-        const { messages, leafId, activeMessageId } = parseMessageList(res);
         setSessionActiveTurn(sessionId, activeMessageId);
         if (activeMessageId !== undefined) {
             ports.set({ loadState: READY_STATE });
@@ -159,12 +153,12 @@ export async function openActiveSession(
 }
 
 /**
- * Dispatches a `STEER` or `FOLLOW_UP` input, preserving the composer draft on
+ * Dispatches a `steer` or `followUp` input, preserving the composer draft on
  * failure and attaching a live watcher if the server started a new run.
  */
 export async function sendQueuedInput(
     ports: SessionActionPorts,
-    delivery: InputDelivery.STEER | InputDelivery.FOLLOW_UP,
+    delivery: QueueDelivery,
     target: TurnTarget,
     content: string,
 ): Promise<void> {
@@ -182,7 +176,7 @@ export async function sendQueuedInput(
             delivery,
         );
         if (
-            res.disposition === InputDisposition.STARTED &&
+            res.disposition === "started" &&
             ports.get().sessionId === sessionId &&
             !ports.runner.isWatching(sessionId)
         ) {
@@ -220,12 +214,11 @@ export async function labelActiveMessage(
     if (sessionId === null) {
         return;
     }
-    const res = await ports.setMessageLabel(sessionId, messageId, label);
+    const labelled = await ports.setMessageLabel(sessionId, messageId, label);
     if (ports.get().sessionId !== sessionId) {
         return;
     }
-    const raw = res.message === undefined ? label : res.message.label;
     ports.set((s) => ({
-        messages: withMessageLabel(s.messages, messageId, raw),
+        messages: withMessageLabel(s.messages, messageId, labelled.label),
     }));
 }

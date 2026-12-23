@@ -1,65 +1,31 @@
-import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
-import {
-    FailureSchema,
-    FieldViolation_Field,
-    FieldViolation_Rule,
-    Internal_Reason,
-    InvalidArgument_Reason,
-} from "@/gen/lemma/v1/errors_pb";
-import {
-    ApiFormat,
-    ModelCapabilitiesSchema,
-    ModelSchema,
-} from "@/gen/lemma/v1/provider_pb";
+import type { FieldViolation } from "@/gen/wire/FieldViolation";
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { wireCapabilities, wireModel } from "@/testing/wire";
 
 import type { Model } from "../store";
 import { ModelList } from "./ModelList";
 
 const model = (id: string, enabled = true): Model =>
-    create(ModelSchema, { id, name: id, enabled, contextWindow: 200_000 });
+    wireModel({ id, name: id, enabled, contextWindow: 200_000 });
 
 const engineModel = (id: string): Model =>
-    create(ModelSchema, {
+    wireModel({
         id,
         name: id,
         enabled: true,
         contextWindow: 1_000_000,
-        capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+        capabilities: wireCapabilities({ tools: true }),
     });
 
-const rejectingSave = (
-    fields: readonly {
-        field: FieldViolation_Field;
-        rule: FieldViolation_Rule;
-        modelIndex?: number;
-    }[],
-    detail = "",
-) =>
+const rejectingSave = (invalid_fields: FieldViolation[], detail = "") =>
     vi.fn<(models: Model[]) => Promise<void>>(() =>
-        Promise.reject(
-            new ConnectError("invalid", Code.InvalidArgument, undefined, [
-                {
-                    desc: FailureSchema,
-                    value: {
-                        kind: {
-                            case: "invalidArgument",
-                            value: {
-                                reason: InvalidArgument_Reason.FIELD,
-                                fields: [...fields],
-                            },
-                        },
-                        detail,
-                    },
-                },
-            ]),
-        ),
+        Promise.reject(new RpcError({ reason: { invalid_fields }, detail })),
     );
 
 interface ListOptions {
@@ -80,7 +46,7 @@ function Harness({
     const [models, setModels] = useState(initial);
     return (
         <ModelList
-            apiFormat={ApiFormat.OPENAI}
+            apiFormat="openai"
             models={models}
             capabilityCatalog={[]}
             paramCatalog={[]}
@@ -244,14 +210,14 @@ it("changes enabled for only the selected model", async () => {
 it("shows each model's name, id, capabilities, and context window", () => {
     renderList({
         initial: [
-            create(ModelSchema, {
+            wireModel({
                 ...model("claude-opus-5"),
                 name: "Claude Opus 5",
                 vendor: "anthropic",
                 contextWindow: 200_000,
-                capabilities: create(ModelCapabilitiesSchema, {
+                capabilities: wireCapabilities({
                     tools: true,
-                    imageInput: true,
+                    image_input: true,
                 }),
             }),
         ],
@@ -270,7 +236,7 @@ it("filters listed models by id or name", async () => {
     renderList({
         initial: [
             model("gpt-4o"),
-            create(ModelSchema, { ...model("cx-9"), name: "Claude Opus 5" }),
+            wireModel({ ...model("cx-9"), name: "Claude Opus 5" }),
             model("o3"),
         ],
     });
@@ -314,7 +280,7 @@ it("shows why the model list could not be fetched", async () => {
     const user = userEvent.setup();
     renderList({
         onFetch: vi.fn<() => Promise<string[]>>(() =>
-            Promise.reject(new ConnectError("down", Code.Unavailable)),
+            Promise.reject(new RpcError(ENGINE_DISCONNECTED)),
         ),
     });
 
@@ -328,7 +294,7 @@ it("shows why the model list could not be fetched", async () => {
 it("shows nothing when fetching the model list was canceled", async () => {
     const user = userEvent.setup();
     const onFetch = vi.fn<() => Promise<string[]>>(() =>
-        Promise.reject(new ConnectError("canceled", Code.Canceled)),
+        Promise.reject(new DOMException("canceled", "AbortError")),
     );
     renderList({ onFetch });
 
@@ -523,18 +489,10 @@ it("shows why new models could not be built and keeps the draft", async () => {
         initial: [model("gpt-4o")],
         onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>
             Promise.reject(
-                new ConnectError("boom", Code.Internal, undefined, [
-                    {
-                        desc: FailureSchema,
-                        value: {
-                            kind: {
-                                case: "internal",
-                                value: { reason: Internal_Reason.GENERAL },
-                            },
-                            detail: "models.dev is unreachable",
-                        },
-                    },
-                ]),
+                new RpcError({
+                    reason: "internal",
+                    detail: "models.dev is unreachable",
+                }),
             ),
         ),
     });
@@ -553,20 +511,15 @@ it("shows the violations a failed save names under their row", async () => {
     renderList({
         initial: [
             model("gpt-4o"),
-            create(ModelSchema, { ...model("o3"), contextWindow: 0 }),
+            wireModel({ ...model("o3"), contextWindow: 0 }),
         ],
         onChange: rejectingSave(
             [
                 {
-                    field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
-                    rule: FieldViolation_Rule.REQUIRED,
-                    modelIndex: 1,
+                    field: { model_context_window: { model_index: 1 } },
+                    rule: "required",
                 },
-                {
-                    field: FieldViolation_Field.MODEL_ID,
-                    rule: FieldViolation_Rule.TAKEN,
-                    modelIndex: 1,
-                },
+                { field: { model_id: { model_index: 1 } }, rule: "taken" },
             ],
             "context window must be positive",
         ),
@@ -597,14 +550,10 @@ it("shows a violation of a row the list no longer has beside the list", async ()
         initial: [model("gpt-4o")],
         onChange: rejectingSave([
             {
-                field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
-                rule: FieldViolation_Rule.REQUIRED,
-                modelIndex: 1,
+                field: { model_context_window: { model_index: 1 } },
+                rule: "required",
             },
-            {
-                field: FieldViolation_Field.PROVIDER_BASE_URL,
-                rule: FieldViolation_Rule.MALFORMED,
-            },
+            { field: "provider_base_url", rule: "malformed" },
         ]),
     });
 
@@ -628,9 +577,8 @@ it("shows a violation of a row the search filters out beside the list", async ()
         initial: [model("gpt-4o"), model("o3")],
         onChange: rejectingSave([
             {
-                field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
-                rule: FieldViolation_Rule.REQUIRED,
-                modelIndex: 1,
+                field: { model_context_window: { model_index: 1 } },
+                rule: "required",
             },
         ]),
     });
@@ -676,7 +624,7 @@ it("saves nothing when the engine returns only models the list already has", asy
 it("drops a stale save failure when the list is replaced", async () => {
     const user = userEvent.setup();
     const props = {
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai" as const,
         capabilityCatalog: [],
         paramCatalog: [],
         onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>
@@ -685,9 +633,8 @@ it("drops a stale save failure when the list is replaced", async () => {
         fetchDisabled: false,
         onChange: rejectingSave([
             {
-                field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
-                rule: FieldViolation_Rule.REQUIRED,
-                modelIndex: 0,
+                field: { model_context_window: { model_index: 0 } },
+                rule: "required",
             },
         ]),
         onFetch: vi.fn<() => Promise<string[]>>(() => Promise.resolve([])),
@@ -721,7 +668,7 @@ it("drops a stale save failure when the list is replaced", async () => {
 it("keeps a failure when an update replaces the list with the same models", async () => {
     const user = userEvent.setup();
     const props = {
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai" as const,
         capabilityCatalog: [],
         paramCatalog: [],
         onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>
@@ -730,9 +677,8 @@ it("keeps a failure when an update replaces the list with the same models", asyn
         fetchDisabled: false,
         onChange: rejectingSave([
             {
-                field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
-                rule: FieldViolation_Rule.REQUIRED,
-                modelIndex: 0,
+                field: { model_context_window: { model_index: 0 } },
+                rule: "required",
             },
         ]),
         onFetch: vi.fn<() => Promise<string[]>>(() => Promise.resolve([])),
@@ -774,15 +720,10 @@ it("gives the copy action to the first row a failure names", async () => {
         onChange: rejectingSave(
             [
                 {
-                    field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
-                    rule: FieldViolation_Rule.REQUIRED,
-                    modelIndex: 0,
+                    field: { model_context_window: { model_index: 0 } },
+                    rule: "required",
                 },
-                {
-                    field: FieldViolation_Field.MODEL_ID,
-                    rule: FieldViolation_Rule.TAKEN,
-                    modelIndex: 1,
-                },
+                { field: { model_id: { model_index: 1 } }, rule: "taken" },
             ],
             "context window must be positive",
         ),
@@ -818,14 +759,10 @@ it("keeps one copy action when a row and the list both show lines", async () => 
         onChange: rejectingSave(
             [
                 {
-                    field: FieldViolation_Field.MODEL_CONTEXT_WINDOW,
-                    rule: FieldViolation_Rule.REQUIRED,
-                    modelIndex: 0,
+                    field: { model_context_window: { model_index: 0 } },
+                    rule: "required",
                 },
-                {
-                    field: FieldViolation_Field.PROVIDER_BASE_URL,
-                    rule: FieldViolation_Rule.MALFORMED,
-                },
+                { field: "provider_base_url", rule: "malformed" },
             ],
             "context window must be positive",
         ),

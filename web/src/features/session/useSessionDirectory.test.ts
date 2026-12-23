@@ -1,9 +1,7 @@
-import { create } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { SessionSchema } from "@/gen/lemma/v1/session_pb";
+import { wireSession } from "@/testing/wire";
 
 import { useSessionStore } from "./store";
 import { useSessionDirectory } from "./useSessionDirectory";
@@ -14,10 +12,10 @@ const session = (
     updatedAtMs: number,
     directory?: string,
 ) =>
-    create(SessionSchema, {
+    wireSession({
         id,
         title,
-        updatedAt: timestampFromMs(updatedAtMs),
+        updatedAt: updatedAtMs,
         ...(directory === undefined ? {} : { directory }),
     });
 

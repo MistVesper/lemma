@@ -1,42 +1,35 @@
-import { create } from "@bufbuild/protobuf";
-import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Window as HappyWindow } from "happy-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { InputDisposition } from "@/gen/wire/InputDisposition";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { Provider } from "@/gen/wire/Provider";
+import type { Session } from "@/gen/wire/Session";
+import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import type { WebProvider } from "@/gen/wire/WebProvider";
 import {
-    InputDisposition,
-    SessionEventSchema,
-    WatchSessionResponseSchema,
-} from "@/gen/lemma/v1/agent_pb";
-import type { WatchSessionStatusesResponse } from "@/gen/lemma/v1/agent_pb";
-import {
-    ApiFormat,
-    ProviderSchema,
-    ProviderSource,
-    WebProvider_Kind,
-    WebProviderSchema,
-} from "@/gen/lemma/v1/provider_pb";
-import type { Provider, WebProvider } from "@/gen/lemma/v1/provider_pb";
-import {
-    ListMessagesResponseSchema,
-    MessageRole,
-    MessageStatus,
-    SessionSchema,
-} from "@/gen/lemma/v1/session_pb";
-import type { Session } from "@/gen/lemma/v1/session_pb";
+    wireCapabilities,
+    wireEvent,
+    wireFrame,
+    wireMessage,
+    wireModel,
+    wireProvider,
+    wireSession,
+    wireWebProvider,
+} from "@/testing/wire";
 
 import type { DesktopBridge } from "../../../desktop/src/titlebar";
 
 const rpc = vi.hoisted(() => ({
-    listSessions: vi.fn<(req: object) => Promise<{ sessions: Session[] }>>(),
-    createSession: vi.fn<(req: object) => Promise<{ session?: Session }>>(),
-    listMessages: vi.fn<(req: object) => Promise<object>>(),
+    listSessions: vi.fn<(req: object) => Promise<Session[]>>(),
+    createSession: vi.fn<(req: object) => Promise<Session>>(),
+    listMessages: vi.fn<(req: object) => Promise<ListMessagesReply>>(),
     setSessionLeaf: vi.fn<(req: object) => Promise<object>>(),
     setMessageLabel: vi.fn<(req: object) => Promise<object>>(),
-    getDraft: vi.fn<(req: object) => Promise<{ text: string }>>(),
-    setDraft: vi.fn<(req: object) => Promise<object>>(),
+    getDraft: vi.fn<(req: object) => Promise<string>>(),
+    setDraft: vi.fn<(req: object) => Promise<void>>(),
     listProviders:
         vi.fn<
             (
@@ -47,8 +40,7 @@ const rpc = vi.hoisted(() => ({
                 paramCatalog: never[];
             }>
         >(),
-    listWebProviders:
-        vi.fn<(req: object) => Promise<{ providers: WebProvider[] }>>(),
+    listWebProviders: vi.fn<(req: object) => Promise<WebProvider[]>>(),
     sendInput:
         vi.fn<
             (
@@ -57,12 +49,7 @@ const rpc = vi.hoisted(() => ({
         >(),
     watchSession: vi.fn<(req: object) => AsyncIterable<object>>(),
     watchSessionStatuses:
-        vi.fn<
-            (
-                req: object,
-                opts?: { signal?: AbortSignal },
-            ) => AsyncIterable<WatchSessionStatusesResponse>
-        >(),
+        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionStatus[]>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -87,17 +74,11 @@ vi.mock("@/rpc/clients", () => ({
 }));
 
 const session = (id: string, title: string, directory = "") =>
-    create(SessionSchema, {
-        id,
-        title,
-        directory,
-        updatedAt: timestampFromDate(new Date()),
-    });
+    wireSession({ id, title, directory, updatedAt: Date.now() });
 
 const desktopBridge = () => ({
-    baseUrl: "http://127.0.0.1:50000",
-    token: "test-token",
     titlebarHeight: 40,
+    connectEngine: vi.fn<DesktopBridge["connectEngine"]>(),
     setTitleBar: vi.fn<DesktopBridge["setTitleBar"]>(),
     toggleMaximize: vi.fn<DesktopBridge["toggleMaximize"]>(),
     pickDirectory: vi.fn<DesktopBridge["pickDirectory"]>(),
@@ -153,20 +134,10 @@ const atPath = (path: string) =>
 
 const doneStream = async function* () {
     await Promise.resolve();
-    yield create(WatchSessionResponseSchema, {
-        epoch: 1n,
-        events: [
-            create(SessionEventSchema, {
-                seq: 1n,
-                kind: { case: "turnDone", value: {} },
-            }),
-        ],
-    });
+    yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
-function idleStatuses(
-    signal?: AbortSignal,
-): AsyncIterable<WatchSessionStatusesResponse> {
+function idleStatuses(signal?: AbortSignal): AsyncIterable<SessionStatus[]> {
     return {
         [Symbol.asyncIterator]() {
             return {
@@ -192,25 +163,23 @@ function setViewportWidth(width: number) {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    rpc.listSessions.mockResolvedValue({
-        sessions: [
-            session("c1", "Trip plans", "/work/proj"),
-            session("c2", ""),
-        ],
-    });
-    rpc.listMessages.mockResolvedValue(create(ListMessagesResponseSchema, {}));
+    rpc.listSessions.mockResolvedValue([
+        session("c1", "Trip plans", "/work/proj"),
+        session("c2", ""),
+    ]);
+    rpc.listMessages.mockResolvedValue({ messages: [] });
     rpc.setSessionLeaf.mockResolvedValue({});
     rpc.setMessageLabel.mockResolvedValue({});
-    rpc.getDraft.mockResolvedValue({ text: "" });
-    rpc.setDraft.mockResolvedValue({});
+    rpc.getDraft.mockResolvedValue("");
+    rpc.setDraft.mockResolvedValue();
     rpc.listProviders.mockResolvedValue({
         providers: [],
         capabilityCatalog: [],
         paramCatalog: [],
     });
-    rpc.listWebProviders.mockResolvedValue({ providers: [] });
-    rpc.watchSessionStatuses.mockImplementation((_req, opts) =>
-        idleStatuses(opts?.signal),
+    rpc.listWebProviders.mockResolvedValue([]);
+    rpc.watchSessionStatuses.mockImplementation((signal) =>
+        idleStatuses(signal),
     );
 });
 
@@ -281,27 +250,27 @@ it("creates a session for the first message and opens it", async () => {
         capabilityCatalog: [],
         paramCatalog: [],
         providers: [
-            create(ProviderSchema, {
+            wireProvider({
                 id: "p1",
-                source: ProviderSource.CUSTOM,
+                source: "custom",
                 enabled: true,
-                apiFormat: ApiFormat.OPENAI,
+                apiFormat: "openai",
                 name: "Acme",
                 models: [
-                    {
+                    wireModel({
                         id: "m1",
                         name: "m1",
                         enabled: true,
-                        capabilities: { tools: true },
-                    },
+                        capabilities: wireCapabilities({ tools: true }),
+                    }),
                 ],
             }),
         ],
     });
-    rpc.createSession.mockResolvedValue({ session: session("c9", "") });
+    rpc.createSession.mockResolvedValue(session("c9", ""));
     rpc.sendInput.mockResolvedValue({
         messageId: "u1",
-        disposition: InputDisposition.STARTED,
+        disposition: "started",
     });
     rpc.watchSession.mockImplementation(doneStream);
     await start("/");
@@ -350,55 +319,53 @@ it("navigates settings with active counts and returns to the active session", as
         capabilityCatalog: [],
         paramCatalog: [],
         providers: [
-            create(ProviderSchema, {
+            wireProvider({
                 id: "p1",
-                source: ProviderSource.CUSTOM,
+                source: "custom",
                 enabled: true,
-                apiFormat: ApiFormat.OPENAI,
+                apiFormat: "openai",
                 name: "Acme",
                 models: [
-                    {
+                    wireModel({
                         id: "m1",
                         name: "m1",
                         enabled: true,
-                        capabilities: { tools: true },
-                    },
+                        capabilities: wireCapabilities({ tools: true }),
+                    }),
                 ],
             }),
-            create(ProviderSchema, {
+            wireProvider({
                 id: "p2",
-                source: ProviderSource.CUSTOM,
+                source: "custom",
                 enabled: false,
-                apiFormat: ApiFormat.OPENAI,
+                apiFormat: "openai",
                 name: "Disabled",
                 models: [
-                    {
+                    wireModel({
                         id: "m2",
                         name: "m2",
                         enabled: true,
-                        capabilities: { tools: true },
-                    },
+                        capabilities: wireCapabilities({ tools: true }),
+                    }),
                 ],
             }),
         ],
     });
-    rpc.listWebProviders.mockResolvedValue({
-        providers: [
-            create(WebProviderSchema, {
-                id: "wp-native",
-                kind: WebProvider_Kind.NATIVE,
-                name: "Native",
-                enabled: true,
-            }),
-            create(WebProviderSchema, {
-                id: "wp-ds",
-                kind: WebProvider_Kind.DEEPSEEK,
-                name: "DeepSeek",
-                enabled: true,
-                apiKey: "",
-            }),
-        ],
-    });
+    rpc.listWebProviders.mockResolvedValue([
+        wireWebProvider({
+            id: "wp-native",
+            kind: "native",
+            name: "Native",
+            enabled: true,
+        }),
+        wireWebProvider({
+            id: "wp-ds",
+            kind: "deepSeek",
+            name: "DeepSeek",
+            enabled: true,
+            apiKey: "",
+        }),
+    ]);
     await start("/sessions/c1");
     await sessionRows();
 
@@ -454,40 +421,34 @@ it("opens the provider of a failed reply from its failure actions", async () => 
         capabilityCatalog: [],
         paramCatalog: [],
         providers: ["Acme", "Beta"].map((name) =>
-            create(ProviderSchema, {
+            wireProvider({
                 id: name.toLowerCase(),
-                source: ProviderSource.CUSTOM,
+                source: "custom",
                 enabled: true,
-                apiFormat: ApiFormat.OPENAI,
+                apiFormat: "openai",
                 name,
             }),
         ),
     });
-    rpc.listMessages.mockResolvedValue(
-        create(ListMessagesResponseSchema, {
-            messages: [
-                {
-                    id: "u1",
-                    role: MessageRole.USER,
-                    status: MessageStatus.DONE,
-                    blocks: [{ kind: { case: "text", value: { text: "Hi" } } }],
-                },
-                {
-                    id: "a1",
-                    parentId: "u1",
-                    role: MessageRole.ASSISTANT,
-                    status: MessageStatus.ERROR,
-                    providerId: "beta",
-                    model: "m1",
-                    failure: {
-                        kind: { case: "unauthenticated", value: {} },
-                        detail: "upstream 401",
-                    },
-                },
-            ],
-            leafId: "a1",
-        }),
-    );
+    rpc.listMessages.mockResolvedValue({
+        messages: [
+            wireMessage({
+                id: "u1",
+                role: "user",
+                blocks: [{ case: "text", value: "Hi" }],
+            }),
+            wireMessage({
+                id: "a1",
+                parentId: "u1",
+                role: "assistant",
+                status: "error",
+                providerId: "beta",
+                model: "m1",
+                failure: { reason: "api_key_invalid", detail: "upstream 401" },
+            }),
+        ],
+        leafId: "a1",
+    });
     await start("/sessions/c1");
 
     await user.click(
@@ -526,9 +487,7 @@ it("keeps the sidebar open on settings without storing toggles", async () => {
 it("opens and closes the sidebar sheet across mobile routes", async () => {
     const user = userEvent.setup();
     setViewportWidth(500);
-    rpc.listSessions.mockResolvedValue({
-        sessions: [session("c1", "Trip plans")],
-    });
+    rpc.listSessions.mockResolvedValue([session("c1", "Trip plans")]);
     await start("/");
 
     await user.click(

@@ -1,11 +1,10 @@
 import { create } from "zustand";
 
-import type { Session } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/wire/Session";
 import { getPlatform } from "@/platform/platform";
 import { useStoredValue } from "@/store/useStoredValue";
 import type { StoredCodec } from "@/store/useStoredValue";
 
-import { sessionUpdatedMs } from "./grouping";
 import { useSessionStore } from "./store";
 
 const MAX_RECENT_DIRECTORIES = 8;
@@ -62,9 +61,7 @@ function mergeRecentDirectories(
 ): string[] {
     const seen = new Set(stored);
     const merged = [...stored];
-    const byRecent = sessions.toSorted(
-        (a, b) => sessionUpdatedMs(b) - sessionUpdatedMs(a),
-    );
+    const byRecent = sessions.toSorted((a, b) => b.updatedAt - a.updatedAt);
     for (const session of byRecent) {
         const dir = session.directory;
         if (dir !== undefined && dir !== "" && !seen.has(dir)) {

@@ -1,17 +1,10 @@
-import { Code, ConnectError } from "@connectrpc/connect";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import {
-    FailureSchema,
-    FieldViolation_Field,
-    FieldViolation_Rule,
-    InvalidArgument_Reason,
-} from "@/gen/lemma/v1/errors_pb";
+import { RpcError } from "@/rpc/errors";
 
-import { ApiFormat } from "../api-format";
 import { NewProviderForm } from "./NewProviderForm";
 import type { NewProviderData } from "./NewProviderForm";
 
@@ -68,7 +61,7 @@ it("creates an OpenAI provider named after its ID by default", async () => {
     await save(user);
 
     expect(onSave).toHaveBeenCalledWith({
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai",
         identifier: "corp",
         name: "corp",
         apiKey: "",
@@ -104,7 +97,7 @@ it("creates a Gemini provider with its own name and custom paths", async () => {
     await save(user);
 
     expect(onSave).toHaveBeenCalledWith({
-        apiFormat: ApiFormat.GEMINI,
+        apiFormat: "gemini",
         identifier: "g",
         name: "Google",
         apiKey: "key",
@@ -119,34 +112,19 @@ it("shows the violations of a refused save under the inputs they name", async ()
     renderForm(
         vi.fn<(data: NewProviderData) => Promise<void>>(() =>
             Promise.reject(
-                new ConnectError("invalid", Code.InvalidArgument, undefined, [
-                    {
-                        desc: FailureSchema,
-                        value: {
-                            kind: {
-                                case: "invalidArgument",
-                                value: {
-                                    reason: InvalidArgument_Reason.FIELD,
-                                    fields: [
-                                        {
-                                            field: FieldViolation_Field.PROVIDER_IDENTIFIER,
-                                            rule: FieldViolation_Rule.REQUIRED,
-                                        },
-                                        {
-                                            field: FieldViolation_Field.PROVIDER_BASE_URL,
-                                            rule: FieldViolation_Rule.MALFORMED,
-                                        },
-                                        {
-                                            field: FieldViolation_Field.MODEL_ID,
-                                            rule: FieldViolation_Rule.TAKEN,
-                                        },
-                                    ],
-                                },
+                new RpcError({
+                    reason: {
+                        invalid_fields: [
+                            { field: "provider_identifier", rule: "required" },
+                            { field: "provider_base_url", rule: "malformed" },
+                            {
+                                field: { model_id: { model_index: 0 } },
+                                rule: "taken",
                             },
-                            detail: "identifier blank",
-                        },
+                        ],
                     },
-                ]),
+                    detail: "identifier blank",
+                }),
             ),
         ),
     );
@@ -169,7 +147,9 @@ it("shows why the provider could not be created", async () => {
     const user = userEvent.setup();
     renderForm(
         vi.fn<(data: NewProviderData) => Promise<void>>(() =>
-            Promise.reject(new ConnectError("db: closed", Code.Internal)),
+            Promise.reject(
+                new RpcError({ reason: "internal", detail: "db: closed" }),
+            ),
         ),
     );
 
@@ -189,7 +169,7 @@ it("shows why the provider could not be created", async () => {
 it("shows nothing when saving was canceled", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn<(data: NewProviderData) => Promise<void>>(() =>
-        Promise.reject(new ConnectError("canceled", Code.Canceled)),
+        Promise.reject(new DOMException("canceled", "AbortError")),
     );
     renderForm(onSave);
 

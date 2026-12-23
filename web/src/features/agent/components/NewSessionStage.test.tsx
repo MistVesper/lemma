@@ -1,27 +1,20 @@
-import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { ModelProviderGroup } from "@/features/provider";
+import type { InputDisposition } from "@/gen/wire/InputDisposition";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { Session } from "@/gen/wire/Session";
+import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import {
-    InputDisposition,
-    SessionEventSchema,
-    WatchSessionResponseSchema,
-    WebSearchMode,
-} from "@/gen/lemma/v1/agent_pb";
-import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
-import {
-    ApiFormat,
-    ModelCapabilitiesSchema,
-    ModelSchema,
-} from "@/gen/lemma/v1/provider_pb";
-import {
-    ListMessagesResponseSchema,
-    SessionSchema,
-} from "@/gen/lemma/v1/session_pb";
-import type { ListMessagesResponse, Session } from "@/gen/lemma/v1/session_pb";
+    wireCapabilities,
+    wireEvent,
+    wireFrame,
+    wireModel,
+    wireSession,
+} from "@/testing/wire";
 import { Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
@@ -31,12 +24,9 @@ import type { NewSessionStageProps } from "./NewSessionStage";
 import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
 const rpc = vi.hoisted(() => ({
-    createSession:
-        vi.fn<
-            (req: { directory?: string }) => Promise<{ session?: Session }>
-        >(),
+    createSession: vi.fn<(req: { directory?: string }) => Promise<Session>>(),
     listMessages:
-        vi.fn<(req: { sessionId: string }) => Promise<ListMessagesResponse>>(),
+        vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     sendInput:
         vi.fn<
             (req: {
@@ -50,16 +40,13 @@ const rpc = vi.hoisted(() => ({
         vi.fn<
             (req: {
                 sessionId: string;
-                afterSeq: bigint;
-                epoch: bigint;
-            }) => AsyncIterable<WatchSessionResponse>
+                afterSeq: number;
+                epoch: number;
+            }) => AsyncIterable<SessionFrame>
         >(),
-    getDraft:
-        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
-        vi.fn<
-            (req: { sessionId?: string; text: string }) => Promise<unknown>
-        >(),
+        vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -79,13 +66,13 @@ const defaultProviders: ModelProviderGroup[] = [
         id: "p1",
         name: "Acme",
         enabled: true,
-        apiFormat: ApiFormat.OPENAI,
+        apiFormat: "openai",
         models: [
-            create(ModelSchema, {
+            wireModel({
                 id: "m1",
                 name: "m1",
                 enabled: true,
-                capabilities: create(ModelCapabilitiesSchema, { tools: true }),
+                capabilities: wireCapabilities({ tools: true }),
             }),
         ],
     },
@@ -99,20 +86,10 @@ const defaultDirectoryControl: SessionDirectoryControl = {
 
 const doneStream = async function* () {
     await Promise.resolve();
-    yield create(WatchSessionResponseSchema, {
-        epoch: 1n,
-        events: [
-            create(SessionEventSchema, {
-                seq: 1n,
-                kind: { case: "turnDone", value: {} },
-            }),
-        ],
-    });
+    yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
-const createdSession = (id: string) => ({
-    session: create(SessionSchema, { id, title: "" }),
-});
+const createdSession = (id: string) => wireSession({ id });
 
 const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
     render(
@@ -134,16 +111,14 @@ beforeEach(() => {
     localStorage.clear();
     vi.resetAllMocks();
     rpc.createSession.mockResolvedValue(createdSession("new"));
-    rpc.listMessages.mockResolvedValue(
-        create(ListMessagesResponseSchema, { messages: [] }),
-    );
+    rpc.listMessages.mockResolvedValue({ messages: [] });
     rpc.sendInput.mockResolvedValue({
         messageId: "u1",
-        disposition: InputDisposition.STARTED,
+        disposition: "started",
     });
     rpc.watchSession.mockImplementation(doneStream);
-    rpc.getDraft.mockResolvedValue({ text: "" });
-    rpc.setDraft.mockResolvedValue({});
+    rpc.getDraft.mockResolvedValue("");
+    rpc.setDraft.mockResolvedValue();
 });
 
 it("atomically creates a session, adopts request choices, notifies onSessionCreated, and preserves draft on failure", async () => {
@@ -175,14 +150,12 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
         content: "start here",
         providerId: "p1",
         model: "m1",
-        webSearchMode: WebSearchMode.TOOL,
+        webSearchMode: "tool",
     });
     expect(localStorage.getItem("lemma.request")).toBeNull();
     expect(localStorage.getItem("lemma.request.new")).not.toBeNull();
 
-    rpc.createSession.mockRejectedValueOnce(
-        new ConnectError("down", Code.Unavailable),
-    );
+    rpc.createSession.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
     const failedComposer = screen.getByRole("textbox", {
         name: "Type a message…",
     });
@@ -215,7 +188,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
 
 it("restores the stored draft of the session not created yet and clears it once the session starts", async () => {
     const user = userEvent.setup();
-    rpc.getDraft.mockResolvedValue({ text: "stored idea" });
+    rpc.getDraft.mockResolvedValue("stored idea");
     rpc.createSession.mockResolvedValue(createdSession("created"));
     renderStage();
 

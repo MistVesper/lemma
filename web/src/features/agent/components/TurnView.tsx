@@ -1,13 +1,13 @@
 import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Message } from "@/gen/lemma/v1/session_pb";
 import { FailureLine } from "@/store/failure-notice";
 import { Button, cn, formatClockTime, formatDuration, Markdown } from "@/ui";
 
+import type { ClientMessage } from "../client-message";
 import { replyState } from "../conversation";
 import type { ConversationTurn } from "../conversation";
-import { epochMs, messageText } from "../message-text";
+import { messageText } from "../message-text";
 import type { TurnStep } from "../step-details";
 import { buildStepsSummary, stepVerb } from "../step-labels";
 import { StepTimeline } from "./StepTimeline";
@@ -20,7 +20,7 @@ export interface TurnViewProps {
     onInspectStep: (step: TurnStep) => void;
     onInspectCode: (code: string, language: string) => void;
     onRegenerate?:
-        | ((turn: ConversationTurn, reply: Message) => void)
+        | ((turn: ConversationTurn, reply: ClientMessage) => void)
         | undefined;
 }
 
@@ -60,10 +60,6 @@ export const TurnView = memo(function TurnView({
         ),
         [onInspectCode, t],
     );
-
-    const userTime = epochMs(turn.userMessage.createdAt);
-    const timeLabel =
-        userTime === undefined ? undefined : formatClockTime(userTime);
 
     const reply = turn.finalReply;
     const state = replyState(turn);
@@ -111,11 +107,9 @@ export const TurnView = memo(function TurnView({
                 <div className="min-w-0 flex-1 wrap-break-word">
                     {messageText(turn.userMessage)}
                 </div>
-                {timeLabel !== undefined && (
-                    <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
-                        {timeLabel}
-                    </time>
-                )}
+                <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
+                    {formatClockTime(turn.userMessage.createdAt)}
+                </time>
             </div>
             {turn.steps.length > 0 && (
                 <div className={cn((showReply || showAborted) && "mb-3")}>
@@ -176,24 +170,17 @@ export const TurnView = memo(function TurnView({
 
 function turnFooterMeta(
     turn: ConversationTurn,
-    reply: Message,
+    reply: ClientMessage,
 ): string | undefined {
     const thinking = reply.blocks.findLast(
-        (block) => block.kind.case === "thinking",
-    )?.kind;
-    const startMs = epochMs(turn.userMessage.createdAt);
-    const endMs = epochMs(
-        (thinking?.case === "thinking"
-            ? thinking.value.finishedAt
-            : undefined) ?? reply.createdAt,
+        (block) => block.case === "thinking",
     );
+    const startMs = turn.userMessage.createdAt;
+    const endMs = thinking?.value.finishedAt ?? reply.createdAt;
     const durationText =
-        startMs !== undefined && endMs !== undefined && endMs > startMs
-            ? formatDuration(endMs - startMs)
-            : undefined;
-    const parts = [
-        reply.model === "" ? undefined : reply.model,
-        durationText,
-    ].filter((part): part is string => part !== undefined);
+        endMs > startMs ? formatDuration(endMs - startMs) : undefined;
+    const parts = [reply.model, durationText].filter(
+        (part): part is string => part !== undefined,
+    );
     return parts.length > 0 ? parts.join(" · ") : undefined;
 }

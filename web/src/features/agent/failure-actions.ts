@@ -1,11 +1,4 @@
-import {
-    FailedPrecondition_Reason,
-    InvalidArgument_Reason,
-    NotFound_Resource,
-    ResourceExhausted_Reason,
-    Unavailable_Reason,
-} from "@/gen/lemma/v1/errors_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import type { ClientFailure } from "@/rpc/errors";
 
 /** What a failed reply offers beside its details. */
 export type FailureAction =
@@ -19,77 +12,27 @@ export type FailureAction =
  * failure no row of the action table names offers none.
  */
 export function failureActions(
-    failure: Failure | undefined,
+    failure: ClientFailure | undefined,
 ): readonly FailureAction[] {
-    const kind = failure?.kind;
-    switch (kind?.case) {
-        case "invalidArgument":
-            return invalidArgumentActions(kind.value.reason);
-        case "notFound":
-            return notFoundActions(kind.value.resource);
-        case "failedPrecondition":
-            return failedPreconditionActions(kind.value.reason);
-        case "unauthenticated":
-        case "permissionDenied":
-            return ["openProviderSettings"];
-        case "resourceExhausted":
-            return resourceExhaustedActions(kind.value.reason);
-        case "unavailable":
-            return unavailableActions(kind.value.reason);
-        case "dataLoss":
-        case "internal":
-        case undefined:
-            return [];
-    }
-}
-
-function invalidArgumentActions(
-    reason: InvalidArgument_Reason,
-): readonly FailureAction[] {
-    return reason === InvalidArgument_Reason.CONTEXT_LIMIT
-        ? ["newSession", "switchModel"]
-        : [];
-}
-
-function notFoundActions(
-    resource: NotFound_Resource,
-): readonly FailureAction[] {
-    return resource === NotFound_Resource.MODEL ? ["switchModel"] : [];
-}
-
-function failedPreconditionActions(
-    reason: FailedPrecondition_Reason,
-): readonly FailureAction[] {
-    return reason === FailedPrecondition_Reason.ENDPOINT_MISMATCH
-        ? ["openProviderSettings"]
-        : [];
-}
-
-function resourceExhaustedActions(
-    reason: ResourceExhausted_Reason,
-): readonly FailureAction[] {
-    switch (reason) {
-        case ResourceExhausted_Reason.RATE_LIMITED:
-        case ResourceExhausted_Reason.RATE_OR_QUOTA:
-            return ["retry"];
-        case ResourceExhausted_Reason.QUOTA_EXHAUSTED:
+    switch (failure?.reason) {
+        case "context_limit":
+            return ["newSession", "switchModel"];
+        case "model_not_found":
+        case "quota_exhausted":
             return ["switchModel"];
-        default:
-            return [];
-    }
-}
-
-function unavailableActions(
-    reason: Unavailable_Reason,
-): readonly FailureAction[] {
-    switch (reason) {
-        case Unavailable_Reason.PROVIDER_UNREACHABLE:
-            return ["retry", "openProviderSettings"];
-        case Unavailable_Reason.PROVIDER_FAILURE:
-            return ["retry", "switchModel"];
-        case Unavailable_Reason.PROVIDER_TIMEOUT:
-        case Unavailable_Reason.REPLY_INTERRUPTED:
+        case "endpoint_mismatch":
+        case "api_key_invalid":
+        case "provider_denied":
+            return ["openProviderSettings"];
+        case "rate_limited":
+        case "rate_or_quota":
+        case "provider_timeout":
+        case "reply_interrupted":
             return ["retry"];
+        case "provider_unreachable":
+            return ["retry", "openProviderSettings"];
+        case "provider_failure":
+            return ["retry", "switchModel"];
         default:
             return [];
     }

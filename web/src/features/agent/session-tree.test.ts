@@ -1,30 +1,18 @@
-import { create } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
-import { FailureSchema, Unavailable_Reason } from "@/gen/lemma/v1/errors_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
-import {
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-} from "@/gen/lemma/v1/session_pb";
-import type { Message } from "@/gen/lemma/v1/session_pb";
+import type { Failure } from "@/gen/wire/Failure";
+import type { Message } from "@/gen/wire/Message";
+import type { MessageRole } from "@/gen/wire/MessageRole";
 import { i18n } from "@/i18n";
+import { wireMessage } from "@/testing/wire";
 
 import { buildSessionTree, countSessionPaths } from "./session-tree";
 
 const t = i18n.t;
 
-const ROLES = {
-    user: MessageRole.USER,
-    assistant: MessageRole.ASSISTANT,
-    tool: MessageRole.TOOL,
-};
-
 const msg = (
     id: string,
-    role: keyof typeof ROLES,
+    role: MessageRole,
     patch: {
         parentId?: string;
         content?: string;
@@ -34,34 +22,29 @@ const msg = (
         model?: string;
     } = {},
 ): Message =>
-    create(MessageSchema, {
+    wireMessage({
         id,
-        role: ROLES[role],
-        status:
-            patch.failure === undefined
-                ? MessageStatus.DONE
-                : MessageStatus.ERROR,
-        providerId: role === "assistant" ? "p1" : "",
-        model: patch.model ?? (role === "assistant" ? "m1" : ""),
+        role,
+        status: patch.failure === undefined ? "done" : "error",
+        ...(role === "assistant"
+            ? { providerId: "p1", model: patch.model ?? "m1" }
+            : {}),
         blocks:
             patch.content === undefined || patch.content === ""
                 ? []
-                : [{ kind: { case: "text", value: { text: patch.content } } }],
+                : [{ case: "text", value: patch.content }],
         ...(patch.failure === undefined ? {} : { failure: patch.failure }),
         ...(patch.parentId === undefined ? {} : { parentId: patch.parentId }),
         ...(patch.label === undefined ? {} : { label: patch.label }),
         ...(patch.createdAtMs === undefined
             ? {}
-            : { createdAt: timestampFromMs(patch.createdAtMs) }),
+            : { createdAt: patch.createdAtMs }),
     });
 
-const timedOut = create(FailureSchema, {
-    kind: {
-        case: "unavailable",
-        value: { reason: Unavailable_Reason.PROVIDER_TIMEOUT },
-    },
+const timedOut: Failure = {
+    reason: "provider_timeout",
     detail: "upstream 504",
-});
+};
 
 describe("buildSessionTree", () => {
     it("returns empty tree for empty messages", () => {
@@ -185,21 +168,25 @@ describe("buildSessionTree", () => {
         ]);
     });
 
-    it("handles dangling parents, model-less clock fallback, and orphan tool nodes", () => {
+    it("falls back to clock times without a model and keeps dangling and orphan nodes", () => {
         const atMs = new Date(2026, 9, 31, 9, 4).getTime();
         const messages = [
-            msg("d1", "user", { parentId: "missing", content: "dangling" }),
-            msg("a1", "assistant", {
-                parentId: "d1",
-                content: "",
-                model: "",
+            msg("d1", "user", {
+                parentId: "missing",
+                content: "dangling",
                 createdAtMs: atMs,
+            }),
+            wireMessage({
+                id: "a1",
+                role: "assistant",
+                parentId: "d1",
+                createdAt: atMs,
             }),
             msg("t1", "tool", { parentId: "a1", content: "" }),
         ];
         const tree = buildSessionTree(messages, "t1", t);
         expect(tree.rows.map((r) => [r.id, r.title, r.meta])).toEqual([
-            ["d1", "dangling", undefined],
+            ["d1", "dangling", "09:04"],
             ["t1", "", "09:04"],
         ]);
 

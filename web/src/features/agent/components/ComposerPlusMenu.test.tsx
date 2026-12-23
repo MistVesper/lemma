@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
+import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 
 import { ComposerPlusMenu } from "./ComposerPlusMenu";
 
@@ -11,7 +11,7 @@ it("picks the web search mode, with built-in search only for models that mount i
     const onWebSearchModeChange = vi.fn<(mode: WebSearchMode) => void>();
     const { rerender } = render(
         <ComposerPlusMenu
-            webSearchMode={WebSearchMode.TOOL}
+            webSearchMode={"tool"}
             builtinWebSearch={false}
             onWebSearchModeChange={onWebSearchModeChange}
         />,
@@ -33,11 +33,11 @@ it("picks the web search mode, with built-in search only for models that mount i
     ).toBeDefined();
     expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
     await user.click(screen.getByRole("menuitemradio", { name: "Off" }));
-    expect(onWebSearchModeChange).toHaveBeenCalledWith(WebSearchMode.OFF);
+    expect(onWebSearchModeChange).toHaveBeenCalledWith("off");
 
     rerender(
         <ComposerPlusMenu
-            webSearchMode={WebSearchMode.OFF}
+            webSearchMode={"off"}
             builtinWebSearch
             onWebSearchModeChange={onWebSearchModeChange}
         />,
@@ -52,9 +52,7 @@ it("picks the web search mode, with built-in search only for models that mount i
         ),
     ).toBeNull();
     await user.click(builtin);
-    expect(onWebSearchModeChange).toHaveBeenLastCalledWith(
-        WebSearchMode.BUILTIN,
-    );
+    expect(onWebSearchModeChange).toHaveBeenLastCalledWith("builtin");
 });
 
 it("switches the advanced parameter pane when the session has one", async () => {
@@ -62,7 +60,7 @@ it("switches the advanced parameter pane when the session has one", async () => 
     const onToggle = vi.fn<() => void>();
     render(
         <ComposerPlusMenu
-            webSearchMode={WebSearchMode.OFF}
+            webSearchMode={"off"}
             builtinWebSearch={false}
             onWebSearchModeChange={vi.fn<(mode: WebSearchMode) => void>()}
             paramsPane={{ open: true, onToggle }}

@@ -9,14 +9,15 @@ import {
 import { useTranslation } from "react-i18next";
 
 import type { ModelProviderGroup, ParamCatalogItem } from "@/features/provider";
-import type { Message } from "@/gen/lemma/v1/session_pb";
 import { showFailureToast } from "@/store/failure-toast";
 import { PickerTrigger } from "@/ui";
 
 import {
+    replyModel,
     resolveComposerDock,
     runningComposerStatus,
 } from "../active-session-chrome";
+import type { ClientMessage } from "../client-message";
 import { settledLeafId } from "../conversation";
 import type { ConversationTurn } from "../conversation";
 import { messageText } from "../message-text";
@@ -122,13 +123,10 @@ export function ActiveSessionView({
     );
 
     const handleRegenerate = useCallback(
-        (targetTurn: ConversationTurn, reply: Message) => {
+        (targetTurn: ConversationTurn, reply: ClientMessage) => {
             const current = regenerateRef.current;
-            const selection = current.model ?? {
-                providerId: reply.providerId,
-                model: reply.model,
-            };
-            if (selection.providerId !== "" && selection.model !== "") {
+            const selection = current.model ?? replyModel(reply);
+            if (selection !== null) {
                 current.sendBranch(
                     selection,
                     messageText(targetTurn.userMessage),

@@ -1,20 +1,18 @@
-import { create } from "@bufbuild/protobuf";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Failure, FieldViolation } from "@/gen/lemma/v1/errors_pb";
-import { ModelSchema } from "@/gen/lemma/v1/provider_pb";
-import type {
-    ApiFormat,
-    CapabilityCatalogItem,
-    Model,
-    ParamCatalogItem,
-} from "@/gen/lemma/v1/provider_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { FieldViolation } from "@/gen/wire/FieldViolation";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import {
     modelRowViolationTexts,
     surfaceFailureTexts,
+    violatedModelIndex,
 } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
 import { Button, SearchInput, SettingsSectionCompact } from "@/ui";
 
@@ -53,7 +51,9 @@ export function ModelList({
     const { t } = useTranslation();
     const [fetching, setFetching] = useState(false);
     const [pending, setPending] = useState(false);
-    const [failure, setFailure] = useState<Failure | undefined>(undefined);
+    const [failure, setFailure] = useState<ClientFailure | undefined>(
+        undefined,
+    );
     const listedIds = models.map((model) => model.id);
     const [seenIds, setSeenIds] = useState(listedIds);
     const [remote, setRemote] = useState<string[] | null>(null);
@@ -141,19 +141,15 @@ export function ModelList({
         void attempt(() =>
             onChange(
                 models.map((model) =>
-                    model.id === id
-                        ? create(ModelSchema, { ...model, enabled })
-                        : model,
+                    model.id === id ? { ...model, enabled } : model,
                 ),
             ),
         );
     };
 
     const underRow = (violation: FieldViolation): boolean => {
-        const model =
-            violation.modelIndex === undefined
-                ? undefined
-                : models[violation.modelIndex];
+        const index = violatedModelIndex(violation);
+        const model = index === undefined ? undefined : models[index];
         return model !== undefined && visible.includes(model);
     };
 

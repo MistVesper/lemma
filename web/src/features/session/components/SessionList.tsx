@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { FieldViolation_Field } from "@/gen/lemma/v1/errors_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
-import type { Session } from "@/gen/lemma/v1/session_pb";
+import type { Session } from "@/gen/wire/Session";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
 import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
 import {
@@ -56,16 +55,14 @@ function RenameSessionDialog({
 }) {
     const { t } = useTranslation();
     const [title, setTitle] = useState(session.title);
-    const [failure, setFailure] = useState<Failure | undefined>(undefined);
+    const [failure, setFailure] = useState<ClientFailure | undefined>(
+        undefined,
+    );
     const trimmed = title.trim();
     const titleLines =
         failure === undefined
             ? []
-            : fieldViolationTexts(
-                  failure,
-                  FieldViolation_Field.SESSION_TITLE,
-                  t,
-              );
+            : fieldViolationTexts(failure, "session_title", t);
 
     const submit = async () => {
         if (trimmed === session.title) {
@@ -79,11 +76,7 @@ function RenameSessionDialog({
             const next = toFailure(cause);
             setFailure(next);
             if (next !== undefined) {
-                const unbound = formFailureTexts(
-                    next,
-                    [FieldViolation_Field.SESSION_TITLE],
-                    t,
-                );
+                const unbound = formFailureTexts(next, ["session_title"], t);
                 if (unbound.length > 0) {
                     showFailureTextToast(next, unbound.join("\n"), t);
                 }

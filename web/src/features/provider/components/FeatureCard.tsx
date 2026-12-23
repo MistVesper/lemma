@@ -1,8 +1,7 @@
-import { create } from "@bufbuild/protobuf";
 import { useTranslation } from "react-i18next";
 
-import { BoolDomainSchema, ParamSpecSchema } from "@/gen/lemma/v1/provider_pb";
-import type { ParamCatalogItem, ParamSpec } from "@/gen/lemma/v1/provider_pb";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import { Button, XIcon } from "@/ui";
 
 import { BOOL_CHOICES } from "../model-features";
@@ -70,56 +69,52 @@ function ParamSpecFields({
     onChange: (spec: ParamSpec) => void;
 }) {
     const { t } = useTranslation();
-    switch (spec.domain.case) {
-        case "flag":
+    const { key, domain } = spec;
+    switch (domain.kind) {
+        case "bool":
             return (
                 <ConfigLine label={t("provider.sessionDefault")}>
                     <WireValueSelect
                         label={t("provider.sessionDefault")}
-                        value={spec.domain.value.defaultValue}
+                        value={domain.default_value}
                         choices={BOOL_CHOICES}
                         onChange={(defaultValue) =>
-                            onChange(
-                                create(ParamSpecSchema, {
-                                    key: spec.key,
-                                    domain: {
-                                        case: "flag",
-                                        value: create(BoolDomainSchema, {
-                                            defaultValue,
-                                        }),
-                                    },
-                                }),
-                            )
+                            onChange({
+                                key,
+                                domain: {
+                                    kind: "bool",
+                                    ...(defaultValue === undefined
+                                        ? {}
+                                        : { default_value: defaultValue }),
+                                },
+                            })
                         }
                     />
                 </ConfigLine>
             );
-        case "choice": {
-            const catalogValues =
-                catalog.template?.domain.case === "choice"
-                    ? catalog.template.domain.value.values
-                    : [];
+        case "enum": {
+            const template = catalog.template.domain;
             return (
                 <ChoiceFeatureFields
-                    keyName={spec.key}
-                    catalogValues={catalogValues}
-                    domain={spec.domain.value}
+                    keyName={key}
+                    catalogValues={
+                        template.kind === "enum" ? template.values : []
+                    }
+                    domain={domain}
                     onChange={onChange}
                 />
             );
         }
-        case "intRange":
-        case "floatRange":
-        case "stringList":
+        case "int_range":
+        case "float_range":
+        case "string_list":
             return (
                 <NumberFeatureFields
-                    keyName={spec.key}
-                    domain={spec.domain}
+                    keyName={key}
+                    domain={domain}
                     catalog={catalog}
                     onChange={onChange}
                 />
             );
-        case undefined:
-            return null;
     }
 }

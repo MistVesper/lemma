@@ -1,14 +1,7 @@
-import { create } from "@bufbuild/protobuf";
 import { afterEach, expect, it } from "vitest";
 
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
-import {
-    ModelCapabilitiesSchema,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
+import { wireCapabilities, wireModel, wireParamItem } from "@/testing/wire";
 
 import {
     adoptDraftRequest,
@@ -23,12 +16,12 @@ import type { SessionRequest } from "./session-request";
 const EMPTY: SessionRequest = { webSearchMode: undefined, params: {} };
 
 const modelWith = (tools: boolean, deepseekWebSearch = false) =>
-    create(ModelSchema, {
+    wireModel({
         id: "m1",
         name: "m1",
-        capabilities: create(ModelCapabilitiesSchema, {
+        capabilities: wireCapabilities({
             tools,
-            deepseekWebSearch,
+            deepseek_web_search: deepseekWebSearch,
         }),
     });
 
@@ -42,46 +35,34 @@ it("keys the home draft apart from sessions", () => {
 });
 
 it("keeps the chosen web search mode while the model supports it", () => {
-    const webParam = create(ParamSpecSchema, { key: "web_search_max_uses" });
-    const webCatalog = [
-        create(ParamCatalogItemSchema, {
-            template: webParam,
-            surface: ParamSurface.WEB,
-        }),
-    ];
-    expect(webSearchModeFor(WebSearchMode.OFF, modelWith(true), [])).toBe(
-        WebSearchMode.OFF,
+    const webParam: ParamSpec = {
+        key: "web_search_max_uses",
+        domain: { kind: "bool" },
+    };
+    const webCatalog = [wireParamItem({ template: webParam, surface: "web" })];
+    expect(webSearchModeFor("off", modelWith(true), [])).toBe("off");
+    expect(webSearchModeFor("builtin", modelWith(false, true), [])).toBe(
+        "builtin",
     );
     expect(
-        webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false, true), []),
-    ).toBe(WebSearchMode.BUILTIN);
-    expect(
         webSearchModeFor(
-            WebSearchMode.BUILTIN,
-            create(ModelSchema, { params: [webParam] }),
+            "builtin",
+            wireModel({ params: [webParam] }),
             webCatalog,
         ),
-    ).toBe(WebSearchMode.BUILTIN);
+    ).toBe("builtin");
 });
 
 it("falls back to local web tools only for models that call tools", () => {
-    expect(webSearchModeFor(undefined, modelWith(true), [])).toBe(
-        WebSearchMode.TOOL,
-    );
-    expect(webSearchModeFor(undefined, modelWith(false), [])).toBe(
-        WebSearchMode.OFF,
-    );
-    expect(webSearchModeFor(WebSearchMode.BUILTIN, modelWith(false), [])).toBe(
-        WebSearchMode.OFF,
-    );
-    expect(webSearchModeFor(WebSearchMode.BUILTIN, undefined, [])).toBe(
-        WebSearchMode.TOOL,
-    );
+    expect(webSearchModeFor(undefined, modelWith(true), [])).toBe("tool");
+    expect(webSearchModeFor(undefined, modelWith(false), [])).toBe("off");
+    expect(webSearchModeFor("builtin", modelWith(false), [])).toBe("off");
+    expect(webSearchModeFor("builtin", undefined, [])).toBe("tool");
 });
 
 it("round-trips stored choices of every parameter kind", () => {
     const request: SessionRequest = {
-        webSearchMode: WebSearchMode.BUILTIN,
+        webSearchMode: "builtin",
         params: {
             "p1/m1": {
                 stream: { kind: "bool", on: true, value: false },
@@ -152,21 +133,17 @@ it("pins a model's effective states next to the other models", () => {
         [
             {
                 name: "stream",
-                meta: {
-                    surface: ParamSurface.PARAMS,
-                    wire: "stream",
-                    group: "",
-                },
+                meta: { surface: "params", wire: "stream", group: "" },
                 kind: "bool",
                 defaultValue: true,
                 state: { kind: "bool", on: true, value: true },
             },
         ],
-        WebSearchMode.OFF,
+        "off",
     );
 
     expect(pinned).toEqual({
-        webSearchMode: WebSearchMode.OFF,
+        webSearchMode: "off",
         params: {
             "p2/m2": { seed: { kind: "int", on: true, value: 1 } },
             "p1/m1": { stream: { kind: "bool", on: true, value: true } },
@@ -174,19 +151,16 @@ it("pins a model's effective states next to the other models", () => {
     });
     expect(
         pinModelRequest(
-            { ...request, webSearchMode: WebSearchMode.BUILTIN },
+            { ...request, webSearchMode: "builtin" },
             "p1/m1",
             [],
-            WebSearchMode.TOOL,
+            "tool",
         ).webSearchMode,
-    ).toBe(WebSearchMode.BUILTIN);
+    ).toBe("builtin");
 });
 
 it("moves the home draft to the created session and forgets deleted ones", () => {
-    const draft: SessionRequest = {
-        webSearchMode: WebSearchMode.OFF,
-        params: {},
-    };
+    const draft: SessionRequest = { webSearchMode: "off", params: {} };
     localStorage.setItem(
         sessionRequestKey(""),
         SESSION_REQUEST_CODEC.serialize(draft),

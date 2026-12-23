@@ -1,8 +1,7 @@
-import { create } from "@bufbuild/protobuf";
 import { useTranslation } from "react-i18next";
 
-import { EnumDomainSchema, ParamSpecSchema } from "@/gen/lemma/v1/provider_pb";
-import type { EnumDomain, ParamSpec } from "@/gen/lemma/v1/provider_pb";
+import type { ParamDomain } from "@/gen/wire/ParamDomain";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
 
 import { AllowedValues } from "./AllowedValues";
 import { ConfigLine } from "./ConfigLine";
@@ -11,7 +10,7 @@ import { WireValueSelect } from "./WireValueSelect";
 interface ChoiceFeatureFieldsProps {
     keyName: string;
     catalogValues: readonly string[];
-    domain: EnumDomain;
+    domain: Extract<ParamDomain, { kind: "enum" }>;
     onChange: (spec: ParamSpec) => void;
 }
 
@@ -29,15 +28,16 @@ export function ChoiceFeatureFields({
     const allChoices = catalogValues.length > 0 ? catalogValues : domain.values;
     const allowed = domain.values;
     const emit = (values: string[], defaultValue: string | undefined) =>
-        onChange(
-            create(ParamSpecSchema, {
-                key: keyName,
-                domain: {
-                    case: "choice",
-                    value: create(EnumDomainSchema, { values, defaultValue }),
-                },
-            }),
-        );
+        onChange({
+            key: keyName,
+            domain: {
+                kind: "enum",
+                values,
+                ...(defaultValue === undefined
+                    ? {}
+                    : { default_value: defaultValue }),
+            },
+        });
     return (
         <>
             <ConfigLine label={t("provider.allowedValues")}>
@@ -48,9 +48,9 @@ export function ChoiceFeatureFields({
                     onChange={(next) =>
                         emit(
                             next,
-                            domain.defaultValue !== undefined &&
-                                next.includes(domain.defaultValue)
-                                ? domain.defaultValue
+                            domain.default_value !== undefined &&
+                                next.includes(domain.default_value)
+                                ? domain.default_value
                                 : undefined,
                         )
                     }
@@ -59,7 +59,7 @@ export function ChoiceFeatureFields({
             <ConfigLine label={t("provider.sessionDefault")}>
                 <WireValueSelect
                     label={t("provider.sessionDefault")}
-                    value={domain.defaultValue}
+                    value={domain.default_value}
                     choices={allowed.map((wire) => [wire, wire] as const)}
                     onChange={(defaultValue) => emit(allowed, defaultValue)}
                 />

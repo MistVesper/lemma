@@ -1,4 +1,3 @@
-import { create } from "@bufbuild/protobuf";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
@@ -7,127 +6,97 @@ import { expect, it, vi } from "vitest";
 
 import { requestParams } from "@/features/provider";
 import type { ParamState } from "@/features/provider";
-import { WebSearchMode } from "@/gen/lemma/v1/agent_pb";
-import {
-    ApiFormat,
-    ModelSchema,
-    ParamCatalogItemSchema,
-    ParamSpecSchema,
-    ParamSurface,
-} from "@/gen/lemma/v1/provider_pb";
-import type { Model, ParamCatalogItem } from "@/gen/lemma/v1/provider_pb";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import { wireModel, wireParamItem } from "@/testing/wire";
 import { TooltipProvider } from "@/ui";
 
 import { paneParams } from "../param-surfaces";
 import { RequestParamsPane } from "./RequestParamsPane";
 
 const CATALOG: ParamCatalogItem[] = [
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "store",
-        surface: ParamSurface.PARAMS,
-        template: create(ParamSpecSchema, {
-            key: "store",
-            domain: { case: "flag", value: {} },
-        }),
+        surface: "params",
+        template: { key: "store", domain: { kind: "bool" } },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "tool_choice",
-        surface: ParamSurface.PARAMS,
-        template: create(ParamSpecSchema, {
+        surface: "params",
+        template: {
             key: "tool_choice",
-            domain: {
-                case: "choice",
-                value: { values: ["auto", "required", "none"] },
-            },
-        }),
+            domain: { kind: "enum", values: ["auto", "required", "none"] },
+        },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "temperature",
-        surface: ParamSurface.PARAMS,
+        surface: "params",
         step: 0.1,
-        template: create(ParamSpecSchema, {
+        template: {
             key: "temperature",
-            domain: { case: "floatRange", value: { min: 0, max: 2 } },
-        }),
+            domain: { kind: "float_range", min: 0, max: 2 },
+        },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "max_completion_tokens",
-        surface: ParamSurface.PARAMS,
+        surface: "params",
         step: 1,
-        template: create(ParamSpecSchema, {
+        template: {
             key: "max_completion_tokens",
-            domain: { case: "intRange", value: { min: 1n, max: 16384n } },
-        }),
+            domain: { kind: "int_range", min: 1, max: 16384 },
+        },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "seed",
-        surface: ParamSurface.PARAMS,
+        surface: "params",
         step: 1,
-        template: create(ParamSpecSchema, {
-            key: "seed",
-            domain: { case: "intRange", value: {} },
-        }),
+        template: { key: "seed", domain: { kind: "int_range" } },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "stop",
-        surface: ParamSurface.PARAMS,
-        template: create(ParamSpecSchema, {
+        surface: "params",
+        template: {
             key: "stop",
-            domain: { case: "stringList", value: { maxItems: 2 } },
-        }),
+            domain: { kind: "string_list", max_items: 2 },
+        },
     }),
-    create(ParamCatalogItemSchema, {
-        apiFormat: ApiFormat.OPENAI,
+    wireParamItem({
+        apiFormat: "openai",
         wire: "web_search_options.search_context_size",
-        surface: ParamSurface.WEB,
-        template: create(ParamSpecSchema, {
+        surface: "web",
+        template: {
             key: "web_search_context_size",
-            domain: { case: "choice", value: { values: ["high"] } },
-        }),
+            domain: { kind: "enum", values: ["high"] },
+        },
     }),
 ];
 
-const chatModel: Model = create(ModelSchema, {
+const chatModel: Model = wireModel({
     id: "m1",
     name: "m1",
     params: [
-        create(ParamSpecSchema, {
-            key: "store",
-            domain: { case: "flag", value: {} },
-        }),
-        create(ParamSpecSchema, {
+        { key: "store", domain: { kind: "bool" } },
+        {
             key: "tool_choice",
-            domain: {
-                case: "choice",
-                value: { values: ["auto", "required", "none"] },
-            },
-        }),
-        create(ParamSpecSchema, {
-            key: "temperature",
-            domain: { case: "floatRange", value: { min: 0, max: 2 } },
-        }),
-        create(ParamSpecSchema, {
+            domain: { kind: "enum", values: ["auto", "required", "none"] },
+        },
+        { key: "temperature", domain: { kind: "float_range", min: 0, max: 2 } },
+        {
             key: "max_completion_tokens",
-            domain: { case: "intRange", value: { min: 1n, max: 16384n } },
-        }),
-        create(ParamSpecSchema, {
-            key: "seed",
-            domain: { case: "intRange", value: {} },
-        }),
-        create(ParamSpecSchema, {
-            key: "stop",
-            domain: { case: "stringList", value: { maxItems: 2 } },
-        }),
-        create(ParamSpecSchema, {
+            domain: { kind: "int_range", min: 1, max: 16384 },
+        },
+        { key: "seed", domain: { kind: "int_range" } },
+        { key: "stop", domain: { kind: "string_list", max_items: 2 } },
+        {
             key: "web_search_context_size",
-            domain: { case: "choice", value: { values: ["high"] } },
-        }),
+            domain: { kind: "enum", values: ["high"] },
+        },
     ],
 });
 
@@ -140,8 +109,8 @@ function renderPane(model: Model = chatModel) {
             <TooltipProvider>
                 <RequestParamsPane
                     params={paneParams(
-                        requestParams(model, ApiFormat.OPENAI, CATALOG, stored),
-                        WebSearchMode.BUILTIN,
+                        requestParams(model, "openai", CATALOG, stored),
+                        "builtin",
                     )}
                     onChange={(name, state) => {
                         onChange(name, state);

@@ -1,18 +1,12 @@
 import { create } from "zustand";
 
-import {
-    SetWebProviderOrderRequest_Function as WebFunctionProto,
-    WebProvider_Kind,
-} from "@/gen/lemma/v1/provider_pb";
-import type { WebProvider } from "@/gen/lemma/v1/provider_pb";
+import type { WebFunction } from "@/gen/wire/WebFunction";
+import type { WebProvider } from "@/gen/wire/WebProvider";
 import { providerClient } from "@/rpc/clients";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
-export type { WebProvider };
-export { WebProvider_Kind as WebProviderKind };
-
-export type WebFunction = "search" | "fetch";
+export type { WebFunction, WebProvider };
 
 export interface WebProviderPatch {
     apiKey?: string;
@@ -36,33 +30,29 @@ export const useWebProviderStore = create<WebProviderState>()((set, get) => ({
             set({ loadState: LOADING_STATE });
         }
         try {
-            const res = await providerClient.listWebProviders({});
-            set({ list: res.providers, loadState: READY_STATE });
+            const list = await providerClient.listWebProviders();
+            set({ list, loadState: READY_STATE });
         } catch (error) {
             set({ loadState: { status: "error", error } });
         }
     }),
 
     update: async (id, patch) => {
-        const res = await providerClient.updateWebProvider({ id, ...patch });
-        const updated = res.provider;
-        if (updated === undefined) {
-            return;
-        }
+        const updated = await providerClient.updateWebProvider({
+            id,
+            ...patch,
+        });
         set((state) => ({
             list: state.list.map((item) => (item.id === id ? updated : item)),
         }));
     },
 
     setOrder: async (fn, ids) => {
-        const res = await providerClient.setWebProviderOrder({
-            function:
-                fn === "search"
-                    ? WebFunctionProto.SEARCH
-                    : WebFunctionProto.FETCH,
+        const list = await providerClient.setWebProviderOrder({
+            function: fn,
             ids,
         });
-        set({ list: res.providers });
+        set({ list });
     },
 }));
 
@@ -73,6 +63,6 @@ export const useWebProviderStore = create<WebProviderState>()((set, get) => ({
 export function isWebProviderActive(provider: WebProvider): boolean {
     return (
         provider.enabled &&
-        (provider.kind === WebProvider_Kind.NATIVE || provider.apiKey !== "")
+        (provider.kind === "native" || provider.apiKey !== "")
     );
 }

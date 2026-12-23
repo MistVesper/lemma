@@ -2,10 +2,10 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { FieldViolation_Field } from "@/gen/lemma/v1/errors_pb";
-import type { Failure } from "@/gen/lemma/v1/errors_pb";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import {
     Button,
@@ -20,13 +20,12 @@ import {
     SettingsSectionCompact,
 } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS, API_FORMATS, ApiFormat } from "../api-format";
-import type { KnownApiFormat } from "../api-format";
+import { API_FORMAT_I18N_KEYS, API_FORMATS } from "../api-format";
 import type { ConnectionValues } from "../connection";
 import { ConnectionFields } from "./ConnectionFields";
 
 export interface NewProviderData extends ConnectionValues {
-    apiFormat: KnownApiFormat;
+    apiFormat: ApiFormat;
     identifier: string;
     name: string;
 }
@@ -37,10 +36,7 @@ interface NewProviderFormProps {
     onCancel: () => void;
 }
 
-const ON_SCREEN_FIELDS = [
-    FieldViolation_Field.PROVIDER_IDENTIFIER,
-    FieldViolation_Field.PROVIDER_BASE_URL,
-] as const;
+const ON_SCREEN_FIELDS = ["provider_identifier", "provider_base_url"] as const;
 
 /** Blank custom provider page; saving creates the provider. */
 export function NewProviderForm({
@@ -52,9 +48,7 @@ export function NewProviderForm({
     const nameId = useId();
     const identifierId = useId();
     const formatId = useId();
-    const [apiFormat, setApiFormat] = useState<KnownApiFormat>(
-        ApiFormat.OPENAI,
-    );
+    const [apiFormat, setApiFormat] = useState<ApiFormat>("openai");
     const [identifier, setIdentifier] = useState("");
     const [name, setName] = useState("");
     const [connection, setConnection] = useState<ConnectionValues>({
@@ -64,7 +58,9 @@ export function NewProviderForm({
         modelsPath: "",
     });
     const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<Failure | undefined>(undefined);
+    const [failure, setFailure] = useState<ClientFailure | undefined>(
+        undefined,
+    );
     const title = name.trim() === "" ? identifier.trim() : name.trim();
     const formatItems = API_FORMATS.map((format) => ({
         value: format,
@@ -95,19 +91,11 @@ export function NewProviderForm({
     const identifierLines =
         failure === undefined
             ? []
-            : fieldViolationTexts(
-                  failure,
-                  FieldViolation_Field.PROVIDER_IDENTIFIER,
-                  t,
-              );
+            : fieldViolationTexts(failure, "provider_identifier", t);
     const baseUrlLines =
         failure === undefined
             ? []
-            : fieldViolationTexts(
-                  failure,
-                  FieldViolation_Field.PROVIDER_BASE_URL,
-                  t,
-              );
+            : fieldViolationTexts(failure, "provider_base_url", t);
     const formLines =
         failure === undefined
             ? []

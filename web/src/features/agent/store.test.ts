@@ -1,29 +1,14 @@
-import { create } from "@bufbuild/protobuf";
-import type { MessageInitShape } from "@bufbuild/protobuf";
-import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { stopSessionStatusWatch } from "@/features/session";
-import {
-    InputDelivery,
-    InputDisposition,
-    RequestParamsSchema,
-    SessionEventSchema,
-    WatchSessionResponseSchema,
-    WebSearchMode,
-} from "@/gen/lemma/v1/agent_pb";
-import type { WatchSessionResponse } from "@/gen/lemma/v1/agent_pb";
-import { FailureSchema, NotFound_Resource } from "@/gen/lemma/v1/errors_pb";
-import {
-    ListMessagesResponseSchema,
-    MessageRole,
-    MessageSchema,
-    MessageStatus,
-    SessionSchema,
-    SetMessageLabelResponseSchema,
-} from "@/gen/lemma/v1/session_pb";
-import type { ListMessagesResponse, Session } from "@/gen/lemma/v1/session_pb";
+import type { InputDisposition } from "@/gen/wire/InputDisposition";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { Message } from "@/gen/wire/Message";
+import type { Session } from "@/gen/wire/Session";
+import type { SessionEventKind } from "@/gen/wire/SessionEventKind";
+import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { wireEvent, wireFrame, wireMessage, wireSession } from "@/testing/wire";
 
 import { selectConversation } from "./conversation";
 import type { ConversationTurn } from "./conversation";
@@ -35,24 +20,18 @@ import type { TurnTarget } from "./turn-target";
 const target = (providerId: string, model: string): TurnTarget => ({
     providerId,
     model,
-    webSearchMode: WebSearchMode.TOOL,
-    params: create(RequestParamsSchema),
+    webSearchMode: "tool",
+    params: { case: "explicit", value: {} },
 });
 
-type Stream = AsyncIterable<WatchSessionResponse>;
+type Stream = AsyncIterable<SessionFrame>;
 
-type EventKind = NonNullable<
-    MessageInitShape<typeof SessionEventSchema>["kind"]
->;
-
-type MessageInit = NonNullable<
-    MessageInitShape<typeof ListMessagesResponseSchema>["messages"]
->[number];
+type MessageInit = Parameters<typeof wireMessage>[0];
 
 const rpc = vi.hoisted(() => ({
-    createSession: vi.fn<(req: object) => Promise<{ session?: Session }>>(),
+    createSession: vi.fn<(req: object) => Promise<Session>>(),
     listMessages:
-        vi.fn<(req: { sessionId: string }) => Promise<ListMessagesResponse>>(),
+        vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     setSessionLeaf:
         vi.fn<
             (req: { sessionId: string; leafId?: string }) => Promise<unknown>
@@ -63,31 +42,26 @@ const rpc = vi.hoisted(() => ({
                 sessionId: string;
                 messageId: string;
                 label: string;
-            }) => Promise<{
-                message?: { label?: string | undefined } | undefined;
-            }>
+            }) => Promise<Message>
         >(),
     sendInput:
         vi.fn<
             (
                 req: object,
-                options?: { signal?: AbortSignal },
+                signal?: AbortSignal,
             ) => Promise<{ messageId: string; disposition: InputDisposition }>
         >(),
     watchSession:
         vi.fn<
             (
-                req: { sessionId: string; afterSeq: bigint; epoch: bigint },
-                options: { signal: AbortSignal },
+                req: { sessionId: string; afterSeq: number; epoch: number },
+                signal: AbortSignal,
             ) => Stream
         >(),
-    abortSession: vi.fn<(req: { sessionId: string }) => Promise<unknown>>(),
-    getDraft:
-        vi.fn<(req: { sessionId?: string }) => Promise<{ text: string }>>(),
+    abortSession: vi.fn<(req: { sessionId: string }) => Promise<void>>(),
+    getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
     setDraft:
-        vi.fn<
-            (req: { sessionId?: string; text: string }) => Promise<unknown>
-        >(),
+        vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({
@@ -106,14 +80,11 @@ vi.mock("@/rpc/clients", () => ({
     },
 }));
 
-const eventFrame = (seq: bigint, kind: EventKind): WatchSessionResponse =>
-    create(WatchSessionResponseSchema, {
-        epoch: 1n,
-        events: [create(SessionEventSchema, { seq, kind })],
-    });
+const eventFrame = (seq: number, kind: SessionEventKind): SessionFrame =>
+    wireFrame([wireEvent(seq, kind)]);
 
 const turnStarted = (
-    seq: bigint,
+    seq: number,
     messageId: string,
     parentId?: string,
     content = "hi",
@@ -128,32 +99,23 @@ const turnStarted = (
             ...(parentId === undefined ? {} : { parentId }),
         },
     });
-const stepStarted = (seq: bigint, messageId: string, parentId: string) =>
+const stepStarted = (seq: number, messageId: string, parentId: string) =>
     eventFrame(seq, {
         case: "stepStarted",
         value: { messageId, parentId, providerId: "p1", model: "m1" },
     });
-const text = (seq: bigint, content: string, blockIndex = 0) =>
-    eventFrame(seq, {
-        case: "blockDelta",
-        value: { blockIndex, part: { case: "text", value: { content } } },
-    });
-const thinking = (seq: bigint, content: string, blockIndex = 0) =>
-    eventFrame(seq, {
-        case: "blockDelta",
-        value: { blockIndex, part: { case: "thinking", value: { content } } },
-    });
-const turnDone = (seq: bigint) =>
-    eventFrame(seq, { case: "turnDone", value: {} });
+const text = (seq: number, content: string, blockIndex = 0) =>
+    eventFrame(seq, { case: "textDelta", value: { blockIndex, content } });
+const thinking = (seq: number, content: string, blockIndex = 0) =>
+    eventFrame(seq, { case: "thinkingDelta", value: { blockIndex, content } });
+const turnDone = (seq: number) => eventFrame(seq, { case: "turnDone" });
 
-const textBlocks = (value: string) => [
-    { kind: { case: "text" as const, value: { text: value } } },
-];
+const textBlocks = (value: string) => [{ case: "text" as const, value }];
 
 async function* stream(
-    frames: WatchSessionResponse[],
+    frames: SessionFrame[],
     failure?: Error,
-): AsyncGenerator<WatchSessionResponse> {
+): AsyncGenerator<SessionFrame> {
     await Promise.resolve();
     yield* frames;
     if (failure !== undefined) {
@@ -162,13 +124,13 @@ async function* stream(
 }
 
 async function* untilAborted(
-    frames: WatchSessionResponse[],
+    frames: SessionFrame[],
     signal: AbortSignal,
-): AsyncGenerator<WatchSessionResponse> {
+): AsyncGenerator<SessionFrame> {
     yield* stream(frames);
     const aborted = Promise.withResolvers<never>();
     const reject = () => {
-        aborted.reject(new ConnectError("aborted", Code.Canceled));
+        aborted.reject(new DOMException("aborted", "AbortError"));
     };
     signal.addEventListener("abort", reject);
     if (signal.aborted) {
@@ -181,12 +143,11 @@ const treeResponse = (
     messages: MessageInit[],
     leafId?: string,
     activeMessageId?: string,
-) =>
-    create(ListMessagesResponseSchema, {
-        messages,
-        ...(leafId === undefined ? {} : { leafId }),
-        ...(activeMessageId === undefined ? {} : { activeMessageId }),
-    });
+): ListMessagesReply => ({
+    messages: messages.map((init) => wireMessage(init)),
+    ...(leafId === undefined ? {} : { leafId }),
+    ...(activeMessageId === undefined ? {} : { activeMessageId }),
+});
 
 const state = () => useActiveSessionStore.getState();
 const conversation = () => selectConversation(state());
@@ -199,11 +160,11 @@ beforeEach(() => {
     vi.resetAllMocks();
     rpc.sendInput.mockResolvedValue({
         messageId: "user-msg",
-        disposition: InputDisposition.STARTED,
+        disposition: "started",
     });
-    rpc.abortSession.mockResolvedValue({});
-    rpc.getDraft.mockResolvedValue({ text: "" });
-    rpc.setDraft.mockResolvedValue({});
+    rpc.abortSession.mockResolvedValue();
+    rpc.getDraft.mockResolvedValue("");
+    rpc.setDraft.mockResolvedValue();
 });
 
 afterEach(() => {
@@ -219,25 +180,29 @@ describe("open", () => {
                 [
                     {
                         id: "user-1",
-                        role: MessageRole.USER,
+                        role: "user",
                         blocks: textBlocks("read it"),
                     },
                     {
                         id: "assistant-1",
                         parentId: "user-1",
-                        role: MessageRole.ASSISTANT,
-                        status: MessageStatus.DONE,
+                        role: "assistant",
+                        status: "done",
                         blocks: [
                             {
-                                kind: {
-                                    case: "toolCall",
-                                    value: { id: "call-1", name: "read_file" },
+                                case: "toolCall",
+                                value: {
+                                    id: "call-1",
+                                    name: "read_file",
+                                    arguments: "{}",
                                 },
                             },
                             {
-                                kind: {
-                                    case: "toolCall",
-                                    value: { id: "call-2", name: "bash" },
+                                case: "toolCall",
+                                value: {
+                                    id: "call-2",
+                                    name: "bash",
+                                    arguments: "{}",
                                 },
                             },
                         ],
@@ -245,18 +210,19 @@ describe("open", () => {
                     {
                         id: "tool-1",
                         parentId: "assistant-1",
-                        role: MessageRole.TOOL,
-                        status: MessageStatus.DONE,
+                        role: "tool",
+                        status: "done",
                         blocks: textBlocks("file contents"),
                         toolResult: {
                             toolCallId: "call-1",
+                            toolName: "read_file",
                             isError: true,
                             details: '{"path":"a.txt"}',
                         },
                     },
                     {
                         id: "user-alt",
-                        role: MessageRole.USER,
+                        role: "user",
                         blocks: textBlocks("other root"),
                     },
                 ],
@@ -283,8 +249,8 @@ describe("open", () => {
     });
 
     it("guards A -> B -> A rapid switches via openGen and transitions loadState to error on failure", async () => {
-        const firstA = Promise.withResolvers<ListMessagesResponse>();
-        const secondA = Promise.withResolvers<ListMessagesResponse>();
+        const firstA = Promise.withResolvers<ListMessagesReply>();
+        const secondA = Promise.withResolvers<ListMessagesReply>();
         rpc.listMessages
             .mockReturnValueOnce(firstA.promise)
             .mockResolvedValueOnce(treeResponse([], ""))
@@ -296,13 +262,7 @@ describe("open", () => {
 
         firstA.resolve(
             treeResponse(
-                [
-                    {
-                        id: "u-stale",
-                        role: MessageRole.USER,
-                        blocks: textBlocks("stale"),
-                    },
-                ],
+                [{ id: "u-stale", role: "user", blocks: textBlocks("stale") }],
                 "u-stale",
             ),
         );
@@ -311,13 +271,7 @@ describe("open", () => {
 
         secondA.resolve(
             treeResponse(
-                [
-                    {
-                        id: "u-fresh",
-                        role: MessageRole.USER,
-                        blocks: textBlocks("fresh"),
-                    },
-                ],
+                [{ id: "u-fresh", role: "user", blocks: textBlocks("fresh") }],
                 "u-fresh",
             ),
         );
@@ -331,7 +285,7 @@ describe("open", () => {
         await state().open("session-1");
         expect(state().loadState).toEqual({ status: "error", error: failure });
 
-        const staleErr = Promise.withResolvers<ListMessagesResponse>();
+        const staleErr = Promise.withResolvers<ListMessagesReply>();
         rpc.listMessages
             .mockReturnValueOnce(staleErr.promise)
             .mockResolvedValueOnce(treeResponse([]));
@@ -344,26 +298,26 @@ describe("open", () => {
     });
 
     it("automatically watches activeMessageId on open and avoids duplicate watchers", async () => {
-        const ts = timestampFromDate(new Date(1000));
+        const ts = 1000;
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
                 [
                     {
                         id: "u0",
-                        role: MessageRole.USER,
+                        role: "user",
                         blocks: textBlocks("old"),
                         createdAt: ts,
                     },
                     {
                         id: "a0",
                         parentId: "u0",
-                        role: MessageRole.ASSISTANT,
+                        role: "assistant",
                         blocks: textBlocks("ok"),
                     },
                     {
                         id: "u1",
                         parentId: "a0",
-                        role: MessageRole.USER,
+                        role: "user",
                         blocks: textBlocks("live q"),
                         createdAt: ts,
                     },
@@ -372,12 +326,12 @@ describe("open", () => {
                 "u1",
             ),
         );
-        rpc.watchSession.mockImplementation((_req, { signal }) =>
+        rpc.watchSession.mockImplementation((_req, signal) =>
             untilAborted(
                 [
-                    turnStarted(1n, "u1", "a0", "live q"),
-                    stepStarted(2n, "a1", "u1"),
-                    text(3n, "partial done"),
+                    turnStarted(1, "u1", "a0", "live q"),
+                    stepStarted(2, "a1", "u1"),
+                    text(3, "partial done"),
                 ],
                 signal,
             ),
@@ -411,39 +365,33 @@ describe("send, steer, followUp, and startNewSession", () => {
         rpc.listMessages.mockClear();
         rpc.watchSession.mockReturnValue(
             stream([
-                turnStarted(1n, "user-msg", undefined, "what is in a?"),
-                stepStarted(2n, "assistant-1", "user-msg"),
-                thinking(3n, "let me look", 0),
-                eventFrame(3n, {
+                turnStarted(1, "user-msg", undefined, "what is in a?"),
+                stepStarted(2, "assistant-1", "user-msg"),
+                thinking(3, "let me look", 0),
+                eventFrame(3, {
                     case: "messageSettled",
-                    value: {
-                        message: create(MessageSchema, {
-                            id: "assistant-1",
-                            parentId: "user-msg",
-                            role: MessageRole.ASSISTANT,
-                            status: MessageStatus.DONE,
-                            blocks: [
-                                {
-                                    kind: {
-                                        case: "thinking",
-                                        value: { thinking: "let me look" },
-                                    },
+                    value: wireMessage({
+                        id: "assistant-1",
+                        parentId: "user-msg",
+                        role: "assistant",
+                        status: "done",
+                        blocks: [
+                            {
+                                case: "thinking",
+                                value: { thinking: "let me look" },
+                            },
+                            {
+                                case: "toolCall",
+                                value: {
+                                    id: "call-1",
+                                    name: "bash",
+                                    arguments: '{"command":"cat a"}',
                                 },
-                                {
-                                    kind: {
-                                        case: "toolCall",
-                                        value: {
-                                            id: "call-1",
-                                            name: "bash",
-                                            arguments: '{"command":"cat a"}',
-                                        },
-                                    },
-                                },
-                            ],
-                        }),
-                    },
+                            },
+                        ],
+                    }),
                 }),
-                eventFrame(4n, {
+                eventFrame(4, {
                     case: "toolCallStarted",
                     value: {
                         blockIndex: 1,
@@ -452,30 +400,28 @@ describe("send, steer, followUp, and startNewSession", () => {
                         arguments: '{"command":"cat a"}',
                     },
                 }),
-                eventFrame(5n, {
+                eventFrame(5, {
                     case: "toolCallUpdated",
                     value: { callId: "call-1", outputDelta: "A" },
                 }),
-                eventFrame(6n, {
+                eventFrame(6, {
                     case: "messageSettled",
-                    value: {
-                        message: create(MessageSchema, {
-                            id: "tool-1",
-                            parentId: "assistant-1",
-                            role: MessageRole.TOOL,
-                            blocks: textBlocks("A"),
-                            toolResult: {
-                                toolCallId: "call-1",
-                                toolName: "bash",
-                                isError: false,
-                                details: '{"exit_code":0,"stdout":"A"}',
-                            },
-                        }),
-                    },
+                    value: wireMessage({
+                        id: "tool-1",
+                        parentId: "assistant-1",
+                        role: "tool",
+                        blocks: textBlocks("A"),
+                        toolResult: {
+                            toolCallId: "call-1",
+                            toolName: "bash",
+                            isError: false,
+                            details: '{"exit_code":0,"stdout":"A"}',
+                        },
+                    }),
                 }),
-                stepStarted(7n, "assistant-2", "tool-1"),
-                text(8n, "It says A.", 0),
-                turnDone(9n),
+                stepStarted(7, "assistant-2", "tool-1"),
+                text(8, "It says A.", 0),
+                turnDone(9),
             ]),
         );
 
@@ -485,7 +431,8 @@ describe("send, steer, followUp, and startNewSession", () => {
             sessionId: "session-1",
             content: "what is in a?",
             ...target("provider-1", "model-1"),
-            delivery: InputDelivery.START,
+            delivery: "start",
+            branch: { case: "activeLeaf" },
         });
         expect(rpc.listMessages).not.toHaveBeenCalled();
         expect(state().leafId).toBe("assistant-2");
@@ -496,22 +443,22 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(state().live).toBeNull();
     });
 
-    it("sends typed branch oneof for root and UUID branches", async () => {
+    it("sends the branch of a root and of an explicit parent", async () => {
         rpc.sendInput
             .mockResolvedValueOnce({
                 messageId: "u-root",
-                disposition: InputDisposition.STARTED,
+                disposition: "started",
             })
             .mockResolvedValueOnce({
                 messageId: "u-branch",
-                disposition: InputDisposition.STARTED,
+                disposition: "started",
             });
         rpc.watchSession.mockReturnValue(
             stream([
-                turnStarted(1n, "u-root", ""),
-                stepStarted(2n, "a-1", "u-root"),
-                text(3n, "hi"),
-                turnDone(4n),
+                turnStarted(1, "u-root", ""),
+                stepStarted(2, "a-1", "u-root"),
+                text(3, "hi"),
+                turnDone(4),
             ]),
         );
 
@@ -521,8 +468,8 @@ describe("send, steer, followUp, and startNewSession", () => {
             sessionId: "session-1",
             content: "new root",
             ...target("p1", "m1"),
-            delivery: InputDelivery.START,
-            branch: { case: "fromRoot", value: true },
+            delivery: "start",
+            branch: { case: "root" },
         });
         expect(conversation().settledTurns.map((t) => t.id)).toEqual([
             "u-root",
@@ -530,30 +477,28 @@ describe("send, steer, followUp, and startNewSession", () => {
 
         rpc.watchSession.mockReturnValue(
             stream([
-                turnStarted(1n, "u-branch", "u-root", "fork"),
-                stepStarted(2n, "a-2", "u-branch"),
-                text(3n, "forked"),
-                turnDone(4n),
+                turnStarted(1, "u-branch", "u-root", "fork"),
+                stepStarted(2, "a-2", "u-branch"),
+                text(3, "forked"),
+                turnDone(4),
             ]),
         );
 
         await state().send(target("p1", "m1"), "fork", "u-root");
 
         expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
-            branch: { case: "parentMessageId", value: "u-root" },
+            branch: { case: "message", value: "u-root" },
         });
         expect(state().leafId).toBe("a-2");
     });
 
     it("preserves draft and rolls back optimistic turn when send, steer, or followUp fails", async () => {
         state().setDraft("session-1", "precious prompt");
-        rpc.sendInput.mockRejectedValueOnce(
-            new ConnectError("offline", Code.Unavailable),
-        );
+        rpc.sendInput.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
 
         await expect(
             state().send(target("provider-1", "model-1"), "precious prompt"),
-        ).rejects.toThrow("offline");
+        ).rejects.toThrow("engineDisconnected");
 
         expect(state().drafts["session-1"]).toBe("precious prompt");
         state().flushDrafts();
@@ -577,7 +522,7 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(state().drafts["session-1"]).toBe("steer prompt");
     });
 
-    it("queues followUp when send is called while streaming and handles steer and STARTED fallback", async () => {
+    it("queues followUp when send is called while streaming and handles steer and an idle session that starts at once", async () => {
         useActiveSessionStore.getState().reset();
         await state().send(target("provider-1", "model-1"), "hi");
         await state().steer(target("provider-1", "model-1"), "hi");
@@ -593,7 +538,7 @@ describe("send, steer, followUp, and startNewSession", () => {
 
         rpc.sendInput.mockResolvedValueOnce({
             messageId: "u-follow",
-            disposition: InputDisposition.QUEUED_FOLLOW_UP,
+            disposition: "queuedFollowUp",
         });
         await state().send(target("p1", "m1"), "queued draft");
         expect(state().drafts["session-1"]).toBeUndefined();
@@ -601,37 +546,39 @@ describe("send, steer, followUp, and startNewSession", () => {
             sessionId: "session-1",
             content: "queued draft",
             ...target("p1", "m1"),
-            delivery: InputDelivery.FOLLOW_UP,
+            delivery: "followUp",
+            branch: { case: "activeLeaf" },
         });
 
         rpc.sendInput.mockResolvedValueOnce({
             messageId: "u-steer",
-            disposition: InputDisposition.QUEUED_STEER,
+            disposition: "queuedSteer",
         });
         await state().steer(target("p1", "m1"), "steer now");
         expect(rpc.sendInput).toHaveBeenLastCalledWith({
             sessionId: "session-1",
             content: "steer now",
             ...target("p1", "m1"),
-            delivery: InputDelivery.STEER,
+            delivery: "steer",
+            branch: { case: "activeLeaf" },
         });
 
         useActiveSessionStore.setState({ live: null });
         rpc.sendInput.mockResolvedValueOnce({
             messageId: "u-started",
-            disposition: InputDisposition.STARTED,
+            disposition: "started",
         });
         rpc.watchSession.mockReturnValueOnce(
             stream([
-                turnStarted(1n, "u-started", undefined, "race start"),
-                stepStarted(2n, "a-started", "u-started"),
-                text(3n, "ran immediately"),
-                turnDone(4n),
+                turnStarted(1, "u-started", undefined, "race start"),
+                stepStarted(2, "a-started", "u-started"),
+                text(3, "ran immediately"),
+                turnDone(4),
             ]),
         );
         await state().followUp(target("p1", "m1"), "race start");
         expect(rpc.watchSession).toHaveBeenCalledWith(
-            { sessionId: "session-1", afterSeq: 0n, epoch: 0n },
+            { sessionId: "session-1", afterSeq: 0, epoch: 0 },
             expect.anything(),
         );
         expect(state().leafId).toBe("a-started");
@@ -640,22 +587,18 @@ describe("send, steer, followUp, and startNewSession", () => {
     it("atomically creates a session, adopts request choices, and starts the first turn via startNewSession", async () => {
         localStorage.setItem(
             "lemma.request",
-            JSON.stringify({ webSearchMode: WebSearchMode.OFF, params: {} }),
+            JSON.stringify({ webSearchMode: "off", params: {} }),
         );
         state().setDraft("", "hello world");
-        rpc.createSession.mockResolvedValueOnce({
-            session: create(SessionSchema, {
-                id: "s-new",
-                title: "",
-                directory: "/work",
-            }),
-        });
+        rpc.createSession.mockResolvedValueOnce(
+            wireSession({ id: "s-new", title: "", directory: "/work" }),
+        );
         rpc.watchSession.mockReturnValueOnce(
             stream([
-                turnStarted(1n, "u-new", undefined, "hello world"),
-                stepStarted(2n, "a-new", "u-new"),
-                text(3n, "welcome"),
-                turnDone(4n),
+                turnStarted(1, "u-new", undefined, "hello world"),
+                stepStarted(2, "a-new", "u-new"),
+                text(3, "welcome"),
+                turnDone(4),
             ]),
         );
 
@@ -681,14 +624,14 @@ describe("send, steer, followUp, and startNewSession", () => {
             .mockReturnValueOnce(
                 stream(
                     [
-                        turnStarted(1n, "user-msg"),
-                        stepStarted(2n, "assistant-1", "user-msg"),
-                        text(3n, "Hel"),
+                        turnStarted(1, "user-msg"),
+                        stepStarted(2, "assistant-1", "user-msg"),
+                        text(3, "Hel"),
                     ],
-                    new ConnectError("reset", Code.Unavailable),
+                    new RpcError(ENGINE_DISCONNECTED),
                 ),
             )
-            .mockReturnValueOnce(stream([text(4n, "lo"), turnDone(5n)]));
+            .mockReturnValueOnce(stream([text(4, "lo"), turnDone(5)]));
 
         const sending = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
@@ -699,12 +642,12 @@ describe("send, steer, followUp, and startNewSession", () => {
 
         expect(rpc.watchSession.mock.lastCall?.[0]).toEqual({
             sessionId: "session-1",
-            afterSeq: 3n,
-            epoch: 1n,
+            afterSeq: 3,
+            epoch: 1,
         });
         expect(state().live).toBeNull();
         const reply = conversation().settledTurns.at(-1)?.finalReply;
-        expect(reply?.status).toBe(MessageStatus.DONE);
+        expect(reply?.status).toBe("done");
         expect(replyText(conversation().settledTurns.at(-1))).toBe("Hello");
     });
 
@@ -714,25 +657,10 @@ describe("send, steer, followUp, and startNewSession", () => {
             [Symbol.asyncIterator]: () => ({
                 next: () =>
                     Promise.reject(
-                        new ConnectError(
-                            "session not found",
-                            Code.NotFound,
-                            undefined,
-                            [
-                                {
-                                    desc: FailureSchema,
-                                    value: {
-                                        kind: {
-                                            case: "notFound",
-                                            value: {
-                                                resource:
-                                                    NotFound_Resource.SESSION,
-                                            },
-                                        },
-                                    },
-                                },
-                            ],
-                        ),
+                        new RpcError({
+                            reason: "session_not_found",
+                            detail: "",
+                        }),
                     ),
             }),
         }));
@@ -742,25 +670,20 @@ describe("send, steer, followUp, and startNewSession", () => {
         expect(rpc.watchSession).toHaveBeenCalledOnce();
         expect(state().live).toBeNull();
         expect(conversation().settledTurns.at(-1)?.finalReply).toMatchObject({
-            status: MessageStatus.ERROR,
+            status: "error",
         });
         expect(
             conversation().settledTurns.at(-1)?.finalReply?.failure,
-        ).toMatchObject({
-            kind: {
-                case: "notFound",
-                value: { resource: NotFound_Resource.SESSION },
-            },
-        });
+        ).toMatchObject({ reason: "session_not_found" });
     });
 
     it("aborts via abortSession and ignores mid-stream session switch", async () => {
-        rpc.watchSession.mockImplementation((_req, { signal }) =>
+        rpc.watchSession.mockImplementation((_req, signal) =>
             untilAborted(
                 [
-                    turnStarted(1n, "user-msg"),
-                    stepStarted(2n, "a-1", "user-msg"),
-                    text(3n, "partial"),
+                    turnStarted(1, "user-msg"),
+                    stepStarted(2, "a-1", "user-msg"),
+                    text(3, "partial"),
                 ],
                 signal,
             ),
@@ -776,19 +699,16 @@ describe("send, steer, followUp, and startNewSession", () => {
             sessionId: "session-1",
         });
         expect(conversation().settledTurns.at(-1)?.finalReply?.status).toBe(
-            MessageStatus.ABORTED,
+            "aborted",
         );
 
         await state().abort();
 
-        rpc.watchSession.mockImplementation((_req, { signal }) =>
-            untilAborted([turnStarted(1n, "user-msg")], signal),
+        rpc.watchSession.mockImplementation((_req, signal) =>
+            untilAborted([turnStarted(1, "user-msg")], signal),
         );
         rpc.listMessages.mockResolvedValueOnce(
-            treeResponse(
-                [{ id: "other-1", role: MessageRole.USER }],
-                "other-1",
-            ),
+            treeResponse([{ id: "other-1", role: "user" }], "other-1"),
         );
         const switched = state().send(target("provider-1", "model-1"), "hi");
         await vi.waitFor(() => {
@@ -809,33 +729,29 @@ const setupTree = async () => {
     rpc.listMessages.mockResolvedValue(
         treeResponse(
             [
-                {
-                    id: "u1",
-                    role: MessageRole.USER,
-                    blocks: textBlocks("first q"),
-                },
+                { id: "u1", role: "user", blocks: textBlocks("first q") },
                 {
                     id: "a1",
                     parentId: "u1",
-                    role: MessageRole.ASSISTANT,
+                    role: "assistant",
                     blocks: textBlocks("first a"),
                 },
                 {
                     id: "u2",
                     parentId: "a1",
-                    role: MessageRole.USER,
+                    role: "user",
                     blocks: textBlocks("second q"),
                 },
                 {
                     id: "a2",
                     parentId: "u2",
-                    role: MessageRole.ASSISTANT,
+                    role: "assistant",
                     blocks: textBlocks("second a"),
                 },
                 {
                     id: "u-alt",
                     parentId: "a1",
-                    role: MessageRole.USER,
+                    role: "user",
                     blocks: textBlocks("alt q"),
                 },
             ],
@@ -929,14 +845,14 @@ describe("branching, rewind, and labeling", () => {
         state().startRewind("u1");
         rpc.watchSession.mockReturnValue(
             stream([
-                turnStarted(1n, "u-new", ""),
-                stepStarted(2n, "a-new", "u-new"),
-                turnDone(3n),
+                turnStarted(1, "u-new", ""),
+                stepStarted(2, "a-new", "u-new"),
+                turnDone(3),
             ]),
         );
         await state().send(target("p1", "m1"), "edited q");
         expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
-            branch: { case: "fromRoot", value: true },
+            branch: { case: "root" },
         });
         expect(state().rewind).toBeNull();
 
@@ -952,9 +868,7 @@ describe("branching, rewind, and labeling", () => {
         await setupTree();
         const turn1Ref = conversation().settledTurns[0];
         rpc.setMessageLabel.mockResolvedValueOnce(
-            create(SetMessageLabelResponseSchema, {
-                message: create(MessageSchema, { id: "u2", label: "pinned" }),
-            }),
+            wireMessage({ id: "u2", role: "user", label: "pinned" }),
         );
         await state().labelMessage("u2", "pinned");
         expect(state().messages.find((m) => m.id === "u2")?.label).toBe(
@@ -966,30 +880,27 @@ describe("branching, rewind, and labeling", () => {
         );
 
         rpc.setMessageLabel.mockResolvedValueOnce(
-            create(SetMessageLabelResponseSchema, {
-                message: create(MessageSchema, {
-                    id: "a2",
-                    label: "ans-pinned",
-                }),
-            }),
+            wireMessage({ id: "a2", role: "assistant", label: "ans-pinned" }),
         );
         await state().labelMessage("a2", "ans-pinned");
         expect(conversation().settledTurns[1]?.finalReply?.label).toBe(
             "ans-pinned",
         );
 
-        rpc.setMessageLabel.mockResolvedValueOnce({});
+        rpc.setMessageLabel.mockResolvedValueOnce(
+            wireMessage({ id: "u2", role: "user" }),
+        );
         await state().labelMessage("u2", "");
         expect(
             state().messages.find((m) => m.id === "u2")?.label,
         ).toBeUndefined();
 
-        const pending = Promise.withResolvers<{ message?: undefined }>();
+        const pending = Promise.withResolvers<Message>();
         rpc.setMessageLabel.mockReturnValueOnce(pending.promise);
         const labeling = state().labelMessage("u1", "late");
         rpc.listMessages.mockResolvedValueOnce(treeResponse([]));
         await state().open("session-2");
-        pending.resolve({});
+        pending.resolve(wireMessage({ id: "u1", role: "user", label: "late" }));
         await labeling;
         expect(state().sessionId).toBe("session-2");
     });
@@ -998,8 +909,8 @@ describe("branching, rewind, and labeling", () => {
 describe("drafts", () => {
     it("loads the stored draft of an empty composer and keeps a local draft over a stored copy", async () => {
         rpc.getDraft
-            .mockResolvedValueOnce({ text: "stored" })
-            .mockResolvedValueOnce({ text: "older copy" });
+            .mockResolvedValueOnce("stored")
+            .mockResolvedValueOnce("older copy");
 
         await state().loadDraft("load-empty");
         state().setDraft("load-local", "local");
@@ -1030,21 +941,17 @@ describe("drafts", () => {
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
                 [
-                    {
-                        id: "u1",
-                        role: MessageRole.USER,
-                        blocks: textBlocks("first q"),
-                    },
+                    { id: "u1", role: "user", blocks: textBlocks("first q") },
                     {
                         id: "a1",
                         parentId: "u1",
-                        role: MessageRole.ASSISTANT,
+                        role: "assistant",
                         blocks: textBlocks("r1"),
                     },
                     {
                         id: "u2",
                         parentId: "a1",
-                        role: MessageRole.USER,
+                        role: "user",
                         blocks: textBlocks("second q"),
                     },
                 ],
@@ -1069,20 +976,20 @@ describe("drafts", () => {
         rpc.sendInput.mockReturnValueOnce(sendGate.promise);
         const sending = state().send(target("p1", "m1"), "initial prompt");
         state().setDraft("s-draft", "typed while sending");
-        sendGate.reject(new ConnectError("busy", Code.Unavailable));
-        await expect(sending).rejects.toThrow("busy");
+        sendGate.reject(new RpcError(ENGINE_DISCONNECTED));
+        await expect(sending).rejects.toThrow("engineDisconnected");
         expect(state().drafts["s-draft"]).toBe("typed while sending");
 
         rpc.sendInput.mockResolvedValue({
             messageId: "u1",
-            disposition: InputDisposition.STARTED,
+            disposition: "started",
         });
         rpc.listMessages.mockResolvedValueOnce(
             treeResponse(
                 [
                     {
                         id: "u-snap",
-                        role: MessageRole.USER,
+                        role: "user",
                         blocks: textBlocks("reloaded q"),
                     },
                 ],
@@ -1092,11 +999,7 @@ describe("drafts", () => {
         rpc.watchSession.mockReturnValueOnce({
             async *[Symbol.asyncIterator]() {
                 await Promise.resolve();
-                yield create(WatchSessionResponseSchema, {
-                    epoch: 2n,
-                    reset: true,
-                    events: [],
-                });
+                yield wireFrame([], { epoch: 2, reset: true });
             },
         });
         await state().send(target("p1", "m1"), "trigger reset");
@@ -1104,17 +1007,13 @@ describe("drafts", () => {
             "u-snap",
         ]);
 
-        const staleList = Promise.withResolvers<ListMessagesResponse>();
+        const staleList = Promise.withResolvers<ListMessagesReply>();
         rpc.listMessages.mockReturnValueOnce(staleList.promise);
         const listedBefore = rpc.listMessages.mock.calls.length;
         rpc.watchSession.mockReturnValueOnce({
             async *[Symbol.asyncIterator]() {
                 await Promise.resolve();
-                yield create(WatchSessionResponseSchema, {
-                    epoch: 3n,
-                    reset: true,
-                    events: [],
-                });
+                yield wireFrame([], { epoch: 3, reset: true });
             },
         });
         const resetTurn = state().send(target("p1", "m1"), "stale reset");
@@ -1132,10 +1031,7 @@ describe("drafts", () => {
         rpc.watchSession.mockClear();
         rpc.watchSession.mockImplementation(() => ({
             [Symbol.asyncIterator]: () => ({
-                next: () =>
-                    Promise.reject(
-                        new ConnectError("offline", Code.Unavailable),
-                    ),
+                next: () => Promise.reject(new RpcError(ENGINE_DISCONNECTED)),
             }),
         }));
         const failingWatch = state().send(target("p1", "m1"), "drop all");

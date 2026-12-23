@@ -1,21 +1,12 @@
-import { create } from "@bufbuild/protobuf";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { Model } from "@/gen/wire/Model";
+import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
+import type { ParamSurface } from "@/gen/wire/ParamSurface";
+import type { ParamValue } from "@/gen/wire/ParamValue";
+import type { TurnParams } from "@/gen/wire/TurnParams";
+import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 
-import {
-    ParamValueSchema,
-    RequestParamsSchema,
-    StringListSchema,
-    WebSearchMode,
-} from "@/gen/lemma/v1/agent_pb";
-import type { ParamValue, RequestParams } from "@/gen/lemma/v1/agent_pb";
-import { ParamSurface } from "@/gen/lemma/v1/provider_pb";
-import type {
-    ApiFormat,
-    Model,
-    ParamCatalogItem,
-    ParamSpec,
-} from "@/gen/lemma/v1/provider_pb";
-
-import { knownApiFormat } from "./api-format";
 import { isModelFeatureKey } from "./model-features";
 import type { ModelFeatureKey } from "./model-features";
 
@@ -83,10 +74,9 @@ export function requestParams(
     paramCatalog: readonly ParamCatalogItem[],
     stored: Readonly<Record<string, ParamState>>,
 ): RequestParam[] {
-    const format = knownApiFormat(apiFormat);
     const catalogByKey = new Map<string, ParamCatalogItem>();
     for (const item of paramCatalog) {
-        if (item.apiFormat === format && item.template !== undefined) {
+        if (item.apiFormat === apiFormat) {
             catalogByKey.set(item.template.key, item);
         }
     }
@@ -96,7 +86,7 @@ export function requestParams(
         }
         const cat = catalogByKey.get(spec.key);
         const meta: RequestParamMeta = {
-            surface: cat?.surface ?? ParamSurface.PARAMS,
+            surface: cat?.surface ?? "params",
             wire: cat?.wire ?? spec.key,
             group: cat?.group ?? "",
         };
@@ -109,24 +99,21 @@ export function requestParams(
 
 /**
  * Encodes switched-on parameters into `SendInputRequest.params`; web-surface
- * parameters are included only when `webSearchMode` is `BUILTIN`.
+ * parameters are included only when `webSearchMode` is `builtin`.
  */
 export function buildRequestParams(
     params: readonly RequestParam[],
     webSearchMode: WebSearchMode,
-): RequestParams {
-    const builtin = webSearchMode === WebSearchMode.BUILTIN;
+): TurnParams {
+    const builtin = webSearchMode === "builtin";
     const values: Record<string, ParamValue> = {};
     for (const param of params) {
-        if (
-            !param.state.on ||
-            (param.meta.surface === ParamSurface.WEB && !builtin)
-        ) {
+        if (!param.state.on || (param.meta.surface === "web" && !builtin)) {
             continue;
         }
         values[param.name] = toParamValue(param.state);
     }
-    return create(RequestParamsSchema, { values });
+    return { case: "explicit", value: values };
 }
 
 function buildVariant(
@@ -134,9 +121,10 @@ function buildVariant(
     catalogStep: number | undefined,
     stored: ParamState | undefined,
 ): RequestParamVariant | undefined {
-    switch (spec.domain.case) {
-        case "flag": {
-            const def = spec.domain.value.defaultValue;
+    const { domain } = spec;
+    switch (domain.kind) {
+        case "bool": {
+            const def = domain.default_value;
             return {
                 kind: "bool",
                 defaultValue: def,
@@ -148,13 +136,12 @@ function buildVariant(
                 },
             };
         }
-        case "choice": {
-            const values = spec.domain.value.values;
+        case "enum": {
+            const { values, default_value: def } = domain;
             const [first] = values;
             if (first === undefined) {
                 return undefined;
             }
-            const def = spec.domain.value.defaultValue;
             const candidate =
                 stored?.kind === "choice" ? stored.value : undefined;
             const chosen =
@@ -172,10 +159,8 @@ function buildVariant(
                 },
             };
         }
-        case "intRange": {
-            const min = toOptNumber(spec.domain.value.min);
-            const max = toOptNumber(spec.domain.value.max);
-            const def = toOptNumber(spec.domain.value.defaultValue);
+        case "int_range": {
+            const { min, max, default_value: def } = domain;
             const raw = stored?.kind === "int" ? stored.value : def;
             return {
                 kind: "int",
@@ -190,8 +175,8 @@ function buildVariant(
                 },
             };
         }
-        case "floatRange": {
-            const { min, max, defaultValue: def } = spec.domain.value;
+        case "float_range": {
+            const { min, max, default_value: def } = domain;
             const raw = stored?.kind === "float" ? stored.value : def;
             return {
                 kind: "float",
@@ -206,9 +191,8 @@ function buildVariant(
                 },
             };
         }
-        case "stringList": {
-            const maxItems =
-                spec.domain.value.maxItems > 0 ? spec.domain.value.maxItems : 4;
+        case "string_list": {
+            const maxItems = domain.max_items;
             return {
                 kind: "list",
                 maxItems,
@@ -222,39 +206,21 @@ function buildVariant(
                 },
             };
         }
-        case undefined:
-            return undefined;
     }
 }
 
 function toParamValue(state: ParamState): ParamValue {
     switch (state.kind) {
         case "bool":
-            return create(ParamValueSchema, {
-                kind: { case: "flag", value: state.value },
-            });
+            return { case: "bool", value: state.value };
         case "choice":
-            return create(ParamValueSchema, {
-                kind: { case: "strVal", value: state.value },
-            });
+            return { case: "str", value: state.value };
         case "int":
-            return create(ParamValueSchema, {
-                kind: {
-                    case: "intVal",
-                    value: BigInt(Math.round(state.value)),
-                },
-            });
+            return { case: "int", value: Math.round(state.value) };
         case "float":
-            return create(ParamValueSchema, {
-                kind: { case: "floatVal", value: state.value },
-            });
+            return { case: "float", value: state.value };
         case "list":
-            return create(ParamValueSchema, {
-                kind: {
-                    case: "listVal",
-                    value: create(StringListSchema, { items: state.value }),
-                },
-            });
+            return { case: "strings", value: state.value };
     }
 }
 
@@ -263,10 +229,6 @@ function keepChoice(
     allowed: readonly string[],
 ): string | undefined {
     return value !== undefined && allowed.includes(value) ? value : undefined;
-}
-
-function toOptNumber(value: bigint | undefined): number | undefined {
-    return value === undefined ? undefined : Number(value);
 }
 
 function fitInt(

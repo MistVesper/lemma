@@ -9,7 +9,7 @@
 ### 前置依赖
 
 - [mise](https://mise.jdx.dev/) 安装 [mise.toml](../mise.toml) 中固定的工具，并通过 [mbx](https://mr-boxington.jdx.dev/) 包装 `cargo`。
-- [rustup](https://rustup.rs/) 安装 [rust-toolchain.toml](../rust-toolchain.toml) 中固定的工具链、组件与 Android target。
+- [rustup](https://rustup.rs/) 安装 [rust-toolchain.toml](../rust-toolchain.toml) 中固定的工具链、组件与 target（Android 与 `wasm32-unknown-unknown`）。
 - 仅 Android 需要：Android SDK（通过 `ANDROID_HOME` 或 `local.properties` 中的 `sdk.dir` 指定），并在 `<sdk>/ndk/` 下装有 NDK。
 
 ### Windows
@@ -32,7 +32,7 @@ npm ci
 
 ### 运行各客户端
 
-- **守护进程与网页端**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。网页端热重载开发可配合已启动的守护进程运行 `just web-dev`。网页端脚本通过 Cargo 运行 `lemma-core` 的 `export-wire` 来生成 TypeScript 传输类型，因此仅开发网页端也需要 Rust 工具链。
+- **守护进程与网页端**：先执行 `just web-build`，再执行 `just rust-dev`（`lemma-daemon` 在编译期嵌入 `web/dist`，监听 `http://127.0.0.1:1025`）。网页端热重载开发可配合已启动的守护进程运行 `just web-dev`。网页端的构建、开发、lint 与测试脚本会先运行 `npm run gen:wire`，通过 Cargo 生成 `web/src/gen/wire/` 与 `web/src/gen/surface/` 中的 TypeScript 类型，并编译 `web/src/gen/surface.wasm`（[architecture.zh.md](architecture.zh.md#crate-分层)），因此仅开发网页端也需要 Rust 工具链及其 `wasm32-unknown-unknown` target。
 - **桌面端**：`just desktop-dev` 构建 `lemma-napi` 与网页端渲染层并启动 Electron（[desktop/AGENTS.md](../desktop/AGENTS.md)）。`just desktop-package` 打包 release 构建的应用，`just desktop-make` 还会为当前平台生成安装包。
 - **Android**：`just mobile-android-build` 默认仅针对 `arm64-v8a` 打包 debug APK（在 Android Studio 中则自动匹配当前连接设备的首选 ABI；可通过 `-Plemma.android.abis=all` 或逗号分隔子集如 `-Plemma.android.abis=x86_64` 覆盖，加 `-Plemma.rust.profile=release` 则默认构建全部 4 个 ABI 的 release JNI 库，见 [mobile/AGENTS.md](../mobile/AGENTS.md)）。
 

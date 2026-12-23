@@ -49,6 +49,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
 | **engine** | 引擎 | `Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `workspaces/`, `logs/`). | `crates/lemma-engine/src/engine.rs` |
+| **session surface** | 会话视图状态 | `SessionSurface` in `lemma-surface`: the state machine shared by the web, desktop, and Android clients that holds the view state of one open session and, without I/O, reduces user actions, engine replies, and event stream batches into turn list changes, step details, the session tree, and effects whose results the client reports by ticket. | `crates/lemma-surface/src/session_surface.rs` |
 | **failure** | 失败 | The `Failure` type in `lemma-core`, returned with every engine error: its `FailureReason` selects the localized text in `i18n/messages/failure.yaml`, with `InvalidFields` listing the field violations of the request, and its `detail` carries the raw English diagnostic. | `crates/lemma-core/src/failure.rs` |
 
 ## Terminology

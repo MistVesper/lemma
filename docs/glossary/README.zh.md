@@ -49,6 +49,7 @@
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
 | **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`workspaces/`、`logs/`）应答 `wire` 请求与事件流订阅。 | `crates/lemma-engine/src/engine.rs` |
+| **会话视图状态** | session surface | `lemma-surface` 中的 `SessionSurface`：网页端、桌面端与 Android 共用的状态机，保存单个已打开会话的视图状态，以零 I/O 方式将用户操作、引擎应答与事件流批次归约为轮次增量、步骤详情、会话树与副作用；副作用由客户端执行，其结果按票据回报。 | `crates/lemma-surface/src/session_surface.rs` |
 | **失败** | failure | `lemma-core` 中的 `Failure` 类型，随引擎的每个错误返回：其 `FailureReason` 选择 `i18n/messages/failure.yaml` 中的本地化文案，其中 `InvalidFields` 列出请求的字段校验错误；`detail` 存放原始英文诊断信息。 | `crates/lemma-core/src/failure.rs` |
 
 ## 术语译法

@@ -10,13 +10,14 @@ Read this before changing anything under `crates/`. Terms follow the [glossary](
 | --- | --- | --- |
 | Contracts | `lemma-core` | Canonical trace types, the `Failure` type, algebraic model parameter catalog, adapter traits, and the `wire` types clients exchange with the engine |
 | Persistence | `lemma-store` | append-only JSONL session trees and the in-memory session list, atomically replaced JSON files for providers and drafts, and provider/model catalog with compiled presets and context windows for new models looked up in a day-long in-memory cache of models.dev |
+| Surface | `lemma-surface` | View state of one open session, reduced without I/O from user actions, engine replies, and watch frames into the turn list, step details, session tree, and the calls and watches the client performs; also model selection and the watch reconnect delay |
 | Execution | `lemma-exec` | Vendor wire adapters, HTTP transport, the models.dev registry download, web backends, and cancellable file, shell, and web tool execution |
 | Engine | `lemma-engine` | Agent session runs (`send_input`, `watch_session_frames`, `watch_session_statuses`, `abort_session`) with one state machine per session and steer/follow-up queues, `Engine::call` and `Engine::watch` answering `wire` requests, and `ClientConnection` for clients that exchange JSON lines |
 | Hosts | `lemma-daemon`, `lemma-napi`, `lemma-uniffi` | Daemon binary, Electron Node-API addon, and Android UniFFI facade |
 
-[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) enforces flat crate layout and downward-only layer dependencies across normal, dev, build, and target dependency sections ([crates/AGENTS.md](../crates/AGENTS.md)).
+[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) enforces flat crate layout and dependencies on lower layers only, never on a crate of the same layer, across normal, dev, build, and target dependency sections ([crates/AGENTS.md](../crates/AGENTS.md)).
 
-Keep presentation state, UI orchestration, and single-client behavior in the clients (`web/`, `desktop/`, `mobile/`); place only domain state, persistence, wire contracts, and model or tool execution shared across all three clients in the shared crates under `crates/`.
+Reduce the session view state that all three clients share in `crates/lemma-surface`, which does no I/O. Keep the composer buffer, IME composition, layout, navigation, session list grouping, the assembly of localized text, and single-client behavior in the clients (`web/`, `desktop/`, `mobile/`). Place domain state, persistence, wire contracts, and model or tool execution shared across all three clients in the other shared crates under `crates/`.
 
 ## Runtimes
 

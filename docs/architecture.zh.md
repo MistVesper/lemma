@@ -10,13 +10,14 @@
 | --- | --- | --- |
 | 契约 | `lemma-core` | 规范消息追踪类型、`Failure` 类型、代数模型参数目录、适配器 trait，以及客户端与引擎交换的 `wire` 类型 |
 | 持久化 | `lemma-store` | 只增不改的 JSONL 会话树与内存会话列表、以原子替换方式写入的服务商与草稿 JSON 文件，以及含编译期预置的服务商与模型目录（新模型的上下文窗口从内存中缓存一天的 models.dev 数据查得） |
+| 视图状态 | `lemma-surface` | 单个已打开会话的视图状态：以零 I/O 方式将用户操作、引擎应答与订阅帧归约为轮次列表、步骤详情、会话树，以及由客户端执行的调用与订阅；另含模型选择与订阅重连延迟 |
 | 执行 | `lemma-exec` | 厂商线上格式适配器、HTTP 传输、models.dev 数据下载、网页搜索与抓取后端，以及可取消的文件、终端与网页搜索与抓取工具执行 |
 | 引擎 | `lemma-engine` | 智能体会话运行（`send_input`、`watch_session_frames`、`watch_session_statuses`、`abort_session`，每个会话由一个状态机驱动）、steer/follow-up 队列、应答 `wire` 请求的 `Engine::call` 与 `Engine::watch`，以及供以 JSON 行通信的客户端使用的 `ClientConnection` |
 | 宿主 | `lemma-daemon`、`lemma-napi`、`lemma-uniffi` | 守护进程二进制、Electron Node-API addon 与 Android UniFFI 门面 |
 
-[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局，并在普通、开发、构建与目标平台依赖段中检查单向层依赖（[crates/AGENTS.md](../crates/AGENTS.md)）。
+[`architecture-rules.ts`](../scripts/repo-check/architecture-rules.ts) 强制扁平 crate 布局，并在普通、开发、构建与目标平台依赖段中检查每个 crate 只依赖更低层、绝不依赖同层 crate（[crates/AGENTS.md](../crates/AGENTS.md)）。
 
-展示状态、UI 编排与单端特有行为留在客户端（`web/`、`desktop/`、`mobile/`）；仅三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的共享 crate。
+三端共享的会话视图状态归约放在 `crates/lemma-surface`，该 crate 不执行任何 I/O。输入框缓冲区、输入法合成（IME）、布局、导航、会话列表分组、本地化文案拼接与单端特有行为留在客户端（`web/`、`desktop/`、`mobile/`）。三端共享的领域状态、持久化、传输契约以及模型与工具执行逻辑放入 `crates/` 下的其他共享 crate。
 
 ## 运行时
 

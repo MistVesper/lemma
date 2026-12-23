@@ -39,8 +39,7 @@ impl CancelToken {
     }
 
     /// Whether cancellation was requested as an immediate shutdown.
-    #[must_use]
-    pub fn is_immediate(&self) -> bool {
+    pub(crate) fn is_immediate(&self) -> bool {
         self.immediate.load(Ordering::Acquire)
     }
 

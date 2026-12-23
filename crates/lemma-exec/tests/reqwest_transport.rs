@@ -2,8 +2,6 @@
 
 use std::convert::Infallible;
 use std::error::Error;
-use std::future::pending;
-use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -65,79 +63,6 @@ async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn E
         String::from_utf8(body)?,
         "data: {\"model\":\"m\"}\n\n",
         "streamed body, echoing the JSON request with its headers accepted"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<dyn Error>> {
-    let router = Router::new().route(
-        "/stall",
-        post(|| async {
-            let s = stream::once(async { Ok::<Bytes, Infallible>(Bytes::from_static(b"first")) })
-                .chain(stream::once(async {
-                    pending::<()>().await;
-                    Ok::<Bytes, Infallible>(Bytes::new())
-                }));
-            Body::from_stream(s)
-        }),
-    );
-    let base = serve(router).await?;
-
-    let mut stream =
-        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))?
-            .post_stream(
-                format!("{base}/stall"),
-                Vec::new(),
-                Bytes::from_static(b"{}"),
-            )
-            .await?;
-    let first = stream.next().await.ok_or("missing first chunk")??;
-    assert_eq!(&first[..], b"first");
-    let second = stream.next().await.ok_or("missing timeout error")?;
-    let Err(err) = second else {
-        return Err("stalled stream did not time out".into());
-    };
-    assert_eq!(
-        err.failure.reason,
-        FailureReason::ProviderTimeout,
-        "idle timeout classification"
-    );
-    assert!(
-        err.failure.detail.contains("stream idle timeout"),
-        "expected idle timeout, got {}",
-        err.failure.detail
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout()
--> Result<(), Box<dyn Error>> {
-    let base = serve(Router::new().route("/silent", post(pending::<()>))).await?;
-
-    let result =
-        ReqwestTransport::with_timeouts(Duration::from_millis(80), Duration::from_secs(10))?
-            .post_stream(
-                format!("{base}/silent"),
-                Vec::new(),
-                Bytes::from_static(b"{}"),
-            )
-            .await;
-
-    let Err(error) = result else {
-        return Err("a silent upstream streamed".into());
-    };
-    let error = classified(error)?;
-    assert_eq!(
-        error.failure.reason,
-        FailureReason::ProviderTimeout,
-        "header timeout classification"
-    );
-    assert!(
-        error.failure.detail.contains("stream idle timeout"),
-        "expected idle timeout, got {}",
-        error.failure.detail
     );
     Ok(())
 }
@@ -315,27 +240,6 @@ async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> 
         error.failure.detail.starts_with("bad json: "),
         "{}",
         error.failure.detail
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_get_whose_answer_never_arrives_fails_as_a_provider_timeout() -> Result<(), Box<dyn Error>>
-{
-    let base = serve(Router::new().route("/models", get(pending::<()>))).await?;
-
-    let result =
-        ReqwestTransport::with_timeouts(Duration::from_secs(10), Duration::from_millis(80))?
-            .get_json(format!("{base}/models"), Vec::new())
-            .await;
-
-    let Err(error) = result else {
-        return Err("a silent upstream answered".into());
-    };
-    assert_eq!(
-        classified(error)?.failure.reason,
-        FailureReason::ProviderTimeout,
-        "GET timeout classification"
     );
     Ok(())
 }

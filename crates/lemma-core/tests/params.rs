@@ -4,15 +4,14 @@ use std::collections::HashMap;
 
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, CacheControlWire, ModelCapabilities, PARAM_CATALOG,
-    ParamDomain, ParamKey, ParamSpec, ParamValue, ParamViolation, PromptCacheWire, TurnParams,
-    WebSearchMode, new_model_defaults, resolve_turn_params, validate_and_normalize_params,
+    ParamDomain, ParamSpec, ParamValue, ParamViolation, PromptCacheWire, TurnParams, WebSearchMode,
+    new_model_defaults, resolve_turn_params, validate_and_normalize_params,
 };
 
 #[test]
-fn every_catalog_template_passes_validation_and_round_trips_key() {
+fn every_catalog_template_passes_validation() {
     for entry in PARAM_CATALOG {
         let key_str = entry.key.as_str();
-        assert_eq!(ParamKey::parse(key_str), Some(entry.key), "{key_str}");
         let spec = entry.template.to_param_spec(entry.key);
         let normalized = validate_and_normalize_params(entry.api_format, vec![spec.clone()]);
         assert_eq!(
@@ -22,7 +21,6 @@ fn every_catalog_template_passes_validation_and_round_trips_key() {
             entry.api_format
         );
     }
-    assert_eq!(ParamKey::parse("nonexistent"), None, "unknown key");
 }
 
 #[test]

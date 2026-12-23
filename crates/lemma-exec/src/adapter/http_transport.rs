@@ -101,12 +101,7 @@ impl ReqwestTransport {
         Self::with_timeouts(STREAM_IDLE_TIMEOUT, GET_TIMEOUT)
     }
 
-    /// Creates the transport with a custom stream idle timeout and GET timeout.
-    ///
-    /// # Errors
-    ///
-    /// [`ModelError`] when the HTTP client cannot be built.
-    pub fn with_timeouts(
+    fn with_timeouts(
         stream_idle_timeout: Duration,
         get_timeout: Duration,
     ) -> Result<Self, ModelError> {
@@ -270,38 +265,13 @@ pub(crate) async fn collect_bytes(mut stream: ByteStream) -> Result<Vec<u8>, Mod
 
 #[cfg(test)]
 mod tests {
+    mod serialize_body;
+    mod timeouts;
+
     use lemma_core::FailureReason;
     use reqwest::Client;
-    use serde::ser::Error as SerError;
-    use serde::{Serialize, Serializer};
 
-    use super::{build_client, serialize_body};
-
-    struct ToggleSerialize(bool);
-
-    impl Serialize for ToggleSerialize {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            if self.0 {
-                Err(SerError::custom("boom"))
-            } else {
-                serializer.serialize_bool(true)
-            }
-        }
-    }
-
-    #[test]
-    fn serialize_body_reports_serialization_errors() {
-        assert!(serialize_body(&ToggleSerialize(false)).is_ok());
-        let failed = serialize_body(&ToggleSerialize(true));
-        assert!(
-            matches!(
-                &failed,
-                Err(error) if error.failure.reason == FailureReason::Internal
-                    && error.failure.detail.contains("serialize request: boom")
-            ),
-            "a failing serializer fails as internal with its cause: {failed:?}"
-        );
-    }
+    use super::{HttpTransport, ReqwestTransport, TransportError, build_client, serialize_body};
 
     #[test]
     fn build_client_reports_build_failures() {

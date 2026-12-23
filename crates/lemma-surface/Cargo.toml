@@ -1,0 +1,18 @@
+[package]
+name = "lemma-surface"
+version.workspace = true
+edition.workspace = true
+
+[features]
+ts = ["dep:ts-rs", "lemma-core/ts"]
+uniffi = ["dep:uniffi", "lemma-core/uniffi"]
+
+[dependencies]
+lemma-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { workspace = true, optional = true }
+uniffi = { workspace = true, optional = true }
+
+[lints]
+workspace = true

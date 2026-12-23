@@ -1340,6 +1340,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lemma-surface"
+version = "0.1.0"
+dependencies = [
+ "lemma-core",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "uniffi",
+]
+
+[[package]]
 name = "lemma-uniffi"
 version = "0.1.0"
 dependencies = [

@@ -4,13 +4,13 @@ Use these examples to identify the governing principle rather than copying them 
 
 ## Preserve every factual clause
 
-**Original:** "Deleting a provider deliberately leaves historical rows intact: `messages.provider_id` has no foreign key, so past turns keep their provider ID even after the provider is removed."
+**Original:** "Deleting a provider deliberately leaves the session logs intact: message records refer to a provider only by `provider_id`, so past turns keep their provider ID even after the provider is removed."
 
 **Over-trimmed:** "Past turns keep their provider ID."
 
-**Balanced:** "`messages.provider_id` has no foreign key so deleting a provider preserves historical turns."
+**Balanced:** "Message records refer to a provider only by `provider_id`, so deleting a provider preserves historical turns."
 
-Preserve every proposition while removing decoration and repetition. The missing foreign key and the preservation of historical turns are separate facts.
+Preserve every proposition while removing decoration and repetition. The reference by ID and the preservation of historical turns are separate facts.
 
 ## Explicit skill scope is functional
 
@@ -22,11 +22,11 @@ Keep the explicit limitation because it changes how an agent applies the workflo
 
 ## Preserve ownership and timing
 
-**Over-trimmed:** "The loop writes a placeholder for each step."
+**Over-trimmed:** "The loop saves a message for each step."
 
-**Balanced:** "Each step appends an assistant message with status `streaming` before calling the model and settles it with the final content, status, and usage afterwards."
+**Balanced:** "Each step emits `StepStarted` before calling the model and appends its assistant message to the session log only after the reply ends, with the final content, status, and usage."
 
-Ordering relative to the model call and the fields settled afterwards are caller-visible: a client reading the tree mid-step sees the placeholder.
+Ordering relative to the model call and the fields saved at the end are caller-visible: a client reading the tree mid-step finds no message for that step.
 
 ## Doc comments include failures
 

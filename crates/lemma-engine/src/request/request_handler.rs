@@ -71,6 +71,7 @@ impl<C: Connector> RequestHandler<C> {
             })
             | Request::GetDraft(_)
             | Request::CreateSession(_)
+            | Request::ListDirectories(_)
             | Request::AbortSession(_)
             | Request::ListProviders
             | Request::CreateProvider(_)
@@ -159,6 +160,10 @@ impl<C: Connector> RequestHandler<C> {
                 .set_session_directories(&request)
                 .await
                 .map(Reply::SetSessionDirectories),
+            Request::ListDirectories(request) => self
+                .list_directories(&request)
+                .await
+                .map(Reply::ListDirectories),
             Request::SetMessageLabel(request) => self
                 .set_message_label(&request)
                 .await

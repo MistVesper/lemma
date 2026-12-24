@@ -1,14 +1,16 @@
+use std::path::Path;
+
 use lemma_core::wire::{
-    CreateSessionRequest, GetDraftRequest, ListMessagesReply, Message, RenameSessionRequest,
-    Session, SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest,
-    SetSessionLeafRequest,
+    CreateSessionRequest, GetDraftRequest, ListDirectoriesReply, ListDirectoriesRequest,
+    ListMessagesReply, Message, RenameSessionRequest, Session, SetDraftRequest,
+    SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest,
 };
 use lemma_core::{Connector, Failure};
 use lemma_store::session::SessionError;
 use uuid::Uuid;
 
 use crate::projection;
-use crate::request::request_failure::{from_agent, from_session, parse_id};
+use crate::request::request_failure::{from_agent, from_host_directory, from_session, parse_id};
 
 use super::RequestHandler;
 
@@ -68,6 +70,17 @@ impl<C: Connector> RequestHandler<C> {
         let directories = &request.directories;
         let changed = self.agent.set_session_directories(id, directories).await;
         self.listed(changed.map_err(from_agent)?.id)
+    }
+
+    pub(super) async fn list_directories(
+        &self,
+        request: &ListDirectoriesRequest,
+    ) -> Result<ListDirectoriesReply, Failure> {
+        let path = request.path.as_deref();
+        let listed = self.agent.list_directories(path.map(Path::new)).await;
+        listed
+            .map(projection::directory_list)
+            .map_err(|error| from_host_directory(path.unwrap_or_default(), &error))
     }
 
     pub(super) async fn set_message_label(

@@ -5,12 +5,14 @@ mod common;
 
 use std::error::Error;
 use std::fs;
+use std::path::Path;
 
 use common::{DataDir, assert_internal, broken_fields, call, list_sessions, open_engine, rejected};
 use lemma_core::wire::{
-    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesReply,
-    ListMessagesRequest, RenameSessionRequest, Reply, Request, Session, SessionControl,
-    SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest,
+    CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListDirectoriesRequest,
+    ListMessagesReply, ListMessagesRequest, RenameSessionRequest, Reply, Request, Session,
+    SessionControl, SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest,
+    SetSessionLeafRequest,
 };
 use lemma_core::{Failure, FailureReason, Field, FieldRule};
 use lemma_engine::Engine;
@@ -332,5 +334,56 @@ async fn the_directories_of_a_session_are_replaced_and_a_restart_keeps_them()
     );
     assert!(unbound.directories.is_empty(), "{unbound:?}");
     reopened.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn directories_of_the_host_are_listed_without_the_data_directory()
+-> Result<(), Box<dyn Error>> {
+    let (_host, host) = new_directory()?;
+    let host = Path::new(&host);
+    let data = host.join("data");
+    fs::create_dir(host.join("project"))?;
+    fs::create_dir_all(data.join("kept"))?;
+    let engine = Engine::open(&data).await?;
+    let list = |path: &Path| ListDirectoriesRequest {
+        path: Some(path.display().to_string()),
+    };
+
+    let listed = call!(engine, ListDirectories(list(host)));
+    assert_eq!(listed.current.as_deref(), host.to_str());
+    assert_eq!(
+        listed.parent.as_deref(),
+        host.parent().and_then(Path::to_str)
+    );
+    let names: Vec<_> = listed.entries.iter().map(|entry| &entry.name).collect();
+    assert_eq!(names, ["project"]);
+    assert_eq!(
+        listed.entries[0].path,
+        host.join("project").display().to_string()
+    );
+    for forbidden in [data.clone(), data.join("kept")] {
+        let answer = engine
+            .call(Request::ListDirectories(list(&forbidden)))
+            .await;
+        let path = forbidden.display().to_string();
+        assert_eq!(
+            answer,
+            Err(Failure::new(FailureReason::DataDirForbidden, path))
+        );
+    }
+    let missing = engine
+        .call(Request::ListDirectories(list(&host.join("missing"))))
+        .await;
+    assert!(
+        matches!(&missing, Err(failure) if failure.reason == FailureReason::DirectoryNotFound),
+        "{missing:?}"
+    );
+    let start = call!(
+        engine,
+        ListDirectories(ListDirectoriesRequest { path: None })
+    );
+    assert!(!start.entries.is_empty(), "{start:?}");
+    engine.close().await;
     Ok(())
 }

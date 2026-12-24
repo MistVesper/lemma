@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::wire::directory_list::ListDirectoriesRequest;
 use crate::wire::provider_request::{
     CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest,
     NewModelsRequest, ResetProviderRequest, UpdateProviderRequest,
@@ -59,6 +60,10 @@ pub enum Request {
     SetSessionLeaf(SetSessionLeafRequest),
     /// Replaces the directories the tools of an idle session work in.
     SetSessionDirectories(SetSessionDirectoriesRequest),
+    /// Lists the directories a user can choose from on the engine's host. The engine's data
+    /// directory is left out, and listing it or anything inside it fails with
+    /// [`DataDirForbidden`](crate::FailureReason::DataDirForbidden).
+    ListDirectories(ListDirectoriesRequest),
     /// Sets or clears the branch label of a message.
     SetMessageLabel(SetMessageLabelRequest),
     /// Deletes a session with all of its messages and its draft.

@@ -1,6 +1,7 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use lemma_core::{Failure, FailureReason, Field, FieldRule, FieldViolation};
+use lemma_exec::tool::HostDirectoryError;
 use lemma_store::provider::ProviderError;
 use lemma_store::session::SessionError;
 use uuid::Uuid;
@@ -50,6 +51,19 @@ pub(super) fn from_session(error: SessionError) -> Failure {
         }
         SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
             internal(error.to_string())
+        }
+    }
+}
+
+/// The failure for the listing of `path`; a directory that cannot be read is as unusable to
+/// the user as a missing one.
+pub(super) fn from_host_directory(path: &str, error: &HostDirectoryError) -> Failure {
+    match error {
+        HostDirectoryError::Forbidden => {
+            Failure::new(FailureReason::DataDirForbidden, path.to_owned())
+        }
+        HostDirectoryError::Io(error) => {
+            Failure::new(FailureReason::DirectoryNotFound, format!("{path}: {error}"))
         }
     }
 }

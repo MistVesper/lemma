@@ -1,8 +1,10 @@
+mod directory_list;
 mod message;
 mod provider;
 mod provider_catalog;
 mod session_event;
 
+pub(crate) use directory_list::directory_list;
 pub(crate) use message::message;
 pub(crate) use provider::{model, provider, web_provider};
 pub(crate) use provider_catalog::{capability_catalog, param_catalog};

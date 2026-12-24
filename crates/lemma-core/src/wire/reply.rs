@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::wire::directory_list::ListDirectoriesReply;
 use crate::wire::message::Message;
 use crate::wire::provider::{Model, Provider};
 use crate::wire::provider_catalog::ListProvidersReply;
@@ -49,6 +50,8 @@ pub enum Reply {
     SetSessionLeaf(Session),
     /// The session with its new directories.
     SetSessionDirectories(Session),
+    /// The directories in the requested place.
+    ListDirectories(ListDirectoriesReply),
     /// The message with its new label.
     SetMessageLabel(Message),
     /// The session is gone.

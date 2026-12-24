@@ -1,8 +1,9 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use futures::Stream;
 use lemma_core::Connector;
-use lemma_exec::tool::CancelToken;
+use lemma_exec::tool::{self, CancelToken, HostDirectoryError, HostDirectoryList};
 use lemma_store::session::{Message as StoredMessage, Session, SessionError};
 use uuid::Uuid;
 
@@ -34,6 +35,19 @@ impl<C: Connector> Agent<C> {
             Ok(session)
         })
         .await
+    }
+
+    /// Lists the directories in `path`, or in the start place when `path` is `None`, without
+    /// the data directory.
+    ///
+    /// # Errors
+    ///
+    /// The error of [`tool::list_host_directories`].
+    pub(crate) async fn list_directories(
+        &self,
+        path: Option<&Path>,
+    ) -> Result<HostDirectoryList, HostDirectoryError> {
+        tool::list_host_directories(path, Some(self.sessions.data_dir())).await
     }
 
     /// Reads the unsent composer text of `session_id`, or of the session not

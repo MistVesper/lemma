@@ -7,6 +7,7 @@
 
 mod client_frame;
 mod content_block;
+mod directory_list;
 mod message;
 mod provider;
 mod provider_catalog;
@@ -26,6 +27,7 @@ pub use client_frame::ClientFrame;
 pub use content_block::{
     ContentBlock, ThinkingBlock, ToolCallBlock, WebSearchBlock, WebSearchSource,
 };
+pub use directory_list::{DirectoryEntry, ListDirectoriesReply, ListDirectoriesRequest};
 pub use message::{Message, MessageRole, MessageStatus, ToolResult};
 pub use provider::{Model, Provider, ProviderSource};
 pub use provider_catalog::{CapabilityCatalogItem, ListProvidersReply, ParamCatalogItem};

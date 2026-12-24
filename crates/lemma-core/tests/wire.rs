@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::fmt::Debug;
 
 use lemma_core::wire::{
-    BranchTarget, ClientFrame, ContentBlock, EndedRun, InputDelivery, Message, MessageRole,
-    MessageStatus, Provider, ProviderSource, Reply, Request, SendInputRequest, ServerFrame,
-    Session, SessionControl, SessionEvent, SessionEventKind, SessionFrame, SessionListFrame,
+    BranchTarget, ClientFrame, ContentBlock, DirectoryEntry, EndedRun, InputDelivery,
+    ListDirectoriesReply, ListDirectoriesRequest, Message, MessageRole, MessageStatus, Provider,
+    ProviderSource, Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl,
+    SessionEvent, SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest,
     TakeControlRequest, ToolResult, TurnOutcome, UpdateProviderRequest, WatchFrame, WatchRequest,
     WatchSessionRequest,
 };
@@ -239,6 +240,47 @@ fn the_session_list_names_who_controls_each_session() -> Result<(), serde_json::
                     "deleted": ["d"]
                 }
             }
+        }),
+    )
+}
+
+#[test]
+fn directories_are_listed_from_a_place_and_replaced_as_a_set() -> Result<(), serde_json::Error> {
+    let list = |path: Option<&str>| {
+        Request::ListDirectories(ListDirectoriesRequest {
+            path: path.map(str::to_owned),
+        })
+    };
+    assert_line(
+        &list(None),
+        &json!({ "method": "listDirectories", "params": {} }),
+    )?;
+    assert_line(
+        &list(Some("/home")),
+        &json!({ "method": "listDirectories", "params": { "path": "/home" } }),
+    )?;
+    assert_line(
+        &Reply::ListDirectories(ListDirectoriesReply {
+            current: Some("/home".to_owned()),
+            parent: None,
+            entries: vec![DirectoryEntry {
+                name: "me".to_owned(),
+                path: "/home/me".to_owned(),
+            }],
+        }),
+        &json!({
+            "case": "listDirectories",
+            "value": { "current": "/home", "entries": [{ "name": "me", "path": "/home/me" }] }
+        }),
+    )?;
+    assert_line(
+        &Request::SetSessionDirectories(SetSessionDirectoriesRequest {
+            session_id: "s".to_owned(),
+            directories: vec!["/home/me".to_owned()],
+        }),
+        &json!({
+            "method": "setSessionDirectories",
+            "params": { "sessionId": "s", "directories": ["/home/me"] }
         }),
     )
 }

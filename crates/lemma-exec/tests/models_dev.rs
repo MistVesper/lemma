@@ -1,4 +1,4 @@
-//! The models.dev context window registry fetched through `HttpConnector`.
+//! The models.dev model registry fetched through `HttpConnector`.
 
 mod common;
 
@@ -38,7 +38,7 @@ async fn the_registry_download_names_its_client_and_maps_first_party_urls()
         .to_string(),
     );
 
-    let registry = connector.fetch_context_windows().await?;
+    let registry = connector.fetch_model_registry().await?;
 
     let sent = transport.sent();
     assert_eq!(sent.len(), 1, "one download: {sent:?}");
@@ -101,7 +101,7 @@ async fn models_without_a_usable_context_window_are_skipped() -> Result<(), Box<
         .to_string(),
     );
 
-    let registry = connector.fetch_context_windows().await?;
+    let registry = connector.fetch_model_registry().await?;
 
     let Some(provider) = registry.providers.first() else {
         panic!("no provider parsed from the registry");
@@ -137,7 +137,7 @@ async fn malformed_entries_are_skipped_one_by_one() -> Result<(), Box<dyn Error>
         .to_string(),
     );
 
-    let registry = connector.fetch_context_windows().await?;
+    let registry = connector.fetch_model_registry().await?;
 
     let mut ids: Vec<&str> = registry
         .providers
@@ -175,7 +175,7 @@ async fn a_registry_without_a_usable_provider_fails_the_fetch() {
     for body in ["{}", r#"{ "broken-provider": "not an object" }"#] {
         let (connector, _) = connector(body);
 
-        let Err(error) = connector.fetch_context_windows().await else {
+        let Err(error) = connector.fetch_model_registry().await else {
             panic!("{body} must fail the fetch");
         };
 
@@ -198,7 +198,7 @@ async fn a_body_that_is_not_the_registry_fails_the_fetch() {
     ] {
         let (connector, _) = connector(body);
 
-        let Err(error) = connector.fetch_context_windows().await else {
+        let Err(error) = connector.fetch_model_registry().await else {
             panic!("{body} must fail the fetch");
         };
 
@@ -219,7 +219,7 @@ async fn a_failed_download_is_an_upstream_failure() {
         (refused, "upstream 503: down"),
         (oversized, "response exceeds 33554432-byte limit"),
     ] {
-        let Err(error) = connector.fetch_context_windows().await else {
+        let Err(error) = connector.fetch_model_registry().await else {
             panic!("{detail} must fail the fetch");
         };
 

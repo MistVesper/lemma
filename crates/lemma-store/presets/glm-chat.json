@@ -2,7 +2,7 @@
     "identifier": "glm-chat",
     "vendor": "glm",
     "name": "Zhipu GLM",
-    "api_format": "openai",
+    "api_format": "openai-chat-completions",
     "base_url": "https://open.bigmodel.cn/api/paas/v4",
     "models": [
         {

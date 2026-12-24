@@ -1,4 +1,4 @@
-//! OpenAI-compatible Chat Completions responses: single JSON bodies, citation
+//! OpenAI Chat Completions responses: single JSON bodies, citation
 //! bookkeeping, and the option objects sent without their sub-fields.
 
 mod common;
@@ -69,7 +69,7 @@ async fn openai_chat_json_emits_only_real_tool_calls_and_deduplicated_citations(
 
     let events = collect(
         &transport,
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         json_request(),
     )
     .await?;
@@ -151,7 +151,7 @@ async fn openai_chat_json_reports_the_finish_reason_of_a_choice_without_a_messag
 
     let events = collect(
         &transport,
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         json_request(),
     )
     .await?;
@@ -162,7 +162,7 @@ async fn openai_chat_json_reports_the_finish_reason_of_a_choice_without_a_messag
 
     let result = collect(
         &empty,
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         json_request(),
     )
     .await;
@@ -201,7 +201,7 @@ async fn openai_chat_json_rejects_a_malformed_body_and_surfaces_an_error_object(
 
         let result = collect(
             &transport,
-            endpoint(ApiFormat::OpenAiCompatible),
+            endpoint(ApiFormat::OpenAiChatCompletions),
             json_request(),
         )
         .await;
@@ -238,7 +238,12 @@ async fn openai_chat_sends_empty_search_and_cache_option_objects_when_no_field_i
         ..Default::default()
     };
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), request).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        request,
+    )
+    .await?;
 
     let body = transport.sent()[0].body.clone().ok_or("missing body")?;
     assert_eq!(body["web_search_options"], json!({}), "web_search_options");
@@ -276,7 +281,12 @@ async fn openai_chat_replays_a_pending_tool_call_without_reasoning_when_the_turn
         ..Default::default()
     };
 
-    collect(&transport, endpoint(ApiFormat::OpenAiCompatible), request).await?;
+    collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        request,
+    )
+    .await?;
 
     let body = transport.sent()[0].body.clone().ok_or("missing body")?;
     assert_eq!(
@@ -326,7 +336,12 @@ async fn openai_chat_stream_keeps_unique_citations_and_titles_unnamed_sources_wi
         ..Default::default()
     };
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), request).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        request,
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -379,7 +394,7 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
     let transport = ScriptedTransport::streaming(multiline);
     let events = collect(
         &transport,
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         ask_streaming(),
     )
     .await?;
@@ -395,7 +410,7 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
         .collect();
     let overflow = collect(
         &ScriptedTransport::streaming(&huge_sse),
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         ask_streaming(),
     )
     .await;

@@ -15,9 +15,9 @@ use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
 };
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError,
-    ModelRequest, ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
+    Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRegistry, ModelRequest,
+    ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
 };
 use lemma_engine::Engine;
 use lemma_engine::agent::{
@@ -129,7 +129,7 @@ impl SilentVendor {
             CreateProvider(CreateProviderRequest {
                 identifier: "silent".to_owned(),
                 name: String::new(),
-                api_format: ApiFormat::OpenAiCompatible,
+                api_format: ApiFormat::OpenAiChatCompletions,
                 base_url: serve(router).await?,
                 api_key: "sk-1".to_owned(),
                 api_path: String::new(),
@@ -267,7 +267,7 @@ impl<A: Adapter + 'static> Connector for SharedConnector<A> {
         Ok(Vec::new())
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
@@ -351,7 +351,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
     )?);
     let provider_id = providers
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: format!("p-{}", Uuid::new_v4()),
             name: "Test".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),

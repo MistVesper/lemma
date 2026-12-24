@@ -26,7 +26,7 @@ fn provider(id: &str, enabled: bool, models: Vec<Model>) -> Provider {
         identifier: id.to_owned(),
         name: id.to_owned(),
         enabled,
-        api_format: ApiFormat::OpenAiCompatible,
+        api_format: ApiFormat::OpenAiChatCompletions,
         base_url: String::new(),
         api_path: String::new(),
         models_path: String::new(),

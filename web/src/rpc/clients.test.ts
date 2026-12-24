@@ -45,7 +45,11 @@ it("opens the platform's channel with the first request", async () => {
 it("gives up on each request that reaches a provider after 15 seconds", async () => {
     const { providerClient } = await loadClients();
     const params = { id: "p1", model: "m1" };
-    const catalog = { apiFormat: "openai", baseUrl: "", ids: [] } as const;
+    const catalog = {
+        apiFormat: "openai-chat-completions",
+        baseUrl: "",
+        ids: [],
+    } as const;
 
     for (const request of [
         () => providerClient.checkProvider(params),

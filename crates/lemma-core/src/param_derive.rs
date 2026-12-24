@@ -92,7 +92,7 @@ pub(crate) fn derive_turn_plan(
         });
     }
 
-    if api_format == ApiFormat::Anthropic {
+    if api_format == ApiFormat::AnthropicMessages {
         if matches!(wire.thinking.as_deref(), Some("disabled" | "between_tools")) {
             wire.thinking_display = None;
         }
@@ -100,7 +100,7 @@ pub(crate) fn derive_turn_plan(
             wire.thinking_budget_tokens = None;
         }
     }
-    if api_format == ApiFormat::Gemini && wire.thinking_level.is_some() {
+    if api_format == ApiFormat::GoogleGenerativeAi && wire.thinking_level.is_some() {
         wire.thinking_budget = None;
     }
 
@@ -169,15 +169,14 @@ pub(crate) fn mounted_builtin_web_search(
         .glm_web_search
         .then_some(BuiltinWebSearchWire::Glm);
     match api_format {
-        ApiFormat::OpenAiCompatible => openai().or(deepseek).or(glm),
+        ApiFormat::OpenAiChatCompletions => openai().or(deepseek).or(glm),
         ApiFormat::OpenAiResponses => openai(),
-        ApiFormat::Anthropic => anthropic().or(deepseek),
-        ApiFormat::Gemini => (capabilities.google_search || capabilities.url_context).then_some(
-            BuiltinWebSearchWire::Gemini {
+        ApiFormat::AnthropicMessages => anthropic().or(deepseek),
+        ApiFormat::GoogleGenerativeAi => (capabilities.google_search || capabilities.url_context)
+            .then_some(BuiltinWebSearchWire::Gemini {
                 google_search: capabilities.google_search,
                 url_context: capabilities.url_context,
-            },
-        ),
+            }),
     }
 }
 
@@ -214,7 +213,7 @@ fn derive_thinking_enabled(
 ) -> bool {
     let mounts_reasoning = mounted.iter().any(|key| key.is_reasoning());
     match api_format {
-        ApiFormat::OpenAiCompatible => {
+        ApiFormat::OpenAiChatCompletions => {
             let disabled = wire.reasoning_effort.as_deref() == Some("none")
                 || wire.thinking.as_deref() == Some("disabled")
                 || wire.enable_thinking == Some(false);
@@ -224,8 +223,10 @@ fn derive_thinking_enabled(
             (capabilities.encrypted_reasoning || mounts_reasoning)
                 && wire.reasoning_effort.as_deref() != Some("none")
         }
-        ApiFormat::Anthropic => mounts_reasoning && wire.thinking.as_deref() != Some("disabled"),
-        ApiFormat::Gemini => {
+        ApiFormat::AnthropicMessages => {
+            mounts_reasoning && wire.thinking.as_deref() != Some("disabled")
+        }
+        ApiFormat::GoogleGenerativeAi => {
             let disabled = wire.thinking_level.is_none() && wire.thinking_budget == Some(0);
             mounts_reasoning && !disabled
         }

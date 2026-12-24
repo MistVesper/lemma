@@ -2,7 +2,7 @@
     "identifier": "deepseek-chat",
     "vendor": "deepseek",
     "name": "DeepSeek (Chat Completions)",
-    "api_format": "openai",
+    "api_format": "openai-chat-completions",
     "base_url": "https://api.deepseek.com",
     "models": [
         {

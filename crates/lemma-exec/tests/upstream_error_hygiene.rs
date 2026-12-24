@@ -105,7 +105,7 @@ fn refusal(detail: &str) -> ModelError {
 
 fn endpoint() -> Endpoint {
     Endpoint {
-        api_format: ApiFormat::OpenAiCompatible,
+        api_format: ApiFormat::OpenAiChatCompletions,
         base_url: BASE_URL.to_owned(),
         api_path: String::new(),
         models_path: String::new(),

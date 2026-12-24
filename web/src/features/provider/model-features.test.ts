@@ -17,20 +17,20 @@ import {
 
 const capCatalog = [
     wireCapabilityItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         key: "tools",
         surface: "capability",
         wire: "tools[].function",
     }),
     wireCapabilityItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         key: "deepseek_web_search",
         surface: "web",
         wire: 'tools[].type: "deepseek_web_search"',
         vendors: ["deepseek"],
     }),
     wireCapabilityItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         key: "unknown_future_cap",
         surface: "capability",
         wire: "future",
@@ -39,7 +39,7 @@ const capCatalog = [
 
 const paramCatalog = [
     wireParamItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         surface: "pill",
         wire: "reasoning_effort",
         vendors: ["openai"],
@@ -49,7 +49,7 @@ const paramCatalog = [
         },
     }),
     wireParamItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         surface: "params",
         wire: "stream",
         template: {
@@ -72,7 +72,11 @@ describe("model-features", () => {
             ],
         });
 
-        const basic = basicCapabilityEntries(model, "openai", capCatalog);
+        const basic = basicCapabilityEntries(
+            model,
+            "openai-chat-completions",
+            capCatalog,
+        );
         expect(basic).toEqual([
             {
                 key: "tools",
@@ -84,7 +88,7 @@ describe("model-features", () => {
 
         const extended = extendedFeatureEntries(
             model,
-            "openai",
+            "openai-chat-completions",
             capCatalog,
             paramCatalog,
         );
@@ -107,14 +111,14 @@ describe("model-features", () => {
 
         const m1 = withModelParam(
             bare,
-            "openai",
+            "openai-chat-completions",
             paramCatalog,
             "stream",
             streamSpec,
         );
         const m2 = withModelParam(
             m1,
-            "openai",
+            "openai-chat-completions",
             paramCatalog,
             "reasoning_effort",
             effortSpec,
@@ -125,7 +129,7 @@ describe("model-features", () => {
         };
         const m3 = withModelParam(
             m2,
-            "openai",
+            "openai-chat-completions",
             paramCatalog,
             "unlisted",
             customSpec,
@@ -136,7 +140,7 @@ describe("model-features", () => {
         };
         const m3b = withModelParam(
             m3,
-            "openai",
+            "openai-chat-completions",
             paramCatalog,
             "unlisted_2",
             customSpec2,
@@ -150,7 +154,7 @@ describe("model-features", () => {
 
         const m4 = withModelParam(
             m3b,
-            "openai",
+            "openai-chat-completions",
             paramCatalog,
             "reasoning_effort",
             undefined,
@@ -165,24 +169,33 @@ describe("model-features", () => {
     it("ignores catalog capabilities the model does not have", () => {
         const syntheticCap = [
             wireCapabilityItem({
-                apiFormat: "openai",
+                apiFormat: "openai-chat-completions",
                 key: "temperature",
                 surface: "capability",
                 wire: "temperature",
             }),
             wireCapabilityItem({
-                apiFormat: "openai",
+                apiFormat: "openai-chat-completions",
                 key: "temperature",
                 surface: "web",
                 wire: "temperature",
             }),
         ];
         const bare = wireModel({ id: "m1" });
-        expect(basicCapabilityEntries(bare, "openai", syntheticCap)).toEqual(
-            [],
-        );
         expect(
-            extendedFeatureEntries(bare, "openai", syntheticCap, []),
+            basicCapabilityEntries(
+                bare,
+                "openai-chat-completions",
+                syntheticCap,
+            ),
+        ).toEqual([]);
+        expect(
+            extendedFeatureEntries(
+                bare,
+                "openai-chat-completions",
+                syntheticCap,
+                [],
+            ),
         ).toEqual([]);
     });
 });

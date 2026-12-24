@@ -50,7 +50,7 @@ it("titles the page by name, then by ID, then as a new provider", async () => {
     expect(heading()).toBe("Corp AI");
 });
 
-it("creates an OpenAI provider named after its ID by default", async () => {
+it("creates an OpenAI Chat Completions provider named after its ID by default", async () => {
     const user = userEvent.setup();
     const { onSave } = renderForm();
 
@@ -61,7 +61,7 @@ it("creates an OpenAI provider named after its ID by default", async () => {
     await save(user);
 
     expect(onSave).toHaveBeenCalledWith({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         identifier: "corp",
         name: "corp",
         apiKey: "",
@@ -71,15 +71,17 @@ it("creates an OpenAI provider named after its ID by default", async () => {
     });
 });
 
-it("creates a Gemini provider with its own name and custom paths", async () => {
+it("creates a Google Generative AI provider with its own name and custom paths", async () => {
     const user = userEvent.setup();
     const { onSave } = renderForm();
 
     const format = screen.getByRole("combobox", { name: "API format" });
-    expect(format.textContent).toBe("OpenAI");
+    expect(format.textContent).toBe("OpenAI Chat Completions");
     await user.click(format);
-    await user.click(await screen.findByRole("option", { name: "Gemini" }));
-    expect(format.textContent).toBe("Gemini");
+    await user.click(
+        await screen.findByRole("option", { name: "Google Generative AI" }),
+    );
+    expect(format.textContent).toBe("Google Generative AI");
     await user.click(
         screen.getByRole("button", { name: "Custom endpoint paths" }),
     );
@@ -97,7 +99,7 @@ it("creates a Gemini provider with its own name and custom paths", async () => {
     await save(user);
 
     expect(onSave).toHaveBeenCalledWith({
-        apiFormat: "gemini",
+        apiFormat: "google-generative-ai",
         identifier: "g",
         name: "Google",
         apiKey: "key",

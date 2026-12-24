@@ -1,4 +1,4 @@
-use crate::endpoint::ApiFormat::Gemini as GE;
+use crate::endpoint::ApiFormat::GoogleGenerativeAi as GE;
 use crate::model_param::ParamSurface::{Params as SP, Pill as SL};
 use crate::param_catalog_data::{
     ParamCatalogEntry, UiSpec, choice, entry, flag, float, int, list, ui, ui_step,

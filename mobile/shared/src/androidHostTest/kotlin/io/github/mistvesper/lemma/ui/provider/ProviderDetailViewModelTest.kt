@@ -233,7 +233,7 @@ class ProviderDetailViewModelTest {
             listOf(
                 Call(
                     "newModels",
-                    ApiFormat.OPEN_AI_COMPATIBLE,
+                    ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                     "https://api.example.com/v1",
                     listOf("o3"),
                 ),
@@ -268,13 +268,13 @@ class ProviderDetailViewModelTest {
             listOf(
                 Call(
                     "newModels",
-                    ApiFormat.OPEN_AI_COMPATIBLE,
+                    ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                     "https://api.example.com/v1",
                     listOf("o3"),
                 ),
                 Call(
                     "newModels",
-                    ApiFormat.OPEN_AI_COMPATIBLE,
+                    ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                     "https://api.example.com/v1",
                     listOf("o3"),
                 ),
@@ -308,7 +308,7 @@ class ProviderDetailViewModelTest {
         assertEquals(
             Call(
                 "newModels",
-                ApiFormat.OPEN_AI_COMPATIBLE,
+                ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                 "https://proxy.example.com/v1",
                 listOf("o3"),
             ),
@@ -436,7 +436,7 @@ class ProviderDetailViewModelTest {
             listOf(
                 Call(
                     "newModels",
-                    ApiFormat.OPEN_AI_COMPATIBLE,
+                    ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                     "https://api.example.com/v1",
                     listOf("o3"),
                 ),
@@ -470,7 +470,7 @@ class ProviderDetailViewModelTest {
             listOf(
                 Call(
                     "newModels",
-                    ApiFormat.OPEN_AI_COMPATIBLE,
+                    ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                     "https://api.example.com/v1",
                     listOf("o3", "o4"),
                 ),

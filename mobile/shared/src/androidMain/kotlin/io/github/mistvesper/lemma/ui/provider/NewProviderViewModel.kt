@@ -33,7 +33,7 @@ internal class NewProviderViewModel(
     private val onCreate: (Provider) -> Unit,
 ) : ViewModel() {
 
-    var apiFormat by mutableStateOf(ApiFormat.OPEN_AI_COMPATIBLE)
+    var apiFormat by mutableStateOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS)
     var identifier by mutableStateOf("")
     var name by mutableStateOf("")
     var apiKey by mutableStateOf("")

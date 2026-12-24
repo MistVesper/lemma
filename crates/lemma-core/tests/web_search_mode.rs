@@ -6,10 +6,10 @@ use lemma_core::{
 };
 
 const FORMATS: [ApiFormat; 4] = [
-    ApiFormat::OpenAiCompatible,
+    ApiFormat::OpenAiChatCompletions,
     ApiFormat::OpenAiResponses,
-    ApiFormat::Anthropic,
-    ApiFormat::Gemini,
+    ApiFormat::AnthropicMessages,
+    ApiFormat::GoogleGenerativeAi,
 ];
 
 const NONE: ModelCapabilities = ModelCapabilities {
@@ -44,7 +44,9 @@ fn mounting(key: &str) -> Vec<ParamSpec> {
 
 #[test]
 fn each_format_offers_only_the_searches_its_api_accepts() {
-    use ApiFormat::{Anthropic, Gemini, OpenAiCompatible, OpenAiResponses};
+    use ApiFormat::{
+        AnthropicMessages, GoogleGenerativeAi, OpenAiChatCompletions, OpenAiResponses,
+    };
 
     let deepseek = ModelCapabilities {
         deepseek_web_search: true,
@@ -69,23 +71,28 @@ fn each_format_offers_only_the_searches_its_api_accepts() {
             "context size",
             NONE,
             mounting("web_search_context_size"),
-            &[OpenAiCompatible, OpenAiResponses],
+            &[OpenAiChatCompletions, OpenAiResponses],
         ),
         (
             "max uses",
             NONE,
             mounting("web_search_max_uses"),
-            &[Anthropic],
+            &[AnthropicMessages],
         ),
         (
             "deepseek",
             deepseek,
             Vec::new(),
-            &[OpenAiCompatible, Anthropic],
+            &[OpenAiChatCompletions, AnthropicMessages],
         ),
-        ("glm", glm, Vec::new(), &[OpenAiCompatible]),
-        ("google search", google, Vec::new(), &[Gemini]),
-        ("url context", url_context, Vec::new(), &[Gemini]),
+        ("glm", glm, Vec::new(), &[OpenAiChatCompletions]),
+        ("google search", google, Vec::new(), &[GoogleGenerativeAi]),
+        (
+            "url context",
+            url_context,
+            Vec::new(),
+            &[GoogleGenerativeAi],
+        ),
     ];
 
     for (case, capabilities, specs, offering) in cases {
@@ -113,13 +120,13 @@ fn a_supported_choice_is_kept_and_anything_else_falls_back_by_tool_calling() {
     use WebSearchMode::{Builtin, Off, Tool};
 
     let mounts = [
-        (ApiFormat::OpenAiCompatible, "web_search_context_size"),
+        (ApiFormat::OpenAiChatCompletions, "web_search_context_size"),
         (ApiFormat::OpenAiResponses, "web_search_context_size"),
-        (ApiFormat::Anthropic, "web_search_max_uses"),
+        (ApiFormat::AnthropicMessages, "web_search_max_uses"),
     ];
     let offering = mounts.map(|(format, key)| (format, NONE, mounting(key)));
     let gemini = (
-        ApiFormat::Gemini,
+        ApiFormat::GoogleGenerativeAi,
         ModelCapabilities {
             google_search: true,
             ..NONE

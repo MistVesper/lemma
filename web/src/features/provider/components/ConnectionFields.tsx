@@ -95,8 +95,10 @@ export function ConnectionFields({
                                 label={t("provider.apiPath")}
                                 htmlFor={apiPathId}
                                 description={
-                                    apiFormat === "gemini"
-                                        ? t("provider.apiPathDescGemini")
+                                    apiFormat === "google-generative-ai"
+                                        ? t(
+                                              "provider.apiPathDescGoogleGenerativeAi",
+                                          )
                                         : t("provider.apiPathDesc")
                                 }
                             >

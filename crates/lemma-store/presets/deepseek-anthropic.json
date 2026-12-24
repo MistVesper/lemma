@@ -2,7 +2,7 @@
     "identifier": "deepseek-anthropic",
     "vendor": "deepseek",
     "name": "DeepSeek (Anthropic)",
-    "api_format": "anthropic",
+    "api_format": "anthropic-messages",
     "base_url": "https://api.deepseek.com/anthropic",
     "models": [
         {

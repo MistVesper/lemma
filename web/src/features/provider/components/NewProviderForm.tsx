@@ -43,7 +43,9 @@ export function NewProviderForm({
     const nameId = useId();
     const identifierId = useId();
     const formatId = useId();
-    const [apiFormat, setApiFormat] = useState<ApiFormat>("openai");
+    const [apiFormat, setApiFormat] = useState<ApiFormat>(
+        "openai-chat-completions",
+    );
     const [identifier, setIdentifier] = useState("");
     const [name, setName] = useState("");
     const [connection, setConnection] = useState<ConnectionValues>({

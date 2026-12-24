@@ -170,9 +170,11 @@ it("switches the selected model's levels above the search and names the first on
                 onOpenChange={setOpen}
                 model={{ providerId: "p1", model: "m1" }}
                 providers={[wireProvider({ id: "p1", models: [model] })]}
-                params={paramControls("openai", model.params, stored).filter(
-                    isRequestParam,
-                )}
+                params={paramControls(
+                    "openai-chat-completions",
+                    model.params,
+                    stored,
+                ).filter(isRequestParam)}
                 onSelectModel={vi.fn<PickerProps["onSelectModel"]>()}
                 onChangeParam={(name, state) => {
                     onChangeParam(name, state);

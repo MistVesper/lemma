@@ -195,6 +195,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         stored[3].body, calls_only.body,
         "empty projection remains stored"
     );
-    assert_eq!(stored[7].api_format, Some(ApiFormat::OpenAiCompatible));
+    assert_eq!(stored[7].api_format, Some(ApiFormat::OpenAiChatCompletions));
     Ok(())
 }

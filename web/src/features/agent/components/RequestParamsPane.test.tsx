@@ -40,9 +40,11 @@ function renderPane() {
             <TooltipProvider>
                 <RequestParamsPane
                     params={paneParams(
-                        paramControls("openai", CHAT_PARAMS, stored).filter(
-                            isRequestParam,
-                        ),
+                        paramControls(
+                            "openai-chat-completions",
+                            CHAT_PARAMS,
+                            stored,
+                        ).filter(isRequestParam),
                         "builtin",
                     )}
                     onChange={(name, state) => {

@@ -151,8 +151,8 @@ mod tests {
 
     use lemma_core::wire::{NewModelsRequest, Reply, Request};
     use lemma_core::{
-        Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
-        FailureReason, ModelError, ModelRequest, RegistryProvider,
+        Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, Failure, FailureReason,
+        ModelError, ModelRegistry, ModelRequest, RegistryProvider,
     };
     use lemma_exec::adapter::ReqwestTransport;
     use lemma_store::provider::ProviderService;
@@ -192,8 +192,8 @@ mod tests {
             Err(offline())
         }
 
-        async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-            Ok(ContextWindowRegistry {
+        async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
+            Ok(ModelRegistry {
                 providers: vec![RegistryProvider {
                     api_url: "https://api.anthropic.com".to_owned(),
                     context_windows: HashMap::from([("claude-a".to_owned(), 123_456)]),
@@ -217,7 +217,7 @@ mod tests {
 
         let reply = handler
             .call(Request::NewModels(NewModelsRequest {
-                api_format: ApiFormat::Anthropic,
+                api_format: ApiFormat::AnthropicMessages,
                 base_url: "https://api.anthropic.com".to_owned(),
                 ids: vec!["claude-a".to_owned(), "claude-b".to_owned()],
             }))

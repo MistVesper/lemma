@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Failure, FailureReason, Field, FieldRule, FieldViolation, Message as CoreMessage,
-    ModelCapabilities, ModelError, ModelRequest, StopReason, TextContent,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
+    Field, FieldRule, FieldViolation, Message as CoreMessage, ModelCapabilities, ModelError,
+    ModelRegistry, ModelRequest, StopReason, TextContent,
 };
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
@@ -38,7 +38,7 @@ impl Connector for DummyConnector {
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(Vec::new())
     }
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
@@ -644,7 +644,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     let sessions = SessionService::open(&data.0).await?;
     let provider = providers
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: "main".to_owned(),
             name: "Main".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
@@ -664,7 +664,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
         })
         .await?;
     let session = sessions.create(None).await?;
-    let mut answer = assistant_entry(None, "hello", Some(ApiFormat::OpenAiCompatible), at(0));
+    let mut answer = assistant_entry(None, "hello", Some(ApiFormat::OpenAiChatCompletions), at(0));
     answer.provider_id = Some(provider.id);
     answer.model = Some("model-a".to_owned());
     let answer_id = answer.id;
@@ -679,7 +679,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
     assert_eq!(kept.id, answer_id);
     assert_eq!(kept.provider_id, Some(provider.id));
     assert_eq!(kept.model.as_deref(), Some("model-a"));
-    assert_eq!(kept.api_format, Some(ApiFormat::OpenAiCompatible));
+    assert_eq!(kept.api_format, Some(ApiFormat::OpenAiChatCompletions));
     assert!(sessions.find(session.id).is_some(), "session kept");
     Ok(())
 }
@@ -783,7 +783,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
     let log_path = sessions.log_path(session.id);
     let header_line = fs::read_to_string(&log_path)?;
 
-    let msg = assistant_entry(None, "hello", Some(ApiFormat::Anthropic), at(0));
+    let msg = assistant_entry(None, "hello", Some(ApiFormat::AnthropicMessages), at(0));
     append_messages(&sessions, session.id, &[&msg]).await?;
     let with_msg = fs::read_to_string(&log_path)?;
 
@@ -798,7 +798,7 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
     let unknown_label_target = format!("{with_msg}{label_line}");
     let unknown_leaf_target = format!("{with_msg}{leaf_line}");
 
-    let bogus_format = with_msg.replace("\"anthropic\"", "\"bogus\"");
+    let bogus_format = with_msg.replace("\"anthropic-messages\"", "\"bogus\"");
     let duplicate_header = format!("{header_line}{header_line}");
     let wrong_version = header_line.replace("\"version\":1", "\"version\":2");
     for (case, content) in [

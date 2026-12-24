@@ -29,8 +29,8 @@ import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
 
 /**
- * An enabled OpenAI [Model] named and identified by [id], with a context window, usage in streams,
- * and streaming on; tool calling is on unless [tools] is false.
+ * An enabled OpenAI Chat Completions [Model] named and identified by [id], with a context window,
+ * usage in streams, and streaming on; tool calling is on unless [tools] is false.
  */
 fun sampleModel(id: String, tools: Boolean = true): Model =
     Model(
@@ -59,7 +59,7 @@ fun sampleModel(id: String, tools: Boolean = true): Model =
         params = listOf(ParamSpec("stream", ParamDomain.Bool(defaultValue = true))),
     )
 
-/** An OpenAI custom [Provider] named and identified by [id] offering [models]. */
+/** An OpenAI Chat Completions custom [Provider] named and identified by [id] offering [models]. */
 fun sampleProvider(
     id: String,
     vararg models: String,
@@ -74,7 +74,7 @@ fun sampleProvider(
         identifier = id,
         name = name,
         enabled = enabled,
-        apiFormat = ApiFormat.OPEN_AI_COMPATIBLE,
+        apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
         baseUrl = "https://api.example.com/v1",
         apiPath = "",
         modelsPath = "",
@@ -83,7 +83,7 @@ fun sampleProvider(
         presetModified = false,
     )
 
-/** A predefined [Provider] serving Anthropic format with tool-capable [models]. */
+/** A predefined [Provider] serving the Anthropic Messages format with tool-capable [models]. */
 fun samplePredefinedProvider(
     id: String,
     vararg models: String,
@@ -97,7 +97,7 @@ fun samplePredefinedProvider(
         identifier = id,
         name = id,
         enabled = enabled,
-        apiFormat = ApiFormat.ANTHROPIC,
+        apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
         baseUrl = "",
         apiPath = "",
         modelsPath = "",

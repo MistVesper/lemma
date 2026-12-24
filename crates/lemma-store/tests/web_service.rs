@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use lemma_core::{
-    Adapter, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure, FailureReason,
-    ModelError, ModelRequest,
+    Adapter, BoxEventStream, Connector, Endpoint, Failure, FailureReason, ModelError,
+    ModelRegistry, ModelRequest,
 };
 use lemma_store::provider::{
     ProviderError, ProviderService, UpdateWebInput, WebFunction, WebProviderKind, WebProviderView,
@@ -45,7 +45,7 @@ impl Connector for NoConnector {
         Ok(Vec::new())
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),

@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 
 use futures::{StreamExt, stream};
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Failure, FailureReason, Message, ModelCapabilities, ModelError, ModelRequest, ParamDomain,
-    ParamSpec, StopReason, StreamEvent, TextContent, ToolCall, TurnParams, WebSearchMode,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
+    Message, ModelCapabilities, ModelError, ModelRegistry, ModelRequest, ParamDomain, ParamSpec,
+    StopReason, StreamEvent, TextContent, ToolCall, TurnParams, WebSearchMode,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
@@ -89,7 +89,7 @@ impl Connector for RecordingConnector {
         Ok(vec![])
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
@@ -126,7 +126,7 @@ impl Connector for StalledConnector {
         Ok(vec![])
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
@@ -177,7 +177,7 @@ impl Setup {
         providers.seed_defaults().await?;
         let provider_id = providers
             .create(CreateProviderInput {
-                api_format: ApiFormat::OpenAiCompatible,
+                api_format: ApiFormat::OpenAiChatCompletions,
                 identifier: "main".to_owned(),
                 name: "Main".to_owned(),
                 base_url: "https://api.example.com/v1".to_owned(),
@@ -498,7 +498,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
     let providers = Arc::new(ProviderService::open(&data.0, StalledConnector)?);
     let provider_id = providers
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: "stalled".to_owned(),
             name: "Stalled".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
@@ -584,7 +584,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
     let providers = Arc::new(ProviderService::open(&data.0, StalledConnector)?);
     let provider_id = providers
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: "stalled".to_owned(),
             name: "Stalled".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
@@ -669,7 +669,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
     let providers = Arc::new(ProviderService::open(&data.0, StalledConnector)?);
     let provider_id = providers
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: "stalled".to_owned(),
             name: "Stalled".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),
@@ -851,7 +851,7 @@ impl Connector for SteerConnector {
         Ok(vec![])
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
@@ -883,7 +883,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
     let providers = Arc::new(ProviderService::open(&data.0, SteerConnector(adapter))?);
     let provider_id = providers
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: "steer-p".to_owned(),
             name: "SteerP".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),

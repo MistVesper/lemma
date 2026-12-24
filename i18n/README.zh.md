@@ -32,7 +32,7 @@ agent:
 
 ```yaml
 provider:
-    apiPathDescGemini:
+    apiPathDescGoogleGenerativeAi:
         platforms: [web]
         en: 'The path may contain \{model\}.'
         zh: '路径可以包含 \{model\}。'

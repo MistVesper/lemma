@@ -226,7 +226,7 @@ impl SseParser for Parser {
                 });
                 Ok(out)
             }
-            "error" => Err(error::classify(ApiFormat::Anthropic, None, data)),
+            "error" => Err(error::classify(ApiFormat::AnthropicMessages, None, data)),
             _ => Ok(Vec::new()),
         }
     }

@@ -1,4 +1,5 @@
-//! Gemini `generateContent` responses and requests the shared connector tests leave uncovered.
+//! Google Generative AI `generateContent` responses and requests the shared
+//! connector tests leave uncovered.
 
 mod common;
 
@@ -33,7 +34,7 @@ async fn a_streamed_error_chunk_fails_the_stream() -> Result<(), Box<dyn Error>>
         "data: {\"error\":{\"code\":429,\"message\":\"Resource exhausted\"}}\n\n",
     );
 
-    let result = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await;
+    let result = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await;
 
     let Err(error) = result else {
         return Err("accepted a streamed error chunk".into());
@@ -58,7 +59,7 @@ async fn gemini_ignores_chunks_without_content_or_candidates() -> Result<(), Box
     );
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+    let events = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
 
     assert_eq!(
         events,
@@ -82,7 +83,7 @@ async fn a_non_streaming_call_rewrites_a_custom_streaming_path_and_sends_the_thi
     );
     let custom_endpoint = Endpoint {
         api_path: "/v1beta/models/{model}:streamGenerateContent?alt=sse".to_owned(),
-        ..endpoint(ApiFormat::Gemini)
+        ..endpoint(ApiFormat::GoogleGenerativeAi)
     };
     let req = ModelRequest {
         model: "gemini-4-neon".to_owned(),
@@ -131,7 +132,7 @@ async fn a_non_streaming_json_array_collects_grounding_from_server_tool_calls_an
 
     let events = collect(
         &transport,
-        endpoint(ApiFormat::Gemini),
+        endpoint(ApiFormat::GoogleGenerativeAi),
         non_streaming_request(),
     )
     .await?;
@@ -175,7 +176,7 @@ async fn non_streaming_parts_without_text_emit_only_their_signature_and_call()
 
     let events = collect(
         &transport,
-        endpoint(ApiFormat::Gemini),
+        endpoint(ApiFormat::GoogleGenerativeAi),
         non_streaming_request(),
     )
     .await?;
@@ -227,7 +228,7 @@ async fn a_non_streaming_error_object_fails_the_call() -> Result<(), Box<dyn Err
 
     let result = collect(
         &transport,
-        endpoint(ApiFormat::Gemini),
+        endpoint(ApiFormat::GoogleGenerativeAi),
         non_streaming_request(),
     )
     .await;
@@ -254,7 +255,7 @@ async fn a_malformed_non_streaming_body_fails_the_call() -> Result<(), Box<dyn E
 
         let result = collect(
             &transport,
-            endpoint(ApiFormat::Gemini),
+            endpoint(ApiFormat::GoogleGenerativeAi),
             non_streaming_request(),
         )
         .await;
@@ -314,7 +315,7 @@ async fn gemini_skips_empty_text_and_web_search_blocks_in_structured_assistant_t
         ..Default::default()
     };
 
-    let _ = collect(&transport, endpoint(ApiFormat::Gemini), req).await;
+    let _ = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), req).await;
 
     assert_eq!(
         transport.sent(),
@@ -347,7 +348,7 @@ async fn a_streamed_function_call_keeps_the_id_gemini_assigns() -> Result<(), Bo
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"id\":\"fc_7\",\"name\":\"get_weather\",\"args\":{\"city\":\"Paris\"}}}]},\"finishReason\":\"STOP\"}]}\n\n",
     );
 
-    let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+    let events = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
 
     assert_eq!(
         events,
@@ -377,13 +378,13 @@ async fn synthetic_gemini_tool_ids_include_step_index_and_never_collide_across_s
 
     let step0 = collect(
         &ScriptedTransport::streaming(sse),
-        endpoint(ApiFormat::Gemini),
+        endpoint(ApiFormat::GoogleGenerativeAi),
         step0_req,
     )
     .await?;
     let step1 = collect(
         &ScriptedTransport::streaming(sse),
-        endpoint(ApiFormat::Gemini),
+        endpoint(ApiFormat::GoogleGenerativeAi),
         step1_req,
     )
     .await?;
@@ -413,7 +414,7 @@ async fn gemini_encodes_builtin_google_search_and_url_context_tools() -> Result<
         url_context: true,
     });
 
-    collect(&transport, endpoint(ApiFormat::Gemini), req).await?;
+    collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), req).await?;
 
     let body = transport.sent()[0].body.clone().ok_or("missing body")?;
     assert_eq!(
@@ -433,7 +434,12 @@ async fn gemini_encodes_builtin_google_search_and_url_context_tools() -> Result<
     let transport2 = ScriptedTransport::streaming(
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}\n\n",
     );
-    collect(&transport2, endpoint(ApiFormat::Gemini), none_req).await?;
+    collect(
+        &transport2,
+        endpoint(ApiFormat::GoogleGenerativeAi),
+        none_req,
+    )
+    .await?;
     let body2 = transport2.sent()[0].body.clone().ok_or("missing body")?;
     assert!(
         body2.get("tools").is_none(),

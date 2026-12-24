@@ -11,8 +11,8 @@ use std::time::Duration;
 use futures::{StreamExt, stream};
 
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
-    FailureReason, ModelCapabilities, ModelError, ModelRequest,
+    Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, Failure, FailureReason,
+    ModelCapabilities, ModelError, ModelRegistry, ModelRequest,
 };
 use lemma_core::{StopReason, StreamEvent};
 use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
@@ -76,7 +76,7 @@ impl Connector for ScriptedConnector {
         Ok(vec![])
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
@@ -132,7 +132,7 @@ async fn check(model: &str) -> Result<(), ProviderError> {
     let service = ProviderService::open(&dir.0, ScriptedConnector)?;
     let created = service
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: "main".to_owned(),
             name: "Main".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),

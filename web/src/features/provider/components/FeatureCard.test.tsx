@@ -122,7 +122,7 @@ it("narrows a choice parameter and drops a default it stops allowing", async () 
         "reasoning_effort",
         [],
         initial,
-        wireParamItem({ apiFormat: "openai", template }),
+        wireParamItem({ apiFormat: "openai-chat-completions", template }),
     );
 
     await user.click(checkbox("high"));

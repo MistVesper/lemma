@@ -10,12 +10,12 @@ use super::wire_body;
 /// when `wire.stream == Some(true)` or `:generateContent` otherwise, with an
 /// `x-goog-api-key` header.
 #[derive(Debug)]
-pub(crate) struct GeminiGenerate<T> {
+pub(crate) struct GoogleGenerativeAi<T> {
     transport: T,
     endpoint: Endpoint,
 }
 
-impl<T: HttpTransport> GeminiGenerate<T> {
+impl<T: HttpTransport> GoogleGenerativeAi<T> {
     pub(crate) fn new(transport: T, endpoint: Endpoint) -> Self {
         Self {
             transport,
@@ -24,7 +24,7 @@ impl<T: HttpTransport> GeminiGenerate<T> {
     }
 }
 
-impl<T: HttpTransport> Adapter for GeminiGenerate<T> {
+impl<T: HttpTransport> Adapter for GoogleGenerativeAi<T> {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let endpoint = &self.endpoint;
         let streaming = req.wire.stream == Some(true);

@@ -50,7 +50,10 @@ impl Parser {
         let mut chunk: StreamChunk = serde_json::from_slice(&raw)
             .map_err(|e| error::endpoint_mismatch(format!("bad completion json: {e}")))?;
         if chunk.error.is_some() {
-            return Err(error::classify_bytes(ApiFormat::OpenAiCompatible, &raw));
+            return Err(error::classify_bytes(
+                ApiFormat::OpenAiChatCompletions,
+                &raw,
+            ));
         }
         if chunk.choices.is_empty() {
             return Err(error::endpoint_mismatch(
@@ -237,7 +240,11 @@ impl SseParser for Parser {
         let chunk: StreamChunk = serde_json::from_str(data)
             .map_err(|e| error::endpoint_mismatch(format!("bad chunk: {e}")))?;
         if chunk.error.is_some() {
-            return Err(error::classify(ApiFormat::OpenAiCompatible, None, data));
+            return Err(error::classify(
+                ApiFormat::OpenAiChatCompletions,
+                None,
+                data,
+            ));
         }
         self.saw_event |=
             !chunk.choices.is_empty() || chunk.usage.is_some() || !chunk.web_search.is_empty();

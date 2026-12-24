@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lemma_core::{ApiFormat, Connector, ContextWindowRegistry};
+use lemma_core::{ApiFormat, Connector, ModelRegistry};
 
 use crate::provider::provider_model::ProviderModel;
 
@@ -26,7 +26,7 @@ impl<C: Connector> ProviderService<C> {
         base_url: &str,
         ids: &[String],
     ) -> Vec<ProviderModel> {
-        let registry = self.context_windows().await;
+        let registry = self.model_registry().await;
         ids.iter()
             .map(|id| {
                 let context_window = registry
@@ -38,14 +38,14 @@ impl<C: Connector> ProviderService<C> {
             .collect()
     }
 
-    async fn context_windows(&self) -> Option<Arc<ContextWindowRegistry>> {
-        let mut cached = self.context_windows.lock().await;
+    async fn model_registry(&self) -> Option<Arc<ModelRegistry>> {
+        let mut cached = self.model_registry.lock().await;
         if let Some((fetched_at, registry)) = cached.as_ref()
             && fetched_at.elapsed() < CONTEXT_WINDOW_TTL
         {
             return Some(Arc::clone(registry));
         }
-        match self.connector.fetch_context_windows().await {
+        match self.connector.fetch_model_registry().await {
             Ok(registry) => {
                 let registry = Arc::new(registry);
                 *cached = Some((Instant::now(), Arc::clone(&registry)));

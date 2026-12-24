@@ -24,18 +24,18 @@ provider:
     platforms: [web, android]
     en: "API format the provider speaks; cannot be changed after creation."
     zh: "服务商使用的 API 格式，创建后无法修改。"
-  apiFormatAnthropic:
+  apiFormatAnthropicMessages:
     platforms: [web, android]
-    en: "Anthropic"
-    zh: "Anthropic"
-  apiFormatGemini:
+    en: "Anthropic Messages"
+    zh: "Anthropic Messages"
+  apiFormatGoogleGenerativeAi:
     platforms: [web, android]
-    en: "Gemini"
-    zh: "Gemini"
-  apiFormatOpenai:
+    en: "Google Generative AI"
+    zh: "Google Generative AI"
+  apiFormatOpenaiChatCompletions:
     platforms: [web, android]
-    en: "OpenAI"
-    zh: "OpenAI"
+    en: "OpenAI Chat Completions"
+    zh: "OpenAI Chat Completions"
   apiFormatOpenaiResponses:
     platforms: [web, android]
     en: "OpenAI Responses"
@@ -60,7 +60,7 @@ provider:
     platforms: [web, android]
     en: "Path appended to the base URL; leave blank for the default."
     zh: "接在接口地址后面的请求路径，留空时使用默认路径。"
-  apiPathDescGemini:
+  apiPathDescGoogleGenerativeAi:
     platforms: [web, android]
     en: 'Path appended to the base URL; leave blank for the default. \{model\} is replaced by the model ID.'
     zh: '接在接口地址后面的请求路径，留空时使用默认路径。\{model\} 会替换为模型 ID。'

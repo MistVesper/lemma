@@ -16,7 +16,7 @@ pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, Mode
     let resp: MessageResponse = serde_json::from_slice(&raw)
         .map_err(|e| error::endpoint_mismatch(format!("bad anthropic json: {e}")))?;
     if resp.kind == "error" || resp.error.is_some() {
-        return Err(error::classify_bytes(ApiFormat::Anthropic, &raw));
+        return Err(error::classify_bytes(ApiFormat::AnthropicMessages, &raw));
     }
     let content = resp.content.ok_or_else(|| {
         error::endpoint_mismatch("bad anthropic json: missing content".to_owned())

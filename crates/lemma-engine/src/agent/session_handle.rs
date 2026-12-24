@@ -326,7 +326,7 @@ mod tests {
 
         async fn send(&self, message_id: Uuid) -> Result<InputDisposition, AgentError> {
             let plan = resolve_turn_params(
-                ApiFormat::Anthropic,
+                ApiFormat::AnthropicMessages,
                 ModelCapabilities::default(),
                 &[],
                 &TurnParams::ModelDefaults,
@@ -338,7 +338,7 @@ mod tests {
                 provider_id: Uuid::new_v4(),
                 model: "m".to_owned(),
                 adapter: (),
-                api_format: ApiFormat::Anthropic,
+                api_format: ApiFormat::AnthropicMessages,
                 context_window: 1000,
                 plan,
             });

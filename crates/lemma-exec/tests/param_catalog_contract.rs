@@ -42,7 +42,7 @@ fn prerequisites(api_format: ApiFormat, key: ParamKey) -> Vec<(ParamKey, ParamVa
             vec![(ParamKey::PromptCache, ParamValue::Bool(true))]
         }
         (_, ParamKey::CacheControlTtl) => vec![(ParamKey::CacheControl, ParamValue::Bool(true))],
-        (ApiFormat::Anthropic, ParamKey::ThinkingBudgetTokens) => {
+        (ApiFormat::AnthropicMessages, ParamKey::ThinkingBudgetTokens) => {
             vec![(ParamKey::Thinking, ParamValue::Str("enabled".to_owned()))]
         }
         _ => Vec::new(),

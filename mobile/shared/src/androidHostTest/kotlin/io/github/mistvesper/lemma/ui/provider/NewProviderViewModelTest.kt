@@ -55,7 +55,7 @@ class NewProviderViewModelTest {
         val stored = sampleProvider("proxy")
         api.onCreateProvider = { stored }
         val viewModel = viewModel()
-        viewModel.apiFormat = ApiFormat.ANTHROPIC
+        viewModel.apiFormat = ApiFormat.ANTHROPIC_MESSAGES
         viewModel.identifier = " my proxy "
         viewModel.name = "  "
         viewModel.apiKey = " sk-1 "
@@ -67,7 +67,7 @@ class NewProviderViewModelTest {
 
         val expected =
             CreateProviderRequest(
-                apiFormat = ApiFormat.ANTHROPIC,
+                apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
                 identifier = "my proxy",
                 name = "my proxy",
                 baseUrl = "https://api.example.com",
@@ -94,7 +94,7 @@ class NewProviderViewModelTest {
 
         val expected =
             CreateProviderRequest(
-                apiFormat = ApiFormat.OPEN_AI_COMPATIBLE,
+                apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                 identifier = "proxy",
                 name = "Proxy",
                 baseUrl = "https://api.example.com",

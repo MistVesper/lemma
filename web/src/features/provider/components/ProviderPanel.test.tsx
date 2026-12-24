@@ -91,7 +91,7 @@ const provider = (
         source: "custom",
         enabled,
         apiKey,
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         identifier: id,
         name,
         baseUrl: "https://api.example.com",
@@ -118,7 +118,7 @@ const predefinedProvider = ({
         identifier: "deepseek",
         name,
         presetModified,
-        apiFormat: "anthropic",
+        apiFormat: "anthropic-messages",
         baseUrl: "https://api.deepseek.com/anthropic",
         models: [
             wireModel({
@@ -208,7 +208,7 @@ it("loads the providers and opens the first one", async () => {
     expect(await screen.findByRole("heading", { name: "Acme" })).toBeDefined();
     expect(screen.getByText("Custom provider")).toBeDefined();
     expect(screen.getByText("Enabled")).toBeDefined();
-    expect(screen.getByText("OpenAI")).toBeDefined();
+    expect(screen.getByText("OpenAI Chat Completions")).toBeDefined();
     expect(screen.getByText("acme")).toBeDefined();
     const apiKeyInput = screen.getByLabelText("API key");
     expect(apiKeyInput).toHaveProperty("value", "sk-acme");
@@ -348,7 +348,7 @@ it("saves model list changes for the open provider", async () => {
         });
     });
     expect(rpc.newModels.mock.lastCall?.[0]).toEqual({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         baseUrl: "https://api.example.com",
         ids: ["m2"],
     });
@@ -630,7 +630,7 @@ it("shows a predefined provider with editable models and no deletion, and requir
     expect(screen.getByText("Predefined provider")).toBeDefined();
     expect(screen.getByText("Predefined")).toBeDefined();
     expect(screen.getByText("Custom")).toBeDefined();
-    expect(screen.getByText("Anthropic")).toBeDefined();
+    expect(screen.getByText("Anthropic Messages")).toBeDefined();
     expect(
         screen
             .getByRole("switch", { name: "Enable provider" })

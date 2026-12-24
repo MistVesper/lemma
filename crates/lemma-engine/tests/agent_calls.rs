@@ -919,7 +919,7 @@ async fn model_defaults_reach_the_provider_in_every_other_api_format() -> Result
 
     let anthropic = run_with_defaults(
         &chat,
-        ApiFormat::Anthropic,
+        ApiFormat::AnthropicMessages,
         chat.vendor.clone(),
         "claude-opus-5-5",
         tools,
@@ -944,7 +944,7 @@ async fn model_defaults_reach_the_provider_in_every_other_api_format() -> Result
 
     let gemini = run_with_defaults(
         &chat,
-        ApiFormat::Gemini,
+        ApiFormat::GoogleGenerativeAi,
         chat.vendor.clone(),
         "gemini-4-carbon",
         ModelCapabilities {

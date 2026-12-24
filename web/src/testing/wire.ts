@@ -47,14 +47,17 @@ export const wireModel = ({
     ...init,
 });
 
-/** An enabled custom OpenAI provider without models, named after its id. */
+/**
+ * An enabled custom OpenAI Chat Completions provider without models, named
+ * after its id.
+ */
 export const wireProvider = (init: Init<Provider, "id">): Provider => ({
     source: "custom",
     vendor: "",
     identifier: init.id,
     name: init.id,
     enabled: true,
-    apiFormat: "openai",
+    apiFormat: "openai-chat-completions",
     baseUrl: "https://api.example.com",
     apiPath: "",
     modelsPath: "",
@@ -64,11 +67,11 @@ export const wireProvider = (init: Init<Provider, "id">): Provider => ({
     ...init,
 });
 
-/** An OpenAI parameter of the parameter pane. */
+/** An OpenAI Chat Completions parameter of the parameter pane. */
 export const wireParamItem = (
     init: Init<ParamCatalogItem, "template">,
 ): ParamCatalogItem => ({
-    apiFormat: "openai",
+    apiFormat: "openai-chat-completions",
     surface: "params",
     wire: init.template.key,
     group: "",
@@ -77,11 +80,11 @@ export const wireParamItem = (
     ...init,
 });
 
-/** An OpenAI capability of the capability switches. */
+/** An OpenAI Chat Completions capability of the capability switches. */
 export const wireCapabilityItem = (
     init: Init<CapabilityCatalogItem, "key">,
 ): CapabilityCatalogItem => ({
-    apiFormat: "openai",
+    apiFormat: "openai-chat-completions",
     surface: "capability",
     wire: init.key,
     vendors: [],

@@ -85,12 +85,12 @@ pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<Para
         },
     };
     let params = match api_format {
-        ApiFormat::OpenAiCompatible => {
+        ApiFormat::OpenAiChatCompletions => {
             capabilities.stream_include_usage = true;
             vec![stream_on]
         }
-        ApiFormat::OpenAiResponses | ApiFormat::Gemini => vec![stream_on, store_off],
-        ApiFormat::Anthropic => vec![
+        ApiFormat::OpenAiResponses | ApiFormat::GoogleGenerativeAi => vec![stream_on, store_off],
+        ApiFormat::AnthropicMessages => vec![
             stream_on,
             ParamSpec {
                 key: ParamKey::MaxTokens.as_str().to_owned(),

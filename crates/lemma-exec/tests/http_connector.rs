@@ -25,7 +25,12 @@ use crate::common::{
 async fn openai_sends_history_tools_and_a_bearer_token() -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), history()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        history(),
+    )
+    .await?;
 
     let call_1 = json!({ "id": "call-1", "type": "function",
         "function": { "name": "read_file", "arguments": r#"{"path":"a.txt"}"# } });
@@ -75,7 +80,7 @@ async fn anthropic_replays_signed_thinking_and_tool_blocks() -> Result<(), Box<d
         },
         ..base
     };
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), req).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), req).await?;
 
     assert_eq!(
         transport.sent(),
@@ -126,7 +131,12 @@ async fn anthropic_replays_signed_thinking_and_tool_blocks() -> Result<(), Box<d
 async fn gemini_sends_function_calls_and_responses() -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming("");
 
-    let _ = collect(&transport, endpoint(ApiFormat::Gemini), history()).await;
+    let _ = collect(
+        &transport,
+        endpoint(ApiFormat::GoogleGenerativeAi),
+        history(),
+    )
+    .await;
 
     assert_eq!(
         transport.sent(),
@@ -168,7 +178,7 @@ async fn gemini_sends_function_calls_and_responses() -> Result<(), Box<dyn Error
 async fn base_url_and_api_path_override_the_vendor_defaults() -> Result<(), Box<dyn Error>> {
     let cases = [
         (
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "/v2/chat",
             "https://proxy.example/api/v2/chat",
             Vec::new(),
@@ -180,13 +190,13 @@ async fn base_url_and_api_path_override_the_vendor_defaults() -> Result<(), Box<
             Vec::new(),
         ),
         (
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             "/messages",
             "https://proxy.example/api/messages",
             vec![header("anthropic-version", "2023-06-01")],
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "/models/{model}:stream",
             "https://proxy.example/api/models/m:stream",
             Vec::new(),
@@ -236,7 +246,12 @@ async fn openai_ends_a_stream_without_a_done_chunk_with_done() -> Result<(), Box
     );
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -305,7 +320,7 @@ async fn anthropic_ignores_unknown_and_empty_stream_parts() -> Result<(), Box<dy
         .collect();
     let transport = ScriptedTransport::streaming(&sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), ask()).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), ask()).await?;
 
     assert_eq!(
         events,
@@ -348,7 +363,7 @@ async fn an_anthropic_error_event_fails_the_stream_with_its_message() -> Result<
         "data: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n",
     );
 
-    let result = collect(&transport, endpoint(ApiFormat::Anthropic), ask()).await;
+    let result = collect(&transport, endpoint(ApiFormat::AnthropicMessages), ask()).await;
 
     let Err(error) = result else {
         return Err("the stream carried no failure".into());
@@ -384,7 +399,7 @@ async fn gemini_maps_the_finish_reason_of_a_text_answer() -> Result<(), Box<dyn 
         );
         let transport = ScriptedTransport::streaming(&sse);
 
-        let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+        let events = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
 
         assert_eq!(
             events,
@@ -408,10 +423,10 @@ async fn gemini_maps_the_finish_reason_of_a_text_answer() -> Result<(), Box<dyn 
 #[tokio::test]
 async fn a_malformed_payload_fails_the_stream() -> Result<(), Box<dyn Error>> {
     for (api_format, expected) in [
-        (ApiFormat::OpenAiCompatible, "bad chunk: "),
+        (ApiFormat::OpenAiChatCompletions, "bad chunk: "),
         (ApiFormat::OpenAiResponses, "bad event: "),
-        (ApiFormat::Anthropic, "bad event: "),
-        (ApiFormat::Gemini, "bad chunk: "),
+        (ApiFormat::AnthropicMessages, "bad event: "),
+        (ApiFormat::GoogleGenerativeAi, "bad chunk: "),
     ] {
         let transport = ScriptedTransport::streaming("data: {not json\n\n");
 
@@ -436,10 +451,10 @@ async fn a_malformed_payload_fails_the_stream() -> Result<(), Box<dyn Error>> {
 #[tokio::test]
 async fn a_refused_request_fails_before_streaming() -> Result<(), Box<dyn Error>> {
     for api_format in [
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ApiFormat::OpenAiResponses,
-        ApiFormat::Anthropic,
-        ApiFormat::Gemini,
+        ApiFormat::AnthropicMessages,
+        ApiFormat::GoogleGenerativeAi,
     ] {
         let adapter = HttpConnector::new(RefusingTransport).connect(endpoint(api_format));
 
@@ -469,7 +484,7 @@ async fn a_transport_failure_mid_stream_fails_the_stream() -> Result<(), Box<dyn
         ],
         ..ScriptedTransport::default()
     };
-    let adapter = HttpConnector::new(transport).connect(endpoint(ApiFormat::OpenAiCompatible));
+    let adapter = HttpConnector::new(transport).connect(endpoint(ApiFormat::OpenAiChatCompletions));
 
     let events: Vec<_> = adapter.stream(ask()).await?.collect().await;
 
@@ -491,7 +506,7 @@ async fn models_are_listed_from_each_vendor_format() -> Result<(), Box<dyn Error
         (
             Endpoint {
                 api_key: String::new(),
-                ..endpoint(ApiFormat::OpenAiCompatible)
+                ..endpoint(ApiFormat::OpenAiChatCompletions)
             },
             json!({ "data": [{ "id": "gpt-x" }] }),
             "https://api.openai.com/v1/models",
@@ -508,7 +523,7 @@ async fn models_are_listed_from_each_vendor_format() -> Result<(), Box<dyn Error
         (
             Endpoint {
                 base_url: "https://api.anthropic.com/".to_owned(),
-                ..endpoint(ApiFormat::Anthropic)
+                ..endpoint(ApiFormat::AnthropicMessages)
             },
             json!({ "data": [{ "id": "claude-x" }] }),
             "https://api.anthropic.com/v1/models",
@@ -521,7 +536,7 @@ async fn models_are_listed_from_each_vendor_format() -> Result<(), Box<dyn Error
         (
             Endpoint {
                 models_path: "/v1/models".to_owned(),
-                ..endpoint(ApiFormat::Gemini)
+                ..endpoint(ApiFormat::GoogleGenerativeAi)
             },
             json!({ "models": [{ "name": "models/gemini-x" }, { "name": "tuned" }] }),
             "https://generativelanguage.googleapis.com/v1/models",
@@ -553,7 +568,10 @@ async fn models_are_listed_from_each_vendor_format() -> Result<(), Box<dyn Error
 
 #[tokio::test]
 async fn a_model_list_in_another_format_is_rejected() -> Result<(), Box<dyn Error>> {
-    for api_format in [ApiFormat::OpenAiCompatible, ApiFormat::Gemini] {
+    for api_format in [
+        ApiFormat::OpenAiChatCompletions,
+        ApiFormat::GoogleGenerativeAi,
+    ] {
         let transport = ScriptedTransport::listing(json!({ "items": [] }));
 
         let result = HttpConnector::new(transport)
@@ -607,7 +625,7 @@ event: message_stop\n\
 data: {\"type\":\"message_stop\"}\n";
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), ask()).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), ask()).await?;
 
     assert_eq!(
         events,
@@ -659,7 +677,7 @@ async fn anthropic_maps_its_stop_reasons() -> Result<(), Box<dyn Error>> {
         );
         let transport = ScriptedTransport::streaming(&sse);
 
-        let events = collect(&transport, endpoint(ApiFormat::Anthropic), ask()).await?;
+        let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), ask()).await?;
 
         assert_eq!(events, [done(stop_reason, None)], "{reason}");
     }
@@ -676,7 +694,12 @@ data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":4}}\
 data: [DONE]\n";
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -709,7 +732,12 @@ data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\
 data: [DONE]\n";
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -750,7 +778,12 @@ data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\
 data: [DONE]\n";
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -781,7 +814,12 @@ async fn openai_reports_tool_use_when_the_stream_ends_without_done() -> Result<(
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
     ));
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -814,7 +852,12 @@ async fn openai_reads_the_finish_reason_of_a_chunk_that_also_carries_usage()
         "data: [DONE]\n\n",
     ));
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -852,7 +895,12 @@ async fn openai_keeps_the_raw_arguments_of_a_call_cut_off_by_the_length_limit()
         "data: [DONE]\n\n",
     ));
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -885,7 +933,12 @@ async fn openai_keeps_argument_fragments_sent_before_the_call_name() -> Result<(
         "data: [DONE]\n\n",
     ));
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -915,7 +968,12 @@ async fn openai_reasoning_after_text_streams_as_thinking_deltas() -> Result<(), 
         "data: [DONE]\n\n",
     ));
 
-    let events = collect(&transport, endpoint(ApiFormat::OpenAiCompatible), ask()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -940,7 +998,7 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"答案\"}]}}]}\n\
 data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"city\":\"北京\"}}}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":5,\"candidatesTokenCount\":10}}\n";
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+    let events = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
 
     let synth_id = events
         .iter()
@@ -993,7 +1051,7 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi\"}]}}]}\n\
 data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"thoughtSignature\":\"sig_only\"}]},\"finishReason\":\"STOP\"}]}\n";
     let transport = ScriptedTransport::streaming(sse);
 
-    let events = collect(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+    let events = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
 
     assert_eq!(
         events,
@@ -1017,7 +1075,8 @@ async fn gemini_reports_a_stream_left_inside_a_thought_as_interrupted() -> Resul
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hm\",\"thought\":true}]}}]}\n\n",
     );
 
-    let mut outcomes = collect_outcomes(&transport, endpoint(ApiFormat::Gemini), ask()).await?;
+    let mut outcomes =
+        collect_outcomes(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
 
     let Some(Err(error)) = outcomes.pop() else {
         return Err("a stream without a finish reason ended normally".into());
@@ -1083,7 +1142,7 @@ async fn openai_replays_reasoning_content_on_active_turn_tool_calls_only()
         ..Default::default()
     };
 
-    collect(&transport, endpoint(ApiFormat::OpenAiCompatible), req).await?;
+    collect(&transport, endpoint(ApiFormat::OpenAiChatCompletions), req).await?;
 
     let sent = transport.sent();
     let msgs = &sent[0].body.as_ref().ok_or("missing body")?["messages"];
@@ -1316,7 +1375,7 @@ async fn anthropic_streams_and_replays_redacted_thinking_while_ignoring_foreign_
         "data: {\"type\":\"message_stop\"}\n\n",
     );
     let stream_tx = ScriptedTransport::streaming(sse);
-    let events = collect(&stream_tx, endpoint(ApiFormat::Anthropic), ask()).await?;
+    let events = collect(&stream_tx, endpoint(ApiFormat::AnthropicMessages), ask()).await?;
     assert_eq!(
         events,
         [
@@ -1360,7 +1419,7 @@ async fn anthropic_streams_and_replays_redacted_thinking_while_ignoring_foreign_
         ],
         ..ask()
     };
-    collect(&replay_tx, endpoint(ApiFormat::Anthropic), req).await?;
+    collect(&replay_tx, endpoint(ApiFormat::AnthropicMessages), req).await?;
     let sent = replay_tx.sent();
     assert_eq!(
         sent[0].body.as_ref().ok_or("missing body")?["messages"][1],
@@ -1384,7 +1443,7 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"bash\",\"args\":{\"command\":\"pwd\"}},\"thoughtSignature\":\"sig_call\"}]},\"finishReason\":\"STOP\"}]}\n\n",
     );
     let stream_tx = ScriptedTransport::streaming(sse);
-    let events = collect(&stream_tx, endpoint(ApiFormat::Gemini), ask()).await?;
+    let events = collect(&stream_tx, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
     let gemini_call_id = events
         .iter()
         .find_map(|ev| match ev {
@@ -1462,7 +1521,7 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
         },
         ..Default::default()
     };
-    let _ = collect(&replay_tx, endpoint(ApiFormat::Gemini), req).await;
+    let _ = collect(&replay_tx, endpoint(ApiFormat::GoogleGenerativeAi), req).await;
     let sent = replay_tx.sent();
     assert_eq!(
         sent[0].body.as_ref().ok_or("missing body")?["contents"][1],
@@ -1504,7 +1563,12 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
         },
         ..Default::default()
     };
-    let bare_events = collect(&bare_tx, endpoint(ApiFormat::OpenAiCompatible), bare_req).await?;
+    let bare_events = collect(
+        &bare_tx,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        bare_req,
+    )
+    .await?;
     assert_eq!(
         bare_tx.sent()[0].body,
         Some(json!({
@@ -1598,7 +1662,12 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
         ..Default::default()
     };
 
-    let events = collect(&full_tx, endpoint(ApiFormat::OpenAiCompatible), full_req).await?;
+    let events = collect(
+        &full_tx,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        full_req,
+    )
+    .await?;
     let body = full_tx.sent()[0].body.clone().ok_or("missing body")?;
     assert_eq!(body["messages"][0]["role"], "developer");
     assert_eq!(body["stream_options"], json!({ "include_usage": true }));
@@ -1658,7 +1727,7 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
             },
             ..Default::default()
         };
-        collect(&ws_tx, endpoint(ApiFormat::OpenAiCompatible), ws_req).await?;
+        collect(&ws_tx, endpoint(ApiFormat::OpenAiChatCompletions), ws_req).await?;
         let ws_body = ws_tx.sent()[0].body.clone().ok_or("missing body")?;
         assert_eq!(ws_body["tools"], expected_tools);
         assert_eq!(ws_body["tool_choice"], "required");
@@ -1963,7 +2032,12 @@ async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
         },
         ..Default::default()
     };
-    let json_events = collect(&json_tx, endpoint(ApiFormat::Anthropic), non_stream_req).await?;
+    let json_events = collect(
+        &json_tx,
+        endpoint(ApiFormat::AnthropicMessages),
+        non_stream_req,
+    )
+    .await?;
     let json_sent = &json_tx.sent()[0];
     let json_body = json_sent.body.as_ref().ok_or("missing body")?;
     assert!(json_body.get("stream").is_none());
@@ -2086,7 +2160,8 @@ async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
         },
         ..Default::default()
     };
-    let stream_events = collect(&stream_tx, endpoint(ApiFormat::Anthropic), full_req).await?;
+    let stream_events =
+        collect(&stream_tx, endpoint(ApiFormat::AnthropicMessages), full_req).await?;
     let sent = &stream_tx.sent()[0];
     assert_eq!(
         sent.headers,
@@ -2206,7 +2281,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
         },
         ..Default::default()
     };
-    let events = collect(&stream_tx, endpoint(ApiFormat::Gemini), req).await?;
+    let events = collect(&stream_tx, endpoint(ApiFormat::GoogleGenerativeAi), req).await?;
     let sent = &stream_tx.sent()[0];
     assert_eq!(
         sent.url,
@@ -2315,7 +2390,12 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
         },
         ..Default::default()
     };
-    let json_events = collect(&json_tx, endpoint(ApiFormat::Gemini), non_stream_req).await?;
+    let json_events = collect(
+        &json_tx,
+        endpoint(ApiFormat::GoogleGenerativeAi),
+        non_stream_req,
+    )
+    .await?;
     let json_sent = &json_tx.sent()[0];
     assert_eq!(
         json_sent.url,

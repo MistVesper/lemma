@@ -130,7 +130,8 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
     ];
     for bad in bad_cases {
         assert!(
-            validate_and_normalize_params(ApiFormat::OpenAiCompatible, vec![bad.clone()]).is_err(),
+            validate_and_normalize_params(ApiFormat::OpenAiChatCompletions, vec![bad.clone()])
+                .is_err(),
             "expected rejection for {bad:?}"
         );
     }
@@ -142,7 +143,8 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
         },
     };
     assert!(
-        validate_and_normalize_params(ApiFormat::OpenAiCompatible, vec![dup.clone(), dup]).is_err(),
+        validate_and_normalize_params(ApiFormat::OpenAiChatCompletions, vec![dup.clone(), dup])
+            .is_err(),
         "duplicate keys rejected"
     );
 }
@@ -150,7 +152,7 @@ fn validation_rejects_inverted_bounds_nan_duplicates_and_bad_choices() {
 #[test]
 fn a_rejected_parameter_states_whether_a_user_can_fix_it() {
     let unsupported = validate_and_normalize_params(
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         vec![ParamSpec {
             key: "reasoning_effort".to_owned(),
             domain: ParamDomain::Enum {
@@ -160,7 +162,7 @@ fn a_rejected_parameter_states_whether_a_user_can_fix_it() {
         }],
     );
     let out_of_range = validate_and_normalize_params(
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         vec![ParamSpec {
             key: "temperature".to_owned(),
             domain: ParamDomain::FloatRange {
@@ -230,7 +232,7 @@ fn derive_handles_anthropic_thinking_tool_choice_downgrade_and_composite_caches(
         ..Default::default()
     };
     let plan = resolve_turn_params(
-        ApiFormat::Anthropic,
+        ApiFormat::AnthropicMessages,
         caps,
         &specs,
         &TurnParams::ModelDefaults,
@@ -325,7 +327,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
     );
 
     let plan = resolve_turn_params(
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ModelCapabilities::default(),
         &openai_specs,
         &TurnParams::Explicit(explicit),
@@ -370,7 +372,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
         },
     ];
     let gplan = resolve_turn_params(
-        ApiFormat::Gemini,
+        ApiFormat::GoogleGenerativeAi,
         ModelCapabilities {
             tools: true,
             google_search: true,
@@ -392,10 +394,10 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
     );
 
     for fmt in [
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ApiFormat::OpenAiResponses,
-        ApiFormat::Anthropic,
-        ApiFormat::Gemini,
+        ApiFormat::AnthropicMessages,
+        ApiFormat::GoogleGenerativeAi,
     ] {
         let (caps, default_specs) = new_model_defaults(fmt);
         assert!(caps.tools, "{fmt:?}");
@@ -575,7 +577,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     ];
 
     let defaults_plan = resolve_turn_params(
-        ApiFormat::Anthropic,
+        ApiFormat::AnthropicMessages,
         ModelCapabilities::default(),
         &specs,
         &TurnParams::ModelDefaults,
@@ -613,7 +615,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     );
     explicit.insert("top_p".to_owned(), ParamValue::Bool(true));
     let explicit_plan = resolve_turn_params(
-        ApiFormat::Anthropic,
+        ApiFormat::AnthropicMessages,
         ModelCapabilities::default(),
         &specs,
         &TurnParams::Explicit(explicit),
@@ -629,7 +631,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     );
 
     let oc_deepseek = resolve_turn_params(
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ModelCapabilities {
             deepseek_web_search: true,
             ..Default::default()
@@ -643,7 +645,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         Some(BuiltinWebSearchWire::DeepSeek)
     );
     let oc_glm = resolve_turn_params(
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ModelCapabilities {
             glm_web_search: true,
             ..Default::default()
@@ -657,7 +659,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         Some(BuiltinWebSearchWire::Glm)
     );
     let oc_none = resolve_turn_params(
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ModelCapabilities::default(),
         &[],
         &TurnParams::ModelDefaults,
@@ -665,7 +667,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     );
     assert_eq!(oc_none.step_params.for_step(0).builtin_web_search, None);
     let an_none = resolve_turn_params(
-        ApiFormat::Anthropic,
+        ApiFormat::AnthropicMessages,
         ModelCapabilities::default(),
         &[],
         &TurnParams::ModelDefaults,
@@ -728,7 +730,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         },
     ];
     let bad_oc = resolve_turn_params(
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ModelCapabilities::default(),
         &mismatched_specs,
         &TurnParams::ModelDefaults,
@@ -746,7 +748,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         Some(BuiltinWebSearchWire::Openai { context_size: None })
     );
     let bad_an = resolve_turn_params(
-        ApiFormat::Anthropic,
+        ApiFormat::AnthropicMessages,
         ModelCapabilities::default(),
         &mismatched_specs,
         &TurnParams::ModelDefaults,
@@ -775,7 +777,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         },
     ];
     let enabled_plan = resolve_turn_params(
-        ApiFormat::Anthropic,
+        ApiFormat::AnthropicMessages,
         ModelCapabilities::default(),
         &enabled_thinking,
         &TurnParams::ModelDefaults,

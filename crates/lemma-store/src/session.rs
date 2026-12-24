@@ -11,7 +11,7 @@ mod session_log_writer;
 mod session_service;
 
 pub use item::Session;
-pub use message::{Message, MessageStatus};
+pub use message::{ContextUpdate, Message, MessageStatus};
 pub use session_entry::SessionEntry;
 pub use session_error::SessionError;
 pub use session_log_writer::SessionLogWriter;

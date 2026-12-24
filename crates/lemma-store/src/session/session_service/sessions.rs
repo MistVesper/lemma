@@ -26,6 +26,7 @@ use super::startup_scan;
 /// result with [`record_append`](Self::record_append).
 #[derive(Debug, Clone)]
 pub struct SessionService {
+    data_dir: PathBuf,
     sessions_dir: PathBuf,
     workspaces_dir: PathBuf,
     listed: Arc<Mutex<HashMap<Uuid, Session>>>,
@@ -33,7 +34,8 @@ pub struct SessionService {
 }
 
 impl SessionService {
-    /// Opens the drafts and lists the session of every log under `data_dir`.
+    /// Opens the drafts and lists the session of every log under `data_dir`,
+    /// creating the directory when it is missing.
     ///
     /// Torn trailing bytes are truncated and logs without a complete line are
     /// deleted. Logs with malformed lines, another header version, or a header id
@@ -42,18 +44,28 @@ impl SessionService {
     ///
     /// # Errors
     ///
-    /// [`SessionError::Store`] when `drafts.json` cannot be read or parsed or the
-    /// `sessions/` directory cannot be listed.
+    /// [`SessionError::Store`] when `data_dir` cannot be created or resolved,
+    /// `drafts.json` cannot be read or parsed, or the `sessions/` directory
+    /// cannot be listed.
     pub async fn open(data_dir: &Path) -> Result<Self, SessionError> {
+        fs::create_dir_all(data_dir).await?;
+        let canonical_data_dir = fs::canonicalize(data_dir).await?;
         let drafts = JsonFile::open(data_dir.join("drafts.json"))?;
         let sessions_dir = data_dir.join("sessions");
         let listed = startup_scan::scan(&sessions_dir).await?;
         Ok(Self {
+            data_dir: canonical_data_dir,
             sessions_dir,
             workspaces_dir: data_dir.join("workspaces"),
             listed: Arc::new(Mutex::new(listed)),
             drafts,
         })
+    }
+
+    /// The canonical data directory, which no session can bind.
+    #[must_use]
+    pub fn data_dir(&self) -> &Path {
+        dunce::simplified(&self.data_dir)
     }
 
     /// Path to `<data_dir>/sessions/<id>.jsonl`.
@@ -83,29 +95,47 @@ impl SessionService {
         self.listed().get(&id).cloned()
     }
 
-    /// Creates an empty session by writing the header of `<id>.jsonl`.
+    /// The canonical forms of `paths`, sorted and without duplicates.
     ///
     /// # Errors
     ///
-    /// [`SessionError::DirectoryNotFound`] when `directory` is not an
-    /// absolute path to an existing directory, and [`SessionError::Store`] when I/O fails.
-    pub async fn create(&self, directory: Option<&Path>) -> Result<Session, SessionError> {
-        let directory = match directory {
-            Some(path) => Some(canonical_directory(path).await?),
-            None => None,
-        };
+    /// [`SessionError::DirectoryNotFound`] when a path is not an absolute path to
+    /// an existing directory, and [`SessionError::DataDirForbidden`] when it leads
+    /// to the data directory or inside it.
+    pub async fn normalize_directories(
+        &self,
+        paths: &[impl AsRef<Path>],
+    ) -> Result<Vec<String>, SessionError> {
+        let mut directories = Vec::with_capacity(paths.len());
+        for path in paths {
+            directories.push(self.normalize_directory(path.as_ref()).await?);
+        }
+        directories.sort_unstable();
+        directories.dedup();
+        Ok(directories)
+    }
+
+    /// Creates an empty session bound to `directories` by writing the header of
+    /// `<id>.jsonl`.
+    ///
+    /// # Errors
+    ///
+    /// The error of [`normalize_directories`](Self::normalize_directories), and
+    /// [`SessionError::Store`] when I/O fails.
+    pub async fn create(&self, directories: &[impl AsRef<Path>]) -> Result<Session, SessionError> {
+        let directories = self.normalize_directories(directories).await?;
         let (id, now) = (Uuid::new_v4(), Utc::now());
         let session = Session {
             id,
             title: String::new(),
             leaf_id: None,
-            directory: directory.clone(),
+            directories: directories.clone(),
             updated_at: now,
         };
         let header = SessionEntry::Header {
             version: 1,
             id,
-            directory,
+            directories,
             created_at: now,
         };
         session_log_writer::write_new_log(&self.sessions_dir, &self.log_path(id), &header).await?;
@@ -118,7 +148,7 @@ impl SessionService {
         self.listed().insert(session.id, session.clone());
     }
 
-    /// Permanently deletes a session's draft, then its log, and keeps the directory
+    /// Permanently deletes a session's draft, then its log, and keeps the directories
     /// it worked in. A failed step leaves the session listed, and deleting it again
     /// finishes the job.
     ///
@@ -138,25 +168,28 @@ impl SessionService {
         Ok(())
     }
 
+    async fn normalize_directory(&self, path: &Path) -> Result<String, SessionError> {
+        let not_found = || SessionError::DirectoryNotFound(path.display().to_string());
+        if !path.is_absolute() {
+            return Err(not_found());
+        }
+        let canonical = fs::canonicalize(path).await.map_err(|_| not_found())?;
+        let is_dir = fs::metadata(&canonical)
+            .await
+            .is_ok_and(|meta| meta.is_dir());
+        if !is_dir {
+            return Err(not_found());
+        }
+        if canonical.starts_with(&self.data_dir) {
+            return Err(SessionError::DataDirForbidden(path.display().to_string()));
+        }
+        dunce::simplified(&canonical)
+            .to_str()
+            .map(str::to_owned)
+            .ok_or_else(not_found)
+    }
+
     fn listed(&self) -> MutexGuard<'_, HashMap<Uuid, Session>> {
         self.listed.lock().unwrap_or_else(PoisonError::into_inner)
     }
-}
-
-async fn canonical_directory(path: &Path) -> Result<String, SessionError> {
-    let not_found = || SessionError::DirectoryNotFound(path.display().to_string());
-    if !path.is_absolute() {
-        return Err(not_found());
-    }
-    let canonical = fs::canonicalize(path).await.map_err(|_| not_found())?;
-    let is_dir = fs::metadata(&canonical)
-        .await
-        .is_ok_and(|meta| meta.is_dir());
-    if !is_dir {
-        return Err(not_found());
-    }
-    dunce::simplified(&canonical)
-        .to_str()
-        .map(str::to_owned)
-        .ok_or_else(not_found)
 }

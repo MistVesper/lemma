@@ -40,7 +40,9 @@ pub use model_param::{
     ModelCapabilities, ParamDomain, ParamSpec, ParamSurface, ParamValidationError, ParamValue,
     ParamViolation, TurnParams, WebSearchMode,
 };
-pub use model_registry::{ModelRegistry, RegistryProvider};
+pub use model_registry::{
+    ModelRegistry, RegistryBudget, RegistryModel, RegistryProvider, RegistryReasoning, same_host,
+};
 pub use model_request::ModelRequest;
 pub use param_catalog::{new_model_defaults, validate_and_normalize_params};
 pub use param_catalog_data::{

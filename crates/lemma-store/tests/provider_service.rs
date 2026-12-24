@@ -1,6 +1,6 @@
 //! Provider flows against `providers.json` in a temporary data directory.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -14,8 +14,9 @@ use futures::future;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, Endpoint, Failure,
     FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRegistry,
-    ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams, WebSearchMode,
-    new_model_defaults,
+    ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryBudget, RegistryModel,
+    RegistryProvider, RegistryReasoning, TurnParams, WebSearchMode, new_model_defaults,
+    validate_and_normalize_params,
 };
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, ProviderSource,
@@ -99,13 +100,25 @@ impl Connector for RegistryConnector {
     }
 }
 
-fn deepseek_registry() -> ModelRegistry {
+/// A registry whose only provider serves `models` on `api_url`.
+fn registry(api_url: &str, models: &[(&str, RegistryModel)]) -> ModelRegistry {
     ModelRegistry {
         providers: vec![RegistryProvider {
-            api_url: "https://api.deepseek.com".to_owned(),
-            context_windows: HashMap::from([("deepseek-chat".to_owned(), 128_000)]),
+            api_urls: vec![api_url.to_owned()],
+            models: models
+                .iter()
+                .map(|(id, model)| ((*id).to_owned(), model.clone()))
+                .collect::<BTreeMap<_, _>>(),
         }],
     }
+}
+
+fn deepseek_registry() -> ModelRegistry {
+    let model = RegistryModel {
+        context_window: Some(128_000),
+        ..RegistryModel::default()
+    };
+    registry("https://api.deepseek.com", &[("deepseek-chat", model)])
 }
 
 struct TempDir(PathBuf);

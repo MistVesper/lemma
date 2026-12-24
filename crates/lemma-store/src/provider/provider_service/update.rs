@@ -2,7 +2,7 @@ use std::mem;
 
 use uuid::Uuid;
 
-use lemma_core::{ApiFormat, Connector, ParamValidationError, ParamViolation};
+use lemma_core::{ApiFormat, Connector, Field, FieldRule, FieldViolation};
 
 use crate::provider::preset;
 use crate::provider::provider_error::ProviderError;
@@ -20,9 +20,9 @@ impl<C: Connector> ProviderService<C> {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::Invalid`] listing every rule the input broke,
-    /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce
-    /// or an `api_format` the provider does not list,
+    /// [`ProviderError::Invalid`] listing every rule the input broke, or only the
+    /// `api_format` when the provider does not list it,
+    /// [`ProviderError::ModelParamsInvalid`] for a parameter no client can produce,
     /// [`ProviderError::NotFound`] when no such provider exists,
     /// [`ProviderError::KeyRequired`] when enabling a predefined provider
     /// without a key, and [`ProviderError::Store`] when `providers.json` cannot
@@ -59,11 +59,10 @@ fn activate(provider: &mut StoredProvider, api_format: ApiFormat) -> Result<(), 
             .format(api_format),
     };
     let Some(format) = supported else {
-        return Err(ProviderError::ModelParamsInvalid(ParamValidationError {
-            key: "api_format".to_owned(),
-            reason: "the provider does not support this API format",
-            violation: ParamViolation::Unsupported,
-        }));
+        return Err(ProviderError::Invalid(vec![FieldViolation::new(
+            Field::ProviderApiFormat,
+            FieldRule::OutOfRange,
+        )]));
     };
     let stored = provider
         .inactive

@@ -119,6 +119,7 @@ fn expected_keys() -> BTreeSet<&'static str> {
     let fields = variant_keys!(Field {
         Field::ProviderIdentifier => Some("failure.field.providerIdentifier"),
         Field::ProviderBaseUrl => Some("failure.field.providerBaseUrl"),
+        Field::ProviderApiFormat => Some("failure.field.providerApiFormat"),
         Field::ModelId { .. } => Some("failure.field.modelId"),
         Field::ModelContextWindow { .. } => Some("failure.field.modelContextWindow"),
         Field::ModelParam { .. } => Some("failure.field.modelParam"),

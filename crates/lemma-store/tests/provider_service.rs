@@ -887,11 +887,16 @@ async fn a_format_the_provider_does_not_list_is_rejected_and_changes_nothing()
             name: Some("Renamed".to_owned()),
             ..switch_to(api_format)
         };
-        let Err(ProviderError::ModelParamsInvalid(error)) = providers.update(id, input).await
-        else {
+        let Err(ProviderError::Invalid(violations)) = providers.update(id, input).await else {
             panic!("{api_format:?} was accepted");
         };
-        assert_eq!(error.key, "api_format");
+        assert_eq!(
+            violations,
+            [FieldViolation::new(
+                Field::ProviderApiFormat,
+                FieldRule::OutOfRange
+            )]
+        );
     }
     let same = providers
         .update(custom.id, switch_to(ApiFormat::OpenAiChatCompletions))

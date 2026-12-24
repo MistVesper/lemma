@@ -81,6 +81,7 @@ fn provider(base_url: &str) -> CreateProviderRequest {
 fn unchanged(id: &str) -> UpdateProviderRequest {
     UpdateProviderRequest {
         id: id.to_owned(),
+        api_format: None,
         name: None,
         base_url: None,
         api_key: None,
@@ -154,7 +155,7 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
         Provider {
             id: created.id.clone(),
             source: ProviderSource::Custom,
-            vendor: String::new(),
+            formats: vec![request.api_format],
             identifier: request.identifier,
             name: request.name,
             enabled: true,
@@ -192,6 +193,57 @@ async fn a_provider_is_created_listed_updated_and_deleted() -> Result<(), Box<dy
     );
     assert_eq!(deleted, Ok(Reply::DeleteProvider));
     assert_eq!(after, listed[..listed.len() - 1]);
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_provider_switches_only_between_its_own_formats() -> Result<(), Box<dyn Error>> {
+    let (_dir, engine) = open_engine().await?;
+    let chat = call!(engine, ListProviders)
+        .providers
+        .into_iter()
+        .find(|provider| provider.identifier == "deepseek")
+        .ok_or("deepseek preset missing")?;
+    assert_eq!(chat.formats.first(), Some(&chat.api_format));
+    assert!(chat.formats.contains(&ApiFormat::AnthropicMessages));
+    let switch = |api_format| UpdateProviderRequest {
+        api_format: Some(api_format),
+        ..unchanged(&chat.id)
+    };
+
+    let messages = call!(
+        engine,
+        UpdateProvider(UpdateProviderRequest {
+            base_url: Some("https://messages.example.com".to_owned()),
+            ..switch(ApiFormat::AnthropicMessages)
+        })
+    );
+    let refused = engine
+        .call(Request::UpdateProvider(switch(
+            ApiFormat::GoogleGenerativeAi,
+        )))
+        .await;
+    let listed = call!(engine, ListProviders).providers;
+    let chat_again = call!(engine, UpdateProvider(switch(chat.api_format)));
+
+    assert_eq!(messages.api_format, ApiFormat::AnthropicMessages);
+    assert_eq!(messages.base_url, "https://messages.example.com");
+    assert_eq!(messages.formats, chat.formats);
+    assert_eq!(
+        refused,
+        Err(broken_fields(vec![(
+            Field::ProviderApiFormat,
+            FieldRule::OutOfRange
+        )]))
+    );
+    assert!(
+        listed.contains(&messages),
+        "a refused switch changes nothing"
+    );
+    assert_eq!(chat_again.api_format, chat.api_format);
+    assert_eq!(chat_again.base_url, chat.base_url);
+    assert_eq!(chat_again.models, chat.models);
     engine.close().await;
     Ok(())
 }

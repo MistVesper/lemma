@@ -98,6 +98,7 @@ async fn replace_models(chat: &Chat, models: Vec<Model>) {
         chat.engine,
         UpdateProvider(UpdateProviderRequest {
             id: chat.provider_id.clone(),
+            api_format: None,
             name: None,
             base_url: None,
             api_key: None,

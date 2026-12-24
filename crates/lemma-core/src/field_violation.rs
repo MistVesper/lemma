@@ -21,6 +21,8 @@ pub enum Field {
     ProviderIdentifier,
     /// Base URL of a provider.
     ProviderBaseUrl,
+    /// API format of a provider.
+    ProviderApiFormat,
     /// Model ID of a model row.
     ModelId {
         /// Model row.

@@ -5,12 +5,14 @@ use std::fmt::Debug;
 
 use lemma_core::wire::{
     BranchTarget, ClientFrame, ContentBlock, EndedRun, InputDelivery, Message, MessageRole,
-    MessageStatus, Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl,
-    SessionEvent, SessionEventKind, SessionFrame, SessionListFrame, TakeControlRequest, ToolResult,
-    TurnOutcome, WatchFrame, WatchRequest, WatchSessionRequest,
+    MessageStatus, Provider, ProviderSource, Reply, Request, SendInputRequest, ServerFrame,
+    Session, SessionControl, SessionEvent, SessionEventKind, SessionFrame, SessionListFrame,
+    TakeControlRequest, ToolResult, TurnOutcome, UpdateProviderRequest, WatchFrame, WatchRequest,
+    WatchSessionRequest,
 };
 use lemma_core::{
-    Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams, WebSearchMode,
+    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams,
+    WebSearchMode,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -111,6 +113,63 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
             cancel: true,
         },
         &json!({ "id": 4, "cancel": true }),
+    )
+}
+
+#[test]
+fn a_provider_names_its_formats_and_an_update_switches_between_them()
+-> Result<(), serde_json::Error> {
+    assert_line(
+        &Request::UpdateProvider(UpdateProviderRequest {
+            id: "p".to_owned(),
+            api_format: Some(ApiFormat::AnthropicMessages),
+            name: None,
+            base_url: None,
+            api_key: None,
+            enabled: None,
+            api_path: None,
+            models_path: None,
+            models: None,
+        }),
+        &json!({
+            "method": "updateProvider",
+            "params": { "id": "p", "apiFormat": "anthropic-messages" }
+        }),
+    )?;
+    assert_line(
+        &Provider {
+            id: "p".to_owned(),
+            source: ProviderSource::Predefined,
+            formats: vec![
+                ApiFormat::OpenAiChatCompletions,
+                ApiFormat::AnthropicMessages,
+            ],
+            identifier: "deepseek".to_owned(),
+            name: "DeepSeek".to_owned(),
+            enabled: true,
+            api_format: ApiFormat::AnthropicMessages,
+            base_url: "https://api.deepseek.com/anthropic".to_owned(),
+            api_path: String::new(),
+            models_path: String::new(),
+            api_key: "sk".to_owned(),
+            models: Vec::new(),
+            preset_modified: true,
+        },
+        &json!({
+            "id": "p",
+            "source": "predefined",
+            "formats": ["openai-chat-completions", "anthropic-messages"],
+            "identifier": "deepseek",
+            "name": "DeepSeek",
+            "enabled": true,
+            "apiFormat": "anthropic-messages",
+            "baseUrl": "https://api.deepseek.com/anthropic",
+            "apiPath": "",
+            "modelsPath": "",
+            "apiKey": "sk",
+            "models": [],
+            "presetModified": true
+        }),
     )
 }
 

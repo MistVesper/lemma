@@ -27,7 +27,8 @@ pub struct CreateProviderRequest {
     pub models: Vec<Model>,
 }
 
-/// Changes to a provider; an absent field keeps its value.
+/// Changes to a provider; an absent field keeps its value. The endpoint and model fields change
+/// the format that is active after `api_format` is applied.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
@@ -35,6 +36,10 @@ pub struct CreateProviderRequest {
 pub struct UpdateProviderRequest {
     /// Provider to change.
     pub id: String,
+    /// API format to switch to, one of the provider's formats; it returns with the endpoint and
+    /// models it was left with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_format: Option<ApiFormat>,
     /// Display name; blank restores the preset name or the identifier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,

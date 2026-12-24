@@ -22,7 +22,7 @@ fn provider(id: &str, enabled: bool, models: Vec<Model>) -> Provider {
     Provider {
         id: id.to_owned(),
         source: ProviderSource::Custom,
-        vendor: String::new(),
+        formats: vec![ApiFormat::OpenAiChatCompletions],
         identifier: id.to_owned(),
         name: id.to_owned(),
         enabled,

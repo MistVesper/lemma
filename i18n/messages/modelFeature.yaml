@@ -147,11 +147,11 @@ modelFeature:
     label:
       platforms: [web]
       en: "Inline instructions"
-      zh: "对话内指令"
+      zh: "会话内指令"
     desc:
       platforms: [web]
       en: "The model accepts instruction messages between conversation turns."
-      zh: "模型支持在对话中途接收指令消息。"
+      zh: "模型支持在会话中途接收指令消息。"
   include_thoughts:
     label:
       platforms: [web]
@@ -412,7 +412,7 @@ modelFeature:
     desc:
       platforms: [web]
       en: "Lets the provider drop thinking blocks that no longer match the conversation instead of rejecting the request."
-      zh: "允许服务商丢弃与当前对话不再匹配的思考块，避免请求被拒绝。"
+      zh: "允许服务商丢弃与当前会话不再匹配的思考块，避免请求被拒绝。"
   thinking_budget:
     label:
       platforms: [web]

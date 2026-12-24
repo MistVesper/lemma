@@ -36,12 +36,13 @@ pub enum AgentError {
     /// exists.
     #[error("directory not found: {0}")]
     DirectoryNotFound(String),
-    /// The directory is the data directory or inside it.
-    #[error("directory inside the data directory: {0}")]
+    /// The directory is the data directory or a path inside it outside `workspaces/<name>`.
+    #[error("protected directory inside the data directory: {0}")]
     DataDirForbidden(String),
-    /// The session's generated workspace could not be created.
-    #[error("create workspace: {0}")]
-    Workspace(String),
+    /// The scratch directory of the session, or a directory its commands use as `HOME`, could
+    /// not be created.
+    #[error("create session directory: {0}")]
+    GeneratedDirectory(String),
 }
 
 impl From<ProviderError> for AgentError {
@@ -62,6 +63,9 @@ impl From<SessionError> for AgentError {
             SessionError::DirectoryNotFound(dir) => Self::DirectoryNotFound(dir),
             SessionError::DataDirForbidden(dir) => Self::DataDirForbidden(dir),
             other @ (SessionError::TitleRequired
+            | SessionError::InvalidWorkspaceName(_)
+            | SessionError::WorkspaceNotFound
+            | SessionError::WorkspaceInUse
             | SessionError::Missing(_)
             | SessionError::Store(_)) => Self::Store(other.to_string()),
         }

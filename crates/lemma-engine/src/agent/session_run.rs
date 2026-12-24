@@ -165,6 +165,9 @@ fn internal(err: &SessionError) -> Failure {
         | SessionError::InvalidBranchPoint
         | SessionError::DirectoryNotFound(_)
         | SessionError::DataDirForbidden(_)
+        | SessionError::InvalidWorkspaceName(_)
+        | SessionError::WorkspaceNotFound
+        | SessionError::WorkspaceInUse
         | SessionError::Store(_) => format!("store error: {err}"),
     };
     Failure::new(FailureReason::Internal, detail)

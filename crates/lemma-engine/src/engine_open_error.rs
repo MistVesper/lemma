@@ -2,6 +2,7 @@ use std::io;
 use std::path::PathBuf;
 
 use lemma_core::ModelError;
+use lemma_store::environment::EnvironmentError;
 use lemma_store::provider::ProviderError;
 use lemma_store::session::SessionError;
 use thiserror::Error;
@@ -29,6 +30,9 @@ pub enum EngineOpenError {
     /// `providers.json` could not be read, parsed, or seeded with the built-in providers.
     #[error("open providers: {0}")]
     Providers(ProviderError),
+    /// `environment.json` could not be read or parsed.
+    #[error("open environment: {0}")]
+    Environment(EnvironmentError),
     /// `drafts.json` could not be read or parsed, or `sessions/` could not be listed.
     #[error("open sessions: {0}")]
     Sessions(SessionError),

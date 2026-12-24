@@ -39,7 +39,7 @@ async fn a_data_dir_that_is_a_file_fails_the_lock_step() -> Result<(), Box<dyn E
 #[tokio::test]
 async fn an_unparsable_settings_file_stops_startup_by_name_and_is_kept()
 -> Result<(), Box<dyn Error>> {
-    for name in ["providers.json", "drafts.json"] {
+    for name in ["providers.json", "environment.json", "drafts.json"] {
         let dir = DataDir::new();
         fs::create_dir_all(&dir.0)?;
         let path = dir.0.join(name);
@@ -51,6 +51,7 @@ async fn an_unparsable_settings_file_stops_startup_by_name_and_is_kept()
             matches!(
                 (name, &error),
                 ("providers.json", EngineOpenError::Providers(_))
+                    | ("environment.json", EngineOpenError::Environment(_))
                     | ("drafts.json", EngineOpenError::Sessions(_))
             ),
             "{name}: {error:?}"

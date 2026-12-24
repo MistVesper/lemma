@@ -121,8 +121,8 @@ impl Chat {
         )
     }
 
-    pub(crate) fn workspace(&self) -> PathBuf {
-        self.dir.0.join("workspaces").join(&self.session_id)
+    pub(crate) fn scratch(&self) -> PathBuf {
+        self.dir.0.join("scratch").join(&self.session_id)
     }
 
     pub(crate) fn session_log(&self) -> PathBuf {
@@ -132,7 +132,7 @@ impl Chat {
 
     /// Lets the running tool of the `wait` or `flood` model finish.
     pub(crate) fn release_tool(&self) -> io::Result<()> {
-        fs::write(self.workspace().join("go"), "")
+        fs::write(self.scratch().join("go"), "")
     }
 }
 

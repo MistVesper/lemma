@@ -26,6 +26,7 @@ use lemma_engine::agent::{
 };
 use lemma_engine::{Engine, Watch};
 use lemma_exec::adapter::ReqwestTransport;
+use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
     Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
@@ -35,7 +36,7 @@ use tokio::sync::Semaphore;
 use tokio::time;
 use uuid::Uuid;
 
-/// Creates a session in its generated workspace.
+/// Creates a session that works in its scratch directory.
 pub(crate) const NO_DIRECTORIES: [&str; 0] = [];
 
 pub(crate) async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
@@ -411,7 +412,13 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
         })
         .await?
         .id;
-    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
+    let environment = Arc::new(EnvironmentService::open(&data_dir.0)?);
+    let agent = Agent::new(
+        sessions.clone(),
+        providers,
+        environment,
+        ReqwestTransport::new()?,
+    );
     Ok(TestEnv {
         agent,
         sessions,

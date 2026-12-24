@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use lemma_core::wire::{Reply, Request, SetDraftRequest};
 use lemma_core::{Connector, Failure, FailureReason};
+use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::ProviderService;
 
 use crate::agent::{Agent, ConnectionId};
@@ -11,6 +12,7 @@ use crate::request::request_failure::{parse_id, rejected};
 /// arrive through.
 pub(crate) struct RequestHandler<C: Connector> {
     pub(super) providers: Arc<ProviderService<C>>,
+    pub(super) environment: Arc<EnvironmentService>,
     pub(super) agent: Arc<Agent<C>>,
     pub(super) caller: ConnectionId,
 }
@@ -18,11 +20,13 @@ pub(crate) struct RequestHandler<C: Connector> {
 impl<C: Connector> RequestHandler<C> {
     pub(crate) fn new(
         providers: Arc<ProviderService<C>>,
+        environment: Arc<EnvironmentService>,
         agent: Arc<Agent<C>>,
         caller: ConnectionId,
     ) -> Self {
         Self {
             providers,
+            environment,
             agent,
             caller,
         }
@@ -30,7 +34,12 @@ impl<C: Connector> RequestHandler<C> {
 
     /// The handler of `caller` over the same services.
     pub(crate) fn of(&self, caller: ConnectionId) -> Self {
-        Self::new(Arc::clone(&self.providers), Arc::clone(&self.agent), caller)
+        Self::new(
+            Arc::clone(&self.providers),
+            Arc::clone(&self.environment),
+            Arc::clone(&self.agent),
+            caller,
+        )
     }
 
     /// Settles who controls the session `request` names, before [`Self::call`] carries the
@@ -72,6 +81,11 @@ impl<C: Connector> RequestHandler<C> {
             | Request::GetDraft(_)
             | Request::CreateSession(_)
             | Request::ListDirectories(_)
+            | Request::ListWorkspaces
+            | Request::CreateWorkspace(_)
+            | Request::DeleteWorkspace(_)
+            | Request::GetEnvironment
+            | Request::UpdateEnvironment(_)
             | Request::AbortSession(_)
             | Request::ListProviders
             | Request::CreateProvider(_)
@@ -164,6 +178,15 @@ impl<C: Connector> RequestHandler<C> {
                 .list_directories(&request)
                 .await
                 .map(Reply::ListDirectories),
+            Request::ListWorkspaces => self.list_workspaces().await.map(Reply::ListWorkspaces),
+            Request::CreateWorkspace(request) => self
+                .create_workspace(&request)
+                .await
+                .map(Reply::CreateWorkspace),
+            Request::DeleteWorkspace(request) => self
+                .delete_workspace(&request)
+                .await
+                .map(|()| Reply::DeleteWorkspace),
             Request::SetMessageLabel(request) => self
                 .set_message_label(&request)
                 .await
@@ -179,6 +202,11 @@ impl<C: Connector> RequestHandler<C> {
                 .abort_session(&request.session_id)
                 .await
                 .map(|()| Reply::AbortSession),
+            Request::GetEnvironment => Ok(Reply::GetEnvironment(self.get_environment().await)),
+            Request::UpdateEnvironment(request) => self
+                .update_environment(&request)
+                .await
+                .map(Reply::UpdateEnvironment),
         }
     }
 }

@@ -1,18 +1,21 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use lemma_core::Connector;
+use lemma_core::wire::Environment;
 use lemma_exec::adapter::ReqwestTransport;
 use lemma_exec::tool::{
     BashTool, CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry, WriteFileTool,
 };
+use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::ProviderService;
 use lemma_store::session::{Session, SessionService};
 use tokio::fs;
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
+use crate::agent::command_environment::{HostPlaces, command_environment};
 use crate::agent::detached::detached;
 use crate::agent::open_sessions::OpenSessions;
 use crate::agent::send_input::{InputDisposition, SendInputRequest, SendInputResult};
@@ -28,22 +31,26 @@ use crate::agent::web_tools::{self, PreparedWebBackends};
 pub struct Agent<C: Connector> {
     pub(super) sessions: SessionService,
     providers: Arc<ProviderService<C>>,
+    environment: Arc<EnvironmentService>,
     web_http: ReqwestTransport,
     pub(super) open_sessions: Arc<OpenSessions<C::Adapter>>,
 }
 
 impl<C: Connector> Agent<C> {
-    /// Creates the agent over the session and provider domains, listing the stored sessions.
+    /// Creates the agent over the session, provider, and execution environment domains,
+    /// listing the stored sessions.
     #[must_use]
     pub fn new(
         sessions: SessionService,
         providers: Arc<ProviderService<C>>,
+        environment: Arc<EnvironmentService>,
         web_http: ReqwestTransport,
     ) -> Self {
         let open_sessions = Arc::new(OpenSessions::new(sessions.clone()));
         Self {
             sessions,
             providers,
+            environment,
             web_http,
             open_sessions,
         }
@@ -59,7 +66,7 @@ impl<C: Connector> Agent<C> {
     /// # Errors
     ///
     /// [`AgentError`] when validation, provider binding, session lookup, branch
-    /// resolution, workspace initialization, or the user message append fails.
+    /// resolution, creation of a generated directory, or the user message append fails.
     pub async fn send_input(&self, req: SendInputRequest) -> Result<SendInputResult, AgentError> {
         if req.content.trim().is_empty() {
             return Err(AgentError::ContentRequired);
@@ -85,6 +92,7 @@ impl<C: Connector> Agent<C> {
         let tools = session_tools(
             &self.sessions,
             &session,
+            self.environment.get().await,
             &cancel,
             web_backends,
             &self.web_http,
@@ -133,11 +141,12 @@ impl<C: Connector> Agent<C> {
 async fn session_tools(
     sessions: &SessionService,
     session: &Session,
+    environment: Environment,
     cancel: &CancelToken,
     web_backends: PreparedWebBackends,
     web_http: &ReqwestTransport,
 ) -> Result<ToolRuntime<LocalExecEnv>, AgentError> {
-    let env = open_env(sessions, session, cancel).await?;
+    let env = open_env(sessions, session, environment, cancel).await?;
     let mut registry = ToolRegistry::new();
     registry.register(ReadFileTool);
     registry.register(WriteFileTool);
@@ -146,32 +155,30 @@ async fn session_tools(
     Ok(ToolRuntime::new(registry, env))
 }
 
-/// The environment of the directories `session` is bound to, or of its generated workspace.
-/// Bound directories are resolved again, which names the one that has gone missing.
+/// The execution environment over the directories `session` is bound to, or over its scratch
+/// directory. Bound directories are resolved again, which names the one that has gone missing.
 async fn open_env(
     sessions: &SessionService,
     session: &Session,
+    environment: Environment,
     cancel: &CancelToken,
 ) -> Result<LocalExecEnv, AgentError> {
-    if session.directories.is_empty() {
-        let workspace = sessions.workspace_path(session.id);
-        return open_workspace(&workspace, sessions.data_dir(), cancel)
-            .await
-            .map_err(|e| AgentError::Workspace(e.to_string()));
-    }
-    let directories = sessions.normalize_directories(&session.directories).await?;
-    LocalExecEnv::open(&directories, Some(sessions.data_dir()), cancel.clone())
+    let not_created = |e: io::Error| AgentError::GeneratedDirectory(e.to_string());
+    let roots: Vec<PathBuf> = if session.directories.is_empty() {
+        let scratch = sessions.scratch_path(session.id);
+        fs::create_dir_all(&scratch).await.map_err(not_created)?;
+        vec![scratch]
+    } else {
+        let bound = sessions.normalize_directories(&session.directories).await?;
+        bound.into_iter().map(PathBuf::from).collect()
+    };
+    let environment = command_environment(environment, &roots, sessions, HostPlaces::detect())
+        .await
+        .map_err(not_created)?;
+    let data_dir = Some(sessions.data_dir());
+    LocalExecEnv::open(&roots, data_dir, environment, cancel.clone())
         .await
         .map_err(|e| AgentError::DirectoryNotFound(e.to_string()))
-}
-
-async fn open_workspace(
-    workspace: &Path,
-    data_dir: &Path,
-    cancel: &CancelToken,
-) -> io::Result<LocalExecEnv> {
-    fs::create_dir_all(workspace).await?;
-    LocalExecEnv::open(&[workspace], Some(data_dir), cancel.clone()).await
 }
 
 fn directory_names(directories: &[PathBuf]) -> Arc<[String]> {

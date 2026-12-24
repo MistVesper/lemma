@@ -213,9 +213,9 @@ async fn cancelling_a_watch_releases_the_run_it_received() -> Result<(), Box<dyn
 async fn a_client_that_stops_pulling_is_reset_after_four_mebibytes_of_tool_output()
 -> Result<(), Box<dyn Error>> {
     let chat = Chat::open().await?;
-    fs::create_dir_all(chat.workspace())?;
+    fs::create_dir_all(chat.scratch())?;
     fs::write(
-        chat.workspace().join("flood.txt"),
+        chat.scratch().join("flood.txt"),
         "x".repeat(6 * 1024 * 1024),
     )?;
     let client = Client::connect(&chat.engine);

@@ -15,9 +15,9 @@ use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
 };
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError,
-    ModelRequest, ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
+    Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRegistry, ModelRequest,
+    ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
 };
 use lemma_engine::Engine;
 use lemma_engine::agent::{
@@ -267,7 +267,7 @@ impl<A: Adapter + 'static> Connector for SharedConnector<A> {
         Ok(Vec::new())
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),

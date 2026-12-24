@@ -2,13 +2,13 @@
 
 mod adapter;
 mod content_block;
-mod context_window_registry;
 mod endpoint;
 mod failure;
 mod field_violation;
 mod message;
 mod model_error;
 mod model_param;
+mod model_registry;
 mod model_request;
 mod param_catalog;
 mod param_catalog_data;
@@ -31,7 +31,6 @@ pub use content_block::{
     ContentBlock, TextContent, ThinkingContent, ToolCall, WebSearchContent, WebSearchSource,
     block_payload_bytes, json_payload_bytes,
 };
-pub use context_window_registry::{ContextWindowRegistry, RegistryProvider};
 pub use endpoint::{ApiFormat, Endpoint};
 pub use failure::{Failure, FailureReason};
 pub use field_violation::{Field, FieldRule, FieldViolation};
@@ -41,6 +40,7 @@ pub use model_param::{
     ModelCapabilities, ParamDomain, ParamSpec, ParamSurface, ParamValidationError, ParamValue,
     ParamViolation, TurnParams, WebSearchMode,
 };
+pub use model_registry::{ModelRegistry, RegistryProvider};
 pub use model_request::ModelRequest;
 pub use param_catalog::{new_model_defaults, validate_and_normalize_params};
 pub use param_catalog_data::{

@@ -12,10 +12,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use futures::future;
 
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, ContextWindowRegistry,
-    Endpoint, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
-    ModelError, ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams,
-    WebSearchMode, new_model_defaults,
+    Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, Endpoint, Failure,
+    FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRegistry,
+    ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams, WebSearchMode,
+    new_model_defaults,
 };
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, ProviderSource,
@@ -62,7 +62,7 @@ impl Connector for EndpointConnector {
         ])
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),
@@ -73,7 +73,7 @@ impl Connector for EndpointConnector {
 #[derive(Debug)]
 struct RegistryConnector {
     fetches: Arc<AtomicUsize>,
-    registry: Option<ContextWindowRegistry>,
+    registry: Option<ModelRegistry>,
 }
 
 impl Connector for RegistryConnector {
@@ -87,7 +87,7 @@ impl Connector for RegistryConnector {
         Ok(Vec::new())
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         self.fetches.fetch_add(1, Ordering::SeqCst);
         task::yield_now().await;
         self.registry.clone().ok_or_else(|| {
@@ -99,8 +99,8 @@ impl Connector for RegistryConnector {
     }
 }
 
-fn deepseek_registry() -> ContextWindowRegistry {
-    ContextWindowRegistry {
+fn deepseek_registry() -> ModelRegistry {
+    ModelRegistry {
         providers: vec![RegistryProvider {
             api_url: "https://api.deepseek.com".to_owned(),
             context_windows: HashMap::from([("deepseek-chat".to_owned(), 128_000)]),

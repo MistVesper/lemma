@@ -1,4 +1,4 @@
-use lemma_core::{ApiFormat, Connector, ContextWindowRegistry, Endpoint, ModelError};
+use lemma_core::{ApiFormat, Connector, Endpoint, ModelError, ModelRegistry};
 
 use crate::adapter::anthropic_messages::AnthropicMessages;
 use crate::adapter::gemini_generate::GeminiGenerate;
@@ -46,7 +46,7 @@ impl<T: HttpTransport> Connector for HttpConnector<T> {
         models::list_models(&self.transport, endpoint).await
     }
 
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
-        models_dev::fetch_context_windows(&self.transport).await
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
+        models_dev::fetch_model_registry(&self.transport).await
     }
 }

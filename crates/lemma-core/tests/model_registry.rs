@@ -1,6 +1,6 @@
 //! Context window lookup across the providers models.dev lists.
 
-use lemma_core::{ContextWindowRegistry, RegistryProvider};
+use lemma_core::{ModelRegistry, RegistryProvider};
 
 fn provider(api_url: &str, windows: &[(&str, u32)]) -> RegistryProvider {
     RegistryProvider {
@@ -12,8 +12,8 @@ fn provider(api_url: &str, windows: &[(&str, u32)]) -> RegistryProvider {
     }
 }
 
-fn registry(providers: Vec<RegistryProvider>) -> ContextWindowRegistry {
-    ContextWindowRegistry { providers }
+fn registry(providers: Vec<RegistryProvider>) -> ModelRegistry {
+    ModelRegistry { providers }
 }
 
 #[test]

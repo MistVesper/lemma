@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Failure, FailureReason, Field, FieldRule, FieldViolation, Message as CoreMessage,
-    ModelCapabilities, ModelError, ModelRequest, StopReason, TextContent,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
+    Field, FieldRule, FieldViolation, Message as CoreMessage, ModelCapabilities, ModelError,
+    ModelRegistry, ModelRequest, StopReason, TextContent,
 };
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
@@ -38,7 +38,7 @@ impl Connector for DummyConnector {
     async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
         Ok(Vec::new())
     }
-    async fn fetch_context_windows(&self) -> Result<ContextWindowRegistry, ModelError> {
+    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::ProviderUnreachable,
             "models.dev unreachable".to_owned(),

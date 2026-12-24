@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use lemma_core::{ContextWindowRegistry, ModelError, RegistryProvider};
+use lemma_core::{ModelError, ModelRegistry, RegistryProvider};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
@@ -60,9 +60,9 @@ struct LimitEntry {
     context: Option<u64>,
 }
 
-pub(crate) async fn fetch_context_windows<T: HttpTransport>(
+pub(crate) async fn fetch_model_registry<T: HttpTransport>(
     transport: &T,
-) -> Result<ContextWindowRegistry, ModelError> {
+) -> Result<ModelRegistry, ModelError> {
     let headers = vec![(
         "User-Agent".to_owned(),
         format!("lemma/{}", env!("CARGO_PKG_VERSION")),
@@ -82,7 +82,7 @@ pub(crate) async fn fetch_context_windows<T: HttpTransport>(
             "models.dev registry has no usable provider".to_owned(),
         ));
     }
-    Ok(ContextWindowRegistry { providers })
+    Ok(ModelRegistry { providers })
 }
 
 fn provider(id: &str, slot: ProviderSlot) -> Option<RegistryProvider> {

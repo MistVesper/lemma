@@ -9,14 +9,14 @@ pub struct RegistryProvider {
     pub context_windows: HashMap<String, u32>,
 }
 
-/// The context windows models.dev publishes, grouped by provider.
+/// The model registry models.dev publishes: context windows grouped by provider.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ContextWindowRegistry {
+pub struct ModelRegistry {
     /// Every provider models.dev lists.
     pub providers: Vec<RegistryProvider>,
 }
 
-impl ContextWindowRegistry {
+impl ModelRegistry {
     /// The context window published for `model_id` by the providers whose API host
     /// matches `base_url`, falling back to every provider listing `model_id`; the
     /// most frequent value wins and a tie goes to the larger one.

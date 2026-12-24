@@ -6,7 +6,7 @@ use std::time::Instant;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use lemma_core::{Connector, ContextWindowRegistry};
+use lemma_core::{Connector, ModelRegistry};
 
 use crate::json_file::JsonFile;
 use crate::provider::preset;
@@ -24,7 +24,7 @@ use super::provider_view::ProviderView;
 pub struct ProviderService<C> {
     pub(super) settings: JsonFile<ProviderFile>,
     pub(super) connector: C,
-    pub(super) context_windows: Mutex<Option<(Instant, Arc<ContextWindowRegistry>)>>,
+    pub(super) model_registry: Mutex<Option<(Instant, Arc<ModelRegistry>)>>,
 }
 
 impl<C: Debug> Debug for ProviderService<C> {
@@ -46,7 +46,7 @@ impl<C: Connector> ProviderService<C> {
         Ok(Self {
             settings: JsonFile::open(data_dir.join("providers.json"))?,
             connector,
-            context_windows: Mutex::new(None),
+            model_registry: Mutex::new(None),
         })
     }
 

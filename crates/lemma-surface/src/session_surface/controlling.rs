@@ -105,6 +105,10 @@ impl SessionSurface {
     /// Settles who controls the session. The composer shows the stored `draft` whenever this
     /// client is not the one that wrote it; while it stays in control, every change the list
     /// tells of is its own.
+    ///
+    /// A session this client controls becomes free when its connection to the engine closes.
+    /// The composer may then hold text typed offline, which is newer than `draft`, so the
+    /// client keeps the composer and takes control again.
     pub(super) fn control_reported(&mut self, control: SessionControl, draft: String) {
         match control {
             SessionControl::Yours if self.is_active() => self.follow = Follow::Nothing,
@@ -112,14 +116,43 @@ impl SessionSurface {
                 self.mirror(draft);
                 self.control = ComposerControl::Active;
             }
-            SessionControl::Free | SessionControl::Elsewhere => {
-                if self.is_active() {
-                    self.observe();
-                }
-                self.mirror(draft);
-                self.refuse_held();
-            }
+            SessionControl::Free if self.is_active() => self.reclaim_control(),
+            SessionControl::Free => self.mirror(draft),
+            SessionControl::Elsewhere => self.yield_control(draft),
         }
+    }
+
+    /// Settles who controls the session after [`Self::reclaim_control`].
+    pub(super) fn control_reclaimed(&mut self, session: Session) {
+        self.remember(&session);
+        match session.control {
+            SessionControl::Yours => self.control_reported(session.control, session.draft),
+            SessionControl::Free | SessionControl::Elsewhere => self.yield_control(session.draft),
+        }
+    }
+
+    /// Takes control again without locking the composer. A failed call changes nothing: the
+    /// next row that reports the session free repeats it.
+    fn reclaim_control(&mut self) {
+        let is_reclaiming = self
+            .outbox
+            .awaits(|call| matches!(call, PendingCall::ReclaimControl));
+        if !is_reclaiming {
+            let request = TakeControlRequest {
+                session_id: self.session_id.clone(),
+            };
+            self.outbox
+                .call(Request::TakeControl(request), PendingCall::ReclaimControl);
+        }
+    }
+
+    /// Leaves the composer to the client that wrote `draft`.
+    fn yield_control(&mut self, draft: String) {
+        if self.is_active() {
+            self.observe();
+        }
+        self.mirror(draft);
+        self.refuse_held();
     }
 
     /// Shows `draft` in the locked composer unless it already does.

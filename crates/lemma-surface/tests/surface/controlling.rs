@@ -302,6 +302,89 @@ fn control_that_is_not_granted_leaves_the_composer_locked() {
     assert_eq!(outrun.effects(), [replaces("faster")]);
 }
 
+/// The idle session at `leaf_id` once the connection that controlled it has closed.
+fn freed(leaf_id: &str, draft: &str) -> Session {
+    Session {
+        control: SessionControl::Free,
+        ..listed(leaf_id, draft)
+    }
+}
+
+/// Lists the open session as free and returns the ticket of the call that takes it back.
+fn reclaim(host: &mut Host, draft: &str) -> i32 {
+    let effects = list(host, freed("a1", draft));
+    match &effects[..] {
+        [
+            SurfaceEffect::Call(CallEffect {
+                ticket,
+                request: Request::TakeControl(request),
+            }),
+        ] if request.session_id == "s1" => *ticket,
+        other => panic!("{other:?} is not one request for control"),
+    }
+}
+
+#[test]
+fn a_writer_whose_connection_closed_keeps_its_text_and_takes_control_again() {
+    let mut host = Host::idle(one_turn());
+
+    let ticket = reclaim(&mut host, "older");
+    assert_eq!(host.status().control, ComposerControl::Active);
+    assert_eq!(
+        list(&mut host, freed("a1", "older")),
+        [],
+        "one request is enough"
+    );
+    let mine = Session {
+        draft: "older".to_owned(),
+        ..session_at("a1")
+    };
+    host.reply(ticket, Reply::TakeControl(mine.clone()));
+
+    assert_eq!(host.status().control, ComposerControl::Active);
+    assert_eq!(host.effects(), []);
+    assert_eq!(list(&mut host, mine), []);
+}
+
+#[test]
+fn a_writer_outrun_while_it_takes_control_again_shows_the_other_draft() {
+    let mut answered = Host::idle(one_turn());
+    let ticket = reclaim(&mut answered, "older");
+    answered.reply(ticket, Reply::TakeControl(listed("a1", "theirs")));
+    assert_eq!(answered.status().control, ComposerControl::Observing);
+    assert_eq!(answered.effects(), [replaces("theirs")]);
+
+    let mut reported = Host::idle(one_turn());
+    let ticket = reclaim(&mut reported, "older");
+    assert_eq!(
+        list(&mut reported, listed("a1", "theirs")),
+        [replaces("theirs")]
+    );
+    assert_eq!(reported.status().control, ComposerControl::Observing);
+    let late = Session {
+        draft: "theirs, longer".to_owned(),
+        ..session_at("a1")
+    };
+    reported.reply(ticket, Reply::TakeControl(late));
+    assert_eq!(reported.status().control, ComposerControl::Active);
+    assert_eq!(reported.effects(), [replaces("theirs, longer")]);
+}
+
+#[test]
+fn a_failed_attempt_to_take_control_again_locks_the_composer_only_when_another_client_has_it() {
+    let mut host = Host::idle(one_turn());
+
+    let ticket = reclaim(&mut host, "older");
+    host.fail_call(ticket, ClientFailure::EngineDisconnected);
+    assert_eq!(host.status().control, ComposerControl::Active);
+    assert_eq!(host.effects(), []);
+
+    let ticket = reclaim(&mut host, "older");
+    host.fail_call(ticket, controlled_elsewhere());
+    assert_eq!(host.status().control, ComposerControl::Observing);
+    assert_eq!(host.effects(), []);
+}
+
 #[test]
 fn a_client_that_loses_control_drops_its_rewind_and_shows_the_other_draft() {
     let mut host = Host::idle(two_turns());

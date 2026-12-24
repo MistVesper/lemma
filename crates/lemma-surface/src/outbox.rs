@@ -26,6 +26,8 @@ pub(crate) enum PendingCall {
     SelectLeaf,
     SetLabel,
     TakeControl,
+    /// Takes control again of a session whose connection to this client closed.
+    ReclaimControl,
 }
 
 /// How to undo sending the question of a new turn.

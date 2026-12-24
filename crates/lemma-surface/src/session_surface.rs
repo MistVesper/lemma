@@ -156,6 +156,9 @@ impl SessionSurface {
             (PendingCall::TakeControl, Reply::TakeControl(session)) => {
                 self.control_answered(session);
             }
+            (PendingCall::ReclaimControl, Reply::TakeControl(session)) => {
+                self.control_reclaimed(session);
+            }
             _ => {}
         }
         self.deliver_held(now_ms);
@@ -180,6 +183,7 @@ impl SessionSurface {
             }
             PendingCall::TakeControl => self.control_refused(failure),
             PendingCall::Abort | PendingCall::SetLabel => self.notify(failure),
+            PendingCall::ReclaimControl => {}
         }
         if has_lost_control {
             self.lose_control();
@@ -215,7 +219,8 @@ impl SessionSurface {
                         PendingCall::Start(_)
                         | PendingCall::Abort
                         | PendingCall::SetLabel
-                        | PendingCall::TakeControl => false,
+                        | PendingCall::TakeControl
+                        | PendingCall::ReclaimControl => false,
                     })
             }
         }

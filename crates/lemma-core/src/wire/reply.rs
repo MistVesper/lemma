@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::wire::directory_list::ListDirectoriesReply;
+use crate::wire::environment::Environment;
 use crate::wire::message::Message;
 use crate::wire::provider::{Model, Provider};
 use crate::wire::provider_catalog::ListProvidersReply;
 use crate::wire::send_input::SendInputReply;
 use crate::wire::session::{ListMessagesReply, Session};
 use crate::wire::web_provider::WebProvider;
+use crate::wire::workspace::Workspace;
 
 /// The result of the [`Request`](crate::wire::Request) variant of the same name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -52,6 +54,12 @@ pub enum Reply {
     SetSessionDirectories(Session),
     /// The directories in the requested place.
     ListDirectories(ListDirectoriesReply),
+    /// Every workspace, sorted by name regardless of case.
+    ListWorkspaces(Vec<Workspace>),
+    /// The created workspace.
+    CreateWorkspace(Workspace),
+    /// The workspace is gone.
+    DeleteWorkspace,
     /// The message with its new label.
     SetMessageLabel(Message),
     /// The session is gone.
@@ -64,4 +72,8 @@ pub enum Reply {
     SendInput(SendInputReply),
     /// The run was told to stop; its watch reports the end.
     AbortSession,
+    /// The execution environment.
+    GetEnvironment(Environment),
+    /// The execution environment as stored.
+    UpdateEnvironment(Environment),
 }

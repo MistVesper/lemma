@@ -11,7 +11,8 @@ pub struct FieldViolation {
     pub rule: FieldRule,
 }
 
-/// Request field named by a [`FieldViolation`]; `model_index` is the zero-based model row.
+/// Request field named by a [`FieldViolation`]; `model_index` is the zero-based model row, and
+/// `index` the zero-based row of the list that holds the field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -46,6 +47,23 @@ pub enum Field {
     MessageContent,
     /// Model chosen for a message or a connection check.
     Model,
+    /// Name of a workspace.
+    WorkspaceName,
+    /// Directory added to `PATH`.
+    EnvironmentPath {
+        /// Row in the list of directories.
+        index: i32,
+    },
+    /// Name of an environment variable.
+    EnvironmentVariableKey {
+        /// Row in the list of variables.
+        index: i32,
+    },
+    /// Value of an environment variable.
+    EnvironmentVariableValue {
+        /// Row in the list of variables.
+        index: i32,
+    },
 }
 
 /// Rule named by a [`FieldViolation`].

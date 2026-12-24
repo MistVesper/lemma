@@ -19,8 +19,14 @@ failure:
       en: "This directory doesn't exist, choose another one"
       zh: "该目录不存在，请重新选择"
     dataDirForbidden:
-      en: "Lemma's data directory can't be added to a session, choose another directory"
-      zh: "不能将 Lemma 的数据目录添加到会话，请选择其他目录"
+      en: "Lemma's internal data outside workspaces can't be added to a session, choose another directory"
+      zh: "工作区以外的 Lemma 内部数据目录不能添加到会话，请选择其他目录"
+    workspaceNotFound:
+      en: "This workspace no longer exists"
+      zh: "工作区不存在"
+    workspaceInUse:
+      en: "A session uses this workspace, remove it from the session's directories or delete the session first"
+      zh: "有会话正在使用该工作区，请先将其从会话目录中移除或删除该会话"
     modelNotFound:
       en: "This model can't be found, choose another one"
       zh: "找不到该模型，请选择其他模型"
@@ -101,6 +107,18 @@ failure:
     model:
       en: "Model"
       zh: "模型"
+    workspaceName:
+      en: "Workspace name"
+      zh: "工作区名称"
+    environmentPath:
+      en: "PATH directory"
+      zh: "PATH 目录"
+    environmentVariableKey:
+      en: "Variable name"
+      zh: "变量名"
+    environmentVariableValue:
+      en: "Variable value"
+      zh: "变量值"
   rule:
     required:
       params: { field: string }

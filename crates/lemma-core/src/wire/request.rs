@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::wire::directory_list::ListDirectoriesRequest;
+use crate::wire::environment::UpdateEnvironmentRequest;
 use crate::wire::provider_request::{
     CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest,
     NewModelsRequest, ResetProviderRequest, UpdateProviderRequest,
@@ -12,6 +13,7 @@ use crate::wire::session_request::{
     SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
 };
 use crate::wire::web_provider::{SetWebProviderOrderRequest, UpdateWebProviderRequest};
+use crate::wire::workspace::{CreateWorkspaceRequest, DeleteWorkspaceRequest};
 
 /// A call answered once, by the [`Reply`](crate::wire::Reply) variant of the same name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +66,13 @@ pub enum Request {
     /// directory is left out, and listing it or anything inside it fails with
     /// [`DataDirForbidden`](crate::FailureReason::DataDirForbidden).
     ListDirectories(ListDirectoriesRequest),
+    /// Lists the workspaces a session can be bound to.
+    ListWorkspaces,
+    /// Creates an empty workspace.
+    CreateWorkspace(CreateWorkspaceRequest),
+    /// Deletes a workspace with everything in it. One that a session is bound to fails with
+    /// [`WorkspaceInUse`](crate::FailureReason::WorkspaceInUse).
+    DeleteWorkspace(DeleteWorkspaceRequest),
     /// Sets or clears the branch label of a message.
     SetMessageLabel(SetMessageLabelRequest),
     /// Deletes a session with all of its messages and its draft.
@@ -76,4 +85,8 @@ pub enum Request {
     SendInput(SendInputRequest),
     /// Cancels the running turn of a session and clears its queue, whoever controls the session.
     AbortSession(AbortSessionRequest),
+    /// Reads the execution environment of the commands that tools run.
+    GetEnvironment,
+    /// Replaces the execution environment, which applies from the next run of each session.
+    UpdateEnvironment(UpdateEnvironmentRequest),
 }

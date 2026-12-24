@@ -33,8 +33,13 @@ pub enum FailureReason {
     MessageNotFound,
     /// The session directory is missing or not an absolute directory.
     DirectoryNotFound,
-    /// The directory is the engine's data directory or inside it, which no session may bind.
+    /// The directory is the engine's data directory or a protected path inside it, which is
+    /// every path outside `workspaces/<name>`.
     DataDirForbidden,
+    /// The workspace does not exist.
+    WorkspaceNotFound,
+    /// A session is bound to the workspace or a directory inside it.
+    WorkspaceInUse,
     /// The model is absent from its provider's list or unknown to the provider.
     ModelNotFound,
     /// The session already has a running turn.

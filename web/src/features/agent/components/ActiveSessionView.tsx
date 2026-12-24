@@ -48,12 +48,19 @@ export function ActiveSessionView({
 }: ActiveSessionViewProps) {
     const { t } = useTranslation();
     const drawerId = useId();
-    const { run, dock, pathCount, lastModel } = useActiveSessionStore(
+    const { control, run, dock, pathCount, lastModel } = useActiveSessionStore(
         (state) => state.status,
     );
     const outline = useOutline();
-    const { submit, steer, stop, selectLeaf, rewind, cancelRewind } =
-        useActiveSessionStore(useShallow(selectActions));
+    const {
+        submit,
+        steer,
+        stop,
+        takeControl,
+        selectLeaf,
+        rewind,
+        cancelRewind,
+    } = useActiveSessionStore(useShallow(selectActions));
     const { model, selectModel } = useModelSelection(providers, lastModel);
     const request = useSessionRequest(sessionId, providers, model);
     const { turnTarget } = request;
@@ -77,7 +84,7 @@ export function ActiveSessionView({
     }, []);
 
     const selectTreeRow = (row: TreeRow) => {
-        if (run !== undefined) {
+        if (run !== undefined || control !== "active") {
             return;
         }
         if (row.kind === "answer") {
@@ -162,6 +169,14 @@ export function ActiveSessionView({
                             />
                         )
                     }
+                    lock={
+                        control === "active"
+                            ? undefined
+                            : {
+                                  takingControl: control === "takingControl",
+                                  onTakeControl: takeControl,
+                              }
+                    }
                     footerStart={
                         <>
                             <ComposerPlusMenu
@@ -222,6 +237,7 @@ function selectActions(state: ActiveSessionState) {
         submit: state.submit,
         steer: state.steer,
         stop: state.stop,
+        takeControl: state.takeControl,
         selectLeaf: state.selectLeaf,
         rewind: state.rewind,
         cancelRewind: state.cancelRewind,

@@ -1,6 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 
-import { stopSessionStatusWatch } from "@/features/session";
+import { refreshSessions } from "@/features/session";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
@@ -8,6 +16,7 @@ import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { WatchSessionRequest } from "@/gen/wire/WatchSessionRequest";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import * as failureToast from "@/store/failure-toast";
@@ -23,7 +32,11 @@ import {
     turnDone,
     turnStarted,
 } from "@/testing/run-events";
-import { wireSession } from "@/testing/wire";
+import {
+    wireMessages,
+    wireSession,
+    wireSessionListFrame,
+} from "@/testing/wire";
 
 import { forgetSession, useActiveSessionStore } from "./store";
 
@@ -34,6 +47,8 @@ const TARGET: TurnTarget = {
 };
 
 const rpc = vi.hoisted(() => ({
+    watchSessions:
+        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     createSession: vi.fn<(req: object) => Promise<Session>>(),
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
@@ -41,6 +56,8 @@ const rpc = vi.hoisted(() => ({
     setMessageLabel: vi.fn<(req: object) => Promise<Message>>(),
     sendInput: vi.fn<(req: SendInputRequest) => Promise<SendInputReply>>(),
     abortSession: vi.fn<(req: object) => Promise<void>>(),
+    takeControl: vi.fn<(req: { sessionId: string }) => Promise<Session>>(),
+    releaseControl: vi.fn<(req: { sessionId: string }) => Promise<void>>(),
     watchSession:
         vi.fn<
             (
@@ -63,10 +80,13 @@ vi.mock("@/rpc/clients", async () => {
                 setMessageLabel: rpc.setMessageLabel,
                 sendInput: rpc.sendInput,
                 abortSession: rpc.abortSession,
+                takeControl: rpc.takeControl,
+                releaseControl: rpc.releaseControl,
             }),
             watchSession: rpc.watchSession,
         },
         sessionClient: {
+            watchSessions: rpc.watchSessions,
             createSession: rpc.createSession,
             getDraft: rpc.getDraft,
             setDraft: rpc.setDraft,
@@ -75,7 +95,7 @@ vi.mock("@/rpc/clients", async () => {
 });
 
 /** Two answered questions and an unanswered sibling of the second. */
-const TREE: ListMessagesReply = {
+const TREE = wireMessages({
     messages: [
         question("u1", "first q"),
         answer("a1", "first a", "u1"),
@@ -84,7 +104,7 @@ const TREE: ListMessagesReply = {
         question("u-alt", "alt q", { parentId: "a1" }),
     ],
     leafId: "a2",
-};
+});
 
 const state = () => useActiveSessionStore.getState();
 const keys = () => state().turns.map(({ key }) => key);
@@ -113,9 +133,29 @@ const nextSource = (): FrameSource => {
 const startNew = (content: string) =>
     state().startNewSession({ directory: "/work", target: TARGET, content });
 
+const sessionFrames = frameSource<SessionListFrame>();
+
+beforeAll(async () => {
+    rpc.watchSessions.mockImplementationOnce(sessionFrames.watch);
+    sessionFrames.push(wireSessionListFrame([], { reset: true }));
+    await refreshSessions();
+});
+
+/** Lists `s1` as another client left it, under fake timers. */
+const listElsewhere = async (row: Partial<Session>) => {
+    sessionFrames.push(
+        wireSessionListFrame([
+            wireSession({ id: "s1", control: "elsewhere", ...row }),
+        ]),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+};
+const control = () => state().status.control;
+const savedTexts = () => rpc.setDraft.mock.calls.map(([{ text }]) => text);
+
 beforeEach(() => {
     vi.resetAllMocks();
-    rpc.listMessages.mockResolvedValue({ messages: [] });
+    rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.sendInput.mockResolvedValue({
         messageId: "u-sent",
         disposition: "started",
@@ -123,10 +163,10 @@ beforeEach(() => {
     rpc.abortSession.mockResolvedValue();
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
+    rpc.releaseControl.mockResolvedValue();
 });
 
 afterEach(() => {
-    stopSessionStatusWatch();
     state().reset();
     useActiveSessionStore.setState({ drafts: {} });
     localStorage.clear();
@@ -158,10 +198,13 @@ describe("open", () => {
 
         state().open("s1");
         state().open("s2");
-        await openReady("s1", {
-            messages: [question("u-fresh", "fresh")],
-            leafId: "u-fresh",
-        });
+        await openReady(
+            "s1",
+            wireMessages({
+                messages: [question("u-fresh", "fresh")],
+                leafId: "u-fresh",
+            }),
+        );
         staleReply.resolve(TREE);
         staleFailure.reject(new Error("late failure"));
         await Promise.allSettled([staleReply.promise, staleFailure.promise]);
@@ -194,11 +237,14 @@ describe("open", () => {
 
     it("watches the run under way and stops watching when another session opens", async () => {
         const source = nextSource();
-        await openReady("s1", {
-            messages: [question("u1", "live q")],
-            leafId: "u1",
-            activeMessageId: "u1",
-        });
+        await openReady(
+            "s1",
+            wireMessages({
+                messages: [question("u1", "live q")],
+                leafId: "u1",
+                activeMessageId: "u1",
+            }),
+        );
         source.push(
             eventFrame(
                 1,
@@ -632,23 +678,25 @@ describe("startNewSession", () => {
 });
 
 describe("drafts", () => {
-    it("loads the stored draft of an empty composer and keeps a local draft over a stored copy", async () => {
-        rpc.getDraft
-            .mockResolvedValueOnce("stored")
-            .mockResolvedValueOnce("older copy");
+    it("takes the stored draft unless the local one could not be saved", async () => {
+        vi.spyOn(failureToast, "showFailureTextToast");
+        rpc.getDraft.mockResolvedValue("stored");
 
         await state().loadDraft("load-empty");
-        state().setDraft("load-local", "local");
-        state().flushDrafts();
-        await state().loadDraft("load-local");
+        state().setDraft("load-saved", "saved");
+        await state().loadDraft("load-saved");
+        rpc.setDraft.mockRejectedValueOnce(rpcFailure("internal"));
+        state().setDraft("load-unsaved", "unsaved");
+        await state().loadDraft("load-unsaved");
 
         expect(state().drafts).toEqual({
             "load-empty": "stored",
-            "load-local": "local",
+            "load-saved": "stored",
+            "load-unsaved": "unsaved",
         });
-        expect(rpc.getDraft.mock.calls).toEqual([
-            [{ sessionId: "load-empty" }],
-            [{ sessionId: "load-local" }],
+        expect(rpc.setDraft.mock.calls).toEqual([
+            [{ sessionId: "load-saved", text: "saved" }],
+            [{ sessionId: "load-unsaved", text: "unsaved" }],
         ]);
     });
 
@@ -669,5 +717,112 @@ describe("drafts", () => {
         });
         expect(state().drafts).not.toHaveProperty("s1");
         expect(localStorage.getItem("lemma.request.s1")).toBeNull();
+    });
+});
+
+describe("control", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(async () => {
+        vi.useRealTimers();
+        state().reset();
+        sessionFrames.push(wireSessionListFrame([], { deleted: ["s1"] }));
+        await Promise.resolve();
+    });
+
+    it("mirrors the draft of the client in control and saves again once it took over", async () => {
+        await openReady(
+            "s1",
+            wireMessages({ control: "elsewhere", draft: "theirs" }),
+        );
+        expect(control()).toBe("observing");
+        expect(state().drafts.s1).toBe("theirs");
+        await listElsewhere({ draft: "theirs, longer" });
+        expect(state().drafts.s1).toBe("theirs, longer");
+        await listElsewhere({ draft: "" });
+        expect(state().drafts.s1).toBeUndefined();
+
+        const taking = Promise.withResolvers<Session>();
+        rpc.takeControl.mockReturnValueOnce(taking.promise);
+        state().takeControl();
+        expect(control()).toBe("takingControl");
+        taking.resolve(wireSession({ id: "s1", draft: "" }));
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(control()).toBe("active");
+        expect(rpc.takeControl).toHaveBeenCalledExactlyOnceWith({
+            sessionId: "s1",
+        });
+        expect(rpc.setDraft).not.toHaveBeenCalled();
+
+        state().setDraft("s1", "mine");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedTexts()).toEqual(["mine"]);
+    });
+
+    it("drops an unsaved draft and hides a refused save when another client takes over", async () => {
+        const toast = vi.spyOn(failureToast, "showFailureTextToast");
+        const saving = Promise.withResolvers<undefined>();
+        rpc.setDraft.mockReturnValueOnce(saving.promise);
+        await openReady("s1", wireMessages());
+        state().setDraft("s1", "mine");
+        await vi.advanceTimersByTimeAsync(300);
+        state().setDraft("s1", "mine, longer");
+
+        await listElsewhere({ draft: "theirs" });
+        saving.reject(rpcFailure("session_controlled_elsewhere"));
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(control()).toBe("observing");
+        expect(state().drafts.s1).toBe("theirs");
+        expect(savedTexts()).toEqual(["mine"]);
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it("stops a run it only observes and leaves without freeing the session", async () => {
+        const source = nextSource();
+        await openReady(
+            "s1",
+            wireMessages({
+                messages: [question("u1", "live q")],
+                leafId: "u1",
+                activeMessageId: "u1",
+                control: "elsewhere",
+            }),
+        );
+        source.push(eventFrame(1, turnStarted("u1", "live q")));
+        await vi.advanceTimersByTimeAsync(0);
+
+        state().stop();
+        state().reset();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(rpc.abortSession).toHaveBeenCalledExactlyOnceWith({
+            sessionId: "s1",
+        });
+        expect(rpc.releaseControl).not.toHaveBeenCalled();
+    });
+
+    it("frees a session behind its last draft unless it opens again", async () => {
+        const order: string[] = [];
+        rpc.setDraft.mockImplementation(({ text }) => {
+            order.push(`save ${text}`);
+            return Promise.resolve();
+        });
+        rpc.releaseControl.mockImplementation(({ sessionId }) => {
+            order.push(`free ${sessionId}`);
+            return Promise.resolve();
+        });
+        await openReady("s1");
+        state().setDraft("s1", "last words");
+        await openReady("s2");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(order).toEqual(["save last words", "free s1"]);
+
+        state().open("s1");
+        state().open("s2");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(order.slice(2)).toEqual(["free s1"]);
     });
 });

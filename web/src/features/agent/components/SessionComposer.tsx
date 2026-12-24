@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button, CornerDownLeftIcon, isImeComposing } from "@/ui";
+import { Button, cn, CornerDownLeftIcon, isImeComposing } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
+import { ComposerLockOverlay } from "./ComposerLockOverlay";
+import type { ComposerLock } from "./ComposerLockOverlay";
 
 interface SessionComposerProps {
     sessionKey: string;
@@ -17,6 +19,8 @@ interface SessionComposerProps {
     modelControl: ReactNode;
     dock?: ReactNode;
     runBar?: ReactNode;
+    /** Present while this client does not control the session. */
+    lock?: ComposerLock | undefined;
 }
 
 /**
@@ -25,7 +29,9 @@ interface SessionComposerProps {
  * send; it owns the per-session draft subscription so typing never re-renders
  * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
  * waiting drafts when `sessionKey` changes or the composer unmounts. A
- * `disabled` composer has no model to send to.
+ * `disabled` composer has no model to send to; a composer with a `lock` shows
+ * the stored draft dimmed, keeps `runBar` usable, and focuses the input once
+ * the control it asked for arrives.
  */
 export function SessionComposer({
     sessionKey,
@@ -38,6 +44,7 @@ export function SessionComposer({
     modelControl,
     dock,
     runBar,
+    lock,
 }: SessionComposerProps) {
     const { t } = useTranslation();
     const draft = useActiveSessionStore(
@@ -47,6 +54,9 @@ export function SessionComposer({
     const [isComposing, setIsComposing] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const prevFocusTriggerRef = useRef(focusTrigger);
+    const isLocked = lock !== undefined;
+    const isTakingControl = lock?.takingControl === true;
+    const wasTakingControlRef = useRef(isTakingControl);
     const trimmed = draft.trim();
     const sendAllowed = trimmed !== "" && !disabled;
     const placeholder = disabled
@@ -68,6 +78,13 @@ export function SessionComposer({
             textareaRef.current?.focus();
         }
     }, [focusTrigger]);
+
+    useEffect(() => {
+        if (wasTakingControlRef.current && !isLocked) {
+            textareaRef.current?.focus();
+        }
+        wasTakingControlRef.current = isTakingControl;
+    }, [isLocked, isTakingControl]);
 
     const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (
@@ -105,48 +122,63 @@ export function SessionComposer({
             >
                 <div>{runBar}</div>
             </div>
-            <textarea
-                ref={textareaRef}
-                value={draft}
-                onChange={(event) =>
-                    setDraft(sessionKey, event.currentTarget.value)
-                }
-                onKeyDown={handleKeyDown}
-                onCompositionStart={() => setIsComposing(true)}
-                onCompositionEnd={() => setIsComposing(false)}
-                placeholder={placeholder}
-                aria-label={placeholder}
-                disabled={disabled}
-                className="block field-sizing-content max-h-48 min-h-14 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-reading text-foreground outline-none placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <div className="flex items-center justify-between gap-2 px-2.5 pb-2">
-                <div className="flex min-w-0 flex-1 items-center gap-1">
-                    {footerStart}
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                    {streaming && onSteer !== undefined && sendAllowed && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => onSteer(trimmed)}
-                        >
-                            {t("agent.steer")}
-                        </Button>
+            <div className="relative">
+                <div
+                    className={cn(
+                        "transition-opacity duration-fast",
+                        isLocked && "opacity-50",
                     )}
-                    {modelControl}
-                    <Button
-                        type="button"
-                        size="icon-sm"
-                        aria-label={
-                            streaming ? t("agent.followUp") : t("session.send")
+                    inert={isLocked}
+                >
+                    <textarea
+                        ref={textareaRef}
+                        value={draft}
+                        onChange={(event) =>
+                            setDraft(sessionKey, event.currentTarget.value)
                         }
-                        disabled={!sendAllowed}
-                        onClick={() => onSubmit?.(trimmed)}
-                    >
-                        <CornerDownLeftIcon />
-                    </Button>
+                        onKeyDown={handleKeyDown}
+                        onCompositionStart={() => setIsComposing(true)}
+                        onCompositionEnd={() => setIsComposing(false)}
+                        placeholder={placeholder}
+                        aria-label={placeholder}
+                        disabled={disabled}
+                        className="block field-sizing-content max-h-48 min-h-14 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-reading text-foreground outline-none placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                    <div className="flex items-center justify-between gap-2 px-2.5 pb-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-1">
+                            {footerStart}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                            {streaming &&
+                                onSteer !== undefined &&
+                                sendAllowed && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="xs"
+                                        onClick={() => onSteer(trimmed)}
+                                    >
+                                        {t("agent.steer")}
+                                    </Button>
+                                )}
+                            {modelControl}
+                            <Button
+                                type="button"
+                                size="icon-sm"
+                                aria-label={
+                                    streaming
+                                        ? t("agent.followUp")
+                                        : t("session.send")
+                                }
+                                disabled={!sendAllowed}
+                                onClick={() => onSubmit?.(trimmed)}
+                            >
+                                <CornerDownLeftIcon />
+                            </Button>
+                        </div>
+                    </div>
                 </div>
+                {lock !== undefined && <ComposerLockOverlay {...lock} />}
             </div>
         </div>
     );

@@ -1,9 +1,11 @@
 import { create } from "zustand";
 
-import { createSession, markSessionSeen } from "@/features/session";
+import { createSession, followSession } from "@/features/session";
 import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
+import type { Reply } from "@/gen/wire/Reply";
+import type { Request } from "@/gen/wire/Request";
 import { i18n } from "@/i18n";
 import { failureText } from "@/i18n/failure-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
@@ -41,6 +43,8 @@ export interface ActiveSessionState extends SessionView {
     steer: (text: string, target: TurnTarget) => void;
     regenerate: (questionId: string, target: TurnTarget) => void;
     stop: () => void;
+    /** Asks for control of a session another client may be writing in. */
+    takeControl: () => void;
     selectLeaf: (messageId: string) => void;
     rewind: (questionId: string) => void;
     cancelRewind: () => void;
@@ -61,8 +65,18 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 ) => {
     const draftSync = createDraftSync({
         read: (sessionKey) => sessionClient.getDraft(draftSession(sessionKey)),
-        save: (sessionKey, text) =>
-            sessionClient.setDraft({ ...draftSession(sessionKey), text }),
+        save: async (sessionKey, text) => {
+            try {
+                await sessionClient.setDraft({
+                    ...draftSession(sessionKey),
+                    text,
+                });
+            } catch (error) {
+                if (!isControlledElsewhere(error)) {
+                    throw error;
+                }
+            }
+        },
         onSaveFailed: (error) => {
             const failure = toFailure(error);
             if (failure !== undefined) {
@@ -82,6 +96,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     globalThis.addEventListener("pagehide", draftSync.flush);
 
     let driver: SurfaceDriver | null = null;
+    let unfollow: (() => void) | null = null;
 
     const setDraft = (sessionKey: string, text: string) =>
         set(({ drafts }) => ({ drafts: withDraft(drafts, sessionKey, text) }));
@@ -94,21 +109,64 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
 
     const apply = (input: SurfaceInput) => driver?.apply(input);
 
+    const isActive = () => get().status.control === "active";
+
+    /**
+     * Frees `sessionId` after its last draft is saved, because a later save
+     * would take control again; a session opened again meanwhile keeps it.
+     */
+    const release = async (
+        sessionId: string,
+        request: Request,
+    ): Promise<Reply> => {
+        draftSync.flush();
+        await draftSync.settled(sessionId);
+        return get().sessionId === sessionId
+            ? { case: "releaseControl" }
+            : agentClient.execute(request);
+    };
+
+    const leave = () => {
+        unfollow?.();
+        driver?.close();
+    };
+
     /** Closes the open session and loads `sessionId` in its place. */
     const show = (sessionId: string) => {
-        driver?.close();
+        leave();
         driver = createSurfaceDriver(sessionId, {
-            execute: (request, signal) => agentClient.execute(request, signal),
+            execute: (request, signal) =>
+                request.method === "releaseControl"
+                    ? release(sessionId, request)
+                    : agentClient.execute(request, signal),
             watchSession: (request, signal) =>
                 agentClient.watchSession(request, signal),
-            show: (output) => set((state) => outputPatch(state, output)),
-            replaceDraft: (text) => setDraft(sessionId, text),
-            restoreDraft: (text) => restoreDraft(sessionId, text),
+            show: (output) => {
+                set((state) => outputPatch(state, output));
+                if (!isActive()) {
+                    draftSync.cancel(sessionId);
+                }
+            },
+            replaceDraft: (text) => {
+                if (!isActive()) {
+                    draftSync.adopt(sessionId, text);
+                }
+                setDraft(sessionId, text);
+            },
+            restoreDraft: (text) => {
+                restoreDraft(sessionId, text);
+                if (!isActive()) {
+                    draftSync.cancel(sessionId);
+                }
+            },
             notify: (failure) =>
                 showFailureToast(new RpcError(failure), i18n.t),
         });
         set({ sessionId, ...EMPTY_VIEW });
         apply({ case: "load" });
+        unfollow = followSession(sessionId, (session) =>
+            apply({ case: "listed", value: session }),
+        );
     };
 
     /** Sends the composer text, which returns to the composer if it fails. */
@@ -133,7 +191,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             try {
                 const text = await draftSync.load(sessionKey);
                 if (text !== null) {
-                    restoreDraft(sessionKey, text);
+                    setDraft(sessionKey, text);
                 }
             } catch (error) {
                 showFailureToast(error, i18n.t);
@@ -149,7 +207,6 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             return sessionId;
         },
         open: (sessionId) => {
-            markSessionSeen(sessionId);
             if (get().sessionId !== sessionId) {
                 show(sessionId);
             }
@@ -160,6 +217,7 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         regenerate: (questionId, target) =>
             apply({ case: "regenerate", value: { questionId, target } }),
         stop: () => apply({ case: "stop" }),
+        takeControl: () => apply({ case: "takeControl" }),
         selectLeaf: (messageId) =>
             apply({ case: "selectLeaf", value: messageId }),
         rewind: (questionId) => {
@@ -176,7 +234,8 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
         },
         tree: () => driver?.tree() ?? NO_ROWS,
         reset: () => {
-            driver?.close();
+            leave();
+            unfollow = null;
             driver = null;
             set({ sessionId: null, ...EMPTY_VIEW });
         },
@@ -198,6 +257,15 @@ function withDraft(
 
 function draftSession(sessionKey: string): { sessionId?: string } {
     return sessionKey === "" ? {} : { sessionId: sessionKey };
+}
+
+/** Whether the engine refused a change because another client has control. */
+function isControlledElsewhere(error: unknown): boolean {
+    const failure = toFailure(error);
+    return (
+        failure?.case === "answered" &&
+        failure.value.reason === "session_controlled_elsewhere"
+    );
 }
 
 /**

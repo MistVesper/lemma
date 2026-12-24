@@ -35,6 +35,7 @@ export {
     GlobeIcon,
     HammerIcon,
     LightbulbIcon,
+    LoaderCircleIcon,
     MicIcon,
     PencilIcon,
     PlusIcon,

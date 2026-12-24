@@ -11,6 +11,7 @@ import {
     wireCapabilities,
     wireEvent,
     wireFrame,
+    wireMessages,
     wireModel,
     wireProvider,
     wireSession,
@@ -112,7 +113,7 @@ beforeEach(() => {
     localStorage.clear();
     vi.resetAllMocks();
     rpc.createSession.mockResolvedValue(createdSession("new"));
-    rpc.listMessages.mockResolvedValue({ messages: [] });
+    rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.sendInput.mockResolvedValue({
         messageId: "u1",
         disposition: "started",

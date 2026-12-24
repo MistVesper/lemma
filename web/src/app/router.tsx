@@ -1,6 +1,7 @@
 import { createBrowserRouter, replace } from "react-router";
 
 import { refreshSessions } from "@/features/session";
+import { loadSurface } from "@/surface/surface";
 
 import { paths } from "./route-paths";
 import { SETTINGS_PAGES } from "./settings/settings-pages";
@@ -14,7 +15,7 @@ export const router = createBrowserRouter([
         children: [
             {
                 Component: AppLayout,
-                loader: loadSessions,
+                loader: loadApp,
                 shouldRevalidate: () => false,
                 children: [
                     {
@@ -61,8 +62,10 @@ export const router = createBrowserRouter([
     },
 ]);
 
-function loadSessions() {
+/** Starts listing the sessions; the app shows once `surface.wasm` is ready. */
+async function loadApp() {
     void refreshSessions();
+    await loadSurface();
     return null;
 }
 

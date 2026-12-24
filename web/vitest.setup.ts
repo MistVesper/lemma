@@ -2,6 +2,7 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, beforeAll } from "vitest";
 
 import { i18n } from "./src/i18n";
+import { loadSurface } from "./src/surface/surface";
 
 Object.defineProperty(document.documentElement, "animate", {
     value: Reflect.get(Element.prototype, "animate"),
@@ -30,6 +31,6 @@ document.startViewTransition = function startInstantViewTransition(
     };
 };
 beforeAll(async () => {
-    await i18n.changeLanguage("en");
+    await Promise.all([i18n.changeLanguage("en"), loadSurface()]);
 });
 afterEach(cleanup);

@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::provider::provider_error::ProviderError;
 
+/// Context window of a model whose own window is unknown.
+pub(crate) const DEFAULT_CONTEXT_WINDOW: u32 = 1_000_000;
+
 /// One model entry configured on a provider.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProviderModel {

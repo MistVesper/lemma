@@ -1611,6 +1611,299 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
     Ok(())
 }
 
+/// One model built by `new_models` from `published`, and the number of registry downloads.
+async fn new_model(
+    api_format: ApiFormat,
+    base_url: &str,
+    id: &str,
+    published: RegistryModel,
+) -> Result<(ProviderModel, usize), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let connector = RegistryConnector {
+        fetches: Arc::clone(&fetches),
+        registry: Some(registry(base_url, &[(id, published)])),
+    };
+    let providers = ProviderService::open(&dir.0, connector)?;
+    let built = providers
+        .new_models(api_format, base_url, &[id.to_owned()])
+        .await;
+    let [model] = built.try_into().map_err(|_| "not one model")?;
+    assert_eq!(
+        validate_and_normalize_params(api_format, model.params.clone()),
+        Ok(model.params.clone()),
+        "{id}: the parameters can be saved as they are"
+    );
+    Ok((model, fetches.load(Ordering::SeqCst)))
+}
+
+fn reasoning(toggle: bool, efforts: &[&str], budget: Option<RegistryBudget>) -> RegistryModel {
+    RegistryModel {
+        context_window: Some(200_000),
+        reasoning: Some(RegistryReasoning {
+            toggle,
+            efforts: efforts.iter().map(|effort| (*effort).to_owned()).collect(),
+            budget,
+        }),
+        ..RegistryModel::default()
+    }
+}
+
+/// The domains of the parameters named in `keys`, as JSON by parameter name.
+fn domains(model: &ProviderModel, keys: &[&str]) -> Result<Value, serde_json::Error> {
+    model
+        .params
+        .iter()
+        .filter(|spec| keys.contains(&spec.key.as_str()))
+        .map(|spec| Ok((spec.key.clone(), serde_json::to_value(&spec.domain)?)))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_model_a_vendor_preset_lists_is_copied_without_a_registry_download()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let presets = service(&dir)?;
+    presets.seed_defaults().await?;
+    let id = find_predefined(&presets.list().await, "deepseek")
+        .ok_or("deepseek missing")?
+        .id;
+    let messages = presets
+        .update(id, switch_to(ApiFormat::AnthropicMessages))
+        .await?;
+
+    let (copied, fetches) = new_model(
+        ApiFormat::AnthropicMessages,
+        "https://API.deepseek.com/other",
+        "deepseek-flash",
+        RegistryModel::default(),
+    )
+    .await?;
+    let (other_host, _) = new_model(
+        ApiFormat::AnthropicMessages,
+        "https://proxy.example.com",
+        "deepseek-flash",
+        RegistryModel::default(),
+    )
+    .await?;
+
+    assert_eq!(copied, messages.models[0]);
+    assert_eq!(copied.name, "DeepSeek Flash");
+    assert_eq!(fetches, 0);
+    assert_eq!(
+        other_host.name, "deepseek-flash",
+        "a proxy is not the vendor"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(), Box<dyn Error>> {
+    let published = RegistryModel {
+        max_output_tokens: Some(64_000),
+        tool_call: Some(false),
+        image_input: true,
+        audio_input: true,
+        release_date: Some("2026-10-15".to_owned()),
+        reasoning_field: Some("reasoning_content".to_owned()),
+        ..reasoning(true, &["none", "low", "max", "ultra"], None)
+    };
+    let url = "https://models.example.com/v1";
+
+    let (chat, _) = new_model(
+        ApiFormat::OpenAiChatCompletions,
+        url,
+        "m",
+        published.clone(),
+    )
+    .await?;
+    let (messages, _) =
+        new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
+    let (responses, _) = new_model(ApiFormat::OpenAiResponses, url, "m", published).await?;
+
+    assert_eq!(chat.context_window, 200_000);
+    assert_eq!(chat.release_date, "2026-10-15");
+    assert_eq!(
+        chat.capabilities,
+        ModelCapabilities {
+            image_input: true,
+            audio_input: true,
+            stream_include_usage: true,
+            always_replay_reasoning: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        messages.capabilities,
+        ModelCapabilities {
+            image_input: true,
+            always_replay_reasoning: true,
+            ..Default::default()
+        },
+        "the Messages API takes no audio"
+    );
+    assert_eq!(
+        responses.capabilities,
+        ModelCapabilities {
+            image_input: true,
+            inline_instructions: true,
+            ..Default::default()
+        },
+        "vendor-specific features stay off on an unknown endpoint"
+    );
+    let toggle = json!({ "kind": "enum", "values": ["enabled", "disabled"] });
+    let keys = ["reasoning_effort", "effort", "thinking", "max_tokens"];
+    assert_eq!(
+        domains(&chat, &keys)?,
+        json!({
+            "reasoning_effort": { "kind": "enum", "values": ["none", "low", "max"] },
+            "thinking": toggle,
+        })
+    );
+    assert_eq!(
+        domains(&messages, &keys)?,
+        json!({
+            "effort": { "kind": "enum", "values": ["low", "max"] },
+            "thinking": { "kind": "enum", "values": ["adaptive", "disabled"] },
+            "max_tokens": {
+                "kind": "int_range", "min": 1, "max": 64_000, "default_value": 64_000
+            },
+        })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn published_reasoning_budgets_and_levels_follow_the_format() -> Result<(), Box<dyn Error>> {
+    let keys = [
+        "thinking",
+        "thinking_budget_tokens",
+        "thinking_level",
+        "thinking_budget",
+        "include_thoughts",
+        "max_tokens",
+        "max_output_tokens",
+    ];
+    let budget = |min, max| Some(RegistryBudget { min, max });
+
+    let (claude, _) = new_model(
+        ApiFormat::AnthropicMessages,
+        "https://claude.example.com",
+        "claude",
+        reasoning(true, &[], budget(Some(1), Some(32_000))),
+    )
+    .await?;
+    let (levels, _) = new_model(
+        ApiFormat::GoogleGenerativeAi,
+        "https://gemini.example.com",
+        "gemini-4",
+        reasoning(false, &["low", "high"], None),
+    )
+    .await?;
+    let (budgeted, _) = new_model(
+        ApiFormat::GoogleGenerativeAi,
+        "https://gemini.example.com",
+        "gemini-2.5",
+        reasoning(false, &[], budget(Some(128), Some(32_768))),
+    )
+    .await?;
+    let (plain, _) = new_model(
+        ApiFormat::GoogleGenerativeAi,
+        "https://gemini.example.com",
+        "gemma",
+        RegistryModel::default(),
+    )
+    .await?;
+
+    assert_eq!(
+        domains(&claude, &keys)?,
+        json!({
+            "thinking": { "kind": "enum", "values": ["enabled", "disabled"] },
+            "thinking_budget_tokens": {
+                "kind": "int_range", "min": 1024, "max": 32_000, "default_value": 1024
+            },
+            "max_tokens": {
+                "kind": "int_range", "min": 1, "max": 32_768, "default_value": 32_768
+            },
+        }),
+        "an unknown output limit keeps the default of the format"
+    );
+    let thoughts = json!({ "kind": "bool", "default_value": true });
+    assert_eq!(
+        domains(&levels, &keys)?,
+        json!({
+            "thinking_level": { "kind": "enum", "values": ["LOW", "HIGH"] },
+            "include_thoughts": thoughts,
+        })
+    );
+    assert_eq!(
+        domains(&budgeted, &keys)?,
+        json!({
+            "thinking_budget": { "kind": "int_range", "min": 128, "max": 32_768 },
+            "include_thoughts": thoughts,
+        })
+    );
+    assert_eq!(domains(&plain, &keys)?, json!({}));
+    assert_eq!(plain.context_window, 1_000_000, "unknown window");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_newer_model_on_a_vendor_endpoint_gets_the_features_of_its_api()
+-> Result<(), Box<dyn Error>> {
+    let web_params = ["web_search_context_size", "web_search_max_uses"];
+    let reasons = reasoning(false, &["low"], None);
+
+    let (responses, _) = new_model(
+        ApiFormat::OpenAiResponses,
+        "https://api.openai.com/v1",
+        "gpt-next",
+        reasons.clone(),
+    )
+    .await?;
+    let (instant, _) = new_model(
+        ApiFormat::OpenAiResponses,
+        "https://api.openai.com/v1",
+        "gpt-instant",
+        RegistryModel::default(),
+    )
+    .await?;
+    let (chat, _) = new_model(
+        ApiFormat::OpenAiChatCompletions,
+        "https://api.openai.com/v1",
+        "gpt-next",
+        reasons.clone(),
+    )
+    .await?;
+    let (glm, _) = new_model(
+        ApiFormat::OpenAiChatCompletions,
+        "https://open.bigmodel.cn/api/paas/v4",
+        "glm-next",
+        reasons,
+    )
+    .await?;
+
+    assert!(responses.capabilities.encrypted_reasoning);
+    assert!(
+        !instant.capabilities.encrypted_reasoning,
+        "a model that does not reason has nothing to encrypt"
+    );
+    assert_eq!(
+        domains(&responses, &web_params)?,
+        json!({ "web_search_context_size": {
+            "kind": "enum", "values": ["low", "medium", "high"], "default_value": "medium"
+        } })
+    );
+    assert!(chat.capabilities.developer_role);
+    assert_eq!(
+        domains(&chat, &web_params)?,
+        json!({}),
+        "only search models take web search options on Chat Completions"
+    );
+    assert!(glm.capabilities.glm_web_search && !glm.capabilities.developer_role);
+    Ok(())
+}
+
 #[tokio::test]
 async fn presets_mount_the_protocol_behavior_each_vendor_requires() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;

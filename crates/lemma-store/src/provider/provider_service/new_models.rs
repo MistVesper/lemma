@@ -3,22 +3,21 @@ use std::time::{Duration, Instant};
 
 use lemma_core::{ApiFormat, Connector, ModelRegistry};
 
-use crate::provider::provider_model::ProviderModel;
+use crate::provider::preset;
+use crate::provider::provider_model::{DEFAULT_CONTEXT_WINDOW, ProviderModel};
+use crate::provider::published_model;
 
 use super::providers::ProviderService;
 
-/// Context window of a model models.dev does not list, or of every model while
-/// the registry is unavailable.
-const DEFAULT_CONTEXT_WINDOW: u32 = 1_000_000;
-const CONTEXT_WINDOW_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const REGISTRY_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 impl<C: Connector> ProviderService<C> {
-    /// Builds one enabled model per id in `ids`, in request order, carrying the
-    /// default capabilities and parameter specs of `api_format` and the context
-    /// window models.dev publishes for `base_url`.
+    /// Builds one enabled model per id in `ids`, in request order.
     ///
-    /// An id models.dev does not list, and every id while the registry is
-    /// unavailable, gets the default window of 1,000,000 tokens.
+    /// An id a vendor preset lists for `api_format` on the host of `base_url` is a copy of
+    /// the preset model. Any other id gets the metadata models.dev publishes for it, and one
+    /// models.dev does not list, or every one while the registry is unavailable, gets the
+    /// defaults of `api_format` and a window of 1,000,000 tokens.
     #[must_use]
     pub async fn new_models(
         &self,
@@ -26,14 +25,28 @@ impl<C: Connector> ProviderService<C> {
         base_url: &str,
         ids: &[String],
     ) -> Vec<ProviderModel> {
-        let registry = self.model_registry().await;
+        let vendor_models =
+            preset::find_format(api_format, base_url).map_or_else(Vec::new, |f| (f.models)());
+        let preset_model = |id: &String| vendor_models.iter().find(|model| model.id == *id);
+        let registry = if ids.iter().all(|id| preset_model(id).is_some()) {
+            None
+        } else {
+            self.model_registry().await
+        };
         ids.iter()
             .map(|id| {
-                let context_window = registry
+                if let Some(model) = preset_model(id) {
+                    return model.clone();
+                }
+                let published = registry
                     .as_deref()
-                    .and_then(|registry| registry.context_window(base_url, id))
-                    .unwrap_or(DEFAULT_CONTEXT_WINDOW);
-                ProviderModel::new(id, api_format, context_window)
+                    .and_then(|registry| registry.find(base_url, id));
+                match published {
+                    Some(published) => {
+                        published_model::build(id, api_format, published, &vendor_models)
+                    }
+                    None => ProviderModel::new(id, api_format, DEFAULT_CONTEXT_WINDOW),
+                }
             })
             .collect()
     }
@@ -41,7 +54,7 @@ impl<C: Connector> ProviderService<C> {
     async fn model_registry(&self) -> Option<Arc<ModelRegistry>> {
         let mut cached = self.model_registry.lock().await;
         if let Some((fetched_at, registry)) = cached.as_ref()
-            && fetched_at.elapsed() < CONTEXT_WINDOW_TTL
+            && fetched_at.elapsed() < REGISTRY_TTL
         {
             return Some(Arc::clone(registry));
         }
@@ -52,7 +65,7 @@ impl<C: Connector> ProviderService<C> {
                 Some(registry)
             }
             Err(error) => {
-                tracing::warn!(%error, "models.dev context windows unavailable");
+                tracing::warn!(%error, "models.dev registry unavailable");
                 None
             }
         }

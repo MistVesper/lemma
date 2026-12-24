@@ -7,14 +7,14 @@ use std::error::Error;
 
 use lemma_core::{
     ApiFormat, BuiltinWebSearchWire, CacheControlWire, ContentBlock, Failure, FailureReason,
-    Message, ModelRequest, ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay, ToolSpec,
-    Usage, WebSearchContent, WebSearchSource,
+    Message, ModelCapabilities, ModelRequest, ResolvedWireParams, StopReason, StreamEvent,
+    ThinkingReplay, ToolSpec, Usage, WebSearchContent, WebSearchSource,
 };
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint, text,
-    tool_result, user,
+    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint, header,
+    text, thinking, tool_result, user,
 };
 
 fn json_request() -> ModelRequest {
@@ -730,5 +730,200 @@ async fn a_final_usage_replaces_only_the_counters_it_repeats() -> Result<(), Box
         reasoning: None,
     };
     assert_eq!(events, [done(StopReason::Stop, Some(usage))]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn thinking_blocks_are_bound_only_while_the_request_thinks() -> Result<(), Box<dyn Error>> {
+    const BINDING: &str = "thinking-binding-controls-2026-08-01";
+    let word = |value: &str| Some(value.to_owned());
+    let bound = json!({ "prefix_mismatch_behavior": "drop_block" });
+    for (thinking, display, speed, beta, body_thinking) in [
+        (
+            word("adaptive"),
+            None,
+            None,
+            Some(BINDING.to_owned()),
+            json!({ "type": "adaptive", "block_binding": bound }),
+        ),
+        (
+            None,
+            word("summarized"),
+            word("fast"),
+            Some(format!("fast-mode-2026-02-01,{BINDING}")),
+            json!({ "type": "adaptive", "display": "summarized", "block_binding": bound }),
+        ),
+        (
+            word("disabled"),
+            None,
+            None,
+            None,
+            json!({ "type": "disabled" }),
+        ),
+        (None, None, None, None, json!(null)),
+    ] {
+        let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+        let request = ModelRequest {
+            capabilities: ModelCapabilities {
+                thinking_block_binding: true,
+                ..Default::default()
+            },
+            wire: ResolvedWireParams {
+                stream: Some(true),
+                thinking,
+                thinking_display: display,
+                speed,
+                ..Default::default()
+            },
+            ..json_request()
+        };
+
+        collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
+
+        let sent = &transport.sent()[0];
+        let mut headers = vec![
+            header("anthropic-version", "2023-06-01"),
+            header("x-api-key", "key"),
+        ];
+        headers.extend(beta.map(|beta| header("anthropic-beta", &beta)));
+        assert_eq!(sent.headers, headers, "{body_thinking}");
+        let body = sent.body.as_ref().ok_or("missing body")?;
+        assert_eq!(body["thinking"], body_thinking);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn unsigned_thinking_is_replayed_to_a_model_that_requires_reasoning()
+-> Result<(), Box<dyn Error>> {
+    let foreign = ThinkingReplay::Gemini {
+        thought_signature: "g_sig".to_owned(),
+    };
+    let tool_use = json!({ "type": "tool_use", "id": "c1", "name": "bash", "input": {} });
+    let unsigned = |text: &str| json!({ "type": "thinking", "thinking": text, "signature": "" });
+    for (thinking_kind, first, second, last) in [
+        (
+            "enabled",
+            json!([unsigned("plan"), unsigned("check"), tool_use]),
+            json!([unsigned(""), { "type": "text", "text": "Again." }, tool_use]),
+            json!([unsigned("sum up"), { "type": "text", "text": "Done." }]),
+        ),
+        (
+            "disabled",
+            json!([tool_use]),
+            json!([{ "type": "text", "text": "Again." }, tool_use]),
+            json!("Done."),
+        ),
+    ] {
+        let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+        let bash = || ContentBlock::ToolCall(call("c1", "bash", json!({})));
+        let request = ModelRequest {
+            messages: vec![
+                user("Hi"),
+                assistant(
+                    vec![
+                        thinking("plan", None),
+                        thinking("check", Some(foreign.clone())),
+                        bash(),
+                    ],
+                    StopReason::ToolUse,
+                ),
+                assistant(vec![text("Again."), bash()], StopReason::ToolUse),
+                assistant(
+                    vec![thinking("sum up", None), text("Done.")],
+                    StopReason::Stop,
+                ),
+                assistant(vec![text("Anything else?")], StopReason::Stop),
+            ],
+            capabilities: ModelCapabilities {
+                always_replay_reasoning: true,
+                ..Default::default()
+            },
+            wire: ResolvedWireParams {
+                stream: Some(true),
+                thinking: Some(thinking_kind.to_owned()),
+                ..Default::default()
+            },
+            ..json_request()
+        };
+
+        collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
+
+        let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+        let sent = &body["messages"];
+        assert_eq!(sent[1]["content"], first, "{thinking_kind}");
+        assert_eq!(sent[2]["content"], second, "{thinking_kind}");
+        assert_eq!(sent[3]["content"], last, "{thinking_kind}");
+        assert_eq!(sent[4]["content"], "Anything else?", "{thinking_kind}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn tool_call_ids_anthropic_rejects_are_replaced_without_collisions()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+    let long = "x".repeat(70);
+    let longer = "x".repeat(71);
+    let ids = [
+        "functions.bash:0",
+        "functions_bash_0",
+        &long,
+        &longer,
+        "",
+        "toolu_1",
+    ];
+    let calls = ids.map(|id| ContentBlock::ToolCall(call(id, "bash", json!({}))));
+    let mut messages = vec![user("Hi"), assistant(calls.into(), StopReason::ToolUse)];
+    messages.extend(ids.map(|id| tool_result(id, "bash", "ok", false)));
+
+    let request = stream_request(messages);
+    collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    let sent = body["messages"].as_array().ok_or("no messages")?;
+    let expected = [
+        "functions_bash_0".to_owned(),
+        "functions_bash_0_2".to_owned(),
+        "x".repeat(64),
+        format!("{}_2", "x".repeat(62)),
+        "_".to_owned(),
+        "toolu_1".to_owned(),
+    ];
+    for (index, id) in expected.iter().enumerate() {
+        assert_eq!(sent[1]["content"][index]["id"], json!(id));
+        assert_eq!(sent[2 + index]["content"][0]["tool_use_id"], json!(id));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn whitespace_only_text_blocks_are_not_sent() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: {\"type\":\"message_stop\"}\n\n");
+    let request = stream_request(vec![
+        Message::User {
+            content: vec![text(" \n"), text("Hi")],
+        },
+        assistant(
+            vec![
+                text("\n\n"),
+                ContentBlock::ToolCall(call("c1", "bash", json!({}))),
+            ],
+            StopReason::ToolUse,
+        ),
+        tool_result("c1", "bash", "ok", false),
+        assistant(vec![text("\n"), text("Done.")], StopReason::Stop),
+    ]);
+
+    collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    let sent = &body["messages"];
+    assert_eq!(sent[0]["content"], "Hi");
+    assert_eq!(
+        sent[1]["content"],
+        json!([{ "type": "tool_use", "id": "c1", "name": "bash", "input": {} }])
+    );
+    assert_eq!(sent[3]["content"], "Done.");
     Ok(())
 }

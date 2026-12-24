@@ -7,13 +7,14 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::adapter::http_transport::{self, HttpTransport};
-use crate::adapter::request::{self, AnthropicMessage};
 use crate::adapter::{connection, sse, upstream_request};
 
+use super::messages::{self, AnthropicMessage};
 use super::parser::Parser;
 use super::snapshot;
 
-const FAST_MODE_BETA_HEADER: &str = "fast-mode-2026-02-01";
+const FAST_MODE_BETA: &str = "fast-mode-2026-02-01";
+const THINKING_BINDING_BETA: &str = "thinking-binding-controls-2026-08-01";
 
 /// Adapter for the Anthropic Messages API (`POST /v1/messages`).
 #[derive(Debug)]
@@ -41,14 +42,11 @@ impl<T: HttpTransport> Adapter for AnthropicMessages<T> {
         };
         let url = format!("{}{}", connection::base_url(endpoint), path);
         let streaming = req.wire.stream == Some(true);
-        let fast_mode = req.wire.speed.as_deref() == Some("fast");
         let body = build_body(&req)?;
         let mut headers = connection::credential_headers(endpoint);
-        if fast_mode {
-            headers.push((
-                "anthropic-beta".to_string(),
-                FAST_MODE_BETA_HEADER.to_string(),
-            ));
+        let betas = beta_features(&req);
+        if !betas.is_empty() {
+            headers.push(("anthropic-beta".to_string(), betas.join(",")));
         }
         upstream_request::post_stream(
             &self.transport,
@@ -99,11 +97,18 @@ struct OutputConfig<'req> {
 }
 
 #[derive(Serialize)]
+struct BlockBinding {
+    prefix_mismatch_behavior: &'static str,
+}
+
+#[derive(Serialize)]
 struct ThinkingSpec<'req> {
     #[serde(rename = "type")]
     kind: &'req str,
     #[serde(skip_serializing_if = "Option::is_none")]
     budget_tokens: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    block_binding: Option<BlockBinding>,
     #[serde(skip_serializing_if = "Option::is_none")]
     display: Option<&'req str>,
 }
@@ -150,6 +155,27 @@ struct MessagesBody<'req> {
     top_k: Option<i64>,
 }
 
+fn beta_features(req: &ModelRequest) -> Vec<&'static str> {
+    let mut betas = Vec::new();
+    if req.wire.speed.as_deref() == Some("fast") {
+        betas.push(FAST_MODE_BETA);
+    }
+    if binds_thinking_blocks(req) {
+        betas.push(THINKING_BINDING_BETA);
+    }
+    betas
+}
+
+/// Whether the request turns thinking on for a model that binds thinking blocks to their
+/// conversation prefix.
+fn binds_thinking_blocks(req: &ModelRequest) -> bool {
+    let thinks = match req.wire.thinking.as_deref() {
+        Some(kind) => kind != "disabled",
+        None => req.wire.thinking_display.is_some(),
+    };
+    req.capabilities.thinking_block_binding && thinks
+}
+
 fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
     let opts = &req.wire;
     let tools = encode_tools(&req.tools, opts);
@@ -158,14 +184,14 @@ fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
         .flatten();
     let body = MessagesBody {
         model: &req.model,
-        messages: request::anthropic_messages(&req.messages),
+        messages: messages::encode(req),
         system: req.system_prompt.as_deref(),
         tools,
         tool_choice,
         stream: opts.stream,
         max_tokens: opts.max_tokens,
         output_config: opts.effort.as_deref().map(|effort| OutputConfig { effort }),
-        thinking: encode_thinking(opts),
+        thinking: encode_thinking(req),
         cache_control: opts.cache_control.as_ref().map(|c| CacheControlSpec {
             kind: "ephemeral",
             ttl: c.ttl.as_deref(),
@@ -235,22 +261,19 @@ fn encode_tool_choice(opts: &ResolvedWireParams) -> Option<ToolChoiceSpec<'_>> {
     }
 }
 
-fn encode_thinking(opts: &ResolvedWireParams) -> Option<ThinkingSpec<'_>> {
-    match (opts.thinking.as_deref(), opts.thinking_display.as_deref()) {
-        (Some(kind), display) => Some(ThinkingSpec {
-            kind,
-            budget_tokens: (kind == "enabled")
-                .then_some(opts.thinking_budget_tokens)
-                .flatten(),
-            display: matches!(kind, "adaptive" | "enabled")
-                .then_some(display)
-                .flatten(),
+fn encode_thinking(req: &ModelRequest) -> Option<ThinkingSpec<'_>> {
+    let opts = &req.wire;
+    let display = opts.thinking_display.as_deref();
+    let kind = opts
+        .thinking
+        .as_deref()
+        .or_else(|| display.map(|_| "adaptive"))?;
+    Some(ThinkingSpec {
+        kind,
+        budget_tokens: opts.thinking_budget_tokens.filter(|_| kind == "enabled"),
+        block_binding: binds_thinking_blocks(req).then_some(BlockBinding {
+            prefix_mismatch_behavior: "drop_block",
         }),
-        (None, Some(display)) => Some(ThinkingSpec {
-            kind: "adaptive",
-            budget_tokens: None,
-            display: Some(display),
-        }),
-        (None, None) => None,
-    }
+        display: display.filter(|_| matches!(kind, "adaptive" | "enabled")),
+    })
 }

@@ -10,20 +10,17 @@ import {
     visibleDirectorySessions,
 } from "./grouping";
 
-const mk = (id: string, directory?: string) => ({
-    session: wireSession({
-        id,
-        ...(directory === undefined ? {} : { directory }),
-    }),
+const mk = (id: string, ...directories: string[]) => ({
+    session: wireSession({ id, directories }),
 });
 
 describe("groupSessions", () => {
-    it("groups sessions by directory in the order of the list", () => {
+    it("groups sessions by their first directory in the order of the list", () => {
         const groups = groupSessions([
             mk("a2", "/work/alpha"),
             mk("d1"),
             mk("b1", "/work/beta"),
-            mk("a1", "/work/alpha"),
+            mk("a1", "/work/alpha", "/work/beta"),
             mk("d2"),
         ]);
 

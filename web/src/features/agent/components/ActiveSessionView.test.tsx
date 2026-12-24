@@ -11,6 +11,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { refreshSessions } from "@/features/session";
 import type { Failure } from "@/gen/wire/Failure";
+import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
 import type { SendInputReply } from "@/gen/wire/SendInputReply";
@@ -59,6 +60,8 @@ const rpc = vi.hoisted(() => ({
     abortSession: vi.fn<(req: object) => Promise<void>>(),
     takeControl: vi.fn<(req: object) => Promise<Session>>(),
     releaseControl: vi.fn<(req: object) => Promise<void>>(),
+    listDirectories: vi.fn<(req: object) => Promise<ListDirectoriesReply>>(),
+    setSessionDirectories: vi.fn<(req: object) => Promise<Session>>(),
     watchSession:
         vi.fn<
             (req: object, signal: AbortSignal) => AsyncIterable<SessionFrame>
@@ -70,10 +73,24 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
-    const { watchSessions, watchSession, getDraft, setDraft, ...answers } = rpc;
+    const {
+        watchSessions,
+        watchSession,
+        getDraft,
+        setDraft,
+        listDirectories,
+        setSessionDirectories,
+        ...answers
+    } = rpc;
     return {
         agentClient: { execute: executeWith(answers), watchSession },
-        sessionClient: { watchSessions, getDraft, setDraft },
+        sessionClient: {
+            watchSessions,
+            getDraft,
+            setDraft,
+            listDirectories,
+            setSessionDirectories,
+        },
     };
 });
 
@@ -225,6 +242,8 @@ beforeEach(() => {
     );
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
+    rpc.listDirectories.mockResolvedValue({ current: "/", entries: [] });
+    rpc.setSessionDirectories.mockResolvedValue(wireSession({ id: "c1" }));
 });
 
 afterEach(() => {
@@ -872,4 +891,49 @@ it("mirrors the draft of another client, stops its run, and focuses the composer
     expect(document.activeElement).toBe(composer());
     expect(screen.queryByRole("button", { name: "Taking over…" })).toBeNull();
     expect(rpc.setDraft).not.toHaveBeenCalled();
+});
+
+it("changes the directories of an idle session and only lists them during a run or without control", async () => {
+    const user = userEvent.setup();
+    const source = watchNext();
+    await renderAnswered();
+    await listRow({ control: "yours", directories: ["/work/a", "/work/b"] });
+
+    await user.click(button("a +1"));
+    await user.click(button("Remove a"));
+    await user.click(button("Save"));
+    expect(rpc.setSessionDirectories).toHaveBeenCalledExactlyOnceWith({
+        sessionId: "c1",
+        directories: ["/work/b"],
+    });
+    await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    await user.type(composer(), "Go{Enter}");
+    await push(source, eventFrame(1, turnStarted("u-sent", "Go", "a1")));
+    await user.click(button("a +1"));
+    const dialog = screen.getByRole("dialog", { name: "Directories" });
+    expect(dialog.textContent).toContain("/work/b");
+    expect(screen.queryByRole("button", { name: "Remove a" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+    await push(
+        source,
+        eventFrame(
+            2,
+            ...turnDone(
+                question("u-sent", "Go", { parentId: "a1" }),
+                answer("a2", "Done", "u-sent"),
+            ),
+        ),
+    );
+    expect(
+        await screen.findByRole("button", { name: "Remove a" }),
+    ).toBeDefined();
+
+    await listRow({ leafId: "a2", directories: ["/work/a", "/work/b"] });
+    await waitFor(() => {
+        expect(screen.queryByRole("button", { name: "Remove a" })).toBeNull();
+    });
 });

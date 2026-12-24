@@ -25,7 +25,6 @@ import { SessionStage } from "./SessionStage";
 
 export interface ActiveSessionViewProps {
     sessionId: string;
-    directory?: string | undefined;
     providers: readonly Provider[];
     onOpenProviders: () => void;
     onOpenProvider: (providerId: string) => void;
@@ -40,7 +39,6 @@ export interface ActiveSessionViewProps {
  */
 export function ActiveSessionView({
     sessionId,
-    directory,
     providers,
     onOpenProviders,
     onOpenProvider,
@@ -188,9 +186,12 @@ export function ActiveSessionView({
                                     onToggle: () => rightPane.toggle("params"),
                                 }}
                             />
-                            {directory !== undefined && (
-                                <SessionDirectoryBadge directory={directory} />
-                            )}
+                            <SessionDirectoryBadge
+                                sessionId={sessionId}
+                                editable={
+                                    control === "active" && run === undefined
+                                }
+                            />
                             <PickerTrigger
                                 label={t("session.treeButton", {
                                     count: pathCount,

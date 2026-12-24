@@ -40,7 +40,7 @@ const session = (
         id,
         title,
         ...(ageMs === undefined ? {} : { updatedAt: NOW - ageMs }),
-        ...(directory === undefined ? {} : { directory }),
+        directories: directory === undefined ? [] : [directory],
         ...extra,
     });
 
@@ -143,6 +143,25 @@ it("shows placeholders, then sessions grouped by directory with active markers",
     ).toBeUndefined();
 });
 
+it("lists a session of several directories once, under the first, and counts the others", async () => {
+    const user = userEvent.setup();
+    list({
+        ...session("c1", "Trip plans"),
+        directories: ["/work/alpha", "/work/beta", "/work/gamma"],
+    });
+
+    renderList();
+
+    expect(
+        (await screen.findByRole("button", { name: "alpha" })).textContent,
+    ).toBe("alpha");
+    expect(screen.queryByRole("button", { name: "beta" })).toBeNull();
+    const row = screen.getByRole("button", { name: /^Trip plans/u });
+    expect(row.textContent).toContain("+2");
+    await user.hover(row);
+    expect(await screen.findByText("3 directories")).toBeDefined();
+});
+
 it("renders error state when initial load fails and recovers on Retry", async () => {
     const user = userEvent.setup();
     list(session("c1", "Trip plans", 0, "/work/alpha"));
@@ -162,7 +181,7 @@ it("renders error state when initial load fails and recovers on Retry", async ()
 
 it("highlights the active new-session directory header and starts new sessions in directories", async () => {
     const user = userEvent.setup();
-    const onNewInDirectory = vi.fn<(dir: string | undefined) => void>();
+    const onNewInDirectory = vi.fn<(directories: string[]) => void>();
     renderList({
         activeSessionId: undefined,
         activeNewDirectory: "/work/alpha",
@@ -186,8 +205,8 @@ it("highlights the active new-session directory header and starts new sessions i
         }),
     );
 
-    expect(onNewInDirectory).toHaveBeenNthCalledWith(1, "/work/alpha");
-    expect(onNewInDirectory).toHaveBeenNthCalledWith(2, undefined);
+    expect(onNewInDirectory).toHaveBeenNthCalledWith(1, ["/work/alpha"]);
+    expect(onNewInDirectory).toHaveBeenNthCalledWith(2, []);
 });
 
 it("highlights Default workspace when new-session directory is undefined", async () => {

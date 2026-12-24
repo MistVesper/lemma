@@ -10,15 +10,15 @@ export const VISIBLE_SESSION_LIMIT = 4;
 const COLLAPSE_THRESHOLD = 5;
 
 /**
- * Groups `sessions` by bound directory (`""` for default workspace), keeping
- * their order.
+ * Groups `sessions` by their first bound directory (`""` for default
+ * workspace), keeping their order.
  */
 export function groupSessions(
     sessions: readonly ListedSession[],
 ): DirectoryGroup[] {
     const byDirectory = new Map<string, ListedSession[]>();
     for (const listed of sessions) {
-        const key = listed.session.directory ?? "";
+        const key = listed.session.directories[0] ?? "";
         const items = byDirectory.get(key);
         if (items === undefined) {
             byDirectory.set(key, [listed]);

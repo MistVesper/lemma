@@ -29,7 +29,7 @@ interface SessionGroupsProps {
     activeNewDirectory?: string | undefined;
     isNewSessionView: boolean;
     onOpenSession: (id: string) => void;
-    onNewInDirectory?: ((directory: string | undefined) => void) | undefined;
+    onNewInDirectory?: ((directories: string[]) => void) | undefined;
     onRequestRename: (session: Session) => void;
     onDeleteSession: (id: string) => void;
 }

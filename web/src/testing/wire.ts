@@ -100,6 +100,7 @@ export const wireCapabilityItem = (
 export const wireSession = (init: Init<Session, "id">): Session => ({
     title: "",
     updatedAt: 0,
+    directories: [],
     control: "yours",
     draft: "",
     ...init,

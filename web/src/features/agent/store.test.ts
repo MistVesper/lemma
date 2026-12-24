@@ -131,7 +131,11 @@ const nextSource = (): FrameSource => {
 };
 
 const startNew = (content: string) =>
-    state().startNewSession({ directory: "/work", target: TARGET, content });
+    state().startNewSession({
+        directories: ["/work"],
+        target: TARGET,
+        content,
+    });
 
 const sessionFrames = frameSource<SessionListFrame>();
 
@@ -648,7 +652,9 @@ describe("startNewSession", () => {
             expect(lastTurn()?.state).toEqual({ case: "done" });
         });
 
-        expect(rpc.createSession).toHaveBeenCalledWith({ directory: "/work" });
+        expect(rpc.createSession).toHaveBeenCalledWith({
+            directories: ["/work"],
+        });
         expect(state().sessionId).toBe("s-new");
         expect(state().drafts).toEqual({});
         expect(lastTurn()?.reply?.text).toBe("welcome");

@@ -5,11 +5,13 @@ import type { DeleteProviderRequest } from "@/gen/wire/DeleteProviderRequest";
 import type { DeleteSessionRequest } from "@/gen/wire/DeleteSessionRequest";
 import type { FetchModelsRequest } from "@/gen/wire/FetchModelsRequest";
 import type { GetDraftRequest } from "@/gen/wire/GetDraftRequest";
+import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import type { NewModelsRequest } from "@/gen/wire/NewModelsRequest";
 import type { ReleaseControlRequest } from "@/gen/wire/ReleaseControlRequest";
 import type { RenameSessionRequest } from "@/gen/wire/RenameSessionRequest";
 import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
+import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
 import type { SetWebProviderOrderRequest } from "@/gen/wire/SetWebProviderOrderRequest";
 import type { UpdateProviderRequest } from "@/gen/wire/UpdateProviderRequest";
 import type { UpdateWebProviderRequest } from "@/gen/wire/UpdateWebProviderRequest";
@@ -36,6 +38,10 @@ export const sessionClient = {
         watch({ method: "watchSessions" }, signal),
     createSession: (params: CreateSessionRequest) =>
         call({ method: "createSession", params }),
+    setSessionDirectories: (params: SetSessionDirectoriesRequest) =>
+        call({ method: "setSessionDirectories", params }),
+    listDirectories: (params: ListDirectoriesRequest, signal: AbortSignal) =>
+        call({ method: "listDirectories", params }, signal),
     renameSession: (params: RenameSessionRequest) =>
         call({ method: "renameSession", params }),
     deleteSession: (params: DeleteSessionRequest) =>

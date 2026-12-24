@@ -99,6 +99,7 @@ fn expected_keys() -> BTreeSet<&'static str> {
         FailureReason::ProviderNotFound => Some("failure.reason.providerNotFound"),
         FailureReason::MessageNotFound => Some("failure.reason.messageNotFound"),
         FailureReason::DirectoryNotFound => Some("failure.reason.directoryNotFound"),
+        FailureReason::DataDirForbidden => Some("failure.reason.dataDirForbidden"),
         FailureReason::ModelNotFound => Some("failure.reason.modelNotFound"),
         FailureReason::SessionBusy => Some("failure.reason.sessionBusy"),
         FailureReason::SessionControlledElsewhere =>

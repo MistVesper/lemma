@@ -18,6 +18,9 @@ failure:
     directoryNotFound:
       en: "This directory doesn't exist, choose another one"
       zh: "该目录不存在，请重新选择"
+    dataDirForbidden:
+      en: "Lemma's data directory can't be added to a session, choose another directory"
+      zh: "不能将 Lemma 的数据目录添加到会话，请选择其他目录"
     modelNotFound:
       en: "This model can't be found, choose another one"
       zh: "找不到该模型，请选择其他模型"

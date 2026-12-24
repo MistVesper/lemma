@@ -32,9 +32,13 @@ pub enum AgentError {
     /// The session store failed.
     #[error("store: {0}")]
     Store(String),
-    /// The directory the session is bound to no longer exists.
+    /// The directory is not an absolute path to an existing directory, or a bound one no longer
+    /// exists.
     #[error("directory not found: {0}")]
     DirectoryNotFound(String),
+    /// The directory is the data directory or inside it.
+    #[error("directory inside the data directory: {0}")]
+    DataDirForbidden(String),
     /// The session's generated workspace could not be created.
     #[error("create workspace: {0}")]
     Workspace(String),
@@ -56,6 +60,7 @@ impl From<SessionError> for AgentError {
             SessionError::MessageNotFound => Self::MessageNotFound,
             SessionError::InvalidBranchPoint => Self::InvalidBranchPoint,
             SessionError::DirectoryNotFound(dir) => Self::DirectoryNotFound(dir),
+            SessionError::DataDirForbidden(dir) => Self::DataDirForbidden(dir),
             other @ (SessionError::TitleRequired
             | SessionError::Missing(_)
             | SessionError::Store(_)) => Self::Store(other.to_string()),

@@ -46,6 +46,7 @@ pub(crate) fn failure_actions(failure: &ClientFailure) -> Vec<FailureAction> {
         | FailureReason::ProviderNotFound
         | FailureReason::MessageNotFound
         | FailureReason::DirectoryNotFound
+        | FailureReason::DataDirForbidden
         | FailureReason::SessionBusy
         | FailureReason::SessionControlledElsewhere
         | FailureReason::ApiKeyRequired

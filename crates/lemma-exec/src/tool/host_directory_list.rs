@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use tokio::task;
 
+use crate::tool::host_directory_error::HostDirectoryError;
+
 /// Directories a user can open from one place of the host file system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostDirectoryList {
@@ -36,24 +38,35 @@ pub struct HostDirectoryEntry {
 ///
 /// # Errors
 ///
-/// The [`io::Error`] when the directory is missing, is not a directory, cannot be
-/// read, or has a path that is not Unicode.
+/// [`HostDirectoryError::Forbidden`] when `path` leads to `forbidden_dir` or inside it,
+/// and [`HostDirectoryError::Io`] when the directory is missing, is not a directory,
+/// cannot be read, or has a path that is not Unicode.
 pub async fn list_host_directories(
     path: Option<&Path>,
     forbidden_dir: Option<&Path>,
-) -> io::Result<HostDirectoryList> {
+) -> Result<HostDirectoryList, HostDirectoryError> {
     let path = path.map(Path::to_path_buf);
     let forbidden_dir = forbidden_dir.map(Path::to_path_buf);
     task::spawn_blocking(move || match path {
         Some(path) => list_children(&path, forbidden_dir.as_deref()),
         None => list_start(forbidden_dir.as_deref()),
     })
-    .await?
+    .await
+    .map_err(io::Error::from)?
 }
 
-fn list_children(path: &Path, forbidden_dir: Option<&Path>) -> io::Result<HostDirectoryList> {
+fn list_children(
+    path: &Path,
+    forbidden_dir: Option<&Path>,
+) -> Result<HostDirectoryList, HostDirectoryError> {
     let canonical = fs::canonicalize(path)?;
     let forbidden_dir = forbidden_dir.and_then(|dir| fs::canonicalize(dir).ok());
+    if forbidden_dir
+        .as_ref()
+        .is_some_and(|forbidden| canonical.starts_with(forbidden))
+    {
+        return Err(HostDirectoryError::Forbidden);
+    }
     let mut entries = Vec::new();
     for entry in fs::read_dir(&canonical)?.flatten() {
         let Some(target) = directory_target(&entry) else {
@@ -85,7 +98,7 @@ fn list_children(path: &Path, forbidden_dir: Option<&Path>) -> io::Result<HostDi
 }
 
 #[cfg(windows)]
-fn list_start(_forbidden_dir: Option<&Path>) -> io::Result<HostDirectoryList> {
+fn list_start(_forbidden_dir: Option<&Path>) -> Result<HostDirectoryList, HostDirectoryError> {
     let drives = ('A'..='Z').map(|letter| PathBuf::from(format!("{letter}:\\")));
     let entries = env::home_dir()
         .into_iter()
@@ -105,7 +118,7 @@ fn list_start(_forbidden_dir: Option<&Path>) -> io::Result<HostDirectoryList> {
 }
 
 #[cfg(not(windows))]
-fn list_start(forbidden_dir: Option<&Path>) -> io::Result<HostDirectoryList> {
+fn list_start(forbidden_dir: Option<&Path>) -> Result<HostDirectoryList, HostDirectoryError> {
     if let Some(home) = env::home_dir()
         && let Ok(list) = list_children(&home, forbidden_dir)
     {

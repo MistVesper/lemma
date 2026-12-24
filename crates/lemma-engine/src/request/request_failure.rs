@@ -45,6 +45,9 @@ pub(super) fn from_session(error: SessionError) -> Failure {
         SessionError::DirectoryNotFound(directory) => {
             Failure::new(FailureReason::DirectoryNotFound, directory)
         }
+        SessionError::DataDirForbidden(directory) => {
+            Failure::new(FailureReason::DataDirForbidden, directory)
+        }
         SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
             internal(error.to_string())
         }
@@ -62,6 +65,9 @@ pub(super) fn from_agent(error: AgentError) -> Failure {
         AgentError::SessionBusy => rejected(FailureReason::SessionBusy),
         AgentError::DirectoryNotFound(directory) => {
             Failure::new(FailureReason::DirectoryNotFound, directory)
+        }
+        AgentError::DataDirForbidden(directory) => {
+            Failure::new(FailureReason::DataDirForbidden, directory)
         }
         AgentError::InvalidBranchPoint | AgentError::Store(_) | AgentError::Workspace(_) => {
             internal(error.to_string())

@@ -10,8 +10,9 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use lemma_exec::tool::{
-    BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, LocalExecEnv, ReadFileTool,
-    ToolError, ToolOutput, ToolRegistry, WriteFileTool, list_host_directories,
+    BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, HostDirectoryError,
+    LocalExecEnv, ReadFileTool, ToolError, ToolOutput, ToolRegistry, WriteFileTool,
+    list_host_directories,
 };
 use serde_json::{Value, json};
 use tokio::time;
@@ -1080,8 +1081,40 @@ async fn listing_a_missing_path_or_a_file_fails() -> Result<(), Box<dyn Error>> 
 
     for path in [&file, &workspace.0.join("missing")] {
         let listed = list_host_directories(Some(path), None).await;
-        assert!(listed.is_err(), "{path:?}: {listed:?}");
+        assert!(
+            matches!(listed, Err(HostDirectoryError::Io(_))),
+            "{path:?}: {listed:?}"
+        );
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_the_forbidden_directory_or_anything_inside_it_fails() -> Result<(), Box<dyn Error>>
+{
+    let workspace = Workspace::new()?;
+    let data = workspace.0.join("data");
+    fs::create_dir_all(data.join("sessions"))?;
+    fs::create_dir(workspace.0.join("data-backup"))?;
+    let link = workspace.0.join("link");
+    link_dir(&data, &link)?;
+
+    for path in [
+        &data,
+        &data.join("sessions"),
+        &link,
+        &link.join("sessions"),
+        &workspace.0.join("data-backup").join("..").join("data"),
+    ] {
+        let listed = list_host_directories(Some(path), Some(&data)).await;
+        assert!(
+            matches!(listed, Err(HostDirectoryError::Forbidden)),
+            "{path:?}: {listed:?}"
+        );
+    }
+    let sibling = workspace.0.join("data-backup");
+    let listed = list_host_directories(Some(&sibling), Some(&data)).await;
+    assert!(listed.is_ok(), "only the name starts alike: {listed:?}");
     Ok(())
 }
 

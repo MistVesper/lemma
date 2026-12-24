@@ -230,6 +230,7 @@ class SessionStageTest {
                 SessionSheet.None,
                 SessionSheet.ModelPicker,
                 SessionSheet.Tree,
+                SessionSheet.Usage,
                 SessionSheet.Step("step-1"),
                 SessionSheet.Code("msg-1", 3),
             )
@@ -316,6 +317,66 @@ class SessionStageTest {
         compose.onNodeWithContentDescription("Regenerate").performClick()
         assertEquals(2, api.calls.count { it.name == "sendInput" })
     }
+
+    @Test
+    fun theUsageButtonShowsTheContextAndOpensTheTokensOfEveryReply() {
+        api.onListMessages = { usedTree() }
+        openSession(showStage())
+
+        compose.onNodeWithText("20k / 1M context").performClick()
+
+        compose.onNodeWithText("Token usage").assertIsDisplayed()
+        for ((label, tokens) in
+            listOf(
+                "Input" to "32.3k",
+                "Cache read" to "8k",
+                "Output" to "1.3k",
+                "Reasoning" to "500",
+            )) {
+            compose.onNode(hasText(label) and hasText(tokens)).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Cache write").assertDoesNotExist()
+        compose.onAllNodesWithText("20k / 1M context").assertCountEquals(2)
+        Espresso.pressBack()
+        compose.onNodeWithText("Token usage").assertDoesNotExist()
+    }
+
+    @Test
+    fun theUsageButtonShowsTheTotalWhileNoModelTellsItsContextWindow() {
+        api.onListProviders = { emptyList() }
+        api.onListMessages = { usedTree() }
+        openSession(showStage())
+
+        compose.onNodeWithText("32.3k in · 1.3k out").performClick()
+
+        compose.onNodeWithText("Token usage").assertIsDisplayed()
+        compose.onNodeWithText("context", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSessionWithoutReportedTokensHasNoUsageButton() {
+        api.onListMessages = {
+            sampleMessageTree(listOf(userMessage("q1", "Hi"), reply("a1", "q1", "Hello")))
+        }
+        openSession(showStage())
+
+        compose.onNodeWithText("Hello").assertIsDisplayed()
+        compose.onNodeWithText("context", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(" in · ", substring = true).assertDoesNotExist()
+    }
+
+    /** Two turns whose replies reported their tokens, the first one those read from a cache. */
+    private fun usedTree(): ListMessagesReply =
+        sampleMessageTree(
+            listOf(
+                userMessage("q1", "Hi"),
+                reply("a1", "q1", "Hello")
+                    .copy(usage = usageOf(input = 12_345, output = 300, cacheRead = 8_000)),
+                userMessage("q2", "More", parentId = "a1"),
+                reply("a2", "q2", "Sure")
+                    .copy(usage = usageOf(input = 20_000, output = 1_000, reasoning = 500)),
+            )
+        )
 
     @Test
     fun aCodeBlockInAReplyOpensInASheetTitledWithItsLanguage() {

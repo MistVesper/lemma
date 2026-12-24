@@ -73,6 +73,7 @@ internal fun SessionStage(
     val openTree = { sheet = SessionSheet.Tree }
     val session = viewModel.openSession
     val status = session?.status
+    val usage = status?.let { usageSummary(it, viewModel.contextWindow) }
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
@@ -157,6 +158,9 @@ internal fun SessionStage(
                 )
             }
             status?.run?.let { RunningStatusRow(run = it, onStop = viewModel::stop) }
+            usage?.let {
+                SessionInfoRow(usage = it, onOpenUsage = { sheet = SessionSheet.Usage })
+            }
         }
     }
 
@@ -198,6 +202,8 @@ internal fun SessionStage(
                     onDismiss = closeSheet,
                 )
             }
+        SessionSheet.Usage ->
+            status?.let { UsageSheet(it, viewModel.contextWindow, onDismiss = closeSheet) }
         SessionSheet.None -> Unit
     }
 }

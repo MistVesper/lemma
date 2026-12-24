@@ -75,6 +75,10 @@ internal class AgentViewModel(
         pickModel(providers, picked ?: openSession?.lastModel, settings.getModelChoice())
     }
 
+    /** The tokens the selected model accepts; null while none is selected. */
+    val contextWindow: Long?
+        get() = selectedModel()?.second?.contextWindow
+
     val turnRunning: Boolean
         get() = startingTurn || openSession?.status?.run != null
 

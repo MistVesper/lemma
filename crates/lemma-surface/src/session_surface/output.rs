@@ -59,6 +59,8 @@ impl SessionSurface {
             path_count: self.transcript.tree.path_count(),
             tree_revision: self.transcript.tree.revision(),
             last_model: self.transcript.last_model(),
+            context_tokens: self.transcript.context_tokens(),
+            total_usage: self.transcript.tree.total_usage(),
         }
     }
 

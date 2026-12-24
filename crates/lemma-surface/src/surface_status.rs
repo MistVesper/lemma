@@ -1,3 +1,4 @@
+use lemma_core::Usage;
 use serde::{Deserialize, Serialize};
 
 use crate::client_failure::ClientFailure;
@@ -28,6 +29,13 @@ pub struct SurfaceStatus {
     /// Model of the latest reply on the active path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_model: Option<ModelChoice>,
+    /// Prompt tokens of the latest settled reply on the active path that reported them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_tokens: Option<i64>,
+    /// Tokens of every settled reply in the session, on any path; absent while none reported
+    /// them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_usage: Option<Usage>,
 }
 
 /// Whether the session is loaded.

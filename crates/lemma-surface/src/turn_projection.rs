@@ -1,5 +1,5 @@
 use lemma_core::wire::{ContentBlock, Message, MessageRole, MessageStatus};
-use lemma_core::{Failure, FailureReason};
+use lemma_core::{Failure, FailureReason, Usage};
 
 use crate::block_text;
 use crate::client_failure::ClientFailure;
@@ -51,6 +51,10 @@ impl<'turn> TurnSource<'turn> {
             Some(step) => !step.blocks().is_empty(),
             None => settled.is_some_and(|reply| !reply.blocks.is_empty()),
         };
+        let settled_usages = self
+            .answers
+            .iter()
+            .filter_map(|&position| self.tree.message(position).usage);
         TurnView {
             key: question.key,
             question_id: question.id,
@@ -59,6 +63,7 @@ impl<'turn> TurnSource<'turn> {
             state: self.state(settled),
             pending: self.open && !has_content,
             reply,
+            usage: Usage::sum(settled_usages),
             summary: StepSummary::of(&steps),
             steps,
         }

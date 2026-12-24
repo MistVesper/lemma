@@ -16,4 +16,5 @@ mod summaries;
 mod tree;
 mod turn_end;
 mod turns;
+mod usage;
 mod watching;

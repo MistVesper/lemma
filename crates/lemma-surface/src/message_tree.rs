@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use lemma_core::Usage;
 use lemma_core::wire::{Message, MessageRole, ToolResult};
 
 use crate::block_text;
@@ -16,6 +17,7 @@ pub(crate) struct MessageTree {
     is_parent: Vec<bool>,
     path: Vec<usize>,
     path_count: i32,
+    total_usage: Option<Usage>,
     revision: i32,
 }
 
@@ -27,6 +29,7 @@ impl MessageTree {
         self.parents.clear();
         self.is_parent.clear();
         self.path_count = 0;
+        self.total_usage = None;
         for message in messages {
             self.insert(message);
         }
@@ -129,6 +132,11 @@ impl MessageTree {
         self.path_count
     }
 
+    /// Tokens of every reply on any path; `None` while no reply reported any.
+    pub(crate) fn total_usage(&self) -> Option<Usage> {
+        self.total_usage
+    }
+
     /// Grows with every change of the messages, their labels, or the active leaf.
     pub(crate) fn revision(&self) -> i32 {
         self.revision
@@ -144,6 +152,7 @@ impl MessageTree {
         if !extends_a_path {
             self.path_count += 1;
         }
+        self.total_usage = Usage::sum(self.total_usage.into_iter().chain(message.usage));
         self.positions.insert(message.id.clone(), position);
         self.parents.push(parent);
         self.is_parent.push(false);

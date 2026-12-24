@@ -23,6 +23,8 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
     let exported = |name: &str| fs::read_to_string(out_dir.join(format!("{name}.ts")));
     let input = exported("SurfaceInput")?;
     let turn = exported("TurnView")?;
+    let status = exported("SurfaceStatus")?;
+    let usage = exported("Usage")?;
     let row = exported("TreeRow")?;
     let choice = exported("ModelChoice")?;
     let listed = exported("ListedSession")?;
@@ -31,6 +33,11 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
         (&input, r#"{ "case": "inspect", "value": string | null }"#),
         (&turn, "questionId?: string"),
         (&turn, "askedAt: number"),
+        (&turn, "usage?: Usage"),
+        (&status, "contextTokens?: number"),
+        (&status, "totalUsage?: Usage"),
+        (&usage, "input: number"),
+        (&usage, "cache_read?: number"),
         (&row, "rails: Array<TreeRail>"),
         (&choice, "providerId: string"),
         (&listed, "marker?: SessionMarker"),

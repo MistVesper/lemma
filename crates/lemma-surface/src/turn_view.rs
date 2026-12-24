@@ -1,3 +1,4 @@
+use lemma_core::Usage;
 use serde::{Deserialize, Serialize};
 
 use crate::client_failure::ClientFailure;
@@ -26,6 +27,9 @@ pub struct TurnView {
     /// The latest reply; absent before the first one starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<ReplyView>,
+    /// Tokens of every settled reply of the turn; absent while none reported them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
     /// Thinking, tool calls, and web searches in the order they happened.
     pub steps: Vec<StepView>,
     /// What the collapsed steps say.

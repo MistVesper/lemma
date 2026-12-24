@@ -42,7 +42,7 @@ npm ci
 
 | Variable | Reader | Meaning |
 | --- | --- | --- |
-| `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `workspaces/`, and `logs/` (default `./data`) |
+| `LEMMA_DATA_DIR` | `lemma-daemon` | Data directory for `lemma.lock`, `sessions/`, `providers.json`, `environment.json`, `drafts.json`, `workspaces/`, `scratch/`, and `logs/` (default `./data`) |
 | `LEMMA_PORT` | `lemma-daemon` | TCP port `lemma-daemon` binds on `127.0.0.1` (default `1025`) |
 | `RUST_LOG` | `lemma-daemon`, `lemma-napi`, `lemma-uniffi` | `tracing` filter directives for the console and `logs/` output (default `info`) |
 | `LEMMA_ENGINE_PROFILE` | `desktop/` | Cargo profile of `lemma-napi` for unpackaged runs (default `debug`) |

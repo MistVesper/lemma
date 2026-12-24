@@ -90,6 +90,7 @@ private fun reasonName(reason: FailureReason): String =
         FailureReason.DirectoryNotFound -> "failure_reason_directory_not_found"
         FailureReason.ModelNotFound -> "failure_reason_model_not_found"
         FailureReason.SessionBusy -> "failure_reason_session_busy"
+        FailureReason.SessionControlledElsewhere -> "failure_reason_session_controlled_elsewhere"
         FailureReason.ApiKeyRequired -> "failure_reason_api_key_required"
         FailureReason.EndpointMismatch -> "failure_reason_endpoint_mismatch"
         FailureReason.ApiKeyInvalid -> "failure_reason_api_key_invalid"

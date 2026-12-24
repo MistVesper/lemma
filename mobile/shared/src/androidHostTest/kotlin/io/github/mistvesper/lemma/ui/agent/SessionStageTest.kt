@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
@@ -69,10 +70,13 @@ import io.github.mistvesper.lemma.core.QueueDelivery
 import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.WebSearchSource
 import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.StepLabel
 import io.github.mistvesper.lemma.surface.TurnState
@@ -84,6 +88,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -1059,5 +1064,33 @@ class SessionStageTest {
         compose.onNodeWithText("Tree · 2 paths").assertIsDisplayed()
         compose.onNodeWithText("Restore branch").assertDoesNotExist()
         assertTrue(api.calls.none { it.name == "setSessionLeaf" })
+    }
+
+    @Test
+    @Config(qualifiers = TALL_SCREEN)
+    fun anObservedSessionShowsTheDraftOfItsWriterUntilATapTakesOver() {
+        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
+        api.onListMessages = {
+            forkedTree(running = true)
+                .copy(control = SessionControl.ELSEWHERE, draft = "typed elsewhere")
+        }
+        val taking = CompletableDeferred<Session>()
+        api.onTakeControl = { taking.await() }
+        val viewModel = showStage()
+        openSession(viewModel)
+
+        waitForText("typed elsewhere")
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("Stop").performClick()
+        compose.waitUntil { api.calls.any { it.name == "abortSession" } }
+
+        compose.onNodeWithText("Read-only here · tap to take over").performClick()
+        waitForText("Taking over…")
+        taking.complete(sampleSession("trip", "Trip").copy(draft = "typed elsewhere"))
+        compose.waitUntil { viewModel.control == ComposerControl.ACTIVE }
+
+        compose.onNodeWithText("Taking over…").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        assertEquals(emptyList(), api.draftWrites)
     }
 }

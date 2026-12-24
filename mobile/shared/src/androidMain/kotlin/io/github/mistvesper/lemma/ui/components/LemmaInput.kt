@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,7 @@ private const val MAX_LINES = 6
 /**
  * A box of [header] sections above a message field and a footer row of [footer] controls with a
  * round button that sends the text while [canSend]; [focusRequester] moves the keyboard focus into
- * the field.
+ * the field. An [overlay] covers the field and the footer, which are dimmed and read-only below it.
  */
 @Composable
 fun LemmaInput(
@@ -49,6 +50,7 @@ fun LemmaInput(
     canSend: Boolean,
     onSend: () -> Unit,
     focusRequester: FocusRequester,
+    overlay: (@Composable BoxScope.() -> Unit)?,
     header: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
     footer: @Composable RowScope.() -> Unit,
@@ -63,30 +65,42 @@ fun LemmaInput(
                 .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.lg)
     ) {
         header()
-        Box(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
-            if (state.text.isEmpty()) {
-                Text(
-                    text = placeholder,
-                    color = LemmaTheme.colors.subtleForeground,
-                    style = LemmaTheme.typography.reading,
-                )
+        Box {
+            Column(modifier = Modifier.alpha(if (overlay == null) 1f else DISABLED_ALPHA)) {
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                ) {
+                    if (state.text.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            color = LemmaTheme.colors.subtleForeground,
+                            style = LemmaTheme.typography.reading,
+                        )
+                    }
+                    BasicTextField(
+                        state = state,
+                        enabled = overlay == null,
+                        textStyle =
+                            LemmaTheme.typography.reading.copy(
+                                color = LemmaTheme.colors.foreground
+                            ),
+                        cursorBrush = SolidColor(LemmaTheme.colors.brand),
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    )
+                }
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    footer()
+                    SendButton(description = sendDescription, enabled = canSend, onClick = onSend)
+                }
             }
-            BasicTextField(
-                state = state,
-                textStyle =
-                    LemmaTheme.typography.reading.copy(color = LemmaTheme.colors.foreground),
-                cursorBrush = SolidColor(LemmaTheme.colors.brand),
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            footer()
-            SendButton(description = sendDescription, enabled = canSend, onClick = onSend)
+            overlay?.invoke(this)
         }
     }
 }

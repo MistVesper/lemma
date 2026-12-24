@@ -42,7 +42,6 @@ afterEach(() => {
 it("offers no desktop capabilities", () => {
     const adapter = new BrowserAdapter();
 
-    expect(adapter.directoryPicker).toBeNull();
     expect(adapter.titlebarHeight).toBe(0);
     adapter.window.setTitleBar("light");
     adapter.window.toggleMaximize();

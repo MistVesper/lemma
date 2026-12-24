@@ -8,8 +8,6 @@ import type {
 function ignoreWindowCommand(): void {}
 
 export class BrowserAdapter implements PlatformAdapter {
-    readonly directoryPicker = null;
-
     readonly window: WindowCapabilities = {
         setTitleBar: ignoreWindowCommand,
         toggleMaximize: ignoreWindowCommand,

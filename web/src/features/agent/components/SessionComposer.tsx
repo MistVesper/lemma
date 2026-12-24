@@ -144,11 +144,11 @@ export function SessionComposer({
                         disabled={disabled}
                         className="block field-sizing-content max-h-48 min-h-14 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-reading text-foreground outline-none placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50"
                     />
-                    <div className="flex items-center justify-between gap-2 px-2.5 pb-2">
-                        <div className="flex min-w-0 flex-1 items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pb-2">
+                        <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1">
                             {footerStart}
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="ml-auto flex shrink-0 items-center gap-1.5">
                             {streaming &&
                                 onSteer !== undefined &&
                                 sendAllowed && (

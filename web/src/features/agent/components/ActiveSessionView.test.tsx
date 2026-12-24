@@ -893,6 +893,51 @@ it("mirrors the draft of another client, stops its run, and focuses the composer
     expect(rpc.setDraft).not.toHaveBeenCalled();
 });
 
+it("fills the context window with the active path and totals the whole session", async () => {
+    const user = userEvent.setup();
+    rpc.listMessages.mockResolvedValue(
+        history(
+            [
+                question("u1", "First"),
+                answer("a1", "Reply 1", "u1", {
+                    usage: { input: 12_400, output: 300, cache_read: 8000 },
+                }),
+                answer("a1b", "Reply 2", "u1", {
+                    usage: { input: 600, output: 40 },
+                }),
+            ],
+            "a1",
+        ),
+    );
+    const { rerender } = render(viewOf());
+
+    await user.hover(
+        await screen.findByRole("button", { name: "12.4k / 128k context" }),
+    );
+    expect(await screen.findByText("Token usage")).toBeDefined();
+    expect(
+        screen
+            .getAllByRole("term")
+            .map((term) => [
+                term.textContent,
+                term.nextElementSibling?.textContent,
+            ]),
+    ).toEqual([
+        ["Input", "13,000"],
+        ["Cache read", "8,000"],
+        ["Output", "340"],
+    ]);
+
+    rerender(viewOf({ providers: [] }));
+    expect(button("13k in · 340 out")).toBeDefined();
+});
+
+it("shows no token usage while no reply reported any", async () => {
+    await renderAnswered();
+
+    expect(screen.queryByRole("button", { name: /context|in ·/u })).toBeNull();
+});
+
 it("changes the directories of an idle session and only lists them during a run or without control", async () => {
     const user = userEvent.setup();
     const source = watchNext();

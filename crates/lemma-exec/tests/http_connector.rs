@@ -277,7 +277,8 @@ async fn openai_ends_a_stream_without_a_done_chunk_with_done() -> Result<(), Box
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 3,
-                    output: 4
+                    output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -347,7 +348,8 @@ async fn anthropic_ignores_unknown_and_empty_stream_parts() -> Result<(), Box<dy
                 StopReason::Stop,
                 Some(Usage {
                     input: 5,
-                    output: 0
+                    output: 0,
+                    ..Default::default()
                 })
             ),
         ],
@@ -410,7 +412,8 @@ async fn gemini_maps_the_finish_reason_of_a_text_answer() -> Result<(), Box<dyn 
                     stop_reason,
                     Some(Usage {
                         input: 0,
-                        output: 7
+                        output: 7,
+                        ..Default::default()
                     })
                 ),
             ],
@@ -656,7 +659,8 @@ data: {\"type\":\"message_stop\"}\n";
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 25,
-                    output: 40
+                    output: 40,
+                    ..Default::default()
                 })
             ),
         ],
@@ -710,7 +714,8 @@ data: [DONE]\n";
                 StopReason::Stop,
                 Some(Usage {
                     input: 10,
-                    output: 4
+                    output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -876,7 +881,8 @@ async fn openai_reads_the_finish_reason_of_a_chunk_that_also_carries_usage()
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 3,
-                    output: 4
+                    output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -1034,7 +1040,8 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 5,
-                    output: 10
+                    output: 10,
+                    ..Default::default()
                 })
             ),
         ],
@@ -1222,6 +1229,7 @@ async fn openai_responses_streams_encrypted_reasoning_text_and_a_function_call()
                 Some(Usage {
                     input: 18,
                     output: 32,
+                    ..Default::default()
                 }),
             ),
         ],
@@ -1607,6 +1615,7 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
                 Some(Usage {
                     input: 11,
                     output: 5,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -1854,6 +1863,7 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
                 Some(Usage {
                     input: 42,
                     output: 19,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -1967,6 +1977,7 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
                 Some(Usage {
                     input: 10,
                     output: 4,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2113,6 +2124,7 @@ async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
                 Some(Usage {
                     input: 42,
                     output: 17,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2232,6 +2244,7 @@ async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
                 Some(Usage {
                     input: 15,
                     output: 9,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2368,6 +2381,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
                 Some(Usage {
                     input: 22,
                     output: 11,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2440,6 +2454,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
                 Some(Usage {
                     input: 10,
                     output: 5,
+                    ..Default::default()
                 }),
             ),
         ]

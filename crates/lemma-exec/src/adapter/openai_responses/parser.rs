@@ -98,11 +98,8 @@ impl Parser {
                     }
                 }
             }
-            if let Some(u) = resp.usage {
-                self.usage = Some(Usage {
-                    input: u.input_tokens.unwrap_or(0),
-                    output: u.output_tokens.unwrap_or(0),
-                });
+            if let Some(usage) = resp.usage {
+                self.usage = Some(usage.into());
             }
             if incomplete_max_tokens || resp.status.as_deref() == Some("incomplete") {
                 let reason = resp.incomplete_details.and_then(|d| d.reason);

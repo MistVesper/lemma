@@ -98,16 +98,25 @@ pub(super) struct ServerToolCall {
 #[derive(Deserialize)]
 pub(super) struct UsageMeta {
     #[serde(rename = "promptTokenCount")]
-    pub(super) prompt: Option<i64>,
+    prompt: Option<i64>,
+    #[serde(rename = "toolUsePromptTokenCount")]
+    tool_use_prompt: Option<i64>,
+    #[serde(rename = "cachedContentTokenCount")]
+    cached_content: Option<i64>,
     #[serde(rename = "candidatesTokenCount")]
-    pub(super) completion: Option<i64>,
+    candidates: Option<i64>,
+    #[serde(rename = "thoughtsTokenCount")]
+    thoughts: Option<i64>,
 }
 
 impl From<UsageMeta> for Usage {
     fn from(u: UsageMeta) -> Self {
         Self {
-            input: u.prompt.unwrap_or(0),
-            output: u.completion.unwrap_or(0),
+            input: u.prompt.unwrap_or(0) + u.tool_use_prompt.unwrap_or(0),
+            output: u.candidates.unwrap_or(0) + u.thoughts.unwrap_or(0),
+            cache_read: u.cached_content,
+            cache_write: None,
+            reasoning: u.thoughts,
         }
     }
 }

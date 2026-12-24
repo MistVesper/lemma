@@ -1,4 +1,4 @@
-use lemma_core::StopReason;
+use lemma_core::{StopReason, Usage};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::Value;
@@ -39,24 +39,45 @@ pub(super) struct ContentBlockStart {
     pub(super) content: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize)]
 pub(super) struct RawUsage {
-    pub(super) input_tokens: Option<i64>,
-    pub(super) cache_creation_input_tokens: Option<i64>,
-    pub(super) cache_read_input_tokens: Option<i64>,
-    pub(super) output_tokens: Option<i64>,
+    input_tokens: Option<i64>,
+    cache_creation_input_tokens: Option<i64>,
+    cache_read_input_tokens: Option<i64>,
+    output_tokens: Option<i64>,
 }
 
 impl RawUsage {
-    /// Input tokens billed for the request: uncached input plus cache writes and cache reads.
-    pub(super) fn input(&self) -> Option<i64> {
-        let reported = self.input_tokens.is_some()
-            || self.cache_creation_input_tokens.is_some()
-            || self.cache_read_input_tokens.is_some();
-        reported.then(|| {
-            self.input_tokens.unwrap_or(0)
-                + self.cache_creation_input_tokens.unwrap_or(0)
-                + self.cache_read_input_tokens.unwrap_or(0)
+    /// Takes every counter `later` reports and keeps the ones it leaves out.
+    pub(super) fn merge(&mut self, later: Self) {
+        self.input_tokens = later.input_tokens.or(self.input_tokens);
+        self.cache_creation_input_tokens = later
+            .cache_creation_input_tokens
+            .or(self.cache_creation_input_tokens);
+        self.cache_read_input_tokens = later
+            .cache_read_input_tokens
+            .or(self.cache_read_input_tokens);
+        self.output_tokens = later.output_tokens.or(self.output_tokens);
+    }
+
+    /// The usage of the generation, `None` when no counter was reported. `input_tokens`
+    /// leaves out cached tokens, which count towards the total input.
+    pub(super) fn usage(self) -> Option<Usage> {
+        let input = [
+            self.input_tokens,
+            self.cache_creation_input_tokens,
+            self.cache_read_input_tokens,
+        ];
+        let reported = input
+            .iter()
+            .chain([&self.output_tokens])
+            .any(Option::is_some);
+        reported.then(|| Usage {
+            input: input.into_iter().flatten().sum(),
+            output: self.output_tokens.unwrap_or(0),
+            cache_read: self.cache_read_input_tokens,
+            cache_write: self.cache_creation_input_tokens,
+            reasoning: None,
         })
     }
 }

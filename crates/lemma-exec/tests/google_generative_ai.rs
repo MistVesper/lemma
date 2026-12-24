@@ -68,10 +68,31 @@ async fn gemini_ignores_chunks_without_content_or_candidates() -> Result<(), Box
             Some(Usage {
                 input: 3,
                 output: 9,
+                ..Default::default()
             }),
         )],
         "events"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_counts_thoughts_as_output_and_tool_results_as_input() -> Result<(), Box<dyn Error>>
+{
+    let transport = ScriptedTransport::streaming(
+        "data: {\"candidates\":[{\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":100,\"toolUsePromptTokenCount\":20,\"cachedContentTokenCount\":64,\"candidatesTokenCount\":30,\"thoughtsTokenCount\":12}}\n\n",
+    );
+
+    let events = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), ask()).await?;
+
+    let usage = Usage {
+        input: 120,
+        output: 42,
+        cache_read: Some(64),
+        cache_write: None,
+        reasoning: Some(12),
+    };
+    assert_eq!(events, [done(StopReason::Stop, Some(usage))]);
     Ok(())
 }
 
@@ -160,6 +181,7 @@ async fn a_non_streaming_json_array_collects_grounding_from_server_tool_calls_an
                 Some(Usage {
                     input: 7,
                     output: 3,
+                    ..Default::default()
                 }),
             ),
         ],
@@ -213,6 +235,7 @@ async fn non_streaming_parts_without_text_emit_only_their_signature_and_call()
                 Some(Usage {
                     input: 11,
                     output: 4,
+                    ..Default::default()
                 }),
             ),
         ],

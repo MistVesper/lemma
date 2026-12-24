@@ -136,6 +136,7 @@ async fn openai_chat_json_emits_only_real_tool_calls_and_deduplicated_citations(
                 Some(Usage {
                     input: 12,
                     output: 3,
+                    ..Default::default()
                 }),
             ),
         ],
@@ -420,6 +421,62 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
             .is_some_and(|e| e.failure.detail.contains("exceed 128 per step")),
         "capped at 128 sparse tool indices without OOM"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_reads_the_usage_shapes_of_compatible_vendors() -> Result<(), Box<dyn Error>> {
+    let detailed = Usage {
+        input: 100,
+        output: 30,
+        cache_read: Some(64),
+        cache_write: Some(8),
+        reasoning: Some(12),
+    };
+    for (vendor, chunk, usage) in [
+        (
+            "OpenAI",
+            r#"{"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":30,"prompt_tokens_details":{"cached_tokens":64,"cache_creation_input_tokens":8},"completion_tokens_details":{"reasoning_tokens":12}}}"#,
+            detailed,
+        ),
+        (
+            "DeepSeek",
+            r#"{"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":30,"prompt_cache_hit_tokens":64,"prompt_cache_miss_tokens":36,"completion_tokens_details":{"reasoning_tokens":12}}}"#,
+            Usage {
+                cache_write: None,
+                ..detailed
+            },
+        ),
+        (
+            "Kimi",
+            r#"{"choices":[{"delta":{},"finish_reason":"stop","usage":{"prompt_tokens":100,"completion_tokens":30}}]}"#,
+            Usage {
+                input: 100,
+                output: 30,
+                ..Usage::default()
+            },
+        ),
+        (
+            "both places",
+            r#"{"choices":[{"delta":{},"usage":{"prompt_tokens":1,"completion_tokens":1}}],"usage":{"prompt_tokens":100,"completion_tokens":30}}"#,
+            Usage {
+                input: 100,
+                output: 30,
+                ..Usage::default()
+            },
+        ),
+    ] {
+        let transport = ScriptedTransport::streaming(&format!("data: {chunk}\n\ndata: [DONE]\n\n"));
+
+        let events = collect(
+            &transport,
+            endpoint(ApiFormat::OpenAiChatCompletions),
+            ask_streaming(),
+        )
+        .await?;
+
+        assert_eq!(events, [done(StopReason::Stop, Some(usage))], "{vendor}");
+    }
     Ok(())
 }
 

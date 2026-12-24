@@ -115,6 +115,30 @@ async fn openai_responses_encodes_reasoning_replay_without_optional_fields_and_s
 }
 
 #[tokio::test]
+async fn openai_responses_reports_cached_and_reasoning_tokens() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(&sse(&[
+        r#"{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":64},"output_tokens":30,"output_tokens_details":{"reasoning_tokens":12}}}}"#,
+    ]));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiResponses),
+        streaming_request(),
+    )
+    .await?;
+
+    let usage = Usage {
+        input: 100,
+        output: 30,
+        cache_read: Some(64),
+        cache_write: None,
+        reasoning: Some(12),
+    };
+    assert_eq!(events, [done(StopReason::Stop, Some(usage))]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn openai_responses_omits_unset_web_search_context_and_prompt_cache_fields()
 -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming(&sse(&[
@@ -256,7 +280,8 @@ async fn openai_responses_reads_refusals_and_skips_empty_and_unknown_json_output
                 StopReason::Stop,
                 Some(Usage {
                     input: 5,
-                    output: 3
+                    output: 3,
+                    ..Default::default()
                 })
             ),
         ],
@@ -293,7 +318,8 @@ async fn openai_responses_reports_length_for_an_incomplete_json_response()
                 StopReason::Length,
                 Some(Usage {
                     input: 7,
-                    output: 2
+                    output: 2,
+                    ..Default::default()
                 })
             ),
         ],
@@ -348,7 +374,8 @@ async fn openai_responses_pairs_function_call_events_by_item_id_without_output_i
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 9,
-                    output: 4
+                    output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -427,7 +454,8 @@ async fn openai_responses_waits_for_the_call_id_and_name_before_emitting_a_tool_
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 11,
-                    output: 6
+                    output: 6,
+                    ..Default::default()
                 })
             ),
         ],
@@ -638,7 +666,8 @@ async fn openai_responses_attaches_annotations_to_the_search_without_sources()
                 StopReason::Stop,
                 Some(Usage {
                     input: 12,
-                    output: 5
+                    output: 5,
+                    ..Default::default()
                 })
             ),
         ],

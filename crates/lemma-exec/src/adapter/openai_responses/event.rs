@@ -1,3 +1,4 @@
+use lemma_core::Usage;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
@@ -76,8 +77,36 @@ pub(super) struct ResponseSnapshot {
 
 #[derive(Deserialize)]
 pub(super) struct RawUsage {
-    pub(super) input_tokens: Option<i64>,
-    pub(super) output_tokens: Option<i64>,
+    input_tokens: Option<i64>,
+    output_tokens: Option<i64>,
+    input_tokens_details: Option<InputTokensDetails>,
+    output_tokens_details: Option<OutputTokensDetails>,
+}
+
+#[derive(Deserialize)]
+struct InputTokensDetails {
+    cached_tokens: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct OutputTokensDetails {
+    reasoning_tokens: Option<i64>,
+}
+
+impl From<RawUsage> for Usage {
+    fn from(raw: RawUsage) -> Self {
+        Self {
+            input: raw.input_tokens.unwrap_or(0),
+            output: raw.output_tokens.unwrap_or(0),
+            cache_read: raw
+                .input_tokens_details
+                .and_then(|details| details.cached_tokens),
+            cache_write: None,
+            reasoning: raw
+                .output_tokens_details
+                .and_then(|details| details.reasoning_tokens),
+        }
+    }
 }
 
 #[derive(Deserialize)]

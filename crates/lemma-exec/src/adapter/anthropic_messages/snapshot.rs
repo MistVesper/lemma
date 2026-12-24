@@ -1,5 +1,5 @@
 use lemma_core::{
-    ApiFormat, BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall, Usage,
+    ApiFormat, BoxEventStream, ModelError, StopReason, StreamEvent, ThinkingReplay, ToolCall,
 };
 use serde_json::Value;
 
@@ -8,7 +8,7 @@ use crate::adapter::http_transport::{self, ByteStream};
 use crate::adapter::request;
 use crate::adapter::sse;
 
-use super::event::{self, ContentBlockStart, MessageResponse};
+use super::event::{self, ContentBlockStart, MessageResponse, RawUsage};
 use super::web_search::ServerSearches;
 
 pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, ModelError> {
@@ -33,13 +33,7 @@ pub(super) async fn parse_json(bytes: ByteStream) -> Result<BoxEventStream, Mode
         None if called_tool => StopReason::ToolUse,
         None => StopReason::Stop,
     };
-    let usage = resp.usage.and_then(|u| {
-        let input = u.input();
-        (input.is_some() || u.output_tokens.is_some()).then(|| Usage {
-            input: input.unwrap_or(0),
-            output: u.output_tokens.unwrap_or(0),
-        })
-    });
+    let usage = resp.usage.and_then(RawUsage::usage);
     events.push(StreamEvent::Done { stop_reason, usage });
     Ok(sse::stream_events(events))
 }

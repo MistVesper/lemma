@@ -274,7 +274,9 @@ async fn anthropic_json_defaults_the_stop_reason_and_drops_tokenless_usage()
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 12,
-                    output: 0
+                    output: 0,
+                    cache_read: Some(12),
+                    ..Default::default()
                 })
             ),
         ],
@@ -367,7 +369,10 @@ async fn anthropic_json_usage_counts_cache_creation_and_cache_read_input_tokens(
                 StopReason::Stop,
                 Some(Usage {
                     input: 20,
-                    output: 42
+                    output: 42,
+                    cache_read: Some(3),
+                    cache_write: Some(7),
+                    reasoning: None,
                 })
             ),
         ],
@@ -431,6 +436,7 @@ async fn anthropic_json_ignores_empty_blocks_and_unknown_block_kinds() -> Result
                 Some(Usage {
                     input: 3,
                     output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -693,11 +699,36 @@ async fn anthropic_stream_usage_counts_cache_creation_and_cache_read_input_token
                 StopReason::Stop,
                 Some(Usage {
                     input: 20,
-                    output: 42
+                    output: 42,
+                    cache_read: Some(3),
+                    cache_write: Some(7),
+                    reasoning: None,
                 })
             ),
         ],
         "usage sums uncached, cache-creation, and cache-read input tokens"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_final_usage_replaces_only_the_counters_it_repeats() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(concat!(
+        "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10,\"cache_creation_input_tokens\":7,\"cache_read_input_tokens\":3,\"output_tokens\":1}}}\n\n",
+        "data: {\"type\":\"message_delta\",\"delta\":{},\"usage\":{\"input_tokens\":15,\"cache_read_input_tokens\":null,\"output_tokens\":42}}\n\n",
+        "data: {\"type\":\"message_stop\"}\n\n",
+    ));
+    let request = stream_request(vec![user("Hi")]);
+
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
+
+    let usage = Usage {
+        input: 25,
+        output: 42,
+        cache_read: Some(3),
+        cache_write: Some(7),
+        reasoning: None,
+    };
+    assert_eq!(events, [done(StopReason::Stop, Some(usage))]);
     Ok(())
 }

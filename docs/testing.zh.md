@@ -21,7 +21,7 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 
 - **Pull request 与 `main` CI**：运行报告 recipe 采集 LCOV 或 Kover XML 并上传至 Codecov，不因未覆盖行阻塞失败。
 - **网页端与桌面端严格审计**：通过 `--coverage.thresholds.100` 要求语句、分支、函数与行覆盖率全部达到 100%（排除项见 [web/vite.config.ts](../web/vite.config.ts) 与 [desktop/vitest.config.mts](../desktop/vitest.config.mts)）。
-- **Rust 严格审计**：通过 `cargo llvm-cov nextest` 检查整个工作区，任意未覆盖行或函数即失败（排除项见 [.cargo/config.toml](../.cargo/config.toml)）。运行 `just rust-cov-pkg <crate>` 可查看单个 crate 自身测试的覆盖率（`lemma-core` 等共享 crate 的完整覆盖由下游 crate 测试在 `just rust-cov-strict` 下共同计入）。
+- **Rust 严格审计**：通过 `cargo llvm-cov nextest` 检查整个 workspace，任意未覆盖行或函数即失败（排除项见 [.cargo/config.toml](../.cargo/config.toml)）。运行 `just rust-cov-pkg <crate>` 可查看单个 crate 自身测试的覆盖率（`lemma-core` 等共享 crate 的完整覆盖由下游 crate 测试在 `just rust-cov-strict` 下共同计入）。
 - **Android 严格审计**：通过 Kover 与 `verifyCoverage` 检查，任意未覆盖行、未调用方法或 Composable 函数外未命中分支即失败（排除项见 [mobile/androidApp/build.gradle.kts](../mobile/androidApp/build.gradle.kts)）。
 
 [codecov.yml](../codecov.yml) 将项目状态设为 `informational: true` 并关闭 patch 覆盖率状态，使 pull request 展示覆盖率变化而不阻塞功能迭代。各领域只在其按路径过滤的 CI 工作流运行时上传覆盖率，因此每个 flag 沿用（carryforward）最近一次报告。

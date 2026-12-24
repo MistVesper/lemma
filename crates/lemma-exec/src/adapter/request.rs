@@ -1,4 +1,4 @@
-use lemma_core::{ContentBlock, Message, ThinkingReplay};
+use lemma_core::{ContentBlock, Message, ModelRequest, ThinkingReplay};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -18,18 +18,18 @@ pub(crate) fn stringify_args(args: &Map<String, Value>) -> String {
 
 #[derive(Serialize)]
 pub(crate) struct OpenAiMessage<'msg> {
-    pub(crate) role: &'msg str,
-    pub(crate) content: String,
+    role: &'static str,
+    content: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) reasoning_content: Option<String>,
+    reasoning_content: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) tool_calls: Vec<OpenAiToolCall<'msg>>,
+    tool_calls: Vec<OpenAiToolCall<'msg>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) tool_call_id: Option<&'msg str>,
+    tool_call_id: Option<&'msg str>,
 }
 
 #[derive(Serialize)]
-pub(crate) struct OpenAiToolCall<'msg> {
+struct OpenAiToolCall<'msg> {
     id: &'msg str,
     #[serde(rename = "type")]
     kind: &'static str,
@@ -42,83 +42,33 @@ struct OpenAiToolFunction<'msg> {
     arguments: String,
 }
 
-pub(crate) fn openai_messages<'msg>(
-    messages: &'msg [Message],
-    system_prompt: Option<(&'static str, &'msg str)>,
-) -> Vec<OpenAiMessage<'msg>> {
-    let last_user = messages
-        .iter()
-        .rposition(|m| matches!(m, Message::User { .. }));
-    let mut out = Vec::with_capacity(messages.len() + usize::from(system_prompt.is_some()));
-    if let Some((role, prompt)) = system_prompt {
-        out.push(OpenAiMessage {
-            role,
-            content: prompt.to_owned(),
-            reasoning_content: None,
-            tool_calls: Vec::new(),
-            tool_call_id: None,
-        });
+pub(crate) fn openai_messages(request: &ModelRequest) -> Vec<OpenAiMessage<'_>> {
+    let mut out = Vec::with_capacity(request.messages.len() + 1);
+    if let Some(prompt) = &request.system_prompt {
+        let role = if request.capabilities.developer_role {
+            "developer"
+        } else {
+            "system"
+        };
+        out.push(plain(role, prompt.clone()));
     }
-    for (idx, m) in messages.iter().enumerate() {
-        match m {
-            Message::User { content } => out.push(OpenAiMessage {
-                role: "user",
-                content: text_of(content),
-                reasoning_content: None,
-                tool_calls: Vec::new(),
-                tool_call_id: None,
-            }),
-            Message::Assistant { content, .. } => {
-                let tool_calls: Vec<OpenAiToolCall<'msg>> = content
-                    .iter()
-                    .filter_map(|b| match b {
-                        ContentBlock::ToolCall(c) => Some(OpenAiToolCall {
-                            id: &c.id,
-                            kind: "function",
-                            function: OpenAiToolFunction {
-                                name: &c.name,
-                                arguments: stringify_args(&c.arguments),
-                            },
-                        }),
-                        _ => None,
-                    })
-                    .collect();
-                let reasoning_content =
-                    if last_user.is_some_and(|u| idx > u) && !tool_calls.is_empty() {
-                        let reasoning: String = content
-                            .iter()
-                            .filter_map(|b| match b {
-                                ContentBlock::Thinking(t) if t.replay.is_none() => {
-                                    Some(t.thinking.as_str())
-                                }
-                                _ => None,
-                            })
-                            .collect();
-                        (!reasoning.is_empty()).then_some(reasoning)
-                    } else {
-                        None
-                    };
-                out.push(OpenAiMessage {
-                    role: "assistant",
-                    content: text_of(content),
-                    reasoning_content,
-                    tool_calls,
-                    tool_call_id: None,
-                });
-            }
-            Message::ToolResult {
-                tool_call_id,
-                content,
-                ..
-            } => out.push(OpenAiMessage {
-                role: "tool",
-                content: text_of(content),
-                reasoning_content: None,
-                tool_calls: Vec::new(),
-                tool_call_id: Some(tool_call_id),
-            }),
-        }
-    }
+    let always_replay = request.capabilities.always_replay_reasoning;
+    out.extend(request.messages.iter().map(|message| match message {
+        Message::User { content } => plain("user", text_of(content)),
+        Message::Assistant { content, .. } => OpenAiMessage {
+            reasoning_content: reasoning_content(content, always_replay),
+            tool_calls: tool_calls(content),
+            ..plain("assistant", text_of(content))
+        },
+        Message::ToolResult {
+            tool_call_id,
+            content,
+            ..
+        } => OpenAiMessage {
+            tool_call_id: Some(tool_call_id),
+            ..plain("tool", text_of(content))
+        },
+    }));
     out
 }
 

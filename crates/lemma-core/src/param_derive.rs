@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use crate::endpoint::ApiFormat;
 use crate::model_param::{
@@ -16,10 +16,6 @@ pub(crate) fn derive_turn_plan(
     decoded: &BTreeMap<ParamKey, ParamValue>,
     web_search_mode: WebSearchMode,
 ) -> ResolvedTurnPlan {
-    let mounted: HashSet<ParamKey> = specs
-        .iter()
-        .filter_map(|s| ParamKey::parse(&s.key))
-        .collect();
     let mut wire = ResolvedWireParams::default();
     let mut prompt_cache_on = false;
     let mut prompt_cache_mode = None;
@@ -128,7 +124,7 @@ pub(crate) fn derive_turn_plan(
 
     let allow_local_search = web_search_mode == WebSearchMode::Tool;
     let allow_local_fetch = web_search_mode != WebSearchMode::Off;
-    let thinking_enabled = derive_thinking_enabled(api_format, capabilities, &mounted, &wire);
+    let thinking_enabled = !disables_thinking(&wire);
 
     ResolvedTurnPlan {
         tool_calling: capabilities.tools,
@@ -200,40 +196,19 @@ fn derive_builtin_web_search(
     })
 }
 
-fn derive_thinking_enabled(
-    api_format: ApiFormat,
-    capabilities: ModelCapabilities,
-    mounted: &HashSet<ParamKey>,
-    wire: &ResolvedWireParams,
-) -> bool {
-    let mounts_reasoning = mounted.iter().any(|key| key.is_reasoning());
-    match api_format {
-        ApiFormat::OpenAiChatCompletions => {
-            let disabled = wire.reasoning_effort.as_deref() == Some("none")
-                || wire.thinking.as_deref() == Some("disabled")
-                || wire.enable_thinking == Some(false);
-            mounts_reasoning && !disabled
-        }
-        ApiFormat::OpenAiResponses => {
-            (capabilities.encrypted_reasoning || mounts_reasoning)
-                && wire.reasoning_effort.as_deref() != Some("none")
-        }
-        ApiFormat::AnthropicMessages => {
-            mounts_reasoning && wire.thinking.as_deref() != Some("disabled")
-        }
-        ApiFormat::GoogleGenerativeAi => {
-            let disabled = wire.thinking_level.is_none() && wire.thinking_budget == Some(0);
-            mounts_reasoning && !disabled
-        }
-    }
-}
-
 /// Whether an Anthropic request turns thinking on, which rules out a forced tool call.
 fn sends_anthropic_thinking(wire: &ResolvedWireParams) -> bool {
     match wire.thinking.as_deref() {
         Some(kind) => matches!(kind, "enabled" | "adaptive"),
         None => wire.thinking_display.is_some(),
     }
+}
+
+fn disables_thinking(wire: &ResolvedWireParams) -> bool {
+    wire.thinking.as_deref() == Some("disabled")
+        || wire.enable_thinking == Some(false)
+        || wire.reasoning_effort.as_deref() == Some("none")
+        || wire.thinking_budget == Some(0)
 }
 
 fn enum_default(specs: &[ParamSpec], key: ParamKey) -> Option<String> {

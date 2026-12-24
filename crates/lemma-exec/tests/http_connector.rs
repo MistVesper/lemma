@@ -48,7 +48,8 @@ async fn openai_sends_history_tools_and_a_bearer_token() -> Result<(), Box<dyn E
                     { "role": "user", "content": "Hi" },
                     { "role": "assistant", "content": "Let me look.", "tool_calls": [call_1] },
                     { "role": "tool", "tool_call_id": "call-1", "content": r#"{"lines":2}"# },
-                    { "role": "assistant", "content": "", "tool_calls": [call_2] },
+                    { "role": "assistant", "content": "", "reasoning_content": "retry",
+                      "tool_calls": [call_2] },
                     { "role": "tool", "tool_call_id": "call-2", "content": "denied" },
                     { "role": "assistant", "content": "Done." },
                     { "role": "user", "content": "Thanks" },
@@ -1108,8 +1109,7 @@ async fn gemini_reports_a_stream_left_inside_a_thought_as_interrupted() -> Resul
 }
 
 #[tokio::test]
-async fn openai_replays_reasoning_content_on_active_turn_tool_calls_only()
--> Result<(), Box<dyn Error>> {
+async fn openai_replays_reasoning_content_of_every_turn() -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
     let req = ModelRequest {
         model: "deepseek-v4-pro".to_owned(),
@@ -1154,13 +1154,17 @@ async fn openai_replays_reasoning_content_on_active_turn_tool_calls_only()
     let sent = transport.sent();
     let msgs = &sent[0].body.as_ref().ok_or("missing body")?["messages"];
     assert_eq!(
-        msgs[1].get("reasoning_content"),
+        msgs[1]["reasoning_content"], "old thought",
+        "an earlier turn keeps its reasoning"
+    );
+    assert_eq!(
+        msgs[3].get("reasoning_content"),
         None,
-        "prior turn clears reasoning_content"
+        "a message without thinking sends no field"
     );
     assert_eq!(
         msgs[5]["reasoning_content"], "step 1 step 2",
-        "active tool loop preserves unsigned reasoning_content"
+        "reasoning another format signed is left out"
     );
     Ok(())
 }

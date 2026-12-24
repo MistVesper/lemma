@@ -431,6 +431,77 @@ fn new_models_start_from_the_defaults_their_format_requires() -> Result<(), serd
 }
 
 #[test]
+fn thinking_is_replayed_unless_a_sent_parameter_turns_it_off() {
+    use ApiFormat::{
+        AnthropicMessages, GoogleGenerativeAi, OpenAiChatCompletions, OpenAiResponses,
+    };
+
+    let text = |value: &str| ParamValue::Str(value.to_owned());
+    for (format, key, value, expected) in [
+        (
+            OpenAiChatCompletions,
+            "temperature",
+            ParamValue::Int(1),
+            true,
+        ),
+        (OpenAiChatCompletions, "thinking", text("enabled"), true),
+        (OpenAiChatCompletions, "thinking", text("disabled"), false),
+        (
+            OpenAiChatCompletions,
+            "enable_thinking",
+            ParamValue::Bool(false),
+            false,
+        ),
+        (
+            OpenAiChatCompletions,
+            "reasoning_effort",
+            text("none"),
+            false,
+        ),
+        (OpenAiResponses, "reasoning_effort", text("none"), false),
+        (OpenAiResponses, "reasoning_effort", text("low"), true),
+        (AnthropicMessages, "thinking", text("disabled"), false),
+        (AnthropicMessages, "thinking", text("between_tools"), true),
+        (
+            GoogleGenerativeAi,
+            "thinking_budget",
+            ParamValue::Int(0),
+            false,
+        ),
+        (
+            GoogleGenerativeAi,
+            "thinking_budget",
+            ParamValue::Int(-1),
+            true,
+        ),
+    ] {
+        let specs: Vec<ParamSpec> = PARAM_CATALOG
+            .iter()
+            .filter(|entry| entry.api_format == format && entry.key.as_str() == key)
+            .map(|entry| entry.template.to_param_spec(entry.key))
+            .collect();
+        let thinking_enabled = |params: HashMap<String, ParamValue>| {
+            resolve_turn_params(
+                format,
+                ModelCapabilities::default(),
+                &specs,
+                &TurnParams::Explicit(params),
+                WebSearchMode::Off,
+            )
+            .thinking_enabled
+        };
+
+        assert!(thinking_enabled(HashMap::new()), "{format:?} without {key}");
+        let sent = HashMap::from([(key.to_owned(), value.clone())]);
+        assert_eq!(
+            thinking_enabled(sent),
+            expected,
+            "{format:?} {key} {value:?}"
+        );
+    }
+}
+
+#[test]
 fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
     let specs = vec![
         ParamSpec {

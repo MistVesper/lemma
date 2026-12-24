@@ -6,15 +6,15 @@ mod common;
 use std::error::Error;
 
 use lemma_core::{
-    ApiFormat, BuiltinWebSearchWire, ContentBlock, Failure, FailureReason, ModelRequest,
-    PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent, ToolCall, Usage,
-    WebSearchContent, WebSearchSource,
+    ApiFormat, BuiltinWebSearchWire, ContentBlock, Failure, FailureReason, ModelCapabilities,
+    ModelRequest, PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay,
+    ToolCall, Usage, WebSearchContent, WebSearchSource,
 };
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint,
-    tool_result, user,
+    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint, text,
+    thinking, tool_result, user,
 };
 
 fn json_request() -> ModelRequest {
@@ -477,6 +477,57 @@ async fn openai_chat_reads_the_usage_shapes_of_compatible_vendors() -> Result<()
 
         assert_eq!(events, [done(StopReason::Stop, Some(usage))], "{vendor}");
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_sends_reasoning_on_every_reply_to_a_model_that_requires_it()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
+    let signed = ThinkingReplay::Anthropic {
+        signature: "sig".to_owned(),
+    };
+    let request = ModelRequest {
+        messages: vec![
+            user("Hi"),
+            assistant(
+                vec![ContentBlock::ToolCall(call("c1", "bash", json!({})))],
+                StopReason::ToolUse,
+            ),
+            tool_result("c1", "bash", "ok", false),
+            assistant(
+                vec![thinking("plan", Some(signed)), text("Done.")],
+                StopReason::Stop,
+            ),
+            assistant(vec![text("Anything else?")], StopReason::Stop),
+            user("No"),
+        ],
+        capabilities: ModelCapabilities {
+            always_replay_reasoning: true,
+            ..Default::default()
+        },
+        ..ask_streaming()
+    };
+
+    collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        request,
+    )
+    .await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    let sent: Vec<_> = body["messages"]
+        .as_array()
+        .ok_or("no messages")?
+        .iter()
+        .map(|message| message.get("reasoning_content").and_then(|r| r.as_str()))
+        .collect();
+    assert_eq!(
+        sent,
+        [None, Some(""), None, Some("plan"), Some(""), None],
+        "only assistant messages carry reasoning, empty when they have none"
+    );
     Ok(())
 }
 

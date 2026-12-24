@@ -29,6 +29,10 @@
 //!   its protocol fields and status select, with the diagnostic masked and
 //!   truncated to 8 KiB.
 //! - **No retries:** adapters never retry failed requests.
+//! - **Reasoning replay:** signed or encrypted reasoning goes back only to
+//!   the API format that issued it. A model that mounts
+//!   `always_replay_reasoning` also receives unsigned reasoning, and an empty
+//!   value where a message has none.
 //! - **History timestamps and web backends:** outgoing
 //!   [`ModelRequest`](lemma_core::ModelRequest) payloads omit persisted
 //!   thinking and tool-call `started_at`/`finished_at` timestamps;

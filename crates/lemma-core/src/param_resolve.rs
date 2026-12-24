@@ -138,7 +138,7 @@ pub struct ResolvedWireParams {
 pub struct ResolvedTurnPlan {
     /// Whether client function tools and tool history are active.
     pub tool_calling: bool,
-    /// Whether historical thinking blocks may be replayed in context.
+    /// Whether historical thinking blocks are replayed; true unless a parameter disables thinking.
     pub thinking_enabled: bool,
     /// Whether Lemma's local `web_search` tool may be offered.
     pub local_web_search: bool,

@@ -174,7 +174,7 @@ mod tests {
             ..ModelCapabilities::default()
         };
         let plan = resolve_turn_params(
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             capabilities,
             &[],
             &TurnParams::ModelDefaults,
@@ -186,7 +186,7 @@ mod tests {
             provider_id: Uuid::from_u128(100),
             model: "model".to_owned(),
             adapter: (),
-            api_format: ApiFormat::Anthropic,
+            api_format: ApiFormat::AnthropicMessages,
             context_window: 1000,
             plan,
         })

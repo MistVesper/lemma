@@ -15,12 +15,12 @@ use super::parser::Parser;
 /// Streams via `POST <base_url>/chat/completions`, or the endpoint's
 /// `api_path` in place of the path, with a bearer token.
 #[derive(Debug)]
-pub(crate) struct OpenAiCompatible<T> {
+pub(crate) struct OpenAiChatCompletions<T> {
     transport: T,
     endpoint: Endpoint,
 }
 
-impl<T: HttpTransport> OpenAiCompatible<T> {
+impl<T: HttpTransport> OpenAiChatCompletions<T> {
     pub(crate) fn new(transport: T, endpoint: Endpoint) -> Self {
         Self {
             transport,
@@ -29,7 +29,7 @@ impl<T: HttpTransport> OpenAiCompatible<T> {
     }
 }
 
-impl<T: HttpTransport> Adapter for OpenAiCompatible<T> {
+impl<T: HttpTransport> Adapter for OpenAiChatCompletions<T> {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let endpoint = &self.endpoint;
         let path = if endpoint.api_path.is_empty() {

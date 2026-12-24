@@ -54,7 +54,7 @@ impl Parser {
             vec![serde_json::from_slice(&raw).map_err(bad_body)?]
         };
         if chunks.iter().any(|chunk| chunk.error.is_some()) {
-            return Err(error::classify_bytes(ApiFormat::Gemini, &raw));
+            return Err(error::classify_bytes(ApiFormat::GoogleGenerativeAi, &raw));
         }
         let mut parser = Self::new(step);
         let mut events = Vec::new();
@@ -170,7 +170,7 @@ impl SseParser for Parser {
         let chunk: Chunk = serde_json::from_str(data)
             .map_err(|e| error::endpoint_mismatch(format!("bad chunk: {e}")))?;
         if chunk.error.is_some() {
-            return Err(error::classify(ApiFormat::Gemini, None, data));
+            return Err(error::classify(ApiFormat::GoogleGenerativeAi, None, data));
         }
         Ok(self.parse_chunk(chunk))
     }

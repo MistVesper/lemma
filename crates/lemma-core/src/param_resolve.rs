@@ -281,7 +281,8 @@ fn resolve_step_tool_choice(
     };
     let anthropic_thinking = matches!(wire.thinking.as_deref(), Some("enabled" | "adaptive"))
         || (wire.thinking.is_none() && wire.thinking_display.is_some());
-    if api_format == Some(ApiFormat::Anthropic) && projected == "any" && anthropic_thinking {
+    if api_format == Some(ApiFormat::AnthropicMessages) && projected == "any" && anthropic_thinking
+    {
         return Some("auto".to_owned());
     }
     Some(projected.to_owned())

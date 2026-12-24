@@ -10,10 +10,11 @@
 //! # Adapter invariants
 //!
 //! - **Base URLs and paths:** the API version segment belongs to `base_url`
-//!   for OpenAI-compatible endpoints (default `/v1`) and to the default path
-//!   for Anthropic (`/v1/messages`) and Gemini (`/v1beta/models/...`). A
-//!   Gemini path override may include `{model}`, which is substituted with the
-//!   model id; Gemini model list ids strip the `models/` prefix.
+//!   for OpenAI Chat Completions and OpenAI Responses (default `/v1`) and to
+//!   the default path for Anthropic Messages (`/v1/messages`) and Google
+//!   Generative AI (`/v1beta/models/...`). A Google Generative AI path
+//!   override may include `{model}`, which is substituted with the model id;
+//!   Google Generative AI model list ids strip the `models/` prefix.
 //! - **SSE framing and order:** lines end at CRLF, LF, or a lone CR, and a
 //!   leading UTF-8 BOM is dropped. Only `data:` lines are parsed; they join
 //!   until a blank line, a lone complete JSON line also ends its event, and a
@@ -38,14 +39,14 @@ mod anthropic_messages;
 mod connection;
 mod error;
 mod error_fields;
-mod gemini_generate;
+mod google_generative_ai;
 mod http_connector;
 mod http_transport;
 mod model_adapter;
 mod models;
 mod models_dev;
-mod open_ai_compatible;
-mod open_ai_responses;
+mod openai_chat_completions;
+mod openai_responses;
 mod redactor;
 mod request;
 mod sse;

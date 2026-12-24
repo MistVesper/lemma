@@ -14,7 +14,7 @@ const M1: ModelChoice = { providerId: "p1", model: "m1" };
 
 const chat = (
     temperature: number,
-    apiFormat: ApiFormat = "openai",
+    apiFormat: ApiFormat = "openai-chat-completions",
 ): Provider[] => [
     wireProvider({
         id: "p1",
@@ -130,7 +130,7 @@ it("switches the selected model's parameters and the session's web search mode",
 
 it("offers the built-in web search only under an API format that carries it", () => {
     const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7, "gemini"), M1),
+        useSessionRequest("s1", chat(0.7, "google-generative-ai"), M1),
     );
 
     act(() => {

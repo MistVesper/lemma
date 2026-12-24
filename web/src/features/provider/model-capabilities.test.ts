@@ -30,42 +30,40 @@ it("lists mounted capabilities once each, in display order", () => {
         params: [param("include_thoughts"), param("web_search_max_uses")],
     });
 
-    expect(modelCapabilities(model, "openai", CATALOG)).toEqual([
-        "image",
-        "audio",
-        "video",
-        "file",
-        "tools",
-        "reasoning",
-        "web",
-    ]);
+    expect(
+        modelCapabilities(model, "openai-chat-completions", CATALOG),
+    ).toEqual(["image", "audio", "video", "file", "tools", "reasoning", "web"]);
 });
 
 it("takes reasoning from the catalog and web search from the parameters of the API format", () => {
     const byReasoningParam = wireModel({ params: [param("include_thoughts")] });
     const byWebParam = wireModel({ params: [param("web_search_max_uses")] });
 
-    expect(modelCapabilities(byReasoningParam, "openai", CATALOG)).toEqual([
-        "reasoning",
-    ]);
-    expect(modelCapabilities(byReasoningParam, "openai", [])).toEqual([]);
-    expect(modelCapabilities(byWebParam, "anthropic", CATALOG)).toEqual([
-        "web",
-    ]);
-    expect(modelCapabilities(byWebParam, "openai", CATALOG)).toEqual([]);
+    expect(
+        modelCapabilities(byReasoningParam, "openai-chat-completions", CATALOG),
+    ).toEqual(["reasoning"]);
+    expect(
+        modelCapabilities(byReasoningParam, "openai-chat-completions", []),
+    ).toEqual([]);
+    expect(
+        modelCapabilities(byWebParam, "anthropic-messages", CATALOG),
+    ).toEqual(["web"]);
+    expect(
+        modelCapabilities(byWebParam, "openai-chat-completions", CATALOG),
+    ).toEqual([]);
 });
 
 it.each([
-    ["openai", "glm_web_search"],
-    ["gemini", "google_search"],
-    ["gemini", "url_context"],
+    ["openai-chat-completions", "glm_web_search"],
+    ["google-generative-ai", "google_search"],
+    ["google-generative-ai", "url_context"],
 ] as const)("shows the web search of %s for %s", (apiFormat, flag) => {
     const model = wireModel({
         capabilities: wireCapabilities({ [flag]: true }),
     });
 
     expect(modelCapabilities(model, apiFormat, [])).toEqual(["web"]);
-    expect(modelCapabilities(model, "openai_responses", [])).toEqual([]);
+    expect(modelCapabilities(model, "openai-responses", [])).toEqual([]);
 });
 
 it.each([

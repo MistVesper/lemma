@@ -119,7 +119,7 @@ impl Client {
         let provider = json!({
             "identifier": "silent",
             "name": "",
-            "apiFormat": "openai",
+            "apiFormat": "openai-chat-completions",
             "baseUrl": format!("http://{}", vendor.local_addr()?),
             "apiKey": "sk-1",
             "apiPath": "",

@@ -10,13 +10,14 @@ use crate::adapter::http_transport::TransportError;
 
 /// Classifies one provider answer that reports an error: a non-2xx `status` with its `body`, or
 /// the `body` of a 2xx answer that carries an error object or a mid-stream error event. An
-/// answer without a status takes the one its error object repeats (the Gemini `error.code`).
+/// answer without a status takes the one its error object repeats (the Google Generative AI
+/// `error.code`).
 ///
-/// Rows apply in this order and the first match wins: a Gemini `API_KEY_INVALID` reason; the
-/// unauthenticated statuses and kinds; the denied statuses and kinds; the Gemini
-/// `FAILED_PRECONDITION` status; a model the provider does not know; the remaining 404 answers;
-/// the context limit; an exhausted quota; a rate limit; an unclassified 429; the rejected
-/// requests; and the provider timeouts. Every other answer is a provider failure.
+/// Rows apply in this order and the first match wins: a Google Generative AI `API_KEY_INVALID`
+/// reason; the unauthenticated statuses and kinds; the denied statuses and kinds; the Google
+/// Generative AI `FAILED_PRECONDITION` status; a model the provider does not know; the remaining
+/// 404 answers; the context limit; an exhausted quota; a rate limit; an unclassified 429; the
+/// rejected requests; and the provider timeouts. Every other answer is a provider failure.
 pub(crate) fn classify(format: ApiFormat, status: Option<u16>, body: &str) -> ModelError {
     let fields = serde_json::from_str::<Value>(body)
         .ok()

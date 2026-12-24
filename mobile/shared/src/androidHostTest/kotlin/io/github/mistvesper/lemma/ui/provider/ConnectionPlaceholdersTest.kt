@@ -16,10 +16,10 @@ class ConnectionPlaceholdersTest {
                 ConnectionPlaceholders("https://api.example.com", "/v1beta/models/{model}:…"),
             ),
             listOf(
-                    ApiFormat.OPEN_AI_COMPATIBLE,
+                    ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
                     ApiFormat.OPEN_AI_RESPONSES,
-                    ApiFormat.ANTHROPIC,
-                    ApiFormat.GEMINI,
+                    ApiFormat.ANTHROPIC_MESSAGES,
+                    ApiFormat.GOOGLE_GENERATIVE_AI,
                 )
                 .map { connectionPlaceholders(it) },
         )

@@ -20,9 +20,9 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import lemma.mobile.shared.generated.resources.Res
-import lemma.mobile.shared.generated.resources.provider_api_format_anthropic
-import lemma.mobile.shared.generated.resources.provider_api_format_gemini
-import lemma.mobile.shared.generated.resources.provider_api_format_openai
+import lemma.mobile.shared.generated.resources.provider_api_format_anthropic_messages
+import lemma.mobile.shared.generated.resources.provider_api_format_google_generative_ai
+import lemma.mobile.shared.generated.resources.provider_api_format_openai_chat_completions
 import lemma.mobile.shared.generated.resources.provider_api_format_openai_responses
 import org.jetbrains.compose.resources.stringResource
 
@@ -78,8 +78,9 @@ private fun ApiFormat.label(): String =
     stringResource(
         when (this) {
             ApiFormat.OPEN_AI_RESPONSES -> Res.string.provider_api_format_openai_responses
-            ApiFormat.ANTHROPIC -> Res.string.provider_api_format_anthropic
-            ApiFormat.GEMINI -> Res.string.provider_api_format_gemini
-            ApiFormat.OPEN_AI_COMPATIBLE -> Res.string.provider_api_format_openai
+            ApiFormat.ANTHROPIC_MESSAGES -> Res.string.provider_api_format_anthropic_messages
+            ApiFormat.GOOGLE_GENERATIVE_AI -> Res.string.provider_api_format_google_generative_ai
+            ApiFormat.OPEN_AI_CHAT_COMPLETIONS ->
+                Res.string.provider_api_format_openai_chat_completions
         }
     )

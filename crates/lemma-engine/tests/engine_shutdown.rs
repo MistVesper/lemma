@@ -23,7 +23,7 @@ fn set_draft(text: &str) -> Request {
 async fn calls_are_rejected_from_shutdown_on() -> Result<(), Box<dyn Error>> {
     let (dir, engine) = open_engine().await?;
     let new_models = Request::NewModels(NewModelsRequest {
-        api_format: ApiFormat::Gemini,
+        api_format: ApiFormat::GoogleGenerativeAi,
         base_url: String::new(),
         ids: Vec::new(),
     });

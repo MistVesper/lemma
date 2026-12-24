@@ -129,7 +129,7 @@ impl SilentVendor {
             CreateProvider(CreateProviderRequest {
                 identifier: "silent".to_owned(),
                 name: String::new(),
-                api_format: ApiFormat::OpenAiCompatible,
+                api_format: ApiFormat::OpenAiChatCompletions,
                 base_url: serve(router).await?,
                 api_key: "sk-1".to_owned(),
                 api_path: String::new(),
@@ -351,7 +351,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
     )?);
     let provider_id = providers
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: format!("p-{}", Uuid::new_v4()),
             name: "Test".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),

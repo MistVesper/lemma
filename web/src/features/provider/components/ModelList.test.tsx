@@ -47,7 +47,7 @@ function Harness({
     const [models, setModels] = useState(initial);
     return (
         <ModelList
-            apiFormat="openai"
+            apiFormat="openai-chat-completions"
             models={models}
             capabilityCatalog={[]}
             paramCatalog={[]}
@@ -620,7 +620,7 @@ it("saves nothing when the engine returns only models the list already has", asy
 it("drops a stale save failure when the list is replaced", async () => {
     const user = userEvent.setup();
     const props = {
-        apiFormat: "openai" as const,
+        apiFormat: "openai-chat-completions" as const,
         capabilityCatalog: [],
         paramCatalog: [],
         onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>
@@ -664,7 +664,7 @@ it("drops a stale save failure when the list is replaced", async () => {
 it("keeps a failure when an update replaces the list with the same models", async () => {
     const user = userEvent.setup();
     const props = {
-        apiFormat: "openai" as const,
+        apiFormat: "openai-chat-completions" as const,
         capabilityCatalog: [],
         paramCatalog: [],
         onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>

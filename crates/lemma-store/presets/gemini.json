@@ -2,7 +2,7 @@
     "identifier": "gemini",
     "vendor": "google",
     "name": "Google Gemini",
-    "api_format": "gemini",
+    "api_format": "google-generative-ai",
     "base_url": "https://generativelanguage.googleapis.com",
     "models": [
         {

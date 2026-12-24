@@ -15,22 +15,22 @@ export const CONNECTION_PLACEHOLDERS: Record<
     ApiFormat,
     { baseUrl: string; apiPath: string; modelsPath: string }
 > = {
-    openai: {
+    "openai-chat-completions": {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/chat/completions",
         modelsPath: "/models",
     },
-    openai_responses: {
+    "openai-responses": {
         baseUrl: "https://api.example.com/v1",
         apiPath: "/responses",
         modelsPath: "/models",
     },
-    anthropic: {
+    "anthropic-messages": {
         baseUrl: "https://api.example.com",
         apiPath: "/v1/messages",
         modelsPath: "/v1/models",
     },
-    gemini: {
+    "google-generative-ai": {
         baseUrl: "https://api.example.com",
         apiPath: "/v1beta/models/{model}:…",
         modelsPath: "/v1beta/models",

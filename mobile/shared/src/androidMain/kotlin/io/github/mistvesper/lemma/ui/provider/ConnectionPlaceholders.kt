@@ -11,9 +11,10 @@ internal fun connectionPlaceholders(apiFormat: ApiFormat): ConnectionPlaceholder
     when (apiFormat) {
         ApiFormat.OPEN_AI_RESPONSES ->
             ConnectionPlaceholders("https://api.example.com/v1", "/responses")
-        ApiFormat.ANTHROPIC -> ConnectionPlaceholders("https://api.example.com", "/v1/messages")
-        ApiFormat.GEMINI ->
+        ApiFormat.ANTHROPIC_MESSAGES ->
+            ConnectionPlaceholders("https://api.example.com", "/v1/messages")
+        ApiFormat.GOOGLE_GENERATIVE_AI ->
             ConnectionPlaceholders("https://api.example.com", "/v1beta/models/{model}:…")
-        ApiFormat.OPEN_AI_COMPATIBLE ->
+        ApiFormat.OPEN_AI_CHAT_COMPLETIONS ->
             ConnectionPlaceholders("https://api.example.com/v1", "/chat/completions")
     }

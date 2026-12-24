@@ -36,7 +36,7 @@ fn chat_specs() -> Result<Vec<ParamSpec>, serde_json::Error> {
 /// The states of the chat model's controls, as JSON by parameter name.
 fn states_of(stored: Value) -> Result<Value, serde_json::Error> {
     let stored: States = serde_json::from_value(stored)?;
-    param_controls(ApiFormat::OpenAiCompatible, &chat_specs()?, &stored)
+    param_controls(ApiFormat::OpenAiChatCompletions, &chat_specs()?, &stored)
         .iter()
         .map(|control| Ok((control.name.clone(), serde_json::to_value(control.state())?)))
         .collect()
@@ -49,9 +49,13 @@ fn state_of(key: &str, domain: ParamDomain, stored: Option<ParamState>) -> Optio
         domain,
     };
     let stored = stored.map(|state| (key.to_owned(), state));
-    param_controls(ApiFormat::Gemini, &[spec], &stored.into_iter().collect())
-        .first()
-        .map(|control| control.state().clone())
+    param_controls(
+        ApiFormat::GoogleGenerativeAi,
+        &[spec],
+        &stored.into_iter().collect(),
+    )
+    .first()
+    .map(|control| control.state().clone())
 }
 
 #[test]
@@ -184,7 +188,7 @@ fn controls_carry_the_catalog_presentation_in_the_json_web_clients_read()
         { "key": "web_search_max_uses", "domain": { "kind": "bool", "default_value": true } }
     ]))?;
 
-    let controls = param_controls(ApiFormat::OpenAiCompatible, &specs, &States::new());
+    let controls = param_controls(ApiFormat::OpenAiChatCompletions, &specs, &States::new());
 
     let json = serde_json::to_value(&controls)?;
     assert_eq!(
@@ -246,7 +250,7 @@ fn turns_send_switched_on_values_and_web_ones_only_with_builtin_search()
         "temperature": { "kind": "float", "on": true, "value": 0.4 },
         "stop": { "kind": "list", "on": true, "value": ["END"] }
     }))?;
-    let controls = param_controls(ApiFormat::OpenAiCompatible, &chat_specs()?, &stored);
+    let controls = param_controls(ApiFormat::OpenAiChatCompletions, &chat_specs()?, &stored);
 
     let text = |value: &str| ParamValue::Str(value.to_owned());
     let mut sent = HashMap::from([

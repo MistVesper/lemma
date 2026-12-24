@@ -11,10 +11,10 @@ use serde_json::json;
 use crate::common::{ScriptedTransport, ask, collect, collect_outcomes, endpoint};
 
 const FORMATS: [ApiFormat; 4] = [
-    ApiFormat::OpenAiCompatible,
+    ApiFormat::OpenAiChatCompletions,
     ApiFormat::OpenAiResponses,
-    ApiFormat::Anthropic,
-    ApiFormat::Gemini,
+    ApiFormat::AnthropicMessages,
+    ApiFormat::GoogleGenerativeAi,
 ];
 
 struct Row {
@@ -88,28 +88,28 @@ fn rows() -> Vec<Row> {
     vec![
         Row {
             name: "D03 gemini API_KEY_INVALID reason",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 400,
             body: r#"{"error":{"code":400,"message":"API key not valid","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}"#,
             expected: api_key(),
         },
         Row {
             name: "D01 status 401",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 401,
             body: r#"{"error":{"message":"Incorrect API key provided","type":"invalid_request_error","code":"invalid_api_key"}}"#,
             expected: api_key(),
         },
         Row {
             name: "D01 anthropic authentication_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 401,
             body: r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#,
             expected: api_key(),
         },
         Row {
             name: "D01 gemini UNAUTHENTICATED",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 401,
             body: r#"{"error":{"code":401,"message":"API key not valid","status":"UNAUTHENTICATED"}}"#,
             expected: api_key(),
@@ -123,126 +123,126 @@ fn rows() -> Vec<Row> {
         },
         Row {
             name: "D02 anthropic permission_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 403,
             body: r#"{"type":"error","error":{"type":"permission_error","message":"not allowed"}}"#,
             expected: denied(),
         },
         Row {
             name: "D02 gemini PERMISSION_DENIED",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 403,
             body: r#"{"error":{"code":403,"message":"denied","status":"PERMISSION_DENIED"}}"#,
             expected: denied(),
         },
         Row {
             name: "D04 gemini FAILED_PRECONDITION",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 400,
             body: r#"{"error":{"code":400,"message":"billing not enabled","status":"FAILED_PRECONDITION"}}"#,
             expected: denied(),
         },
         Row {
             name: "D05 model_not_found",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 404,
             body: r#"{"error":{"message":"model not found","type":"invalid_request_error","code":"model_not_found"}}"#,
             expected: model(),
         },
         Row {
             name: "D06 other 404",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 404,
             body: r#"{"error":{"message":"no such route","type":"invalid_request_error"}}"#,
             expected: mismatch(),
         },
         Row {
             name: "D06 anthropic not_found_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 404,
             body: r#"{"type":"error","error":{"type":"not_found_error","message":"not found"}}"#,
             expected: mismatch(),
         },
         Row {
             name: "D06 gemini NOT_FOUND",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 404,
             body: r#"{"error":{"code":404,"message":"model missing","status":"NOT_FOUND"}}"#,
             expected: mismatch(),
         },
         Row {
             name: "D07 context_length_exceeded",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 400,
             body: r#"{"error":{"message":"too long","type":"invalid_request_error","code":"context_length_exceeded"}}"#,
             expected: context_limit(),
         },
         Row {
             name: "D09 status 402",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 402,
             body: r#"{"error":{"message":"payment required"}}"#,
             expected: quota(),
         },
         Row {
             name: "D09 anthropic billing_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 402,
             body: r#"{"type":"error","error":{"type":"billing_error","message":"credit problem"}}"#,
             expected: quota(),
         },
         Row {
             name: "D09 insufficient_quota",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 429,
             body: r#"{"error":{"message":"quota","type":"insufficient_quota","code":"insufficient_quota"}}"#,
             expected: quota(),
         },
         Row {
             name: "D09 credit_balance_exhausted",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 429,
             body: r#"{"error":{"message":"credit","code":"credit_balance_exhausted"}}"#,
             expected: quota(),
         },
         Row {
             name: "D09 spend limit suffix",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 429,
             body: r#"{"error":{"message":"spend","code":"api_key_spend_limit_exceeded"}}"#,
             expected: quota(),
         },
         Row {
             name: "D09 organization_usage_limit_exceeded",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 429,
             body: r#"{"error":{"message":"usage","code":"organization_usage_limit_exceeded"}}"#,
             expected: quota(),
         },
         Row {
             name: "D09 anthropic enforced_spend_limit_reached",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 429,
             body: r#"{"type":"error","error":{"type":"rate_limit_error","message":"spend cap","details":{"error_code":"enforced_spend_limit_reached"}}}"#,
             expected: quota(),
         },
         Row {
             name: "D09 anthropic contract_spend_limit_reached",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 429,
             body: r#"{"type":"error","error":{"type":"rate_limit_error","message":"contract cap","details":{"error_code":"contract_spend_limit_reached"}}}"#,
             expected: quota(),
         },
         Row {
             name: "D10 anthropic ramp_limit_exceeded",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 429,
             body: r#"{"type":"error","error":{"type":"rate_limit_error","message":"ramp limit","details":{"error_code":"ramp_limit_exceeded"}}}"#,
             expected: rate_limited(),
         },
         Row {
             name: "D10 rate_limit_exceeded",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 429,
             body: r#"{"error":{"message":"slow down","type":"rate_limit_error","code":"rate_limit_exceeded"}}"#,
             expected: rate_limited(),
@@ -256,112 +256,112 @@ fn rows() -> Vec<Row> {
         },
         Row {
             name: "D10 anthropic rate_limit_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 429,
             body: r#"{"type":"error","error":{"type":"rate_limit_error","message":"rate limit"}}"#,
             expected: rate_limited(),
         },
         Row {
             name: "D11 other 429",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 429,
             body: r#"{"error":{"message":"too many requests"}}"#,
             expected: rate_or_quota(),
         },
         Row {
             name: "D11 gemini RESOURCE_EXHAUSTED",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 429,
             body: r#"{"error":{"code":429,"message":"quota","status":"RESOURCE_EXHAUSTED"}}"#,
             expected: rate_or_quota(),
         },
         Row {
             name: "D03 gemini API_KEY_INVALID inside an array of chunks",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 400,
             body: r#"[{"error":{"code":400,"message":"API key not valid","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}]"#,
             expected: api_key(),
         },
         Row {
             name: "D08 other 400",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 400,
             body: r#"{"error":{"message":"bad request","type":"invalid_request_error"}}"#,
             expected: rejected(),
         },
         Row {
             name: "D08 status 409",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 409,
             body: r#"{"type":"error","error":{"type":"conflict_error","message":"conflict"}}"#,
             expected: rejected(),
         },
         Row {
             name: "D08 status 413",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 413,
             body: r#"{"type":"error","error":{"type":"request_too_large","message":"too large"}}"#,
             expected: rejected(),
         },
         Row {
             name: "D08 status 422",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 422,
             body: r#"{"error":{"message":"unprocessable"}}"#,
             expected: rejected(),
         },
         Row {
             name: "D08 anthropic invalid_request_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 400,
             body: r#"{"type":"error","error":{"type":"invalid_request_error","message":"bad field"}}"#,
             expected: rejected(),
         },
         Row {
             name: "D08 gemini other INVALID_ARGUMENT",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 400,
             body: r#"{"error":{"code":400,"message":"bad field","status":"INVALID_ARGUMENT"}}"#,
             expected: rejected(),
         },
         Row {
             name: "D08 any other 4xx",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 405,
             body: "method not allowed",
             expected: rejected(),
         },
         Row {
             name: "D13 status 504",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 504,
             body: r#"{"error":{"message":"gateway timeout"}}"#,
             expected: provider_timeout(),
         },
         Row {
             name: "D13 anthropic timeout_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 500,
             body: r#"{"type":"error","error":{"type":"timeout_error","message":"timed out"}}"#,
             expected: provider_timeout(),
         },
         Row {
             name: "D13 gemini DEADLINE_EXCEEDED",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 504,
             body: r#"{"error":{"code":504,"message":"deadline","status":"DEADLINE_EXCEEDED"}}"#,
             expected: provider_timeout(),
         },
         Row {
             name: "D12 status 500",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 500,
             body: r#"{"error":{"message":"server error"}}"#,
             expected: provider_failure(),
         },
         Row {
             name: "D12 status 502",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 502,
             body: "bad gateway",
             expected: provider_failure(),
@@ -375,49 +375,49 @@ fn rows() -> Vec<Row> {
         },
         Row {
             name: "D12 status 529",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 529,
             body: r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
             expected: provider_failure(),
         },
         Row {
             name: "D12 any other 5xx",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             status: 507,
             body: "insufficient storage",
             expected: provider_failure(),
         },
         Row {
             name: "D12 anthropic api_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 500,
             body: r#"{"type":"error","error":{"type":"api_error","message":"internal"}}"#,
             expected: provider_failure(),
         },
         Row {
             name: "D12 gemini INTERNAL",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 500,
             body: r#"{"error":{"code":500,"message":"internal","status":"INTERNAL"}}"#,
             expected: provider_failure(),
         },
         Row {
             name: "D12 gemini UNAVAILABLE",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             status: 503,
             body: r#"{"error":{"code":503,"message":"overloaded","status":"UNAVAILABLE"}}"#,
             expected: provider_failure(),
         },
         Row {
             name: "order D01 before D08",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 401,
             body: r#"{"type":"error","error":{"type":"invalid_request_error","message":"bad key"}}"#,
             expected: api_key(),
         },
         Row {
             name: "order D09 before D10",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             status: 429,
             body: r#"{"type":"error","error":{"type":"rate_limit_error","message":"spend cap","details":{"error_code":"enforced_spend_limit_reached"}}}"#,
             expected: quota(),
@@ -429,79 +429,79 @@ fn frames() -> Vec<Frame> {
     vec![
         Frame {
             name: "D14 anthropic authentication_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#,
             expected: api_key(),
         },
         Frame {
             name: "D14 anthropic permission_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"permission_error","message":"not allowed"}}"#,
             expected: denied(),
         },
         Frame {
             name: "D14 anthropic not_found_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"not_found_error","message":"not found"}}"#,
             expected: mismatch(),
         },
         Frame {
             name: "D14 anthropic invalid_request_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"invalid_request_error","message":"bad field"}}"#,
             expected: rejected(),
         },
         Frame {
             name: "D14 anthropic billing_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"billing_error","message":"credit"}}"#,
             expected: quota(),
         },
         Frame {
             name: "D14 anthropic rate_limit_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"rate_limit_error","message":"slow"}}"#,
             expected: rate_limited(),
         },
         Frame {
             name: "D14 anthropic timeout_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"timeout_error","message":"timed out"}}"#,
             expected: provider_timeout(),
         },
         Frame {
             name: "D14 anthropic overloaded_error",
-            format: ApiFormat::Anthropic,
+            format: ApiFormat::AnthropicMessages,
             data: r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
             expected: provider_failure(),
         },
         Frame {
             name: "D14 chat invalid_request_error",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             data: r#"{"error":{"message":"bad field","type":"invalid_request_error"}}"#,
             expected: rejected(),
         },
         Frame {
             name: "D14 chat model_not_found code",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             data: r#"{"error":{"message":"no such model","code":"model_not_found"}}"#,
             expected: model(),
         },
         Frame {
             name: "D14 chat insufficient_quota code",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             data: r#"{"error":{"message":"quota","code":"insufficient_quota"}}"#,
             expected: quota(),
         },
         Frame {
             name: "D14 chat context_length_exceeded code",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             data: r#"{"error":{"message":"too long","code":"context_length_exceeded"}}"#,
             expected: context_limit(),
         },
         Frame {
             name: "D14 chat unknown fields",
-            format: ApiFormat::OpenAiCompatible,
+            format: ApiFormat::OpenAiChatCompletions,
             data: r#"{"error":{"message":"something odd"}}"#,
             expected: provider_failure(),
         },
@@ -519,19 +519,19 @@ fn frames() -> Vec<Frame> {
         },
         Frame {
             name: "D14 gemini RESOURCE_EXHAUSTED",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             data: r#"{"error":{"code":429,"message":"quota","status":"RESOURCE_EXHAUSTED"}}"#,
             expected: rate_or_quota(),
         },
         Frame {
             name: "D14 gemini API_KEY_INVALID reason",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             data: r#"{"error":{"code":400,"message":"bad key","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID"}]}}"#,
             expected: api_key(),
         },
         Frame {
             name: "D14 gemini numeric status only",
-            format: ApiFormat::Gemini,
+            format: ApiFormat::GoogleGenerativeAi,
             data: r#"{"error":{"code":503,"message":"overloaded"}}"#,
             expected: provider_failure(),
         },
@@ -591,7 +591,7 @@ async fn a_stream_without_its_terminal_event_is_interrupted_after_its_events()
 -> Result<(), Box<dyn Error>> {
     let cases = [
         (
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             r#"{"choices":[{"delta":{"content":"Hi"}}]}"#,
         ),
         (
@@ -599,11 +599,11 @@ async fn a_stream_without_its_terminal_event_is_interrupted_after_its_events()
             r#"{"type":"response.output_text.delta","delta":"Hi"}"#,
         ),
         (
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#,
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             r#"{"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}"#,
         ),
     ];
@@ -658,14 +658,14 @@ async fn a_stream_without_any_recognizable_event_is_an_endpoint_mismatch()
 async fn a_non_streamed_body_that_does_not_parse_is_an_endpoint_mismatch()
 -> Result<(), Box<dyn Error>> {
     let cases = [
-        (ApiFormat::OpenAiCompatible, "<html>hello</html>"),
-        (ApiFormat::OpenAiCompatible, "{}"),
+        (ApiFormat::OpenAiChatCompletions, "<html>hello</html>"),
+        (ApiFormat::OpenAiChatCompletions, "{}"),
         (ApiFormat::OpenAiResponses, "<html>hello</html>"),
         (ApiFormat::OpenAiResponses, r#"{"status":"completed"}"#),
-        (ApiFormat::Anthropic, "<html>hello</html>"),
-        (ApiFormat::Anthropic, r#"{"type":"message"}"#),
-        (ApiFormat::Gemini, "<html>hello</html>"),
-        (ApiFormat::Gemini, "{}"),
+        (ApiFormat::AnthropicMessages, "<html>hello</html>"),
+        (ApiFormat::AnthropicMessages, r#"{"type":"message"}"#),
+        (ApiFormat::GoogleGenerativeAi, "<html>hello</html>"),
+        (ApiFormat::GoogleGenerativeAi, "{}"),
     ];
     for (format, body) in cases {
         let transport = ScriptedTransport::streaming(body);
@@ -718,7 +718,7 @@ async fn an_event_over_the_size_limit_and_a_step_over_the_tool_call_limit_are_in
     };
     let result = collect(
         &oversized,
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         request(true),
     )
     .await;
@@ -742,7 +742,7 @@ async fn an_event_over_the_size_limit_and_a_step_over_the_tool_call_limit_are_in
     let overflow = ScriptedTransport::streaming(&calls);
     let result = collect(
         &overflow,
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         request(true),
     )
     .await;
@@ -763,7 +763,7 @@ async fn a_content_policy_stop_reason_is_a_filtered_reply_and_not_a_failure()
 -> Result<(), Box<dyn Error>> {
     let cases = [
         (
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "data: {\"choices\":[{\"finish_reason\":\"content_filter\"}]}\n\ndata: [DONE]\n\n",
         ),
         (
@@ -771,35 +771,35 @@ async fn a_content_policy_stop_reason_is_a_filtered_reply_and_not_a_failure()
             "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"content_filter\"}}}\n\n",
         ),
         (
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"refusal\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"candidates\":[{\"finishReason\":\"SAFETY\"}]}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"candidates\":[{\"finishReason\":\"RECITATION\"}]}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"candidates\":[{\"finishReason\":\"BLOCKLIST\"}]}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"candidates\":[{\"finishReason\":\"PROHIBITED_CONTENT\"}]}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"candidates\":[{\"finishReason\":\"SPII\"}]}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"candidates\":[{\"finishReason\":\"IMAGE_SAFETY\"}]}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}\n\n",
         ),
     ];
@@ -825,7 +825,7 @@ async fn a_content_policy_stop_reason_of_a_snapshot_is_a_filtered_reply()
 -> Result<(), Box<dyn Error>> {
     let cases = [
         (
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             r#"{"choices":[{"finish_reason":"content_filter"}]}"#,
         ),
         (
@@ -833,15 +833,15 @@ async fn a_content_policy_stop_reason_of_a_snapshot_is_a_filtered_reply()
             r#"{"status":"incomplete","output":[],"incomplete_details":{"reason":"content_filter"}}"#,
         ),
         (
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             r#"{"type":"message","content":[],"stop_reason":"refusal"}"#,
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             r#"{"candidates":[{"finishReason":"SAFETY"}]}"#,
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             r#"{"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}"#,
         ),
     ];
@@ -866,7 +866,7 @@ async fn a_content_policy_stop_reason_of_a_snapshot_is_a_filtered_reply()
 async fn every_stream_ends_with_exactly_one_done_or_one_failure() -> Result<(), Box<dyn Error>> {
     let terminated = [
         (
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"late\"}}]}\n\n",
         ),
         (
@@ -874,11 +874,11 @@ async fn every_stream_ends_with_exactly_one_done_or_one_failure() -> Result<(), 
             "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hi\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
         ),
         (
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n",
         ),
         (
-            ApiFormat::Gemini,
+            ApiFormat::GoogleGenerativeAi,
             "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi\"}]},\"finishReason\":\"STOP\"}]}\n\n",
         ),
     ];
@@ -903,10 +903,10 @@ async fn every_stream_ends_with_exactly_one_done_or_one_failure() -> Result<(), 
 
     let cut_off = [
         (
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "data: {\"error\":{\"message\":\"boom\"}}\n\n",
         ),
-        (ApiFormat::OpenAiCompatible, ""),
+        (ApiFormat::OpenAiChatCompletions, ""),
     ];
     for (format, body) in cut_off {
         let transport = ScriptedTransport::streaming(body);
@@ -941,7 +941,7 @@ async fn a_transport_failure_reaches_the_caller_with_its_classification()
 
     let outcomes = collect_outcomes(
         &transport,
-        endpoint(ApiFormat::OpenAiCompatible),
+        endpoint(ApiFormat::OpenAiChatCompletions),
         request(true),
     )
     .await?;

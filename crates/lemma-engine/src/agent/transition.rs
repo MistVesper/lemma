@@ -324,7 +324,7 @@ mod tests {
             ..ModelCapabilities::default()
         };
         let plan = resolve_turn_params(
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             capabilities,
             &[],
             &TurnParams::ModelDefaults,
@@ -336,7 +336,7 @@ mod tests {
             provider_id: Uuid::from_u128(100 + number),
             model: format!("model-{number}"),
             adapter: (),
-            api_format: ApiFormat::Anthropic,
+            api_format: ApiFormat::AnthropicMessages,
             context_window: 1000,
             plan,
         })
@@ -933,7 +933,7 @@ mod tests {
         let reply = change.messages.last().ok_or("no reply")?;
         assert_eq!(reply.provider_id, Some(Uuid::from_u128(101)));
         assert_eq!(reply.model.as_deref(), Some("model-1"));
-        assert_eq!(reply.api_format, Some(ApiFormat::Anthropic));
+        assert_eq!(reply.api_format, Some(ApiFormat::AnthropicMessages));
         assert_eq!(run_state(change.run.as_ref()), None);
         assert_eq!(change.outcome, Some(TurnOutcome::Aborted));
         Ok(())

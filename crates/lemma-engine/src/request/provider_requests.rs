@@ -217,7 +217,7 @@ mod tests {
 
         let reply = handler
             .call(Request::NewModels(NewModelsRequest {
-                api_format: ApiFormat::Anthropic,
+                api_format: ApiFormat::AnthropicMessages,
                 base_url: "https://api.anthropic.com".to_owned(),
                 ids: vec!["claude-a".to_owned(), "claude-b".to_owned()],
             }))

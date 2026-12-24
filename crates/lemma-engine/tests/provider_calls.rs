@@ -56,7 +56,7 @@ fn provider(base_url: &str) -> CreateProviderRequest {
     CreateProviderRequest {
         identifier: "main".to_owned(),
         name: "Main".to_owned(),
-        api_format: ApiFormat::OpenAiCompatible,
+        api_format: ApiFormat::OpenAiChatCompletions,
         base_url: base_url.to_owned(),
         api_key: "sk-1".to_owned(),
         api_path: "/chat/completions".to_owned(),
@@ -204,7 +204,7 @@ async fn the_catalogs_describe_what_each_api_format_offers() -> Result<(), Box<d
 
     assert!(
         listed.capability_catalog.iter().any(|item| {
-            item.api_format == ApiFormat::Gemini
+            item.api_format == ApiFormat::GoogleGenerativeAi
                 && item.key == "google_search"
                 && item.surface == ParamSurface::Web
         }),
@@ -213,7 +213,7 @@ async fn the_catalogs_describe_what_each_api_format_offers() -> Result<(), Box<d
     );
     assert!(
         listed.param_catalog.iter().any(|item| {
-            item.api_format == ApiFormat::OpenAiCompatible
+            item.api_format == ApiFormat::OpenAiChatCompletions
                 && item.template.key == "reasoning_effort"
                 && item.surface == ParamSurface::Pill
                 && item.reasoning
@@ -511,10 +511,10 @@ async fn web_providers_are_enabled_and_reordered() -> Result<(), Box<dyn Error>>
 async fn every_api_format_keeps_its_models() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
     for api_format in [
-        ApiFormat::OpenAiCompatible,
+        ApiFormat::OpenAiChatCompletions,
         ApiFormat::OpenAiResponses,
-        ApiFormat::Anthropic,
-        ApiFormat::Gemini,
+        ApiFormat::AnthropicMessages,
+        ApiFormat::GoogleGenerativeAi,
     ] {
         let created = call!(
             engine,

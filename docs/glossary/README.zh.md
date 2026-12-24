@@ -32,7 +32,7 @@
 | **预置服务商** | predefined provider | 由 `lemma-store` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其存储的设置支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-store/src/provider/preset.rs` |
 | **自定义服务商** | custom provider | 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。 | `crates/lemma-store/src/provider/stored_provider.rs` |
 | **网页搜索与抓取服务商** | web provider | 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的 API 密钥以及在搜索与抓取回退链中的顺序。 | `crates/lemma-store/src/provider/web_provider_kind.rs` |
-| **API 格式** | API format | 模型请求的线上协议（`openai`、`openai_responses`、`anthropic` 或 `gemini`），由 `lemma_core::ApiFormat` 定义。 | `crates/lemma-core/src/endpoint.rs` |
+| **API 格式** | API format | 模型请求的线上协议（`openai-chat-completions`、`openai-responses`、`anthropic-messages` 或 `google-generative-ai`），由 `lemma_core::ApiFormat` 定义。 | `crates/lemma-core/src/endpoint.rs` |
 | **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。 | `crates/lemma-store/src/provider/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
 | **适配器** | adapter | `lemma-exec` 中的 `lemma_core::Adapter` 实现，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/lemma-exec/src/adapter/model_adapter.rs` |
 

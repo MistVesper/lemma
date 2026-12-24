@@ -160,7 +160,7 @@ class UniffiLemmaApiTest {
         assertEquals(ProviderSource.CUSTOM, created.source)
         assertEquals("vendor", created.identifier)
         assertEquals("Vendor", created.name)
-        assertEquals(ApiFormat.OPEN_AI_COMPATIBLE, created.apiFormat)
+        assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, created.apiFormat)
         assertEquals(vendorUrl, created.baseUrl)
         assertEquals("", created.apiPath)
         assertEquals("sk-1", created.apiKey)
@@ -184,7 +184,7 @@ class UniffiLemmaApiTest {
             }
 
         assertEquals("DeepSeek (Anthropic)", initial.name)
-        assertEquals(ApiFormat.ANTHROPIC, initial.apiFormat)
+        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, initial.apiFormat)
         assertEquals(
             listOf("deepseek-flash", "deepseek-v4-pro"),
             initial.models.map { it.id },
@@ -672,7 +672,7 @@ class UniffiLemmaApiTest {
         CreateProviderRequest(
             identifier = "vendor",
             name = "Vendor",
-            apiFormat = ApiFormat.OPEN_AI_COMPATIBLE,
+            apiFormat = ApiFormat.OPEN_AI_CHAT_COMPLETIONS,
             baseUrl = vendorUrl,
             apiKey = "sk-1",
             apiPath = "",

@@ -132,7 +132,7 @@ async fn check(model: &str) -> Result<(), ProviderError> {
     let service = ProviderService::open(&dir.0, ScriptedConnector)?;
     let created = service
         .create(CreateProviderInput {
-            api_format: ApiFormat::OpenAiCompatible,
+            api_format: ApiFormat::OpenAiChatCompletions,
             identifier: "main".to_owned(),
             name: "Main".to_owned(),
             base_url: "https://api.example.com/v1".to_owned(),

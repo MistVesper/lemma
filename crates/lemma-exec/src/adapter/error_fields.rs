@@ -16,10 +16,10 @@ pub(crate) struct ErrorFields {
 
 impl ErrorFields {
     /// Reads the error object `value` carries for `format`: the `error.type` and `error.code`
-    /// of OpenAI-compatible answers, the `response.error` or `error` object of Responses
-    /// answers and the top-level code of its `error` event, the `error.type` and
-    /// `error.details.error_code` of Anthropic answers, and the `error.status`, `error.code`,
-    /// and `error.details[].reason` of Gemini answers.
+    /// of OpenAI Chat Completions answers, the `response.error` or `error` object of OpenAI
+    /// Responses answers and the top-level code of its `error` event, the `error.type` and
+    /// `error.details.error_code` of Anthropic Messages answers, and the `error.status`,
+    /// `error.code`, and `error.details[].reason` of Google Generative AI answers.
     ///
     /// An answer delivered as an array of chunks carries its error in the first chunk that has
     /// one. `None` means the answer reports no error object.
@@ -30,7 +30,7 @@ impl ErrorFields {
             value
         };
         match format {
-            ApiFormat::OpenAiCompatible => Some(Self::open_ai(container.get("error")?)),
+            ApiFormat::OpenAiChatCompletions => Some(Self::open_ai(container.get("error")?)),
             ApiFormat::OpenAiResponses => {
                 let object = container
                     .get("response")
@@ -41,7 +41,7 @@ impl ErrorFields {
                     None => Self::error_event(container),
                 }
             }
-            ApiFormat::Anthropic => {
+            ApiFormat::AnthropicMessages => {
                 let object = container.get("error")?;
                 Some(Self {
                     kind: string(object, "type"),
@@ -52,7 +52,7 @@ impl ErrorFields {
                     reasons: Vec::new(),
                 })
             }
-            ApiFormat::Gemini => {
+            ApiFormat::GoogleGenerativeAi => {
                 let object = container.get("error")?;
                 Some(Self {
                     kind: string(object, "status"),

@@ -54,7 +54,7 @@ impl Chat {
             CreateProvider(CreateProviderRequest {
                 identifier: "vendor".to_owned(),
                 name: String::new(),
-                api_format: ApiFormat::OpenAiCompatible,
+                api_format: ApiFormat::OpenAiChatCompletions,
                 base_url: format!("{vendor}/v1"),
                 api_key: "sk-1".to_owned(),
                 api_path: String::new(),

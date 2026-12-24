@@ -17,7 +17,7 @@ import lemma.mobile.shared.generated.resources.provider_api_key_desc
 import lemma.mobile.shared.generated.resources.provider_api_key_placeholder
 import lemma.mobile.shared.generated.resources.provider_api_path
 import lemma.mobile.shared.generated.resources.provider_api_path_desc
-import lemma.mobile.shared.generated.resources.provider_api_path_desc_gemini
+import lemma.mobile.shared.generated.resources.provider_api_path_desc_google_generative_ai
 import lemma.mobile.shared.generated.resources.provider_base_url
 import lemma.mobile.shared.generated.resources.provider_base_url_desc
 import org.jetbrains.compose.resources.stringResource
@@ -66,7 +66,8 @@ internal fun ProviderConnectionFields(
             label = stringResource(Res.string.provider_api_path),
             description =
                 stringResource(
-                    if (apiFormat == ApiFormat.GEMINI) Res.string.provider_api_path_desc_gemini
+                    if (apiFormat == ApiFormat.GOOGLE_GENERATIVE_AI)
+                        Res.string.provider_api_path_desc_google_generative_ai
                     else Res.string.provider_api_path_desc
                 ),
         ) {

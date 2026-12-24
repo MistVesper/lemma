@@ -2,7 +2,7 @@
     "identifier": "openai-responses",
     "vendor": "openai",
     "name": "OpenAI (Responses)",
-    "api_format": "openai_responses",
+    "api_format": "openai-responses",
     "base_url": "https://api.openai.com/v1",
     "models": [
         {

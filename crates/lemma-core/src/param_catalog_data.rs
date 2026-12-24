@@ -1,7 +1,7 @@
-mod anthropic;
+mod anthropic_messages;
 mod capabilities;
-mod gemini;
-mod openai_chat;
+mod google_generative_ai;
+mod openai_chat_completions;
 mod openai_responses;
 
 use crate::endpoint::ApiFormat;
@@ -222,19 +222,19 @@ pub(super) const fn entry(
 /// Canonical static capability catalog across all four API formats.
 pub const CAPABILITY_CATALOG: &[CapabilityCatalogEntry] = capabilities::ENTRIES;
 
-const TOTAL_PARAMS: usize = openai_chat::ENTRIES.len()
+const TOTAL_PARAMS: usize = openai_chat_completions::ENTRIES.len()
     + openai_responses::ENTRIES.len()
-    + anthropic::ENTRIES.len()
-    + gemini::ENTRIES.len();
+    + anthropic_messages::ENTRIES.len()
+    + google_generative_ai::ENTRIES.len();
 
 const fn concat_catalogs() -> [ParamCatalogEntry; TOTAL_PARAMS] {
     let slices = [
-        openai_chat::ENTRIES,
+        openai_chat_completions::ENTRIES,
         openai_responses::ENTRIES,
-        anthropic::ENTRIES,
-        gemini::ENTRIES,
+        anthropic_messages::ENTRIES,
+        google_generative_ai::ENTRIES,
     ];
-    let mut out = [openai_chat::ENTRIES[0]; TOTAL_PARAMS];
+    let mut out = [openai_chat_completions::ENTRIES[0]; TOTAL_PARAMS];
     let (mut s_idx, mut dst) = (0, 0);
     while s_idx < slices.len() {
         let slice = slices[s_idx];
@@ -264,7 +264,7 @@ mod tests {
         let grouped = ui_grp(ParamSurface::Params, "cache.ttl", "cache");
         let stepped = ui_step(ParamSurface::Params, "temp", 0.1);
         let built = entry(
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             ParamKey::Temperature,
             float(0.0, 2.0, Some(1.0)),
             stepped,

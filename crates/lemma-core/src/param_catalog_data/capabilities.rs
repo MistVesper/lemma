@@ -1,5 +1,6 @@
 use crate::endpoint::ApiFormat::{
-    self, Anthropic as AN, Gemini as GE, OpenAiCompatible as OC, OpenAiResponses as OR,
+    self, AnthropicMessages as AN, GoogleGenerativeAi as GE, OpenAiChatCompletions as OC,
+    OpenAiResponses as OR,
 };
 use crate::model_param::ParamSurface::{self, Capability as SC, Web as SW};
 use crate::param_catalog_data::CapabilityCatalogEntry;

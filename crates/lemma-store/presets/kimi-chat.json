@@ -2,7 +2,7 @@
     "identifier": "kimi-chat",
     "vendor": "kimi",
     "name": "Moonshot Kimi",
-    "api_format": "openai",
+    "api_format": "openai-chat-completions",
     "base_url": "https://api.moonshot.cn/v1",
     "models": [
         {

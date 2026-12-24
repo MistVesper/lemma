@@ -60,7 +60,7 @@ async fn anthropic_omits_optional_web_search_cap_cache_ttl_and_thinking_display(
         ..Default::default()
     };
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
 
     let sent = transport.sent();
     let body = sent[0].body.as_ref().ok_or("missing body")?;
@@ -111,7 +111,7 @@ async fn anthropic_sends_a_forced_tool_choice_without_the_parallel_flag_when_it_
         ..Default::default()
     };
 
-    collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+    collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
 
     let body = transport.sent()[0].body.clone().ok_or("missing body")?;
     assert_eq!(body["tool_choice"], json!({ "type": "any" }), "tool choice");
@@ -143,7 +143,7 @@ async fn anthropic_replay_drops_server_web_search_blocks_from_history() -> Resul
         tool_result("call-1", "read_file", "ok", false),
     ]);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
 
     let sent = transport.sent();
     let body = sent[0].body.as_ref().ok_or("missing body")?;
@@ -184,7 +184,12 @@ async fn anthropic_json_rejects_a_malformed_body_and_reports_an_error_payload()
 -> Result<(), Box<dyn Error>> {
     let malformed = ScriptedTransport::streaming("{not json");
 
-    let result = collect(&malformed, endpoint(ApiFormat::Anthropic), json_request()).await;
+    let result = collect(
+        &malformed,
+        endpoint(ApiFormat::AnthropicMessages),
+        json_request(),
+    )
+    .await;
 
     let Err(error) = result else {
         return Err("a malformed body was accepted".into());
@@ -207,7 +212,12 @@ async fn anthropic_json_rejects_a_malformed_body_and_reports_an_error_payload()
         .to_string(),
     );
 
-    let result = collect(&failing, endpoint(ApiFormat::Anthropic), json_request()).await;
+    let result = collect(
+        &failing,
+        endpoint(ApiFormat::AnthropicMessages),
+        json_request(),
+    )
+    .await;
 
     let Err(error) = result else {
         return Err("an error payload was accepted".into());
@@ -242,7 +252,7 @@ async fn anthropic_json_defaults_the_stop_reason_and_drops_tokenless_usage()
 
     let tool_events = collect(
         &tool_transport,
-        endpoint(ApiFormat::Anthropic),
+        endpoint(ApiFormat::AnthropicMessages),
         json_request(),
     )
     .await?;
@@ -280,7 +290,7 @@ async fn anthropic_json_defaults_the_stop_reason_and_drops_tokenless_usage()
 
     let text_events = collect(
         &text_transport,
-        endpoint(ApiFormat::Anthropic),
+        endpoint(ApiFormat::AnthropicMessages),
         json_request(),
     )
     .await?;
@@ -306,7 +316,7 @@ async fn anthropic_json_defaults_the_stop_reason_and_drops_tokenless_usage()
 
     let tokenless_events = collect(
         &tokenless_transport,
-        endpoint(ApiFormat::Anthropic),
+        endpoint(ApiFormat::AnthropicMessages),
         json_request(),
     )
     .await?;
@@ -340,7 +350,12 @@ async fn anthropic_json_usage_counts_cache_creation_and_cache_read_input_tokens(
     .to_string();
     let transport = ScriptedTransport::streaming(&payload);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), json_request()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::AnthropicMessages),
+        json_request(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -385,7 +400,12 @@ async fn anthropic_json_ignores_empty_blocks_and_unknown_block_kinds() -> Result
     .to_string();
     let transport = ScriptedTransport::streaming(&payload);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), json_request()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::AnthropicMessages),
+        json_request(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -484,7 +504,12 @@ async fn anthropic_json_settles_searches_with_fallback_queries_and_deduplicated_
     .to_string();
     let transport = ScriptedTransport::streaming(&payload);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), json_request()).await?;
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::AnthropicMessages),
+        json_request(),
+    )
+    .await?;
 
     assert_eq!(
         events,
@@ -562,7 +587,7 @@ async fn anthropic_stream_ignores_foreign_server_tools_and_unknown_blocks()
     let transport = ScriptedTransport::streaming(&sse);
     let request = stream_request(vec![user("Run it")]);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
 
     assert_eq!(
         events,
@@ -600,7 +625,7 @@ async fn anthropic_stream_takes_a_search_query_from_the_streamed_input_or_the_st
     let transport = ScriptedTransport::streaming(&sse);
     let request = stream_request(vec![user("How do I derive and rename?")]);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
 
     assert_eq!(
         events,
@@ -656,7 +681,7 @@ async fn anthropic_stream_usage_counts_cache_creation_and_cache_read_input_token
     let transport = ScriptedTransport::streaming(&sse);
     let request = stream_request(vec![user("Hi")]);
 
-    let events = collect(&transport, endpoint(ApiFormat::Anthropic), request).await?;
+    let events = collect(&transport, endpoint(ApiFormat::AnthropicMessages), request).await?;
 
     assert_eq!(
         events,

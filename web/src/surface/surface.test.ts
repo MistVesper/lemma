@@ -325,22 +325,41 @@ describe("stateless functions", () => {
     it("resolves built-in web search by API format", () => {
         const glm = wireCapabilities({ tools: true, glm_web_search: true });
 
-        expect(offersBuiltinWebSearch("openai", glm, [])).toBe(true);
-        expect(offersBuiltinWebSearch("gemini", glm, [])).toBe(false);
+        expect(offersBuiltinWebSearch("openai-chat-completions", glm, [])).toBe(
+            true,
+        );
+        expect(offersBuiltinWebSearch("google-generative-ai", glm, [])).toBe(
+            false,
+        );
         expect(
-            offersBuiltinWebSearch("openai", wireCapabilities(), [contextSize]),
+            offersBuiltinWebSearch(
+                "openai-chat-completions",
+                wireCapabilities(),
+                [contextSize],
+            ),
         ).toBe(true);
-        expect(webSearchModeFor("builtin", "openai", glm, [])).toBe("builtin");
-        expect(webSearchModeFor("builtin", "gemini", glm, [])).toBe("tool");
         expect(
-            webSearchModeFor(undefined, "openai", wireCapabilities(), []),
+            webSearchModeFor("builtin", "openai-chat-completions", glm, []),
+        ).toBe("builtin");
+        expect(
+            webSearchModeFor("builtin", "google-generative-ai", glm, []),
+        ).toBe("tool");
+        expect(
+            webSearchModeFor(
+                undefined,
+                "openai-chat-completions",
+                wireCapabilities(),
+                [],
+            ),
         ).toBe("off");
     });
 
     it("fits stored parameter states and encodes the switched-on ones", () => {
-        const controls = paramControls("openai", [temperature, contextSize], {
-            temperature: { kind: "float", on: true, value: 5 },
-        });
+        const controls = paramControls(
+            "openai-chat-completions",
+            [temperature, contextSize],
+            { temperature: { kind: "float", on: true, value: 5 } },
+        );
 
         expect(controls).toMatchObject([
             {

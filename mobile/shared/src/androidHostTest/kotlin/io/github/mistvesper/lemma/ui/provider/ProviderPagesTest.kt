@@ -327,7 +327,7 @@ class ProviderPagesTest {
     }
 
     @Test
-    fun theNewProviderFormShowsTheGeminiPathHintAndTheViolationsTheEngineReports() {
+    fun theNewProviderFormShowsTheGoogleGenerativeAiPathHintAndTheViolationsTheEngineReports() {
         api.onCreateProvider = {
             throw ServiceException(
                 fieldFailure(
@@ -347,7 +347,7 @@ class ProviderPagesTest {
         showProviders()
 
         compose.onNodeWithContentDescription("New provider").performClick()
-        compose.onNodeWithText("Gemini").performClick()
+        compose.onNodeWithText("Google Generative AI").performClick()
         compose
             .onNodeWithText(
                 "Path appended to the base URL; leave blank for the default. {model} is replaced by the model ID."

@@ -117,7 +117,7 @@ const predefinedProvider = (patch: object = {}) =>
         enabled: false,
         identifier: "anthropic",
         name: "Anthropic",
-        apiFormat: "anthropic",
+        apiFormat: "anthropic-messages",
         baseUrl: "https://api.anthropic.com",
         apiPath: "/v1/messages",
         presetModified: true,
@@ -132,9 +132,9 @@ beforeEach(async () => {
     useProviderStore.setState(useProviderStore.getInitialState());
     rpc.listProviders.mockResolvedValue({
         providers: [
-            customProvider("a", "anthropic", {}, "sk-a"),
-            customProvider("g", "gemini"),
-            customProvider("o", "openai"),
+            customProvider("a", "anthropic-messages", {}, "sk-a"),
+            customProvider("g", "google-generative-ai"),
+            customProvider("o", "openai-chat-completions"),
             predefinedProvider(),
         ],
         capabilityCatalog: [wireCapabilityItem({ key: "tools" })],
@@ -158,10 +158,10 @@ it("loads custom and predefined providers and catalogs as the engine sends them"
             provider.apiFormat,
         ]),
     ).toEqual([
-        ["a", "custom", "anthropic"],
-        ["g", "custom", "gemini"],
-        ["o", "custom", "openai"],
-        ["anthropic-id", "predefined", "anthropic"],
+        ["a", "custom", "anthropic-messages"],
+        ["g", "custom", "google-generative-ai"],
+        ["o", "custom", "openai-chat-completions"],
+        ["anthropic-id", "predefined", "anthropic-messages"],
     ]);
 });
 
@@ -182,30 +182,32 @@ it("captures refresh failures in loadState and recovers on retry", async () => {
     expect(state().list).toHaveLength(1);
 });
 
-it.each(["openai_responses", "anthropic", "gemini", "openai"] as const)(
-    "appends a created %s custom provider",
-    async (apiFormat) => {
-        rpc.createProvider.mockResolvedValue(
-            customProvider(`n-${apiFormat}`, apiFormat),
-        );
-        const created = await state().create({
-            apiFormat,
-            identifier: `n-${apiFormat}`,
-            name: "N",
-            baseUrl: "https://api.example.com/v1",
-            apiKey: "",
-            apiPath: "",
-            modelsPath: "",
-        });
+it.each([
+    "openai-responses",
+    "anthropic-messages",
+    "google-generative-ai",
+    "openai-chat-completions",
+] as const)("appends a created %s custom provider", async (apiFormat) => {
+    rpc.createProvider.mockResolvedValue(
+        customProvider(`n-${apiFormat}`, apiFormat),
+    );
+    const created = await state().create({
+        apiFormat,
+        identifier: `n-${apiFormat}`,
+        name: "N",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "",
+        apiPath: "",
+        modelsPath: "",
+    });
 
-        expect(rpc.createProvider.mock.lastCall?.[0]).toMatchObject({
-            apiFormat,
-            identifier: `n-${apiFormat}`,
-            models: [],
-        });
-        expect(state().list.at(-1)).toBe(created);
-    },
-);
+    expect(rpc.createProvider.mock.lastCall?.[0]).toMatchObject({
+        apiFormat,
+        identifier: `n-${apiFormat}`,
+        models: [],
+    });
+    expect(state().list.at(-1)).toBe(created);
+});
 
 it("saves models and connection patches, and resets presets", async () => {
     rpc.updateProvider.mockResolvedValue(predefinedProvider());
@@ -241,12 +243,12 @@ it("asks the engine to build the models a provider is about to list", async () =
     rpc.newModels.mockResolvedValue([opusModel]);
 
     await expect(
-        state().newModels("anthropic", "https://api.example.com", [
+        state().newModels("anthropic-messages", "https://api.example.com", [
             "claude-opus-5-5",
         ]),
     ).resolves.toEqual([opusModel]);
     expect(rpc.newModels.mock.lastCall?.[0]).toEqual({
-        apiFormat: "anthropic",
+        apiFormat: "anthropic-messages",
         baseUrl: "https://api.example.com",
         ids: ["claude-opus-5-5"],
     });

@@ -15,19 +15,19 @@ import { ModelEditDialog } from "./ModelEditDialog";
 
 const capCatalog = [
     wireCapabilityItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         key: "tools",
         surface: "capability",
         wire: "tools[].function",
     }),
     wireCapabilityItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         key: "image_input",
         surface: "capability",
         wire: "image_url",
     }),
     wireCapabilityItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         key: "deepseek_web_search",
         surface: "web",
         wire: "deepseek_web_search",
@@ -37,7 +37,7 @@ const capCatalog = [
 
 const paramCatalog = [
     wireParamItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         surface: "pill",
         wire: "reasoning_effort",
         template: {
@@ -46,7 +46,7 @@ const paramCatalog = [
         },
     }),
     wireParamItem({
-        apiFormat: "openai",
+        apiFormat: "openai-chat-completions",
         surface: "params",
         wire: "store",
         template: { key: "store", domain: { kind: "bool" } },
@@ -68,7 +68,7 @@ const renderDialog = (model: Model | null) => {
     render(
         <ModelEditDialog
             model={model}
-            apiFormat="openai"
+            apiFormat="openai-chat-completions"
             capabilityCatalog={capCatalog}
             paramCatalog={paramCatalog}
             onSave={onSave}

@@ -235,7 +235,7 @@ it("creates a session for the first message and opens it", async () => {
                 id: "p1",
                 source: "custom",
                 enabled: true,
-                apiFormat: "openai",
+                apiFormat: "openai-chat-completions",
                 name: "Acme",
                 models: [
                     wireModel({
@@ -304,7 +304,7 @@ it("navigates settings with active counts and returns to the active session", as
                 id: "p1",
                 source: "custom",
                 enabled: true,
-                apiFormat: "openai",
+                apiFormat: "openai-chat-completions",
                 name: "Acme",
                 models: [
                     wireModel({
@@ -319,7 +319,7 @@ it("navigates settings with active counts and returns to the active session", as
                 id: "p2",
                 source: "custom",
                 enabled: false,
-                apiFormat: "openai",
+                apiFormat: "openai-chat-completions",
                 name: "Disabled",
                 models: [
                     wireModel({
@@ -406,7 +406,7 @@ it("opens the provider of a failed reply from its failure actions", async () => 
                 id: name.toLowerCase(),
                 source: "custom",
                 enabled: true,
-                apiFormat: "openai",
+                apiFormat: "openai-chat-completions",
                 name,
             }),
         ),

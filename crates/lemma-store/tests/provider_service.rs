@@ -139,7 +139,7 @@ fn service(dir: &TempDir) -> Result<ProviderService<EndpointConnector>, Provider
 
 /// An enabled model with the defaults of its format.
 fn provider_model(id: &str) -> ProviderModel {
-    let (capabilities, params) = new_model_defaults(ApiFormat::OpenAiCompatible);
+    let (capabilities, params) = new_model_defaults(ApiFormat::OpenAiChatCompletions);
     ProviderModel {
         id: id.to_owned(),
         name: id.to_owned(),
@@ -181,7 +181,7 @@ fn find_predefined<'views>(
 
 fn new_provider(identifier: &str) -> CreateProviderInput {
     CreateProviderInput {
-        api_format: ApiFormat::OpenAiCompatible,
+        api_format: ApiFormat::OpenAiChatCompletions,
         identifier: identifier.to_owned(),
         name: "Main".to_owned(),
         base_url: "https://api.example.com/v1/".to_owned(),
@@ -543,7 +543,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
     assert_eq!(normalized.models[0].vendor, "openai");
     assert_eq!(normalized.models[0].release_date, "2026-05-01");
     assert_eq!(normalized.models[0].params.len(), 1);
-    assert_eq!(normalized.api_format, ApiFormat::OpenAiCompatible);
+    assert_eq!(normalized.api_format, ApiFormat::OpenAiChatCompletions);
     Ok(())
 }
 
@@ -570,7 +570,7 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
     let ds = find_predefined(&first, "deepseek-chat").ok_or("deepseek-chat missing")?;
     assert_eq!(ds.vendor, "deepseek");
     assert_eq!(ds.name, "DeepSeek (Chat Completions)");
-    assert_eq!(ds.api_format, ApiFormat::OpenAiCompatible);
+    assert_eq!(ds.api_format, ApiFormat::OpenAiChatCompletions);
     assert_eq!(ds.base_url, "https://api.deepseek.com");
     assert!(!ds.enabled);
     assert!(!ds.preset_modified);
@@ -625,7 +625,12 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
     let fetched = providers.fetch_models(ds.id).await?;
     assert_eq!(
         fetched,
-        ["openai", "https://proxy.example.com/v1", "", "sk-ds"]
+        [
+            "openai-chat-completions",
+            "https://proxy.example.com/v1",
+            "",
+            "sk-ds"
+        ]
     );
     assert!(matches!(
         providers.delete(ds.id).await,
@@ -716,7 +721,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
             &TurnParams::Explicit(overrides),
         )
         .await?;
-    assert_eq!(bound.api_format, ApiFormat::OpenAiCompatible);
+    assert_eq!(bound.api_format, ApiFormat::OpenAiChatCompletions);
     assert!(bound.plan.tool_calling);
     assert!(bound.plan.thinking_enabled);
     assert!(!bound.plan.local_web_search);
@@ -779,7 +784,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
             &TurnParams::default(),
         )
         .await?;
-    assert_eq!(anth_default.api_format, ApiFormat::Anthropic);
+    assert_eq!(anth_default.api_format, ApiFormat::AnthropicMessages);
     assert!(anth_default.plan.tool_calling);
     assert!(anth_default.plan.thinking_enabled);
     assert!(!anth_default.plan.local_web_search);
@@ -817,7 +822,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
             &TurnParams::default(),
         )
         .await?;
-    assert_eq!(gem_default.api_format, ApiFormat::Gemini);
+    assert_eq!(gem_default.api_format, ApiFormat::GoogleGenerativeAi);
     assert!(gem_default.plan.tool_calling);
     assert!(gem_default.plan.thinking_enabled);
     assert!(!gem_default.plan.local_web_search);
@@ -835,8 +840,12 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
 
     for (slug, model_id, expected_fmt) in [
         ("openai-responses", "gpt-5.4", ApiFormat::OpenAiResponses),
-        ("anthropic", "claude-sonnet-5-5", ApiFormat::Anthropic),
-        ("gemini", "gemini-4-carbon", ApiFormat::Gemini),
+        (
+            "anthropic",
+            "claude-sonnet-5-5",
+            ApiFormat::AnthropicMessages,
+        ),
+        ("gemini", "gemini-4-carbon", ApiFormat::GoogleGenerativeAi),
     ] {
         let p = find_predefined(&listed, slug).ok_or("preset missing")?;
         let b = providers
@@ -948,7 +957,7 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
     let file = json!({
         "providers": [{
             "id": retired,
-            "api_format": "openai",
+            "api_format": "openai-chat-completions",
             "source": "predefined",
             "identifier": "retired-preset",
             "name": "Retired",
@@ -1037,7 +1046,7 @@ async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<
 
     let built = providers
         .new_models(
-            ApiFormat::Anthropic,
+            ApiFormat::AnthropicMessages,
             "https://api.deepseek.com/anthropic",
             &["deepseek-chat".to_owned(), "unknown-model".to_owned()],
         )
@@ -1086,14 +1095,14 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
 
     let first = providers
         .new_models(
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "https://api.deepseek.com",
             &ids,
         )
         .await;
     let cached = providers
         .new_models(
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "https://api.deepseek.com",
             &ids,
         )
@@ -1116,14 +1125,14 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
     )?;
     let built = offline
         .new_models(
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "https://api.deepseek.com",
             &ids,
         )
         .await;
     let retried = offline
         .new_models(
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "https://api.deepseek.com",
             &ids,
         )
@@ -1154,12 +1163,12 @@ async fn concurrent_new_models_calls_share_one_registry_fetch() -> Result<(), Bo
 
     let (first, second) = tokio::join!(
         providers.new_models(
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "https://api.deepseek.com",
             &ids
         ),
         providers.new_models(
-            ApiFormat::OpenAiCompatible,
+            ApiFormat::OpenAiChatCompletions,
             "https://api.deepseek.com",
             &ids
         ),

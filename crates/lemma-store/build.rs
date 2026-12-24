@@ -64,10 +64,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let fn_name = format!("baked_models_{idx}");
         let fmt_expr = match preset.api_format {
-            ApiFormat::OpenAiCompatible => "ApiFormat::OpenAiCompatible",
+            ApiFormat::OpenAiChatCompletions => "ApiFormat::OpenAiChatCompletions",
             ApiFormat::OpenAiResponses => "ApiFormat::OpenAiResponses",
-            ApiFormat::Anthropic => "ApiFormat::Anthropic",
-            ApiFormat::Gemini => "ApiFormat::Gemini",
+            ApiFormat::AnthropicMessages => "ApiFormat::AnthropicMessages",
+            ApiFormat::GoogleGenerativeAi => "ApiFormat::GoogleGenerativeAi",
         };
         writeln!(
             catalog,

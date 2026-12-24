@@ -153,6 +153,7 @@
                                 "group": [
                                     "@/platform/**",
                                     "@/rpc/**",
+                                    "@/surface/**",
                                     "@/store/**",
                                     "@/features/**",
                                     "@/app/**"
@@ -189,6 +190,7 @@
                             {
                                 "group": [
                                     "@/rpc/**",
+                                    "@/surface/**",
                                     "@/store/**",
                                     "@/features/**",
                                     "@/app/**"
@@ -198,6 +200,46 @@
                             {
                                 "group": ["@/ui/*/**"],
                                 "message": "import UI building blocks through @/ui"
+                            },
+                            {
+                                "group": [
+                                    "@base-ui/*",
+                                    "@lobehub/*",
+                                    "@streamdown/*",
+                                    "class-variance-authority",
+                                    "cn",
+                                    "lucide-react",
+                                    "sonner",
+                                    "streamdown",
+                                    "use-stick-to-bottom"
+                                ],
+                                "message": "import UI building blocks through @/ui"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/surface/**"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": [
+                                    "@/i18n",
+                                    "@/i18n/**",
+                                    "@/ui",
+                                    "@/ui/**",
+                                    "@/platform/**",
+                                    "@/rpc/**",
+                                    "@/store/**",
+                                    "@/features/**",
+                                    "@/app/**"
+                                ],
+                                "message": "surface may depend only on gen"
                             },
                             {
                                 "group": [
@@ -229,6 +271,7 @@
                                 "group": [
                                     "@/ui",
                                     "@/ui/**",
+                                    "@/surface/**",
                                     "@/store/**",
                                     "@/features/**",
                                     "@/app/**"

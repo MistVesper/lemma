@@ -1,6 +1,6 @@
 use lemma_core::{ApiFormat, ResolvedTurnPlan};
 
-/// A provider adapter bound for one turn, with resolved capabilities and step parameters.
+/// A provider adapter bound for one turn, with resolved capabilities and wire parameters.
 #[derive(Debug)]
 pub struct ProviderBinding<A> {
     /// Adapter connected to the selected endpoint.
@@ -9,6 +9,6 @@ pub struct ProviderBinding<A> {
     pub api_format: ApiFormat,
     /// Context window in tokens of the selected model.
     pub context_window: u32,
-    /// Validated turn execution plan and per-step wire parameter factory.
+    /// Validated turn execution plan and wire parameters.
     pub plan: ResolvedTurnPlan,
 }

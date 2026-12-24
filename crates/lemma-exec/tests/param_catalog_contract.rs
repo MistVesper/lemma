@@ -103,7 +103,7 @@ async fn sent_request(
             parameters: json!({ "type": "object" }),
         }],
         capabilities: plan.capabilities,
-        wire: plan.step_params.for_step(0),
+        wire: plan.wire,
         ..Default::default()
     };
     let transport = ScriptedTransport::default();

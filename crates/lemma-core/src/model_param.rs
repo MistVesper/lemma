@@ -35,6 +35,14 @@ pub struct ModelCapabilities {
     pub google_search: bool,
     /// Mounts Gemini URL context grounding tool.
     pub url_context: bool,
+    /// Replays reasoning on every assistant message, as an empty string or block when the
+    /// message has none (OpenAI Chat / Anthropic endpoints of DeepSeek and Kimi).
+    pub always_replay_reasoning: bool,
+    /// Lets the provider drop thinking blocks whose conversation prefix changed instead of
+    /// rejecting the request (Anthropic).
+    pub thinking_block_binding: bool,
+    /// Accepts instructions as messages between conversation turns.
+    pub inline_instructions: bool,
 }
 
 /// Algebraic value domain declared for a mounted model parameter.

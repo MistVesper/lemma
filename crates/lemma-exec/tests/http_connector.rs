@@ -48,7 +48,8 @@ async fn openai_sends_history_tools_and_a_bearer_token() -> Result<(), Box<dyn E
                     { "role": "user", "content": "Hi" },
                     { "role": "assistant", "content": "Let me look.", "tool_calls": [call_1] },
                     { "role": "tool", "tool_call_id": "call-1", "content": r#"{"lines":2}"# },
-                    { "role": "assistant", "content": "", "tool_calls": [call_2] },
+                    { "role": "assistant", "content": "", "reasoning_content": "retry",
+                      "tool_calls": [call_2] },
                     { "role": "tool", "tool_call_id": "call-2", "content": "denied" },
                     { "role": "assistant", "content": "Done." },
                     { "role": "user", "content": "Thanks" },
@@ -150,15 +151,19 @@ async fn gemini_sends_function_calls_and_responses() -> Result<(), Box<dyn Error
                     { "role": "user", "parts": [{ "text": "Hi" }] },
                     { "role": "model", "parts": [
                         { "text": "Let me look." },
-                        { "functionCall": { "name": "read_file", "args": { "path": "a.txt" } } },
+                        { "functionCall": { "id": "call-1", "name": "read_file",
+                                            "args": { "path": "a.txt" } },
+                          "thoughtSignature": "skip_thought_signature_validator" },
                     ] },
                     { "role": "user", "parts": [{ "functionResponse": {
-                        "name": "read_file", "response": { "lines": 2 } } }] },
+                        "id": "call-1", "name": "read_file", "response": { "lines": 2 } } }] },
                     { "role": "model", "parts": [
-                        { "functionCall": { "name": "bash", "args": { "command": "ls" } } },
+                        { "functionCall": { "id": "call-2", "name": "bash",
+                                            "args": { "command": "ls" } },
+                          "thoughtSignature": "skip_thought_signature_validator" },
                     ] },
                     { "role": "user", "parts": [{ "functionResponse": {
-                        "name": "bash", "response": { "text": "denied" } } }] },
+                        "id": "call-2", "name": "bash", "response": { "text": "denied" } } }] },
                     { "role": "model", "parts": [{ "text": "Done." }] },
                     { "role": "user", "parts": [{ "text": "Thanks" }] },
                 ],
@@ -277,7 +282,8 @@ async fn openai_ends_a_stream_without_a_done_chunk_with_done() -> Result<(), Box
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 3,
-                    output: 4
+                    output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -347,7 +353,8 @@ async fn anthropic_ignores_unknown_and_empty_stream_parts() -> Result<(), Box<dy
                 StopReason::Stop,
                 Some(Usage {
                     input: 5,
-                    output: 0
+                    output: 0,
+                    ..Default::default()
                 })
             ),
         ],
@@ -410,7 +417,8 @@ async fn gemini_maps_the_finish_reason_of_a_text_answer() -> Result<(), Box<dyn 
                     stop_reason,
                     Some(Usage {
                         input: 0,
-                        output: 7
+                        output: 7,
+                        ..Default::default()
                     })
                 ),
             ],
@@ -656,7 +664,8 @@ data: {\"type\":\"message_stop\"}\n";
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 25,
-                    output: 40
+                    output: 40,
+                    ..Default::default()
                 })
             ),
         ],
@@ -710,7 +719,8 @@ data: [DONE]\n";
                 StopReason::Stop,
                 Some(Usage {
                     input: 10,
-                    output: 4
+                    output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -876,7 +886,8 @@ async fn openai_reads_the_finish_reason_of_a_chunk_that_also_carries_usage()
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 3,
-                    output: 4
+                    output: 4,
+                    ..Default::default()
                 })
             ),
         ],
@@ -1034,7 +1045,8 @@ data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"ge
                 StopReason::ToolUse,
                 Some(Usage {
                     input: 5,
-                    output: 10
+                    output: 10,
+                    ..Default::default()
                 })
             ),
         ],
@@ -1101,8 +1113,7 @@ async fn gemini_reports_a_stream_left_inside_a_thought_as_interrupted() -> Resul
 }
 
 #[tokio::test]
-async fn openai_replays_reasoning_content_on_active_turn_tool_calls_only()
--> Result<(), Box<dyn Error>> {
+async fn openai_replays_reasoning_content_of_every_turn() -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
     let req = ModelRequest {
         model: "deepseek-v4-pro".to_owned(),
@@ -1147,13 +1158,17 @@ async fn openai_replays_reasoning_content_on_active_turn_tool_calls_only()
     let sent = transport.sent();
     let msgs = &sent[0].body.as_ref().ok_or("missing body")?["messages"];
     assert_eq!(
-        msgs[1].get("reasoning_content"),
+        msgs[1]["reasoning_content"], "old thought",
+        "an earlier turn keeps its reasoning"
+    );
+    assert_eq!(
+        msgs[3].get("reasoning_content"),
         None,
-        "prior turn clears reasoning_content"
+        "a message without thinking sends no field"
     );
     assert_eq!(
         msgs[5]["reasoning_content"], "step 1 step 2",
-        "active tool loop preserves unsigned reasoning_content"
+        "reasoning another format signed is left out"
     );
     Ok(())
 }
@@ -1222,6 +1237,7 @@ async fn openai_responses_streams_encrypted_reasoning_text_and_a_function_call()
                 Some(Usage {
                     input: 18,
                     output: 32,
+                    ..Default::default()
                 }),
             ),
         ],
@@ -1296,11 +1312,11 @@ async fn openai_responses_replays_its_own_reasoning_items_and_omits_foreign_sign
             headers: vec![header("authorization", "Bearer key")],
             body: Some(json!({
                 "model": "gpt-5",
-                "instructions": "Be precise.",
                 "store": false,
                 "include": ["reasoning.encrypted_content"],
                 "stream": true,
                 "input": [
+                    { "role": "developer", "content": "Be precise." },
                     { "role": "user", "content": "Hi" },
                     {
                         "type": "reasoning",
@@ -1535,6 +1551,7 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
                 },
                 {
                     "functionCall": {
+                        "id": "call_0",
                         "name": "bash",
                         "args": { "command": "pwd" },
                     },
@@ -1607,6 +1624,7 @@ async fn openai_chat_serializes_all_mounted_wire_fields_and_streams_builtin_sear
                 Some(Usage {
                     input: 11,
                     output: 5,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -1799,7 +1817,7 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
     assert_eq!(
         json_body.get("tool_choice"),
         None,
-        "RequiredFirstStep omitted on step 1"
+        "unset tool choice omitted"
     );
     assert_eq!(
         json_events,
@@ -1854,6 +1872,7 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
                 Some(Usage {
                     input: 42,
                     output: 19,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -1906,7 +1925,14 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
     };
     let stream_events = collect(&stream_tx, endpoint(ApiFormat::OpenAiResponses), full_req).await?;
     let body = stream_tx.sent()[0].body.clone().ok_or("missing body")?;
-    assert_eq!(body["instructions"], "Follow instructions.");
+    assert_eq!(body.get("instructions"), None);
+    assert_eq!(
+        body["input"],
+        json!([
+            { "role": "developer", "content": "Follow instructions." },
+            { "role": "user", "content": "Search" },
+        ])
+    );
     assert_eq!(body["stream"], true);
     assert_eq!(body["store"], false);
     assert_eq!(body["prompt_cache_key"], "sess-resp-1");
@@ -1967,6 +1993,7 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
                 Some(Usage {
                     input: 10,
                     output: 4,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2113,6 +2140,7 @@ async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
                 Some(Usage {
                     input: 42,
                     output: 17,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2232,6 +2260,7 @@ async fn anthropic_serializes_wire_features_web_search_and_non_streaming_json()
                 Some(Usage {
                     input: 15,
                     output: 9,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2368,6 +2397,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
                 Some(Usage {
                     input: 22,
                     output: 11,
+                    ..Default::default()
                 }),
             ),
         ]
@@ -2408,7 +2438,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
             .ok_or("missing body")?
             .get("toolConfig")
             .is_none(),
-        "AnyFirstStep omitted on step 1"
+        "unset function calling mode omitted"
     );
     assert_eq!(
         json_events,
@@ -2440,6 +2470,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
                 Some(Usage {
                     input: 10,
                     output: 5,
+                    ..Default::default()
                 }),
             ),
         ]

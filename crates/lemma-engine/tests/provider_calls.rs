@@ -241,8 +241,8 @@ async fn a_predefined_provider_is_customized_and_reset_but_not_deleted()
     let preset = call!(engine, ListProviders)
         .providers
         .into_iter()
-        .find(|provider| provider.identifier == "deepseek-chat")
-        .ok_or("deepseek-chat preset missing")?;
+        .find(|provider| provider.identifier == "deepseek")
+        .ok_or("deepseek preset missing")?;
     assert_eq!(preset.source, ProviderSource::Predefined);
     let id = preset.id.as_str();
 

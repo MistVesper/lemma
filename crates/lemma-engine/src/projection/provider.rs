@@ -11,7 +11,7 @@ pub(crate) fn provider(view: ProviderView) -> wire::Provider {
     wire::Provider {
         id: view.id.to_string(),
         source,
-        vendor: view.vendor,
+        vendor: String::new(),
         identifier: view.identifier,
         name: view.name,
         enabled: view.enabled,

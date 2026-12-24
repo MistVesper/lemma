@@ -6,15 +6,15 @@ mod common;
 use std::error::Error;
 
 use lemma_core::{
-    ApiFormat, BuiltinWebSearchWire, ContentBlock, Failure, FailureReason, ModelRequest,
-    PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent, ToolCall, Usage,
-    WebSearchContent, WebSearchSource,
+    ApiFormat, BuiltinWebSearchWire, ContentBlock, Failure, FailureReason, ModelCapabilities,
+    ModelRequest, PromptCacheWire, ResolvedWireParams, StopReason, StreamEvent, ThinkingReplay,
+    ToolCall, Usage, WebSearchContent, WebSearchSource,
 };
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint,
-    tool_result, user,
+    ScriptedTransport, assert_classified, assistant, call, collect, delta, done, endpoint, text,
+    thinking, tool_result, user,
 };
 
 fn json_request() -> ModelRequest {
@@ -136,6 +136,7 @@ async fn openai_chat_json_emits_only_real_tool_calls_and_deduplicated_citations(
                 Some(Usage {
                     input: 12,
                     output: 3,
+                    ..Default::default()
                 }),
             ),
         ],
@@ -419,6 +420,133 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
             .err()
             .is_some_and(|e| e.failure.detail.contains("exceed 128 per step")),
         "capped at 128 sparse tool indices without OOM"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_reads_null_lists_like_absent_ones() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(concat!(
+        "data: {\"choices\":null,\"web_search\":null}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\",\"tool_calls\":null,",
+        "\"annotations\":null},\"finish_reason\":null}],\"usage\":null}\n\n",
+        "data: [DONE]\n\n",
+    ));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask_streaming(),
+    )
+    .await?;
+
+    assert_eq!(events, [delta("Hi"), done(StopReason::Stop, None)]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_reads_the_usage_shapes_of_compatible_vendors() -> Result<(), Box<dyn Error>> {
+    let detailed = Usage {
+        input: 100,
+        output: 30,
+        cache_read: Some(64),
+        cache_write: Some(8),
+        reasoning: Some(12),
+    };
+    for (vendor, chunk, usage) in [
+        (
+            "OpenAI",
+            r#"{"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":30,"prompt_tokens_details":{"cached_tokens":64,"cache_creation_input_tokens":8},"completion_tokens_details":{"reasoning_tokens":12}}}"#,
+            detailed,
+        ),
+        (
+            "DeepSeek",
+            r#"{"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":30,"prompt_cache_hit_tokens":64,"prompt_cache_miss_tokens":36,"completion_tokens_details":{"reasoning_tokens":12}}}"#,
+            Usage {
+                cache_write: None,
+                ..detailed
+            },
+        ),
+        (
+            "Kimi",
+            r#"{"choices":[{"delta":{},"finish_reason":"stop","usage":{"prompt_tokens":100,"completion_tokens":30}}]}"#,
+            Usage {
+                input: 100,
+                output: 30,
+                ..Usage::default()
+            },
+        ),
+        (
+            "both places",
+            r#"{"choices":[{"delta":{},"usage":{"prompt_tokens":1,"completion_tokens":1}}],"usage":{"prompt_tokens":100,"completion_tokens":30}}"#,
+            Usage {
+                input: 100,
+                output: 30,
+                ..Usage::default()
+            },
+        ),
+    ] {
+        let transport = ScriptedTransport::streaming(&format!("data: {chunk}\n\ndata: [DONE]\n\n"));
+
+        let events = collect(
+            &transport,
+            endpoint(ApiFormat::OpenAiChatCompletions),
+            ask_streaming(),
+        )
+        .await?;
+
+        assert_eq!(events, [done(StopReason::Stop, Some(usage))], "{vendor}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn openai_chat_sends_reasoning_on_every_reply_to_a_model_that_requires_it()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("data: [DONE]\n\n");
+    let signed = ThinkingReplay::Anthropic {
+        signature: "sig".to_owned(),
+    };
+    let request = ModelRequest {
+        messages: vec![
+            user("Hi"),
+            assistant(
+                vec![ContentBlock::ToolCall(call("c1", "bash", json!({})))],
+                StopReason::ToolUse,
+            ),
+            tool_result("c1", "bash", "ok", false),
+            assistant(
+                vec![thinking("plan", Some(signed)), text("Done.")],
+                StopReason::Stop,
+            ),
+            assistant(vec![text("Anything else?")], StopReason::Stop),
+            user("No"),
+        ],
+        capabilities: ModelCapabilities {
+            always_replay_reasoning: true,
+            ..Default::default()
+        },
+        ..ask_streaming()
+    };
+
+    collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        request,
+    )
+    .await?;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    let sent: Vec<_> = body["messages"]
+        .as_array()
+        .ok_or("no messages")?
+        .iter()
+        .map(|message| message.get("reasoning_content").and_then(|r| r.as_str()))
+        .collect();
+    assert_eq!(
+        sent,
+        [None, Some(""), None, Some("plan"), Some(""), None],
+        "only assistant messages carry reasoning, empty when they have none"
     );
     Ok(())
 }

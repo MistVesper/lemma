@@ -1,6 +1,6 @@
 //! Provider flows against `providers.json` in a temporary data directory.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -14,8 +14,9 @@ use futures::future;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, BuiltinWebSearchWire, Connector, Endpoint, Failure,
     FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRegistry,
-    ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryProvider, TurnParams, WebSearchMode,
-    new_model_defaults,
+    ModelRequest, ParamDomain, ParamSpec, ParamValue, RegistryBudget, RegistryModel,
+    RegistryProvider, RegistryReasoning, TurnParams, WebSearchMode, new_model_defaults,
+    validate_and_normalize_params,
 };
 use lemma_store::provider::{
     CreateProviderInput, ProviderError, ProviderModel, ProviderService, ProviderSource,
@@ -99,13 +100,25 @@ impl Connector for RegistryConnector {
     }
 }
 
-fn deepseek_registry() -> ModelRegistry {
+/// A registry whose only provider serves `models` on `api_url`.
+fn registry(api_url: &str, models: &[(&str, RegistryModel)]) -> ModelRegistry {
     ModelRegistry {
         providers: vec![RegistryProvider {
-            api_url: "https://api.deepseek.com".to_owned(),
-            context_windows: HashMap::from([("deepseek-chat".to_owned(), 128_000)]),
+            api_urls: vec![api_url.to_owned()],
+            models: models
+                .iter()
+                .map(|(id, model)| ((*id).to_owned(), model.clone()))
+                .collect::<BTreeMap<_, _>>(),
         }],
     }
+}
+
+fn deepseek_registry() -> ModelRegistry {
+    let model = RegistryModel {
+        context_window: Some(128_000),
+        ..RegistryModel::default()
+    };
+    registry("https://api.deepseek.com", &[("deepseek-chat", model)])
 }
 
 struct TempDir(PathBuf);
@@ -201,7 +214,7 @@ async fn an_identifier_is_unique_among_custom_providers() -> Result<(), Box<dyn 
     let duplicate = providers.create(new_provider("main")).await;
     let other_identifier = providers.create(new_provider("backup")).await;
     providers.seed_defaults().await?;
-    let preset_identifier = providers.create(new_provider("gemini")).await;
+    let preset_identifier = providers.create(new_provider("google")).await;
 
     assert!(
         matches!(duplicate, Err(ProviderError::IdentifierTaken)),
@@ -552,7 +565,7 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
 -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
-    let custom = providers.create(new_provider("deepseek-chat")).await?;
+    let custom = providers.create(new_provider("deepseek")).await?;
 
     let unseeded = providers.list().await;
     assert_eq!(
@@ -567,14 +580,23 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
     let second = providers.list().await;
     assert_eq!(second, first, "idempotent seeding");
 
-    let ds = find_predefined(&first, "deepseek-chat").ok_or("deepseek-chat missing")?;
-    assert_eq!(ds.vendor, "deepseek");
-    assert_eq!(ds.name, "DeepSeek (Chat Completions)");
+    let ds = find_predefined(&first, "deepseek").ok_or("deepseek missing")?;
+    assert_eq!(
+        ds.formats,
+        [
+            ApiFormat::OpenAiChatCompletions,
+            ApiFormat::AnthropicMessages
+        ],
+        "formats in preset order"
+    );
+    assert_eq!(ds.name, "DeepSeek");
     assert_eq!(ds.api_format, ApiFormat::OpenAiChatCompletions);
     assert_eq!(ds.base_url, "https://api.deepseek.com");
     assert!(!ds.enabled);
     assert!(!ds.preset_modified);
-    assert_eq!(custom_views(&first)[0].id, custom.id);
+    let custom_view = custom_views(&first)[0];
+    assert_eq!(custom_view.id, custom.id);
+    assert_eq!(custom_view.formats, [ApiFormat::OpenAiChatCompletions]);
 
     let no_key = providers
         .update(
@@ -643,7 +665,7 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
 
     let reset = providers.reset(ds.id).await?;
     assert!(!reset.preset_modified, "clean after reset");
-    assert_eq!(reset.name, "DeepSeek (Chat Completions)");
+    assert_eq!(reset.name, "DeepSeek");
     assert_eq!(reset.base_url, "https://api.deepseek.com");
     assert_eq!(reset.api_key, "sk-ds", "api key preserved across reset");
     assert!(reset.enabled, "enabled preserved across reset");
@@ -680,7 +702,7 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
             },
         )
         .await?;
-    assert_eq!(blank_name.name, "DeepSeek (Chat Completions)");
+    assert_eq!(blank_name.name, "DeepSeek");
     assert!(!blank_name.preset_modified);
 
     let cleared = providers
@@ -700,6 +722,186 @@ async fn predefined_providers_seed_explicitly_edit_track_dirty_state_and_reset()
     Ok(())
 }
 
+fn switch_to(api_format: ApiFormat) -> UpdateProviderInput {
+    UpdateProviderInput {
+        api_format: Some(api_format),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn switching_the_format_keeps_the_settings_of_each_format_and_shares_the_key()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    providers.seed_defaults().await?;
+    let preset = find_predefined(&providers.list().await, "deepseek")
+        .ok_or("deepseek missing")?
+        .clone();
+
+    let chat = providers
+        .update(
+            preset.id,
+            UpdateProviderInput {
+                api_key: Some("sk-ds".to_owned()),
+                enabled: Some(true),
+                base_url: Some("https://chat.example.com".to_owned()),
+                api_path: Some("/chat".to_owned()),
+                models_path: Some("/list".to_owned()),
+                models: Some(models(&["custom-chat"])),
+                ..Default::default()
+            },
+        )
+        .await?;
+    let messages = providers
+        .update(preset.id, switch_to(ApiFormat::AnthropicMessages))
+        .await?;
+    assert_eq!(messages.api_format, ApiFormat::AnthropicMessages);
+    assert_eq!(messages.base_url, "https://api.deepseek.com/anthropic");
+    assert_eq!(
+        (messages.api_path.as_str(), messages.models_path.as_str()),
+        ("", "")
+    );
+    assert_eq!(messages.models.len(), 2, "preset models of the format");
+    assert_eq!(messages.api_key, "sk-ds", "one key for every format");
+    assert!(messages.enabled);
+    assert_eq!(messages.formats, preset.formats);
+
+    let edited = providers
+        .update(
+            preset.id,
+            UpdateProviderInput {
+                base_url: Some("https://messages.example.com".to_owned()),
+                api_key: Some("sk-next".to_owned()),
+                ..Default::default()
+            },
+        )
+        .await?;
+    let reopened = service(&dir)?;
+    let bound = reopened
+        .bind(
+            preset.id,
+            "deepseek-flash",
+            WebSearchMode::Off,
+            &TurnParams::default(),
+        )
+        .await?;
+    assert_eq!(bound.api_format, ApiFormat::AnthropicMessages);
+    assert_eq!(bound.adapter.0.base_url, "https://messages.example.com");
+    assert_eq!(bound.adapter.0.api_key, "sk-next");
+
+    let chat_again = reopened
+        .update(preset.id, switch_to(ApiFormat::OpenAiChatCompletions))
+        .await?;
+    assert_eq!(
+        chat_again,
+        ProviderView {
+            api_key: "sk-next".to_owned(),
+            ..chat
+        },
+        "the format returns with the endpoint and models it was left with"
+    );
+    let messages_again = reopened
+        .update(preset.id, switch_to(ApiFormat::AnthropicMessages))
+        .await?;
+    assert_eq!(messages_again, edited);
+
+    let reset = reopened.reset(preset.id).await?;
+    assert_eq!(
+        reset,
+        ProviderView {
+            api_key: "sk-next".to_owned(),
+            enabled: true,
+            ..preset.clone()
+        },
+        "a reset returns to the default format of the preset"
+    );
+    let messages_after_reset = reopened
+        .update(preset.id, switch_to(ApiFormat::AnthropicMessages))
+        .await?;
+    assert_eq!(
+        messages_after_reset.base_url, "https://api.deepseek.com/anthropic",
+        "a reset restores the formats that were not active too"
+    );
+    assert!(
+        messages_after_reset.preset_modified,
+        "a format other than the default is a change a reset undoes"
+    );
+    let default_again = reopened
+        .update(preset.id, switch_to(ApiFormat::OpenAiChatCompletions))
+        .await?;
+    assert!(!default_again.preset_modified, "nothing left to reset");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_switch_applies_the_other_fields_to_the_new_format() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    providers.seed_defaults().await?;
+    let id = find_predefined(&providers.list().await, "deepseek")
+        .ok_or("deepseek missing")?
+        .id;
+    let max_tokens = ProviderModel {
+        params: new_model_defaults(ApiFormat::AnthropicMessages).1,
+        ..provider_model("m")
+    };
+
+    let switched = providers
+        .update(
+            id,
+            UpdateProviderInput {
+                base_url: Some("https://messages.example.com".to_owned()),
+                models: Some(vec![max_tokens.clone()]),
+                ..switch_to(ApiFormat::AnthropicMessages)
+            },
+        )
+        .await?;
+    let chat = providers
+        .update(id, switch_to(ApiFormat::OpenAiChatCompletions))
+        .await?;
+
+    assert_eq!(switched.base_url, "https://messages.example.com");
+    assert_eq!(switched.models, [max_tokens]);
+    assert_eq!(chat.base_url, "https://api.deepseek.com");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_format_the_provider_does_not_list_is_rejected_and_changes_nothing()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    providers.seed_defaults().await?;
+    let custom = providers.create(new_provider("main")).await?;
+    let preset = find_predefined(&providers.list().await, "deepseek")
+        .ok_or("deepseek missing")?
+        .id;
+    let before = providers.list().await;
+
+    for (id, api_format) in [
+        (preset, ApiFormat::GoogleGenerativeAi),
+        (custom.id, ApiFormat::AnthropicMessages),
+    ] {
+        let input = UpdateProviderInput {
+            name: Some("Renamed".to_owned()),
+            ..switch_to(api_format)
+        };
+        let Err(ProviderError::ModelParamsInvalid(error)) = providers.update(id, input).await
+        else {
+            panic!("{api_format:?} was accepted");
+        };
+        assert_eq!(error.key, "api_format");
+    }
+    let same = providers
+        .update(custom.id, switch_to(ApiFormat::OpenAiChatCompletions))
+        .await?;
+
+    assert_eq!(same, custom, "the active format is always accepted");
+    assert_eq!(providers.list().await, before);
+    Ok(())
+}
+
 #[tokio::test]
 async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
@@ -707,7 +909,10 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     providers.seed_defaults().await?;
     let listed = providers.list().await;
 
-    let openai = find_predefined(&listed, "openai-chat").ok_or("openai-chat missing")?;
+    let openai = find_predefined(&listed, "openai").ok_or("openai missing")?;
+    providers
+        .update(openai.id, switch_to(ApiFormat::OpenAiChatCompletions))
+        .await?;
     let mut overrides = HashMap::new();
     overrides.insert(
         "reasoning_effort".to_owned(),
@@ -729,16 +934,16 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     assert!(bound.plan.capabilities.stream_include_usage);
     assert!(bound.plan.capabilities.prompt_cache_key);
     assert_eq!(
-        bound.plan.step_params.for_step(0).reasoning_effort,
-        None,
+        bound.plan.wire.reasoning_effort, None,
         "unsupported max effort stripped for gpt-5.4"
     );
 
-    let responses =
-        find_predefined(&listed, "openai-responses").ok_or("openai-responses missing")?;
+    providers
+        .update(openai.id, switch_to(ApiFormat::OpenAiResponses))
+        .await?;
     let resp_default = providers
         .bind(
-            responses.id,
+            openai.id,
             "gpt-5.4",
             WebSearchMode::Builtin,
             &TurnParams::default(),
@@ -754,7 +959,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     );
     assert!(resp_default.plan.capabilities.encrypted_reasoning);
     assert!(resp_default.plan.capabilities.prompt_cache_key);
-    let resp_wire = resp_default.plan.step_params.for_step(0);
+    let resp_wire = resp_default.plan.wire;
     assert_eq!(resp_wire.stream, Some(true));
     assert_eq!(resp_wire.store, Some(false));
     assert!(matches!(
@@ -792,7 +997,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
         anth_default.plan.local_web_fetch,
         "Claude web_search_20250305 has no built-in fetch"
     );
-    let anth_wire = anth_default.plan.step_params.for_step(0);
+    let anth_wire = anth_default.plan.wire;
     assert_eq!(anth_wire.stream, Some(true));
     assert_eq!(anth_wire.max_tokens, Some(128_000));
     assert!(matches!(
@@ -800,7 +1005,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
         Some(BuiltinWebSearchWire::Anthropic { .. })
     ));
 
-    let gemini_provider = find_predefined(&listed, "gemini").ok_or("gemini preset missing")?;
+    let gemini_provider = find_predefined(&listed, "google").ok_or("google preset missing")?;
     assert_eq!(
         gemini_provider
             .models
@@ -827,7 +1032,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     assert!(gem_default.plan.thinking_enabled);
     assert!(!gem_default.plan.local_web_search);
     assert!(!gem_default.plan.local_web_fetch);
-    let gem_wire = gem_default.plan.step_params.for_step(0);
+    let gem_wire = gem_default.plan.wire;
     assert_eq!(gem_wire.stream, Some(true));
     assert_eq!(gem_wire.store, Some(false));
     assert_eq!(
@@ -839,13 +1044,13 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     );
 
     for (slug, model_id, expected_fmt) in [
-        ("openai-responses", "gpt-5.4", ApiFormat::OpenAiResponses),
+        ("openai", "gpt-5.4", ApiFormat::OpenAiResponses),
         (
             "anthropic",
             "claude-sonnet-5-5",
             ApiFormat::AnthropicMessages,
         ),
-        ("gemini", "gemini-4-carbon", ApiFormat::GoogleGenerativeAi),
+        ("google", "gemini-4-carbon", ApiFormat::GoogleGenerativeAi),
     ] {
         let p = find_predefined(&listed, slug).ok_or("preset missing")?;
         let b = providers
@@ -879,7 +1084,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
         .await;
     assert!(
         matches!(unlisted_openai, Err(ProviderError::ModelNotFound)),
-        "a model openai-chat does not list cannot be bound: {unlisted_openai:?}"
+        "a model openai does not list cannot be bound: {unlisted_openai:?}"
     );
     Ok(())
 }
@@ -957,16 +1162,19 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
     let file = json!({
         "providers": [{
             "id": retired,
-            "api_format": "openai-chat-completions",
             "source": "predefined",
             "identifier": "retired-preset",
             "name": "Retired",
-            "base_url": "https://retired.example.com",
             "api_key": "",
-            "api_path": "",
-            "models_path": "",
-            "models": [],
             "enabled": true,
+            "active": {
+                "api_format": "openai-chat-completions",
+                "base_url": "https://retired.example.com",
+                "api_path": "",
+                "models_path": "",
+                "models": [],
+            },
+            "inactive": [],
         }],
         "web_providers": [],
     });
@@ -1223,8 +1431,8 @@ async fn a_failed_write_changes_nothing_and_the_call_succeeds_once_writable()
     providers.seed_defaults().await?;
 
     let custom = providers.create(new_provider("main")).await?;
-    let preset = find_predefined(&providers.list().await, "deepseek-chat")
-        .ok_or("deepseek-chat missing")?
+    let preset = find_predefined(&providers.list().await, "deepseek")
+        .ok_or("deepseek missing")?
         .id;
     let renamed = || UpdateProviderInput {
         name: Some("Renamed".to_owned()),
@@ -1347,8 +1555,8 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
     providers.seed_defaults().await?;
-    let id = find_predefined(&providers.list().await, "deepseek-chat")
-        .ok_or("deepseek-chat missing")?
+    let id = find_predefined(&providers.list().await, "deepseek")
+        .ok_or("deepseek missing")?
         .id;
     providers
         .update(
@@ -1368,7 +1576,7 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
     file["providers"]
         .as_array_mut()
         .ok_or("providers array")?
-        .retain(|provider| provider["identifier"] != "gemini");
+        .retain(|provider| provider["identifier"] != "google");
     file["web_providers"]
         .as_array_mut()
         .ok_or("web providers array")?
@@ -1382,11 +1590,11 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
     let kept = |views: &[ProviderView]| {
         views
             .iter()
-            .filter(|view| view.identifier != "gemini")
+            .filter(|view| view.identifier != "google")
             .cloned()
             .collect::<Vec<_>>()
     };
-    assert_eq!(listed.len(), edited.len(), "gemini is added back");
+    assert_eq!(listed.len(), edited.len(), "google is added back");
     assert_eq!(kept(&listed), kept(&edited), "edited settings and keys");
     assert_eq!(listed_web.len(), 3, "exa is added back");
     assert_eq!(listed_web[0], edited_web[0]);
@@ -1400,5 +1608,362 @@ async fn seeding_adds_only_missing_providers_and_keeps_edited_ones() -> Result<(
     fs::create_dir(dir.staged())?;
     reopened.seed_defaults().await?;
     assert_eq!(fs::read(dir.file())?, bytes, "nothing left to write");
+    Ok(())
+}
+
+/// One model built by `new_models` from `published`, and the number of registry downloads.
+async fn new_model(
+    api_format: ApiFormat,
+    base_url: &str,
+    id: &str,
+    published: RegistryModel,
+) -> Result<(ProviderModel, usize), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let connector = RegistryConnector {
+        fetches: Arc::clone(&fetches),
+        registry: Some(registry(base_url, &[(id, published)])),
+    };
+    let providers = ProviderService::open(&dir.0, connector)?;
+    let built = providers
+        .new_models(api_format, base_url, &[id.to_owned()])
+        .await;
+    let [model] = built.try_into().map_err(|_| "not one model")?;
+    assert_eq!(
+        validate_and_normalize_params(api_format, model.params.clone()),
+        Ok(model.params.clone()),
+        "{id}: the parameters can be saved as they are"
+    );
+    Ok((model, fetches.load(Ordering::SeqCst)))
+}
+
+fn reasoning(toggle: bool, efforts: &[&str], budget: Option<RegistryBudget>) -> RegistryModel {
+    RegistryModel {
+        context_window: Some(200_000),
+        reasoning: Some(RegistryReasoning {
+            toggle,
+            efforts: efforts.iter().map(|effort| (*effort).to_owned()).collect(),
+            budget,
+        }),
+        ..RegistryModel::default()
+    }
+}
+
+/// The domains of the parameters named in `keys`, as JSON by parameter name.
+fn domains(model: &ProviderModel, keys: &[&str]) -> Result<Value, serde_json::Error> {
+    model
+        .params
+        .iter()
+        .filter(|spec| keys.contains(&spec.key.as_str()))
+        .map(|spec| Ok((spec.key.clone(), serde_json::to_value(&spec.domain)?)))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_model_a_vendor_preset_lists_is_copied_without_a_registry_download()
+-> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let presets = service(&dir)?;
+    presets.seed_defaults().await?;
+    let id = find_predefined(&presets.list().await, "deepseek")
+        .ok_or("deepseek missing")?
+        .id;
+    let messages = presets
+        .update(id, switch_to(ApiFormat::AnthropicMessages))
+        .await?;
+
+    let (copied, fetches) = new_model(
+        ApiFormat::AnthropicMessages,
+        "https://API.deepseek.com/other",
+        "deepseek-flash",
+        RegistryModel::default(),
+    )
+    .await?;
+    let (other_host, _) = new_model(
+        ApiFormat::AnthropicMessages,
+        "https://proxy.example.com",
+        "deepseek-flash",
+        RegistryModel::default(),
+    )
+    .await?;
+
+    assert_eq!(copied, messages.models[0]);
+    assert_eq!(copied.name, "DeepSeek Flash");
+    assert_eq!(fetches, 0);
+    assert_eq!(
+        other_host.name, "deepseek-flash",
+        "a proxy is not the vendor"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(), Box<dyn Error>> {
+    let published = RegistryModel {
+        max_output_tokens: Some(64_000),
+        tool_call: Some(false),
+        image_input: true,
+        audio_input: true,
+        release_date: Some("2026-10-15".to_owned()),
+        reasoning_field: Some("reasoning_content".to_owned()),
+        ..reasoning(true, &["none", "low", "max", "ultra"], None)
+    };
+    let url = "https://models.example.com/v1";
+
+    let (chat, _) = new_model(
+        ApiFormat::OpenAiChatCompletions,
+        url,
+        "m",
+        published.clone(),
+    )
+    .await?;
+    let (messages, _) =
+        new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
+    let (responses, _) = new_model(ApiFormat::OpenAiResponses, url, "m", published).await?;
+
+    assert_eq!(chat.context_window, 200_000);
+    assert_eq!(chat.release_date, "2026-10-15");
+    assert_eq!(
+        chat.capabilities,
+        ModelCapabilities {
+            image_input: true,
+            audio_input: true,
+            stream_include_usage: true,
+            always_replay_reasoning: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        messages.capabilities,
+        ModelCapabilities {
+            image_input: true,
+            always_replay_reasoning: true,
+            ..Default::default()
+        },
+        "the Messages API takes no audio"
+    );
+    assert_eq!(
+        responses.capabilities,
+        ModelCapabilities {
+            image_input: true,
+            inline_instructions: true,
+            ..Default::default()
+        },
+        "vendor-specific features stay off on an unknown endpoint"
+    );
+    let toggle = json!({ "kind": "enum", "values": ["enabled", "disabled"] });
+    let keys = ["reasoning_effort", "effort", "thinking", "max_tokens"];
+    assert_eq!(
+        domains(&chat, &keys)?,
+        json!({
+            "reasoning_effort": { "kind": "enum", "values": ["none", "low", "max"] },
+            "thinking": toggle,
+        })
+    );
+    assert_eq!(
+        domains(&messages, &keys)?,
+        json!({
+            "effort": { "kind": "enum", "values": ["low", "max"] },
+            "thinking": { "kind": "enum", "values": ["adaptive", "disabled"] },
+            "max_tokens": {
+                "kind": "int_range", "min": 1, "max": 64_000, "default_value": 64_000
+            },
+        })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn published_reasoning_budgets_and_levels_follow_the_format() -> Result<(), Box<dyn Error>> {
+    let keys = [
+        "thinking",
+        "thinking_budget_tokens",
+        "thinking_level",
+        "thinking_budget",
+        "include_thoughts",
+        "max_tokens",
+        "max_output_tokens",
+    ];
+    let budget = |min, max| Some(RegistryBudget { min, max });
+
+    let (claude, _) = new_model(
+        ApiFormat::AnthropicMessages,
+        "https://claude.example.com",
+        "claude",
+        reasoning(true, &[], budget(Some(1), Some(32_000))),
+    )
+    .await?;
+    let (levels, _) = new_model(
+        ApiFormat::GoogleGenerativeAi,
+        "https://gemini.example.com",
+        "gemini-4",
+        reasoning(false, &["low", "high"], None),
+    )
+    .await?;
+    let (budgeted, _) = new_model(
+        ApiFormat::GoogleGenerativeAi,
+        "https://gemini.example.com",
+        "gemini-2.5",
+        reasoning(false, &[], budget(Some(128), Some(32_768))),
+    )
+    .await?;
+    let (plain, _) = new_model(
+        ApiFormat::GoogleGenerativeAi,
+        "https://gemini.example.com",
+        "gemma",
+        RegistryModel::default(),
+    )
+    .await?;
+
+    assert_eq!(
+        domains(&claude, &keys)?,
+        json!({
+            "thinking": { "kind": "enum", "values": ["enabled", "disabled"] },
+            "thinking_budget_tokens": {
+                "kind": "int_range", "min": 1024, "max": 32_000, "default_value": 1024
+            },
+            "max_tokens": {
+                "kind": "int_range", "min": 1, "max": 32_768, "default_value": 32_768
+            },
+        }),
+        "an unknown output limit keeps the default of the format"
+    );
+    let thoughts = json!({ "kind": "bool", "default_value": true });
+    assert_eq!(
+        domains(&levels, &keys)?,
+        json!({
+            "thinking_level": { "kind": "enum", "values": ["LOW", "HIGH"] },
+            "include_thoughts": thoughts,
+        })
+    );
+    assert_eq!(
+        domains(&budgeted, &keys)?,
+        json!({
+            "thinking_budget": { "kind": "int_range", "min": 128, "max": 32_768 },
+            "include_thoughts": thoughts,
+        })
+    );
+    assert_eq!(domains(&plain, &keys)?, json!({}));
+    assert_eq!(plain.context_window, 1_000_000, "unknown window");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_newer_model_on_a_vendor_endpoint_gets_the_features_of_its_api()
+-> Result<(), Box<dyn Error>> {
+    let web_params = ["web_search_context_size", "web_search_max_uses"];
+    let reasons = reasoning(false, &["low"], None);
+
+    let (responses, _) = new_model(
+        ApiFormat::OpenAiResponses,
+        "https://api.openai.com/v1",
+        "gpt-next",
+        reasons.clone(),
+    )
+    .await?;
+    let (instant, _) = new_model(
+        ApiFormat::OpenAiResponses,
+        "https://api.openai.com/v1",
+        "gpt-instant",
+        RegistryModel::default(),
+    )
+    .await?;
+    let (chat, _) = new_model(
+        ApiFormat::OpenAiChatCompletions,
+        "https://api.openai.com/v1",
+        "gpt-next",
+        reasons.clone(),
+    )
+    .await?;
+    let (glm, _) = new_model(
+        ApiFormat::OpenAiChatCompletions,
+        "https://open.bigmodel.cn/api/paas/v4",
+        "glm-next",
+        reasons,
+    )
+    .await?;
+
+    assert!(responses.capabilities.encrypted_reasoning);
+    assert!(
+        !instant.capabilities.encrypted_reasoning,
+        "a model that does not reason has nothing to encrypt"
+    );
+    assert_eq!(
+        domains(&responses, &web_params)?,
+        json!({ "web_search_context_size": {
+            "kind": "enum", "values": ["low", "medium", "high"], "default_value": "medium"
+        } })
+    );
+    assert!(chat.capabilities.developer_role);
+    assert_eq!(
+        domains(&chat, &web_params)?,
+        json!({}),
+        "only search models take web search options on Chat Completions"
+    );
+    assert!(glm.capabilities.glm_web_search && !glm.capabilities.developer_role);
+    Ok(())
+}
+
+#[tokio::test]
+async fn presets_mount_the_protocol_behavior_each_vendor_requires() -> Result<(), Box<dyn Error>> {
+    let dir = TempDir::new()?;
+    let providers = service(&dir)?;
+    providers.seed_defaults().await?;
+    let listed = providers.list().await;
+    assert_eq!(
+        listed
+            .iter()
+            .map(|view| view.identifier.as_str())
+            .collect::<Vec<_>>(),
+        ["openai", "anthropic", "google", "deepseek", "glm", "kimi"]
+    );
+
+    let mut seen = Vec::new();
+    for preset in &listed {
+        for &api_format in &preset.formats {
+            let view = providers.update(preset.id, switch_to(api_format)).await?;
+            for model in &view.models {
+                let plan = providers
+                    .bind(
+                        preset.id,
+                        &model.id,
+                        WebSearchMode::Off,
+                        &TurnParams::default(),
+                    )
+                    .await?
+                    .plan;
+                let limits = [
+                    plan.wire.max_tokens,
+                    plan.wire.max_completion_tokens,
+                    plan.wire.max_output_tokens,
+                ];
+                assert_eq!(
+                    limits.iter().any(Option::is_some),
+                    api_format == ApiFormat::AnthropicMessages,
+                    "only the Messages API gets a default output limit: {}",
+                    model.id
+                );
+                let caps = model.capabilities;
+                if caps.always_replay_reasoning || caps.thinking_block_binding {
+                    seen.push((api_format, model.id.clone(), caps.inline_instructions));
+                }
+            }
+        }
+    }
+    let expected = [
+        (ApiFormat::AnthropicMessages, "claude-opus-5-5", true),
+        (ApiFormat::AnthropicMessages, "claude-sonnet-5-5", true),
+        (ApiFormat::AnthropicMessages, "claude-fable-5-2", true),
+        (ApiFormat::AnthropicMessages, "claude-haiku-5-5", true),
+        (ApiFormat::OpenAiChatCompletions, "deepseek-flash", true),
+        (ApiFormat::OpenAiChatCompletions, "deepseek-v4-pro", false),
+        (ApiFormat::AnthropicMessages, "deepseek-flash", true),
+        (ApiFormat::AnthropicMessages, "deepseek-v4-pro", false),
+        (ApiFormat::OpenAiChatCompletions, "kimi-k2.5", false),
+    ];
+    assert_eq!(
+        seen,
+        expected.map(|(format, id, inline)| (format, id.to_owned(), inline))
+    );
     Ok(())
 }

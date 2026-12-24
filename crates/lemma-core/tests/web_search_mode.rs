@@ -26,6 +26,9 @@ const NONE: ModelCapabilities = ModelCapabilities {
     glm_web_search: false,
     google_search: false,
     url_context: false,
+    always_replay_reasoning: false,
+    thinking_block_binding: false,
+    inline_instructions: false,
 };
 
 const TOOLS: ModelCapabilities = ModelCapabilities {
@@ -105,8 +108,7 @@ fn each_format_offers_only_the_searches_its_api_accepts() {
                 &TurnParams::ModelDefaults,
                 WebSearchMode::Builtin,
             )
-            .step_params
-            .for_step(0)
+            .wire
             .builtin_web_search;
 
             assert_eq!(offered, offering.contains(&format), "{case} on {format:?}");

@@ -37,11 +37,12 @@ impl<C: Connector> ProviderService<C> {
             return Err(ProviderError::ModelRequired);
         }
         let provider = self.find_verified_provider(id).await?;
-        let Some(target) = provider.models.iter().find(|entry| entry.id == model) else {
+        let active = &provider.active;
+        let Some(target) = active.models.iter().find(|entry| entry.id == model) else {
             return Err(ProviderError::ModelNotFound);
         };
         let plan = target.resolve_turn(
-            provider.api_format,
+            active.api_format,
             WebSearchMode::Off,
             &TurnParams::ModelDefaults,
         );
@@ -58,7 +59,7 @@ impl<C: Connector> ProviderService<C> {
             }],
             tools: Vec::new(),
             capabilities: plan.capabilities,
-            wire: plan.step_params.for_step(0),
+            wire: plan.wire,
         };
         let adapter = self.connector.connect(endpoint);
         time::timeout(CHECK_TIMEOUT, first_answer(&adapter, request))

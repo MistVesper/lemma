@@ -40,7 +40,9 @@ pub use model_param::{
     ModelCapabilities, ParamDomain, ParamSpec, ParamSurface, ParamValidationError, ParamValue,
     ParamViolation, TurnParams, WebSearchMode,
 };
-pub use model_registry::{ModelRegistry, RegistryProvider};
+pub use model_registry::{
+    ModelRegistry, RegistryBudget, RegistryModel, RegistryProvider, RegistryReasoning, same_host,
+};
 pub use model_request::ModelRequest;
 pub use param_catalog::{new_model_defaults, validate_and_normalize_params};
 pub use param_catalog_data::{
@@ -51,7 +53,7 @@ pub use param_controls::{param_controls, turn_params};
 pub use param_key::ParamKey;
 pub use param_resolve::{
     BuiltinWebSearchWire, CacheControlWire, PromptCacheWire, ResolvedTurnPlan, ResolvedWireParams,
-    StepParams, resolve_turn_params,
+    resolve_turn_params,
 };
 pub use param_state::ParamState;
 pub use stream_event::StreamEvent;

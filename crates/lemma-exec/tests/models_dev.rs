@@ -4,9 +4,12 @@ mod common;
 
 use std::error::Error;
 
-use lemma_core::{Connector, Failure, FailureReason};
+use lemma_core::{
+    Connector, Failure, FailureReason, ModelError, ModelRegistry, RegistryBudget, RegistryModel,
+    RegistryReasoning,
+};
 use lemma_exec::adapter::HttpConnector;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::common::ScriptedTransport;
 
@@ -18,22 +21,48 @@ fn connector(text: &str) -> (HttpConnector<ScriptedTransport>, ScriptedTransport
     (HttpConnector::new(transport.clone()), transport)
 }
 
+async fn fetch(registry: &Value) -> Result<ModelRegistry, ModelError> {
+    connector(&registry.to_string())
+        .0
+        .fetch_model_registry()
+        .await
+}
+
+/// The entry of `model` in a registry whose only provider serves that model.
+async fn fetch_model(model: Value) -> Result<RegistryModel, Box<dyn Error>> {
+    let registry = fetch(&json!({ "p": { "models": { "m": model } } })).await?;
+    Ok(registry
+        .find("", "m")
+        .ok_or("the model is missing")?
+        .clone())
+}
+
+fn window(tokens: u32) -> Value {
+    json!({ "limit": { "context": tokens } })
+}
+
 #[tokio::test]
-async fn the_registry_download_names_its_client_and_maps_first_party_urls()
+async fn the_download_names_its_client_and_scopes_models_to_their_api_hosts()
 -> Result<(), Box<dyn Error>> {
+    let at = |context: u32, api: &str, base_url: &str| json!({ "limit": { "context": context }, "api": { api: { "base_url": base_url } } });
     let (connector, transport) = connector(
         &json!({
-            "openai": {
-                "name": "OpenAI",
-                "models": { "gpt-5.4": { "limit": { "context": 1050000, "output": 128000 } } },
-            },
-            "anthropic": { "models": { "claude": { "limit": { "context": 200000 } } } },
-            "google": { "models": { "gemini": { "limit": { "context": 1048576 } } } },
-            "deepseek": {
-                "api": "https://api.deepseek.com",
-                "models": { "deepseek-chat": { "limit": { "context": 128000 } } },
-            },
-            "self-hosted": { "models": { "local": { "limit": { "context": 64000 } } } },
+            "openai": { "name": "OpenAI", "models": {
+                "m": at(1_050_000, "responses", "https://api.openai.com/v1"),
+            } },
+            "anthropic": { "models": {
+                "m": at(200_000, "messages", "https://api.anthropic.com/v1"),
+            } },
+            "google": { "models": {
+                "m": at(1_048_576, "generate-content", "https://generativelanguage.googleapis.com/v1beta"),
+            } },
+            "deepseek": { "models": {
+                "m": at(128_000, "chat-completions", "https://api.deepseek.com"),
+                "other": at(64_000, "chat-completions", "https://api.deepseek.com/beta"),
+            } },
+            "speech": { "models": {
+                "m": at(8_000, "speech", "https://speech.example.com"),
+            } },
         })
         .to_string(),
     );
@@ -42,7 +71,7 @@ async fn the_registry_download_names_its_client_and_maps_first_party_urls()
 
     let sent = transport.sent();
     assert_eq!(sent.len(), 1, "one download: {sent:?}");
-    assert_eq!(sent[0].url, "https://models.dev/api.json");
+    assert_eq!(sent[0].url, "https://models.dev/experimental/v2.0/api.json");
     assert!(
         sent[0].headers.contains(&(
             "User-Agent".to_owned(),
@@ -51,121 +80,222 @@ async fn the_registry_download_names_its_client_and_maps_first_party_urls()
         "user agent: {:?}",
         sent[0].headers
     );
-    let api_url = |model: &str| {
-        registry
-            .providers
-            .iter()
-            .find(|provider| provider.context_windows.contains_key(model))
-            .map(|provider| provider.api_url.as_str())
-    };
-    assert_eq!(api_url("gpt-5.4"), Some("https://api.openai.com/v1"));
-    assert_eq!(api_url("claude"), Some("https://api.anthropic.com"));
-    assert_eq!(
-        api_url("gemini"),
-        Some("https://generativelanguage.googleapis.com")
-    );
-    assert_eq!(api_url("deepseek-chat"), Some("https://api.deepseek.com"));
-    assert_eq!(api_url("local"), Some(""));
-    assert_eq!(
-        registry.context_window("https://api.deepseek.com/anthropic", "deepseek-chat"),
-        Some(128_000)
-    );
-    assert_eq!(
-        registry.context_window("https://api.openai.com/v1", "gpt-5.4"),
-        Some(1_050_000)
-    );
-    assert_eq!(
-        registry.context_window("https://api.openai.com/v1", "local"),
-        Some(64_000),
-        "a provider without an API URL feeds the global scope"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn models_without_a_usable_context_window_are_skipped() -> Result<(), Box<dyn Error>> {
-    let (connector, _) = connector(
-        &json!({
-            "p": {
-                "api": "https://api.example.com",
-                "models": {
-                    "bare": {},
-                    "no-limit": { "name": "No limit" },
-                    "no-context": { "limit": { "output": 8192 } },
-                    "zero": { "limit": { "context": 0 } },
-                    "oversized": { "limit": { "context": 4294967296u64 } },
-                    "usable": { "limit": { "context": 100000 } },
-                },
-            },
-        })
-        .to_string(),
-    );
-
-    let registry = connector.fetch_model_registry().await?;
-
-    let Some(provider) = registry.providers.first() else {
-        panic!("no provider parsed from the registry");
-    };
-    assert_eq!(provider.context_windows.len(), 1, "{provider:?}");
-    assert_eq!(provider.context_windows.get("usable"), Some(&100_000));
-    Ok(())
-}
-
-#[tokio::test]
-async fn malformed_entries_are_skipped_one_by_one() -> Result<(), Box<dyn Error>> {
-    let (connector, _) = connector(
-        &json!({
-            "broken-provider": "not an object",
-            "null-models": { "api": "https://null.example", "models": null },
-            "scalar-models": { "api": "https://scalar.example", "models": 5 },
-            "mixed": {
-                "api": "https://api.example.com",
-                "models": {
-                    "good": { "limit": { "context": 100000 } },
-                    "string-entry": "nope",
-                    "null-entry": null,
-                    "bad-limit": { "limit": 5 },
-                    "null-limit": { "limit": null },
-                    "absent-limit": { "name": "No limit" },
-                    "string-context": { "limit": { "context": "100000" } },
-                    "float-context": { "limit": { "context": 1.5 } },
-                    "negative-context": { "limit": { "context": -1 } },
-                    "null-context": { "limit": { "context": null } },
-                },
-            },
-        })
-        .to_string(),
-    );
-
-    let registry = connector.fetch_model_registry().await?;
-
-    let mut ids: Vec<&str> = registry
+    for (base_url, expected) in [
+        ("https://api.openai.com/v1", 1_050_000),
+        ("https://api.anthropic.com", 200_000),
+        ("https://generativelanguage.googleapis.com", 1_048_576),
+        ("https://api.deepseek.com/anthropic", 128_000),
+        ("https://speech.example.com", 1_050_000),
+    ] {
+        let found = registry.find(base_url, "m").and_then(|m| m.context_window);
+        assert_eq!(found, Some(expected), "{base_url}");
+    }
+    let urls: Vec<_> = registry
         .providers
         .iter()
-        .filter_map(|provider| provider.api_url.strip_prefix("https://"))
+        .map(|provider| provider.api_urls.as_slice())
         .collect();
-    ids.sort_unstable();
     assert_eq!(
-        ids,
-        ["api.example.com", "null.example"],
-        "an unusable provider entry is dropped: {:?}",
-        registry.providers
+        urls,
+        [
+            ["https://api.anthropic.com/v1"].as_slice(),
+            &["https://api.deepseek.com"],
+            &["https://generativelanguage.googleapis.com/v1beta"],
+            &["https://api.openai.com/v1"],
+            &[],
+        ],
+        "one URL per host of an API Lemma speaks, providers ordered by id"
     );
-    let mixed = registry
-        .providers
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_model_carries_its_limits_modalities_and_reasoning_controls() -> Result<(), Box<dyn Error>>
+{
+    let deepseek = fetch_model(json!({
+        "id": "deepseek-flash",
+        "type": "chat",
+        "family": "deepseek-flash",
+        "release_date": "2026-12-14",
+        "modalities": { "input": ["text", "image/jpeg", "image/png"], "output": ["text"] },
+        "capabilities": {
+            "tools": { "supported": true },
+            "reasoning": {
+                "supported": true,
+                "default": { "type": "effort", "value": "high" },
+                "toggle": true,
+                "effort": ["low", "high", "max"],
+            },
+            "cache": { "implicit": true },
+        },
+        "limit": { "context": 1_048_576, "output": 393_216 },
+        "api": {
+            "chat-completions": {
+                "base_url": "https://api.deepseek.com",
+                "compatibility": {
+                    "reasoning_field": "reasoning_content",
+                    "max_tokens_field": "max_tokens",
+                },
+            },
+            "messages": { "base_url": "https://api.deepseek.com/anthropic/v1" },
+        },
+        "recommended_api": "chat-completions",
+    }))
+    .await?;
+
+    assert_eq!(
+        deepseek,
+        RegistryModel {
+            context_window: Some(1_048_576),
+            max_output_tokens: Some(393_216),
+            tool_call: Some(true),
+            image_input: true,
+            release_date: Some("2026-12-14".to_owned()),
+            family: Some("deepseek-flash".to_owned()),
+            reasoning: Some(RegistryReasoning {
+                toggle: true,
+                efforts: ["low", "high", "max"].map(str::to_owned).into(),
+                budget: None,
+            }),
+            reasoning_field: Some("reasoning_content".to_owned()),
+            ..RegistryModel::default()
+        }
+    );
+
+    let embedding = fetch_model(json!({
+        "modalities": { "input": ["audio/wav", "video/mp4", "application/pdf"] },
+        "capabilities": {
+            "tools": { "supported": false },
+            "reasoning": { "supported": false, "effort": ["low"] },
+        },
+    }))
+    .await?;
+    assert_eq!(
+        embedding,
+        RegistryModel {
+            tool_call: Some(false),
+            audio_input: true,
+            video_input: true,
+            file_input: true,
+            ..RegistryModel::default()
+        },
+        "a model that does not reason has no controls"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn reasoning_is_read_from_nested_and_flat_metadata() -> Result<(), Box<dyn Error>> {
+    let budget = |min, max| {
+        Some(RegistryReasoning {
+            budget: Some(RegistryBudget { min, max }),
+            ..RegistryReasoning::default()
+        })
+    };
+    for (model, reasoning, field) in [
+        (
+            json!({ "capabilities": { "reasoning": { "budget": { "min": 1024 } } } }),
+            budget(Some(1024), None),
+            None,
+        ),
+        (
+            json!({ "capabilities": { "reasoning": { "supported": true, "budget": {} } } }),
+            budget(None, None),
+            None,
+        ),
+        (
+            json!({ "capabilities": { "reasoning": {
+                "supported": true, "interleaved": { "field": "reasoning_details" }
+            } } }),
+            Some(RegistryReasoning::default()),
+            Some("reasoning_details"),
+        ),
+        (
+            json!({ "reasoning": true, "interleaved": { "field": "reasoning_content" } }),
+            Some(RegistryReasoning::default()),
+            Some("reasoning_content"),
+        ),
+        (
+            json!({ "reasoning": false, "interleaved": true }),
+            None,
+            None,
+        ),
+        (json!({ "capabilities": { "reasoning": {} } }), None, None),
+    ] {
+        let read = fetch_model(model.clone()).await?;
+        assert_eq!(read.reasoning, reasoning, "{model}");
+        assert_eq!(read.reasoning_field.as_deref(), field, "{model}");
+    }
+    let flat = json!({ "tool_call": false, "modalities": { "input": ["text", "image", "pdf"] } });
+    let read = fetch_model(flat).await?;
+    assert_eq!(read.tool_call, Some(false));
+    assert!(read.image_input && read.file_input && !read.audio_input);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_malformed_value_drops_neither_its_model_nor_its_provider() -> Result<(), Box<dyn Error>>
+{
+    let registry = fetch(&json!({
+        "broken-provider": "not an object",
+        "null-models": { "models": null },
+        "scalar-models": { "models": 5 },
+        "empty-models": { "models": {} },
+        "mixed": {
+            "models": {
+                "good": window(100_000),
+                "string-entry": "nope",
+                "null-entry": null,
+                "bad-limit": { "limit": 5, "release_date": "2026-01-01" },
+                "string-context": { "limit": { "context": "100000", "output": 8192 } },
+                "float-context": { "limit": { "context": 1.5 } },
+                "negative-context": { "limit": { "context": -1 } },
+                "oversized-context": { "limit": { "context": 4_294_967_296_u64 } },
+                "zero-context": window(0),
+                "bad-capabilities": {
+                    "limit": { "context": 64_000 },
+                    "capabilities": {
+                        "tools": true,
+                        "reasoning": { "supported": "yes", "toggle": true, "effort": "high" },
+                    },
+                    "modalities": { "input": "image" },
+                    "api": { "chat-completions": 7, "messages": { "base_url": null } },
+                },
+            },
+        },
+    }))
+    .await?;
+
+    assert_eq!(registry.providers.len(), 1, "{registry:?}");
+    let models = &registry.providers[0].models;
+    let windows: Vec<_> = models
         .iter()
-        .find(|provider| provider.api_url == "https://api.example.com")
-        .ok_or("the mixed provider is missing")?;
-    assert_eq!(mixed.context_windows.len(), 1, "{mixed:?}");
-    assert_eq!(mixed.context_windows.get("good"), Some(&100_000));
+        .map(|(id, model)| (id.as_str(), model.context_window))
+        .collect();
     assert_eq!(
-        registry.context_window("https://api.example.com/v1", "good"),
-        Some(100_000)
+        windows,
+        [
+            ("bad-capabilities", Some(64_000)),
+            ("bad-limit", None),
+            ("float-context", None),
+            ("good", Some(100_000)),
+            ("negative-context", None),
+            ("oversized-context", None),
+            ("string-context", None),
+            ("zero-context", None),
+        ]
     );
     assert_eq!(
-        registry.context_window("https://api.example.com/v1", "bad-limit"),
-        None,
-        "an unusable model entry contributes no window"
+        models["bad-limit"].release_date.as_deref(),
+        Some("2026-01-01")
+    );
+    assert_eq!(models["string-context"].max_output_tokens, Some(8192));
+    assert_eq!(
+        models["bad-capabilities"].reasoning,
+        Some(RegistryReasoning {
+            toggle: true,
+            ..RegistryReasoning::default()
+        })
     );
     Ok(())
 }
@@ -211,8 +341,9 @@ async fn a_body_that_is_not_the_registry_fails_the_fetch() {
 }
 
 #[tokio::test]
-async fn a_failed_download_is_an_upstream_failure() {
-    let refused = HttpConnector::new(ScriptedTransport::upstream(503, "down"));
+async fn a_failed_download_is_an_upstream_failure_without_a_second_request() {
+    let refusing = ScriptedTransport::upstream(503, "down");
+    let refused = HttpConnector::new(refusing.clone());
     let oversized = connector(&"x".repeat(32 * 1024 * 1024 + 1)).0;
 
     for (connector, detail) in [
@@ -228,4 +359,9 @@ async fn a_failed_download_is_an_upstream_failure() {
             Failure::new(FailureReason::ProviderFailure, detail.to_owned()),
         );
     }
+    assert_eq!(
+        refusing.sent().len(),
+        1,
+        "no other registry version is tried"
+    );
 }

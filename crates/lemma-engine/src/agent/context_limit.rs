@@ -150,6 +150,7 @@ mod tests {
                 Some(Usage {
                     input: 900,
                     output: 100,
+                    ..Usage::default()
                 }),
             ),
             user("second"),
@@ -171,6 +172,7 @@ mod tests {
                 Some(Usage {
                     input: 10,
                     output: 10,
+                    ..Usage::default()
                 }),
             ),
             assistant(
@@ -178,6 +180,7 @@ mod tests {
                 Some(Usage {
                     input: 500,
                     output: 20,
+                    ..Usage::default()
                 }),
             ),
             user("next"),
@@ -197,6 +200,7 @@ mod tests {
             Some(Usage {
                 input: 1_000,
                 output: 0,
+                ..Usage::default()
             }),
         )]);
 
@@ -224,6 +228,7 @@ mod tests {
                 Some(Usage {
                     input: 800,
                     output: 50,
+                    ..Usage::default()
                 }),
             ),
             tool_result("tool output"),

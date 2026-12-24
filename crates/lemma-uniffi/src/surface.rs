@@ -1,8 +1,8 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use lemma_core::wire::{Provider, SessionStatus};
+use lemma_core::wire::{Provider, SessionListFrame};
 use lemma_core::{ApiFormat, ModelCapabilities, ParamSpec, WebSearchMode};
-use lemma_surface::{ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
+use lemma_surface::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
 
 /// View state of one open session.
 ///
@@ -45,6 +45,44 @@ impl SessionSurface {
     }
 }
 
+/// The session list a client shows, kept up to date by the frames of a [`SessionListWatch`].
+///
+/// One list outlives the watches a client opens one after another.
+///
+/// [`SessionListWatch`]: crate::SessionListWatch
+#[derive(Debug, Default, uniffi::Object)]
+pub struct SessionList {
+    list: Mutex<lemma_surface::SessionList>,
+}
+
+#[uniffi::export]
+impl SessionList {
+    /// Creates the list before any frame has arrived.
+    #[must_use]
+    #[uniffi::constructor]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Applies `frame` and returns the whole list, most recently updated first. A run that ends
+    /// marks its session unless that session is open.
+    pub fn apply(&self, frame: SessionListFrame) -> Vec<ListedSession> {
+        self.list().apply(frame)
+    }
+
+    /// Makes `open_session_id` the open session, or none, removes the mark its ended run left,
+    /// and returns the whole list.
+    pub fn select(&self, open_session_id: Option<String>) -> Vec<ListedSession> {
+        self.list().select(open_session_id)
+    }
+}
+
+impl SessionList {
+    fn list(&self) -> MutexGuard<'_, lemma_surface::SessionList> {
+        self.list.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// The model to select: `last_used`, the latest reply model on the active path, then `stored`,
 /// the saved choice, then the first model `providers` offers; `None` when no provider offers any.
 #[must_use]
@@ -67,14 +105,6 @@ pub fn pick_model(
 #[uniffi::export]
 pub fn reconnect_delay_ms(attempt: i32) -> i64 {
     lemma_surface::reconnect_delay_ms(attempt)
-}
-
-/// Whether `incoming` is newer than the last status applied to its session, whose `updated_at`
-/// is `existing_updated_at`, absent before the first.
-#[must_use]
-#[uniffi::export]
-pub fn status_update_applies(existing_updated_at: Option<i64>, incoming: &SessionStatus) -> bool {
-    lemma_surface::status_update_applies(existing_updated_at, incoming)
 }
 
 /// Whether a model mounts the built-in web search its vendor offers under `api_format`.

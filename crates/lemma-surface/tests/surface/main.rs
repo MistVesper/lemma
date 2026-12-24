@@ -1,4 +1,5 @@
-//! Behavior of [`lemma_surface::SessionSurface`] as a client drives it.
+//! Behavior of [`lemma_surface::SessionSurface`] and [`lemma_surface::SessionList`] as a client
+//! drives them.
 
 mod branching;
 mod details;
@@ -8,6 +9,7 @@ mod loading;
 mod messages;
 mod model_choice;
 mod sending;
+mod session_list;
 mod steps;
 mod summaries;
 mod tree;

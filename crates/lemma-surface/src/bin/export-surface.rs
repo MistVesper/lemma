@@ -1,5 +1,6 @@
-//! Exports the contracts of the session surface and of the request parameters as TypeScript,
-//! replacing the directory given as the only argument. `npm run gen:wire` in `web/` runs it.
+//! Exports the contracts of the session surface, the session list, and the request parameters as
+//! TypeScript, replacing the directory given as the only argument. `npm run gen:wire` in `web/`
+//! runs it.
 
 use std::env;
 use std::error::Error;
@@ -7,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use lemma_core::{ParamControl, ParamState};
-use lemma_surface::{ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
+use lemma_surface::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
 use ts_rs::{Config, TS};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -23,6 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     SurfaceOutput::export_all(&config)?;
     TreeRow::export_all(&config)?;
     ModelChoice::export_all(&config)?;
+    ListedSession::export_all(&config)?;
     ParamControl::export_all(&config)?;
     ParamState::export_all(&config)?;
     Ok(())

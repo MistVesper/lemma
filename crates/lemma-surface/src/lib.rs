@@ -1,9 +1,10 @@
-//! View state of one open session, shared by the web, desktop, and Android clients.
+//! View state of the open session and the session list, shared by the web, desktop, and Android
+//! clients.
 //!
 //! [`SessionSurface`] turns user actions, engine replies, and watch frames into what a client
-//! draws and the [`SurfaceEffect`]s it performs. The crate does no I/O and reads no clock: the
-//! client passes the current time, performs every effect, and reports the result under the
-//! ticket of that effect.
+//! draws and the [`SurfaceEffect`]s it performs, and [`SessionList`] turns the frames of the
+//! session list into its rows. The crate does no I/O and reads no clock: the client passes the
+//! current time, performs every effect, and reports the result under the ticket of that effect.
 
 mod activity;
 mod block_text;
@@ -12,6 +13,7 @@ mod code_language;
 mod dock_view;
 mod failure_action;
 mod inspection;
+mod listed_session;
 mod live_tail;
 mod message_tree;
 mod model_choice;
@@ -20,8 +22,8 @@ mod question;
 mod reconnect_delay;
 mod rewind;
 mod run;
+mod session_list;
 mod session_surface;
-mod status_update;
 mod step_detail;
 mod step_id;
 mod step_summary;
@@ -52,10 +54,11 @@ mod wasm;
 pub use client_failure::ClientFailure;
 pub use dock_view::{DockView, FailedTurn};
 pub use failure_action::FailureAction;
+pub use listed_session::{ListedSession, SessionMarker};
 pub use model_choice::{ModelChoice, pick_model};
 pub use reconnect_delay::reconnect_delay_ms;
+pub use session_list::SessionList;
 pub use session_surface::SessionSurface;
-pub use status_update::status_update_applies;
 pub use step_detail::{CodeDetail, DetailPatch, StepDetail, WebDetail};
 pub use step_summary::{StepSummary, ThinkingSummary, ToolAction};
 pub use step_view::{StepLabel, StepState, StepView};

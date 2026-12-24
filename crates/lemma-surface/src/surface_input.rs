@@ -1,4 +1,4 @@
-use lemma_core::wire::{Reply, SessionFrame};
+use lemma_core::wire::{Reply, Session, SessionFrame};
 use lemma_core::{TurnParams, WebSearchMode};
 use serde::{Deserialize, Serialize};
 
@@ -37,7 +37,12 @@ pub enum SurfaceInput {
     SetLabel(LabelInput),
     /// Opens the detail of the step with this id, or closes the open one.
     Inspect(Option<String>),
-    /// Leaves the session: restores a pending rewind and drops every ticket.
+    /// The session list delivered a new row of the session; other sessions are ignored.
+    Listed(Session),
+    /// Takes control of the observed session from whichever client has it.
+    TakeControl,
+    /// Leaves the session: restores a pending rewind, drops every ticket, and frees the session
+    /// if this client controls it.
     Close,
     /// A call was answered.
     CallReplied(CallReply),

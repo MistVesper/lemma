@@ -5,7 +5,7 @@ use lemma_surface::{CallReply, SurfaceInput};
 use serde_json::{Error, Value, json};
 
 use crate::host::{Host, NOW, target};
-use crate::messages::{answer, snapshot, user};
+use crate::messages::{answer, session_at, snapshot, user};
 
 #[test]
 fn inputs_read_the_json_they_write() -> Result<(), Error> {
@@ -20,6 +20,8 @@ fn inputs_read_the_json_they_write() -> Result<(), Error> {
         (SurfaceInput::Load, "load"),
         (SurfaceInput::Inspect(None), "inspect"),
         (SurfaceInput::WatchEnded(3), "watchEnded"),
+        (SurfaceInput::Listed(session_at("a1")), "listed"),
+        (SurfaceInput::TakeControl, "takeControl"),
         (loaded, "callReplied"),
     ] {
         let written = serde_json::to_value(&input)?;
@@ -58,6 +60,7 @@ fn outputs_leave_out_what_did_not_change() -> Result<(), Error> {
         json!({
             "status": {
                 "phase": { "case": "ready" },
+                "control": "active",
                 "pathCount": 1,
                 "treeRevision": host.status().tree_revision,
                 "lastModel": { "providerId": "p1", "model": "m1" },

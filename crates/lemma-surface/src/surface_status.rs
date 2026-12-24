@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::client_failure::ClientFailure;
+use crate::composer_control::ComposerControl;
 use crate::dock_view::DockView;
 use crate::model_choice::ModelChoice;
 
@@ -12,6 +13,8 @@ use crate::model_choice::ModelChoice;
 pub struct SurfaceStatus {
     /// Whether the session is loaded.
     pub phase: SurfacePhase,
+    /// Whether the user can write in the composer.
+    pub control: ComposerControl,
     /// The active run; absent while the session is idle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunView>,

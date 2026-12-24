@@ -25,6 +25,7 @@ pub(crate) enum PendingCall {
     Abort,
     SelectLeaf,
     SetLabel,
+    TakeControl,
 }
 
 /// How to undo sending the question of a new turn.
@@ -53,6 +54,12 @@ impl Outbox {
         self.calls.insert(ticket, call);
         self.push(SurfaceEffect::Call(CallEffect { ticket, request }));
         ticket
+    }
+
+    /// Sends `request` without awaiting its answer.
+    pub(crate) fn send(&mut self, request: Request) {
+        let ticket = self.next_ticket();
+        self.push(SurfaceEffect::Call(CallEffect { ticket, request }));
     }
 
     /// The call `ticket` answers; `None` when its answer is no longer awaited.

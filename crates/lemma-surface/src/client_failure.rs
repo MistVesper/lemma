@@ -23,4 +23,15 @@ impl ClientFailure {
             Self::EngineDisconnected | Self::RequestTimeout => true,
         }
     }
+
+    /// Whether the engine refused a change because another client controls the session.
+    pub(crate) fn names_another_controller(&self) -> bool {
+        matches!(
+            self,
+            Self::Answered(Failure {
+                reason: FailureReason::SessionControlledElsewhere,
+                ..
+            })
+        )
+    }
 }

@@ -125,6 +125,7 @@ fn results_for_dropped_tickets_change_nothing() {
     let (stale, _) = host.call();
 
     host.apply(SurfaceInput::Close);
+    host.effects();
     host.apply(SurfaceInput::Load);
     host.fail_call(stale, ClientFailure::EngineDisconnected);
     assert_eq!(host.status().phase, SurfacePhase::Loading);
@@ -142,7 +143,10 @@ fn closing_stops_the_watch_and_ignores_what_it_still_delivers() {
 
     host.apply(SurfaceInput::Close);
 
-    assert_eq!(host.effects(), [SurfaceEffect::StopWatch(ticket)]);
+    assert_eq!(
+        host.effects().first(),
+        Some(&SurfaceEffect::StopWatch(ticket))
+    );
     assert!(host.turns.is_empty(), "the turns are gone");
     assert!(host.status().tree_revision > revision, "the tree changed");
     host.apply(SurfaceInput::WatchEnded(ticket));

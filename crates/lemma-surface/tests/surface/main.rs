@@ -2,6 +2,7 @@
 //! drives them.
 
 mod branching;
+mod controlling;
 mod details;
 mod host;
 mod json;

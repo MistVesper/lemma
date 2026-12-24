@@ -53,6 +53,7 @@ impl SessionSurface {
     fn status(&self) -> SurfaceStatus {
         SurfaceStatus {
             phase: self.phase.clone(),
+            control: self.control,
             run: self.run_view(),
             dock: self.dock_view(),
             path_count: self.transcript.tree.path_count(),
@@ -90,7 +91,10 @@ impl SessionSurface {
         if self.rewind.is_some() {
             return Some(DockView::Rewinding);
         }
-        if self.phase != SurfacePhase::Ready || !matches!(self.activity, Activity::Idle) {
+        if !self.is_active()
+            || self.phase != SurfacePhase::Ready
+            || !matches!(self.activity, Activity::Idle)
+        {
             return None;
         }
         let turn = self.turns.last()?;

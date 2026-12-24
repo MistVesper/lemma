@@ -10,6 +10,7 @@ mod activity;
 mod block_text;
 mod client_failure;
 mod code_language;
+mod composer_control;
 mod dock_view;
 mod failure_action;
 mod inspection;
@@ -52,6 +53,7 @@ mod ts_export;
 mod wasm;
 
 pub use client_failure::ClientFailure;
+pub use composer_control::ComposerControl;
 pub use dock_view::{DockView, FailedTurn};
 pub use failure_action::FailureAction;
 pub use listed_session::{ListedSession, SessionMarker};

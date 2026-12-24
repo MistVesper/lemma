@@ -69,7 +69,7 @@ impl SessionSurface {
 
     pub(super) fn set_label(&mut self, input: LabelInput) {
         let is_known = self.transcript.tree.find(&input.message_id).is_some();
-        if self.phase != SurfacePhase::Ready || !is_known {
+        if self.phase != SurfacePhase::Ready || !self.is_active() || !is_known {
             return;
         }
         let request = SetMessageLabelRequest {

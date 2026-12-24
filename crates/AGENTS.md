@@ -11,6 +11,15 @@ Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced wi
 - **Wire and surface contracts:** update `crates/lemma-engine`, `crates/lemma-surface`, `web/`, and `mobile/` in the same change whenever `lemma_core::wire` changes, and `crates/lemma-uniffi`, `web/`, and `mobile/` whenever the public API of `lemma_surface` changes; never hand-edit or commit the generated TypeScript types, Kotlin bindings, or `surface.wasm`.
 - **Iteration and checks:** iterate with `cargo check -p <crate>` and single-crate `cargo nextest run -p <crate>` while exploring (workspace lints warn in `Cargo.toml` so temporary `dbg!`, `.clone()`, and incomplete docs do not block local builds); before finishing, clear warnings and run `cargo clippy -p <crate> --all-targets -- -D warnings` (single-crate Clippy must pass `-D warnings`), `cargo nextest run -p <crate>`, and `just source-check`. Inspect a crate's own coverage with `just rust-cov-pkg <crate>` and enforce workspace-wide 100% coverage with `just rust-cov-strict` during periodic consolidation ([docs/testing.md](../docs/testing.md#coverage)).
 
+## Cross-crate contracts
+
+[docs/architecture.md](../docs/architecture.md) describes these designs; keep these invariants when changing them:
+
+- **Session list and control:** publish every change of a listed session through `SessionTable` (`lemma-engine`), take no other lock while it is locked, and reduce its `WatchSessions` frames only in `SessionList` (`lemma-surface`). Classify each new `Request` in `RequestHandler::admit`, so that a request changing a session is refused while another connection controls it.
+- **Session directories:** treat `directories` as a flat list of equal peers without a primary one, and normalize every list to bind with `SessionService::normalize_directories`, which refuses the data directory. Only a session with an empty list uses `workspaces/<session id>`.
+- **Context updates:** keep the system prompt static, record values that can change during a session in the `ContextUpdate` of a user message, and leave it out of `wire` messages.
+- **Provider presets:** keep one file per vendor in `crates/lemma-store/presets/`, listing its API formats with the default one first. `NewModels` prefers an exact preset match, then `ModelRegistry` metadata, then the defaults of the API format.
+
 ## Doc comments
 
 - `//!` appears only at crate roots or top-level public modules to state role and invariants.

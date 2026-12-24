@@ -14,15 +14,15 @@ sections:
           - crates/lemma-store/src/session/item.rs
           - crates/lemma-store/src/session/session_entry.rs
         def:
-          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log."
-          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与可选绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿与日志。"
+          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and any number of bound directories, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log."
+          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与任意数量的绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿与日志。"
       - en: draft
         zh: 草稿
         anchors:
           - crates/lemma-store/src/session/session_service/drafts.rs
         def:
-          en: "The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through the `wire` request `SetDraft`; clients save it after a typing pause and when they switch sessions or stop."
-          zh: "某个会话（或尚未创建的会话）中未发送的输入框文本，经 `wire` 请求 `SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。"
+          en: "The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through the `wire` request `SetDraft`; clients save it after a typing pause and when they switch sessions or stop. The session list stream carries the draft of each session to every client."
+          zh: "某个会话（或尚未创建的会话）中未发送的输入框文本，经 `wire` 请求 `SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。会话列表流将每个会话的草稿推送给所有客户端。"
       - en: leaf
         zh: 叶子
         anchors:
@@ -98,6 +98,13 @@ sections:
         def:
           en: Why a generation ended (`stop`, `length`, `tool_use`, or `aborted`); only `tool_use` with at least one tool call starts another step.
           zh: 生成结束的原因（`stop`、`length`、`tool_use` 或 `aborted`）；仅当为 `tool_use` 且存在至少一次工具调用时才进入下一步骤。
+      - en: context update
+        zh: 上下文更新
+        anchors:
+          - crates/lemma-store/src/session/message.rs
+        def:
+          en: "The `ContextUpdate` stored on a user message, apart from its text, when dynamic environment values such as the session directories or the date differ from the last ones recorded on the context path. Its `<environment_context>` block is sent to the model as an instruction message when the model has `inline_instructions`, or as a separate text block of the user message otherwise; messages sent to clients omit it."
+          zh: "会话目录、日期等动态环境值与上下文路径上最近一次记录不同时，存于用户消息且独立于用户文本的 `ContextUpdate`。模型具备 `inline_instructions` 时，其 `<environment_context>` 块作为指令消息发送给模型，否则作为用户消息中独立的文本块发送；发送给客户端的消息不含该内容。"
 
   - id: providers_and_adapters
     title:
@@ -109,9 +116,10 @@ sections:
         forbid_zh: ["预定义", "内置服务商", "内置 provider", "预定义 provider"]
         anchors:
           - crates/lemma-store/src/provider/preset.rs
+          - crates/lemma-store/src/provider/stored_provider.rs
         def:
-          en: A single-format model provider seeded from `lemma-store`'s built-in catalog with default endpoints and models, whose stored settings remain editable and can be reset to preset defaults.
-          zh: 由 `lemma-store` 内置目录自动补齐默认接口地址与模型列表的单一格式模型服务商；其存储的设置支持自定义编辑，也可重置回预置默认值。
+          en: A vendor seeded from `lemma-store`'s built-in presets with one API key shared by one or more API formats, each keeping its own endpoint and models. Requests use the active format; stored settings remain editable and can be reset to preset defaults.
+          zh: 由 `lemma-store` 内置预置自动补齐的厂商：一个或多个 API 格式共用一个 API 密钥，每个格式各自保存接口地址与模型列表。请求使用当前启用的格式；其存储的设置支持自定义编辑，也可重置回预置默认值。
       - en: custom provider
         zh: 自定义服务商
         anchors:
@@ -144,6 +152,15 @@ sections:
         def:
           en: A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options.
           zh: 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。
+      - en: model registry
+        zh: 模型注册表
+        anchors:
+          - crates/lemma-core/src/model_registry.rs
+          - crates/lemma-exec/src/adapter/models_dev.rs
+          - crates/lemma-store/src/provider/published_model.rs
+        def:
+          en: "`ModelRegistry` in `lemma-core`: the model metadata published by the models.dev v2 API. `NewModels` copies an exactly matching preset model, builds any other listed model from this metadata, and gives the rest the defaults of the API format."
+          zh: "`lemma-core` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。"
       - en: adapter
         zh: 适配器
         anchors:
@@ -162,16 +179,17 @@ sections:
         anchors:
           - crates/lemma-store/src/session/item.rs
           - crates/lemma-exec/src/tool/local_exec_env.rs
+          - crates/lemma-exec/src/tool/host_directory_list.rs
         def:
-          en: "The root directory a session's file and shell tools run in: either the absolute directory bound when creating the session, or its per-session workspace."
-          zh: 会话中文件与终端工具运行的根目录：创建会话时绑定的绝对路径，或其独立工作区。
+          en: "A root directory of a session's file and shell tools: one of the canonical directories bound to the session, all of equal rank, or its workspace when none is bound. The data directory and everything in it cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`."
+          zh: "会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（各目录地位相同），未绑定目录时为其工作区。数据目录及其中的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`bash` 要求显式传入 `workdir`。"
       - en: workspace
         zh: 工作区
         anchors:
           - crates/lemma-engine/src/agent/service.rs
         def:
-          en: The generated `workspaces/<session id>` directory under the local data directory for a session created without a bound directory.
-          zh: 未绑定目录的会话在本地数据目录下生成的 `workspaces/<session id>` 目录。
+          en: The generated `workspaces/<session id>` directory under the local data directory, used only by a session without bound directories.
+          zh: 在本地数据目录下生成的 `workspaces/<session id>` 目录，仅供未绑定目录的会话使用。
       - en: web backend
         zh: 网页搜索与抓取后端
         forbid_zh: ["Web 后端", "Web 工具"]
@@ -201,6 +219,23 @@ sections:
         def:
           en: "`SessionSurface` in `lemma-surface`: the state machine shared by the web, desktop, and Android clients that holds the view state of one open session and, without I/O, reduces user actions, engine replies, and event stream batches into turn list changes, step details, the session tree, and effects whose results the client reports by ticket."
           zh: "`lemma-surface` 中的 `SessionSurface`：网页端、桌面端与 Android 共用的状态机，保存单个已打开会话的视图状态，以零 I/O 方式将用户操作、引擎应答与事件流批次归约为轮次增量、步骤详情、会话树与副作用；副作用由客户端执行，其结果按票据回报。"
+      - en: session list stream
+        zh: 会话列表流
+        forbid_zh: ["会话目录流"]
+        anchors:
+          - crates/lemma-engine/src/agent/session_table.rs
+          - crates/lemma-surface/src/session_list.rs
+        def:
+          en: "The frames of a `WatchSessions` watch: the complete session list first, then the sessions changed or deleted since the previous frame. The engine publishes them from `SessionTable`, and each client reduces them with `SessionList`."
+          zh: "`WatchSessions` 订阅推送的帧：首帧为完整会话列表，后续各帧为自上一帧以来变更或删除的会话。引擎由 `SessionTable` 发布这些帧，各客户端以 `SessionList` 归约。"
+      - en: session control
+        zh: 会话控制权
+        anchors:
+          - crates/lemma-engine/src/agent/session_table.rs
+          - crates/lemma-surface/src/composer_control.rs
+        def:
+          en: "The right of one client connection to change a session, which each connection sees as `Yours`, `Free`, or `Elsewhere`. `TakeControl` takes it from any other connection, and `ReleaseControl` or closing the connection frees it. Other clients show the live draft in a locked composer and can still stop the run with `AbortSession`."
+          zh: "单个客户端连接变更会话的权利，各连接看到的取值为 `Yours`、`Free` 或 `Elsewhere`。`TakeControl` 可从任何其他连接取得控制权，`ReleaseControl` 或关闭连接会释放控制权。其他客户端在锁定的输入框面板中显示实时草稿，仍可用 `AbortSession` 停止运行。"
       - en: failure
         zh: 失败
         anchors:

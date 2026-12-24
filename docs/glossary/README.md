@@ -8,8 +8,8 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and an optional bound directory, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
-| **draft** | 草稿 | The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through the `wire` request `SetDraft`; clients save it after a typing pause and when they switch sessions or stop. | `crates/lemma-store/src/session/session_service/drafts.rs` |
+| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and any number of bound directories, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **draft** | 草稿 | The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through the `wire` request `SetDraft`; clients save it after a typing pause and when they switch sessions or stop. The session list stream carries the draft of each session to every client. | `crates/lemma-store/src/session/session_service/drafts.rs` |
 | **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/lemma-store/src/session/item.rs` |
 | **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/lemma-engine/src/agent/branch_target.rs` |
 | **context path** | 上下文路径 | The root-to-leaf message sequence sent to a model request, excluding sibling branches and unanswered tool calls from earlier interrupted turns. | `crates/lemma-engine/src/agent/loaded_tree.rs` |
@@ -24,24 +24,26 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 | **steer** | steer | Input queued on a running session that interrupts after the active tool call finishes, skipping remaining tool calls of that step and continuing with the new user message. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
 | **follow-up** | follow-up | Input queued on a running session that starts the next turn automatically right after the active turn finishes. | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
 | **stop reason** | 停止原因 | Why a generation ended (`stop`, `length`, `tool_use`, or `aborted`); only `tool_use` with at least one tool call starts another step. | `crates/lemma-core/src/message.rs` |
+| **context update** | 上下文更新 | The `ContextUpdate` stored on a user message, apart from its text, when dynamic environment values such as the session directories or the date differ from the last ones recorded on the context path. Its `<environment_context>` block is sent to the model as an instruction message when the model has `inline_instructions`, or as a separate text block of the user message otherwise; messages sent to clients omit it. | `crates/lemma-store/src/session/message.rs` |
 
 ## Providers and adapters
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **predefined provider** | 预置服务商 | A single-format model provider seeded from `lemma-store`'s built-in catalog with default endpoints and models, whose stored settings remain editable and can be reset to preset defaults. | `crates/lemma-store/src/provider/preset.rs` |
+| **predefined provider** | 预置服务商 | A vendor seeded from `lemma-store`'s built-in presets with one API key shared by one or more API formats, each keeping its own endpoint and models. Requests use the active format; stored settings remain editable and can be reset to preset defaults. | `crates/lemma-store/src/provider/preset.rs`, `crates/lemma-store/src/provider/stored_provider.rs` |
 | **custom provider** | 自定义服务商 | A user-defined provider row storing its own identifier, display name, single API format, base URL, API key, path overrides, and model records. | `crates/lemma-store/src/provider/stored_provider.rs` |
 | **web provider** | 网页搜索与抓取服务商 | A web search or fetch backend configuration (`native`, `exa`, or `deepseek`) with its enabled flag, optional API key, and ordering in search/fetch fallback chains. | `crates/lemma-store/src/provider/web_provider_kind.rs` |
 | **API format** | API 格式 | The wire protocol of a model request (`openai-chat-completions`, `openai-responses`, `anthropic-messages`, or `google-generative-ai`), defined by `lemma_core::ApiFormat`. | `crates/lemma-core/src/endpoint.rs` |
 | **model feature** | 模型特性 | A format-specific wire parameter (`ParamSpec`) or static boolean switch (`ModelCapabilities`) declared on a model and resolved with per-turn request options. | `crates/lemma-store/src/provider/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
+| **model registry** | 模型注册表 | `ModelRegistry` in `lemma-core`: the model metadata published by the models.dev v2 API. `NewModels` copies an exactly matching preset model, builds any other listed model from this metadata, and gives the rest the defaults of the API format. | `crates/lemma-core/src/model_registry.rs`, `crates/lemma-exec/src/adapter/models_dev.rs`, `crates/lemma-store/src/provider/published_model.rs` |
 | **adapter** | 适配器 | A `lemma_core::Adapter` implementation in `lemma-exec` translating between canonical requests/events and one vendor wire format. | `crates/lemma-exec/src/adapter/model_adapter.rs` |
 
 ## Tools
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session directory** | 会话目录 | The root directory a session's file and shell tools run in: either the absolute directory bound when creating the session, or its per-session workspace. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs` |
-| **workspace** | 工作区 | The generated `workspaces/<session id>` directory under the local data directory for a session created without a bound directory. | `crates/lemma-engine/src/agent/service.rs` |
+| **session directory** | 会话目录 | A root directory of a session's file and shell tools: one of the canonical directories bound to the session, all of equal rank, or its workspace when none is bound. The data directory and everything in it cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
+| **workspace** | 工作区 | The generated `workspaces/<session id>` directory under the local data directory, used only by a session without bound directories. | `crates/lemma-engine/src/agent/service.rs` |
 | **web backend** | 网页搜索与抓取后端 | One web provider's HTTP client in `lemma-exec`; web tools try enabled backends in configured order and fall back on any error. | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
 
 ## Runtimes and errors
@@ -50,6 +52,8 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 | --- | --- | --- | --- |
 | **engine** | 引擎 | `Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `workspaces/`, `logs/`). | `crates/lemma-engine/src/engine.rs` |
 | **session surface** | 会话视图状态 | `SessionSurface` in `lemma-surface`: the state machine shared by the web, desktop, and Android clients that holds the view state of one open session and, without I/O, reduces user actions, engine replies, and event stream batches into turn list changes, step details, the session tree, and effects whose results the client reports by ticket. | `crates/lemma-surface/src/session_surface.rs` |
+| **session list stream** | 会话列表流 | The frames of a `WatchSessions` watch: the complete session list first, then the sessions changed or deleted since the previous frame. The engine publishes them from `SessionTable`, and each client reduces them with `SessionList`. | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/session_list.rs` |
+| **session control** | 会话控制权 | The right of one client connection to change a session, which each connection sees as `Yours`, `Free`, or `Elsewhere`. `TakeControl` takes it from any other connection, and `ReleaseControl` or closing the connection frees it. Other clients show the live draft in a locked composer and can still stop the run with `AbortSession`. | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/composer_control.rs` |
 | **failure** | 失败 | The `Failure` type in `lemma-core`, returned with every engine error: its `FailureReason` selects the localized text in `i18n/messages/failure.yaml`, with `InvalidFields` listing the field violations of the request, and its `detail` carries the raw English diagnostic. | `crates/lemma-core/src/failure.rs` |
 
 ## Terminology
@@ -116,6 +120,7 @@ Bilingual translation and UI wording rules shared across documentation and clien
 | provider | 服务商 | 供应商、提供商 | |
 | proxy | 代理服务器 | | Network proxy between Lemma and a provider |
 | session | 会话 | 对话 | |
+| session list stream | 会话列表流 | 会话目录流 | |
 | shell | 终端 | | Shell execution tool (currently named `bash` in code) |
 | skill | 技能 | | |
 | step | 步骤 | | |

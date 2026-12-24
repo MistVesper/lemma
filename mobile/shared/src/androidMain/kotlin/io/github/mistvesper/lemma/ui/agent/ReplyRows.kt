@@ -64,7 +64,7 @@ internal fun ReplyText(
 
 /**
  * How [row]'s turn ended: a stop notice, the failure line of a failed turn, or the actions on the
- * reply's text with its [source] and [onRegenerate].
+ * reply's text with its [source], the tokens of the turn, and [onRegenerate].
  */
 @Composable
 internal fun ReplyOutcome(
@@ -91,7 +91,12 @@ internal fun ReplyOutcome(
                         color = LemmaTheme.colors.subtleForeground,
                     )
                 }
-                MessageActions(row.reply?.text.orEmpty(), source, onRegenerate)
+                MessageActions(
+                    content = row.reply?.text.orEmpty(),
+                    source = source,
+                    usage = row.usage?.let { usageText(it) },
+                    onRegenerate = onRegenerate,
+                )
             }
         TurnState.Open,
         TurnState.Unanswered -> Unit
@@ -102,11 +107,12 @@ internal fun ReplyOutcome(
 private fun MessageActions(
     content: String,
     source: String?,
+    usage: String?,
     onRegenerate: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val hasButton = content.isNotEmpty() || onRegenerate != null
-    if (!hasButton && source == null) return
+    if (!hasButton && source == null && usage == null) return
     Row(
         modifier = if (hasButton) modifier.offset(x = (-14).dp) else modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -130,14 +136,25 @@ private fun MessageActions(
             }
         }
         source?.let {
-            Text(
+            FooterNote(
                 text = it,
-                style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.subtleForeground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = if (hasButton) Modifier.padding(start = 4.dp) else Modifier,
+                modifier =
+                    Modifier.weight(1f, fill = false)
+                        .padding(start = if (hasButton) 4.dp else 0.dp),
             )
         }
+        usage?.let { FooterNote(text = it, modifier = Modifier.padding(start = 8.dp)) }
     }
+}
+
+@Composable
+private fun FooterNote(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = LemmaTheme.typography.caption,
+        color = LemmaTheme.colors.subtleForeground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
 }

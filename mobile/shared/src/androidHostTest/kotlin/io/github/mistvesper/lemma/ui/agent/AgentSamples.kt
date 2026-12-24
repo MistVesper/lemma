@@ -6,6 +6,7 @@ import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.core.ThinkingBlock
 import io.github.mistvesper.lemma.core.ToolCallBlock
+import io.github.mistvesper.lemma.core.Usage
 import io.github.mistvesper.lemma.surface.ReplyView
 import io.github.mistvesper.lemma.surface.StepLabel
 import io.github.mistvesper.lemma.surface.StepState
@@ -66,6 +67,22 @@ fun stepOf(
         toolResult = null,
         label = null,
         contentFiltered = false,
+    )
+
+/** The tokens of a reply, with the details its provider reported. */
+fun usageOf(
+    input: Long,
+    output: Long,
+    cacheRead: Long? = null,
+    cacheWrite: Long? = null,
+    reasoning: Long? = null,
+): Usage =
+    Usage(
+        input = input,
+        output = output,
+        cacheRead = cacheRead,
+        cacheWrite = cacheWrite,
+        reasoning = reasoning,
     )
 
 /** The turn [key] asking its key, in [state] with [reply] and no steps. */

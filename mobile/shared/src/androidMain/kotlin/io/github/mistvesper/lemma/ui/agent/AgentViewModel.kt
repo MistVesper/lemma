@@ -13,7 +13,6 @@ import io.github.mistvesper.lemma.client.detail
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.TurnParams
-import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
@@ -28,6 +27,7 @@ import io.github.mistvesper.lemma.surface.SubmitInput
 import io.github.mistvesper.lemma.surface.SurfaceInput
 import io.github.mistvesper.lemma.surface.TurnTarget
 import io.github.mistvesper.lemma.uniffi.pickModel
+import io.github.mistvesper.lemma.uniffi.webSearchModeFor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -254,8 +254,16 @@ internal class AgentViewModel(
         return turnTarget()?.let { SubmitInput(text, it) }
     }
 
-    private fun turnTarget(): TurnTarget? = selection?.let {
-        TurnTarget(it, WebSearchMode.OFF, TurnParams.ModelDefaults)
+    private fun turnTarget(): TurnTarget? {
+        val choice = selection ?: return null
+        val provider = providers.first { it.id == choice.providerId }
+        val model = provider.models.first { it.id == choice.model }
+        return TurnTarget(
+            choice = choice,
+            webSearchMode =
+                webSearchModeFor(null, provider.apiFormat, model.capabilities, model.params),
+            params = TurnParams.ModelDefaults,
+        )
     }
 }
 

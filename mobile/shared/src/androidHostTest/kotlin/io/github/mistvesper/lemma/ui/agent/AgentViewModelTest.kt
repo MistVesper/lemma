@@ -44,6 +44,8 @@ import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.TurnParams
+import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
@@ -255,6 +257,25 @@ class AgentViewModelTest {
 
         assertEquals("Again", viewModel.input)
         assertFalse(api.calls.any { it.name == "createSession" || it.name == "sendInput" })
+    }
+
+    @Test
+    fun aTurnSearchesTheWebWithToolsWhenItsModelCallsTools() = runTest {
+        val models = listOf(sampleModel("tools"), sampleModel("plain", tools = false))
+        api.onListProviders = { listOf(openai.copy(models = models)) }
+        val viewModel = viewModel()
+
+        send(viewModel, "First")
+        viewModel.selectModel(ModelChoice("openai", "plain"))
+        send(viewModel, "Second")
+
+        assertEquals(
+            listOf(
+                Triple("tools", WebSearchMode.TOOL, TurnParams.ModelDefaults),
+                Triple("plain", WebSearchMode.OFF, TurnParams.ModelDefaults),
+            ),
+            sendRequests().map { Triple(it.model, it.webSearchMode, it.params) },
+        )
     }
 
     @Test

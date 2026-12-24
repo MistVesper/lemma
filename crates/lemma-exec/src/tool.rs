@@ -19,6 +19,8 @@
 //!   Unix (engine shutdown skips the grace). On Windows the command starts
 //!   suspended, joins a kill-on-close Job Object before it runs, and
 //!   terminating the tree terminates that Job.
+//! - Commands inherit the environment of the engine process with the changes of
+//!   [`ExecEnvironment`], which the file tools do not use.
 //! - [`WebSearchTool`] and [`WebFetchTool`] try configured backends in rank
 //!   order and fall back on any error; [`WebSearchTool`] advertises its first
 //!   backend's [`ToolSpec`](lemma_core::ToolSpec) and forwards only normalized `query` and
@@ -28,6 +30,7 @@ mod builtin;
 mod cancel_token;
 mod definition;
 mod exec_env;
+mod exec_environment;
 mod host_directory_error;
 mod host_directory_list;
 mod local_exec_env;
@@ -41,6 +44,7 @@ pub use builtin::{BashTool, ReadFileTool, WriteFileTool};
 pub use cancel_token::CancelToken;
 pub use definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 pub use exec_env::{CommandStop, ExecCommandResult, ExecEnv};
+pub use exec_environment::ExecEnvironment;
 pub use host_directory_error::HostDirectoryError;
 pub use host_directory_list::{HostDirectoryEntry, HostDirectoryList, list_host_directories};
 pub use local_exec_env::LocalExecEnv;

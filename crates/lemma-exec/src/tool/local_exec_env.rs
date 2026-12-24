@@ -8,6 +8,7 @@ use tokio::{fs, time};
 
 use crate::tool::cancel_token::CancelToken;
 use crate::tool::exec_env::{CommandStop, ExecCommandResult, ExecEnv};
+use crate::tool::exec_environment::ExecEnvironment;
 use crate::tool::output_capture::OutputCapture;
 use crate::tool::process_tree::{self, ProcessTree};
 use crate::tool::tool_error::ToolError;
@@ -27,6 +28,7 @@ const PIPE_DRAIN_GRACE: Duration = Duration::from_millis(200);
 pub struct LocalExecEnv {
     roots: Vec<PathBuf>,
     forbidden_dir: Option<PathBuf>,
+    environment: ExecEnvironment,
     cancel: CancelToken,
 }
 
@@ -35,8 +37,8 @@ impl LocalExecEnv {
     pub const SHELL: &str = process_tree::SHELL;
 
     /// Opens an environment confined to the canonical forms of `roots`, whose
-    /// running command stops when `cancel` fires. A `forbidden_dir` that does not
-    /// exist is kept as given.
+    /// commands run with `environment` and stop when `cancel` fires. A `forbidden_dir`
+    /// that does not exist is kept as given.
     ///
     /// # Errors
     ///
@@ -46,6 +48,7 @@ impl LocalExecEnv {
     pub async fn open(
         roots: &[impl AsRef<Path>],
         forbidden_dir: Option<&Path>,
+        environment: ExecEnvironment,
         cancel: CancelToken,
     ) -> io::Result<Self> {
         if roots.is_empty() {
@@ -70,6 +73,7 @@ impl LocalExecEnv {
         Ok(Self {
             roots: canonical_roots,
             forbidden_dir,
+            environment,
             cancel,
         })
     }
@@ -214,14 +218,15 @@ impl ExecEnv for LocalExecEnv {
         on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ExecCommandResult, ToolError> {
         let workdir = self.resolve_workdir(workdir).await?;
-        let (mut child, tree) = ProcessTree::spawn(
-            process_tree::shell_command(command)
-                .current_dir(workdir)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped()),
-        )
-        .map_err(|e| ToolError::Execution(format!("spawn command: {e}")))?;
+        let mut shell = process_tree::shell_command(command);
+        shell
+            .current_dir(workdir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        self.environment.apply(&mut shell).await?;
+        let (mut child, tree) = ProcessTree::spawn(&mut shell)
+            .map_err(|e| ToolError::Execution(format!("spawn command: {e}")))?;
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         let mut stdout_cap = OutputCapture::default();

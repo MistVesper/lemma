@@ -10,9 +10,9 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use lemma_exec::tool::{
-    BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, HostDirectoryError,
-    LocalExecEnv, ReadFileTool, ToolError, ToolOutput, ToolRegistry, WriteFileTool,
-    list_host_directories,
+    BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, ExecEnvironment,
+    HostDirectoryError, LocalExecEnv, ReadFileTool, ToolError, ToolOutput, ToolRegistry,
+    WriteFileTool, list_host_directories,
 };
 use serde_json::{Value, json};
 use tokio::time;
@@ -34,7 +34,13 @@ impl Workspace {
     }
 
     async fn env(&self) -> io::Result<LocalExecEnv> {
-        LocalExecEnv::open(&[&self.0], None, CancelToken::new()).await
+        LocalExecEnv::open(
+            &[&self.0],
+            None,
+            ExecEnvironment::default(),
+            CancelToken::new(),
+        )
+        .await
     }
 }
 
@@ -255,7 +261,13 @@ async fn file_system_failures_are_execution_errors() -> Result<(), Box<dyn Error
 async fn an_environment_over_a_missing_root_fails_to_open() {
     let missing = env::temp_dir().join(format!("missing-{}", Uuid::new_v4()));
 
-    let opened = LocalExecEnv::open(&[&missing], None, CancelToken::new()).await;
+    let opened = LocalExecEnv::open(
+        &[&missing],
+        None,
+        ExecEnvironment::default(),
+        CancelToken::new(),
+    )
+    .await;
 
     assert!(opened.is_err(), "{opened:?}");
 }
@@ -264,7 +276,8 @@ async fn an_environment_over_a_missing_root_fails_to_open() {
 async fn an_environment_without_a_root_fails_to_open() {
     let roots: [&Path; 0] = [];
 
-    let opened = LocalExecEnv::open(&roots, None, CancelToken::new()).await;
+    let opened =
+        LocalExecEnv::open(&roots, None, ExecEnvironment::default(), CancelToken::new()).await;
 
     assert!(
         matches!(&opened, Err(error) if error.kind() == io::ErrorKind::InvalidInput),
@@ -281,6 +294,7 @@ async fn several_roots_are_equal_and_need_absolute_paths() -> Result<(), Box<dyn
     let env = LocalExecEnv::open(
         &[&second, &first, &second.join(".")],
         None,
+        ExecEnvironment::default(),
         CancelToken::new(),
     )
     .await?;
@@ -313,18 +327,24 @@ async fn several_roots_are_equal_and_need_absolute_paths() -> Result<(), Box<dyn
 async fn the_data_directory_below_a_bound_ancestor_is_forbidden() -> Result<(), Box<dyn Error>> {
     let home = Workspace::new()?;
     let data = home.0.join("data");
-    let scratch = data.join("workspaces").join("session");
+    let scratch = data.join("scratch").join("session");
     fs::create_dir_all(&scratch)?;
     fs::create_dir(home.0.join("data-sibling"))?;
     fs::write(data.join("providers.json"), "secret")?;
     link_dir(&data, &home.0.join("link"))?;
-    let env = LocalExecEnv::open(&[&home.0], Some(&data), CancelToken::new()).await?;
+    let env = LocalExecEnv::open(
+        &[&home.0],
+        Some(&data),
+        ExecEnvironment::default(),
+        CancelToken::new(),
+    )
+    .await?;
 
     for path in [
         "data",
         "data/providers.json",
         "data/new/file.txt",
-        "data/workspaces/session/a.txt",
+        "data/scratch/session/a.txt",
         "link/providers.json",
         "link/new.txt",
     ] {
@@ -357,10 +377,16 @@ async fn the_data_directory_below_a_bound_ancestor_is_forbidden() -> Result<(), 
 async fn a_root_inside_the_data_directory_gives_access_to_itself_only() -> Result<(), Box<dyn Error>>
 {
     let data = Workspace::new()?;
-    let scratch = data.0.join("workspaces").join("session");
+    let scratch = data.0.join("scratch").join("session");
     fs::create_dir_all(&scratch)?;
     fs::write(data.0.join("providers.json"), "secret")?;
-    let env = LocalExecEnv::open(&[&scratch], Some(&data.0), CancelToken::new()).await?;
+    let env = LocalExecEnv::open(
+        &[&scratch],
+        Some(&data.0),
+        ExecEnvironment::default(),
+        CancelToken::new(),
+    )
+    .await?;
 
     env.write_file(Path::new("a.txt"), "x").await?;
 
@@ -373,7 +399,13 @@ async fn a_root_inside_the_data_directory_gives_access_to_itself_only() -> Resul
 async fn a_forbidden_directory_missing_at_open_is_still_forbidden() -> Result<(), Box<dyn Error>> {
     let home = Workspace::new()?;
     let data = dunce::canonicalize(&home.0)?.join("data");
-    let env = LocalExecEnv::open(&[&home.0], Some(&data), CancelToken::new()).await?;
+    let env = LocalExecEnv::open(
+        &[&home.0],
+        Some(&data),
+        ExecEnvironment::default(),
+        CancelToken::new(),
+    )
+    .await?;
 
     assert_outside(&env, Path::new("data/new.txt")).await;
 
@@ -395,8 +427,20 @@ async fn bash_starts_in_its_workdir() -> Result<(), Box<dyn Error>> {
         "cat marker.txt"
     };
     let registry = registry();
-    let single = LocalExecEnv::open(&[&first], None, CancelToken::new()).await?;
-    let several = LocalExecEnv::open(&[&first, &second], None, CancelToken::new()).await?;
+    let single = LocalExecEnv::open(
+        &[&first],
+        None,
+        ExecEnvironment::default(),
+        CancelToken::new(),
+    )
+    .await?;
+    let several = LocalExecEnv::open(
+        &[&first, &second],
+        None,
+        ExecEnvironment::default(),
+        CancelToken::new(),
+    )
+    .await?;
 
     for (env, workdir, expected) in [
         (&single, PathBuf::from("nested"), "nested"),
@@ -546,7 +590,13 @@ async fn a_command_past_its_timeout_is_stopped_with_its_output_so_far() -> Resul
 async fn cancelling_the_turn_stops_a_running_command() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let cancel = CancelToken::new();
-    let env = LocalExecEnv::open(&[&workspace.0], None, cancel.clone()).await?;
+    let env = LocalExecEnv::open(
+        &[&workspace.0],
+        None,
+        ExecEnvironment::default(),
+        cancel.clone(),
+    )
+    .await?;
     tokio::spawn(async move {
         time::sleep(Duration::from_millis(500)).await;
         cancel.cancel();
@@ -595,7 +645,13 @@ async fn cancelling_for_shutdown_kills_a_command_without_the_sigterm_grace_perio
 -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let cancel = CancelToken::new();
-    let env = LocalExecEnv::open(&[&workspace.0], None, cancel.clone()).await?;
+    let env = LocalExecEnv::open(
+        &[&workspace.0],
+        None,
+        ExecEnvironment::default(),
+        cancel.clone(),
+    )
+    .await?;
     tokio::spawn(async move {
         time::sleep(Duration::from_millis(500)).await;
         cancel.cancel_immediate();
@@ -673,7 +729,13 @@ async fn a_command_that_closes_its_output_still_stops_at_its_timeout() -> Result
 async fn cancelling_a_command_that_closed_its_output_stops_it() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let cancel = CancelToken::new();
-    let env = LocalExecEnv::open(&[&workspace.0], None, cancel.clone()).await?;
+    let env = LocalExecEnv::open(
+        &[&workspace.0],
+        None,
+        ExecEnvironment::default(),
+        cancel.clone(),
+    )
+    .await?;
     tokio::spawn(async move {
         time::sleep(Duration::from_millis(500)).await;
         cancel.cancel();

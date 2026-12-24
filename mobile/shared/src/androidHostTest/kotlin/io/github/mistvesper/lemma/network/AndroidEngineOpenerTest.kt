@@ -10,6 +10,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -34,8 +35,8 @@ class AndroidEngineOpenerTest {
         val second = engineOpener.open()
 
         assertEquals(2, installs)
-        assertEquals(emptyList(), first.listSessions())
-        assertEquals(emptyList(), second.listSessions())
+        assertEquals(emptyList(), first.watchSessions().first().sessions)
+        assertEquals(emptyList(), second.watchSessions().first().sessions)
         engineOpener.shutdown()
         advanceUntilIdle()
         engineOpener.close()
@@ -82,8 +83,8 @@ class AndroidEngineOpenerTest {
         engineOpener.shutdown()
         val after = engineOpener.open()
 
-        assertEquals(emptyList(), after.listSessions())
-        val stale = assertFailsWith<ServiceException> { before.listSessions() }
+        assertEquals(emptyList(), after.watchSessions().first().sessions)
+        val stale = assertFailsWith<ServiceException> { before.watchSessions().first() }
         assertEquals(ClientFailure.EngineDisconnected, stale.failure)
         engineOpener.close()
     }

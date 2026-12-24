@@ -9,7 +9,7 @@ import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
-import io.github.mistvesper.lemma.core.SessionStatus
+import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
@@ -26,15 +26,19 @@ interface LemmaApi {
     /** Answers [request] with the [Reply] variant of the same name. */
     suspend fun call(request: Request): Reply
 
-    /** Lists sessions, most recently updated first. */
-    suspend fun listSessions(): List<Session>
-
+    /** Creates a session, which this client controls. */
     suspend fun createSession(): Session
 
     suspend fun renameSession(id: String, title: String): Session
 
     /** Deletes a session and all of its messages and its draft. */
     suspend fun deleteSession(id: String)
+
+    /** Takes control of session [id] from whichever client has it. */
+    suspend fun takeControl(id: String): Session
+
+    /** Lets any client change session [id]; does nothing unless this client controls it. */
+    suspend fun releaseControl(id: String)
 
     /**
      * Reads the unsent composer text of [sessionId], or of the session not created yet when null.
@@ -80,6 +84,6 @@ interface LemmaApi {
      */
     fun watchSession(request: WatchSessionRequest): Flow<SessionFrame>
 
-    /** Streams real-time status changes across all sessions. */
-    fun watchSessionStatuses(): Flow<List<SessionStatus>>
+    /** Streams the session list: first all of it, then the sessions that changed or are gone. */
+    fun watchSessions(): Flow<SessionListFrame>
 }

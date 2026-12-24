@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.session
 
 import io.github.mistvesper.lemma.client.sampleSession
+import io.github.mistvesper.lemma.surface.ListedSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.datetime.LocalDate
@@ -16,16 +17,19 @@ class SessionGroupsTest {
     private fun at(day: Int, hour: Int, minute: Int = 0): Long =
         LocalDateTime(2026, 11, day, hour, minute).toInstant(shanghai).toEpochMilliseconds()
 
+    private fun listed(id: String, updatedAt: Long) =
+        ListedSession(sampleSession(id, updatedAt = updatedAt), marker = null)
+
     @Test
-    fun sessionsGroupByLocalDayNewestFirst() {
+    fun sessionsGroupByLocalDayInTheOrderOfTheList() {
         val sessions =
             listOf(
-                sampleSession("earlier", updatedAt = at(day = 6, hour = 12).minusDays(30)),
-                sampleSession("today-morning", updatedAt = at(day = 6, hour = 0)),
-                sampleSession("yesterday-night", updatedAt = at(day = 5, hour = 23, minute = 59)),
-                sampleSession("today-noon", updatedAt = at(day = 6, hour = 12)),
-                sampleSession("six-days", updatedAt = at(day = 6, hour = 23).minusDays(6)),
-                sampleSession("seven-days", updatedAt = at(day = 6, hour = 8).minusDays(7)),
+                listed("today-noon", at(day = 6, hour = 12)),
+                listed("today-morning", at(day = 6, hour = 0)),
+                listed("yesterday-night", at(day = 5, hour = 23, minute = 59)),
+                listed("six-days", at(day = 6, hour = 23).minusDays(6)),
+                listed("seven-days", at(day = 6, hour = 8).minusDays(7)),
+                listed("earlier", at(day = 6, hour = 12).minusDays(30)),
             )
 
         val groups = groupSessions(sessions, today, shanghai)
@@ -37,7 +41,7 @@ class SessionGroupsTest {
                 SessionPeriod.Last7Days to listOf("six-days"),
                 SessionPeriod.Earlier to listOf("seven-days", "earlier"),
             ),
-            groups.map { group -> group.period to group.sessions.map { it.id } },
+            groups.map { group -> group.period to group.sessions.map { it.session.id } },
         )
     }
 
@@ -45,7 +49,7 @@ class SessionGroupsTest {
     fun aSessionUpdatedAfterTodayCountsAsToday() {
         val groups =
             groupSessions(
-                listOf(sampleSession("clock-skew", updatedAt = at(7, 9))),
+                listOf(listed("clock-skew", at(7, 9))),
                 today,
                 shanghai,
             )

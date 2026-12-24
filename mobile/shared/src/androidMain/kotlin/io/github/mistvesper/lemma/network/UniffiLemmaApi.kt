@@ -16,14 +16,16 @@ import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.NewModelsRequest
 import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.ReleaseControlRequest
 import io.github.mistvesper.lemma.core.RenameSessionRequest
 import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
-import io.github.mistvesper.lemma.core.SessionStatus
+import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.SetDraftRequest
 import io.github.mistvesper.lemma.core.SetWebProviderOrderRequest
+import io.github.mistvesper.lemma.core.TakeControlRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
@@ -67,9 +69,6 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
             }
         }
 
-    override suspend fun listSessions(): List<Session> =
-        call(Request.ListSessions).expect<Reply.ListSessions>().v1
-
     override suspend fun createSession(): Session =
         call(Request.CreateSession(CreateSessionRequest(null))).expect<Reply.CreateSession>().v1
 
@@ -80,6 +79,13 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
 
     override suspend fun deleteSession(id: String) {
         call(Request.DeleteSession(DeleteSessionRequest(id)))
+    }
+
+    override suspend fun takeControl(id: String): Session =
+        call(Request.TakeControl(TakeControlRequest(id))).expect<Reply.TakeControl>().v1
+
+    override suspend fun releaseControl(id: String) {
+        call(Request.ReleaseControl(ReleaseControlRequest(id)))
     }
 
     override suspend fun getDraft(sessionId: String?): String =
@@ -142,12 +148,12 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
             }
     }
 
-    override fun watchSessionStatuses(): Flow<List<SessionStatus>> = flow {
-        openWatch { engine.watchSessionStatuses() }
+    override fun watchSessions(): Flow<SessionListFrame> = flow {
+        openWatch { engine.watchSessions() }
             .use { watch ->
                 while (true) {
-                    val statuses = withContext(Dispatchers.IO) { watch.next() } ?: break
-                    emit(statuses)
+                    val frame = withContext(Dispatchers.IO) { watch.next() } ?: break
+                    emit(frame)
                 }
             }
     }

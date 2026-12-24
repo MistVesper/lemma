@@ -30,6 +30,7 @@ import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageTree
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.sampleSession
+import io.github.mistvesper.lemma.client.sampleSessionListFrame
 import io.github.mistvesper.lemma.client.sampleStepStarted
 import io.github.mistvesper.lemma.client.sampleTextDelta
 import io.github.mistvesper.lemma.client.sampleTurnStarted
@@ -42,6 +43,7 @@ import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.surface.SessionMarker
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.ui.agent.SessionStage
@@ -51,6 +53,7 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.flow
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -63,15 +66,12 @@ class SessionScreenTest {
     private val api =
         FakeLemmaApi().apply {
             onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) }
-            onListSessions = {
-                listOf(
-                    sampleSession("trip", "Trip", updatedAt = System.currentTimeMillis()),
-                    sampleSession("old", "Old", updatedAt = 0),
-                )
-            }
         }
+    private val trip = sampleSession("trip", "Trip", updatedAt = System.currentTimeMillis())
 
-    private fun showSession() {
+    /** Shows the screen once the engine lists [listed]. */
+    private fun showSession(vararg listed: Session = arrayOf(trip, sampleSession("old", "Old"))) {
+        api.sessionFrames.trySend(sampleSessionListFrame(*listed, reset = true))
         val agent =
             AgentViewModel(
                 api = api,
@@ -119,12 +119,14 @@ class SessionScreenTest {
         compose.onNodeWithText("Rename").performClick()
         compose.onNode(hasSetTextAction() and hasText("Trip")).performTextReplacement("Paris")
         compose.onNodeWithText("Save").performClick()
+        api.sessionFrames.trySend(sampleSessionListFrame(trip.copy(title = "Paris")))
         compose.onNodeWithText("Paris").assertIsDisplayed()
 
         compose.onAllNodesWithContentDescription("More actions")[1].performClick()
         compose.onNodeWithText("Delete permanently").performClick()
         compose.onNodeWithText("Permanently delete this session?").assertIsDisplayed()
         compose.onAllNodesWithText("Delete permanently")[0].performClick()
+        api.sessionFrames.trySend(sampleSessionListFrame(deleted = listOf("old")))
         compose.onNodeWithText("Old").assertDoesNotExist()
 
         assertEquals(
@@ -161,16 +163,21 @@ class SessionScreenTest {
 
     @Test
     fun theDrawerShowsLoadingAndRetryOnLoadFailure() {
-        val deferred = CompletableDeferred<List<Session>>()
-        api.onListSessions = { deferred.await() }
+        val failing = CompletableDeferred<Unit>()
+        api.onWatchSessions = {
+            flow {
+                failing.await()
+                throw ServiceException(engineDisconnectedFailure())
+            }
+        }
         showSession()
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
-        deferred.completeExceptionally(ServiceException(engineDisconnectedFailure()))
+        failing.complete(Unit)
         waitForText("Connection failed, try again")
 
-        api.onListSessions = { listOf(sampleSession("trip", "Trip")) }
+        api.onWatchSessions = { api.sessionFrames.consumeAsFlow() }
         compose.onNodeWithText("Retry").performClick()
         waitForText("Trip")
     }
@@ -199,18 +206,15 @@ class SessionScreenTest {
     @Test
     fun theDrawerShowsEachSessionsTimeOrItsMarker() {
         val juneNoonUtc = 1_592_222_400_000L
-        api.onListSessions = {
-            listOf(
-                sampleSession(
-                    "live",
-                    "Live",
-                    updatedAt = System.currentTimeMillis(),
-                    activeMessageId = "q1",
-                ),
-                sampleSession("june", "June", updatedAt = juneNoonUtc),
-            )
-        }
-        showSession()
+        showSession(
+            sampleSession(
+                "live",
+                "Live",
+                updatedAt = System.currentTimeMillis(),
+                activeMessageId = "q1",
+            ),
+            sampleSession("june", "June", updatedAt = juneNoonUtc),
+        )
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithContentDescription("Running").assertIsDisplayed()
@@ -222,7 +226,7 @@ class SessionScreenTest {
         compose.setContent {
             LemmaTheme {
                 Column {
-                    for (marker in listOf(SessionMarker.Finished, SessionMarker.Failed)) {
+                    for (marker in listOf(SessionMarker.FINISHED, SessionMarker.FAILED)) {
                         SessionRow(
                             session = sampleSession(marker.name),
                             time = "09:05",
@@ -246,12 +250,6 @@ class SessionScreenTest {
     fun theDrawerSwitchesSessionsGroupedByDay() {
         val day = 24 * 60 * 60 * 1_000L
         val now = System.currentTimeMillis()
-        api.onListSessions = {
-            listOf(
-                sampleSession("call", "Call", updatedAt = now - day),
-                sampleSession("plan", "Plan", updatedAt = now - 3 * day),
-            )
-        }
         api.onListMessages = { sessionId ->
             sampleMessageTree(
                 listOf(
@@ -266,7 +264,10 @@ class SessionScreenTest {
                 leafId = "$sessionId-a",
             )
         }
-        showSession()
+        showSession(
+            sampleSession("call", "Call", updatedAt = now - day),
+            sampleSession("plan", "Plan", updatedAt = now - 3 * day),
+        )
 
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("Yesterday").assertIsDisplayed()
@@ -300,7 +301,6 @@ class SessionScreenTest {
             }
         val q31 = sampleMessage("q31", MessageRole.USER, parentId = "a30")
         val running = sampleMessage("a31", MessageRole.ASSISTANT, parentId = "q31").withText("")
-        api.onListSessions = { listOf(sampleSession("long", "Long")) }
         api.onListMessages = {
             sampleMessageTree(
                 history + listOf(q31, running),
@@ -310,7 +310,7 @@ class SessionScreenTest {
         }
         val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
-        showSession()
+        showSession(sampleSession("long", "Long"))
         compose.onNodeWithContentDescription("Show sessions").performClick()
         compose.onNodeWithText("Long").performClick()
         waitForText("q31")

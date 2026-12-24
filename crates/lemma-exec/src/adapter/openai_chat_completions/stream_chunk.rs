@@ -1,13 +1,13 @@
 use lemma_core::{StopReason, Usage};
-use serde::Deserialize;
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
 
 #[derive(Deserialize)]
 pub(super) struct StreamChunk {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) choices: Vec<StreamChoice>,
     pub(super) usage: Option<RawUsage>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) web_search: Vec<RawGlmWebSearch>,
     /// An error object; the failure classification reads its fields from the raw answer.
     pub(super) error: Option<IgnoredAny>,
@@ -27,9 +27,9 @@ pub(super) struct StreamDelta {
     pub(super) content: Option<String>,
     pub(super) reasoning_content: Option<String>,
     pub(super) reasoning: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) tool_calls: Vec<RawToolCall>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) annotations: Vec<RawAnnotation>,
 }
 
@@ -104,6 +104,15 @@ impl From<RawUsage> for Usage {
                 .and_then(|details| details.reasoning_tokens),
         }
     }
+}
+
+/// Reads an explicit `null` like an absent field, which compatible APIs send for empty lists.
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::deserialize(deserializer)?.unwrap_or_default())
 }
 
 pub(super) fn map_finish_reason(reason: &str) -> StopReason {

@@ -425,6 +425,26 @@ async fn openai_chat_sse_concatenates_multiline_data_frames_and_bounds_tool_slot
 }
 
 #[tokio::test]
+async fn openai_chat_reads_null_lists_like_absent_ones() -> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming(concat!(
+        "data: {\"choices\":null,\"web_search\":null}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\",\"tool_calls\":null,",
+        "\"annotations\":null},\"finish_reason\":null}],\"usage\":null}\n\n",
+        "data: [DONE]\n\n",
+    ));
+
+    let events = collect(
+        &transport,
+        endpoint(ApiFormat::OpenAiChatCompletions),
+        ask_streaming(),
+    )
+    .await?;
+
+    assert_eq!(events, [delta("Hi"), done(StopReason::Stop, None)]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn openai_chat_reads_the_usage_shapes_of_compatible_vendors() -> Result<(), Box<dyn Error>> {
     let detailed = Usage {
         input: 100,

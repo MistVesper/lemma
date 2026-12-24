@@ -27,6 +27,10 @@ session:
     platforms: [web]
     en: "More options"
     zh: "更多选项"
+  createWorkspace:
+    platforms: [web, android]
+    en: "Create workspace"
+    zh: "新建工作区"
   delete:
     platforms: [web, android]
     en: "Delete permanently"
@@ -39,6 +43,20 @@ session:
     platforms: [web, android]
     en: "Permanently delete this session?"
     zh: "彻底删除该会话？"
+  deleteWorkspace:
+    platforms: [web, android]
+    params: { name: string }
+    en: "Delete workspace {name}"
+    zh: "删除工作区 {name}"
+  deleteWorkspaceDescription:
+    platforms: [web, android]
+    en: "Every file in the workspace is deleted. This cannot be undone."
+    zh: "工作区中的所有文件都会被删除，此操作不可恢复。"
+  deleteWorkspaceTitle:
+    platforms: [web, android]
+    params: { name: string }
+    en: "Permanently delete workspace {name}?"
+    zh: "彻底删除工作区 {name}？"
   directories:
     platforms: [web, android]
     en: "Directories"
@@ -73,6 +91,10 @@ session:
     platforms: [web]
     en: "Search models…"
     zh: "搜索模型…"
+  hostDirectories:
+    platforms: [web, android]
+    en: "Directories on this device"
+    zh: "本机目录"
   inputPlaceholder:
     platforms: [web, android]
     en: "Type a message…"
@@ -111,6 +133,10 @@ session:
     params: { model: string, level: string }
     en: "{model} · {level}"
     zh: "{model} · {level}"
+  newWorkspacePlaceholder:
+    platforms: [web, android]
+    en: "Name of the new workspace"
+    zh: "新工作区名称"
   noEnabledModels:
     platforms: [web]
     en: "No enabled models. Enable one in settings."
@@ -139,6 +165,10 @@ session:
     platforms: [web, android]
     en: "No subdirectories."
     zh: "没有子目录。"
+  noWorkspaces:
+    platforms: [web, android]
+    en: "No workspaces yet."
+    zh: "暂无工作区。"
   openInPane:
     platforms: [web]
     en: "Open on right"
@@ -256,6 +286,10 @@ session:
     platforms: [android]
     en: "Today"
     zh: "今天"
+  workspaces:
+    platforms: [web, android]
+    en: "Workspaces"
+    zh: "工作区"
   yesterday:
     platforms: [android]
     en: "Yesterday"

@@ -1,0 +1,63 @@
+environment:
+  addPath:
+    platforms: [web, android]
+    en: "Add directory"
+    zh: "添加目录"
+  addVariable:
+    platforms: [web, android]
+    en: "Add variable"
+    zh: "添加变量"
+  description:
+    platforms: [web, android]
+    en: "Applies to the commands the agent runs, from the next turn on. Values are not added to the environment information sent to the model."
+    zh: "从下一轮起应用于智能体执行的命令。变量值不会写入发送给模型的环境信息。"
+  keyPlaceholder:
+    platforms: [web, android]
+    en: "Name"
+    zh: "变量名"
+  noPaths:
+    platforms: [web, android]
+    en: "No directories added."
+    zh: "暂未添加目录。"
+  noVariables:
+    platforms: [web, android]
+    en: "No variables added."
+    zh: "暂未添加变量。"
+  pathDescription:
+    platforms: [web, android]
+    en: "Searched for executables before the system PATH, from top to bottom."
+    zh: "查找可执行文件时，按从上到下的顺序优先于系统 PATH。"
+  pathPlaceholder:
+    platforms: [web, android]
+    en: "Absolute directory path"
+    zh: "目录的绝对路径"
+  pathTitle:
+    platforms: [web, android]
+    en: "Extra PATH directories"
+    zh: "附加 PATH 目录"
+  removePath:
+    platforms: [web, android]
+    params: { path: string }
+    en: "Remove {path}"
+    zh: "移除 {path}"
+  removeVariable:
+    platforms: [web, android]
+    params: { name: string }
+    en: "Remove {name}"
+    zh: "移除 {name}"
+  saved:
+    platforms: [web, android]
+    en: "Environment saved"
+    zh: "执行环境已保存"
+  valuePlaceholder:
+    platforms: [web, android]
+    en: "Value"
+    zh: "变量值"
+  variablesDescription:
+    platforms: [web, android]
+    en: "Set for every command, replacing system variables of the same name. Values are stored in plaintext on this device."
+    zh: "为每条命令设置，并替换同名的系统变量。变量值以明文存储在本机。"
+  variablesTitle:
+    platforms: [web, android]
+    en: "Environment variables"
+    zh: "环境变量"

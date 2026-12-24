@@ -151,15 +151,19 @@ async fn gemini_sends_function_calls_and_responses() -> Result<(), Box<dyn Error
                     { "role": "user", "parts": [{ "text": "Hi" }] },
                     { "role": "model", "parts": [
                         { "text": "Let me look." },
-                        { "functionCall": { "name": "read_file", "args": { "path": "a.txt" } } },
+                        { "functionCall": { "id": "call-1", "name": "read_file",
+                                            "args": { "path": "a.txt" } },
+                          "thoughtSignature": "skip_thought_signature_validator" },
                     ] },
                     { "role": "user", "parts": [{ "functionResponse": {
-                        "name": "read_file", "response": { "lines": 2 } } }] },
+                        "id": "call-1", "name": "read_file", "response": { "lines": 2 } } }] },
                     { "role": "model", "parts": [
-                        { "functionCall": { "name": "bash", "args": { "command": "ls" } } },
+                        { "functionCall": { "id": "call-2", "name": "bash",
+                                            "args": { "command": "ls" } },
+                          "thoughtSignature": "skip_thought_signature_validator" },
                     ] },
                     { "role": "user", "parts": [{ "functionResponse": {
-                        "name": "bash", "response": { "text": "denied" } } }] },
+                        "id": "call-2", "name": "bash", "response": { "text": "denied" } } }] },
                     { "role": "model", "parts": [{ "text": "Done." }] },
                     { "role": "user", "parts": [{ "text": "Thanks" }] },
                 ],
@@ -1547,6 +1551,7 @@ async fn gemini_streams_and_replays_thought_signatures_on_thoughts_and_function_
                 },
                 {
                     "functionCall": {
+                        "id": "call_0",
                         "name": "bash",
                         "args": { "command": "pwd" },
                     },

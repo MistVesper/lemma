@@ -97,6 +97,74 @@ async fn gemini_counts_thoughts_as_output_and_tool_results_as_input() -> Result<
 }
 
 #[tokio::test]
+async fn a_reply_gemini_gave_up_fails_with_its_finish_reason() -> Result<(), Box<dyn Error>> {
+    for (reason, message) in [
+        ("MALFORMED_FUNCTION_CALL", Some("unexpected token")),
+        ("UNEXPECTED_TOOL_CALL", None),
+        ("MALFORMED_RESPONSE", None),
+        ("OTHER", None),
+    ] {
+        let chunk = json!({
+            "candidates": [{ "finishReason": reason, "finishMessage": message }],
+        });
+        let streamed = ScriptedTransport::streaming(&format!("data: {chunk}\n\n"));
+        let single = ScriptedTransport::streaming(&chunk.to_string());
+        for (transport, request) in [(streamed, ask()), (single, non_streaming_request())] {
+            let result =
+                collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), request).await;
+
+            let Err(error) = result else {
+                return Err(format!("{reason} ended the reply normally").into());
+            };
+            assert_eq!(error.failure.reason, FailureReason::ReplyInterrupted);
+            let detail = &error.failure.detail;
+            assert!(
+                detail.contains(reason) && detail.contains(message.unwrap_or_default()),
+                "{detail}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_receives_tool_results_and_the_next_user_message_as_one_turn()
+-> Result<(), Box<dyn Error>> {
+    let transport = ScriptedTransport::streaming("");
+    let calls = ["a", "b"].map(|id| ContentBlock::ToolCall(call(id, "read_file", json!({}))));
+    let request = ModelRequest {
+        messages: vec![
+            user("Read both"),
+            assistant(calls.into(), StopReason::ToolUse),
+            tool_result("a", "read_file", "first", false),
+            tool_result("b", "read_file", r#"{"lines":2}"#, false),
+            user("Skip the rest"),
+            assistant(vec![text("Skipped.")], StopReason::Stop),
+            user("Thanks"),
+        ],
+        ..ask()
+    };
+
+    let _ = collect(&transport, endpoint(ApiFormat::GoogleGenerativeAi), request).await;
+
+    let body = transport.sent()[0].body.clone().ok_or("missing body")?;
+    let contents = body["contents"].as_array().ok_or("no contents")?;
+    let roles: Vec<_> = contents.iter().map(|c| c["role"].clone()).collect();
+    assert_eq!(roles, ["user", "model", "user", "model", "user"]);
+    assert_eq!(
+        contents[2]["parts"],
+        json!([
+            { "functionResponse": {
+                "id": "a", "name": "read_file", "response": { "text": "first" } } },
+            { "functionResponse": {
+                "id": "b", "name": "read_file", "response": { "lines": 2 } } },
+            { "text": "Skip the rest" },
+        ])
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_non_streaming_call_rewrites_a_custom_streaming_path_and_sends_the_thinking_budget()
 -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming(
@@ -351,9 +419,17 @@ async fn gemini_skips_empty_text_and_web_search_blocks_in_structured_assistant_t
                     { "role": "user", "parts": [{ "text": "Hi" }] },
                     { "role": "model", "parts": [
                         { "thought": true, "text": "plan", "thoughtSignature": "sig" },
-                        { "functionCall": { "name": "read_file", "args": { "path": "a.txt" } } },
+                        {
+                            "functionCall": {
+                                "id": "call-1",
+                                "name": "read_file",
+                                "args": { "path": "a.txt" },
+                            },
+                            "thoughtSignature": "skip_thought_signature_validator",
+                        },
                     ] },
                     { "role": "user", "parts": [{ "functionResponse": {
+                        "id": "call-1",
                         "name": "read_file",
                         "response": { "lines": 2 },
                     } }] },

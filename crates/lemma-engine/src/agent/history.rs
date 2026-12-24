@@ -82,7 +82,13 @@ pub(crate) fn for_model(
                     })
                 }
                 tool @ Message::ToolResult { .. } => tool_calling.then(|| tool.clone()),
-                user @ Message::User { .. } => Some(user.clone()),
+                Message::User { content, .. } => Some(Message::User {
+                    content: content.clone(),
+                    context_update: entry
+                        .context_update
+                        .as_ref()
+                        .map(|update| update.text.clone()),
+                }),
             }
         })
         .collect()

@@ -6,6 +6,7 @@
 mod agent_error;
 mod branch_target;
 mod context_limit;
+mod context_source;
 mod detached;
 mod event_buffer;
 mod history;

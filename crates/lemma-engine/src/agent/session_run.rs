@@ -16,13 +16,21 @@ use crate::agent::transition::{self, Input};
 use crate::agent::turn::Turn;
 use crate::agent::work::Work;
 
+/// Never changes within a session, so that the provider's prompt cache holds; what can change
+/// is recorded with the user messages.
+const SYSTEM_PROMPT: &str = "Your tools work in the directories of the session. An \
+    <environment_context> block accompanies a user message whenever its content has changed: \
+    the directories one per line, the operating system, the shell that runs the commands of \
+    the bash tool, and the current date and time zone. The latest block applies. With one \
+    directory, relative paths and commands start there. With several, pass absolute paths to \
+    the file tools and an absolute workdir to the bash tool.";
+
 /// Performs the work of one session run outside the session lock and reports each result
-/// back. Every turn of the run shares its tools and system prompt.
+/// back. Every turn of the run shares its tools.
 #[derive(Debug)]
 pub(crate) struct SessionRun<E, A> {
     pub(crate) handle: Arc<SessionHandle<A>>,
     pub(crate) tools: ToolRuntime<E>,
-    pub(crate) system_prompt: String,
     pub(crate) cancel: CancelToken,
     pub(crate) shutdown: CancelToken,
 }
@@ -89,7 +97,7 @@ impl<E: ExecEnv, A: Adapter + 'static> SessionRun<E, A> {
         let request = turn.model_request(
             self.handle.session_id,
             step,
-            &self.system_prompt,
+            SYSTEM_PROMPT,
             messages,
             self.tools.specs(turn.plan.tool_calling, turn.web_tools()),
         );

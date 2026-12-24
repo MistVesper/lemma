@@ -405,12 +405,19 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     };
     let agent = setup.agent()?;
     let _ = run_and_watch(&agent, setup.request(session.id)).await?;
-    let prompt = setup.requests()[0]
-        .system_prompt
-        .clone()
-        .unwrap_or_default();
-    assert!(prompt.contains(directory) && prompt.contains(env::consts::OS));
     let messages = logged_messages(&setup.sessions, session.id).await?;
+    let recorded = messages[0].context_update.as_ref().ok_or("no context")?;
+    assert_eq!(&recorded.values["directories"], directory);
+    let request = &setup.requests()[0];
+    assert!(
+        matches!(
+            &request.messages[0],
+            Message::User { context_update: Some(sent), .. } if *sent == recorded.text
+        ),
+        "{request:?}"
+    );
+    let prompt = request.system_prompt.as_deref().unwrap_or_default();
+    assert!(!prompt.contains(directory), "{prompt}");
     let tool_pair = messages.iter().find_map(|m| match &m.body {
         Message::ToolResult {
             content, details, ..

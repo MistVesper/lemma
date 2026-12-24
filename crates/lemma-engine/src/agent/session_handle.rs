@@ -2,7 +2,7 @@ mod edits;
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use lemma_core::Failure;
 use lemma_store::session::{
     Message as StoredMessage, SessionEntry, SessionError, SessionLogWriter, SessionService,
@@ -90,8 +90,8 @@ impl<A> SessionHandle<A> {
             InputDelivery::Steer => InputDisposition::QueuedSteer,
             InputDelivery::Start | InputDelivery::FollowUp => InputDisposition::QueuedFollowUp,
         };
-        let run = session.run.as_ref();
-        let change = transition::accept(&session.tree, run, input, Utc::now(), Uuid::new_v4)?;
+        let (run, now) = (session.run.as_ref(), Local::now().fixed_offset());
+        let change = transition::accept(&session.tree, run, input, now, Uuid::new_v4)?;
         self.save_messages(session, &change.messages).await?;
         if disposition == InputDisposition::Started {
             self.events.send_modify(|buffer| {
@@ -253,8 +253,8 @@ impl<A> SessionHandle<A> {
                 run.cancel.cancel();
             }
             let failed = matches!(input, Input::Failed(_));
-            let mut change =
-                transition::settle(&session.tree, run, input, Utc::now(), Uuid::new_v4);
+            let now = Local::now().fixed_offset();
+            let mut change = transition::settle(&session.tree, run, input, now, Uuid::new_v4);
             let saved = self.save_messages(session, &change.messages).await;
             if saved.is_err() {
                 let settled = |kind: &_| matches!(kind, SessionEventKind::MessageSettled { .. });
@@ -355,6 +355,7 @@ mod tests {
                 turn,
                 delivery: InputDelivery::FollowUp,
                 branch: BranchTarget::ActiveLeaf,
+                directories: Arc::default(),
                 cancel: CancelToken::new(),
             };
             self.handle.send(input, &self.open_sessions).await

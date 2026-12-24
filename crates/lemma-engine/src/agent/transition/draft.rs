@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use lemma_core::ToolCall;
 use lemma_store::session::Message as StoredMessage;
 use uuid::Uuid;
 
+use crate::agent::context_source;
 use crate::agent::loaded_tree::LoadedTree;
 use crate::agent::persist;
 use crate::agent::run::Run;
@@ -18,23 +19,27 @@ use super::Change;
 const CANCELLED: &str = "Cancelled.";
 
 /// A change being put together; every saved message becomes the leaf the next one follows.
-pub(super) struct Draft<A, I> {
+pub(super) struct Draft<'tree, A, I> {
     pub(super) leaf_id: Option<Uuid>,
+    tree: &'tree LoadedTree,
+    now: DateTime<FixedOffset>,
     new_id: I,
     pub(super) change: Change<A>,
 }
 
-impl<A, I: FnMut() -> Uuid> Draft<A, I> {
-    pub(super) fn new(tree: &LoadedTree, at: DateTime<Utc>, new_id: I) -> Self {
+impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
+    pub(super) fn new(tree: &'tree LoadedTree, now: DateTime<FixedOffset>, new_id: I) -> Self {
         Self {
             leaf_id: tree.meta.leaf_id,
+            tree,
+            now,
             new_id,
             change: Change {
                 messages: Vec::new(),
                 events: Vec::new(),
                 run: None,
                 outcome: None,
-                at,
+                at: now.to_utc(),
             },
         }
     }
@@ -85,8 +90,8 @@ impl<A, I: FnMut() -> Uuid> Draft<A, I> {
     }
 
     /// Answers the calls left open at the active leaf, then ends the turn with an empty reply.
-    pub(super) fn close(&mut self, tree: &LoadedTree, turn: Option<&Turn<A>>, end: StepEnd) {
-        for (_, call) in tree.active_calls() {
+    pub(super) fn close(&mut self, turn: Option<&Turn<A>>, end: StepEnd) {
+        for (_, call) in self.tree.active_calls() {
             self.unrun_call(call, CANCELLED);
         }
         let (id, at) = ((self.new_id)(), self.change.at);
@@ -98,6 +103,8 @@ impl<A, I: FnMut() -> Uuid> Draft<A, I> {
         self.begin_turn(run);
     }
 
+    /// Saves the user message of `run`, with the context when it differs from the last one
+    /// recorded on the branch the message continues.
     pub(super) fn begin_turn(&mut self, run: Run<A>) {
         let (turn, at) = (&run.turn, self.change.at);
         self.event(
@@ -110,12 +117,14 @@ impl<A, I: FnMut() -> Uuid> Draft<A, I> {
                 model: turn.model.clone(),
             },
         );
-        self.message(persist::settled(
-            turn.message_id,
-            self.leaf_id,
-            persist::user(turn.content.clone()),
-            at,
-        ));
+        let drafted = self.change.messages.first();
+        let saved_leaf_id = drafted.map_or(self.leaf_id, |message| message.parent_id);
+        let recorded = self.tree.nearest_context_update(saved_leaf_id);
+        let body = persist::user(turn.content.clone());
+        self.message(StoredMessage {
+            context_update: context_source::changed_context(recorded, &run.directories, self.now),
+            ..persist::settled(turn.message_id, self.leaf_id, body, at)
+        });
         self.change.run = Some(run);
     }
 

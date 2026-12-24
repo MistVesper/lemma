@@ -60,7 +60,12 @@ fn tokens_of(bytes: usize) -> u64 {
 }
 
 fn message_bytes(message: &Message) -> usize {
-    message.content().iter().map(block_payload_bytes).sum()
+    let content: usize = message.content().iter().map(block_payload_bytes).sum();
+    let context = match message {
+        Message::User { context_update, .. } => context_update.as_ref().map_or(0, String::len),
+        Message::Assistant { .. } | Message::ToolResult { .. } => 0,
+    };
+    content + context
 }
 
 fn tool_bytes(spec: &ToolSpec) -> usize {
@@ -162,6 +167,21 @@ mod tests {
             estimated_tokens(&req),
             1_000 + tokens_of("second".len()) + tokens_of("later".len()),
             "the counted reply plus every message after it"
+        );
+    }
+
+    #[test]
+    fn a_context_update_counts_with_its_message() {
+        let updated = Message::User {
+            content: vec![ContentBlock::Text(TextContent {
+                text: "hello".to_owned(),
+            })],
+            context_update: Some("directories".to_owned()),
+        };
+
+        assert_eq!(
+            estimated_tokens(&request(vec![updated])),
+            tokens_of("hello".len() + "directories".len())
         );
     }
 

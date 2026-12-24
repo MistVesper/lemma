@@ -100,12 +100,14 @@ fn web_search_source(source: WebSearchSource) -> wire::WebSearchSource {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use chrono::DateTime;
     use lemma_core::{
         ContentBlock, Failure, FailureReason, Message, StopReason, TextContent, ThinkingContent,
         ThinkingReplay, ToolCall, Usage, wire,
     };
-    use lemma_store::session::{Message as StoredMessage, MessageStatus};
+    use lemma_store::session::{ContextUpdate, Message as StoredMessage, MessageStatus};
     use serde_json::json;
     use uuid::Uuid;
 
@@ -202,6 +204,25 @@ mod tests {
                 content_filtered: false,
             }
         );
+    }
+
+    #[test]
+    fn a_user_message_does_not_show_the_context_recorded_with_it() {
+        let asked = stored(Message::User {
+            content: vec![ContentBlock::Text(TextContent {
+                text: "question".to_owned(),
+            })],
+            context_update: None,
+        });
+        let updated = StoredMessage {
+            context_update: Some(ContextUpdate {
+                values: BTreeMap::from([("os".to_owned(), "linux".to_owned())]),
+                text: "<os>linux</os>".to_owned(),
+            }),
+            ..asked.clone()
+        };
+
+        assert_eq!(message(&updated), message(&asked));
     }
 
     #[test]

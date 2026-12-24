@@ -1,4 +1,3 @@
-use std::env;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -106,6 +105,7 @@ impl<C: Connector> Agent<C> {
             }),
             delivery: req.delivery,
             branch: req.branch,
+            directories: directory_names(tools.env.roots()),
             cancel: cancel.clone(),
         };
         let open_sessions = Arc::clone(&self.open_sessions);
@@ -115,7 +115,6 @@ impl<C: Connector> Agent<C> {
             if disposition == InputDisposition::Started {
                 let run = SessionRun {
                     handle,
-                    system_prompt: system_prompt(tools.env.roots()),
                     tools,
                     cancel,
                     shutdown: open_sessions.shutdown.clone(),
@@ -175,16 +174,9 @@ async fn open_workspace(
     LocalExecEnv::open(&[workspace], Some(data_dir), cancel.clone()).await
 }
 
-fn system_prompt(directories: &[PathBuf]) -> String {
-    let directories: Vec<_> = directories
+fn directory_names(directories: &[PathBuf]) -> Arc<[String]> {
+    directories
         .iter()
         .map(|directory| directory.display().to_string())
-        .collect();
-    format!(
-        "Your working directories are {}. The operating system is {}. The bash tool runs \
-         commands in {}, starting in the working directory.",
-        directories.join(", "),
-        env::consts::OS,
-        LocalExecEnv::SHELL,
-    )
+        .collect()
 }

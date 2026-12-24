@@ -4,7 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
-chrono.workspace = true
+chrono = { workspace = true, features = ["clock"] }
 futures.workspace = true
 lemma-core.workspace = true
 lemma-exec.workspace = true

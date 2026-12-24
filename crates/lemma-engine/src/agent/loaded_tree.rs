@@ -1,9 +1,12 @@
 use std::collections::{HashMap, HashSet};
+use std::iter;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, ToolCall};
-use lemma_store::session::{Message as StoredMessage, MessageStatus, Session, SessionError};
+use lemma_store::session::{
+    ContextUpdate, Message as StoredMessage, MessageStatus, Session, SessionError,
+};
 use uuid::Uuid;
 
 use crate::agent::branch_target::BranchTarget;
@@ -50,6 +53,13 @@ impl LoadedTree {
         }
         path.reverse();
         Ok(path)
+    }
+
+    /// The last context recorded on the way from the root to `leaf_id`.
+    pub(crate) fn nearest_context_update(&self, leaf_id: Option<Uuid>) -> Option<&ContextUpdate> {
+        let parent = |id: Option<Uuid>| id.and_then(|id| self.find(id));
+        iter::successors(parent(leaf_id), |message| parent(message.parent_id))
+            .find_map(|message| message.context_update.as_ref())
     }
 
     pub(crate) fn resolve_branch_parent(

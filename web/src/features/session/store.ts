@@ -6,7 +6,11 @@ import { agentClient, sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
-import { reconnectDelayMs } from "@/store/reconnect-delay";
+import {
+    loadSurface,
+    reconnectDelayMs,
+    statusUpdateApplies,
+} from "@/surface/surface";
 
 export interface SessionState {
     list: Session[];
@@ -20,13 +24,7 @@ export interface SessionState {
     delete: (id: string) => Promise<void>;
     setViewing: (id: string | null) => void;
     applyStatuses: (changed: readonly SessionStatus[]) => void;
-    markTurnFinished: (
-        id: string,
-        status: "done" | "error",
-        isViewing: boolean,
-    ) => void;
     markSeen: (id: string) => void;
-    setActiveTurn: (id: string, activeMessageId: string | undefined) => void;
 }
 
 let statusWatchController: AbortController | null = null;
@@ -148,67 +146,51 @@ export const useSessionStore = create<SessionState>()((set, get) => {
             });
         },
 
-        markTurnFinished: (id, status, isViewing) => {
-            set((s) => ({
-                list: s.list.map((c) =>
-                    c.id === id ? clearActiveMessage(c) : c,
-                ),
-                erroredIds:
-                    status === "error"
-                        ? withId(s.erroredIds, id)
-                        : withoutId(s.erroredIds, id),
-                unseenDoneIds:
-                    status === "done" && !isViewing
-                        ? withId(s.unseenDoneIds, id)
-                        : withoutId(s.unseenDoneIds, id),
-            }));
-        },
-
         markSeen: (id) => {
             set((s) => ({
                 unseenDoneIds: withoutId(s.unseenDoneIds, id),
                 erroredIds: withoutId(s.erroredIds, id),
             }));
         },
-
-        setActiveTurn: (id, activeMessageId) => {
-            set((s) => ({
-                list: s.list.map((c) =>
-                    c.id === id
-                        ? activeMessageId === undefined
-                            ? clearActiveMessage(c)
-                            : { ...c, activeMessageId }
-                        : c,
-                ),
-                ...(activeMessageId === undefined
-                    ? {}
-                    : {
-                          unseenDoneIds: withoutId(s.unseenDoneIds, id),
-                          erroredIds: withoutId(s.erroredIds, id),
-                      }),
-            }));
-        },
     };
 });
 
+/**
+ * Delivers session statuses until `signal` aborts, reconnecting after every
+ * break. The first batch of a connection repeats the latest status of each
+ * session, so it is delivered without the statuses that already arrived.
+ */
 async function runStatusWatch(
     signal: AbortSignal,
     onBatch: (changed: readonly SessionStatus[]) => void,
 ): Promise<void> {
+    await loadSurface();
+    const arrivedAt = new Map<string, number>();
     let failures = 0;
     for (;;) {
+        let isFirstBatch = true;
         try {
             // oxlint-disable-next-line no-await-in-loop -- the watch consumes one status stream before it reconnects
-            for await (const changed of agentClient.watchSessionStatuses(
+            for await (const batch of agentClient.watchSessionStatuses(
                 signal,
             )) {
                 failures = 0;
+                const changed = isFirstBatch
+                    ? batch.filter((status) =>
+                          statusUpdateApplies(
+                              arrivedAt.get(status.sessionId),
+                              status,
+                          ),
+                      )
+                    : batch;
+                isFirstBatch = false;
+                for (const { sessionId, updatedAt } of changed) {
+                    arrivedAt.set(sessionId, updatedAt);
+                }
                 onBatch(changed);
             }
-            failures += 1;
-        } catch {
-            failures += 1;
-        }
+        } catch {}
+        failures += 1;
         // oxlint-disable-next-line no-await-in-loop -- the watch waits out the backoff before it reconnects
         const waited = await abortableDelay(reconnectDelayMs(failures), signal);
         if (!waited) {

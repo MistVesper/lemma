@@ -25,18 +25,3 @@ export function setViewingSession(id: string | null): void {
 export function markSessionSeen(id: string): void {
     useSessionStore.getState().markSeen(id);
 }
-
-export function setSessionActiveTurn(
-    id: string,
-    activeMessageId: string | undefined,
-): void {
-    useSessionStore.getState().setActiveTurn(id, activeMessageId);
-}
-
-export function markSessionTurnFinished(
-    id: string,
-    status: "done" | "error",
-    isViewing: boolean,
-): void {
-    useSessionStore.getState().markTurnFinished(id, status, isViewing);
-}

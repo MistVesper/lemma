@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionStatus } from "@/gen/wire/SessionStatus";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { idleStatuses, rpcFailure } from "@/testing/engine";
 import { wireSession } from "@/testing/wire";
 import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
 
@@ -34,23 +35,6 @@ vi.mock("@/rpc/clients", () => ({
 const NOW = new Date(2026, 9, 31, 12, 0, 0).getTime();
 const DAY = 24 * 60 * 60 * 1000;
 
-function idleStream(signal?: AbortSignal): AsyncIterable<SessionStatus[]> {
-    return {
-        [Symbol.asyncIterator]() {
-            return {
-                next: () =>
-                    new Promise((resolve) => {
-                        signal?.addEventListener(
-                            "abort",
-                            () => resolve({ value: undefined, done: true }),
-                            { once: true },
-                        );
-                    }),
-            };
-        },
-    };
-}
-
 const session = (
     id: string,
     title: string,
@@ -65,6 +49,11 @@ const session = (
         ...(directory === undefined ? {} : { directory }),
         ...extra,
     });
+
+const finished = (
+    sessionId: string,
+    lastOutcome: SessionStatus["lastOutcome"] & object,
+): SessionStatus => ({ sessionId, lastOutcome, updatedAt: NOW });
 
 const renderList = (props: Partial<SessionListProps> = {}) =>
     render(
@@ -104,7 +93,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     useSessionStore.setState(useSessionStore.getInitialState());
-    rpc.watchSessionStatuses.mockImplementation((signal) => idleStream(signal));
+    rpc.watchSessionStatuses.mockImplementation(idleStatuses);
     rpc.listSessions.mockResolvedValue([
         session("c1", "Trip plans", 0, "/work/alpha"),
         session("c2", "", DAY),
@@ -237,10 +226,16 @@ it("renders live, error, unseen-done, and hover-time trailing indicators", async
     expect(await screen.findByText("Live")).toBeDefined();
 
     act(() => {
-        const store = useSessionStore.getState();
-        store.markTurnFinished("err", "error", false);
-        store.markTurnFinished("done", "done", false);
-        store.markTurnFinished("activeDone", "done", false);
+        const { setViewing, applyStatuses } = useSessionStore.getState();
+        setViewing("activeDone");
+        applyStatuses([
+            finished("err", {
+                case: "error",
+                value: { reason: "internal", detail: "" },
+            }),
+            finished("done", { case: "done" }),
+            finished("activeDone", { case: "done" }),
+        ]);
     });
 
     expect(rowOf("Live")?.querySelector(".live-dot")).not.toBeNull();
@@ -260,7 +255,9 @@ it("opens a session, clears markers, and loads the list only once", async () => 
 
     await screen.findByText("Budget");
     act(() => {
-        useSessionStore.getState().markTurnFinished("c3", "done", false);
+        useSessionStore
+            .getState()
+            .applyStatuses([finished("c3", { case: "done" })]);
     });
     expect(
         screen
@@ -326,12 +323,10 @@ it("keeps the title when unchanged title submits", async () => {
 it("submits a blank title and shows the engine violation inline", async () => {
     const user = userEvent.setup();
     rpc.renameSession.mockRejectedValue(
-        new RpcError({
-            reason: {
-                invalid_fields: [{ field: "session_title", rule: "required" }],
-            },
-            detail: "title must not be blank",
-        }),
+        rpcFailure(
+            { invalid_fields: [{ field: "session_title", rule: "required" }] },
+            "title must not be blank",
+        ),
     );
     renderList();
 

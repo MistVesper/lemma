@@ -2,15 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Session } from "@/gen/wire/Session";
 import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import { idleStatuses } from "@/testing/engine";
 import { wireSession } from "@/testing/wire";
 
 import { stopSessionStatusWatch, useSessionStore } from "./store";
 import {
     createSession,
     markSessionSeen,
-    markSessionTurnFinished,
     refreshSessions,
-    setSessionActiveTurn,
     setViewingSession,
 } from "./useSessions";
 
@@ -34,27 +33,6 @@ vi.mock("@/rpc/clients", () => ({
     agentClient: { watchSessionStatuses: rpc.watchSessionStatuses },
 }));
 
-function idleStream(signal?: AbortSignal): AsyncIterable<SessionStatus[]> {
-    return {
-        [Symbol.asyncIterator]() {
-            return {
-                next: () =>
-                    new Promise((resolve) => {
-                        if (signal?.aborted === true) {
-                            resolve({ value: undefined, done: true });
-                            return;
-                        }
-                        signal?.addEventListener(
-                            "abort",
-                            () => resolve({ value: undefined, done: true }),
-                            { once: true },
-                        );
-                    }),
-            };
-        },
-    };
-}
-
 const session = (
     id: string,
     title: string,
@@ -72,11 +50,28 @@ const session = (
 
 const list = () => useSessionStore.getState().list;
 
+const started = (messageId: string, updatedAt: number): SessionStatus => ({
+    sessionId: "c2",
+    activeMessageId: messageId,
+    updatedAt,
+});
+
+const finished = (sessionId: string, updatedAt: number): SessionStatus => ({
+    sessionId,
+    lastOutcome: { case: "done" },
+    updatedAt,
+});
+
+const connection = async function* (...batches: SessionStatus[][]) {
+    await Promise.resolve();
+    yield* batches;
+};
+
 beforeEach(async () => {
     stopSessionStatusWatch();
     vi.resetAllMocks();
     useSessionStore.setState(useSessionStore.getInitialState());
-    rpc.watchSessionStatuses.mockImplementation((signal) => idleStream(signal));
+    rpc.watchSessionStatuses.mockImplementation(idleStatuses);
     rpc.listSessions.mockResolvedValue([
         session("c1", "First", 5000, "C:\\work\\first", {
             activeMessageId: "m3",
@@ -129,7 +124,12 @@ it("replaces a renamed session in place", async () => {
 
 it("removes a deleted session and clears its markers", async () => {
     rpc.deleteSession.mockResolvedValue();
-    markSessionTurnFinished("c1", "done", false);
+    useSessionStore
+        .getState()
+        .applyStatuses([
+            { sessionId: "c1", lastOutcome: { case: "done" }, updatedAt: 1 },
+        ]);
+    expect(useSessionStore.getState().unseenDoneIds.has("c1")).toBe(true);
 
     await useSessionStore.getState().delete("c1");
 
@@ -138,35 +138,24 @@ it("removes a deleted session and clears its markers", async () => {
     expect(useSessionStore.getState().unseenDoneIds.has("c1")).toBe(false);
 });
 
-it("tracks active turns, unseen completions, errors, and seen state", () => {
-    markSessionTurnFinished("c2", "done", false);
-    expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(true);
-    expect(useSessionStore.getState().erroredIds.has("c2")).toBe(false);
+it("clears the markers of a session once it is seen", () => {
+    useSessionStore.getState().applyStatuses([
+        {
+            sessionId: "c1",
+            lastOutcome: {
+                case: "error",
+                value: { reason: "internal", detail: "" },
+            },
+            updatedAt: 1,
+        },
+        { sessionId: "c2", lastOutcome: { case: "done" }, updatedAt: 1 },
+    ]);
 
-    markSessionTurnFinished("c2", "done", false);
-    expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(true);
-
-    setSessionActiveTurn("c2", "m9");
-    expect(list()[1]?.activeMessageId).toBe("m9");
-    expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(false);
-
-    markSessionTurnFinished("c2", "error", true);
-    expect(list()[1]?.activeMessageId).toBeUndefined();
-    expect(useSessionStore.getState().erroredIds.has("c2")).toBe(true);
-
-    markSessionTurnFinished("c2", "error", false);
-    expect(useSessionStore.getState().erroredIds.has("c2")).toBe(true);
-
-    markSessionTurnFinished("c2", "done", true);
-    expect(useSessionStore.getState().erroredIds.has("c2")).toBe(false);
-    expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(false);
-
-    markSessionTurnFinished("c1", "error", false);
     markSessionSeen("c1");
-    expect(useSessionStore.getState().erroredIds.has("c1")).toBe(false);
+    markSessionSeen("c2");
 
-    setSessionActiveTurn("c1", undefined);
-    expect(list()[0]?.activeMessageId).toBeUndefined();
+    expect(useSessionStore.getState().erroredIds.size).toBe(0);
+    expect(useSessionStore.getState().unseenDoneIds.size).toBe(0);
 });
 
 it("applies live WatchSessionStatuses batches across viewing and background sessions", () => {
@@ -274,22 +263,35 @@ it("reconnects WatchSessionStatuses after transport drops, doubling the wait up 
     expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(8);
 });
 
-it("aborts in-flight status watch backoff immediately when stopped", async () => {
+it("applies every live batch but only the news of a reconnect snapshot", async () => {
     stopSessionStatusWatch();
-    rpc.watchSessionStatuses.mockClear();
+    rpc.watchSessionStatuses.mockReset();
     vi.useFakeTimers();
-
-    rpc.watchSessionStatuses.mockImplementation(() => ({
-        [Symbol.asyncIterator]: () => ({
-            next: () => Promise.reject(new Error("down")),
-        }),
-    }));
+    rpc.watchSessionStatuses
+        .mockReturnValueOnce(
+            connection(
+                [finished("c1", 6000)],
+                [started("m1", 7000)],
+                [finished("c2", 7000)],
+            ),
+        )
+        .mockReturnValueOnce(
+            connection([finished("c1", 6000), started("m2", 8000)]),
+        )
+        .mockImplementation(idleStatuses);
 
     await refreshSessions();
-    await Promise.resolve();
-    stopSessionStatusWatch();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(rpc.watchSessionStatuses).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(list()[1]?.activeMessageId).toBeUndefined();
+    expect([...useSessionStore.getState().unseenDoneIds].toSorted()).toEqual([
+        "c1",
+        "c2",
+    ]);
+
+    markSessionSeen("c1");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(list()[1]?.activeMessageId).toBe("m2");
+    expect(useSessionStore.getState().unseenDoneIds.size).toBe(0);
 });
 
 it("deduplicates concurrent refresh calls and transitions through error state on failure", async () => {

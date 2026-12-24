@@ -9,6 +9,7 @@ import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListMessagesReply
@@ -57,6 +58,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -148,6 +150,7 @@ class UniffiLemmaApiTest {
             api.updateProvider(
                 UpdateProviderRequest(
                     id = created.id,
+                    apiFormat = null,
                     name = "Renamed",
                     baseUrl = null,
                     apiKey = null,
@@ -164,6 +167,7 @@ class UniffiLemmaApiTest {
         assertEquals("vendor", created.identifier)
         assertEquals("Vendor", created.name)
         assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, created.apiFormat)
+        assertEquals(listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS), created.formats)
         assertEquals(vendorUrl, created.baseUrl)
         assertEquals("", created.apiPath)
         assertEquals("sk-1", created.apiKey)
@@ -181,13 +185,10 @@ class UniffiLemmaApiTest {
     @Test
     fun predefinedProviderUpdatesOnlyItsUserControlledFields() = runTest {
         val api = api()
-        val initial =
-            api.listProviders().providers.first {
-                it.source == ProviderSource.PREDEFINED && it.identifier == "deepseek-anthropic"
-            }
+        val initial = api.deepSeek()
 
-        assertEquals("DeepSeek (Anthropic)", initial.name)
-        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, initial.apiFormat)
+        assertEquals("DeepSeek", initial.name)
+        assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, initial.apiFormat)
         assertEquals(
             listOf("deepseek-flash", "deepseek-v4-pro"),
             initial.models.map { it.id },
@@ -195,28 +196,45 @@ class UniffiLemmaApiTest {
         assertTrue(initial.models.all { it.capabilities.tools })
         assertEquals("", initial.apiKey)
         assertFalse(initial.enabled)
-        fun patch(apiKey: String?, enabled: Boolean?) =
-            UpdateProviderRequest(
-                id = initial.id,
-                name = null,
-                baseUrl = null,
-                apiKey = apiKey,
-                enabled = enabled,
-                apiPath = null,
-                modelsPath = null,
-                models = null,
-            )
 
-        val rejected = assertFailsWith<ServiceException> { api.updateProvider(patch(null, true)) }
+        val rejected =
+            assertFailsWith<ServiceException> {
+                api.updateProvider(patch(initial.id, enabled = true))
+            }
         assertEquals(FailureReason.ApiKeyRequired, rejected.answered().reason)
 
-        val keyed = api.updateProvider(patch("sk-deepseek", null))
-        val updated = api.updateProvider(patch(null, true))
+        val keyed = api.updateProvider(patch(initial.id, apiKey = "sk-deepseek"))
+        val updated = api.updateProvider(patch(initial.id, enabled = true))
 
         assertEquals("sk-deepseek", keyed.apiKey)
         assertFalse(keyed.enabled)
         assertEquals("sk-deepseek", updated.apiKey)
         assertTrue(updated.enabled)
+    }
+
+    @Test
+    fun predefinedProviderSwitchesBetweenItsFormatsAndRefusesOthers() = runTest {
+        val api = api()
+        val id = api.deepSeek().id
+        val chat = api.updateProvider(patch(id, apiKey = "sk-deepseek"))
+
+        val messages = api.updateProvider(patch(id, ApiFormat.ANTHROPIC_MESSAGES))
+        val refused =
+            assertFailsWith<ServiceException> {
+                api.updateProvider(patch(id, ApiFormat.GOOGLE_GENERATIVE_AI))
+            }
+        val switchedBack = api.updateProvider(patch(id, ApiFormat.OPEN_AI_CHAT_COMPLETIONS))
+
+        assertEquals(
+            listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES),
+            chat.formats,
+        )
+        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, messages.apiFormat)
+        assertEquals("sk-deepseek", messages.apiKey)
+        assertNotEquals(chat.baseUrl, messages.baseUrl)
+        val reason = assertIs<FailureReason.InvalidFields>(refused.answered().reason)
+        assertEquals(listOf(Field.ProviderApiFormat), reason.v1.map { it.field })
+        assertEquals(chat.baseUrl to chat.models, switchedBack.baseUrl to switchedBack.models)
     }
 
     @Test
@@ -525,6 +543,7 @@ class UniffiLemmaApiTest {
             api.updateProvider(
                 UpdateProviderRequest(
                     id = created.id,
+                    apiFormat = null,
                     name = null,
                     baseUrl = "https://proxy.example.com/v1",
                     apiKey = "sk-2",
@@ -538,6 +557,7 @@ class UniffiLemmaApiTest {
             api.updateProvider(
                 UpdateProviderRequest(
                     id = created.id,
+                    apiFormat = null,
                     name = null,
                     baseUrl = null,
                     apiKey = null,
@@ -749,6 +769,31 @@ class UniffiLemmaApiTest {
         }
     }
 }
+
+/** The built-in DeepSeek provider. */
+private suspend fun UniffiLemmaApi.deepSeek(): Provider =
+    listProviders().providers.first {
+        it.source == ProviderSource.PREDEFINED && it.identifier == "deepseek"
+    }
+
+/** A request that changes only the given fields of provider [id]. */
+private fun patch(
+    id: String,
+    apiFormat: ApiFormat? = null,
+    apiKey: String? = null,
+    enabled: Boolean? = null,
+) =
+    UpdateProviderRequest(
+        id = id,
+        apiFormat = apiFormat,
+        name = null,
+        baseUrl = null,
+        apiKey = apiKey,
+        enabled = enabled,
+        apiPath = null,
+        modelsPath = null,
+        models = null,
+    )
 
 private fun List<Provider>.customOnly(): List<Provider> = filterNot {
     it.source == ProviderSource.PREDEFINED

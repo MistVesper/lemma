@@ -4,10 +4,16 @@ import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
+import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.unauthenticatedFailure
+import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -31,6 +37,12 @@ import kotlinx.coroutines.test.setMain
 class PredefinedProviderDetailViewModelTest {
 
     private val stored = samplePredefinedProvider("deepseek", "deepseek-flash", "deepseek-v4-pro")
+    private val switchable =
+        samplePredefinedProvider(
+            "deepseek",
+            "deepseek-flash",
+            formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES),
+        )
     private val api = FakeLemmaApi()
     private val changes = mutableListOf<Provider>()
 
@@ -206,11 +218,61 @@ class PredefinedProviderDetailViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.checkResult)
     }
+
+    @Test
+    fun switchingTheFormatShowsItsModelsAndDropsTheUnsavedKeyAndTheOldCheck() = runTest {
+        val chat = switchable.copy(apiKey = "sk-saved")
+        val messages =
+            chat.copy(
+                apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
+                models = listOf(sampleModel("deepseek-v4-pro")),
+            )
+        api.onUpdateProvider = { messages }
+        val viewModel = viewModel(chat)
+        viewModel.check()
+        advanceUntilIdle()
+        assertEquals(CheckResult.Passed, viewModel.checkResult)
+        api.calls.clear()
+        viewModel.apiKey = "sk-draft"
+
+        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        advanceUntilIdle()
+
+        val request = formatRequest("deepseek", ApiFormat.ANTHROPIC_MESSAGES)
+        assertEquals(listOf(Call("updateProvider", request)), api.calls)
+        assertEquals(messages, viewModel.provider)
+        assertEquals(listOf(messages), changes)
+        assertEquals("sk-saved", viewModel.apiKey)
+        assertEquals("deepseek-v4-pro", viewModel.checkModel)
+        assertNull(viewModel.checkResult)
+    }
+
+    @Test
+    fun aRefusedFormatKeepsTheProviderAndTheUnsavedKey() = runTest {
+        val refused = fieldFailure(listOf(violation(Field.ProviderApiFormat, FieldRule.MALFORMED)))
+        api.onUpdateProvider = { throw ServiceException(refused) }
+        val viewModel = viewModel(switchable)
+        viewModel.apiKey = "sk-draft"
+
+        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        advanceUntilIdle()
+
+        assertEquals(switchable, viewModel.provider)
+        assertEquals("sk-draft", viewModel.apiKey)
+        assertEquals(failureNotice(refused), viewModel.error)
+    }
 }
 
-private fun keyRequest(id: String, apiKey: String) =
+private fun keyRequest(id: String, apiKey: String) = request(id, apiFormat = null, apiKey = apiKey)
+
+private fun formatRequest(id: String, apiFormat: ApiFormat) =
+    request(id, apiFormat = apiFormat, apiKey = null)
+
+private fun request(id: String, apiFormat: ApiFormat?, apiKey: String?) =
     UpdateProviderRequest(
         id = id,
+        apiFormat = apiFormat,
         name = null,
         baseUrl = null,
         apiKey = apiKey,

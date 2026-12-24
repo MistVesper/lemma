@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.ui.provider
 
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
@@ -46,4 +47,19 @@ internal class ProviderWrites(
                 onFailure(failureNotice(e.failure))
             }
         }
+
+    /**
+     * Switches the provider to [apiFormat], then shows it with the endpoint and models stored for
+     * that format and calls [onSwitched]; does nothing when the format is already active.
+     */
+    fun switchFormat(apiFormat: ApiFormat, onSwitched: () -> Unit) = launch {
+        val current = provider()
+        if (current.apiFormat == apiFormat) return@launch
+        try {
+            show(api.updateProvider(emptyUpdate(current.id).copy(apiFormat = apiFormat)))
+            onSwitched()
+        } catch (e: ServiceException) {
+            onFailure(failureNotice(e.failure))
+        }
+    }
 }

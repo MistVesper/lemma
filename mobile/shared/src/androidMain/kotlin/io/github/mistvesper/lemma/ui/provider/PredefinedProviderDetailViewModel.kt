@@ -7,12 +7,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 
-/** Edits the API key and enabled flag of one predefined provider. */
+/** Edits the API key, enabled flag, and API format of one predefined provider. */
 internal class PredefinedProviderDetailViewModel(
     private val api: LemmaApi,
     initial: Provider,
@@ -57,20 +57,7 @@ internal class PredefinedProviderDetailViewModel(
         val trimmed = apiKey.trim()
         writes.launch {
             try {
-                val saved =
-                    api.updateProvider(
-                        UpdateProviderRequest(
-                            id = provider.id,
-                            name = null,
-                            baseUrl = null,
-                            apiKey = trimmed,
-                            enabled = null,
-                            apiPath = null,
-                            modelsPath = null,
-                            models = null,
-                        )
-                    )
-                show(saved)
+                show(api.updateProvider(emptyUpdate(provider.id).copy(apiKey = trimmed)))
                 check.clear()
                 discardEdits()
             } catch (e: ServiceException) {
@@ -90,16 +77,16 @@ internal class PredefinedProviderDetailViewModel(
         if (enabled && !canEnable) return
         error = null
         writes.update({ it.copy(enabled = enabled) }) { changed ->
-            UpdateProviderRequest(
-                id = changed.id,
-                name = null,
-                baseUrl = null,
-                apiKey = null,
-                enabled = changed.enabled,
-                apiPath = null,
-                modelsPath = null,
-                models = null,
-            )
+            emptyUpdate(changed.id).copy(enabled = changed.enabled)
+        }
+    }
+
+    /** Switches to [apiFormat], dropping an unsaved API key edit. */
+    fun switchFormat(apiFormat: ApiFormat) {
+        error = null
+        writes.switchFormat(apiFormat) {
+            check.clear()
+            discardEdits()
         }
     }
 

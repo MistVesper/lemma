@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
@@ -36,6 +37,7 @@ import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.samplePredefinedProvider
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.violation
+import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.Provider
@@ -50,6 +52,9 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+private const val SWITCH_DESCRIPTION =
+    "API format requests use; each format keeps its own base URL, paths, and models while sharing the API key."
+
 @RunWith(RobolectricTestRunner::class)
 class ProviderPagesTest {
 
@@ -63,7 +68,7 @@ class ProviderPagesTest {
                 Provider(
                         id = "provider-${stored.size + 1}",
                         source = ProviderSource.CUSTOM,
-                        vendor = "",
+                        formats = listOf(req.apiFormat),
                         identifier = req.identifier,
                         name = req.name,
                         enabled = true,
@@ -272,6 +277,38 @@ class ProviderPagesTest {
     }
 
     @Test
+    fun aPredefinedProviderSwitchesBetweenItsFormats() {
+        stored +=
+            samplePredefinedProvider(
+                "deepseek",
+                "deepseek-flash",
+                formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES),
+            )
+        showProviders()
+        compose.onNodeWithText("deepseek").performClick()
+
+        compose.onNodeWithText(SWITCH_DESCRIPTION).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("OpenAI Chat Completions").assertIsSelected()
+        compose.onNodeWithText("Anthropic Messages").performClick()
+
+        compose.onNodeWithText("Anthropic Messages").assertIsSelected()
+        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, stored.single().apiFormat)
+    }
+
+    @Test
+    fun aProviderWithOneFormatShowsItWithoutAChoice() {
+        openStoredProvider("gpt-4o")
+
+        compose.onNodeWithText(SWITCH_DESCRIPTION).assertDoesNotExist()
+        compose
+            .onNodeWithText("OpenAI Chat Completions")
+            .performScrollTo()
+            .assertIsSelected()
+            .assertIsNotEnabled()
+        compose.onNodeWithText("Anthropic Messages").assertDoesNotExist()
+    }
+
+    @Test
     fun theListWaitsForTheProvidersAndGroupsThemBySource() {
         val providers = CompletableDeferred<List<Provider>>()
         api.onListProviders = { providers.await() }
@@ -366,6 +403,7 @@ class ProviderPagesTest {
 
 private fun Provider.patched(req: UpdateProviderRequest): Provider =
     copy(
+        apiFormat = req.apiFormat ?: apiFormat,
         name = req.name ?: name,
         baseUrl = req.baseUrl ?: baseUrl,
         apiKey = req.apiKey ?: apiKey,

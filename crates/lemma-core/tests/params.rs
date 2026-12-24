@@ -7,6 +7,7 @@ use lemma_core::{
     ParamDomain, ParamSpec, ParamValue, ParamViolation, PromptCacheWire, TurnParams, WebSearchMode,
     new_model_defaults, resolve_turn_params, validate_and_normalize_params,
 };
+use serde_json::json;
 
 #[test]
 fn every_catalog_template_passes_validation() {
@@ -380,20 +381,53 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
         "budget suppressed when level set"
     );
     assert_eq!(gemini.function_calling_mode.as_deref(), Some("ANY"));
+}
 
-    for fmt in [
-        ApiFormat::OpenAiChatCompletions,
-        ApiFormat::OpenAiResponses,
-        ApiFormat::AnthropicMessages,
-        ApiFormat::GoogleGenerativeAi,
+#[test]
+fn new_models_start_from_the_defaults_their_format_requires() -> Result<(), serde_json::Error> {
+    let stream = json!({ "key": "stream", "domain": { "kind": "bool", "default_value": true } });
+    let store = json!({ "key": "store", "domain": { "kind": "bool", "default_value": false } });
+    let max_tokens = json!({ "key": "max_tokens", "domain": {
+        "kind": "int_range", "min": 1, "max": 32_768, "default_value": 32_768
+    } });
+    let tools = ModelCapabilities {
+        tools: true,
+        ..Default::default()
+    };
+    for (format, capabilities, params) in [
+        (
+            ApiFormat::OpenAiChatCompletions,
+            ModelCapabilities {
+                stream_include_usage: true,
+                ..tools
+            },
+            json!([stream, store]),
+        ),
+        (
+            ApiFormat::OpenAiResponses,
+            ModelCapabilities {
+                inline_instructions: true,
+                ..tools
+            },
+            json!([stream, store]),
+        ),
+        (
+            ApiFormat::AnthropicMessages,
+            tools,
+            json!([stream, max_tokens]),
+        ),
+        (ApiFormat::GoogleGenerativeAi, tools, json!([stream, store])),
     ] {
-        let (caps, default_specs) = new_model_defaults(fmt);
-        assert!(caps.tools, "{fmt:?}");
-        assert!(
-            validate_and_normalize_params(fmt, default_specs).is_ok(),
-            "{fmt:?}"
+        let (default_capabilities, default_params) = new_model_defaults(format);
+        assert_eq!(default_capabilities, capabilities, "{format:?}");
+        assert_eq!(serde_json::to_value(&default_params)?, params, "{format:?}");
+        assert_eq!(
+            validate_and_normalize_params(format, default_params.clone()),
+            Ok(default_params),
+            "{format:?} defaults are valid and in catalog order"
         );
     }
+    Ok(())
 }
 
 #[test]

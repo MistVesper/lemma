@@ -60,10 +60,10 @@ impl Engine {
             .await
             .map_err(EngineOpenError::Sessions)?;
         let agent = Arc::new(Agent::new(sessions, Arc::clone(&providers), transport));
-        agent.load_drafts().await;
+        let handler = RequestHandler::new(providers, Arc::clone(&agent), ConnectionId::ENGINE);
         Ok(Self {
             inner: Arc::new(EngineInner {
-                handler: RequestHandler::new(providers, Arc::clone(&agent)),
+                handler,
                 agent,
                 local_calls: Arc::default(),
                 data_dir_lock,

@@ -16,22 +16,21 @@ pub(crate) struct RequestHandler<C: Connector> {
 }
 
 impl<C: Connector> RequestHandler<C> {
-    /// The handler of the engine's own connection.
-    pub(crate) fn new(providers: Arc<ProviderService<C>>, agent: Arc<Agent<C>>) -> Self {
+    pub(crate) fn new(
+        providers: Arc<ProviderService<C>>,
+        agent: Arc<Agent<C>>,
+        caller: ConnectionId,
+    ) -> Self {
         Self {
             providers,
             agent,
-            caller: ConnectionId::ENGINE,
+            caller,
         }
     }
 
     /// The handler of `caller` over the same services.
     pub(crate) fn of(&self, caller: ConnectionId) -> Self {
-        Self {
-            providers: Arc::clone(&self.providers),
-            agent: Arc::clone(&self.agent),
-            caller,
-        }
+        Self::new(Arc::clone(&self.providers), Arc::clone(&self.agent), caller)
     }
 
     /// Settles who controls the session `request` names, before [`Self::call`] carries the

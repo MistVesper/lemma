@@ -161,7 +161,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::RequestHandler;
-    use crate::agent::Agent;
+    use crate::agent::{Agent, ConnectionId};
 
     fn offline() -> ModelError {
         ModelError::new(Failure::new(
@@ -218,7 +218,7 @@ mod tests {
             Arc::clone(&providers),
             ReqwestTransport::new()?,
         ));
-        let handler = RequestHandler::new(providers, agent);
+        let handler = RequestHandler::new(providers, agent, ConnectionId::ENGINE);
 
         let reply = handler
             .call(Request::NewModels(NewModelsRequest {

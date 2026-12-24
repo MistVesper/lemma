@@ -81,6 +81,7 @@ mod tests {
             content: vec![ContentBlock::Text(TextContent {
                 text: text.to_owned(),
             })],
+            context_update: None,
         }
     }
 

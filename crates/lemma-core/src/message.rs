@@ -28,6 +28,10 @@ pub enum Message {
     User {
         /// Message content blocks.
         content: Vec<ContentBlock>,
+        /// Rendered context that changed with this message, which the model reads as
+        /// instructions where it can and otherwise ahead of `content`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context_update: Option<String>,
     },
     /// An assistant turn produced by a model.
     Assistant {
@@ -65,7 +69,7 @@ impl Message {
     #[must_use]
     pub fn content(&self) -> &[ContentBlock] {
         match self {
-            Self::User { content }
+            Self::User { content, .. }
             | Self::Assistant { content, .. }
             | Self::ToolResult { content, .. } => content,
         }

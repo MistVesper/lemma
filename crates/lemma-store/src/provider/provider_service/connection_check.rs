@@ -56,6 +56,7 @@ impl<C: Connector> ProviderService<C> {
                 content: vec![ContentBlock::Text(TextContent {
                     text: CHECK_PROMPT.to_owned(),
                 })],
+                context_update: None,
             }],
             tools: Vec::new(),
             capabilities: plan.capabilities,

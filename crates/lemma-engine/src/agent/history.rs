@@ -123,6 +123,7 @@ mod tests {
     fn user(content: &str) -> Message {
         Message::User {
             content: vec![text(content)],
+            context_update: None,
         }
     }
 

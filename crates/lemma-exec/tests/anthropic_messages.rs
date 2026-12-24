@@ -903,6 +903,7 @@ async fn whitespace_only_text_blocks_are_not_sent() -> Result<(), Box<dyn Error>
     let request = stream_request(vec![
         Message::User {
             content: vec![text(" \n"), text("Hi")],
+            context_update: None,
         },
         assistant(
             vec![

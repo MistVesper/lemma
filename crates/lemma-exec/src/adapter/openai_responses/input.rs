@@ -57,9 +57,16 @@ pub(super) struct OutputText<'msg> {
     text: &'msg str,
 }
 
-/// Encodes the system prompt as a leading developer message, followed by the history.
+/// Encodes the system prompt as a leading developer message, followed by the history. A context
+/// update precedes its user message, as a developer message when the model accepts those between
+/// turns.
 pub(super) fn encode(request: &ModelRequest) -> Vec<InputItem<'_>> {
-    let mut items = Vec::with_capacity(request.messages.len() + 1);
+    let context_role = if request.capabilities.inline_instructions {
+        "developer"
+    } else {
+        "user"
+    };
+    let mut items = Vec::with_capacity(request.messages.len() + 2);
     if let Some(prompt) = &request.system_prompt {
         items.push(InputItem::Message {
             role: "developer",
@@ -68,10 +75,21 @@ pub(super) fn encode(request: &ModelRequest) -> Vec<InputItem<'_>> {
     }
     for message in &request.messages {
         match message {
-            Message::User { content } => items.push(InputItem::Message {
-                role: "user",
-                content: Cow::Owned(request::text_of(content)),
-            }),
+            Message::User {
+                content,
+                context_update,
+            } => {
+                if let Some(context) = context_update {
+                    items.push(InputItem::Message {
+                        role: context_role,
+                        content: Cow::Borrowed(context),
+                    });
+                }
+                items.push(InputItem::Message {
+                    role: "user",
+                    content: Cow::Owned(request::text_of(content)),
+                });
+            }
             Message::Assistant { content, .. } => {
                 let reasons = content.iter().any(|block| reasoning_item(block).is_some());
                 items.extend(content.iter().filter_map(|block| match block {

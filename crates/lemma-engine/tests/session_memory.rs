@@ -145,6 +145,7 @@ async fn loading_an_interrupted_turn_closes_it_without_calling_the_model()
         None,
         Message::User {
             content: text("crashed turn"),
+            context_update: None,
         },
     );
     append_logged(&env.sessions, env.session_id, &[&user]).await?;
@@ -305,7 +306,13 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
     let env = setup(Answers::default(), false).await?;
     let user = |parent_id| {
         let content = text("question");
-        message(parent_id, Message::User { content })
+        message(
+            parent_id,
+            Message::User {
+                content,
+                context_update: None,
+            },
+        )
     };
     let first = user(None);
     let step = message(

@@ -87,6 +87,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
             content: vec![ContentBlock::Text(TextContent {
                 text: "old question".to_owned(),
             })],
+            context_update: None,
         },
     );
     let mixed = stored(

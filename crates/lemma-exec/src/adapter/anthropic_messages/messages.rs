@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::iter;
 
 use lemma_core::{ContentBlock, Message, ModelRequest, ThinkingContent, ThinkingReplay};
 use serde::Serialize;
@@ -46,37 +47,70 @@ enum AnthropicBlock<'msg> {
     },
 }
 
+/// Encodes the history. A model that accepts instructions between turns gets context updates as
+/// `system` messages. The API takes those only between a user turn and the reply to it, and a
+/// `tool_use` only right before its results, so an update waits for the next assistant message
+/// or the end. Any other model gets it ahead of the text of its user message.
 pub(super) fn encode(request: &ModelRequest) -> Vec<AnthropicMessage<'_>> {
     let replays_unsigned = request.capabilities.always_replay_reasoning
         && request.wire.thinking.as_deref() != Some("disabled");
     let mut ids = ToolUseIds::default();
-    request
-        .messages
-        .iter()
-        .map(|message| match message {
-            Message::User { content } => AnthropicMessage {
+    let mut messages = Vec::with_capacity(request.messages.len() + 1);
+    let mut pending_system: Vec<&str> = Vec::new();
+    for message in &request.messages {
+        match message {
+            Message::User {
+                content,
+                context_update: Some(context),
+            } if !request.capabilities.inline_instructions => messages.push(AnthropicMessage {
                 role: "user",
-                content: AnthropicContent::Plain(texts(content).collect()),
-            },
-            Message::Assistant { content, .. } => AnthropicMessage {
-                role: "assistant",
-                content: encode_assistant(content, replays_unsigned, &mut ids),
-            },
+                content: text_blocks(iter::once(context.as_str()).chain(texts(content))),
+            }),
+            Message::User {
+                content,
+                context_update,
+            } => {
+                messages.push(AnthropicMessage {
+                    role: "user",
+                    content: AnthropicContent::Plain(texts(content).collect()),
+                });
+                pending_system.extend(context_update.as_deref());
+            }
+            Message::Assistant { content, .. } => {
+                messages.extend(pending_system.drain(..).map(system_message));
+                messages.push(AnthropicMessage {
+                    role: "assistant",
+                    content: encode_assistant(content, replays_unsigned, &mut ids),
+                });
+            }
             Message::ToolResult {
                 tool_call_id,
                 content,
                 is_error,
                 ..
-            } => AnthropicMessage {
+            } => messages.push(AnthropicMessage {
                 role: "user",
                 content: AnthropicContent::Blocks(vec![AnthropicBlock::ToolResult {
                     tool_use_id: ids.wire_id(tool_call_id),
                     content: request::text_of(content),
                     is_error: *is_error,
                 }]),
-            },
-        })
-        .collect()
+            }),
+        }
+    }
+    messages.extend(pending_system.into_iter().map(system_message));
+    messages
+}
+
+fn system_message(text: &str) -> AnthropicMessage<'_> {
+    AnthropicMessage {
+        role: "system",
+        content: text_blocks(iter::once(text)),
+    }
+}
+
+fn text_blocks<'msg>(texts: impl Iterator<Item = &'msg str>) -> AnthropicContent<'msg> {
+    AnthropicContent::Blocks(texts.map(|text| AnthropicBlock::Text { text }).collect())
 }
 
 /// Encodes one assistant message; with `replays_unsigned`, thinking without an Anthropic

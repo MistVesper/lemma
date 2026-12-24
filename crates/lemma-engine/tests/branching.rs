@@ -170,6 +170,7 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
         None,
         Message::User {
             content: vec![text("start")],
+            context_update: None,
         },
     );
     let mut same_origin_assistant = stored(

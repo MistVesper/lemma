@@ -78,6 +78,7 @@ fn entry(parent_id: Option<Uuid>, text: &str, created_at: DateTime<Utc>) -> Mess
             content: vec![ContentBlock::Text(TextContent {
                 text: text.to_owned(),
             })],
+            context_update: None,
         },
         context_update: None,
         status: MessageStatus::Done,

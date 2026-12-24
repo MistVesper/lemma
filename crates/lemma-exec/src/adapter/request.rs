@@ -42,33 +42,50 @@ struct OpenAiToolFunction<'msg> {
     arguments: String,
 }
 
+/// Encodes the system prompt followed by the history. A context update precedes its user
+/// message, as an instruction when the model accepts those between turns.
 pub(crate) fn openai_messages(request: &ModelRequest) -> Vec<OpenAiMessage<'_>> {
-    let mut out = Vec::with_capacity(request.messages.len() + 1);
-    if let Some(prompt) = &request.system_prompt {
-        let role = if request.capabilities.developer_role {
-            "developer"
-        } else {
-            "system"
-        };
-        out.push(plain(role, prompt.clone()));
-    }
+    let instruction_role = if request.capabilities.developer_role {
+        "developer"
+    } else {
+        "system"
+    };
+    let context_role = if request.capabilities.inline_instructions {
+        instruction_role
+    } else {
+        "user"
+    };
     let always_replay = request.capabilities.always_replay_reasoning;
-    out.extend(request.messages.iter().map(|message| match message {
-        Message::User { content } => plain("user", text_of(content)),
-        Message::Assistant { content, .. } => OpenAiMessage {
-            reasoning_content: reasoning_content(content, always_replay),
-            tool_calls: tool_calls(content),
-            ..plain("assistant", text_of(content))
-        },
-        Message::ToolResult {
-            tool_call_id,
-            content,
-            ..
-        } => OpenAiMessage {
-            tool_call_id: Some(tool_call_id),
-            ..plain("tool", text_of(content))
-        },
-    }));
+    let mut out = Vec::with_capacity(request.messages.len() + 2);
+    if let Some(prompt) = &request.system_prompt {
+        out.push(plain(instruction_role, prompt.clone()));
+    }
+    for message in &request.messages {
+        match message {
+            Message::User {
+                content,
+                context_update,
+            } => {
+                if let Some(context) = context_update {
+                    out.push(plain(context_role, context.clone()));
+                }
+                out.push(plain("user", text_of(content)));
+            }
+            Message::Assistant { content, .. } => out.push(OpenAiMessage {
+                reasoning_content: reasoning_content(content, always_replay),
+                tool_calls: tool_calls(content),
+                ..plain("assistant", text_of(content))
+            }),
+            Message::ToolResult {
+                tool_call_id,
+                content,
+                ..
+            } => out.push(OpenAiMessage {
+                tool_call_id: Some(tool_call_id),
+                ..plain("tool", text_of(content))
+            }),
+        }
+    }
     out
 }
 

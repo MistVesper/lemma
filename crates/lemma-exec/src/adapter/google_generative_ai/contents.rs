@@ -55,40 +55,54 @@ struct GeminiFunctionResponse<'msg> {
 }
 
 /// Encodes the history with alternating roles: parallel tool results and the user message
-/// that follows them share one `user` content.
+/// that follows them share one `user` content. A context update is the part before the text of
+/// its user message.
 pub(super) fn encode(messages: &[Message]) -> Vec<GeminiContent<'_>> {
     let mut contents: Vec<GeminiContent<'_>> = Vec::with_capacity(messages.len());
     for message in messages {
-        let part = match message {
-            Message::User { content } => GeminiPart::Text {
-                text: request::text_of(content),
-            },
-            Message::Assistant { content, .. } => {
-                contents.push(encode_assistant(content));
-                continue;
+        match message {
+            Message::User {
+                content,
+                context_update,
+            } => {
+                if let Some(context) = context_update {
+                    let text = context.clone();
+                    push_user_part(&mut contents, GeminiPart::Text { text });
+                }
+                let text = request::text_of(content);
+                push_user_part(&mut contents, GeminiPart::Text { text });
             }
+            Message::Assistant { content, .. } => contents.push(encode_assistant(content)),
             Message::ToolResult {
                 tool_call_id,
                 tool_name,
                 content,
                 ..
-            } => GeminiPart::FunctionResponse {
-                function_response: GeminiFunctionResponse {
+            } => {
+                let function_response = GeminiFunctionResponse {
                     id: tool_call_id,
                     name: tool_name,
                     response: response_object(content),
-                },
-            },
-        };
-        match contents.last_mut() {
-            Some(last) if last.role == "user" => last.parts.push(part),
-            _ => contents.push(GeminiContent {
-                role: "user",
-                parts: vec![part],
-            }),
+                };
+                push_user_part(
+                    &mut contents,
+                    GeminiPart::FunctionResponse { function_response },
+                );
+            }
         }
     }
     contents
+}
+
+/// Adds `part` to the last content when that is a `user` one, and to a new one otherwise.
+fn push_user_part<'msg>(contents: &mut Vec<GeminiContent<'msg>>, part: GeminiPart<'msg>) {
+    match contents.last_mut() {
+        Some(last) if last.role == "user" => last.parts.push(part),
+        _ => contents.push(GeminiContent {
+            role: "user",
+            parts: vec![part],
+        }),
+    }
 }
 
 fn response_object(content: &[ContentBlock]) -> Map<String, Value> {

@@ -9,7 +9,6 @@ import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { Input, SettingsField, SettingsSectionCompact } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS } from "../api-format";
 import { connectionPatch } from "../connection";
 import type { ConnectionValues } from "../connection";
 import type {
@@ -23,6 +22,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
 import { ModelList } from "./ModelList";
+import { ProviderFormatField } from "./ProviderFormatField";
 import { ProviderHeader } from "./ProviderHeader";
 import { SaveBar } from "./SaveBar";
 
@@ -45,11 +45,19 @@ interface ProviderDetailProps {
     onDelete: () => Promise<void>;
 }
 
-const ON_SCREEN_FIELDS = ["provider_base_url"] as const;
+/** Unsaved connection settings of the API format they were typed for. */
+interface ConnectionDraft {
+    apiFormat: ApiFormat;
+    values: ConnectionValues;
+}
+
+const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
 
 /**
- * Settings canvas of one predefined or custom provider: connection fields,
- * model list, diagnostics, preset reset while modified, and custom deletion.
+ * Settings canvas of one predefined or custom provider: API format, connection
+ * fields, model list, diagnostics, preset reset while modified, and custom
+ * deletion. Switching the format applies at once and discards unsaved edits,
+ * because each format has its own endpoint and models.
  */
 export function ProviderDetail({
     index,
@@ -68,21 +76,21 @@ export function ProviderDetail({
     const { t } = useTranslation();
     const nameId = useId();
     const predefined = provider.source === "predefined";
-    const formatKey = API_FORMAT_I18N_KEYS[provider.apiFormat];
     const saved: ConnectionValues = {
         apiKey: provider.apiKey,
         baseUrl: provider.baseUrl,
         apiPath: provider.apiPath,
         modelsPath: provider.modelsPath,
     };
-    const [draft, setDraft] = useState<ConnectionValues | null>(null);
+    const [draft, setDraft] = useState<ConnectionDraft | null>(null);
     const [nameDraft, setNameDraft] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<ClientFailure | undefined>(
         undefined,
     );
 
-    const values = draft ?? saved;
+    const values =
+        draft?.apiFormat === provider.apiFormat ? draft.values : saved;
     const name = nameDraft ?? provider.name;
     const nextName = name.trim() === "" ? provider.identifier : name.trim();
     const connPatch = connectionPatch(values, saved);
@@ -108,16 +116,20 @@ export function ProviderDetail({
         }
     };
 
-    const save = async () => {
+    const save = async (changes: ProviderPatch) => {
         setBusy(true);
-        await run(() => onSave(patch));
+        await run(() => onSave(changes));
         setBusy(false);
     };
 
-    const baseUrlLines =
+    const fieldError = (field: (typeof ON_SCREEN_FIELDS)[number]) =>
         failure === undefined
-            ? []
-            : fieldViolationTexts(failure, "provider_base_url", t);
+            ? undefined
+            : failureLinesNode(
+                  failure,
+                  fieldViolationTexts(failure, field, t),
+                  t,
+              );
     const formLines =
         failure === undefined
             ? []
@@ -154,7 +166,7 @@ export function ProviderDetail({
                         <SaveBar
                             message={t("provider.unsavedChanges")}
                             busy={busy}
-                            onSave={() => void save()}
+                            onSave={() => void save(patch)}
                             onCancel={() => {
                                 discardDrafts();
                                 setFailure(undefined);
@@ -163,21 +175,11 @@ export function ProviderDetail({
                     )
                 }
             >
-                <SettingsField
-                    label={t("provider.apiFormat")}
-                    description={t("provider.apiFormatDesc")}
-                >
-                    <div className="text-small text-muted-foreground">
-                        <span>{t(formatKey)}</span>
-                        <span className="mx-2 text-subtle-foreground">·</span>
-                        <span>
-                            ID{" "}
-                            <code className="font-mono text-small text-foreground">
-                                {provider.identifier}
-                            </code>
-                        </span>
-                    </div>
-                </SettingsField>
+                <ProviderFormatField
+                    provider={provider}
+                    error={fieldError("provider_api_format")}
+                    onChange={(apiFormat) => void save({ apiFormat })}
+                />
                 <SettingsField
                     label={t("provider.name")}
                     htmlFor={nameId}
@@ -191,16 +193,23 @@ export function ProviderDetail({
                     />
                 </SettingsField>
                 <ConnectionFields
+                    key={provider.apiFormat}
                     apiFormat={provider.apiFormat}
                     values={values}
                     apiKeyDescription={
                         missingKey ? t("provider.enableNeedsKey") : undefined
                     }
-                    baseUrlError={failureLinesNode(failure, baseUrlLines, t)}
-                    onChange={setDraft}
+                    baseUrlError={fieldError("provider_base_url")}
+                    onChange={(edited) =>
+                        setDraft({
+                            apiFormat: provider.apiFormat,
+                            values: edited,
+                        })
+                    }
                 />
             </SettingsSectionCompact>
             <ModelList
+                key={provider.apiFormat}
                 apiFormat={provider.apiFormat}
                 models={provider.models}
                 capabilityCatalog={capabilityCatalog}
@@ -214,6 +223,7 @@ export function ProviderDetail({
             />
             <SettingsSectionCompact title={t("provider.diagnostics")}>
                 <ConnectionCheck
+                    key={provider.apiFormat}
                     models={provider.models.map((model) => model.id)}
                     target={{
                         apiKey: values.apiKey,

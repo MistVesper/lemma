@@ -147,7 +147,12 @@ export function ProviderPanel({
             onToggleEnabled={(enabled) =>
                 void applyPatch(() => store.update(selected.id, { enabled }))
             }
-            onModelsChange={(models) => store.update(selected.id, { models })}
+            onModelsChange={(models) =>
+                store.update(selected.id, {
+                    apiFormat: selected.apiFormat,
+                    models,
+                })
+            }
             onFetchModels={() => store.fetchModels(selected.id)}
             onCheck={(model) => store.checkProvider(selected.id, model)}
             onReset={() => store.reset(selected.id)}

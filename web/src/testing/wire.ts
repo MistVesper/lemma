@@ -30,6 +30,9 @@ export const wireCapabilities = (
     glm_web_search: false,
     google_search: false,
     url_context: false,
+    always_replay_reasoning: false,
+    thinking_block_binding: false,
+    inline_instructions: false,
     ...enabled,
 });
 
@@ -55,7 +58,7 @@ export const wireModel = ({
  */
 export const wireProvider = (init: Init<Provider, "id">): Provider => ({
     source: "custom",
-    vendor: "",
+    formats: [init.apiFormat ?? "openai-chat-completions"],
     identifier: init.id,
     name: init.id,
     enabled: true,

@@ -387,6 +387,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
 fn new_models_start_from_the_defaults_their_format_requires() -> Result<(), serde_json::Error> {
     let stream = json!({ "key": "stream", "domain": { "kind": "bool", "default_value": true } });
     let store = json!({ "key": "store", "domain": { "kind": "bool", "default_value": false } });
+    let unset_store = json!({ "key": "store", "domain": { "kind": "bool" } });
     let max_tokens = json!({ "key": "max_tokens", "domain": {
         "kind": "int_range", "min": 1, "max": 32_768, "default_value": 32_768
     } });
@@ -401,7 +402,7 @@ fn new_models_start_from_the_defaults_their_format_requires() -> Result<(), serd
                 stream_include_usage: true,
                 ..tools
             },
-            json!([stream, store]),
+            json!([stream, unset_store]),
         ),
         (
             ApiFormat::OpenAiResponses,

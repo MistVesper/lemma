@@ -69,6 +69,8 @@ pub fn validate_and_normalize_params(
 
 /// Capabilities and parameter specs, in catalog order, of a model known only by its API
 /// format. The Anthropic format requires `max_tokens`, so it alone mounts an output limit.
+/// Many servers implement Chat Completions without `store`, so it is sent there only once a
+/// user sets it.
 #[must_use]
 pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<ParamSpec>) {
     let mut capabilities = ModelCapabilities {
@@ -82,18 +84,18 @@ pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<Para
             default_value: Some(true),
         },
     };
-    let store_off = ParamSpec {
+    let store = |default_value| ParamSpec {
         key: ParamKey::Store.as_str().to_owned(),
-        domain: ParamDomain::Bool {
-            default_value: Some(false),
-        },
+        domain: ParamDomain::Bool { default_value },
     };
     let params = match api_format {
         ApiFormat::OpenAiChatCompletions => {
             capabilities.stream_include_usage = true;
-            vec![stream_on, store_off]
+            vec![stream_on, store(None)]
         }
-        ApiFormat::OpenAiResponses | ApiFormat::GoogleGenerativeAi => vec![stream_on, store_off],
+        ApiFormat::OpenAiResponses | ApiFormat::GoogleGenerativeAi => {
+            vec![stream_on, store(Some(false))]
+        }
         ApiFormat::AnthropicMessages => vec![
             stream_on,
             ParamSpec {

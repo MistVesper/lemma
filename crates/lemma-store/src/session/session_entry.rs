@@ -6,22 +6,21 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::session::item::Session;
-use crate::session::message::{Message, MessageStatus};
+use crate::session::message::{ContextUpdate, Message, MessageStatus};
 use crate::session::session_error::SessionError;
 
 /// One append-only JSONL record stored in `<data_dir>/sessions/<session_id>.jsonl`.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SessionEntry {
-    /// First line of a session log declaring its immutable identity and bound directory.
+    /// First line of a session log declaring its immutable identity and first bound directories.
     Header {
         /// Schema version (`1`).
         version: u32,
         /// Session UUID.
         id: Uuid,
-        /// Optional canonicalized bound directory.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        directory: Option<String>,
+        /// Canonical bound directories, sorted and without duplicates.
+        directories: Vec<String>,
         /// Creation timestamp.
         created_at: DateTime<Utc>,
     },
@@ -29,6 +28,13 @@ pub enum SessionEntry {
     SessionInfo {
         /// Updated session title.
         title: String,
+        /// Update timestamp.
+        updated_at: DateTime<Utc>,
+    },
+    /// Replacement of the bound directories.
+    Directories {
+        /// Canonical bound directories, sorted and without duplicates.
+        directories: Vec<String>,
         /// Update timestamp.
         updated_at: DateTime<Utc>,
     },
@@ -41,6 +47,9 @@ pub enum SessionEntry {
         parent_id: Option<Uuid>,
         /// Canonical message content.
         body: Box<CoreMessage>,
+        /// Context values that changed at this user message.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context_update: Option<ContextUpdate>,
         /// Settled status.
         status: MessageStatus,
         /// Failure that ended the message, set when `status == Error`.
@@ -81,7 +90,7 @@ pub enum SessionEntry {
 /// Complete session state reconstructed by replaying a `.jsonl` log.
 #[derive(Debug)]
 pub(crate) struct ParsedSessionLog {
-    /// Metadata of the header, latest rename, active leaf, and latest mutation.
+    /// Metadata of the header, latest rename, bound directories, active leaf, and latest mutation.
     pub(crate) session: Session,
     /// All settled messages in append order with labels projected.
     pub(crate) messages: Vec<Message>,
@@ -93,6 +102,7 @@ impl From<&Message> for SessionEntry {
             id: message.id,
             parent_id: message.parent_id,
             body: Box::new(message.body.clone()),
+            context_update: message.context_update.clone(),
             status: message.status,
             failure: message.failure.clone(),
             provider_id: message.provider_id,
@@ -121,7 +131,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
     let SessionEntry::Header {
         version: 1,
         id,
-        directory,
+        mut directories,
         created_at,
     } = serde_json::from_slice::<SessionEntry>(first)?
     else {
@@ -148,10 +158,18 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                 title = next_title;
                 updated_at = at;
             }
+            SessionEntry::Directories {
+                directories: next_directories,
+                updated_at: at,
+            } => {
+                directories = next_directories;
+                updated_at = at;
+            }
             SessionEntry::Message {
                 id: message_id,
                 parent_id,
                 body,
+                context_update,
                 status,
                 failure,
                 provider_id,
@@ -177,6 +195,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
                     id: message_id,
                     parent_id,
                     body: *body,
+                    context_update,
                     status,
                     failure,
                     provider_id,
@@ -221,7 +240,7 @@ pub(crate) fn parse_session_log(raw: &[u8]) -> Result<ParsedSessionLog, SessionE
             id,
             title,
             leaf_id,
-            directory,
+            directories,
             updated_at,
         },
         messages,

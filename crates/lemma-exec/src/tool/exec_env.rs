@@ -37,19 +37,19 @@ pub struct ExecCommandResult {
 
 /// Abstract host execution environment.
 pub trait ExecEnv: Send + Sync {
-    /// Reads a file below the root.
+    /// Reads a file inside a root directory.
     ///
     /// # Errors
     ///
-    /// [`ToolError::Validation`] for a path outside the root and
+    /// [`ToolError::Validation`] for a path outside the roots and
     /// [`ToolError::Execution`] when reading fails.
     fn read_file(&self, path: &Path) -> impl Future<Output = Result<String, ToolError>> + Send;
 
-    /// Writes a file below the root, creating missing directories.
+    /// Writes a file inside a root directory, creating missing directories.
     ///
     /// # Errors
     ///
-    /// [`ToolError::Validation`] for a path outside the root and
+    /// [`ToolError::Validation`] for a path outside the roots and
     /// [`ToolError::Execution`] when writing fails.
     fn write_file(
         &self,
@@ -57,16 +57,19 @@ pub trait ExecEnv: Send + Sync {
         content: &str,
     ) -> impl Future<Output = Result<(), ToolError>> + Send;
 
-    /// Executes a shell command in the root, streaming incremental output to
-    /// `on_output` and stopping the process once it runs past `timeout` or the
-    /// turn is cancelled.
+    /// Executes a shell command in `workdir`, or in the only root directory when it
+    /// is `None`, streaming incremental output to `on_output` and stopping the
+    /// process once it runs past `timeout` or the turn is cancelled.
     ///
     /// # Errors
     ///
-    /// [`ToolError::Execution`] when the process cannot start.
+    /// [`ToolError::Validation`] when `workdir` is not a directory inside a root or
+    /// is missing while there are several roots, and [`ToolError::Execution`] when
+    /// the process cannot start.
     fn exec_command(
         &self,
         command: &str,
+        workdir: Option<&Path>,
         timeout: Duration,
         on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> impl Future<Output = Result<ExecCommandResult, ToolError>> + Send;

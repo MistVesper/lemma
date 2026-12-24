@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use lemma_core::ToolSpec;
@@ -14,6 +15,7 @@ const MAX_TIMEOUT_SECS: u64 = 3600;
 #[derive(Deserialize)]
 struct BashArgs {
     command: String,
+    workdir: Option<PathBuf>,
     #[serde(default = "default_timeout")]
     timeout: u64,
 }
@@ -22,7 +24,7 @@ fn default_timeout() -> u64 {
     DEFAULT_TIMEOUT_SECS
 }
 
-/// Tool that runs a shell command in the session directory.
+/// Tool that runs a shell command in a session directory.
 #[derive(Debug)]
 pub struct BashTool;
 
@@ -30,8 +32,8 @@ impl<E: ExecEnv> Tool<E> for BashTool {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "bash".to_string(),
-            description: "Runs a shell command, starting in the session directory. Output keeps \
-                          the first and last 16 KB of each stream."
+            description: "Runs a shell command, starting in `workdir`. Output keeps the first \
+                          and last 16 KB of each stream."
                 .to_string(),
             parameters: json!({
                 "type": "object",
@@ -39,6 +41,13 @@ impl<E: ExecEnv> Tool<E> for BashTool {
                     "command": {
                         "type": "string",
                         "description": "The command string to execute."
+                    },
+                    "workdir": {
+                        "type": "string",
+                        "description": "Working directory for the command. Optional when the \
+                                        session has one directory; required absolute path inside \
+                                        one of the session directories when multiple directories \
+                                        are bound."
                     },
                     "timeout": {
                         "type": "integer",
@@ -70,7 +79,12 @@ impl<E: ExecEnv> Tool<E> for BashTool {
             }
             let timeout = Duration::from_secs(parsed.timeout);
             let res = env
-                .exec_command(&parsed.command, timeout, on_update)
+                .exec_command(
+                    &parsed.command,
+                    parsed.workdir.as_deref(),
+                    timeout,
+                    on_update,
+                )
                 .await?;
             let content = format_output(&res);
             let mut details = json!({

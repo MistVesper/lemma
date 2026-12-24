@@ -15,18 +15,29 @@ pub enum ProviderSource {
     Custom,
 }
 
-/// One model provider as kept in `providers.json`; `api_key` is plaintext.
+/// One model provider as kept in `providers.json`; `api_key` is plaintext and shared by
+/// every format.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct StoredProvider {
     pub(crate) id: Uuid,
-    pub(crate) api_format: ApiFormat,
     pub(crate) source: ProviderSource,
     pub(crate) identifier: String,
     pub(crate) name: String,
-    pub(crate) base_url: String,
     pub(crate) api_key: String,
+    pub(crate) enabled: bool,
+    /// The format every request uses.
+    pub(crate) active: StoredFormat,
+    /// Formats the user switched away from, kept with their settings; a supported format
+    /// absent here still has its preset settings.
+    pub(crate) inactive: Vec<StoredFormat>,
+}
+
+/// The endpoint and models of a provider in one API format.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct StoredFormat {
+    pub(crate) api_format: ApiFormat,
+    pub(crate) base_url: String,
     pub(crate) api_path: String,
     pub(crate) models_path: String,
     pub(crate) models: Vec<ProviderModel>,
-    pub(crate) enabled: bool,
 }

@@ -52,6 +52,7 @@ impl<C: Connector> RequestHandler<C> {
         let id = parse_id(&request.id)?;
         let (models, out_of_range) = request.models.map(model_rows::into_stored).unzip();
         let input = UpdateProviderInput {
+            api_format: None,
             name: request.name,
             base_url: request.base_url,
             api_key: request.api_key,

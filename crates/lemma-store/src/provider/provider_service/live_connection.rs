@@ -26,13 +26,14 @@ impl<C: Connector> ProviderService<C> {
         turn_params: &TurnParams,
     ) -> Result<ProviderBinding<C::Adapter>, ProviderError> {
         let provider = self.find_verified_provider(id).await?;
-        let Some(target) = provider.models.iter().find(|entry| entry.id == model) else {
+        let active = &provider.active;
+        let Some(target) = active.models.iter().find(|entry| entry.id == model) else {
             return Err(ProviderError::ModelNotFound);
         };
-        let plan = target.resolve_turn(provider.api_format, web_search_mode, turn_params);
+        let plan = target.resolve_turn(active.api_format, web_search_mode, turn_params);
         Ok(ProviderBinding {
             adapter: self.connector.connect(endpoint(&provider)),
-            api_format: provider.api_format,
+            api_format: active.api_format,
             context_window: target.context_window,
             plan,
         })
@@ -75,11 +76,12 @@ impl<C: Connector> ProviderService<C> {
 }
 
 pub(super) fn endpoint(provider: &StoredProvider) -> Endpoint {
+    let active = &provider.active;
     Endpoint {
-        api_format: provider.api_format,
+        api_format: active.api_format,
         api_key: provider.api_key.clone(),
-        base_url: provider.base_url.clone(),
-        api_path: provider.api_path.clone(),
-        models_path: provider.models_path.clone(),
+        base_url: active.base_url.clone(),
+        api_path: active.api_path.clone(),
+        models_path: active.models_path.clone(),
     }
 }

@@ -1,463 +1,473 @@
 {
     "identifier": "anthropic",
-    "vendor": "anthropic",
     "name": "Anthropic",
-    "api_format": "anthropic-messages",
-    "base_url": "https://api.anthropic.com",
-    "models": [
+    "formats": [
         {
-            "id": "claude-opus-5-5",
-            "name": "Claude Opus 5.5",
-            "enabled": true,
-            "context_window": 1000000,
-            "vendor": "anthropic",
-            "release_date": "",
-            "capabilities": {
-                "tools": true,
-                "image_input": true,
-                "file_input": true
-            },
-            "params": [
+            "api_format": "anthropic-messages",
+            "base_url": "https://api.anthropic.com",
+            "models": [
                 {
-                    "key": "stream",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
+                    "id": "claude-opus-5-5",
+                    "name": "Claude Opus 5.5",
+                    "enabled": true,
+                    "context_window": 1000000,
+                    "vendor": "anthropic",
+                    "release_date": "",
+                    "capabilities": {
+                        "tools": true,
+                        "image_input": true,
+                        "file_input": true,
+                        "thinking_block_binding": true,
+                        "inline_instructions": true
+                    },
+                    "params": [
+                        {
+                            "key": "stream",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "max_tokens",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1,
+                                "max": 128000,
+                                "default_value": 128000
+                            }
+                        },
+                        {
+                            "key": "effort",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "low",
+                                    "medium",
+                                    "high",
+                                    "xhigh",
+                                    "max"
+                                ],
+                                "default_value": "medium"
+                            }
+                        },
+                        {
+                            "key": "thinking",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "adaptive"
+                                ],
+                                "default_value": "adaptive"
+                            }
+                        },
+                        {
+                            "key": "thinking_display",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "summarized",
+                                    "omitted"
+                                ],
+                                "default_value": "summarized"
+                            }
+                        },
+                        {
+                            "key": "web_search_max_uses",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1
+                            }
+                        },
+                        {
+                            "key": "cache_control",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "cache_control_ttl",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "5m",
+                                    "1h"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "tool_choice",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "auto",
+                                    "none"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "disable_parallel_tool_use",
+                            "domain": {
+                                "kind": "bool"
+                            }
+                        },
+                        {
+                            "key": "stop_sequences",
+                            "domain": {
+                                "kind": "string_list",
+                                "max_items": 16
+                            }
+                        }
+                    ]
                 },
                 {
-                    "key": "max_tokens",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1,
-                        "max": 128000,
-                        "default_value": 128000
-                    }
+                    "id": "claude-sonnet-5-5",
+                    "name": "Claude Sonnet 5.5",
+                    "enabled": true,
+                    "context_window": 1000000,
+                    "vendor": "anthropic",
+                    "release_date": "",
+                    "capabilities": {
+                        "tools": true,
+                        "image_input": true,
+                        "file_input": true,
+                        "thinking_block_binding": true,
+                        "inline_instructions": true
+                    },
+                    "params": [
+                        {
+                            "key": "stream",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "max_tokens",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1,
+                                "max": 128000,
+                                "default_value": 128000
+                            }
+                        },
+                        {
+                            "key": "effort",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "low",
+                                    "medium",
+                                    "high",
+                                    "xhigh",
+                                    "max"
+                                ],
+                                "default_value": "high"
+                            }
+                        },
+                        {
+                            "key": "thinking",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "adaptive",
+                                    "between_tools"
+                                ],
+                                "default_value": "adaptive"
+                            }
+                        },
+                        {
+                            "key": "thinking_display",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "summarized",
+                                    "omitted"
+                                ],
+                                "default_value": "summarized"
+                            }
+                        },
+                        {
+                            "key": "web_search_max_uses",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1
+                            }
+                        },
+                        {
+                            "key": "cache_control",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "cache_control_ttl",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "5m",
+                                    "1h"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "tool_choice",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "auto",
+                                    "none"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "disable_parallel_tool_use",
+                            "domain": {
+                                "kind": "bool"
+                            }
+                        },
+                        {
+                            "key": "stop_sequences",
+                            "domain": {
+                                "kind": "string_list",
+                                "max_items": 16
+                            }
+                        }
+                    ]
                 },
                 {
-                    "key": "effort",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "low",
-                            "medium",
-                            "high",
-                            "xhigh",
-                            "max"
-                        ],
-                        "default_value": "medium"
-                    }
+                    "id": "claude-fable-5-2",
+                    "name": "Claude Fable 5.2",
+                    "enabled": true,
+                    "context_window": 1000000,
+                    "vendor": "anthropic",
+                    "release_date": "",
+                    "capabilities": {
+                        "tools": true,
+                        "image_input": true,
+                        "file_input": true,
+                        "thinking_block_binding": true,
+                        "inline_instructions": true
+                    },
+                    "params": [
+                        {
+                            "key": "stream",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "max_tokens",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1,
+                                "max": 128000,
+                                "default_value": 128000
+                            }
+                        },
+                        {
+                            "key": "effort",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "low",
+                                    "medium",
+                                    "high",
+                                    "xhigh",
+                                    "max"
+                                ],
+                                "default_value": "high"
+                            }
+                        },
+                        {
+                            "key": "thinking",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "adaptive"
+                                ],
+                                "default_value": "adaptive"
+                            }
+                        },
+                        {
+                            "key": "thinking_display",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "summarized",
+                                    "omitted"
+                                ],
+                                "default_value": "summarized"
+                            }
+                        },
+                        {
+                            "key": "web_search_max_uses",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1
+                            }
+                        },
+                        {
+                            "key": "cache_control",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "cache_control_ttl",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "5m",
+                                    "1h"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "tool_choice",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "auto",
+                                    "none"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "disable_parallel_tool_use",
+                            "domain": {
+                                "kind": "bool"
+                            }
+                        },
+                        {
+                            "key": "stop_sequences",
+                            "domain": {
+                                "kind": "string_list",
+                                "max_items": 16
+                            }
+                        }
+                    ]
                 },
                 {
-                    "key": "thinking",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "adaptive"
-                        ],
-                        "default_value": "adaptive"
-                    }
-                },
-                {
-                    "key": "thinking_display",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "summarized",
-                            "omitted"
-                        ],
-                        "default_value": "summarized"
-                    }
-                },
-                {
-                    "key": "web_search_max_uses",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1
-                    }
-                },
-                {
-                    "key": "cache_control",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
-                },
-                {
-                    "key": "cache_control_ttl",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "5m",
-                            "1h"
-                        ]
-                    }
-                },
-                {
-                    "key": "tool_choice",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "auto",
-                            "none"
-                        ]
-                    }
-                },
-                {
-                    "key": "disable_parallel_tool_use",
-                    "domain": {
-                        "kind": "bool"
-                    }
-                },
-                {
-                    "key": "stop_sequences",
-                    "domain": {
-                        "kind": "string_list",
-                        "max_items": 16
-                    }
-                }
-            ]
-        },
-        {
-            "id": "claude-sonnet-5-5",
-            "name": "Claude Sonnet 5.5",
-            "enabled": true,
-            "context_window": 1000000,
-            "vendor": "anthropic",
-            "release_date": "",
-            "capabilities": {
-                "tools": true,
-                "image_input": true,
-                "file_input": true
-            },
-            "params": [
-                {
-                    "key": "stream",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
-                },
-                {
-                    "key": "max_tokens",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1,
-                        "max": 128000,
-                        "default_value": 128000
-                    }
-                },
-                {
-                    "key": "effort",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "low",
-                            "medium",
-                            "high",
-                            "xhigh",
-                            "max"
-                        ],
-                        "default_value": "high"
-                    }
-                },
-                {
-                    "key": "thinking",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "adaptive",
-                            "between_tools"
-                        ],
-                        "default_value": "adaptive"
-                    }
-                },
-                {
-                    "key": "thinking_display",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "summarized",
-                            "omitted"
-                        ],
-                        "default_value": "summarized"
-                    }
-                },
-                {
-                    "key": "web_search_max_uses",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1
-                    }
-                },
-                {
-                    "key": "cache_control",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
-                },
-                {
-                    "key": "cache_control_ttl",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "5m",
-                            "1h"
-                        ]
-                    }
-                },
-                {
-                    "key": "tool_choice",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "auto",
-                            "none"
-                        ]
-                    }
-                },
-                {
-                    "key": "disable_parallel_tool_use",
-                    "domain": {
-                        "kind": "bool"
-                    }
-                },
-                {
-                    "key": "stop_sequences",
-                    "domain": {
-                        "kind": "string_list",
-                        "max_items": 16
-                    }
-                }
-            ]
-        },
-        {
-            "id": "claude-fable-5-2",
-            "name": "Claude Fable 5.2",
-            "enabled": true,
-            "context_window": 1000000,
-            "vendor": "anthropic",
-            "release_date": "",
-            "capabilities": {
-                "tools": true,
-                "image_input": true,
-                "file_input": true
-            },
-            "params": [
-                {
-                    "key": "stream",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
-                },
-                {
-                    "key": "max_tokens",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1,
-                        "max": 128000,
-                        "default_value": 128000
-                    }
-                },
-                {
-                    "key": "effort",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "low",
-                            "medium",
-                            "high",
-                            "xhigh",
-                            "max"
-                        ],
-                        "default_value": "high"
-                    }
-                },
-                {
-                    "key": "thinking",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "adaptive"
-                        ],
-                        "default_value": "adaptive"
-                    }
-                },
-                {
-                    "key": "thinking_display",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "summarized",
-                            "omitted"
-                        ],
-                        "default_value": "summarized"
-                    }
-                },
-                {
-                    "key": "web_search_max_uses",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1
-                    }
-                },
-                {
-                    "key": "cache_control",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
-                },
-                {
-                    "key": "cache_control_ttl",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "5m",
-                            "1h"
-                        ]
-                    }
-                },
-                {
-                    "key": "tool_choice",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "auto",
-                            "none"
-                        ]
-                    }
-                },
-                {
-                    "key": "disable_parallel_tool_use",
-                    "domain": {
-                        "kind": "bool"
-                    }
-                },
-                {
-                    "key": "stop_sequences",
-                    "domain": {
-                        "kind": "string_list",
-                        "max_items": 16
-                    }
-                }
-            ]
-        },
-        {
-            "id": "claude-haiku-5-5",
-            "name": "Claude Haiku 5.5",
-            "enabled": true,
-            "context_window": 1000000,
-            "vendor": "anthropic",
-            "release_date": "",
-            "capabilities": {
-                "tools": true,
-                "image_input": true,
-                "file_input": true
-            },
-            "params": [
-                {
-                    "key": "stream",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
-                },
-                {
-                    "key": "max_tokens",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1,
-                        "max": 128000,
-                        "default_value": 128000
-                    }
-                },
-                {
-                    "key": "effort",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "low",
-                            "medium",
-                            "high",
-                            "xhigh",
-                            "max"
-                        ],
-                        "default_value": "medium"
-                    }
-                },
-                {
-                    "key": "thinking",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "adaptive",
-                            "disabled"
-                        ],
-                        "default_value": "adaptive"
-                    }
-                },
-                {
-                    "key": "thinking_display",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "summarized",
-                            "omitted"
-                        ],
-                        "default_value": "summarized"
-                    }
-                },
-                {
-                    "key": "web_search_max_uses",
-                    "domain": {
-                        "kind": "int_range",
-                        "min": 1
-                    }
-                },
-                {
-                    "key": "cache_control",
-                    "domain": {
-                        "kind": "bool",
-                        "default_value": true
-                    }
-                },
-                {
-                    "key": "cache_control_ttl",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "5m",
-                            "1h"
-                        ]
-                    }
-                },
-                {
-                    "key": "tool_choice",
-                    "domain": {
-                        "kind": "enum",
-                        "values": [
-                            "auto",
-                            "none",
-                            "any",
-                            "any_first_step"
-                        ]
-                    }
-                },
-                {
-                    "key": "disable_parallel_tool_use",
-                    "domain": {
-                        "kind": "bool"
-                    }
-                },
-                {
-                    "key": "stop_sequences",
-                    "domain": {
-                        "kind": "string_list",
-                        "max_items": 16
-                    }
+                    "id": "claude-haiku-5-5",
+                    "name": "Claude Haiku 5.5",
+                    "enabled": true,
+                    "context_window": 1000000,
+                    "vendor": "anthropic",
+                    "release_date": "",
+                    "capabilities": {
+                        "tools": true,
+                        "image_input": true,
+                        "file_input": true,
+                        "thinking_block_binding": true,
+                        "inline_instructions": true
+                    },
+                    "params": [
+                        {
+                            "key": "stream",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "max_tokens",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1,
+                                "max": 128000,
+                                "default_value": 128000
+                            }
+                        },
+                        {
+                            "key": "effort",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "low",
+                                    "medium",
+                                    "high",
+                                    "xhigh",
+                                    "max"
+                                ],
+                                "default_value": "medium"
+                            }
+                        },
+                        {
+                            "key": "thinking",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "adaptive",
+                                    "disabled"
+                                ],
+                                "default_value": "adaptive"
+                            }
+                        },
+                        {
+                            "key": "thinking_display",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "summarized",
+                                    "omitted"
+                                ],
+                                "default_value": "summarized"
+                            }
+                        },
+                        {
+                            "key": "web_search_max_uses",
+                            "domain": {
+                                "kind": "int_range",
+                                "min": 1
+                            }
+                        },
+                        {
+                            "key": "cache_control",
+                            "domain": {
+                                "kind": "bool",
+                                "default_value": true
+                            }
+                        },
+                        {
+                            "key": "cache_control_ttl",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "5m",
+                                    "1h"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "tool_choice",
+                            "domain": {
+                                "kind": "enum",
+                                "values": [
+                                    "auto",
+                                    "none",
+                                    "any"
+                                ]
+                            }
+                        },
+                        {
+                            "key": "disable_parallel_tool_use",
+                            "domain": {
+                                "kind": "bool"
+                            }
+                        },
+                        {
+                            "key": "stop_sequences",
+                            "domain": {
+                                "kind": "string_list",
+                                "max_items": 16
+                            }
+                        }
+                    ]
                 }
             ]
         }

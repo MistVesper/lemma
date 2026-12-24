@@ -15,14 +15,18 @@ use crate::tool::tool_error::ToolError;
 const MAX_READ_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const PIPE_DRAIN_GRACE: Duration = Duration::from_millis(200);
 
-/// Host execution environment confined to a root directory.
+/// Host execution environment confined to one or more root directories.
 ///
-/// Paths resolve through symlinks and must land under the canonical root;
-/// a dangling link is refused. Commands start in the root and are
-/// otherwise unconfined; a stopped or exited command's whole process tree ends.
+/// File paths and the directory a command starts in resolve through symlinks and
+/// must land under a canonical root; a dangling link is refused. With one root,
+/// relative paths and commands without a working directory start there; with
+/// several, both need an absolute path. The forbidden directory is out of reach
+/// except through a root inside it. A running command is otherwise unconfined; a
+/// stopped or exited command's whole process tree ends.
 #[derive(Debug)]
 pub struct LocalExecEnv {
-    root: PathBuf,
+    roots: Vec<PathBuf>,
+    forbidden_dir: Option<PathBuf>,
     cancel: CancelToken,
 }
 
@@ -30,37 +34,68 @@ impl LocalExecEnv {
     /// The shell commands run in.
     pub const SHELL: &str = process_tree::SHELL;
 
-    /// Opens an environment confined to the canonical form of `root`, whose
-    /// running command stops when `cancel` fires.
+    /// Opens an environment confined to the canonical forms of `roots`, whose
+    /// running command stops when `cancel` fires. A `forbidden_dir` that does not
+    /// exist is kept as given.
     ///
     /// # Errors
     ///
-    /// The [`io::Error`] when `root` cannot be resolved, for example
-    /// because it does not exist.
-    pub async fn open(root: &Path, cancel: CancelToken) -> io::Result<Self> {
+    /// [`io::ErrorKind::InvalidInput`] when `roots` is empty, and the
+    /// [`io::Error`] when a root or `forbidden_dir` cannot be resolved, for example
+    /// because a root does not exist.
+    pub async fn open(
+        roots: &[impl AsRef<Path>],
+        forbidden_dir: Option<&Path>,
+        cancel: CancelToken,
+    ) -> io::Result<Self> {
+        if roots.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "at least one root directory is required",
+            ));
+        }
+        let mut canonical_roots = Vec::with_capacity(roots.len());
+        for root in roots {
+            canonical_roots.push(canonical(root.as_ref()).await?);
+        }
+        canonical_roots.sort_unstable_by(|a, b| a.as_os_str().cmp(b.as_os_str()));
+        canonical_roots.dedup();
+        let forbidden_dir = match forbidden_dir {
+            Some(dir) => match canonical(dir).await {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Some(dir.to_path_buf()),
+                resolved => Some(resolved?),
+            },
+            None => None,
+        };
         Ok(Self {
-            root: canonical(root).await?,
+            roots: canonical_roots,
+            forbidden_dir,
             cancel,
         })
     }
 
-    /// The canonical root directory.
+    /// The canonical root directories, sorted and without duplicates.
     #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.root
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.roots
     }
 
     async fn resolve(&self, path: &Path) -> Result<PathBuf, ToolError> {
-        let outside = || {
-            ToolError::Validation(format!(
-                "path outside the session directory: {}",
-                path.display()
-            ))
-        };
         if path.components().any(|part| part == Component::ParentDir) {
-            return Err(outside());
+            return Err(self.outside(path));
         }
-        let target = self.root.join(path);
+        let target = match self.roots.as_slice() {
+            _ if path.is_absolute() => path.to_path_buf(),
+            [root] => root.join(path),
+            _ => {
+                return Err(ToolError::Validation(format!(
+                    "relative path with several session directories: {}; pass an absolute path \
+                     inside one of: {}",
+                    path.display(),
+                    self.roots_text()
+                )));
+            }
+        };
         let mut existing = target.as_path();
         while fs::symlink_metadata(existing).await.is_err()
             && let Some(parent) = existing.parent()
@@ -71,11 +106,73 @@ impl LocalExecEnv {
             .await
             .map_err(|e| ToolError::Validation(format!("resolve {}: {e}", path.display())))?;
         resolved.extend(target.strip_prefix(existing).unwrap_or(Path::new("")));
-        if resolved.starts_with(&self.root) {
+        self.check_access(path, &resolved)?;
+        Ok(resolved)
+    }
+
+    fn check_access(&self, path: &Path, resolved: &Path) -> Result<(), ToolError> {
+        let is_forbidden = |dir: &Path| {
+            self.forbidden_dir
+                .as_ref()
+                .is_some_and(|forbidden| dir.starts_with(forbidden))
+        };
+        let mut containing = self
+            .roots
+            .iter()
+            .filter(|root| resolved.starts_with(root))
+            .peekable();
+        if containing.peek().is_none() {
+            return Err(self.outside(path));
+        }
+        if is_forbidden(resolved) && !containing.any(|root| is_forbidden(root)) {
+            return Err(ToolError::Validation(format!(
+                "path inside engine data directory is forbidden: {}",
+                path.display()
+            )));
+        }
+        Ok(())
+    }
+
+    async fn resolve_workdir(&self, workdir: Option<&Path>) -> Result<PathBuf, ToolError> {
+        let Some(dir) = workdir else {
+            return match self.roots.as_slice() {
+                [root] => Ok(root.clone()),
+                _ => Err(ToolError::Validation(format!(
+                    "workdir is required with several session directories; pass an absolute path \
+                     inside one of: {}",
+                    self.roots_text()
+                ))),
+            };
+        };
+        let resolved = self.resolve(dir).await?;
+        let is_dir = fs::metadata(&resolved)
+            .await
+            .is_ok_and(|meta| meta.is_dir());
+        if is_dir {
             Ok(resolved)
         } else {
-            Err(outside())
+            Err(ToolError::Validation(format!(
+                "workdir is not an existing directory: {}",
+                dir.display()
+            )))
         }
+    }
+
+    fn outside(&self, path: &Path) -> ToolError {
+        ToolError::Validation(format!(
+            "path outside session directories: {}; pass a path inside one of: {}",
+            path.display(),
+            self.roots_text()
+        ))
+    }
+
+    fn roots_text(&self) -> String {
+        let roots: Vec<String> = self
+            .roots
+            .iter()
+            .map(|root| root.display().to_string())
+            .collect();
+        roots.join(", ")
     }
 }
 
@@ -99,10 +196,11 @@ impl ExecEnv for LocalExecEnv {
 
     async fn write_file(&self, path: &Path, content: &str) -> Result<(), ToolError> {
         let resolved = self.resolve(path).await?;
-        let parent = resolved.parent().unwrap_or(&self.root);
-        fs::create_dir_all(parent).await.map_err(|e| {
-            ToolError::Execution(format!("create dirs for {}: {e}", path.display()))
-        })?;
+        if let Some(parent) = resolved.parent() {
+            fs::create_dir_all(parent).await.map_err(|e| {
+                ToolError::Execution(format!("create dirs for {}: {e}", path.display()))
+            })?;
+        }
         fs::write(&resolved, content)
             .await
             .map_err(|e| ToolError::Execution(format!("write {}: {e}", path.display())))
@@ -111,12 +209,14 @@ impl ExecEnv for LocalExecEnv {
     async fn exec_command(
         &self,
         command: &str,
+        workdir: Option<&Path>,
         timeout: Duration,
         on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ExecCommandResult, ToolError> {
+        let workdir = self.resolve_workdir(workdir).await?;
         let (mut child, tree) = ProcessTree::spawn(
             process_tree::shell_command(command)
-                .current_dir(&self.root)
+                .current_dir(workdir)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped()),

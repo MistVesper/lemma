@@ -3,14 +3,17 @@
 //!
 //! # Execution invariants
 //!
-//! - [`LocalExecEnv`] confines file reads and writes to its root directory:
-//!   paths containing `..` are rejected, and every path canonicalizes its
-//!   nearest existing ancestor before appending missing components so symlinks
-//!   escaping the root and dangling symlinks are both rejected.
-//! - [`BashTool`] runs commands in the root (`cmd /C` on Windows, `sh -c`
-//!   elsewhere) with a 1–3600 s timeout (default 300 s) and retains the first
-//!   and last 16 KB of each output stream. After the command exits, output
-//!   from processes it left running is read for up to 200 ms, then its whole
+//! - [`LocalExecEnv`] confines file reads and writes, and the directory a command
+//!   starts in, to its root directories: paths containing `..` are rejected, and
+//!   every path canonicalizes its nearest existing ancestor before appending
+//!   missing components so symlinks escaping the roots and dangling symlinks are
+//!   both rejected. With several roots, every path must be absolute. The engine
+//!   data directory is out of reach below a root that contains it; only a root
+//!   inside it gives access to that root.
+//! - [`BashTool`] runs commands in `workdir`, by default the only root (`cmd /C`
+//!   on Windows, `sh -c` elsewhere), with a 1–3600 s timeout (default 300 s) and
+//!   retains the first and last 16 KB of each output stream. After the command
+//!   exits, output from processes it left running is read for up to 200 ms, then its whole
 //!   process tree is terminated. On timeout or cancellation the tree gets
 //!   `SIGTERM` and up to 2 s to exit before `SIGKILL` to the process group on
 //!   Unix (engine shutdown skips the grace). On Windows the command starts

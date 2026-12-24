@@ -1,8 +1,9 @@
 package io.github.mistvesper.lemma.network
 
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.detail
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -51,8 +52,8 @@ class AndroidEngineOpenerTest {
 
         val failure = assertFailsWith<ServiceException> { engineOpener.open() }
 
-        val answered = assertIs<ClientFailure.Answered>(failure.failure)
-        assertEquals(FailureReason.Internal, answered.failure.reason)
+        val answered = assertIs<ClientFailure.Answered>(failure.failure).v1
+        assertEquals(FailureReason.Internal, answered.reason)
         assertTrue(failure.failure.detail.isNotEmpty())
     }
 

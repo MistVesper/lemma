@@ -59,11 +59,7 @@ impl Engine {
         let sessions = SessionService::open(data_dir)
             .await
             .map_err(EngineOpenError::Sessions)?;
-        let agent = Arc::new(Agent::new(
-            sessions,
-            Arc::clone(&providers),
-            Some(transport),
-        ));
+        let agent = Arc::new(Agent::new(sessions, Arc::clone(&providers), transport));
         Ok(Self {
             inner: Arc::new(EngineInner {
                 handler: RequestHandler::new(providers, Arc::clone(&agent)),

@@ -4,4 +4,4 @@ Supplements [AGENTS.md](../AGENTS.md) (`just source-check` and Detekt enforce lo
 
 - **KDoc:** write a compact contract on public APIs opening with a summary phrase; omit KDoc on self-explanatory members.
 - **Session grouping:** Android sessions have no bound directory, so the session list groups by recency rather than directory.
-- **UniFFI boundary:** a public API change in `crates/lemma-uniffi` changes the generated Kotlin API in `:mobile:shared`.
+- **UniFFI boundary:** UniFFI generates the Kotlin API of `:mobile:shared` from the exported types of `crates/lemma-core` and `crates/lemma-surface` and the facade in `crates/lemma-uniffi`; a public API change in any of the three changes it.

@@ -9,6 +9,7 @@ import type { Provider } from "@/gen/wire/Provider";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionStatus } from "@/gen/wire/SessionStatus";
 import type { WebProvider } from "@/gen/wire/WebProvider";
+import { idleStatuses } from "@/testing/engine";
 import {
     wireCapabilities,
     wireEvent,
@@ -26,8 +27,6 @@ const rpc = vi.hoisted(() => ({
     listSessions: vi.fn<(req: object) => Promise<Session[]>>(),
     createSession: vi.fn<(req: object) => Promise<Session>>(),
     listMessages: vi.fn<(req: object) => Promise<ListMessagesReply>>(),
-    setSessionLeaf: vi.fn<(req: object) => Promise<object>>(),
-    setMessageLabel: vi.fn<(req: object) => Promise<object>>(),
     getDraft: vi.fn<(req: object) => Promise<string>>(),
     setDraft: vi.fn<(req: object) => Promise<void>>(),
     listProviders:
@@ -52,26 +51,29 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionStatus[]>>(),
 }));
 
-vi.mock("@/rpc/clients", () => ({
-    sessionClient: {
-        listSessions: rpc.listSessions,
-        createSession: rpc.createSession,
-        listMessages: rpc.listMessages,
-        setSessionLeaf: rpc.setSessionLeaf,
-        setMessageLabel: rpc.setMessageLabel,
-        getDraft: rpc.getDraft,
-        setDraft: rpc.setDraft,
-    },
-    providerClient: {
-        listProviders: rpc.listProviders,
-        listWebProviders: rpc.listWebProviders,
-    },
-    agentClient: {
-        sendInput: rpc.sendInput,
-        watchSession: rpc.watchSession,
-        watchSessionStatuses: rpc.watchSessionStatuses,
-    },
-}));
+vi.mock("@/rpc/clients", async () => {
+    const { executeWith } = await import("@/testing/engine");
+    return {
+        sessionClient: {
+            listSessions: rpc.listSessions,
+            createSession: rpc.createSession,
+            getDraft: rpc.getDraft,
+            setDraft: rpc.setDraft,
+        },
+        providerClient: {
+            listProviders: rpc.listProviders,
+            listWebProviders: rpc.listWebProviders,
+        },
+        agentClient: {
+            execute: executeWith({
+                listMessages: rpc.listMessages,
+                sendInput: rpc.sendInput,
+            }),
+            watchSession: rpc.watchSession,
+            watchSessionStatuses: rpc.watchSessionStatuses,
+        },
+    };
+});
 
 const session = (id: string, title: string, directory = "") =>
     wireSession({ id, title, directory, updatedAt: Date.now() });
@@ -137,23 +139,6 @@ const doneStream = async function* () {
     yield wireFrame([wireEvent(1, { case: "turnDone" })]);
 };
 
-function idleStatuses(signal?: AbortSignal): AsyncIterable<SessionStatus[]> {
-    return {
-        [Symbol.asyncIterator]() {
-            return {
-                next: () =>
-                    new Promise((resolve) => {
-                        signal?.addEventListener(
-                            "abort",
-                            () => resolve({ value: undefined, done: true }),
-                            { once: true },
-                        );
-                    }),
-            };
-        },
-    };
-}
-
 vi.setConfig({ testTimeout: 20_000 });
 
 function setViewportWidth(width: number) {
@@ -168,8 +153,6 @@ beforeEach(() => {
         session("c2", ""),
     ]);
     rpc.listMessages.mockResolvedValue({ messages: [] });
-    rpc.setSessionLeaf.mockResolvedValue({});
-    rpc.setMessageLabel.mockResolvedValue({});
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
     rpc.listProviders.mockResolvedValue({
@@ -178,9 +161,7 @@ beforeEach(() => {
         paramCatalog: [],
     });
     rpc.listWebProviders.mockResolvedValue([]);
-    rpc.watchSessionStatuses.mockImplementation((signal) =>
-        idleStatuses(signal),
-    );
+    rpc.watchSessionStatuses.mockImplementation(idleStatuses);
 });
 
 afterEach(() => {

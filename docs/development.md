@@ -9,7 +9,7 @@ How to set up a machine for Lemma and run each client. [justfile](../justfile) (
 ### Prerequisites
 
 - [mise](https://mise.jdx.dev/) installs the tools pinned in [mise.toml](../mise.toml) and wraps `cargo` through [mbx](https://mr-boxington.jdx.dev/).
-- [rustup](https://rustup.rs/) installs the toolchain, components, and Android targets pinned in [rust-toolchain.toml](../rust-toolchain.toml).
+- [rustup](https://rustup.rs/) installs the toolchain, components, and targets (Android and `wasm32-unknown-unknown`) pinned in [rust-toolchain.toml](../rust-toolchain.toml).
 - For Android only: an Android SDK (`ANDROID_HOME` or `sdk.dir` in `local.properties`) with an NDK under `<sdk>/ndk/`.
 
 ### Windows
@@ -32,7 +32,7 @@ npm ci
 
 ### Run the clients
 
-- **Daemon and web:** `just web-build` then `just rust-dev` (`lemma-daemon` embeds `web/dist` at compile time and serves `http://127.0.0.1:1025`). For hot reload against a running daemon, run `just web-dev`. The web scripts generate the TypeScript wire types by running `export-wire` of `lemma-core` through Cargo, so web-only work also needs the Rust toolchain.
+- **Daemon and web:** `just web-build` then `just rust-dev` (`lemma-daemon` embeds `web/dist` at compile time and serves `http://127.0.0.1:1025`). For hot reload against a running daemon, run `just web-dev`. The web build, dev, lint, and test scripts first run `npm run gen:wire`, which uses Cargo to generate the TypeScript types in `web/src/gen/wire/` and `web/src/gen/surface/` and to compile `web/src/gen/surface.wasm` ([architecture.md](architecture.md#crate-layers)), so web-only work also needs the Rust toolchain with the `wasm32-unknown-unknown` target.
 - **Desktop:** `just desktop-dev` builds `lemma-napi`, builds the web renderer, and launches Electron ([desktop/AGENTS.md](../desktop/AGENTS.md)). `just desktop-package` packages a release build of the app, and `just desktop-make` also makes its installers for the host platform.
 - **Android:** `just mobile-android-build` assembles the debug APK for `arm64-v8a` (or the connected device's primary ABI in Android Studio; pass `-Plemma.android.abis=all` or a comma-separated subset such as `-Plemma.android.abis=x86_64` to override, and `-Plemma.rust.profile=release` for release JNI libs across all four ABIs; [mobile/AGENTS.md](../mobile/AGENTS.md)).
 

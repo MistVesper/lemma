@@ -31,7 +31,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import com.russhwolf.settings.MapSettings
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
@@ -54,6 +53,7 @@ import io.github.mistvesper.lemma.client.sampleToolMessage
 import io.github.mistvesper.lemma.client.sampleTurnAborted
 import io.github.mistvesper.lemma.client.sampleTurnDone
 import io.github.mistvesper.lemma.client.sampleTurnError
+import io.github.mistvesper.lemma.client.sampleTurnFrame
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
 import io.github.mistvesper.lemma.client.withText
@@ -69,8 +69,14 @@ import io.github.mistvesper.lemma.core.QueueDelivery
 import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.WebSearchSource
 import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.surface.StepDetail
+import io.github.mistvesper.lemma.surface.StepLabel
+import io.github.mistvesper.lemma.surface.TurnState
+import io.github.mistvesper.lemma.surface.WebDetail
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import java.time.Duration
 import kotlin.test.Test
@@ -140,7 +146,6 @@ class SessionStageTest {
                 settings = SettingsRepository(MapSettings()),
                 savedState = SavedStateHandle(),
                 defaultDispatcher = Dispatchers.Main.immediate,
-                commitIntervalMillis = 0L,
             )
         compose.setContent {
             LemmaTheme {
@@ -179,6 +184,12 @@ class SessionStageTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    /** Opens a session once its messages show. */
+    private fun openSession(viewModel: AgentViewModel) {
+        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
+        compose.waitUntil { viewModel.openSession?.turns?.isNotEmpty() == true }
     }
 
     private fun userMessage(
@@ -224,10 +235,11 @@ class SessionStageTest {
         assertEquals(SessionSheet.None, decodeSessionSheet("code:1:"))
         assertEquals(SessionSheet.None, decodeSessionSheet("unknown"))
 
-        val messages = listOf(stepOf("a1", null, textOf("Intro\n\n```kotlin\nval x = 1\n```")))
-        assertEquals(ResolvedCodeBlock("val x = 1", "kotlin"), findCodeBlock(messages, "a1", 1))
-        assertNull(findCodeBlock(messages, "a1", 0))
-        assertNull(findCodeBlock(messages, "missing", 1))
+        val reply = replyViewOf("a1", "Intro\n\n```kotlin\nval x = 1\n```")
+        val turns = listOf(turnViewOf("q1", TurnState.Done, reply))
+        assertEquals(ResolvedCodeBlock("val x = 1", "kotlin"), findCodeBlock(turns, "a1", 1))
+        assertNull(findCodeBlock(turns, "a1", 0))
+        assertNull(findCodeBlock(turns, "missing", 1))
 
         val brokenHandler =
             object : UriHandler {
@@ -240,26 +252,22 @@ class SessionStageTest {
 
     @Test
     fun aReplyShowsItsThinkingAndToolCallsInOneTimelineWhoseStepsOpenTheirDetails() {
-        val toolMsg = toolOutput("t1", "a1", "c1", "Fri")
+        val toolStep =
+            stepOf(
+                "a1",
+                "q1",
+                thinkingOf("Need the date\n\nCheck the clock"),
+                callOf("c1", "bash", """{"cmd":"date"}"""),
+            )
+        val failed = reply("a2", "t1").copy(status = MessageStatus.ERROR, failure = interrupted)
         api.onWatchSession = { _, _, _ ->
             flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q1", content = "What day is it?"),
-                    sampleStepStarted(2, "a1", "q1"),
-                    sampleThinkingDelta(3, 0, "Need the date\n\nCheck the clock"),
-                    sampleMessageSettled(
-                        4,
-                        stepOf(
-                            "a1",
-                            "q1",
-                            thinkingOf("Need the date\n\nCheck the clock"),
-                            callOf("c1", "bash", """{"cmd":"date"}"""),
-                        ),
-                    ),
-                    sampleToolCallStarted(4, 1, "c1", "bash", """{"cmd":"date"}"""),
-                    sampleMessageSettled(5, toolMsg),
-                    sampleStepStarted(6, "a2", "t1"),
-                    sampleTurnError(7, interrupted),
+                sampleTurnFrame(
+                    askOf("q1", text = "What day is it?"),
+                    toolStep,
+                    toolOutput("t1", "a1", "c1", "Fri"),
+                    failed,
+                    end = SessionEventKind.TurnError(interrupted),
                 )
             )
         }
@@ -286,14 +294,7 @@ class SessionStageTest {
     @Test
     fun aSettledReplyCopiesItsTextAndNamesItsModel() {
         api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q1", content = "Hi"),
-                    sampleStepStarted(2, "a1", "q1"),
-                    sampleTextDelta(3, 0, "Hello there"),
-                    sampleTurnDone(4),
-                )
-            )
+            flowOf(sampleTurnFrame(askOf("q1", text = "Hi"), reply("a1", "q1", "Hello there")))
         }
         showStage()
 
@@ -315,14 +316,7 @@ class SessionStageTest {
     fun aCodeBlockInAReplyOpensInASheetTitledWithItsLanguage() {
         val answer = "Run:\n\n```kotlin\nval x = 1\n```\n\nThen:\n\n```\nls -la\n```\n\nDone."
         api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q1", content = "How?"),
-                    sampleStepStarted(2, "a1", "q1"),
-                    sampleTextDelta(3, 0, answer),
-                    sampleTurnDone(4),
-                )
-            )
+            flowOf(sampleTurnFrame(askOf("q1", text = "How?"), reply("a1", "q1", answer)))
         }
         showStage()
 
@@ -350,21 +344,21 @@ class SessionStageTest {
         frames.trySend(
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),
-                sampleStepStarted(2, "a1", "q1"),
+                sampleMessageSettled(2, askOf("q1", text = "Hello")),
                 sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "bash", "{}"))),
-                sampleToolCallStarted(3, 0, "c1", "bash", "{}"),
+                sampleToolCallStarted(4, 0, "c1", "bash", "{}"),
             )
         )
         compose.onNodeWithText("ran {}").assertIsDisplayed()
 
         frames.trySend(
             sampleWatchFrame(
-                sampleMessageSettled(4, toolOutput("t1", "a1", "c1", "ok")),
-                sampleStepStarted(4, "a2", "t1"),
+                sampleMessageSettled(5, toolOutput("t1", "a1", "c1", "ok")),
+                sampleStepStarted(6, "a2", "t1"),
             )
         )
         compose.onNodeWithText("Thinking").assertIsDisplayed()
-        frames.trySend(sampleWatchFrame(sampleTurnAborted(5)))
+        frames.trySend(sampleWatchFrame(sampleTurnAborted(7)))
         compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
     }
 
@@ -405,34 +399,46 @@ class SessionStageTest {
     }
 
     @Test
-    fun aFailedTurnWithADetailOffersToCopyItBesideTheFailure() {
-        api.onSendInput = { throw ServiceException(generalFailure("db: closed")) }
-        showStage()
+    fun aMessageThatCannotBeSentReturnsToTheComposerAndShowsWhy() {
+        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = showStage()
 
         send("Hello")
 
-        compose.onNodeWithText("Internal error").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Copy details").assertIsDisplayed()
+        waitForText(unreachable)
+        compose.onNode(hasSetTextAction() and hasText("Hello")).assertIsDisplayed()
+        assertEquals(emptyList(), viewModel.openSession?.turns)
+    }
+
+    @Test
+    fun aSessionThatCannotLoadShowsWhyAndLoadsAgainOnRetry() {
+        api.onListMessages = { throw ServiceException(engineDisconnectedFailure()) }
+        val viewModel = showStage()
+        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
+        compose.onNodeWithText(unreachable).assertIsDisplayed()
+
+        api.onListMessages = { sampleMessageTree(listOf(userMessage("q1", "Recovered"))) }
+        compose.onNodeWithText("Retry").performClick()
+
+        waitForText("Recovered")
+        compose.onNodeWithText(unreachable).assertDoesNotExist()
     }
 
     @Test
     fun aFailedTurnOffersItsActionsUntilItIsRetried() {
-        api.onSendInput = { _ ->
-            if (api.calls.count { it.name == "sendInput" } == 1) {
-                throw ServiceException(ClientFailure.Answered(providerFailure))
-            }
-            SendInputReply(messageId = "q2", disposition = InputDisposition.STARTED)
-        }
-        api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q2", content = "Hello"),
-                    sampleStepStarted(2, "a2", "q2"),
-                    sampleTextDelta(3, 0, "Hi"),
-                    sampleTurnDone(4),
+        val failed = reply("a1", "q1").copy(status = MessageStatus.ERROR, failure = providerFailure)
+        val frames =
+            ArrayDeque(
+                listOf(
+                    sampleTurnFrame(
+                        askOf("q1", text = "Hello"),
+                        failed,
+                        end = SessionEventKind.TurnError(providerFailure),
+                    ),
+                    sampleTurnFrame(askOf("q2", text = "Hello"), reply("a2", "q2", "Hi")),
                 )
             )
-        }
+        api.onWatchSession = { _, _, _ -> flowOf(frames.removeFirst()) }
         showStage()
 
         send("Hello")
@@ -463,8 +469,7 @@ class SessionStageTest {
             )
         }
         val viewModel = showStage()
-        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
-        compose.waitUntil { viewModel.path.isNotEmpty() }
+        openSession(viewModel)
 
         compose.onAllNodesWithText(API_KEY_TEXT).assertCountEquals(1)
         compose.onNodeWithText("Retry with gpt-4o").assertDoesNotExist()
@@ -487,8 +492,7 @@ class SessionStageTest {
             )
         }
         val viewModel = showStage()
-        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
-        compose.waitUntil { viewModel.path.isNotEmpty() }
+        openSession(viewModel)
 
         compose.onNodeWithText(INTERRUPTED_TEXT).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(PROVIDER_FAILURE_TEXT).assertIsDisplayed()
@@ -499,10 +503,15 @@ class SessionStageTest {
 
     @Test
     fun aFailedReplyExpandsItsDetailAndCollapsesItAgain() {
-        api.onSendInput = { throw ServiceException(ClientFailure.Answered(interrupted)) }
-        showStage()
-
-        send("Hello")
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(
+                    userMessage("q1", "Hello"),
+                    reply("a1", "q1").copy(status = MessageStatus.ERROR, failure = interrupted),
+                )
+            )
+        }
+        openSession(showStage())
 
         compose.onNodeWithContentDescription("Show details").performClick()
         compose.onNodeWithText("upstream closed").assertIsDisplayed()
@@ -523,8 +532,7 @@ class SessionStageTest {
             )
         }
         val viewModel = showStage()
-        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
-        compose.waitUntil { viewModel.path.isNotEmpty() }
+        openSession(viewModel)
 
         compose.onNodeWithText("Partial answer").assertIsDisplayed()
         compose.onNodeWithText(INTERRUPTED_TEXT).assertIsDisplayed()
@@ -532,18 +540,9 @@ class SessionStageTest {
 
     @Test
     fun aContentFilteredReplySaysSo() {
+        val filtered = reply("a1", "q1", "Half").copy(contentFiltered = true)
         api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q1", content = "Hello"),
-                    sampleStepStarted(2, "a1", "q1"),
-                    sampleMessageSettled(
-                        3,
-                        stepOf("a1", "q1", textOf("Half")).copy(contentFiltered = true),
-                    ),
-                    sampleTurnDone(4),
-                )
-            )
+            flowOf(sampleTurnFrame(askOf("q1", text = "Hello"), filtered))
         }
         showStage()
 
@@ -560,7 +559,8 @@ class SessionStageTest {
             flowOf(
                 sampleWatchFrame(
                     sampleTurnStarted(1, "q1", content = "Hello"),
-                    sampleTurnError(2, providerFailure),
+                    sampleMessageSettled(2, askOf("q1", text = "Hello")),
+                    sampleTurnError(3, providerFailure),
                 )
             )
         }
@@ -571,16 +571,7 @@ class SessionStageTest {
         compose.onNodeWithText("gpt-4o-mini").performClick()
         compose.onNodeWithText("Retry with gpt-4o-mini").assertIsDisplayed()
 
-        api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q2", parentId = "q1", content = "Next") {
-                        copy(model = "gpt-4o-mini")
-                    },
-                    sampleTurnDone(2),
-                )
-            )
-        }
+        api.onWatchSession = { _, _, _ -> flowOf(sampleTurnFrame(askOf("q2", "q1", "Next"))) }
         send("Next")
 
         compose.onNodeWithText("Retry with gpt-4o-mini").assertDoesNotExist()
@@ -623,10 +614,10 @@ class SessionStageTest {
         frames.trySend(
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),
-                sampleStepStarted(2, "a1", "q1"),
+                sampleMessageSettled(2, askOf("q1", text = "Hello")),
                 sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "bash", "{}"))),
-                sampleToolCallStarted(3, 0, "c1", "bash", "{}"),
-                sampleQueueUpdated(4, queued),
+                sampleToolCallStarted(4, 0, "c1", "bash", "{}"),
+                sampleQueueUpdated(5, queued),
             )
         )
         compose.onNodeWithText("Running bash…").assertIsDisplayed()
@@ -636,7 +627,14 @@ class SessionStageTest {
         compose.waitUntil { api.calls.any { it.name == "abortSession" } }
         assertEquals(Call("abortSession", "session-1"), api.calls.last())
 
-        frames.trySend(sampleWatchFrame(sampleTurnAborted(5)))
+        frames.trySend(
+            sampleWatchFrame(
+                sampleMessageSettled(6, toolOutput("t1", "a1", "c1", "")),
+                sampleMessageSettled(7, reply("a2", "t1").copy(status = MessageStatus.ABORTED)),
+                sampleQueueUpdated(8, emptyList()),
+                sampleTurnAborted(9),
+            )
+        )
         frames.close()
         compose.onNodeWithText("Generation stopped.").assertIsDisplayed()
         compose.onNodeWithText("Stop").assertDoesNotExist()
@@ -672,8 +670,9 @@ class SessionStageTest {
                     emit(
                         sampleWatchFrame(
                             sampleTurnStarted(1, "q1", content = "Hello"),
-                            sampleStepStarted(2, "a1", "q1"),
-                            sampleTextDelta(3, 0, "Hi"),
+                            sampleMessageSettled(2, askOf("q1", text = "Hello")),
+                            sampleStepStarted(3, "a1", "q1"),
+                            sampleTextDelta(4, 0, "Hi"),
                         )
                     )
                     throw ServiceException(engineDisconnectedFailure())
@@ -688,7 +687,7 @@ class SessionStageTest {
         send("Hello")
         compose.onAllNodesWithText(hint).assertCountEquals(2)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-        resumed.trySend(sampleWatchFrame(sampleTextDelta(4, 0, " there")))
+        resumed.trySend(sampleWatchFrame(sampleTextDelta(5, 0, " there")))
 
         compose.waitUntil { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Hi there").assertIsDisplayed()
@@ -755,17 +754,20 @@ class SessionStageTest {
         frames.trySend(
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Plan a trip"),
-                sampleStepStarted(2, "a1", "q1"),
-                sampleThinkingDelta(3, 0, "Check the weather", at = start),
+                sampleMessageSettled(2, askOf("q1", text = "Plan a trip")),
+                sampleStepStarted(3, "a1", "q1"),
+                sampleThinkingDelta(4, 0, "Check the weather", at = start),
             )
         )
         compose.onAllNodesWithText("Thinking…")[0].performClick()
-        frames.trySend(sampleWatchFrame(sampleThinkingDelta(4, 0, " first", at = start + 500)))
+        frames.trySend(sampleWatchFrame(sampleThinkingDelta(5, 0, " first", at = start + 500)))
         waitForText("Check the weather first")
 
-        frames.trySend(sampleWatchFrame(sampleTextDelta(5, 1, "Pack light", at = start + 1_500)))
+        frames.trySend(sampleWatchFrame(sampleTextDelta(6, 1, "Pack light", at = start + 1_500)))
         compose.onNodeWithText("Thought 1.5s").assertIsDisplayed()
-        frames.trySend(sampleWatchFrame(sampleTurnDone(6, at = start + 2_000)))
+        val thinking = thinkingOf("Check the weather first", start, start + 1_500)
+        val settled = stepOf("a1", "q1", thinking, textOf("Pack light"))
+        frames.trySend(sampleWatchFrame(sampleMessageSettled(7, settled), sampleTurnDone(8)))
         compose.onNodeWithText("Pack light").assertIsDisplayed()
         compose.onNodeWithText("Check the weather first").performClick()
         compose.onNodeWithText("Step details").assertIsDisplayed()
@@ -796,7 +798,7 @@ class SessionStageTest {
         frames.trySend(
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Read the files"),
-                sampleStepStarted(2, "a1", "q1"),
+                sampleMessageSettled(2, askOf("q1", text = "Read the files")),
                 sampleMessageSettled(
                     3,
                     stepOf("a1", "q1", callOf("c1", "bash", ""), callOf("c2", "read", arguments)),
@@ -839,31 +841,17 @@ class SessionStageTest {
         val pathArgs = """{"path":"src/main.rs"}"""
         api.onWatchSession = { _, _, _ ->
             flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q1", content = "Which language?"),
-                    sampleStepStarted(2, "a1", "q1"),
-                    sampleMessageSettled(
-                        3,
-                        stepOf(
-                            "a1",
-                            "q1",
-                            callOf("c1", "read_file", pathArgs),
-                            callOf("c2", "web_search", """{"query":"rust"}"""),
-                        ),
+                sampleTurnFrame(
+                    askOf("q1", text = "Which language?"),
+                    stepOf(
+                        "a1",
+                        "q1",
+                        callOf("c1", "read_file", pathArgs),
+                        callOf("c2", "web_search", """{"query":"rust"}"""),
                     ),
-                    sampleToolCallStarted(3, 0, "c1", "read_file", pathArgs),
-                    sampleMessageSettled(
-                        4,
-                        toolOutput("t1", "a1", "c1", "fn main() {}", details = pathArgs),
-                    ),
-                    sampleToolCallStarted(5, 1, "c2", "web_search", """{"query":"rust"}"""),
-                    sampleMessageSettled(
-                        6,
-                        toolOutput("t2", "t1", "c2", "Top hits", details = results),
-                    ),
-                    sampleStepStarted(7, "a2", "t2"),
-                    sampleTextDelta(8, 0, "Rust it is"),
-                    sampleTurnDone(9),
+                    toolOutput("t1", "a1", "c1", "fn main() {}", details = pathArgs),
+                    toolOutput("t2", "t1", "c2", "Top hits", details = results),
+                    reply("a2", "t2", "Rust it is"),
                 )
             )
         }
@@ -887,21 +875,16 @@ class SessionStageTest {
 
     @Test
     fun aWebStepWithoutANoteStillShowsItsHits() {
-        val noNoteStep =
-            TurnStep(
-                id = "w-no-note",
-                toolName = "web_search",
-                argument = "kotlin",
-                startedAt = null,
-                finishedAt = null,
-                running = false,
-                detail =
-                    StepDetail.Web(
-                        note = null,
-                        hits = listOf(StepDetail.Web.Hit("Kotlin", "https://kotlinlang.org", "")),
-                    ),
-            )
-        compose.setContent { LemmaTheme { StepDetailSheet(step = noNoteStep, onDismiss = {}) } }
+        val hit = WebSearchSource("Kotlin", "https://kotlinlang.org", "")
+        compose.setContent {
+            LemmaTheme {
+                StepDetailSheet(
+                    step = stepViewOf(StepLabel.Search, "kotlin"),
+                    detail = StepDetail.Web(WebDetail(note = null, sources = listOf(hit))),
+                    onDismiss = {},
+                )
+            }
+        }
         compose.onNodeWithText("Kotlin").assertIsDisplayed()
     }
 
@@ -909,13 +892,10 @@ class SessionStageTest {
     fun aReplyOfUnnamedToolsSummarizesItsStepCount() {
         api.onWatchSession = { _, _, _ ->
             flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q1", content = "Go"),
-                    sampleStepStarted(2, "a1", "q1"),
-                    sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "", "{}"))),
-                    sampleToolCallStarted(3, 0, "c1", "", "{}"),
-                    sampleMessageSettled(4, toolOutput("t1", "a1", "c1", "ok")),
-                    sampleTurnDone(5),
+                sampleTurnFrame(
+                    askOf("q1", text = "Go"),
+                    stepOf("a1", "q1", callOf("c1", "", "{}")),
+                    toolOutput("t1", "a1", "c1", "ok"),
                 )
             )
         }
@@ -950,14 +930,13 @@ class SessionStageTest {
         api.onListMessages = { tree }
         val viewModel = showStage()
         compose.onNodeWithText("Session tree").assertDoesNotExist()
-        compose.runOnIdle { viewModel.selectSession(sampleSession("trip", "Trip")) }
-        compose.waitUntil { viewModel.path.isNotEmpty() }
+        openSession(viewModel)
         return viewModel
     }
 
     private fun openTree() {
         compose.onNodeWithText("Session tree").performClick()
-        compose.onNodeWithText("Tree · 2 paths").assertIsDisplayed()
+        waitForText("Tree · 2 paths")
     }
 
     private fun searchField() =

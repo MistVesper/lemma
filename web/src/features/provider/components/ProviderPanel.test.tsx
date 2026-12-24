@@ -8,6 +8,7 @@ import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import type { Provider } from "@/gen/wire/Provider";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { rpcFailure } from "@/testing/engine";
 import { wireCapabilities, wireModel, wireProvider } from "@/testing/wire";
 import { Toaster, TooltipProvider } from "@/ui";
 
@@ -480,14 +481,14 @@ it("saves edited connection settings, or discards them", async () => {
 it("shows a base URL violation under the field when saving fails", async () => {
     const user = userEvent.setup();
     rpc.updateProvider.mockRejectedValueOnce(
-        new RpcError({
-            reason: {
+        rpcFailure(
+            {
                 invalid_fields: [
                     { field: "provider_base_url", rule: "malformed" },
                 ],
             },
-            detail: "base URL must be http(s)",
-        }),
+            "base URL must be http(s)",
+        ),
     );
     renderPanel();
     await screen.findByRole("heading", { name: "Acme" });

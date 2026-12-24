@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { rpcFailure } from "@/testing/engine";
 import { wireCapabilities, wireModel } from "@/testing/wire";
 
 import type { Model } from "../store";
@@ -25,7 +26,7 @@ const engineModel = (id: string): Model =>
 
 const rejectingSave = (invalid_fields: FieldViolation[], detail = "") =>
     vi.fn<(models: Model[]) => Promise<void>>(() =>
-        Promise.reject(new RpcError({ reason: { invalid_fields }, detail })),
+        Promise.reject(rpcFailure({ invalid_fields }, detail)),
     );
 
 interface ListOptions {
@@ -488,12 +489,7 @@ it("shows why new models could not be built and keeps the draft", async () => {
     const { onNewModels } = renderList({
         initial: [model("gpt-4o")],
         onNewModels: vi.fn<(ids: string[]) => Promise<Model[]>>(() =>
-            Promise.reject(
-                new RpcError({
-                    reason: "internal",
-                    detail: "models.dev is unreachable",
-                }),
-            ),
+            Promise.reject(rpcFailure("internal", "models.dev is unreachable")),
         ),
     });
 

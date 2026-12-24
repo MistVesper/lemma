@@ -18,7 +18,7 @@ use lemma_store::session::MessageStatus;
 use serde_json::json;
 use tokio::sync::Notify;
 
-use crate::common::{logged_messages, setup, watch_events};
+use crate::common::{logged_messages, setup, text_block, watch_events};
 
 #[derive(Debug)]
 struct StalledAdapter;
@@ -171,13 +171,21 @@ async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succ
         Some(SessionEventKind::TurnAborted)
     ));
     let messages = logged_messages(&env.sessions, env.session_id).await?;
-    let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
-    assert_eq!(
-        roles,
-        ["user", "assistant", "tool", "tool", "assistant"],
-        "sibling call-2 receives synthetic cancelled ToolResult and the turn closes as aborted"
+    let bodies: Vec<_> = messages.iter().map(|m| &m.body).collect();
+    assert!(
+        matches!(
+            bodies[..],
+            [
+                Message::User { .. },
+                Message::Assistant { .. },
+                Message::ToolResult { .. },
+                Message::ToolResult { .. },
+                Message::Assistant { .. }
+            ]
+        ),
+        "sibling call-2 receives synthetic cancelled ToolResult and the turn closes as aborted: {bodies:?}"
     );
-    assert_eq!(messages[3].body.visible_text(), "Cancelled.");
+    assert_eq!(messages[3].body.content(), [text_block("Cancelled.")]);
     assert_eq!(
         messages[4].status,
         MessageStatus::Aborted,

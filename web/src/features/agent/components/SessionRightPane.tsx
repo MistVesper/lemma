@@ -1,42 +1,47 @@
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
-import type { ParamState, RequestParam } from "@/features/provider";
+import type { ParamState } from "@/gen/surface/ParamState";
+import type { TreeRow } from "@/gen/surface/TreeRow";
 
-import type { SessionTreeRow } from "../session-tree";
-import type { TurnStep } from "../step-details";
-import { stepVerb } from "../step-labels";
+import type { RequestParam } from "../param-surfaces";
+import { selectInspectedStep } from "../session-view";
+import { stepFailure, stepVerb } from "../step-labels";
+import { useActiveSessionStore } from "../store";
+import type { RightPane } from "../useSessionRightPane";
 import { RequestParamsPane } from "./RequestParamsPane";
 import { SessionTreePane } from "./SessionTreePane";
 import { StepDetailPane } from "./StepDetailPane";
 
-export type ActiveRightPane =
-    | { mode: "step"; step: TurnStep }
-    | { mode: "code"; code: string; language: string }
-    | { mode: "tree"; rows: SessionTreeRow[]; pathCount: number }
-    | { mode: "params" };
-
 interface SessionRightPaneProps {
-    pane: ActiveRightPane;
-    params: RequestParam[];
-    onSelectTreeRow: (id: string) => void;
-    onSaveLabel: (id: string, label: string) => void;
+    pane: RightPane;
+    params: readonly RequestParam[];
+    onSelectTreeRow: (row: TreeRow) => void;
     onChangeParam: (name: string, state: ParamState) => void;
     onClose: () => void;
 }
 
-function stepTitle(step: TurnStep, t: TFunction): string {
-    if (step.kind === "thinking") {
-        return t("agent.thinking");
+/** The step the store inspects, following it while it streams. */
+function InspectedStepPane({ onClose }: { onClose: () => void }) {
+    const { t } = useTranslation();
+    const step = useActiveSessionStore(selectInspectedStep);
+    const detail = useActiveSessionStore((state) => state.inspectedDetail);
+    if (step === undefined) {
+        return null;
     }
-    return step.argument === "" ? (step.toolName ?? "") : step.argument;
-}
-
-function stepMeta(step: TurnStep, t: TFunction): string | undefined {
-    if (step.selfHealed) {
-        return t("agent.selfHealed");
-    }
-    return step.isError ? t("agent.toolCall.failed") : step.via;
+    return (
+        <StepDetailPane
+            verb={stepVerb(step.label, t)}
+            title={
+                step.label.case === "thinking"
+                    ? t("agent.thinking")
+                    : step.argument
+            }
+            meta={stepFailure(step, t) ?? step.via}
+            detail={detail}
+            warn={step.isError}
+            onClose={onClose}
+        />
+    );
 }
 
 /**
@@ -47,7 +52,6 @@ export function SessionRightPane({
     pane,
     params,
     onSelectTreeRow,
-    onSaveLabel,
     onChangeParam,
     onClose,
 }: SessionRightPaneProps) {
@@ -55,16 +59,7 @@ export function SessionRightPane({
 
     switch (pane.mode) {
         case "step":
-            return (
-                <StepDetailPane
-                    verb={stepVerb(pane.step, t)}
-                    title={stepTitle(pane.step, t)}
-                    meta={stepMeta(pane.step, t)}
-                    detail={pane.step.detail}
-                    warn={pane.step.isError}
-                    onClose={onClose}
-                />
-            );
+            return <InspectedStepPane onClose={onClose} />;
         case "code":
             return (
                 <StepDetailPane
@@ -76,9 +71,8 @@ export function SessionRightPane({
                     }
                     meta={undefined}
                     detail={{
-                        kind: "code",
-                        code: pane.code,
-                        language: pane.language,
+                        case: "code",
+                        value: { code: pane.code, language: pane.language },
                     }}
                     warn={false}
                     onClose={onClose}
@@ -87,10 +81,7 @@ export function SessionRightPane({
         case "tree":
             return (
                 <SessionTreePane
-                    rows={pane.rows}
-                    pathCount={pane.pathCount}
                     onSelectRow={onSelectTreeRow}
-                    onSaveLabel={onSaveLabel}
                     onClose={onClose}
                 />
             );

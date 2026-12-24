@@ -1,36 +1,86 @@
-import { useId } from "react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 
+import type { StepSummary } from "@/gen/surface/StepSummary";
+import type { StepView } from "@/gen/surface/StepView";
 import { ChevronRightIcon, cn } from "@/ui";
 
-export interface StepTimelineRow {
-    id: string;
-    verb: string;
-    argument: string;
-    plainArgument?: boolean | undefined;
-    meta?: string | undefined;
-    warn?: boolean | undefined;
-    via?: string | undefined;
-    active?: boolean | undefined;
-    onSelect?: (() => void) | undefined;
-}
+import { stepFailure, stepsSummary, stepVerb } from "../step-labels";
 
 interface StepTimelineProps {
-    summary: string;
-    outcome?: string | undefined;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    rows: StepTimelineRow[];
+    steps: readonly StepView[];
+    summary: StepSummary;
+    /** The step whose detail is on screen. */
+    activeStepId: string | undefined;
+    onSelectStep: (stepId: string) => void;
 }
 
-/** Collapsible step summary bar expanding into compact tool-execution rows. */
+function StepRow({
+    step,
+    active,
+    onSelect,
+}: {
+    step: StepView;
+    active: boolean;
+    onSelect: () => void;
+}) {
+    const { t } = useTranslation();
+    const failure = stepFailure(step, t);
+
+    return (
+        <button
+            type="button"
+            data-active={active ? "" : undefined}
+            onClick={onSelect}
+            className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-fast outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-selected"
+        >
+            <span
+                className={cn(
+                    "w-16 shrink-0 truncate text-caption font-medium",
+                    step.isError ? "text-warning" : "text-muted-foreground",
+                )}
+            >
+                {stepVerb(step.label, t)}
+            </span>
+            <span
+                className={cn(
+                    "min-w-0 flex-1 truncate text-foreground",
+                    step.plainArgument
+                        ? "text-small"
+                        : "font-mono text-caption",
+                )}
+            >
+                {step.argument === ""
+                    ? t("agent.thinkingInProgress")
+                    : step.argument}
+            </span>
+            {step.via !== undefined && (
+                <span className="shrink-0 text-caption text-subtle-foreground">
+                    {step.via}
+                </span>
+            )}
+            {failure !== undefined && (
+                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                    {failure}
+                </span>
+            )}
+        </button>
+    );
+}
+
+/**
+ * Collapsible step summary bar expanding into compact step rows; it stays as
+ * the user left it while its turn streams and after the turn ends.
+ */
 export function StepTimeline({
+    steps,
     summary,
-    outcome,
-    open,
-    onOpenChange,
-    rows,
+    activeStepId,
+    onSelectStep,
 }: StepTimelineProps) {
+    const { t } = useTranslation();
     const listId = useId();
+    const [open, setOpen] = useState(false);
 
     return (
         <div
@@ -42,7 +92,7 @@ export function StepTimeline({
                 type="button"
                 aria-expanded={open}
                 aria-controls={listId}
-                onClick={() => onOpenChange(!open)}
+                onClick={() => setOpen(!open)}
                 className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-muted-foreground transition-colors duration-fast outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
             >
                 <span
@@ -57,13 +107,11 @@ export function StepTimeline({
                     />
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium">
-                    {summary}
+                    {stepsSummary(summary, t)}
                 </span>
-                {outcome !== undefined && (
-                    <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
-                        {outcome}
-                    </span>
-                )}
+                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                    {t("agent.stepCount", { count: steps.length })}
+                </span>
             </button>
             <div
                 id={listId}
@@ -73,76 +121,14 @@ export function StepTimeline({
             >
                 <div>
                     <div className="flex flex-col gap-0.5 pt-1">
-                        {rows.map((row) => {
-                            const content = (
-                                <>
-                                    <span
-                                        className={cn(
-                                            "w-16 shrink-0 truncate text-caption font-medium",
-                                            row.warn === true
-                                                ? "text-warning"
-                                                : "text-muted-foreground",
-                                        )}
-                                    >
-                                        {row.verb}
-                                    </span>
-                                    <span
-                                        className={cn(
-                                            "min-w-0 flex-1 truncate text-foreground",
-                                            row.plainArgument === true
-                                                ? "text-small"
-                                                : "font-mono text-caption",
-                                        )}
-                                    >
-                                        {row.argument}
-                                    </span>
-                                    {row.via !== undefined && (
-                                        <span className="shrink-0 text-caption text-subtle-foreground">
-                                            {row.via}
-                                        </span>
-                                    )}
-                                    {row.meta !== undefined && (
-                                        <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
-                                            {row.meta}
-                                        </span>
-                                    )}
-                                </>
-                            );
-
-                            const rowClass =
-                                "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-fast data-active:bg-selected";
-
-                            if (row.onSelect !== undefined) {
-                                return (
-                                    <button
-                                        key={row.id}
-                                        type="button"
-                                        data-active={
-                                            row.active === true ? "" : undefined
-                                        }
-                                        onClick={row.onSelect}
-                                        className={cn(
-                                            rowClass,
-                                            "cursor-pointer outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60",
-                                        )}
-                                    >
-                                        {content}
-                                    </button>
-                                );
-                            }
-
-                            return (
-                                <div
-                                    key={row.id}
-                                    data-active={
-                                        row.active === true ? "" : undefined
-                                    }
-                                    className={rowClass}
-                                >
-                                    {content}
-                                </div>
-                            );
-                        })}
+                        {steps.map((step) => (
+                            <StepRow
+                                key={step.id}
+                                step={step}
+                                active={step.id === activeStepId}
+                                onSelect={() => onSelectStep(step.id)}
+                            />
+                        ))}
                     </div>
                 </div>
             </div>

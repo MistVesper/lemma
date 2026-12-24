@@ -15,16 +15,15 @@ use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
 };
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
-    FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRequest,
-    ParamDomain, ParamSpec,
+    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
+    Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities, ModelError,
+    ModelRequest, ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
 };
 use lemma_engine::Engine;
 use lemma_engine::agent::{
-    Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent, TurnParams,
-    WebSearchMode,
+    Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent,
 };
-use lemma_exec::adapter::HttpTransport;
+use lemma_exec::adapter::ReqwestTransport;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
     Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
@@ -207,32 +206,39 @@ pub(crate) fn choice(values: &[&str], default_value: Option<&str>) -> ParamDomai
     }
 }
 
+pub(crate) fn text_block(text: &str) -> ContentBlock {
+    ContentBlock::Text(TextContent {
+        text: text.to_owned(),
+    })
+}
+
 /// Messages of `session_id` replayed from its log, in append order.
 pub(crate) async fn logged_messages(
     sessions: &SessionService,
     session_id: Uuid,
 ) -> Result<Vec<StoredMessage>, Box<dyn Error>> {
-    let (parsed, _) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
-    Ok(parsed.messages)
+    let (_, messages, _) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
+    Ok(messages)
 }
 
 /// Events of `session_id` with `seq > after_seq`, flattened from the engine's watch frames.
-pub(crate) fn watch_events<C: Connector, T: HttpTransport + Debug>(
-    agent: &Agent<C, T>,
+pub(crate) fn watch_events<C: Connector>(
+    agent: &Agent<C>,
     session_id: Uuid,
     after_seq: u64,
-) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C, T>, AgentError> {
+) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C>, AgentError> {
     let frames = agent.watch_session_frames(session_id, after_seq, 0)?;
     Ok(frames.flat_map(|frame| stream::iter(frame.events)))
 }
 
-/// Appends `messages` to their session logs as an earlier engine run would have.
+/// Appends `messages` to the log of `session_id` as an earlier engine run would have.
 pub(crate) async fn append_logged(
     sessions: &SessionService,
+    session_id: Uuid,
     messages: &[&StoredMessage],
 ) -> Result<(), Box<dyn Error>> {
+    let (.., mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
     for &message in messages {
-        let (_, mut log) = SessionLogWriter::load(sessions.log_path(message.session_id)).await?;
         log.append(&[SessionEntry::from(message)]).await?;
     }
     Ok(())
@@ -374,7 +380,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
         })
         .await?
         .id;
-    let agent = Agent::new(sessions.clone(), providers, None);
+    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
     Ok(TestEnv {
         agent,
         sessions,

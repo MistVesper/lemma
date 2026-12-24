@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import { RpcError } from "@/rpc/errors";
+import { rpcFailure } from "@/testing/engine";
 
 import { ConnectionCheck } from "./ConnectionCheck";
 
@@ -35,10 +35,7 @@ it("checks the picked model and shows the classified failure with its detail", a
     const user = userEvent.setup();
     const onCheck = vi.fn<(model: string) => Promise<void>>(() =>
         Promise.reject(
-            new RpcError({
-                reason: "api_key_invalid",
-                detail: "upstream 401: invalid key",
-            }),
+            rpcFailure("api_key_invalid", "upstream 401: invalid key"),
         ),
     );
     render(<ConnectionCheck {...props({ onCheck })} />);
@@ -67,12 +64,7 @@ it("shows a request failure as the check result", async () => {
         <ConnectionCheck
             {...props({
                 onCheck: () =>
-                    Promise.reject(
-                        new RpcError({
-                            reason: "internal",
-                            detail: "db: closed",
-                        }),
-                    ),
+                    Promise.reject(rpcFailure("internal", "db: closed")),
             })}
         />,
     );
@@ -158,9 +150,7 @@ it("keeps the newer check when an older one finishes late", async () => {
     await user.click(checkButton());
     await screen.findByText("The provider answered.");
     await act(async () => {
-        first.reject(
-            new RpcError({ reason: "internal", detail: "db: closed" }),
-        );
+        first.reject(rpcFailure("internal", "db: closed"));
         await expect(first.promise).rejects.toThrow("db: closed");
     });
 

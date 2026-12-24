@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import { RpcError } from "@/rpc/errors";
+import { rpcFailure } from "@/testing/engine";
 
 import type { NewProvider } from "../store";
 import { NewProviderForm } from "./NewProviderForm";
@@ -112,8 +112,8 @@ it("shows the violations of a refused save under the inputs they name", async ()
     renderForm(
         vi.fn<(data: NewProvider) => Promise<void>>(() =>
             Promise.reject(
-                new RpcError({
-                    reason: {
+                rpcFailure(
+                    {
                         invalid_fields: [
                             { field: "provider_identifier", rule: "required" },
                             { field: "provider_base_url", rule: "malformed" },
@@ -123,8 +123,8 @@ it("shows the violations of a refused save under the inputs they name", async ()
                             },
                         ],
                     },
-                    detail: "identifier blank",
-                }),
+                    "identifier blank",
+                ),
             ),
         ),
     );
@@ -147,9 +147,7 @@ it("shows why the provider could not be created", async () => {
     const user = userEvent.setup();
     renderForm(
         vi.fn<(data: NewProvider) => Promise<void>>(() =>
-            Promise.reject(
-                new RpcError({ reason: "internal", detail: "db: closed" }),
-            ),
+            Promise.reject(rpcFailure("internal", "db: closed")),
         ),
     );
 

@@ -33,13 +33,14 @@ import org.jetbrains.compose.resources.stringResource
  * The composer box: the [header] sections that take over its top, the message field, and a footer
  * holding the [modelLabel] button, hidden when null, that opens the model picker, a steer action
  * while [turnRunning] with non-blank text, and the send button, which queues a follow-up while
- * [turnRunning].
+ * [turnRunning]; both need a model, told by [hasModel].
  */
 @Composable
 internal fun MessageComposer(
     value: String,
     onValueChange: (String) -> Unit,
     turnRunning: Boolean,
+    hasModel: Boolean,
     onSend: () -> Unit,
     onSteer: () -> Unit,
     modelLabel: String?,
@@ -47,7 +48,7 @@ internal fun MessageComposer(
     focusRequester: FocusRequester,
     header: @Composable ColumnScope.() -> Unit,
 ) {
-    val hasText = value.isNotBlank()
+    val canSend = hasModel && value.isNotBlank()
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
         LemmaInput(
@@ -58,7 +59,7 @@ internal fun MessageComposer(
                 stringResource(
                     if (turnRunning) Res.string.agent_follow_up else Res.string.session_send
                 ),
-            canSend = hasText,
+            canSend = canSend,
             onSend = onSend,
             focusRequester = focusRequester,
             header = header,
@@ -66,7 +67,7 @@ internal fun MessageComposer(
         ) {
             modelLabel?.let { ModelButton(label = it, onClick = onOpenModelPicker) }
             Spacer(modifier = Modifier.weight(1f))
-            if (turnRunning && hasText) {
+            if (turnRunning && canSend) {
                 ComposerAction(
                     text = stringResource(Res.string.agent_steer),
                     primary = false,

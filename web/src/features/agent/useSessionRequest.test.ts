@@ -1,52 +1,30 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
-import type { ModelProviderGroup } from "@/features/provider";
-import { wireCapabilities, wireModel, wireParamItem } from "@/testing/wire";
+import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { TurnTarget } from "@/gen/surface/TurnTarget";
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
+import type { Provider } from "@/gen/wire/Provider";
+import { wireCapabilities, wireModel, wireProvider } from "@/testing/wire";
 
 import { SESSION_REQUEST_CODEC, sessionRequestKey } from "./session-request";
-import type { TurnTarget } from "./turn-target";
-import type { ModelSelection } from "./useModelSelection";
 import { useSessionRequest } from "./useSessionRequest";
 
-const M1: ModelSelection = { providerId: "p1", model: "m1" };
-
-const CATALOG = [
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "stream",
-        surface: "params",
-        template: { key: "stream", domain: { kind: "bool" } },
-    }),
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "temperature",
-        surface: "params",
-        step: 0.1,
-        template: {
-            key: "temperature",
-            domain: { kind: "float_range", min: 0, max: 2 },
-        },
-    }),
-];
+const M1: ModelChoice = { providerId: "p1", model: "m1" };
 
 const chat = (
     temperature: number,
-    deepseekWebSearch = false,
-): ModelProviderGroup[] => [
-    {
+    apiFormat: ApiFormat = "openai",
+): Provider[] => [
+    wireProvider({
         id: "p1",
-        name: "Acme",
-        enabled: true,
-        apiFormat: "openai",
+        apiFormat,
         models: [
             wireModel({
                 id: "m1",
-                name: "Model One",
-                enabled: true,
                 capabilities: wireCapabilities({
                     tools: true,
-                    deepseek_web_search: deepseekWebSearch,
+                    deepseek_web_search: true,
                 }),
                 params: [
                     {
@@ -65,19 +43,20 @@ const chat = (
                 ],
             }),
         ],
-    },
+    }),
 ];
 
 const targetOf = (
-    turnTarget: (selection: ModelSelection) => TurnTarget,
-    selection: ModelSelection,
-) => {
+    turnTarget: (() => TurnTarget) | undefined,
+): TurnTarget | undefined => {
     let target: TurnTarget | undefined;
     act(() => {
-        target = turnTarget(selection);
+        target = turnTarget?.();
     });
     return target;
 };
+
+const storedRequest = () => localStorage.getItem(sessionRequestKey("s1"));
 
 afterEach(() => {
     localStorage.clear();
@@ -85,14 +64,13 @@ afterEach(() => {
 
 it("targets a turn with the model defaults and pins them for the session", () => {
     const { result, rerender } = renderHook(
-        ({ groups }) => useSessionRequest("s1", groups, CATALOG, M1),
-        { initialProps: { groups: chat(0.7) } },
+        ({ providers }) => useSessionRequest("s1", providers, M1),
+        { initialProps: { providers: chat(0.7) } },
     );
 
-    const first = targetOf(result.current.turnTarget, M1);
+    const first = targetOf(result.current.turnTarget);
     expect(first).toEqual({
-        providerId: "p1",
-        model: "m1",
+        choice: M1,
         webSearchMode: "tool",
         params: {
             case: "explicit",
@@ -102,11 +80,9 @@ it("targets a turn with the model defaults and pins them for the session", () =>
             },
         },
     });
-    rerender({ groups: chat(1.2) });
+    rerender({ providers: chat(1.2) });
 
-    expect(targetOf(result.current.turnTarget, M1)?.params).toEqual(
-        first?.params,
-    );
+    expect(targetOf(result.current.turnTarget)).toEqual(first);
 });
 
 it("keeps the web search mode the session chose", () => {
@@ -114,46 +90,21 @@ it("keeps the web search mode the session chose", () => {
         sessionRequestKey("s1"),
         SESSION_REQUEST_CODEC.serialize({ webSearchMode: "off", params: {} }),
     );
-    const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7), CATALOG, M1),
-    );
+    const { result } = renderHook(() => useSessionRequest("s1", chat(0.7), M1));
 
-    expect(targetOf(result.current.turnTarget, M1)?.webSearchMode).toBe("off");
-});
-
-it("sends empty params for a model the providers no longer list", () => {
-    const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7), CATALOG, M1),
-    );
-
-    expect(
-        targetOf(result.current.turnTarget, {
-            providerId: "p9",
-            model: "gone",
-        }),
-    ).toEqual({
-        providerId: "p9",
-        model: "gone",
-        webSearchMode: "tool",
-        params: { case: "explicit", value: {} },
-    });
-    expect(localStorage.getItem(sessionRequestKey("s1"))).toBeNull();
+    expect(targetOf(result.current.turnTarget)?.webSearchMode).toBe("off");
 });
 
 it("switches the selected model's parameters and the session's web search mode", () => {
-    const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7, true), CATALOG, M1),
-    );
+    const { result } = renderHook(() => useSessionRequest("s1", chat(0.7), M1));
     expect(result.current.builtinWebSearch).toBe(true);
     expect(result.current.webSearchMode).toBe("tool");
     expect(
-        Object.fromEntries(
-            result.current.params.map(({ name, state }) => [name, state]),
-        ),
-    ).toEqual({
-        stream: { kind: "bool", on: true, value: true },
-        temperature: { kind: "float", on: true, value: 0.7 },
-    });
+        result.current.params.map(({ name, state }) => [name, state]),
+    ).toEqual([
+        ["stream", { kind: "bool", on: true, value: true }],
+        ["temperature", { kind: "float", on: true, value: 0.7 }],
+    ]);
 
     act(() => {
         result.current.setParam("temperature", {
@@ -167,9 +118,8 @@ it("switches the selected model's parameters and the session's web search mode",
     });
 
     expect(result.current.webSearchMode).toBe("builtin");
-    expect(targetOf(result.current.turnTarget, M1)).toEqual({
-        providerId: "p1",
-        model: "m1",
+    expect(targetOf(result.current.turnTarget)).toEqual({
+        choice: M1,
         webSearchMode: "builtin",
         params: {
             case: "explicit",
@@ -178,12 +128,26 @@ it("switches the selected model's parameters and the session's web search mode",
     });
 });
 
-it("offers no parameters and stores nothing without a selected model", () => {
+it("offers the built-in web search only under an API format that carries it", () => {
     const { result } = renderHook(() =>
-        useSessionRequest("s1", chat(0.7), CATALOG, null),
+        useSessionRequest("s1", chat(0.7, "gemini"), M1),
     );
-    expect(result.current.params).toEqual([]);
+
+    act(() => {
+        result.current.setWebSearchMode("builtin");
+    });
+
     expect(result.current.builtinWebSearch).toBe(false);
+    expect(result.current.webSearchMode).toBe("tool");
+});
+
+it.each([
+    ["no selected model", null],
+    ["a model the providers no longer list", { ...M1, model: "gone" }],
+])("offers no turn and stores nothing with %s", (_label, choice) => {
+    const { result } = renderHook(() =>
+        useSessionRequest("s1", chat(0.7), choice),
+    );
 
     act(() => {
         result.current.setParam("temperature", {
@@ -193,5 +157,10 @@ it("offers no parameters and stores nothing without a selected model", () => {
         });
     });
 
-    expect(localStorage.getItem(sessionRequestKey("s1"))).toBeNull();
+    expect(result.current).toMatchObject({
+        params: [],
+        builtinWebSearch: false,
+        turnTarget: undefined,
+    });
+    expect(storedRequest()).toBeNull();
 });

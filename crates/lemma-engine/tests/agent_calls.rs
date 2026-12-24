@@ -12,6 +12,7 @@ use std::fs;
 use chat::{Chat, events_until, remaining_events, remaining_frames, started, streaming_model};
 use common::{
     DataDir, assert_internal, broken_fields, call, choice, flag, open_engine, param, rejected,
+    text_block,
 };
 use lemma_core::wire::{
     AbortSessionRequest, BranchTarget, ContentBlock, CreateProviderRequest, CreateSessionRequest,
@@ -974,17 +975,16 @@ async fn closing_the_engine_saves_the_partial_reply_of_a_running_turn() -> Resul
 
     chat.engine.close().await;
 
-    let (logged, _) = SessionLogWriter::load(chat.session_log()).await?;
-    let statuses: Vec<_> = logged
-        .messages
+    let (_, messages, _) = SessionLogWriter::load(chat.session_log()).await?;
+    let statuses: Vec<_> = messages
         .iter()
-        .map(|message| (message.status, message.body.visible_text()))
+        .map(|message| (message.status, message.body.content()))
         .collect();
     assert_eq!(
         statuses,
         [
-            (StoredStatus::Done, "hi".to_owned()),
-            (StoredStatus::Aborted, "partial".to_owned())
+            (StoredStatus::Done, [text_block("hi")].as_slice()),
+            (StoredStatus::Aborted, [text_block("partial")].as_slice())
         ]
     );
     Ok(())

@@ -1,10 +1,11 @@
 package io.github.mistvesper.lemma.i18n
 
-import io.github.mistvesper.lemma.client.ClientFailure
+import io.github.mistvesper.lemma.client.detail
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.FieldViolation
+import io.github.mistvesper.lemma.surface.ClientFailure
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.allStringResources
 import org.jetbrains.compose.resources.StringResource
@@ -30,19 +31,17 @@ fun fieldText(failure: ClientFailure, field: Field): UiText? {
     return if (named.isEmpty()) null else lines(named)
 }
 
-/**
- * The localized text of [failure] apart from the violations of [inline]; null when none is left.
- */
-fun otherText(failure: ClientFailure, inline: Set<Field>): UiText? {
+/** [failure] as a notice apart from the violations of [inline]; null when none is left. */
+fun otherNotice(failure: ClientFailure, inline: Set<Field>): FailureNotice? {
     val violations = violations(failure)
-    if (violations.isEmpty()) return reasonText(failure)
+    if (violations.isEmpty()) return failureNotice(failure)
     val rest = violations.filterNot { it.field in inline }
-    return if (rest.isEmpty()) null else lines(rest)
+    return if (rest.isEmpty()) null else FailureNotice(lines(rest), failure.detail)
 }
 
 private fun violations(failure: ClientFailure): List<FieldViolation> {
     if (failure !is ClientFailure.Answered) return emptyList()
-    val reason = failure.failure.reason
+    val reason = failure.v1.reason
     return if (reason is FailureReason.InvalidFields) reason.v1 else emptyList()
 }
 
@@ -77,7 +76,7 @@ private fun reasonName(failure: ClientFailure): String =
     when (failure) {
         ClientFailure.EngineDisconnected -> "failure_client_engine_disconnected"
         ClientFailure.RequestTimeout -> "failure_client_request_timeout"
-        is ClientFailure.Answered -> reasonName(failure.failure.reason)
+        is ClientFailure.Answered -> reasonName(failure.v1.reason)
     }
 
 private fun reasonName(reason: FailureReason): String =

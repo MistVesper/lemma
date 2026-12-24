@@ -191,7 +191,7 @@ class FailureTextTest {
         val general = UiText.Resource(resource(GENERAL))
 
         assertEquals(general, failureText(noViolations))
-        assertEquals(general, otherText(noViolations, emptySet()))
+        assertEquals(general, otherNotice(noViolations, emptySet())?.text)
         assertEquals(null, fieldText(noViolations, Field.Model))
     }
 
@@ -253,13 +253,13 @@ class FailureTextTest {
                     )
                 )
             ),
-            otherText(failure, inline),
+            otherNotice(failure, inline)?.text,
         )
         assertEquals(null, fieldText(failure, Field.SessionTitle))
-        assertEquals(null, otherText(failure, inline + Field.ModelId(0)))
+        assertEquals(null, otherNotice(failure, inline + Field.ModelId(0)))
         assertEquals(
             UiText.Resource(resource(GENERAL)),
-            otherText(generalFailure(), inline),
+            otherNotice(generalFailure(), inline)?.text,
         )
     }
 }

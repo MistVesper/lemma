@@ -1,7 +1,5 @@
-use std::fmt::Debug;
-
 use lemma_core::Connector;
-use lemma_exec::adapter::{DeepSeekWebBackend, ExaWebBackend, HttpTransport, NativeWebBackend};
+use lemma_exec::adapter::{DeepSeekWebBackend, ExaWebBackend, NativeWebBackend, ReqwestTransport};
 use lemma_exec::tool::{
     CancelToken, LocalExecEnv, ToolRegistry, WebFetchBackend, WebFetchTool, WebSearchBackend,
     WebSearchTool,
@@ -10,7 +8,7 @@ use lemma_store::provider::{
     ProviderService, WebBackend, WebProviderKind, WebSearchBackend as StoredSearch, WebSearchKind,
 };
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct PreparedWebBackends {
     search: Vec<StoredSearch>,
     fetch: Vec<WebBackend>,
@@ -18,26 +16,19 @@ pub(crate) struct PreparedWebBackends {
 
 pub(crate) async fn load_web_backends<C: Connector>(
     providers: &ProviderService<C>,
-    enabled: bool,
 ) -> PreparedWebBackends {
-    if !enabled {
-        return PreparedWebBackends::default();
-    }
     PreparedWebBackends {
         search: providers.web_search_backends().await,
         fetch: providers.web_fetch_backends().await,
     }
 }
 
-pub(crate) fn mount_web_tools<T: HttpTransport + Debug>(
+pub(crate) fn mount_web_tools(
     registry: &mut ToolRegistry<LocalExecEnv>,
     prepared: PreparedWebBackends,
-    transport: Option<&T>,
+    transport: &ReqwestTransport,
     cancel: &CancelToken,
 ) {
-    let Some(transport) = transport else {
-        return;
-    };
     let search = prepared
         .search
         .into_iter()
@@ -76,9 +67,9 @@ pub(crate) fn mount_web_tools<T: HttpTransport + Debug>(
         })
         .collect::<Vec<_>>();
     if !search.is_empty() {
-        registry.register(WebSearchTool::with_cancel(search, cancel.clone()));
+        registry.register(WebSearchTool::new(search, cancel.clone()));
     }
     if !fetch.is_empty() {
-        registry.register(WebFetchTool::with_cancel(fetch, cancel.clone()));
+        registry.register(WebFetchTool::new(fetch, cancel.clone()));
     }
 }

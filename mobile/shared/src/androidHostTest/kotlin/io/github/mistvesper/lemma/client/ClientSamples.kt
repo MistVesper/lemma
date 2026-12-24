@@ -225,11 +225,26 @@ fun sampleWatchFrame(
     )
 
 /** Default minimal watch frame ending a turn immediately. */
-fun defaultDoneFrame(): SessionFrame =
-    sampleWatchFrame(
-        sampleTurnStarted(1L, "message-1"),
-        sampleTurnDone(2L),
-    )
+fun defaultDoneFrame(): SessionFrame = sampleTurnFrame(sampleMessage("message-1", MessageRole.USER))
+
+/**
+ * One frame with the whole turn of [question]: the question and [answers] settle, then [end] closes
+ * the turn.
+ */
+fun sampleTurnFrame(
+    question: Message,
+    vararg answers: Message,
+    end: SessionEventKind = SessionEventKind.TurnDone,
+): SessionFrame {
+    val content = question.blocks.filterIsInstance<ContentBlock.Text>().joinToString("") { it.v1 }
+    val started = sampleTurnStarted(1L, question.id, question.parentId, content)
+    val settled =
+        (listOf(question) + answers).mapIndexed { index, message ->
+            sampleMessageSettled(index + 2L, message)
+        }
+    val ended = SessionEvent(seq = settled.size + 2L, occurredAt = 0L, kind = end)
+    return sampleWatchFrame(started, *settled.toTypedArray(), ended)
+}
 
 /** Stamps [occurredAt] on a [SessionEvent] when [millis] is non-null. */
 fun SessionEvent.at(millis: Long?): SessionEvent =

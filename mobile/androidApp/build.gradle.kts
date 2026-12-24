@@ -47,6 +47,7 @@ kover {
             excludes {
                 packages(
                     "io.github.mistvesper.lemma.core",
+                    "io.github.mistvesper.lemma.surface",
                     "io.github.mistvesper.lemma.uniffi",
                     "lemma.mobile.shared.generated.resources",
                 )
@@ -77,7 +78,7 @@ tasks.withType<Test>().configureEach {
         "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
         "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
     )
-    listOf("lemma_core", "lemma_uniffi").forEach { component ->
+    listOf("lemma_core", "lemma_surface", "lemma_uniffi").forEach { component ->
         systemProperty(
             "uniffi.component.$component.libraryOverride",
             rootProject.file(lemmaHostLibPath).absolutePath,

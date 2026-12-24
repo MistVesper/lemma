@@ -5,7 +5,6 @@ mod common;
 
 use std::env;
 use std::error::Error;
-use std::fmt::Debug;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,13 +14,13 @@ use futures::{StreamExt, stream};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
     Failure, FailureReason, Message, ModelCapabilities, ModelError, ModelRequest, ParamDomain,
-    ParamSpec, StopReason, StreamEvent, TextContent, ToolCall,
+    ParamSpec, StopReason, StreamEvent, TextContent, ToolCall, TurnParams, WebSearchMode,
 };
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
-    SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, TurnParams, WebSearchMode,
+    SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome,
 };
-use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
+use lemma_exec::adapter::ReqwestTransport;
 use lemma_store::provider::{
     CreateProviderInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
 };
@@ -30,7 +29,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::common::{logged_messages, watch_events};
+use crate::common::{logged_messages, text_block, watch_events};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -135,6 +134,23 @@ impl Connector for StalledConnector {
     }
 }
 
+/// An enabled model that calls tools.
+fn provider_model(id: &str) -> ProviderModel {
+    ProviderModel {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        enabled: true,
+        context_window: 128_000,
+        vendor: String::new(),
+        release_date: String::new(),
+        capabilities: ModelCapabilities {
+            tools: true,
+            ..Default::default()
+        },
+        params: Vec::new(),
+    }
+}
+
 struct Setup {
     provider_id: Uuid,
     sessions: SessionService,
@@ -169,12 +185,6 @@ impl Setup {
                 api_path: String::new(),
                 models_path: String::new(),
                 models: vec![ProviderModel {
-                    id: "model-a".to_owned(),
-                    name: "model-a".to_owned(),
-                    enabled: true,
-                    context_window: 128_000,
-                    vendor: String::new(),
-                    release_date: String::new(),
                     capabilities: ModelCapabilities {
                         tools: tool_calling,
                         stream_include_usage: true,
@@ -186,6 +196,7 @@ impl Setup {
                             default_value: Some(true),
                         },
                     }],
+                    ..provider_model("model-a")
                 }],
             })
             .await?
@@ -199,15 +210,11 @@ impl Setup {
         })
     }
 
-    fn agent(&self) -> Agent<RecordingConnector> {
-        Agent::new(self.sessions.clone(), Arc::clone(&self.providers), None)
-    }
-
-    fn agent_with_web(&self) -> Result<Agent<RecordingConnector>, ModelError> {
+    fn agent(&self) -> Result<Agent<RecordingConnector>, ModelError> {
         Ok(Agent::new(
             self.sessions.clone(),
             Arc::clone(&self.providers),
-            Some(ReqwestTransport::new()?),
+            ReqwestTransport::new()?,
         ))
     }
 
@@ -232,8 +239,8 @@ impl Setup {
     }
 }
 
-async fn run_and_watch<C: Connector, T: HttpTransport + Debug>(
-    agent: &Agent<C, T>,
+async fn run_and_watch<C: Connector>(
+    agent: &Agent<C>,
     req: SendInputRequest,
 ) -> Result<Vec<SessionEvent>, AgentError> {
     let session_id = req.session_id;
@@ -266,7 +273,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     let idle_watch: Vec<_> = agent
         .watch_session_frames(session_id, 0, 0)?
@@ -297,16 +304,22 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
             .any(|event| matches!(event.kind, SessionEventKind::ToolCallStarted { .. }))
     );
     let messages = logged_messages(&setup.sessions, session_id).await?;
-    let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
-    assert_eq!(roles, ["user", "assistant"]);
+    let bodies: Vec<_> = messages.iter().map(|m| &m.body).collect();
+    assert!(
+        matches!(
+            bodies[..],
+            [Message::User { .. }, Message::Assistant { .. }]
+        ),
+        "{bodies:?}"
+    );
     Ok(())
 }
 
 #[tokio::test]
-async fn a_web_transport_adds_web_tools_following_enabled_backends() -> Result<(), Box<dyn Error>> {
+async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
     let s1 = setup.sessions.create(None).await?.id;
-    let agent = setup.agent_with_web()?;
+    let agent = setup.agent()?;
     let _ = run_and_watch(&agent, setup.request(s1)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools
@@ -390,7 +403,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     let Some(directory) = session.directory else {
         return Err("the session stores its directory".into());
     };
-    let agent = setup.agent();
+    let agent = setup.agent()?;
     let _ = run_and_watch(&agent, setup.request(session.id)).await?;
     let prompt = setup.requests()[0]
         .system_prompt
@@ -426,7 +439,7 @@ async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspace
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     assert!(matches!(
         agent
@@ -492,16 +505,12 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("model-a")],
         })
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions, providers, None);
+    let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
 
     let started = agent
         .send_input(SendInputRequest {
@@ -582,16 +591,12 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("model-a")],
         })
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions.clone(), providers, None);
+    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
 
     agent
         .send_input(SendInputRequest {
@@ -641,18 +646,17 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         )),
         "the queued follow-up is cleared: {events:?}"
     );
-    let statuses: Vec<_> = logged_messages(&sessions, session_id)
-        .await?
-        .iter()
-        .map(|message| (message.role(), message.status))
-        .collect();
-    assert_eq!(
-        statuses,
-        [
-            ("user", MessageStatus::Done),
-            ("assistant", MessageStatus::Aborted)
-        ],
-        "the log keeps the aborted turn"
+    let messages = logged_messages(&sessions, session_id).await?;
+    let settled: Vec<_> = messages.iter().map(|m| (&m.body, m.status)).collect();
+    assert!(
+        matches!(
+            settled[..],
+            [
+                (Message::User { .. }, MessageStatus::Done),
+                (Message::Assistant { .. }, MessageStatus::Aborted)
+            ]
+        ),
+        "the log keeps the aborted turn: {settled:?}"
     );
     Ok(())
 }
@@ -672,16 +676,12 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("model-a")],
         })
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
-    let agent: Agent<_> = Agent::new(sessions, providers, None);
+    let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
 
     assert_eq!(agent.active_message_id(session_id), None);
 
@@ -764,17 +764,16 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
 struct SteerAndFollowUpAdapter {
     step: AtomicUsize,
     gate: Arc<Notify>,
-    seen_contexts: Arc<Mutex<Vec<Vec<String>>>>,
+    seen_contexts: Arc<Mutex<Vec<Vec<Message>>>>,
 }
 
 impl Adapter for SteerAndFollowUpAdapter {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let step = self.step.fetch_add(1, Ordering::SeqCst);
-        let texts: Vec<String> = req.messages.iter().map(Message::visible_text).collect();
         self.seen_contexts
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .push(texts);
+            .push(req.messages);
         match step {
             0 => {
                 let cmd = if cfg!(windows) {
@@ -891,17 +890,13 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "m",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![provider_model("m")],
         })
         .await?
         .id;
     let session_id = sessions.create(None).await?.id;
     let workspace = sessions.workspace_path(session_id);
-    let agent: Agent<_> = Agent::new(sessions.clone(), providers, None);
+    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
 
     agent
         .send_input(SendInputRequest {
@@ -987,7 +982,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         &ev.kind,
         SessionEventKind::MessageSettled { message }
             if matches!(&message.body, Message::ToolResult { tool_call_id, is_error: true, .. }
-                if tool_call_id == "t2" && message.body.visible_text() == "Skipped due to user steering.")
+                if tool_call_id == "t2" && message.body.content() == [text_block("Skipped due to user steering.")])
     )));
     let turn_dones = events
         .iter()
@@ -1009,14 +1004,20 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
     assert!(
         contexts[1]
             .iter()
-            .any(|t| t == "Skipped due to user steering.")
+            .any(|m| m.content() == [text_block("Skipped due to user steering.")])
     );
-    assert_eq!(contexts[1].last().map(String::as_str), Some("pivot now"));
     assert_eq!(
-        contexts[2].last().map(String::as_str),
-        Some("one more steer")
+        contexts[1].last().map(Message::content),
+        Some([text_block("pivot now")].as_slice())
     );
-    assert_eq!(contexts[3].last().map(String::as_str), Some("run after"));
+    assert_eq!(
+        contexts[2].last().map(Message::content),
+        Some([text_block("one more steer")].as_slice())
+    );
+    assert_eq!(
+        contexts[3].last().map(Message::content),
+        Some([text_block("run after")].as_slice())
+    );
     Ok(())
 }
 
@@ -1024,7 +1025,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
 async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
     let session_id = setup.sessions.create(None).await?.id;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     let first_events = run_and_watch(
         &agent,
@@ -1085,17 +1086,20 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
         requests[1]
             .messages
             .iter()
-            .map(Message::visible_text)
+            .map(Message::content)
             .collect::<Vec<_>>(),
-        ["root two"]
+        [[text_block("root two")]]
     );
     assert_eq!(
         requests[2]
             .messages
             .iter()
-            .map(Message::visible_text)
+            .map(Message::content)
             .collect::<Vec<_>>(),
-        ["turn one", "branch off assistant"]
+        [
+            [text_block("turn one")],
+            [text_block("branch off assistant")]
+        ]
     );
 
     assert!(matches!(
@@ -1136,7 +1140,7 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
     let session_ws = setup.sessions.workspace_path(session_id);
     fs::create_dir_all(&session_ws)?;
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;
-    let agent = setup.agent();
+    let agent = setup.agent()?;
 
     let mut statuses = Box::pin(agent.watch_session_statuses());
     agent.send_input(setup.request(session_id)).await?;

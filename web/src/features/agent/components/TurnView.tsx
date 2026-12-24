@@ -1,27 +1,22 @@
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ReplyView } from "@/gen/surface/ReplyView";
+import type { TurnView as Turn } from "@/gen/surface/TurnView";
 import { FailureLine } from "@/store/failure-notice";
 import { Button, cn, formatClockTime, formatDuration, Markdown } from "@/ui";
 
-import type { ClientMessage } from "../client-message";
-import { replyState } from "../conversation";
-import type { ConversationTurn } from "../conversation";
-import { messageText } from "../message-text";
-import type { TurnStep } from "../step-details";
-import { buildStepsSummary, stepVerb } from "../step-labels";
 import { StepTimeline } from "./StepTimeline";
-import type { StepTimelineRow } from "./StepTimeline";
 import { TurnReplyActions } from "./TurnReplyActions";
 
 export interface TurnViewProps {
-    turn: ConversationTurn;
-    activePaneStepId: string | undefined;
-    onInspectStep: (step: TurnStep) => void;
+    turn: Turn;
+    /** The step of this turn whose detail is on screen. */
+    activeStepId: string | undefined;
+    onInspectStep: (stepId: string) => void;
     onInspectCode: (code: string, language: string) => void;
-    onRegenerate?:
-        | ((turn: ConversationTurn, reply: ClientMessage) => void)
-        | undefined;
+    /** Asks a question again; absent while no model is selected. */
+    onRegenerate: ((questionId: string) => void) | undefined;
 }
 
 const QED_MARK = (
@@ -33,19 +28,17 @@ const QED_MARK = (
 
 /**
  * Single conversation turn with sticky user card, collapsible step timeline,
- * final reply, and settled actions. Memoized so settled historical turns do not
- * re-render during live-turn streaming deltas or when a live turn starts or
- * ends.
+ * reply, and settled actions. Memoized, so a streamed frame renders only the
+ * turn it changes.
  */
 export const TurnView = memo(function TurnView({
     turn,
-    activePaneStepId,
+    activeStepId,
     onInspectStep,
     onInspectCode,
     onRegenerate,
 }: TurnViewProps) {
     const { t } = useTranslation();
-    const [stepsOpen, setStepsOpen] = useState(false);
 
     const renderCodeActions = useCallback(
         (block: { code: string; language: string }) => (
@@ -61,43 +54,13 @@ export const TurnView = memo(function TurnView({
         [onInspectCode, t],
     );
 
-    const reply = turn.finalReply;
-    const state = replyState(turn);
-    const replyText = reply === undefined ? "" : messageText(reply);
+    const { questionId, reply, state, steps } = turn;
+    const replyText = reply?.text ?? "";
     const showReply = replyText !== "";
-    const showAborted = state === "aborted";
-    const settledReply = state === "done" ? reply : undefined;
-    const footerMeta =
-        settledReply === undefined
-            ? undefined
-            : turnFooterMeta(turn, settledReply);
-    const rows: StepTimelineRow[] = turn.steps.map((step) => {
-        const meta = step.selfHealed
-            ? t("agent.selfHealed")
-            : step.isError
-              ? t("agent.toolCall.failed")
-              : undefined;
-        return {
-            id: step.id,
-            verb: stepVerb(step, t),
-            argument:
-                step.argument === ""
-                    ? step.kind === "thinking"
-                        ? t("agent.thinkingInProgress")
-                        : (step.toolName ?? "")
-                    : step.argument,
-            plainArgument: step.plainArgument,
-            warn: step.isError,
-            active: activePaneStepId === step.id,
-            onSelect: () => onInspectStep(step),
-            meta,
-            via: step.via,
-        };
-    });
 
     return (
         <div
-            data-turn-id={turn.id}
+            data-turn-id={turn.key}
             className="group/turn flex flex-col"
         >
             <div
@@ -105,51 +68,53 @@ export const TurnView = memo(function TurnView({
                 className="sticky top-2.5 z-10 mb-3.5 flex items-baseline gap-4 rounded-lg bg-selected px-3.5 py-2.5 text-reading font-normal text-foreground sm:-mx-3.5"
             >
                 <div className="min-w-0 flex-1 wrap-break-word">
-                    {messageText(turn.userMessage)}
+                    {turn.question}
                 </div>
                 <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
-                    {formatClockTime(turn.userMessage.createdAt)}
+                    {formatClockTime(turn.askedAt)}
                 </time>
             </div>
-            {turn.steps.length > 0 && (
-                <div className={cn((showReply || showAborted) && "mb-3")}>
+            {steps.length > 0 && (
+                <div
+                    className={cn(
+                        (showReply || state.case === "aborted") && "mb-3",
+                    )}
+                >
                     <StepTimeline
-                        summary={buildStepsSummary(turn.steps, t)}
-                        outcome={t("agent.stepCount", {
-                            count: turn.steps.length,
-                        })}
-                        open={stepsOpen}
-                        onOpenChange={setStepsOpen}
-                        rows={rows}
+                        steps={steps}
+                        summary={turn.summary}
+                        activeStepId={activeStepId}
+                        onSelectStep={onInspectStep}
                     />
                 </div>
             )}
             {showReply && (
                 <Markdown
-                    streaming={state === "streaming"}
-                    endMark={state === "done" ? QED_MARK : undefined}
+                    streaming={state.case === "open"}
+                    endMark={state.case === "done" ? QED_MARK : undefined}
                     renderCodeActions={renderCodeActions}
                 >
                     {replyText}
                 </Markdown>
             )}
-            {settledReply !== undefined && (
+            {state.case === "done" && reply !== undefined && (
                 <div className="mt-2">
                     <TurnReplyActions
                         text={replyText}
-                        meta={footerMeta}
+                        meta={replyMeta(reply)}
                         onRegenerate={
-                            onRegenerate === undefined
+                            onRegenerate === undefined ||
+                            questionId === undefined
                                 ? undefined
-                                : () => onRegenerate(turn, settledReply)
+                                : () => onRegenerate(questionId)
                         }
                     />
                 </div>
             )}
-            {state === "error" && (
+            {state.case === "failed" && (
                 <div className="mt-1.5 text-small text-destructive">
                     <FailureLine
-                        failure={reply?.failure}
+                        failure={state.value}
                         t={t}
                     />
                 </div>
@@ -159,7 +124,7 @@ export const TurnView = memo(function TurnView({
                     {t("session.contentFiltered")}
                 </p>
             )}
-            {showAborted && (
+            {state.case === "aborted" && (
                 <p className="mt-1.5 text-small text-subtle-foreground">
                     {t("agent.abortedNotice")}
                 </p>
@@ -168,19 +133,11 @@ export const TurnView = memo(function TurnView({
     );
 });
 
-function turnFooterMeta(
-    turn: ConversationTurn,
-    reply: ClientMessage,
-): string | undefined {
-    const thinking = reply.blocks.findLast(
-        (block) => block.case === "thinking",
-    );
-    const startMs = turn.userMessage.createdAt;
-    const endMs = thinking?.value.finishedAt ?? reply.createdAt;
-    const durationText =
-        endMs > startMs ? formatDuration(endMs - startMs) : undefined;
-    const parts = [reply.model, durationText].filter(
-        (part): part is string => part !== undefined,
-    );
+/** The model of `reply` and how long it took, as far as either is known. */
+function replyMeta({ model, elapsedMs }: ReplyView): string | undefined {
+    const parts = [
+        model,
+        elapsedMs === undefined ? undefined : formatDuration(elapsedMs),
+    ].filter((part) => part !== undefined);
     return parts.length > 0 ? parts.join(" · ") : undefined;
 }

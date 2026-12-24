@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { Session } from "@/gen/wire/Session";
-import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
+import {
+    failureDetail,
+    fieldViolationTexts,
+    formFailureTexts,
+} from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import type { ClientFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
 import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
 import {
@@ -111,7 +115,7 @@ function RenameSessionDialog({
                         <FieldError>
                             <FailureLines
                                 lines={titleLines}
-                                detail={failure.detail}
+                                detail={failureDetail(failure)}
                                 t={t}
                             />
                         </FieldError>

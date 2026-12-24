@@ -1,11 +1,10 @@
 use std::env;
-use std::fmt::Debug;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
 use lemma_core::Connector;
-use lemma_exec::adapter::{HttpTransport, ReqwestTransport};
+use lemma_exec::adapter::ReqwestTransport;
 use lemma_exec::tool::{
     BashTool, CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry, WriteFileTool,
 };
@@ -27,20 +26,20 @@ use crate::agent::web_tools::{self, PreparedWebBackends};
 /// Dispatches user inputs, coordinates in-memory session trees and append logs,
 /// streams session events and global statuses, and aborts active runs.
 #[derive(Debug)]
-pub struct Agent<C: Connector, T = ReqwestTransport> {
+pub struct Agent<C: Connector> {
     pub(super) sessions: SessionService,
     providers: Arc<ProviderService<C>>,
-    web_http: Option<T>,
+    web_http: ReqwestTransport,
     pub(super) open_sessions: Arc<OpenSessions<C::Adapter>>,
 }
 
-impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
+impl<C: Connector> Agent<C> {
     /// Creates the agent over the session and provider domains.
     #[must_use]
     pub fn new(
         sessions: SessionService,
         providers: Arc<ProviderService<C>>,
-        web_http: Option<T>,
+        web_http: ReqwestTransport,
     ) -> Self {
         let open_sessions = Arc::new(OpenSessions::new(sessions.clone()));
         Self {
@@ -78,8 +77,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
                 &req.params,
             )
             .await?;
-        let web_backends =
-            web_tools::load_web_backends(&self.providers, self.web_http.is_some()).await;
+        let web_backends = web_tools::load_web_backends(&self.providers).await;
         let session = self
             .sessions
             .find(req.session_id)
@@ -90,7 +88,7 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
             &session,
             &cancel,
             web_backends,
-            self.web_http.as_ref(),
+            &self.web_http,
         )
         .await?;
 
@@ -133,12 +131,12 @@ impl<C: Connector, T: HttpTransport + Debug> Agent<C, T> {
     }
 }
 
-async fn session_tools<T: HttpTransport + Debug>(
+async fn session_tools(
     sessions: &SessionService,
     session: &Session,
     cancel: &CancelToken,
     web_backends: PreparedWebBackends,
-    web_http: Option<&T>,
+    web_http: &ReqwestTransport,
 ) -> Result<ToolRuntime<LocalExecEnv>, AgentError> {
     let env = match &session.directory {
         Some(directory) => LocalExecEnv::open(Path::new(directory), cancel.clone())

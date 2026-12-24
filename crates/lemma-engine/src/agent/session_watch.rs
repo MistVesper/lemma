@@ -322,7 +322,6 @@ mod tests {
                 title: String::new(),
                 leaf_id: None,
                 directory: None,
-                created_at: Utc::now(),
                 updated_at: Utc::now(),
             };
             sessions.record_append(&session);

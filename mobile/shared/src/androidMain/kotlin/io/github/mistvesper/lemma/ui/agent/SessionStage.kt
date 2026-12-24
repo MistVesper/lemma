@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,24 +31,25 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.surface.SurfacePhase
+import io.github.mistvesper.lemma.surface.TreeRowKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
+import io.github.mistvesper.lemma.ui.components.FailureNoticeText
+import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.plainTextClipEntry
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_reconnecting
 import lemma.mobile.shared.generated.resources.common_app_name
 import lemma.mobile.shared.generated.resources.common_copy_details
-import lemma.mobile.shared.generated.resources.session_open_provider_settings
-import lemma.mobile.shared.generated.resources.session_retry_with_model
-import lemma.mobile.shared.generated.resources.session_rewind_banner
-import lemma.mobile.shared.generated.resources.session_rewind_restore
+import lemma.mobile.shared.generated.resources.common_retry
 import lemma.mobile.shared.generated.resources.session_select_model
-import lemma.mobile.shared.generated.resources.session_switch_model_retry
 import lemma.mobile.shared.generated.resources.sidebar_new_session
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The open session stage under its top bar, rendering immutable [AgentViewModel.entries], stream
- * status, composer, and one mutually exclusive [SessionSheet] at a time.
+ * The open session under its top bar: its turns, the state of its run, the composer, and one
+ * mutually exclusive [SessionSheet] at a time.
  */
 @Composable
 internal fun SessionStage(
@@ -69,35 +70,44 @@ internal fun SessionStage(
     val closeSheet = { sheet = SessionSheet.None }
     val openModelPicker = { sheet = SessionSheet.ModelPicker }
     val openTree = { sheet = SessionSheet.Tree }
+    val session = viewModel.openSession
+    val status = session?.status
     SideEffect(Unit) { viewModel.loadProviders() }
     FailureSnackbar(viewModel.error, snackbar, viewModel::dismissError)
 
     Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
         SessionTopBar(
             title =
-                if (viewModel.openSession == null) {
+                if (session == null) {
                     stringResource(Res.string.common_app_name)
                 } else {
                     sessionTitle?.takeIf { it.isNotBlank() }
                         ?: stringResource(Res.string.sidebar_new_session)
                 },
             onOpenDrawer = onOpenDrawer,
-            onOpenTree = openTree.takeIf { viewModel.openSession != null },
+            onOpenTree = openTree.takeIf { session != null },
         )
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            key(viewModel.openSession?.id) {
-                MessageList(
-                    entries = viewModel.entries,
-                    providers = viewModel.providers,
-                    canRegenerate = !viewModel.turnRunning,
-                    onRegenerate = viewModel::regenerate,
-                    onOpenStep = { step -> sheet = SessionSheet.Step(step.id) },
-                    onOpenCode = { messageId, blockIndex ->
-                        sheet = SessionSheet.Code(messageId, blockIndex)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
+            when (val phase = status?.phase) {
+                SurfacePhase.Loading -> Unit
+                is SurfacePhase.LoadFailed ->
+                    LoadFailure(failureNotice(phase.v1), onRetry = viewModel::reload)
+                SurfacePhase.Ready,
+                null ->
+                    key(session?.id) {
+                        MessageList(
+                            turns = session?.turns.orEmpty(),
+                            providers = viewModel.providers,
+                            canRegenerate = !viewModel.turnRunning,
+                            onRegenerate = viewModel::regenerate,
+                            onOpenStep = { sheet = SessionSheet.Step(it) },
+                            onOpenCode = { messageId, blockIndex ->
+                                sheet = SessionSheet.Code(messageId, blockIndex)
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
             }
             SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter)) {
                 Snackbar(
@@ -108,7 +118,7 @@ internal fun SessionStage(
                 )
             }
         }
-        if (viewModel.live?.reconnecting == true) {
+        if (status?.run?.reconnecting == true) {
             Text(
                 text = stringResource(Res.string.agent_reconnecting),
                 style = LemmaTheme.typography.small,
@@ -120,6 +130,7 @@ internal fun SessionStage(
             value = viewModel.input,
             onValueChange = viewModel::changeInput,
             turnRunning = viewModel.turnRunning,
+            hasModel = viewModel.selection != null,
             onSend = { viewModel.send(createSession) },
             onSteer = viewModel::steer,
             modelLabel =
@@ -131,25 +142,18 @@ internal fun SessionStage(
             onOpenModelPicker = openModelPicker,
             focusRequester = composerFocus,
         ) {
-            ComposerNotice(
-                rewinding = viewModel.rewinding,
-                failure = viewModel.turnFailure,
-                model = viewModel.selection?.model,
-                onRestore = viewModel::cancelRewind,
-                onSwitchModel = openModelPicker,
-                onRetry = viewModel::retry,
-                onOpenProvider = onOpenProvider,
-                onNewSession = viewModel::newSession,
-            )
-            viewModel.live?.let { live ->
-                RunningStatusRow(
-                    step = runningStep(viewModel.liveSteps, live.reconnecting).text(),
-                    startedAt = viewModel.turnStartedAt,
-                    queuedCount = live.queued.size,
-                    warn = live.reconnecting,
-                    onStop = viewModel::stop,
+            status?.dock?.let {
+                ComposerDock(
+                    dock = it,
+                    model = viewModel.selection?.model,
+                    onRestore = viewModel::cancelRewind,
+                    onRetry = viewModel::regenerate,
+                    onSwitchModel = openModelPicker,
+                    onOpenProvider = onOpenProvider,
+                    onNewSession = viewModel::newSession,
                 )
             }
+            status?.run?.let { RunningStatusRow(run = it, onStop = viewModel::stop) }
         }
     }
 
@@ -158,8 +162,8 @@ internal fun SessionStage(
             ModelPickerSheet(
                 providers = viewModel.providers,
                 selection = viewModel.selection,
-                onSelect = { selection ->
-                    viewModel.selectModel(selection)
+                onSelect = { choice ->
+                    viewModel.selectModel(choice)
                     closeSheet()
                 },
                 onManageProviders = {
@@ -168,36 +172,43 @@ internal fun SessionStage(
                 },
                 onDismiss = closeSheet,
             )
-        is SessionSheet.Step -> {
-            val entries = viewModel.entries
-            val step =
-                remember(entries, activeSheet.stepId) { entries.findStep(activeSheet.stepId) }
-            step?.let { StepDetailSheet(step = it, onDismiss = closeSheet) }
-        }
-        is SessionSheet.Code -> {
-            val messages = viewModel.path
-            val resolved =
-                remember(messages, activeSheet.messageId, activeSheet.blockIndex) {
-                    findCodeBlock(messages, activeSheet.messageId, activeSheet.blockIndex)
-                }
-            resolved?.let { CodeSheet(it.code, it.language, onDismiss = closeSheet) }
-        }
-        SessionSheet.Tree -> {
-            val tree by remember { derivedStateOf { viewModel.buildSessionTree() } }
-            tree?.let {
-                SessionTreeSheet(
-                    tree = it,
+        is SessionSheet.Step ->
+            session?.let { InspectedStep(it, activeSheet.stepId, onDismiss = closeSheet) }
+        is SessionSheet.Code ->
+            session?.let { OpenedCode(it.turns, activeSheet, onDismiss = closeSheet) }
+        SessionSheet.Tree ->
+            session?.let {
+                OpenedTree(
+                    session = it,
                     navigable = !viewModel.turnRunning,
                     onSelect = { row ->
                         closeSheet()
-                        viewModel.openTreeRow(row, composerFocus)
+                        if (row.kind == TreeRowKind.QUESTION) {
+                            viewModel.rewind(row.id)
+                            composerFocus.requestFocus()
+                        } else {
+                            viewModel.switchLeaf(row.id)
+                        }
                     },
                     onSaveLabel = viewModel::labelMessage,
                     onDismiss = closeSheet,
                 )
             }
+        SessionSheet.None -> Unit
+    }
+}
+
+/** Why the messages could not be loaded, with a button that tries again. */
+@Composable
+private fun LoadFailure(notice: FailureNotice, onRetry: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FailureNoticeText(notice)
+            LemmaButton(text = stringResource(Res.string.common_retry), onClick = onRetry)
         }
-        else -> Unit
     }
 }
 
@@ -228,70 +239,5 @@ private fun FailureSnackbar(
             clipboard.setClipEntry(plainTextClipEntry(current.first.detail))
         }
         dismiss()
-    }
-}
-
-@Composable
-private fun ComposerNotice(
-    rewinding: Boolean,
-    failure: TurnFailure?,
-    model: String?,
-    onRestore: () -> Unit,
-    onSwitchModel: () -> Unit,
-    onRetry: () -> Unit,
-    onOpenProvider: (String) -> Unit,
-    onNewSession: () -> Unit,
-) {
-    if (rewinding) {
-        ComposerDock(
-            message = stringResource(Res.string.session_rewind_banner),
-            color = LemmaTheme.colors.mutedForeground,
-        ) {
-            ComposerAction(
-                text = stringResource(Res.string.session_rewind_restore),
-                primary = false,
-                onClick = onRestore,
-            )
-        }
-        return
-    }
-    if (failure == null) return
-    val actions = failureActions(failure.failure)
-    if (actions.isEmpty()) return
-    ComposerDock(message = null) {
-        actions.forEachIndexed { index, action ->
-            ComposerAction(
-                text = action.label(failure, model),
-                primary = index == 0,
-                onClick = {
-                    when (action) {
-                        FailureAction.Retry -> onRetry()
-                        FailureAction.SwitchModel -> onSwitchModel()
-                        FailureAction.OpenProviderSettings -> onOpenProvider(failure.providerId)
-                        FailureAction.NewSession -> onNewSession()
-                    }
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun FailureAction.label(failure: TurnFailure, model: String?): String =
-    when (this) {
-        FailureAction.Retry ->
-            stringResource(Res.string.session_retry_with_model, model ?: failure.model)
-        FailureAction.SwitchModel -> stringResource(Res.string.session_switch_model_retry)
-        FailureAction.OpenProviderSettings ->
-            stringResource(Res.string.session_open_provider_settings)
-        FailureAction.NewSession -> stringResource(Res.string.sidebar_new_session)
-    }
-
-private fun AgentViewModel.openTreeRow(row: TreeRow, composerFocus: FocusRequester) {
-    if (row.question) {
-        rewind(row.id)
-        composerFocus.requestFocus()
-    } else {
-        switchLeaf(row.id)
     }
 }

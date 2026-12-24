@@ -67,7 +67,7 @@ mod tests {
     };
     use lemma_exec::tool::CancelToken;
     use lemma_store::session::Session as SessionMeta;
-    use serde_json::Map;
+    use serde_json::json;
 
     use super::*;
     use crate::agent::branch_target::BranchTarget;
@@ -92,7 +92,6 @@ mod tests {
                 title: String::new(),
                 leaf_id: messages.last().map(|message| message.id),
                 directory: None,
-                created_at: now(),
                 updated_at: now(),
             };
             Self {
@@ -200,7 +199,7 @@ mod tests {
     }
 
     fn call(id: &str) -> ContentBlock {
-        ContentBlock::ToolCall(ToolCall::new(id, "bash", Map::new()))
+        ContentBlock::ToolCall(ToolCall::from_value(id, "bash", json!({}), None))
     }
 
     fn step(number: u128, stop_reason: StopReason, blocks: Vec<ContentBlock>) -> Input {
@@ -223,7 +222,7 @@ mod tests {
 
     fn tool_finished(call_id: &str) -> Input {
         Input::ToolFinished {
-            call: ToolCall::new(call_id, "bash", Map::new()),
+            call: ToolCall::from_value(call_id, "bash", json!({}), None),
             started_at: now(),
             outcome: ToolOutcome {
                 content: "ok".to_owned(),
@@ -316,7 +315,6 @@ mod tests {
     fn a_missing_ancestor_is_an_error() {
         let orphan = persist::settled(
             Uuid::from_u128(1),
-            Uuid::from_u128(900),
             Some(Uuid::from_u128(404)),
             persist::user("input".to_owned()),
             now(),

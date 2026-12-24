@@ -65,7 +65,7 @@ export function selectChecks(
         touches(RUST_WORKSPACE_FILES) ||
         (touchesCrates && touchedRustCrates.length === 0);
     const rust = rustWorkspace || rustCrates.length > 0;
-    const wire = touchesCode(/^crates\/lemma-core\/src\//u);
+    const wire = touchesCode(/^crates\/lemma-(?:core|surface)\/src\//u);
     const web =
         wire ||
         design ||
@@ -120,6 +120,11 @@ export function selectChecks(
                 `cargo clippy ${packages} --all-targets -- -D warnings`,
                 `cargo nextest run ${packages}`,
             );
+            if (rustCrates.includes("lemma-surface")) {
+                add(
+                    "cargo clippy -p lemma-surface --target wasm32-unknown-unknown -- -D warnings",
+                );
+            }
         }
     }
     if (mobile) {

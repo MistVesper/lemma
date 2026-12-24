@@ -18,7 +18,7 @@ use lemma_core::{
 };
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
-use crate::common::{append_logged, logged_messages, setup};
+use crate::common::{append_logged, logged_messages, setup, text_block};
 
 static NEXT_MILLIS: AtomicI64 = AtomicI64::new(1_700_000_000_000);
 
@@ -49,12 +49,11 @@ impl Adapter for RecordingAdapter {
     }
 }
 
-fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMessage {
+fn stored(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
     let now = DateTime::from_timestamp_millis(NEXT_MILLIS.fetch_add(1, Ordering::Relaxed))
         .unwrap_or_default();
     StoredMessage {
         id: Uuid::new_v4(),
-        session_id,
         parent_id,
         body,
         status: MessageStatus::Done,
@@ -82,7 +81,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
     let env = setup(RecordingAdapter(Arc::clone(&recorded)), false).await?;
 
     let root = stored(
-        env.session_id,
         None,
         Message::User {
             content: vec![ContentBlock::Text(TextContent {
@@ -91,7 +89,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let mixed = stored(
-        env.session_id,
         Some(root.id),
         Message::Assistant {
             content: vec![
@@ -110,7 +107,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let result = stored(
-        env.session_id,
         Some(mixed.id),
         Message::ToolResult {
             tool_call_id: "c1".to_owned(),
@@ -125,7 +121,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let calls_only = stored(
-        env.session_id,
         Some(result.id),
         Message::Assistant {
             content: vec![
@@ -142,7 +137,6 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         },
     );
     let last_result = stored(
-        env.session_id,
         Some(calls_only.id),
         Message::ToolResult {
             tool_call_id: "c2".to_owned(),
@@ -156,6 +150,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
     );
     append_logged(
         &env.sessions,
+        env.session_id,
         &[&root, &mixed, &result, &calls_only, &last_result],
     )
     .await?;
@@ -169,22 +164,17 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         .ok_or("request not recorded")?;
     assert_eq!(recorded.tools, 0, "no tool specs");
     assert_eq!(recorded.messages.len(), 3, "tool messages stripped");
-    assert_eq!(recorded.messages[0].visible_text(), "old question");
-    assert_eq!(recorded.messages[1].visible_text(), "kept text");
+    assert_eq!(recorded.messages[0].content(), [text_block("old question")]);
     assert_eq!(
-        recorded.messages[1].tool_calls().count(),
-        0,
-        "call stripped"
+        recorded.messages[1].content(),
+        [text_block("kept text")],
+        "web search and call stripped"
     );
-    assert!(
-        matches!(
-            &recorded.messages[1],
-            Message::Assistant { content, .. } if content.len() == 1
-        ),
-        "web search and call stripped: {:?}",
-        recorded.messages[1]
+    assert_eq!(
+        recorded.messages[2].content(),
+        [text_block("hello")],
+        "new user"
     );
-    assert_eq!(recorded.messages[2].visible_text(), "hello", "new user");
     let stored = logged_messages(&env.sessions, env.session_id).await?;
     assert_eq!(
         stored.len(),
@@ -200,14 +190,9 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
         "{:?}",
         stored[5]
     );
+    assert_eq!(stored[1].body, mixed.body, "stored call remains");
     assert_eq!(
-        stored[1].body.tool_calls().count(),
-        1,
-        "stored call remains"
-    );
-    assert_eq!(
-        stored[3].body.tool_calls().count(),
-        1,
+        stored[3].body, calls_only.body,
         "empty projection remains stored"
     );
     assert_eq!(stored[7].api_format, Some(ApiFormat::OpenAiCompatible));

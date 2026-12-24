@@ -1,9 +1,10 @@
 import type { ParseKeys, TFunction } from "i18next";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import type { FailureReason } from "@/gen/wire/FailureReason";
 import type { Field } from "@/gen/wire/Field";
 import type { FieldRule } from "@/gen/wire/FieldRule";
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
-import type { ClientFailure, ClientFailureReason } from "@/rpc/errors";
 
 type NameOf<Variant> = Variant extends string
     ? Variant
@@ -12,7 +13,9 @@ type NameOf<Variant> = Variant extends string
 /** Name of a request field, without the model row it may belong to. */
 export type FieldName = NameOf<Field>;
 
-type PlainReason = Extract<ClientFailureReason, string>;
+type PlainReason = Extract<FailureReason, string>;
+
+type ClientReason = Exclude<ClientFailure["case"], "answered">;
 
 type FailureKey<Group extends string> = Extract<
     ParseKeys,
@@ -40,9 +43,12 @@ const REASON_KEYS = {
     provider_timeout: "failure.reason.providerTimeout",
     reply_interrupted: "failure.reason.replyInterrupted",
     internal: "failure.reason.internal",
+} as const satisfies Record<PlainReason, FailureKey<"reason">>;
+
+const CLIENT_KEYS = {
     engineDisconnected: "failure.client.engineDisconnected",
     requestTimeout: "failure.client.requestTimeout",
-} as const satisfies Record<PlainReason, FailureKey<"reason" | "client">>;
+} as const satisfies Record<ClientReason, FailureKey<"client">>;
 
 const FIELD_KEYS = {
     provider_identifier: "failure.field.providerIdentifier",
@@ -64,13 +70,13 @@ const RULE_KEYS = {
 
 /**
  * Localized text of `failure`: one line per field violation, or the text of its
- * reason; an absent failure reads as the general internal text.
+ * reason.
  */
-export function failureText(
-    failure: ClientFailure | undefined,
-    t: TFunction,
-): string {
-    const reason = failure?.reason ?? "internal";
+export function failureText(failure: ClientFailure, t: TFunction): string {
+    if (failure.case !== "answered") {
+        return t(CLIENT_KEYS[failure.case]);
+    }
+    const { reason } = failure.value;
     if (typeof reason === "string") {
         return t(REASON_KEYS[reason]);
     }
@@ -79,6 +85,11 @@ export function failureText(
         : reason.invalid_fields
               .map((violation) => violationText(violation, t))
               .join("\n");
+}
+
+/** English diagnostic of `failure`; empty when its text says everything. */
+export function failureDetail(failure: ClientFailure): string {
+    return failure.case === "answered" ? failure.value.detail : "";
 }
 
 /** Localized lines of the violations of `failure` that name `field`. */
@@ -156,7 +167,11 @@ export function violatedModelIndex({
         : field.model_context_window.model_index;
 }
 
-function fieldViolations({ reason }: ClientFailure): readonly FieldViolation[] {
+function fieldViolations(failure: ClientFailure): readonly FieldViolation[] {
+    if (failure.case !== "answered") {
+        return [];
+    }
+    const { reason } = failure.value;
     return typeof reason === "string" ? [] : reason.invalid_fields;
 }
 

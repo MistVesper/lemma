@@ -31,45 +31,34 @@ async fn replays(chat: &Chat) -> bool {
 }
 
 #[tokio::test]
-async fn a_watch_holds_the_run_it_received_until_it_is_cancelled_or_dropped()
--> Result<(), Box<dyn Error>> {
-    let endings: [fn(&mut Option<Watch>); 2] = [
-        |watch| watch.iter().for_each(Watch::cancel),
-        |watch| *watch = None,
-    ];
-    for end in endings {
-        let chat = Chat::open().await?;
-        let mut watch = Some(watch_finished_run(&chat).await);
-        assert!(replays(&chat).await, "the watch keeps the run in memory");
+async fn a_watch_holds_the_run_it_received_until_it_is_dropped() -> Result<(), Box<dyn Error>> {
+    let chat = Chat::open().await?;
+    let watch = watch_finished_run(&chat).await;
+    assert!(replays(&chat).await, "the watch keeps the run in memory");
 
-        end(&mut watch);
+    drop(watch);
 
-        time::timeout(Duration::from_secs(5), async {
-            while replays(&chat).await {
-                time::sleep(Duration::from_millis(1)).await;
-            }
-        })
-        .await?;
-        chat.engine.close().await;
-    }
+    time::timeout(Duration::from_secs(5), async {
+        while replays(&chat).await {
+            time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await?;
+    chat.engine.close().await;
     Ok(())
 }
 
 #[tokio::test]
-async fn cancelling_ends_a_watch_that_waits_and_leaves_the_run_alone() -> Result<(), Box<dyn Error>>
-{
+async fn dropping_a_watch_that_waits_leaves_the_run_alone() -> Result<(), Box<dyn Error>> {
     let chat = Chat::open().await?;
     chat.send(chat.input("hang", "hi")).await;
     let watch = chat.watch(0, 0);
     let is_partial = |kind: &SessionEventKind| matches!(kind, SessionEventKind::TextDelta(_));
     events_until(&watch, |event| is_partial(&event.kind)).await;
-    let mut waiting = Box::pin(watch.next());
-    assert!(futures::poll!(&mut waiting).is_pending());
+    assert!(futures::poll!(Box::pin(watch.next())).is_pending());
 
-    watch.cancel();
+    drop(watch);
 
-    assert_eq!(waiting.await, None);
-    assert_eq!(watch.next().await, None);
     assert!(chat.tree().await.active_message_id.is_some());
     chat.engine.close().await;
     Ok(())

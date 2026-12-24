@@ -1,12 +1,68 @@
+import { useMemo, useState } from "react";
+
+import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { Provider } from "@/gen/wire/Provider";
 import { useStoredValue } from "@/store/useStoredValue";
 import type { StoredCodec } from "@/store/useStoredValue";
+import { pickModel } from "@/surface/surface";
 
-export interface ModelSelection {
-    providerId: string;
-    model: string;
+/** A model the user chose while `over` was the latest reply model. */
+interface PickedModel {
+    choice: ModelChoice;
+    over: ModelChoice | undefined;
 }
 
-function isModelSelection(value: unknown): value is ModelSelection {
+const MODEL_CODEC: StoredCodec<ModelChoice | null> = {
+    parse: (raw) => {
+        if (raw === null) {
+            return null;
+        }
+        try {
+            const parsed: unknown = JSON.parse(raw);
+            return isModelChoice(parsed) ? parsed : null;
+        } catch {
+            return null;
+        }
+    },
+    serialize: (choice) => JSON.stringify(choice),
+};
+
+/**
+ * The model the next turn runs on. `lastModel`, the latest reply model on the
+ * active path, comes before the stored choice and the first offered model; a
+ * model the user picks comes first until `lastModel` changes.
+ */
+export function useModelSelection(
+    providers: readonly Provider[],
+    lastModel: ModelChoice | undefined,
+): { model: ModelChoice | null; selectModel: (choice: ModelChoice) => void } {
+    const [stored, setStored] = useStoredValue("lemma.model", MODEL_CODEC);
+    const [picked, setPicked] = useState<PickedModel | null>(null);
+    const lastUsed =
+        picked !== null && isSameModel(picked.over, lastModel)
+            ? picked.choice
+            : lastModel;
+    const model = useMemo(
+        () => pickModel(providers, lastUsed, stored ?? undefined),
+        [providers, lastUsed, stored],
+    );
+
+    const selectModel = (choice: ModelChoice) => {
+        setPicked({ choice, over: lastModel });
+        setStored(choice);
+    };
+
+    return { model, selectModel };
+}
+
+function isSameModel(
+    a: ModelChoice | undefined,
+    b: ModelChoice | undefined,
+): boolean {
+    return a?.providerId === b?.providerId && a?.model === b?.model;
+}
+
+function isModelChoice(value: unknown): value is ModelChoice {
     return (
         typeof value === "object" &&
         value !== null &&
@@ -17,42 +73,4 @@ function isModelSelection(value: unknown): value is ModelSelection {
         typeof value.model === "string" &&
         value.model !== ""
     );
-}
-
-const MODEL_CODEC: StoredCodec<ModelSelection | null> = {
-    parse: (raw) => {
-        if (raw === null) {
-            return null;
-        }
-        try {
-            const parsed: unknown = JSON.parse(raw);
-            return isModelSelection(parsed) ? parsed : null;
-        } catch {
-            return null;
-        }
-    },
-    serialize: (selection) => JSON.stringify(selection),
-};
-
-/** The stored model choice while `options` offers it, else the first option. */
-export function useModelSelection(options: ModelSelection[]) {
-    const [stored, setStored] = useStoredValue("lemma.model", MODEL_CODEC);
-    const storedOffered =
-        stored !== null &&
-        options.some(
-            (o) =>
-                o.providerId === stored.providerId && o.model === stored.model,
-        );
-    const first = options.at(0);
-    const model: ModelSelection | null = storedOffered
-        ? stored
-        : first === undefined
-          ? null
-          : { providerId: first.providerId, model: first.model };
-
-    const selectModel = (selection: ModelSelection) => {
-        setStored(selection);
-    };
-
-    return { model, selectModel };
 }

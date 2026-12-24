@@ -1,5 +1,7 @@
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import { offersBuiltinWebSearch } from "@/surface/surface";
 
 /** A capability badge shown on a model row. */
 export type ModelCapability =
@@ -22,48 +24,29 @@ const CAPABILITY_ORDER: readonly ModelCapability[] = [
 ];
 
 /**
- * The capabilities a model's declared capabilities give it, plus reasoning and
- * web search from parameters `paramCatalog` marks as reasoning or web ones.
+ * The capabilities `model` declares, plus reasoning from parameters
+ * `paramCatalog` marks as reasoning ones and the web search its vendor offers
+ * under `apiFormat`.
  */
 export function modelCapabilities(
     model: Pick<Model, "capabilities" | "params">,
+    apiFormat: ApiFormat,
     paramCatalog: readonly ParamCatalogItem[],
 ): ModelCapability[] {
-    const caps = model.capabilities;
-    const mounted = new Set(model.params.map((param) => param.key));
-    const mountsParam = (matches: (item: ParamCatalogItem) => boolean) =>
-        paramCatalog.some(
-            (item) => mounted.has(item.template.key) && matches(item),
-        );
-    const found = new Set<ModelCapability>();
-    if (caps.image_input) {
-        found.add("image");
-    }
-    if (caps.audio_input) {
-        found.add("audio");
-    }
-    if (caps.video_input) {
-        found.add("video");
-    }
-    if (caps.file_input) {
-        found.add("file");
-    }
-    if (caps.tools) {
-        found.add("tools");
-    }
-    if (mountsParam((item) => item.reasoning)) {
-        found.add("reasoning");
-    }
-    if (
-        caps.deepseek_web_search ||
-        caps.glm_web_search ||
-        caps.google_search ||
-        caps.url_context ||
-        mountsParam((item) => item.surface === "web")
-    ) {
-        found.add("web");
-    }
-    return CAPABILITY_ORDER.filter((capability) => found.has(capability));
+    const { capabilities, params } = model;
+    const has: Record<ModelCapability, boolean> = {
+        image: capabilities.image_input,
+        audio: capabilities.audio_input,
+        video: capabilities.video_input,
+        file: capabilities.file_input,
+        tools: capabilities.tools,
+        reasoning: paramCatalog.some(
+            ({ reasoning, template }) =>
+                reasoning && params.some(({ key }) => key === template.key),
+        ),
+        web: offersBuiltinWebSearch(apiFormat, capabilities, params),
+    };
+    return CAPABILITY_ORDER.filter((capability) => has[capability]);
 }
 
 /**

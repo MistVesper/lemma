@@ -78,7 +78,6 @@ class SessionScreenTest {
                 settings = SettingsRepository(MapSettings()),
                 savedState = SavedStateHandle(),
                 defaultDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
-                commitIntervalMillis = 0L,
             )
         val sessions = SessionListViewModel(api, agent)
         compose.setContent {

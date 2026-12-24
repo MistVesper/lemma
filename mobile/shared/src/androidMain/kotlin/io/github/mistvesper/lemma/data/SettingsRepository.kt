@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.data
 
 import com.russhwolf.settings.Settings
+import io.github.mistvesper.lemma.surface.ModelChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,13 +40,13 @@ class SettingsRepository(private val settings: Settings) {
         _language.value = preference
     }
 
-    fun getModelSelection(): ModelSelection? {
+    fun getModelChoice(): ModelChoice? {
         val providerId = settings.getStringOrNull(KEY_DEFAULT_PROVIDER_ID) ?: return null
-        return ModelSelection(providerId, settings.getString(KEY_DEFAULT_MODEL, ""))
+        return ModelChoice(providerId, settings.getString(KEY_DEFAULT_MODEL, ""))
     }
 
-    fun setModelSelection(selection: ModelSelection) {
-        settings.putString(KEY_DEFAULT_PROVIDER_ID, selection.providerId)
-        settings.putString(KEY_DEFAULT_MODEL, selection.model)
+    fun setModelChoice(choice: ModelChoice) {
+        settings.putString(KEY_DEFAULT_PROVIDER_ID, choice.providerId)
+        settings.putString(KEY_DEFAULT_MODEL, choice.model)
     }
 }

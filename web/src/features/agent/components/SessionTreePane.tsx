@@ -1,10 +1,14 @@
+import type { TFunction } from "i18next";
 import { useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { TreeRow } from "@/gen/surface/TreeRow";
+import type { TreeTitle } from "@/gen/surface/TreeTitle";
+import { failureText } from "@/i18n/failure-text";
 import { cn, DrawerHeader, SearchInput } from "@/ui";
 
-import type { SessionTreeRow } from "../session-tree";
+import { useActiveSessionStore } from "../store";
 import { TreePaneRow } from "./TreePaneRow";
 
 type TreePaneFilter = "all" | "questions" | "labeled";
@@ -16,25 +20,22 @@ const FILTERS = [
 ] as const;
 
 /**
- * Session branch tree drawer with combobox search, filter pills, WAI-ARIA
- * `role="tree"` keyboard navigation, fork rails, and inline labeling. Escape in
- * a non-empty search clears it; otherwise Escape reaches the drawer and closes
- * it.
+ * Branch tree drawer of the open session with combobox search, filter pills,
+ * WAI-ARIA `role="tree"` keyboard navigation, fork rails, and inline labeling.
+ * Escape in a non-empty search clears it; otherwise Escape reaches the drawer
+ * and closes it.
  */
 export function SessionTreePane({
-    rows,
-    pathCount,
     onSelectRow,
-    onSaveLabel,
     onClose,
 }: {
-    rows: SessionTreeRow[];
-    pathCount: number;
-    onSelectRow: (id: string) => void;
-    onSaveLabel: (id: string, label: string) => void;
+    onSelectRow: (row: TreeRow) => void;
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const rows = useActiveSessionStore((state) => state.tree());
+    const pathCount = useActiveSessionStore((state) => state.status.pathCount);
+    const setLabel = useActiveSessionStore((state) => state.setLabel);
     const treeId = useId();
     const rowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
     const [query, setQuery] = useState("");
@@ -45,25 +46,27 @@ export function SessionTreePane({
 
     const visibleRows = useMemo(() => {
         const needle = query.trim().toLowerCase();
-        return rows.filter((row) => {
-            if (filter === "questions" && row.kind !== "question") {
-                return false;
-            }
-            if (
-                filter === "labeled" &&
-                (row.label === undefined || row.label.trim() === "")
-            ) {
-                return false;
-            }
-            if (needle === "") {
-                return true;
-            }
-            return (
-                row.title.toLowerCase().includes(needle) ||
-                (row.label?.toLowerCase().includes(needle) ?? false)
-            );
-        });
-    }, [rows, filter, query]);
+        return rows
+            .map((row) => ({ row, title: titleText(row.title, t) }))
+            .filter(({ row, title }) => {
+                if (filter === "questions" && row.kind !== "question") {
+                    return false;
+                }
+                if (
+                    filter === "labeled" &&
+                    (row.label === undefined || row.label.trim() === "")
+                ) {
+                    return false;
+                }
+                if (needle === "") {
+                    return true;
+                }
+                return (
+                    title.toLowerCase().includes(needle) ||
+                    (row.label?.toLowerCase().includes(needle) ?? false)
+                );
+            });
+    }, [rows, filter, query, t]);
 
     const safeCursor =
         visibleRows.length === 0
@@ -113,7 +116,7 @@ export function SessionTreePane({
             activeRow !== undefined
         ) {
             event.preventDefault();
-            onSelectRow(activeRow.id);
+            onSelectRow(activeRow.row);
         }
     };
 
@@ -181,10 +184,11 @@ export function SessionTreePane({
                         {t("session.treeEmpty")}
                     </div>
                 ) : (
-                    visibleRows.map((row, index) => (
+                    visibleRows.map(({ row, title }, index) => (
                         <TreePaneRow
                             key={row.id}
                             row={row}
+                            title={title}
                             active={index === safeCursor}
                             isEditing={editingId === row.id}
                             draft={draft}
@@ -197,14 +201,14 @@ export function SessionTreePane({
                             }}
                             onFocusRow={() => setCursor(index)}
                             onTreeKeyDown={(e) => handleKeyNavigation(e, true)}
-                            onSelect={() => onSelectRow(row.id)}
+                            onSelect={() => onSelectRow(row)}
                             onStartEdit={() => {
                                 setEditingId(row.id);
                                 setDraft(row.label ?? "");
                             }}
                             onDraftChange={setDraft}
                             onCommitEdit={() => {
-                                onSaveLabel(row.id, draft.trim());
+                                setLabel(row.id, draft.trim());
                                 setEditingId(null);
                             }}
                             onCancelEdit={() => setEditingId(null)}
@@ -214,4 +218,10 @@ export function SessionTreePane({
             </div>
         </div>
     );
+}
+
+function titleText(title: TreeTitle, t: TFunction): string {
+    return title.case === "text"
+        ? title.value
+        : failureText({ case: "answered", value: title.value }, t);
 }

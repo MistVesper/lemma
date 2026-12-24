@@ -18,7 +18,7 @@
 //!   terminating the tree terminates that Job.
 //! - [`WebSearchTool`] and [`WebFetchTool`] try configured backends in rank
 //!   order and fall back on any error; [`WebSearchTool`] advertises its first
-//!   backend's [`ToolSpec`] and forwards only normalized `query` and
+//!   backend's [`ToolSpec`](lemma_core::ToolSpec) and forwards only normalized `query` and
 //!   `num_results` arguments (`fallback_args`) to fallback backends.
 
 mod builtin;
@@ -36,7 +36,6 @@ pub use builtin::{BashTool, ReadFileTool, WriteFileTool};
 pub use cancel_token::CancelToken;
 pub use definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 pub use exec_env::{CommandStop, ExecCommandResult, ExecEnv};
-pub use lemma_core::ToolSpec;
 pub use local_exec_env::LocalExecEnv;
 pub use tool_error::ToolError;
 pub use tool_registry::ToolRegistry;

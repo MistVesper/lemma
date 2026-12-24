@@ -1,4 +1,3 @@
-import type { AbortSessionRequest } from "@/gen/wire/AbortSessionRequest";
 import type { CheckProviderRequest } from "@/gen/wire/CheckProviderRequest";
 import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { CreateSessionRequest } from "@/gen/wire/CreateSessionRequest";
@@ -6,14 +5,10 @@ import type { DeleteProviderRequest } from "@/gen/wire/DeleteProviderRequest";
 import type { DeleteSessionRequest } from "@/gen/wire/DeleteSessionRequest";
 import type { FetchModelsRequest } from "@/gen/wire/FetchModelsRequest";
 import type { GetDraftRequest } from "@/gen/wire/GetDraftRequest";
-import type { ListMessagesRequest } from "@/gen/wire/ListMessagesRequest";
 import type { NewModelsRequest } from "@/gen/wire/NewModelsRequest";
 import type { RenameSessionRequest } from "@/gen/wire/RenameSessionRequest";
 import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
-import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
-import type { SetMessageLabelRequest } from "@/gen/wire/SetMessageLabelRequest";
-import type { SetSessionLeafRequest } from "@/gen/wire/SetSessionLeafRequest";
 import type { SetWebProviderOrderRequest } from "@/gen/wire/SetWebProviderOrderRequest";
 import type { UpdateProviderRequest } from "@/gen/wire/UpdateProviderRequest";
 import type { UpdateWebProviderRequest } from "@/gen/wire/UpdateWebProviderRequest";
@@ -25,15 +20,12 @@ import { createTransport } from "./transport";
 /** Exceeds the 10 seconds the engine itself waits for a provider. */
 const PROVIDER_TIMEOUT_MS = 15_000;
 
-const { call, watch } = createTransport((listener) =>
+const { call, execute, watch } = createTransport((listener) =>
     getPlatform().openChannel(listener),
 );
 
 export const agentClient = {
-    sendInput: (params: SendInputRequest, signal?: AbortSignal) =>
-        call({ method: "sendInput", params }, signal),
-    abortSession: (params: AbortSessionRequest) =>
-        call({ method: "abortSession", params }),
+    execute,
     watchSession: (params: WatchSessionRequest, signal: AbortSignal) =>
         watch({ method: "watchSession", params }, signal),
     watchSessionStatuses: (signal: AbortSignal) =>
@@ -48,12 +40,6 @@ export const sessionClient = {
         call({ method: "renameSession", params }),
     deleteSession: (params: DeleteSessionRequest) =>
         call({ method: "deleteSession", params }),
-    listMessages: (params: ListMessagesRequest) =>
-        call({ method: "listMessages", params }),
-    setSessionLeaf: (params: SetSessionLeafRequest) =>
-        call({ method: "setSessionLeaf", params }),
-    setMessageLabel: (params: SetMessageLabelRequest) =>
-        call({ method: "setMessageLabel", params }),
     getDraft: (params: GetDraftRequest) => call({ method: "getDraft", params }),
     setDraft: (params: SetDraftRequest) => call({ method: "setDraft", params }),
 };

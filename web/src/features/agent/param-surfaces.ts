@@ -1,8 +1,17 @@
-import type { RequestParam } from "@/features/provider";
+import { isModelFeatureKey } from "@/features/provider";
+import type { ModelFeatureKey } from "@/features/provider";
+import type { ParamControl } from "@/gen/surface/ParamControl";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
+
+/** A request parameter whose name and description are localized. */
+export type RequestParam = ParamControl & { name: ModelFeatureKey };
 
 /** A per-turn parameter that sends one of its wire values. */
 export type ChoiceParam = Extract<RequestParam, { kind: "bool" | "choice" }>;
+
+export function isRequestParam(control: ParamControl): control is RequestParam {
+    return isModelFeatureKey(control.name);
+}
 
 /** The thinking and service levels the model capsule sets. */
 export function pillParams(params: readonly RequestParam[]): ChoiceParam[] {

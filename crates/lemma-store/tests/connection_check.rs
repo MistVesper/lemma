@@ -12,7 +12,7 @@ use futures::{StreamExt, stream};
 
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
-    FailureReason, ModelError, ModelRequest,
+    FailureReason, ModelCapabilities, ModelError, ModelRequest,
 };
 use lemma_core::{StopReason, StreamEvent};
 use lemma_store::provider::{CreateProviderInput, ProviderError, ProviderModel, ProviderService};
@@ -112,6 +112,19 @@ impl Drop for TempDir {
     }
 }
 
+fn listed_model(id: &str) -> ProviderModel {
+    ProviderModel {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        enabled: true,
+        context_window: 128_000,
+        vendor: String::new(),
+        release_date: String::new(),
+        capabilities: ModelCapabilities::default(),
+        params: Vec::new(),
+    }
+}
+
 async fn check(model: &str) -> Result<(), ProviderError> {
     let Ok(dir) = TempDir::new() else {
         unreachable!("temporary data directory");
@@ -126,10 +139,7 @@ async fn check(model: &str) -> Result<(), ProviderError> {
             api_key: "sk-test".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: LISTED_MODELS
-                .iter()
-                .map(|id| ProviderModel::new(id, ApiFormat::OpenAiCompatible, 128_000))
-                .collect(),
+            models: LISTED_MODELS.iter().copied().map(listed_model).collect(),
         })
         .await?;
     service.check(created.id, model).await

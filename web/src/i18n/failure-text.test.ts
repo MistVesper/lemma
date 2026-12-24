@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import type { FailureReason } from "@/gen/wire/FailureReason";
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
-import type { ClientFailure } from "@/rpc/errors";
 
 import {
+    failureDetail,
     failureText,
     fieldViolationTexts,
     formFailureTexts,
@@ -15,12 +17,15 @@ import { i18n } from "./index";
 
 const t = i18n.t;
 
-const invalidFields = (invalid_fields: FieldViolation[]): ClientFailure => ({
-    reason: { invalid_fields },
-    detail: "",
+const answered = (reason: FailureReason, detail = ""): ClientFailure => ({
+    case: "answered",
+    value: { reason, detail },
 });
 
-const sessionGone: ClientFailure = { reason: "session_not_found", detail: "" };
+const invalidFields = (invalid_fields: FieldViolation[]) =>
+    answered({ invalid_fields });
+
+const sessionGone = answered("session_not_found");
 
 const identifierRequired: FieldViolation = {
     field: "provider_identifier",
@@ -88,15 +93,26 @@ it.each([
     ["provider_timeout", "The provider didn't answer in time, try again"],
     ["reply_interrupted", "The reply was interrupted, try again"],
     ["internal", "Internal error"],
-    ["engineDisconnected", "Connection failed, try again"],
-    ["requestTimeout", "The request timed out, try again"],
 ] as const)("reads %s as its own text", (reason, text) => {
-    expect(failureText({ reason, detail: "" }, t)).toBe(text);
+    expect(failureText(answered(reason), t)).toBe(text);
 });
 
-it("reads an absent failure and one without violations as the general internal text", () => {
-    expect(failureText(undefined, t)).toBe("Internal error");
+it.each([
+    ["engineDisconnected", "Connection failed, try again"],
+    ["requestTimeout", "The request timed out, try again"],
+] as const)("reads %s of the client as its own text", (kind, text) => {
+    expect(failureText({ case: kind }, t)).toBe(text);
+    expect(failureDetail({ case: kind })).toBe("");
+});
+
+it("reads a failure without violations as the general internal text", () => {
     expect(failureText(invalidFields([]), t)).toBe("Internal error");
+});
+
+it("keeps the diagnostic of an answered failure", () => {
+    expect(failureDetail(answered("internal", "db: closed"))).toBe(
+        "db: closed",
+    );
 });
 
 it("reads one line per field violation", () => {

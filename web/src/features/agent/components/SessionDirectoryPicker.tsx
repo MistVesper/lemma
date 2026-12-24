@@ -5,7 +5,7 @@ import { showFailureToast } from "@/store/failure-toast";
 import { AnchoredPicker, PickerTrigger } from "@/ui";
 import type { AnchoredPickerItem } from "@/ui";
 
-import { lastPathSegment } from "../tool-output";
+import { lastPathSegment } from "../path-segment";
 
 /** Workspace directory selection state and callbacks for a new session. */
 export interface SessionDirectoryControl {

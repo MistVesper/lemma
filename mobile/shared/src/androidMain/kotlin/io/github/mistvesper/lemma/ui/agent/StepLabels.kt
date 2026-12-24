@@ -1,6 +1,11 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.surface.StepLabel
+import io.github.mistvesper.lemma.surface.StepSummary
+import io.github.mistvesper.lemma.surface.StepView
+import io.github.mistvesper.lemma.surface.ThinkingSummary
+import io.github.mistvesper.lemma.surface.ToolAction
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_self_healed
 import lemma.mobile.shared.generated.resources.agent_summary_fetched_web
@@ -18,28 +23,25 @@ import lemma.mobile.shared.generated.resources.agent_verb_read
 import lemma.mobile.shared.generated.resources.agent_verb_search
 import lemma.mobile.shared.generated.resources.agent_verb_write
 
-/** The short verb that labels [step]: thinking, the tool's action, or an unknown tool's name. */
-internal fun stepVerb(step: TurnStep): UiText =
-    when (step.toolName) {
-        null -> UiText.Resource(Res.string.agent_thinking)
-        "read_file" -> UiText.Resource(Res.string.agent_verb_read)
-        "write_file" -> UiText.Resource(Res.string.agent_verb_write)
-        "bash" -> UiText.Resource(Res.string.agent_verb_bash)
-        "web_search" -> UiText.Resource(Res.string.agent_verb_search)
-        "web_fetch" -> UiText.Resource(Res.string.agent_verb_fetch)
-        else -> UiText.Raw(step.toolName)
+/** The short verb of [label]: thinking, the tool's action, or an unknown tool's name. */
+internal fun stepVerb(label: StepLabel): UiText =
+    when (label) {
+        StepLabel.Thinking -> UiText.Resource(Res.string.agent_thinking)
+        StepLabel.Read -> UiText.Resource(Res.string.agent_verb_read)
+        StepLabel.Write -> UiText.Resource(Res.string.agent_verb_write)
+        StepLabel.Bash -> UiText.Resource(Res.string.agent_verb_bash)
+        StepLabel.Search -> UiText.Resource(Res.string.agent_verb_search)
+        StepLabel.Fetch -> UiText.Resource(Res.string.agent_verb_fetch)
+        is StepLabel.Tool -> UiText.Raw(label.v1)
     }
 
-/** The text after [step]'s verb: its argument, or, without one, that it thinks or the tool name. */
-internal fun stepArgument(step: TurnStep): UiText =
-    when {
-        step.argument.isNotEmpty() -> UiText.Raw(step.argument)
-        step.toolName == null -> UiText.Resource(Res.string.agent_thinking_in_progress)
-        else -> UiText.Raw(step.toolName)
-    }
+/** The text after [step]'s verb: its argument, or that it thinks while it has none. */
+internal fun stepArgument(step: StepView): UiText =
+    if (step.argument.isEmpty()) UiText.Resource(Res.string.agent_thinking_in_progress)
+    else UiText.Raw(step.argument)
 
 /** How [step] failed, calm when later steps fixed it; null for a step that did not fail. */
-internal fun stepFailure(step: TurnStep): UiText? =
+internal fun stepFailure(step: StepView): UiText? =
     when {
         step.selfHealed -> UiText.Resource(Res.string.agent_self_healed)
         step.isError -> UiText.Resource(Res.string.agent_tool_call_failed)
@@ -47,42 +49,28 @@ internal fun stepFailure(step: TurnStep): UiText? =
     }
 
 /**
- * The parts of a timeline summary: how long the reply thought, then each distinct thing its tools
- * did, such as reading a file or searching the web; empty for steps of unnamed tools only.
+ * The parts [summary] reads as: how long the reply thought, then each thing its tools did, such as
+ * reading a file or searching the web.
  */
-internal fun stepSummary(steps: List<TurnStep>): List<UiText> {
-    val thinking = steps.filter { it.toolName == null }
-    val tools = steps.mapNotNull { step -> step.toolName?.let { toolSummary(it, step.argument) } }
-    return (listOfNotNull(thinking.takeIf { it.isNotEmpty() }?.let(::thinkingSummary)) + tools)
-        .distinct()
-}
+internal fun summaryParts(summary: StepSummary): List<UiText> =
+    listOfNotNull(summary.thinking?.let(::thinkingText)) + summary.actions.map(::actionText)
 
-private fun thinkingSummary(steps: List<TurnStep>): UiText {
-    val durations = steps.mapNotNull { step ->
-        step.startedAt?.let { start -> step.finishedAt?.let { (it - start).coerceAtLeast(0) } }
-    }
+private fun thinkingText(thinking: ThinkingSummary): UiText {
+    val totalMs = thinking.totalMs
     return when {
-        steps.any { it.running } -> UiText.Resource(Res.string.agent_thinking_in_progress)
-        durations.isNotEmpty() ->
-            UiText.Resource(
-                Res.string.agent_thought_duration,
-                listOf(formatDuration(durations.sum())),
-            )
+        thinking.running -> UiText.Resource(Res.string.agent_thinking_in_progress)
+        totalMs != null ->
+            UiText.Resource(Res.string.agent_thought_duration, listOf(formatDuration(totalMs)))
         else -> UiText.Resource(Res.string.agent_thinking)
     }
 }
 
-private fun toolSummary(name: String, argument: String): UiText? =
-    when (name) {
-        "read_file" ->
-            UiText.Resource(Res.string.agent_summary_read, listOf(fileTarget(name, argument)))
-        "write_file" ->
-            UiText.Resource(Res.string.agent_summary_wrote, listOf(fileTarget(name, argument)))
-        "bash" -> UiText.Resource(Res.string.agent_summary_ran, listOf(argument.ifEmpty { name }))
-        "web_search" -> UiText.Resource(Res.string.agent_summary_searched_web)
-        "web_fetch" -> UiText.Resource(Res.string.agent_summary_fetched_web)
-        else -> name.takeIf { it.isNotEmpty() }?.let(UiText::Raw)
+private fun actionText(action: ToolAction): UiText =
+    when (action) {
+        is ToolAction.Read -> UiText.Resource(Res.string.agent_summary_read, listOf(action.v1))
+        is ToolAction.Wrote -> UiText.Resource(Res.string.agent_summary_wrote, listOf(action.v1))
+        is ToolAction.Ran -> UiText.Resource(Res.string.agent_summary_ran, listOf(action.v1))
+        ToolAction.SearchedWeb -> UiText.Resource(Res.string.agent_summary_searched_web)
+        ToolAction.FetchedWeb -> UiText.Resource(Res.string.agent_summary_fetched_web)
+        is ToolAction.Used -> UiText.Raw(action.v1)
     }
-
-private fun fileTarget(name: String, argument: String) =
-    if (argument.isEmpty()) name else lastPathSegment(argument)

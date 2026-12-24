@@ -58,7 +58,7 @@ pub fn install(console: Console) {
 /// newest files, to the subscriber [`install`] set up. Without an installed
 /// subscriber, or when the directory or the appender cannot be created, console
 /// output continues and one warning is recorded.
-pub fn attach_file(data_dir: &Path) {
+pub(crate) fn attach_file(data_dir: &Path) {
     let Some(handle) = FILE_HANDLE.get() else {
         return;
     };

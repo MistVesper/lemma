@@ -278,10 +278,13 @@ async fn concrete_search_fallback_translates_exa_arguments_for_deepseek()
     let transport = ScriptedTransport::default();
     transport.push_post_error("Exa unavailable");
     transport.push_post(&json!({"results": []}));
-    let tool = WebSearchTool::new(vec![
-        Box::new(exa(transport.clone())),
-        Box::new(deepseek(transport.clone())),
-    ]);
+    let tool = WebSearchTool::new(
+        vec![
+            Box::new(exa(transport.clone())),
+            Box::new(deepseek(transport.clone())),
+        ],
+        CancelToken::new(),
+    );
     let args = json!({
         "query": "lemma",
         "numResults": 2,
@@ -308,10 +311,13 @@ async fn concrete_search_fallback_translates_deepseek_arguments_for_exa()
     let transport = ScriptedTransport::default();
     transport.push_post_error("DeepSeek unavailable");
     transport.push_post(&json!({"results": []}));
-    let tool = WebSearchTool::new(vec![
-        Box::new(deepseek(transport.clone())),
-        Box::new(exa(transport.clone())),
-    ]);
+    let tool = WebSearchTool::new(
+        vec![
+            Box::new(deepseek(transport.clone())),
+            Box::new(exa(transport.clone())),
+        ],
+        CancelToken::new(),
+    );
     let args = json!({
         "query": "lemma",
         "count": 3,

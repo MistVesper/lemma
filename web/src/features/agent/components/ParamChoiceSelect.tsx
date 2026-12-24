@@ -1,5 +1,5 @@
 import { BOOL_CHOICES, WireValueSelect } from "@/features/provider";
-import type { ParamState } from "@/features/provider";
+import type { ParamState } from "@/gen/surface/ParamState";
 
 import type { ChoiceParam } from "../param-surfaces";
 

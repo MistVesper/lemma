@@ -192,8 +192,7 @@ impl ParamKey {
     }
 
     /// Parses a canonical `snake_case` key string.
-    #[must_use]
-    pub fn parse(raw: &str) -> Option<Self> {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
         match raw {
             "stream" => Some(Self::Stream),
             "store" => Some(Self::Store),
@@ -240,5 +239,20 @@ impl ParamKey {
             "stop_sequences" => Some(Self::StopSequences),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ParamKey;
+    use crate::param_catalog_data::PARAM_CATALOG;
+
+    #[test]
+    fn every_catalog_key_parses_from_its_canonical_string() {
+        for entry in PARAM_CATALOG {
+            let key = entry.key.as_str();
+            assert_eq!(ParamKey::parse(key), Some(entry.key), "{key}");
+        }
+        assert_eq!(ParamKey::parse("nonexistent"), None, "unknown key");
     }
 }

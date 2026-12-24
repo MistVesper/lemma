@@ -1,9 +1,9 @@
 import type { TFunction } from "i18next";
 import { useState } from "react";
 
-import { failureText } from "@/i18n/failure-text";
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import { failureDetail, failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import type { ClientFailure } from "@/rpc/errors";
 import {
     Button,
     Collapsible,
@@ -83,19 +83,19 @@ export function FailureLines({
 
 /**
  * One line of localized text for `failure` with its collapsible, copyable
- * detail; an absent failure reads as the general internal text.
+ * detail.
  */
 export function FailureLine({
     failure,
     t,
 }: {
-    failure: ClientFailure | undefined;
+    failure: ClientFailure;
     t: TFunction;
 }) {
     return (
         <FailureLines
             lines={[failureText(failure, t)]}
-            detail={failure?.detail ?? ""}
+            detail={failureDetail(failure)}
             t={t}
         />
     );

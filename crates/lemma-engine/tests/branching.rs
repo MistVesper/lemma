@@ -43,12 +43,11 @@ impl Adapter for RecordingAdapter {
     }
 }
 
-fn stored(session_id: Uuid, parent_id: Option<Uuid>, body: Message) -> StoredMessage {
+fn stored(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
     let now = DateTime::from_timestamp_millis(NEXT_MILLIS.fetch_add(1, Ordering::Relaxed))
         .unwrap_or_default();
     StoredMessage {
         id: Uuid::new_v4(),
-        session_id,
         parent_id,
         body,
         status: MessageStatus::Done,
@@ -139,18 +138,16 @@ async fn branching_by_parent_id_selects_the_branch_history_and_emits_parents()
     let requests = recorded.lock().unwrap_or_else(PoisonError::into_inner);
     assert_eq!(requests.len(), 3, "three turns recorded");
     assert_eq!(
-        requests[1]
-            .iter()
-            .map(Message::visible_text)
-            .collect::<Vec<_>>(),
-        ["root one", "reply", "branched question"]
+        requests[1].iter().map(Message::content).collect::<Vec<_>>(),
+        [
+            [text("root one")],
+            [text("reply")],
+            [text("branched question")]
+        ]
     );
     assert_eq!(
-        requests[2]
-            .iter()
-            .map(Message::visible_text)
-            .collect::<Vec<_>>(),
-        ["fresh root"]
+        requests[2].iter().map(Message::content).collect::<Vec<_>>(),
+        [[text("fresh root")]]
     );
     assert!(matches!(
         branch_events.first().map(|ev| &ev.kind),
@@ -169,14 +166,12 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     let env = setup(RecordingAdapter(Arc::clone(&recorded)), true).await?;
 
     let user = stored(
-        env.session_id,
         None,
         Message::User {
             content: vec![text("start")],
         },
     );
     let mut same_origin_assistant = stored(
-        env.session_id,
         Some(user.id),
         Message::Assistant {
             content: vec![
@@ -204,7 +199,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     same_origin_assistant.model = Some("m".to_owned());
 
     let tool_result = stored(
-        env.session_id,
         Some(same_origin_assistant.id),
         Message::ToolResult {
             tool_call_id: "a1".to_owned(),
@@ -218,7 +212,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     );
 
     let mut foreign_model_assistant = stored(
-        env.session_id,
         Some(tool_result.id),
         Message::Assistant {
             content: vec![
@@ -249,7 +242,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     foreign_model_assistant.model = Some("other-model".to_owned());
 
     let unsigned_thinking_only_shell = stored(
-        env.session_id,
         Some(foreign_model_assistant.id),
         Message::Assistant {
             content: vec![
@@ -269,7 +261,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
     unsigned_shell.status = MessageStatus::Aborted;
 
     let mut empty_placeholder = stored(
-        env.session_id,
         Some(unsigned_shell.id),
         Message::Assistant {
             content: vec![text("")],
@@ -281,6 +272,7 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
 
     append_logged(
         &env.sessions,
+        env.session_id,
         &[
             &user,
             &same_origin_assistant,
@@ -314,7 +306,7 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
         &sent[1].content()[1],
         ContentBlock::ToolCall(c) if c.id == "a1" && c.replay.is_some()
     ));
-    assert_eq!(sent[3].visible_text(), "partial text");
+    assert_eq!(sent[3].content()[1], text("partial text"));
     assert_eq!(
         sent[3].content().len(),
         2,
@@ -324,6 +316,6 @@ async fn unanswered_tool_calls_empty_shells_and_foreign_replay_signatures_are_sa
         &sent[3].content()[0],
         ContentBlock::Thinking(t) if t.thinking == "foreign reasoning" && t.replay.is_none()
     ));
-    assert_eq!(sent[4].visible_text(), "hello");
+    assert_eq!(sent[4].content(), [text("hello")]);
     Ok(())
 }

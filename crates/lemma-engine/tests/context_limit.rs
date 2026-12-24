@@ -11,7 +11,7 @@ use futures::stream;
 use serde_json::json;
 
 use lemma_core::{
-    Adapter, BoxEventStream, Failure, FailureReason, ModelError, ModelRequest, StopReason,
+    Adapter, BoxEventStream, Failure, FailureReason, Message, ModelError, ModelRequest, StopReason,
     StreamEvent, ToolCall, Usage,
 };
 use lemma_engine::agent::SessionEventKind;
@@ -112,10 +112,17 @@ async fn a_step_over_the_window_after_tool_results_fails_without_sending_it()
         "the failure names the window: {ended:?}"
     );
     let messages = logged_messages(&env.sessions, env.session_id).await?;
-    let roles: Vec<_> = messages.iter().map(|message| message.role()).collect();
-    assert_eq!(
-        roles,
-        ["user", "assistant", "tool", "assistant"],
+    let bodies: Vec<_> = messages.iter().map(|message| &message.body).collect();
+    assert!(
+        matches!(
+            bodies[..],
+            [
+                Message::User { .. },
+                Message::Assistant { .. },
+                Message::ToolResult { .. },
+                Message::Assistant { .. }
+            ]
+        ),
         "the settled tool result stays and the failed reply follows it: {messages:?}"
     );
     let failed = &messages[3];
@@ -172,8 +179,14 @@ async fn a_first_request_over_the_window_fails_before_any_model_call() -> Result
         "{events:?}"
     );
     let messages = logged_messages(&env.sessions, env.session_id).await?;
-    let roles: Vec<_> = messages.iter().map(|message| message.role()).collect();
-    assert_eq!(roles, ["user", "assistant"], "{messages:?}");
+    let bodies: Vec<_> = messages.iter().map(|message| &message.body).collect();
+    assert!(
+        matches!(
+            bodies[..],
+            [Message::User { .. }, Message::Assistant { .. }]
+        ),
+        "{messages:?}"
+    );
     assert_eq!(messages[1].status, MessageStatus::Error, "{messages:?}");
     assert!(
         messages[1]

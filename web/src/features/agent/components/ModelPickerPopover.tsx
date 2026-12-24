@@ -1,29 +1,22 @@
 import { useTranslation } from "react-i18next";
 
-import type {
-    ModelProviderGroup,
-    ParamState,
-    RequestParam,
-} from "@/features/provider";
+import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { ParamState } from "@/gen/surface/ParamState";
+import type { Provider } from "@/gen/wire/Provider";
 import { AnchoredPicker, PickerTrigger } from "@/ui";
 import type { AnchoredPickerGroup } from "@/ui";
 
 import { pillLevel, pillParams } from "../param-surfaces";
-import type { ModelSelection } from "../useModelSelection";
+import type { RequestParam } from "../param-surfaces";
 import { PillParamRows } from "./PillParamRows";
-
-type PickerProviderGroup = Pick<
-    ModelProviderGroup,
-    "id" | "name" | "enabled"
-> & { models: readonly { id: string; name: string }[] };
 
 interface ModelPickerPopoverProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    model: ModelSelection | null;
-    providers: PickerProviderGroup[];
-    params: RequestParam[];
-    onSelectModel: (selection: ModelSelection) => void;
+    model: ModelChoice | null;
+    providers: readonly Provider[];
+    params: readonly RequestParam[];
+    onSelectModel: (choice: ModelChoice) => void;
     onChangeParam: (name: string, state: ParamState) => void;
     onOpenProviders: () => void;
 }
@@ -68,17 +61,18 @@ export function ModelPickerPopover({
                 },
             ];
         }
-        if (provider.models.length === 0) {
+        const models = provider.models.filter(({ enabled }) => enabled);
+        if (models.length === 0) {
             return [];
         }
         return [
             {
                 id: provider.id,
                 label: provider.name,
-                items: provider.models.map((entry) => ({
+                items: models.map((entry) => ({
                     id: `${provider.id}:${entry.id}`,
                     label: entry.name,
-                    ...(entry.name === entry.id ? {} : { sublabel: entry.id }),
+                    sublabel: entry.name === entry.id ? undefined : entry.id,
                     mono: true,
                     selected:
                         model?.providerId === provider.id &&
@@ -95,7 +89,8 @@ export function ModelPickerPopover({
     });
 
     const hasEnabledModels = providers.some(
-        (provider) => provider.enabled && provider.models.length > 0,
+        (provider) =>
+            provider.enabled && provider.models.some(({ enabled }) => enabled),
     );
 
     const footerAction = hasEnabledModels

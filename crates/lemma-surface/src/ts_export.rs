@@ -1,0 +1,41 @@
+use std::env;
+use std::error::Error;
+use std::fs;
+use std::process;
+
+use ts_rs::{Config, TS};
+
+use crate::{ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
+
+#[test]
+fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>> {
+    let out_dir = env::temp_dir().join(format!("lemma-surface-ts-{}", process::id()));
+    let config = Config::new()
+        .with_large_int("number")
+        .with_out_dir(out_dir.clone());
+
+    SurfaceInput::export_all(&config)?;
+    SurfaceOutput::export_all(&config)?;
+    TreeRow::export_all(&config)?;
+    ModelChoice::export_all(&config)?;
+
+    let exported = |name: &str| fs::read_to_string(out_dir.join(format!("{name}.ts")));
+    let input = exported("SurfaceInput")?;
+    let turn = exported("TurnView")?;
+    let row = exported("TreeRow")?;
+    let choice = exported("ModelChoice")?;
+    fs::remove_dir_all(&out_dir)?;
+    for (declaration, expected) in [
+        (&input, r#"{ "case": "inspect", "value": string | null }"#),
+        (&turn, "questionId?: string"),
+        (&turn, "askedAt: number"),
+        (&row, "rails: Array<TreeRail>"),
+        (&choice, "providerId: string"),
+    ] {
+        assert!(
+            declaration.contains(expected),
+            "{expected} missing in {declaration}"
+        );
+    }
+    Ok(())
+}

@@ -37,11 +37,14 @@ beforeEach(() => {
     mocks.registerSchemesAsPrivileged.mockReset();
 });
 
-it("registers the app scheme as standard and secure", () => {
+it("registers the app scheme as standard, secure, and open to fetch", () => {
     registerAppScheme();
 
     expect(mocks.registerSchemesAsPrivileged).toHaveBeenCalledWith([
-        { scheme: "app", privileges: { standard: true, secure: true } },
+        {
+            scheme: "app",
+            privileges: { standard: true, secure: true, supportFetchAPI: true },
+        },
     ]);
 });
 

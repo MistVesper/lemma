@@ -14,7 +14,7 @@ interface FakeChannel {
     close: () => void;
 }
 
-const DISCONNECTED = { reason: "engineDisconnected", detail: "" };
+const DISCONNECTED = { case: "engineDisconnected" };
 
 const settle = () =>
     new Promise((resolve) => {
@@ -88,17 +88,19 @@ it("answers concurrent calls over one channel by their id", async () => {
     ]);
 });
 
-it("resolves a reply without a value as undefined", async () => {
+it("returns the value of a reply from a call and the whole reply from execute", async () => {
     const { transport, channel } = setUp();
-    const deleted = transport.call({
-        method: "deleteSession",
-        params: { id: "s1" },
-    });
+    const request = { method: "deleteSession", params: { id: "s1" } } as const;
+    const value = transport.call(request);
+    const reply = transport.execute(request);
     await settle();
 
-    channel().answer({ id: 1, result: { case: "deleteSession" } });
+    const result = { case: "deleteSession" } as const;
+    channel().answer({ id: 1, result });
+    channel().answer({ id: 2, result });
 
-    await expect(deleted).resolves.toBeUndefined();
+    await expect(value).resolves.toBeUndefined();
+    await expect(reply).resolves.toEqual(result);
 });
 
 it("rejects a call with the failure of the engine", async () => {
@@ -106,9 +108,10 @@ it("rejects a call with the failure of the engine", async () => {
     const listed = failureOf(transport.call({ method: "listSessions" }));
     await settle();
 
-    channel().answer({ id: 1, error: { reason: "internal", detail: "disk" } });
+    const error = { reason: "internal", detail: "disk" } as const;
+    channel().answer({ id: 1, error });
 
-    expect(await listed).toEqual({ reason: "internal", detail: "disk" });
+    expect(await listed).toEqual({ case: "answered", value: error });
 });
 
 it("sends requests in order once the channel opens", async () => {

@@ -28,6 +28,9 @@ const BOOT_STYLE = `body { margin: 0; }
 html { background: ${themes.light.get("background")}; color: ${themes.light.get("foreground")}; }
 html.dark { background: ${themes.dark.get("background")}; color: ${themes.dark.get("foreground")}; }`;
 
+/** Holds `surface.wasm`, which tests fetch without a dev server to serve it. */
+const GEN_DIR = fileURLToPath(new URL("./src/gen", import.meta.url));
+
 /**
  * Applies the stored theme and its page colors before the first paint, so the
  * boot markup in `index.html` matches the app before any stylesheet loads.
@@ -56,6 +59,17 @@ export default defineConfig({
     },
     test: {
         environment: "happy-dom",
+        environmentOptions: {
+            happyDOM: {
+                settings: {
+                    fetch: {
+                        virtualServers: [
+                            { url: "/src/gen", directory: GEN_DIR },
+                        ],
+                    },
+                },
+            },
+        },
         isolate: true,
         include: ["src/**/*.test.{ts,tsx}"],
         setupFiles: ["./vitest.setup.ts"],

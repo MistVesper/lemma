@@ -184,8 +184,8 @@ impl<A> SessionHandle<A> {
             Some(session) => session,
             None => {
                 let path = self.sessions.log_path(self.session_id);
-                let (parsed, log) = SessionLogWriter::load(path).await?;
-                let tree = LoadedTree::from_session(parsed.session(), parsed.messages);
+                let (session, messages, log) = SessionLogWriter::load(path).await?;
+                let tree = LoadedTree::from_session(session, messages);
                 let closing = transition::close_interrupted(&tree, Utc::now(), Uuid::new_v4);
                 let run = None;
                 let mut session = LoadedSession { tree, log, run };
@@ -291,8 +291,8 @@ mod tests {
 
     use futures::{StreamExt, future};
     use lemma_core::{
-        ApiFormat, ContentBlock, FailureReason, ModelCapabilities, StopReason, TextContent,
-        TurnParams, WebSearchMode, resolve_turn_params,
+        ApiFormat, ContentBlock, FailureReason, Message as CoreMessage, ModelCapabilities,
+        StopReason, TextContent, TurnParams, WebSearchMode, resolve_turn_params,
     };
     use lemma_exec::tool::CancelToken;
     use lemma_store::session::MessageStatus;
@@ -357,14 +357,6 @@ mod tests {
             permissions.set_readonly(read_only);
             fs::set_permissions(log, permissions)
         }
-
-        async fn statuses(&self) -> Result<Vec<(&'static str, MessageStatus)>, SessionError> {
-            let messages = self.handle.list_messages().await?.messages;
-            Ok(messages
-                .iter()
-                .map(|message| (message.role(), message.status))
-                .collect())
-        }
     }
 
     impl Drop for StoredSession {
@@ -426,7 +418,7 @@ mod tests {
         session.set_read_only(false)?;
 
         assert!(matches!(sent, Err(AgentError::Store(_))), "{sent:?}");
-        assert_eq!(session.statuses().await?, []);
+        assert!(session.handle.list_messages().await?.messages.is_empty());
         let work = session.handle.first_work().await?;
         assert!(work.is_none(), "no run starts: {work:?}");
         Ok(())
@@ -445,13 +437,18 @@ mod tests {
         let disposition = session.send(Uuid::new_v4()).await?;
 
         assert_eq!(disposition, InputDisposition::Started);
-        assert_eq!(
-            session.statuses().await?,
-            [
-                ("user", MessageStatus::Done),
-                ("assistant", MessageStatus::Error),
-                ("user", MessageStatus::Done)
-            ]
+        let messages = session.handle.list_messages().await?.messages;
+        let settled: Vec<_> = messages.iter().map(|m| (&m.body, m.status)).collect();
+        assert!(
+            matches!(
+                settled[..],
+                [
+                    (CoreMessage::User { .. }, MessageStatus::Done),
+                    (CoreMessage::Assistant { .. }, MessageStatus::Error),
+                    (CoreMessage::User { .. }, MessageStatus::Done)
+                ]
+            ),
+            "{settled:?}"
         );
         Ok(())
     }

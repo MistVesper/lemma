@@ -1,17 +1,97 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.sampleMessage
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import io.github.mistvesper.lemma.client.answeredFailure
 import io.github.mistvesper.lemma.client.sampleProvider
-import io.github.mistvesper.lemma.core.MessageRole
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.surface.ClientFailure
+import io.github.mistvesper.lemma.surface.TurnState
+import io.github.mistvesper.lemma.surface.TurnView
+import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class MessageListTest {
 
-    private val reply = sampleMessage("a1", MessageRole.ASSISTANT, providerId = "openai")
+    @get:Rule val compose = createComposeRule()
+
+    private val regenerated = mutableListOf<String>()
+
+    private fun show(vararg turns: TurnView, canRegenerate: Boolean = true) {
+        compose.setContent {
+            LemmaTheme {
+                MessageList(
+                    turns = turns.toList(),
+                    providers = emptyList(),
+                    canRegenerate = canRegenerate,
+                    onRegenerate = { regenerated += it },
+                    onOpenStep = {},
+                    onOpenCode = { _, _ -> },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun aTurnThatLostTheEngineSaysThatTheConnectionFailed() {
+        show(turnViewOf("q1", TurnState.Failed(ClientFailure.EngineDisconnected)))
+
+        compose.onNodeWithText("q1").assertIsDisplayed()
+        compose.onNodeWithText("Connection failed, try again").assertIsDisplayed()
+        compose.onNodeWithText("Internal error").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show details").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTurnTheEngineFailedInternallySaysSo() {
+        val failure = answeredFailure(FailureReason.Internal, "db: closed")
+        show(turnViewOf("q1", TurnState.Failed(failure), replyViewOf("a1", "Partial")))
+
+        compose.onNodeWithText("Partial").assertIsDisplayed()
+        compose.onNodeWithText("Internal error").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show details").assertIsDisplayed()
+    }
+
+    @Test
+    fun everyFinishedTurnCanBeAskedAgain() {
+        show(
+            turnViewOf("q1", TurnState.Done, replyViewOf("a1", "First")),
+            turnViewOf("q2", TurnState.Aborted, replyViewOf("a2", "Second")),
+            turnViewOf("q3", TurnState.Done, replyViewOf("a3", "Third")),
+        )
+
+        val buttons = compose.onAllNodesWithContentDescription("Regenerate")
+        buttons.assertCountEquals(2)
+        buttons[0].performClick()
+        buttons[1].performClick()
+
+        assertEquals(setOf("q1", "q3"), regenerated.toSet())
+    }
+
+    @Test
+    fun noTurnCanBeAskedAgainWhileOneRuns() {
+        show(
+            turnViewOf("q1", TurnState.Done, replyViewOf("a1", "First")),
+            canRegenerate = false,
+        )
+
+        compose.onNodeWithContentDescription("Copy").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Regenerate").assertDoesNotExist()
+    }
 
     @Test
     fun aReplyNamesItsProviderWhenTheProviderIsKnownAndNamed() {
+        val reply = replyViewOf("a1", providerId = "openai")
         val named = sampleProvider("openai")
         val modeled = reply.copy(model = "gpt-4o")
 
@@ -23,7 +103,7 @@ class MessageListTest {
                     modeled to listOf(sampleProvider("openai", name = "")),
                     modeled to listOf(sampleProvider("other"), named),
                 )
-                .map { (message, providers) -> messageSource(message, providers) },
+                .map { (reply, providers) -> messageSource(reply, providers) },
         )
     }
 }

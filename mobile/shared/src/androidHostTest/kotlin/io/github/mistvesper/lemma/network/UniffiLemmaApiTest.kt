@@ -1,8 +1,8 @@
 package io.github.mistvesper.lemma.network
 
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.sampleModel
+import io.github.mistvesper.lemma.core.AbortSessionRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.ContentBlock
@@ -11,21 +11,38 @@ import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
+import io.github.mistvesper.lemma.core.ListMessagesReply
+import io.github.mistvesper.lemma.core.ListMessagesRequest
 import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderSource
+import io.github.mistvesper.lemma.core.Reply
+import io.github.mistvesper.lemma.core.Request
+import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.SessionEvent
 import io.github.mistvesper.lemma.core.SessionEventKind
+import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.SetMessageLabelRequest
+import io.github.mistvesper.lemma.core.SetSessionLeafRequest
 import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
+import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.core.WebSearchMode
-import io.github.mistvesper.lemma.ui.agent.activePath
+import io.github.mistvesper.lemma.surface.ClientFailure
+import io.github.mistvesper.lemma.surface.ModelChoice
+import io.github.mistvesper.lemma.surface.StepLabel
+import io.github.mistvesper.lemma.surface.SubmitInput
+import io.github.mistvesper.lemma.surface.SurfaceInput
+import io.github.mistvesper.lemma.surface.TurnState
+import io.github.mistvesper.lemma.surface.TurnTarget
+import io.github.mistvesper.lemma.ui.agent.OpenSession
+import io.github.mistvesper.lemma.ui.agent.SessionHost
 import io.github.mistvesper.lemma.uniffi.LemmaEngine
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
@@ -44,6 +61,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
@@ -51,6 +69,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -311,8 +330,7 @@ class UniffiLemmaApiTest {
             tree.messages.map { it.role to it.text() },
         )
         assertTrue(tree.messages.all { it.createdAt > 0L })
-        val byId = tree.messages.associateBy { it.id }
-        assertEquals(tree.messages, activePath(byId, emptyList(), tree.leafId))
+        assertEquals(tree.messages, activePath(tree.messages, tree.leafId))
 
         val statusBatch = statusDeferred.await()
         assertTrue(statusBatch.any { it.sessionId == session.id })
@@ -347,7 +365,7 @@ class UniffiLemmaApiTest {
             listOf(false, false),
             tree.messages.filter { it.role == MessageRole.USER }.map { it.parentId != null },
         )
-        val uiPath = activePath(tree.messages.associateBy { it.id }, emptyList(), tree.leafId)
+        val uiPath = activePath(tree.messages, tree.leafId)
         assertEquals(branchUser, uiPath.first().id)
         api.setSessionLeaf(session.id, firstReply)
         assertEquals(firstReply, api.listMessages(session.id).leafId)
@@ -587,6 +605,46 @@ class UniffiLemmaApiTest {
     }
 
     @Test
+    fun anOpenSessionRunsATurnOfTheEngineToItsEnd() = runBlocking {
+        val api = api()
+        val provider = api.createProvider(vendorRequest("tool"))
+        val failures = mutableListOf<ClientFailure>()
+        val host =
+            object : SessionHost {
+                override fun replaceDraft(sessionId: String, text: String) = Unit
+
+                override fun restoreDraft(sessionId: String, text: String) = Unit
+
+                override fun notify(failure: ClientFailure) {
+                    failures += failure
+                }
+            }
+        val lane = Dispatchers.Default.limitedParallelism(1)
+        val session = OpenSession(api.createSession().id, api, this, lane, host)
+        val target =
+            TurnTarget(
+                ModelChoice(provider.id, "tool"),
+                WebSearchMode.TOOL,
+                TurnParams.ModelDefaults,
+            )
+
+        session.apply(SurfaceInput.Load)
+        session.apply(SurfaceInput.Submit(SubmitInput("save a note", target)))
+        withTimeout(30_000) {
+            while (session.turns.none { it.state != TurnState.Open }) delay(10)
+        }
+        val turn = session.turns.single()
+        val rows = session.tree()
+        session.close()
+
+        assertEquals(TurnState.Done, turn.state)
+        assertEquals("saved", turn.reply?.text)
+        assertEquals(listOf(StepLabel.Thinking, StepLabel.Write), turn.steps.map { it.label })
+        assertEquals(listOf(turn.questionId, turn.reply?.messageId), rows.map { it.id })
+        assertEquals(emptyList(), failures)
+    }
+
+    @Test
     fun aShutDownEngineAnswersWithEngineDisconnectedAndItsDataDirectoryReopens() = runTest {
         val directory = dataDir.newFolder().path
         val engine = LemmaEngine.open(directory).also { engines += it }
@@ -681,7 +739,41 @@ private inline fun <reified T : SessionEventKind> List<SessionEvent>.kinds(): Li
 
 private fun Message.text(): String = assertIs<ContentBlock.Text>(blocks.single()).v1
 
-private fun ServiceException.answered(): Failure = assertIs<ClientFailure.Answered>(failure).failure
+private fun ServiceException.answered(): Failure = assertIs<ClientFailure.Answered>(failure).v1
+
+private suspend fun UniffiLemmaApi.listMessages(sessionId: String): ListMessagesReply =
+    assertIs<Reply.ListMessages>(call(Request.ListMessages(ListMessagesRequest(sessionId)))).v1
+
+private suspend fun UniffiLemmaApi.setSessionLeaf(sessionId: String, leafId: String?) {
+    call(Request.SetSessionLeaf(SetSessionLeafRequest(sessionId, leafId)))
+}
+
+private suspend fun UniffiLemmaApi.setMessageLabel(
+    sessionId: String,
+    messageId: String,
+    label: String,
+): Message {
+    val request = SetMessageLabelRequest(sessionId, messageId, label)
+    return assertIs<Reply.SetMessageLabel>(call(Request.SetMessageLabel(request))).v1
+}
+
+private suspend fun UniffiLemmaApi.sendInput(request: SendInputRequest): SendInputReply =
+    assertIs<Reply.SendInput>(call(Request.SendInput(request))).v1
+
+private suspend fun UniffiLemmaApi.abortSession(sessionId: String) {
+    call(Request.AbortSession(AbortSessionRequest(sessionId)))
+}
+
+private fun UniffiLemmaApi.watchSession(
+    sessionId: String,
+    afterSeq: Long = 0L,
+): Flow<SessionFrame> = watchSession(WatchSessionRequest(sessionId, afterSeq, epoch = 0L))
+
+/** The messages from the root to [leafId]. */
+private fun activePath(messages: List<Message>, leafId: String?): List<Message> {
+    val byId = messages.associateBy { it.id }
+    return generateSequence(byId[leafId]) { byId[it.parentId] }.toList().asReversed()
+}
 
 private fun response(code: Int, contentType: String, body: String): MockResponse =
     MockResponse.Builder().code(code).setHeader("Content-Type", contentType).body(body).build()

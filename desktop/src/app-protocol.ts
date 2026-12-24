@@ -6,7 +6,10 @@ const WEB_ROOT = path.join(__dirname, "../../web-dist");
 
 export const registerAppScheme = () => {
     protocol.registerSchemesAsPrivileged([
-        { scheme: "app", privileges: { standard: true, secure: true } },
+        {
+            scheme: "app",
+            privileges: { standard: true, secure: true, supportFetchAPI: true },
+        },
     ]);
 };
 

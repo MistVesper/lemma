@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
 import type { Model } from "@/gen/wire/Model";
 import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
 import {
+    failureDetail,
     modelRowViolationTexts,
     surfaceFailureTexts,
     violatedModelIndex,
 } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import type { ClientFailure } from "@/rpc/errors";
 import { FailureLines } from "@/store/failure-notice";
 import { Button, SearchInput, SettingsSectionCompact } from "@/ui";
 
@@ -164,7 +165,7 @@ export function ModelList({
                 : modelRowViolationTexts(failure, models.indexOf(model), t),
     }));
     const detailed = rows.find((row) => row.lines.length > 0);
-    const detail = failure?.detail ?? "";
+    const detail = failure === undefined ? "" : failureDetail(failure);
     const sectionDetail = detailed === undefined ? detail : "";
 
     return (
@@ -217,6 +218,7 @@ export function ModelList({
                     <ModelRow
                         key={model.id}
                         model={model}
+                        apiFormat={apiFormat}
                         paramCatalog={paramCatalog}
                         lines={rowLines}
                         detail={model === detailed?.model ? detail : ""}

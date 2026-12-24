@@ -8,8 +8,6 @@ use uuid::Uuid;
 pub struct Message {
     /// Message id.
     pub id: Uuid,
-    /// Owning session id.
-    pub session_id: Uuid,
     /// Parent message id; `None` for root messages.
     pub parent_id: Option<Uuid>,
     /// Canonical message payload.
@@ -42,102 +40,21 @@ pub enum MessageStatus {
     Error,
 }
 
-impl Message {
-    /// Authoring role string: `user`, `assistant`, or `tool`.
-    #[must_use]
-    pub fn role(&self) -> &'static str {
-        match &self.body {
-            CoreMessage::User { .. } => "user",
-            CoreMessage::Assistant { .. } => "assistant",
-            CoreMessage::ToolResult { .. } => "tool",
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use lemma_core::{
-        ContentBlock, Message as CoreMessage, StopReason, TextContent, ThinkingContent, ToolCall,
-        WebSearchContent, WebSearchSource,
-    };
-    use uuid::Uuid;
-
-    use super::{Message, MessageStatus};
-
-    fn sample(body: CoreMessage) -> Message {
-        Message {
-            id: Uuid::new_v4(),
-            session_id: Uuid::new_v4(),
-            parent_id: None,
-            body,
-            status: MessageStatus::Done,
-            failure: None,
-            provider_id: None,
-            model: None,
-            api_format: None,
-            label: None,
-            created_at: Utc::now(),
-        }
-    }
+    use super::MessageStatus;
 
     #[test]
-    fn message_roles_and_wire_encodings_round_trip() -> Result<(), serde_json::Error> {
-        let user = sample(CoreMessage::User {
-            content: Vec::new(),
-        });
-        let assistant = sample(CoreMessage::Assistant {
-            content: vec![
-                ContentBlock::Text(TextContent {
-                    text: "hello".to_owned(),
-                }),
-                ContentBlock::Thinking(ThinkingContent {
-                    thinking: "plan".to_owned(),
-                    replay: None,
-                    started_at: None,
-                    finished_at: None,
-                }),
-                ContentBlock::ToolCall(ToolCall::new("c1", "bash", serde_json::Map::new())),
-                ContentBlock::WebSearch(WebSearchContent {
-                    id: "ws1".to_owned(),
-                    query: "rust".to_owned(),
-                    sources: vec![WebSearchSource {
-                        title: "Rust".to_owned(),
-                        url: "https://rust-lang.org".to_owned(),
-                        snippet: String::new(),
-                    }],
-                }),
-            ],
-            stop_reason: StopReason::Stop,
-            usage: None,
-        });
-        let tool = sample(CoreMessage::ToolResult {
-            tool_call_id: "call-1".to_owned(),
-            tool_name: "read_file".to_owned(),
-            content: Vec::new(),
-            is_error: false,
-            details: None,
-            started_at: None,
-            finished_at: None,
-        });
-
-        assert_eq!(user.role(), "user", "user role");
-        assert_eq!(assistant.role(), "assistant", "assistant role");
-        assert_eq!(tool.role(), "tool", "tool role");
-
+    fn statuses_round_trip_and_unknown_ones_are_rejected() -> Result<(), serde_json::Error> {
         for status in [
             MessageStatus::Done,
             MessageStatus::Aborted,
             MessageStatus::Error,
         ] {
             let encoded = serde_json::to_string(&status)?;
-            let decoded: MessageStatus = serde_json::from_str(&encoded)?;
-            assert_eq!(decoded, status, "status round-trip");
+            assert_eq!(serde_json::from_str::<MessageStatus>(&encoded)?, status);
         }
-        assert!(
-            serde_json::from_str::<MessageStatus>("\"bogus\"").is_err(),
-            "unknown status rejected"
-        );
+        assert!(serde_json::from_str::<MessageStatus>("\"bogus\"").is_err());
         Ok(())
     }
 }

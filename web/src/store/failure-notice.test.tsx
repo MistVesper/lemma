@@ -3,21 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
 import { i18n } from "@/i18n";
-import { RpcError } from "@/rpc/errors";
+import { rpcFailure } from "@/testing/engine";
 
 import { FailureLine, FailureLines, FailureNotice } from "./failure-notice";
 
 const t = i18n.t;
 
-it("reads an absent failure as the general internal text without a detail", () => {
+it("shows a failure of the client without a detail", () => {
     render(
         <FailureLine
-            failure={undefined}
+            failure={{ case: "requestTimeout" }}
             t={t}
         />,
     );
 
-    expect(screen.getByText("Internal error")).toBeDefined();
+    expect(screen.getByText("The request timed out, try again")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Show details" })).toBeNull();
 });
 
@@ -25,7 +25,7 @@ it("shows the failure text and copies its detail", async () => {
     const user = userEvent.setup();
     render(
         <FailureNotice
-            cause={new RpcError({ reason: "internal", detail: "db: closed" })}
+            cause={rpcFailure("internal", "db: closed")}
             t={t}
         />,
     );
@@ -41,7 +41,7 @@ it("keeps the detail hidden until its toggle opens it", async () => {
     const user = userEvent.setup();
     render(
         <FailureNotice
-            cause={new RpcError({ reason: "internal", detail: "db: closed" })}
+            cause={rpcFailure("internal", "db: closed")}
             t={t}
         />,
     );

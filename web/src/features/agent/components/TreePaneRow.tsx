@@ -1,11 +1,10 @@
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@/ui";
+import type { TreeRow } from "@/gen/surface/TreeRow";
+import { cn, formatClockTime } from "@/ui";
 
-import type { SessionTreeRow } from "../session-tree";
-
-function TreeRowRail({ row }: { row: SessionTreeRow }) {
+function TreeRowRail({ row }: { row: TreeRow }) {
     const rails = row.rails.map((segment, depth) => ({
         key: `${row.id}-${depth}`,
         segment,
@@ -70,6 +69,7 @@ function focusInput(el: HTMLInputElement | null) {
  */
 export function TreePaneRow({
     row,
+    title,
     active,
     isEditing,
     draft,
@@ -82,7 +82,9 @@ export function TreePaneRow({
     onCommitEdit,
     onCancelEdit,
 }: {
-    row: SessionTreeRow;
+    row: TreeRow;
+    /** What the row says, localized. */
+    title: string;
     active: boolean;
     isEditing: boolean;
     draft: string;
@@ -130,18 +132,17 @@ export function TreePaneRow({
                             : "text-muted-foreground",
                     )}
                 >
-                    {row.title}
+                    {title}
                 </span>
                 {!isEditing && hasLabel && (
                     <span className="shrink-0 rounded-sm bg-selected px-1.5 py-0.5 text-caption text-foreground">
                         {row.label}
                     </span>
                 )}
-                {row.meta !== undefined && (
-                    <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
-                        {row.meta}
-                    </span>
-                )}
+                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                    {(row.kind === "answer" ? row.model : undefined) ??
+                        formatClockTime(row.createdAt)}
+                </span>
             </button>
             {isEditing ? (
                 <input

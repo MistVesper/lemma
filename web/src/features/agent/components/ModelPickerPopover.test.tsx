@@ -4,10 +4,11 @@ import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
-import { requestParams } from "@/features/provider";
-import type { ParamState } from "@/features/provider";
-import { wireModel, wireParamItem } from "@/testing/wire";
+import type { ParamState } from "@/gen/surface/ParamState";
+import { paramControls } from "@/surface/surface";
+import { wireModel, wireProvider } from "@/testing/wire";
 
+import { isRequestParam } from "../param-surfaces";
 import { ModelPickerPopover } from "./ModelPickerPopover";
 
 type PickerProps = Parameters<typeof ModelPickerPopover>[0];
@@ -53,22 +54,22 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
         <Harness
             initialModel={{ providerId: "p1", model: "m1" }}
             providers={[
-                {
+                wireProvider({
                     id: "p1",
                     name: "Acme",
-                    enabled: true,
                     models: [
-                        { id: "m1", name: "Model One" },
-                        { id: "m2", name: "m2" },
+                        wireModel({ id: "m1", name: "Model One" }),
+                        wireModel({ id: "m2" }),
+                        wireModel({ id: "m-off", enabled: false }),
                     ],
-                },
-                {
+                }),
+                wireProvider({
                     id: "p2",
                     name: "DisabledCo",
                     enabled: false,
-                    models: [{ id: "m3", name: "m3" }],
-                },
-                { id: "p3", name: "EmptyEnabled", enabled: true, models: [] },
+                    models: [wireModel({ id: "m3" })],
+                }),
+                wireProvider({ id: "p3", name: "EmptyEnabled" }),
             ]}
         />,
     );
@@ -80,6 +81,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
     const searchWithModels = await screen.findByRole("searchbox", {
         name: "Search models…",
     });
+    expect(screen.queryByRole("option", { name: "m-off" })).toBeNull();
     await user.type(searchWithModels, "zzz");
     expect(
         await screen.findByText("No models match the current filter."),
@@ -114,7 +116,15 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
             key="disabled"
             initialModel={null}
             providers={[
-                { id: "p2", name: "DisabledOnly", enabled: false, models: [] },
+                wireProvider({
+                    id: "p2",
+                    name: "DisabledOnly",
+                    enabled: false,
+                }),
+                wireProvider({
+                    id: "p3",
+                    models: [wireModel({ enabled: false })],
+                }),
             ]}
         />,
     );
@@ -131,34 +141,7 @@ it("handles ModelPickerPopover groups, disabled providers, and empty states", as
 it("switches the selected model's levels above the search and names the first one on the trigger", async () => {
     const user = userEvent.setup();
     const onChangeParam = vi.fn<PickerProps["onChangeParam"]>();
-    const catalog = [
-        wireParamItem({
-            apiFormat: "openai",
-            wire: "reasoning_effort",
-            surface: "pill",
-            template: {
-                key: "reasoning_effort",
-                domain: { kind: "enum", values: ["low", "high"] },
-            },
-        }),
-        wireParamItem({
-            apiFormat: "openai",
-            wire: "enable_thinking",
-            surface: "pill",
-            template: { key: "enable_thinking", domain: { kind: "bool" } },
-        }),
-        wireParamItem({
-            apiFormat: "openai",
-            wire: "temperature",
-            surface: "params",
-            step: 0.1,
-            template: {
-                key: "temperature",
-                domain: { kind: "float_range", min: 0, max: 2 },
-            },
-        }),
-    ];
-    const modelSpec = wireModel({
+    const model = wireModel({
         id: "m1",
         name: "Model One",
         params: [
@@ -186,15 +169,10 @@ it("switches the selected model's levels above the search and names the first on
                 open={open}
                 onOpenChange={setOpen}
                 model={{ providerId: "p1", model: "m1" }}
-                providers={[
-                    {
-                        id: "p1",
-                        name: "Acme",
-                        enabled: true,
-                        models: [{ id: "m1", name: "Model One" }],
-                    },
-                ]}
-                params={requestParams(modelSpec, "openai", catalog, stored)}
+                providers={[wireProvider({ id: "p1", models: [model] })]}
+                params={paramControls("openai", model.params, stored).filter(
+                    isRequestParam,
+                )}
                 onSelectModel={vi.fn<PickerProps["onSelectModel"]>()}
                 onChangeParam={(name, state) => {
                     onChangeParam(name, state);

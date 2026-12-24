@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use tokio::fs;
 
-use crate::session::session_entry::{self, ParsedSessionLog, SessionEntry};
+use crate::session::item::Session;
+use crate::session::message::Message;
+use crate::session::session_entry::{self, SessionEntry};
 use crate::session::session_error::SessionError;
 
 /// Appends records to one session log and knows the length of its last good record.
@@ -14,16 +16,17 @@ pub struct SessionLogWriter {
 }
 
 impl SessionLogWriter {
-    /// Reads and parses the `.jsonl` log at `path` without modifying it.
+    /// Reads the `.jsonl` log at `path` without modifying it, returning the session it
+    /// describes and its settled messages in append order.
     ///
     /// # Errors
     ///
     /// [`SessionError::Store`] when reading or parsing fails.
-    pub async fn load(path: PathBuf) -> Result<(ParsedSessionLog, Self), SessionError> {
+    pub async fn load(path: PathBuf) -> Result<(Session, Vec<Message>, Self), SessionError> {
         let raw = fs::read(&path).await?;
         let parsed = session_entry::parse_session_log(&raw)?;
         let len = session_entry::complete_len(&raw) as u64;
-        Ok((parsed, Self { path, len }))
+        Ok((parsed.session, parsed.messages, Self { path, len }))
     }
 
     /// Appends `entries` as one batch, one JSONL record per line in a single write

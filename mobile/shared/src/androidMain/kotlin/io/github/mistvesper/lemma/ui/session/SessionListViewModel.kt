@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.reconnectDelayMillis
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionStatus
@@ -16,14 +15,12 @@ import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.fieldText
-import io.github.mistvesper.lemma.i18n.otherText
+import io.github.mistvesper.lemma.i18n.otherNotice
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
-import io.github.mistvesper.lemma.ui.agent.SessionTurn
-import io.github.mistvesper.lemma.ui.agent.TurnState
+import io.github.mistvesper.lemma.uniffi.reconnectDelayMs
+import io.github.mistvesper.lemma.uniffi.statusUpdateApplies
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private const val DEFAULT_STATUS_RETRY_MILLIS = 500L
 
 private val INLINE_FIELDS = setOf(Field.SessionTitle)
 
@@ -37,15 +34,14 @@ internal sealed interface SessionListState {
 }
 
 /**
- * Runs the session list: loads, creates, renames, deletes, and opens sessions in [agent], and
- * tracks background session statuses in real time through `WatchSessionStatuses`.
+ * Runs the session list: loads, creates, renames, deletes, and opens sessions in [agent]. The
+ * loaded list is the baseline of the session markers, which only the engine's status stream
+ * changes.
  */
 internal class SessionListViewModel(
     private val api: LemmaApi,
     private val agent: AgentViewModel,
-    private val statusRetryDelayMillis: Long = DEFAULT_STATUS_RETRY_MILLIS,
 ) : ViewModel() {
-    private var running by mutableStateOf(emptySet<String>())
     private var finished by mutableStateOf(emptySet<String>())
     private var failed by mutableStateOf(emptySet<String>())
 
@@ -77,34 +73,22 @@ internal class SessionListViewModel(
         get() = agent.openSession?.let { open -> sessions.find { it.id == open.id } }
 
     init {
-        refreshSessions()
-        viewModelScope.launch { agent.turns.collect(::track) }
-        viewModelScope.launch { watchStatuses() }
+        viewModelScope.launch {
+            loadSessions()
+            watchStatuses()
+        }
     }
 
     fun refreshSessions() {
         if (state is SessionListState.Error) state = SessionListState.Loading
-        viewModelScope.launch {
-            try {
-                val loaded = api.listSessions()
-                state = SessionListState.Ready(loaded)
-                running = loaded.filter { it.activeMessageId != null }.map { it.id }.toSet()
-            } catch (e: ServiceException) {
-                val notice = failureNotice(e.failure)
-                if (state is SessionListState.Ready) {
-                    agent.showError(notice)
-                } else {
-                    state = SessionListState.Error(notice)
-                }
-            }
-        }
+        viewModelScope.launch { loadSessions() }
     }
 
     fun markerOf(session: Session): SessionMarker? =
-        when (session.id) {
-            in running -> SessionMarker.Running
-            in failed -> SessionMarker.Failed
-            in finished -> SessionMarker.Finished
+        when {
+            session.activeMessageId != null -> SessionMarker.Running
+            session.id in failed -> SessionMarker.Failed
+            session.id in finished -> SessionMarker.Finished
             else -> null
         }
 
@@ -147,10 +131,8 @@ internal class SessionListViewModel(
                 updateReady { list -> list.map { if (it.id == renamed.id) renamed else it } }
                 closeRename()
             } catch (e: ServiceException) {
-                val failure = e.failure
-                renameTitleError = fieldText(failure, Field.SessionTitle)
-                renameError =
-                    otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
+                renameTitleError = fieldText(e.failure, Field.SessionTitle)
+                renameError = otherNotice(e.failure, INLINE_FIELDS)
             }
         }
     }
@@ -161,7 +143,6 @@ internal class SessionListViewModel(
             try {
                 api.deleteSession(session.id)
                 updateReady { list -> list.filter { it.id != session.id } }
-                running -= session.id
                 finished -= session.id
                 failed -= session.id
                 agent.closeSession(session.id)
@@ -171,20 +152,44 @@ internal class SessionListViewModel(
         }
     }
 
-    private suspend fun watchStatuses() {
-        var failures = 0
-        while (true) {
-            try {
-                api.watchSessionStatuses().collect { batch ->
-                    failures = 0
-                    applyStatuses(batch)
-                }
-                return
-            } catch (_: ServiceException) {
-                failures++
-                delay(reconnectDelayMillis(statusRetryDelayMillis, failures))
+    private suspend fun loadSessions() {
+        try {
+            state = SessionListState.Ready(api.listSessions())
+        } catch (e: ServiceException) {
+            val notice = failureNotice(e.failure)
+            if (state is SessionListState.Ready) {
+                agent.showError(notice)
+            } else {
+                state = SessionListState.Error(notice)
             }
         }
+    }
+
+    /**
+     * Follows the status stream and reconnects whenever it ends. The first batch after a reconnect
+     * repeats the latest status of every session, so only the statuses newer than the list apply.
+     */
+    private suspend fun watchStatuses() {
+        var failures = 0
+        var connected = false
+        while (true) {
+            var repeats = connected
+            try {
+                api.watchSessionStatuses().collect { batch ->
+                    applyStatuses(if (repeats) batch.filter(::isNew) else batch)
+                    failures = 0
+                    connected = true
+                    repeats = false
+                }
+            } catch (_: ServiceException) {}
+            failures++
+            delay(reconnectDelayMs(failures))
+        }
+    }
+
+    private fun isNew(status: SessionStatus): Boolean {
+        val listed = sessions.find { it.id == status.sessionId }
+        return statusUpdateApplies(listed?.updatedAt, status)
     }
 
     private fun applyStatuses(changed: List<SessionStatus>) {
@@ -196,20 +201,16 @@ internal class SessionListViewModel(
                 session.copy(activeMessageId = status.activeMessageId, updatedAt = status.updatedAt)
             }
         }
-        for (status in changed) {
-            val id = status.sessionId
-            if (status.activeMessageId != null) {
-                running += id
-                finished -= id
-                failed -= id
-            } else {
-                running -= id
-                applyOutcomeMarker(id, status)
-            }
-        }
+        changed.forEach(::applyOutcome)
     }
 
-    private fun applyOutcomeMarker(id: String, status: SessionStatus) {
+    private fun applyOutcome(status: SessionStatus) {
+        val id = status.sessionId
+        if (status.activeMessageId != null) {
+            finished -= id
+            failed -= id
+            return
+        }
         when (status.lastOutcome) {
             TurnOutcome.Done -> {
                 failed -= id
@@ -221,26 +222,6 @@ internal class SessionListViewModel(
             }
             TurnOutcome.Aborted,
             null -> Unit
-        }
-    }
-
-    private fun track(turn: SessionTurn) {
-        val id = turn.sessionId
-        running = if (turn.state == TurnState.Running) running + id else running - id
-        when (turn.state) {
-            TurnState.Running -> {
-                finished -= id
-                failed -= id
-            }
-            TurnState.Done -> {
-                failed -= id
-                if (agent.openSession?.id != id) finished += id
-            }
-            TurnState.Failed -> {
-                failed += id
-                finished -= id
-            }
-            TurnState.Aborted -> Unit
         }
     }
 

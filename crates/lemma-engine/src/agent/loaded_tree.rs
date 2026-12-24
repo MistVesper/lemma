@@ -216,7 +216,7 @@ mod tests {
     use chrono::DateTime;
     use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent, ToolCall};
     use lemma_store::session::{Message as StoredMessage, MessageStatus, Session};
-    use serde_json::Map;
+    use serde_json::json;
     use uuid::Uuid;
 
     use super::{BranchTarget, LoadedTree, SessionError};
@@ -227,7 +227,6 @@ mod tests {
             title: "Original".to_owned(),
             leaf_id,
             directory: None,
-            created_at: DateTime::UNIX_EPOCH,
             updated_at: DateTime::UNIX_EPOCH,
         }
     }
@@ -241,7 +240,6 @@ mod tests {
         let id = Uuid::new_v4();
         tree.push(Arc::new(StoredMessage {
             id,
-            session_id: tree.meta.id,
             parent_id,
             body,
             status,
@@ -271,7 +269,9 @@ mod tests {
         CoreMessage::Assistant {
             content: names
                 .iter()
-                .map(|(id, name)| ContentBlock::ToolCall(ToolCall::new(*id, *name, Map::new())))
+                .map(|(id, name)| {
+                    ContentBlock::ToolCall(ToolCall::from_value(*id, *name, json!({}), None))
+                })
                 .collect(),
             stop_reason: StopReason::ToolUse,
             usage: None,

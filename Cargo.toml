@@ -6,6 +6,7 @@ members = [
     "crates/lemma-exec",
     "crates/lemma-napi",
     "crates/lemma-store",
+    "crates/lemma-surface",
     "crates/lemma-uniffi",
 ]
 default-members = [
@@ -14,6 +15,7 @@ default-members = [
     "crates/lemma-engine",
     "crates/lemma-exec",
     "crates/lemma-store",
+    "crates/lemma-surface",
 ]
 resolver = "2"
 
@@ -24,7 +26,7 @@ version = "0.1.0"
 [workspace.dependencies]
 axum = "0.8.9"
 bytes = "1.12.1"
-chrono = { version = "0.4.45", features = ["serde"] }
+chrono = { version = "0.4.45", default-features = false, features = ["now", "serde"] }
 dotenvy = "0.15.7"
 dunce = "1.0.5"
 futures = "0.3.34"
@@ -33,13 +35,14 @@ lemma-core = { path = "crates/lemma-core" }
 lemma-engine = { path = "crates/lemma-engine" }
 lemma-exec = { path = "crates/lemma-exec" }
 lemma-store = { path = "crates/lemma-store" }
+lemma-surface = { path = "crates/lemma-surface" }
 libc = "0.2.189"
 memchr = "2.8.3"
 napi = { version = "3.15.0", features = ["async"] }
 napi-build = "2.6.0"
 napi-derive = "3.6.13"
 rand = "0.10.2"
-reqwest = { version = "0.13.4", features = ["json", "stream"] }
+reqwest = { version = "0.13.4", features = ["stream"] }
 rust-embed = { version = "8.12.0", features = ["mime-guess"] }
 rustls-platform-verifier = "0.7.0"
 scraper = { version = "0.29.0", default-features = false }
@@ -61,7 +64,6 @@ windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_IO",
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }

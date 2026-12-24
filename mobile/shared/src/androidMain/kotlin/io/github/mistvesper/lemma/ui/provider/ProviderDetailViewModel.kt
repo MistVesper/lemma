@@ -15,7 +15,7 @@ import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.fieldText
-import io.github.mistvesper.lemma.i18n.otherText
+import io.github.mistvesper.lemma.i18n.otherNotice
 import kotlinx.coroutines.launch
 
 private val INLINE_FIELDS = setOf(Field.ProviderBaseUrl)
@@ -109,9 +109,8 @@ internal class ProviderDetailViewModel(
                 check.clear()
                 discardEdits()
             } catch (e: ServiceException) {
-                val failure = e.failure
-                baseUrlError = fieldText(failure, Field.ProviderBaseUrl)
-                error = otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
+                baseUrlError = fieldText(e.failure, Field.ProviderBaseUrl)
+                error = otherNotice(e.failure, INLINE_FIELDS)
             } finally {
                 saving = false
             }
@@ -270,11 +269,7 @@ internal class ProviderDetailViewModel(
     private fun saveModels(transform: (List<Model>) -> List<Model>) {
         writes.update({ previous ->
             val updated = transform(previous.models)
-            if (updated == previous.models) {
-                null
-            } else {
-                previous.copy(models = updated)
-            }
+            if (updated == previous.models) null else previous.copy(models = updated)
         }) { changed ->
             UpdateProviderRequest(
                 id = changed.id,

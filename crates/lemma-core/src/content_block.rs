@@ -64,22 +64,6 @@ pub struct ToolCall {
 }
 
 impl ToolCall {
-    /// Constructs a tool call with an already-validated JSON object argument map.
-    #[must_use]
-    pub fn new(
-        id: impl Into<String>,
-        name: impl Into<String>,
-        arguments: Map<String, Value>,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            name: name.into(),
-            arguments,
-            invalid_arguments: None,
-            replay: None,
-        }
-    }
-
     /// Parses raw wire JSON arguments into an object map, recording `invalid_arguments`
     /// instead of storing non-object values when parsing fails.
     #[must_use]
@@ -171,16 +155,6 @@ pub struct WebSearchContent {
 }
 
 impl ContentBlock {
-    /// The visible text of a text block, returning `None` for structured
-    /// content kinds.
-    #[must_use]
-    pub fn plain_text(&self) -> Option<&str> {
-        match self {
-            Self::Text(t) => Some(&t.text),
-            _ => None,
-        }
-    }
-
     /// Whether this block renders in client message views (false for opaque
     /// replay-only reasoning blocks with empty text).
     #[must_use]

@@ -59,8 +59,8 @@ async fn scan_log(path: &Path, expected_id: Uuid) -> Result<Option<Session>, Ses
         tracing::warn!(path = %path.display(), error = %err, "torn session log not truncated");
     }
     let reason = match session_entry::parse_session_log(&raw[..complete]) {
-        Ok(parsed) if parsed.id == expected_id => return Ok(Some(parsed.session())),
-        Ok(parsed) => format!("header id {} differs from the file name", parsed.id),
+        Ok(parsed) if parsed.session.id == expected_id => return Ok(Some(parsed.session)),
+        Ok(parsed) => format!("header id {} differs from the file name", parsed.session.id),
         Err(err) => err.to_string(),
     };
     let quarantined = quarantine_corrupt_log(path, expected_id).await?;

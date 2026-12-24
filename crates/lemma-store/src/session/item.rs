@@ -12,8 +12,6 @@ pub struct Session {
     pub leaf_id: Option<Uuid>,
     /// Canonical workspace directory path, when bound.
     pub directory: Option<String>,
-    /// Creation timestamp.
-    pub created_at: DateTime<Utc>,
     /// Last modification timestamp.
     pub updated_at: DateTime<Utc>,
 }

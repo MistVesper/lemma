@@ -19,7 +19,6 @@ const CANCELLED: &str = "Cancelled.";
 
 /// A change being put together; every saved message becomes the leaf the next one follows.
 pub(super) struct Draft<A, I> {
-    session_id: Uuid,
     pub(super) leaf_id: Option<Uuid>,
     new_id: I,
     pub(super) change: Change<A>,
@@ -28,7 +27,6 @@ pub(super) struct Draft<A, I> {
 impl<A, I: FnMut() -> Uuid> Draft<A, I> {
     pub(super) fn new(tree: &LoadedTree, at: DateTime<Utc>, new_id: I) -> Self {
         Self {
-            session_id: tree.meta.id,
             leaf_id: tree.meta.leaf_id,
             new_id,
             change: Change {
@@ -67,10 +65,8 @@ impl<A, I: FnMut() -> Uuid> Draft<A, I> {
         outcome: StepOutcome,
         created_at: DateTime<Utc>,
     ) {
-        let (session_id, parent_id) = (self.session_id, self.leaf_id);
-        self.message(persist::assistant(
-            id, session_id, parent_id, turn, outcome, created_at,
-        ));
+        let parent_id = self.leaf_id;
+        self.message(persist::assistant(id, parent_id, turn, outcome, created_at));
     }
 
     pub(super) fn tool_result(
@@ -81,13 +77,7 @@ impl<A, I: FnMut() -> Uuid> Draft<A, I> {
     ) {
         let (id, at) = ((self.new_id)(), self.change.at);
         let body = persist::tool_result(call, outcome, started_at, at);
-        self.message(persist::settled(
-            id,
-            self.session_id,
-            self.leaf_id,
-            body,
-            at,
-        ));
+        self.message(persist::settled(id, self.leaf_id, body, at));
     }
 
     pub(super) fn unrun_call(&mut self, call: &ToolCall, reason: &str) {
@@ -122,7 +112,6 @@ impl<A, I: FnMut() -> Uuid> Draft<A, I> {
         );
         self.message(persist::settled(
             turn.message_id,
-            self.session_id,
             self.leaf_id,
             persist::user(turn.content.clone()),
             at,

@@ -3,6 +3,7 @@ import { isRecord } from "../shared/type-guards.ts";
 const CRATE_LAYERS: Readonly<Record<string, number>> = {
     "lemma-core": 0,
     "lemma-store": 1,
+    "lemma-surface": 1,
     "lemma-exec": 2,
     "lemma-engine": 3,
     "lemma-daemon": 4,
@@ -101,6 +102,11 @@ export function checkCrateArchitecture(
             if (depLayer > ownLayer) {
                 problems.push(
                     `${manifest.path}: ${name} (layer ${ownLayer}) cannot depend on higher-layer ${dep} (layer ${depLayer})`,
+                );
+            }
+            if (ownLayer < 4 && depLayer === ownLayer && dep !== name) {
+                problems.push(
+                    `${manifest.path}: ${name} (layer ${ownLayer}) cannot depend on sibling crate ${dep} (layer ${depLayer})`,
                 );
             }
             if (ownLayer < 4 && depLayer === 4) {

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import type { ParamState, RequestParam } from "@/features/provider";
+import type { ParamState } from "@/gen/surface/ParamState";
 import {
     CircleQuestionMarkIcon,
     Switch,
@@ -9,6 +9,7 @@ import {
     TooltipTrigger,
 } from "@/ui";
 
+import type { RequestParam } from "../param-surfaces";
 import { NumberParamField } from "./NumberParamField";
 import { ParamChoiceSelect } from "./ParamChoiceSelect";
 import { StopSequencesField } from "./StopSequencesField";

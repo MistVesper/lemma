@@ -75,32 +75,24 @@ async fn a_tool_use_stop_without_tools_ends_the_turn_on_that_step() -> Result<()
         "no tool runs: {events:?}"
     );
     let messages = logged_messages(&env.sessions, env.session_id).await?;
-    let roles: Vec<&str> = messages.iter().map(|m| m.role()).collect();
-    assert_eq!(
-        roles,
-        ["user", "assistant"],
-        "the turn stops after one step"
+    let bodies: Vec<_> = messages.iter().map(|m| &m.body).collect();
+    assert!(
+        matches!(
+            bodies[..],
+            [Message::User { .. }, Message::Assistant { .. }]
+        ),
+        "the turn stops after one step: {bodies:?}"
     );
     let assistant = &messages[1];
     assert_eq!(assistant.status, MessageStatus::Done, "{assistant:?}");
-    assert_eq!(
-        assistant
-            .body
-            .tool_calls()
-            .map(|call| &call.id)
-            .collect::<Vec<_>>(),
-        ["call-1"],
-        "the unanswered call is kept"
-    );
-    let thinking = assistant
-        .body
-        .content()
-        .iter()
-        .find_map(|block| match block {
-            ContentBlock::Thinking(thinking) => Some(thinking),
-            _ => None,
-        })
-        .ok_or("no thinking block")?;
+    let [
+        ContentBlock::Thinking(thinking),
+        ContentBlock::ToolCall(call),
+    ] = assistant.body.content()
+    else {
+        return Err(format!("not a thought and a call: {assistant:?}").into());
+    };
+    assert_eq!(call.id, "call-1", "the unanswered call is kept");
     assert!(
         thinking.finished_at.is_some(),
         "the thinking is settled: {thinking:?}"
@@ -141,7 +133,6 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
     let missing = Uuid::new_v4();
     let dangling_assistant = StoredMessage {
         id: Uuid::new_v4(),
-        session_id: env.session_id,
         parent_id: Some(missing),
         body: Message::Assistant {
             content: Vec::new(),
@@ -156,7 +147,7 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
         label: None,
         created_at: Utc::now(),
     };
-    append_logged(&env.sessions, &[&dangling_assistant]).await?;
+    append_logged(&env.sessions, env.session_id, &[&dangling_assistant]).await?;
 
     let events = env.run(env.request()).await?;
 
@@ -174,7 +165,7 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
         return Err(format!("expected dangling, user, and closing reply: {messages:?}").into());
     };
     assert_eq!(dangling.id, dangling_assistant.id);
-    assert_eq!(user.role(), "user");
+    assert!(matches!(user.body, Message::User { .. }), "{user:?}");
     assert_eq!(
         closing.parent_id,
         Some(user.id),

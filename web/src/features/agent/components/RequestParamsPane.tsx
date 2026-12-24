@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
 
-import type { ParamState, RequestParam } from "@/features/provider";
+import type { ParamState } from "@/gen/surface/ParamState";
 import { DrawerHeader } from "@/ui";
 
+import type { RequestParam } from "../param-surfaces";
 import { RequestParamRow } from "./RequestParamRow";
 
 interface RequestParamsPaneProps {
-    params: RequestParam[];
+    params: readonly RequestParam[];
     onChange: (name: string, state: ParamState) => void;
     onClose: () => void;
 }

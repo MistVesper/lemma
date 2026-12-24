@@ -7,6 +7,7 @@ import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { toast, Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
+import { RunBar } from "./RunBar";
 import { SessionComposer } from "./SessionComposer";
 
 type Props = ComponentProps<typeof SessionComposer>;
@@ -47,7 +48,7 @@ const renderComposer = (props: Partial<Props>) => {
 };
 
 beforeEach(() => {
-    useActiveSessionStore.getState().reset();
+    useActiveSessionStore.setState({ drafts: {} });
     toast.dismiss();
     rpc.getDraft.mockReset().mockResolvedValue("");
     rpc.setDraft.mockReset().mockResolvedValue();
@@ -98,7 +99,7 @@ it("submits trimmed draft on Enter, supports follow-up and steer while streaming
     expect(onSubmit).toHaveBeenCalledTimes(3);
 });
 
-it("focuses the input when the focus trigger changes and shows the dock, running bar, and queued count", async () => {
+it("focuses the input when the focus trigger changes and shows the dock, and the run bar", async () => {
     const user = userEvent.setup();
     const onStop = vi.fn<() => void>();
     const { rerender } = renderComposer({ focusTrigger: 0 });
@@ -109,17 +110,20 @@ it("focuses the input when the focus trigger changes and shows the dock, running
         focusTrigger: 1,
         streaming: true,
         dock: <span>Retry dock</span>,
-        running: {
-            stepLabel: "Thinking",
-            queuedCount: 2,
-            startedAtMs: Date.now() - 1500,
-            warn: false,
-            onStop,
-        },
+        runBar: (
+            <RunBar
+                run={{
+                    startedAt: Date.now() - 1500,
+                    queuedCount: 2,
+                    reconnecting: false,
+                }}
+                onStop={onStop}
+            />
+        ),
     });
     expect(document.activeElement).toBe(textarea);
     expect(screen.getByText("Retry dock")).toBeDefined();
-    expect(screen.getByText("Thinking")).toBeDefined();
+    expect(screen.getByText("Thinking…")).toBeDefined();
     expect(screen.getByText("2 queued")).toBeDefined();
     expect(screen.getByText(/^\d+\.\ds$/u)).toBeDefined();
 
@@ -127,14 +131,18 @@ it("focuses the input when the focus trigger changes and shows the dock, running
     expect(onStop).toHaveBeenCalledTimes(1);
 
     rerender({
-        running: {
-            stepLabel: "Reconnecting",
-            queuedCount: 0,
-            warn: true,
-            onStop,
-        },
+        runBar: (
+            <RunBar
+                run={{
+                    runningTool: "bash",
+                    queuedCount: 0,
+                    reconnecting: true,
+                }}
+                onStop={onStop}
+            />
+        ),
     });
-    expect(screen.getByText("Reconnecting")).toBeDefined();
+    expect(screen.getByText("Reconnecting…")).toBeDefined();
     expect(screen.queryByText(/queued/u)).toBeNull();
     expect(screen.queryByText(/^\d+\.\ds$/u)).toBeNull();
 });

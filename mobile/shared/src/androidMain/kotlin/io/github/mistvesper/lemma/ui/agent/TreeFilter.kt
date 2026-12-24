@@ -1,5 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import io.github.mistvesper.lemma.surface.TreeRow
+import io.github.mistvesper.lemma.surface.TreeRowKind
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.session_tree_filter_all
 import lemma.mobile.shared.generated.resources.session_tree_filter_labeled
@@ -16,7 +18,7 @@ internal enum class TreeFilter(val label: StringResource) {
     fun shows(row: TreeRow, title: String, query: String): Boolean =
         when (this) {
             All -> true
-            Questions -> row.question
+            Questions -> row.kind == TreeRowKind.QUESTION
             Labeled -> row.label != null
         } &&
             (title.contains(query, ignoreCase = true) ||

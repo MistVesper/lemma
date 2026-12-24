@@ -4,21 +4,10 @@ use crate::endpoint::ApiFormat;
 use crate::model_param::{
     ModelCapabilities, ParamDomain, ParamSpec, ParamValidationError, ParamViolation,
 };
-use crate::param_catalog_data::{PARAM_CATALOG, ParamCatalogEntry, TemplateDomain};
+use crate::param_catalog_data::{PARAM_CATALOG, TemplateDomain};
 use crate::param_key::ParamKey;
 
 const MAX_STRING_LIST_ITEMS: i32 = 64;
-
-/// Looks up the catalog definition for `(api_format, key)`.
-#[must_use]
-pub fn find_catalog_entry(
-    api_format: ApiFormat,
-    key: ParamKey,
-) -> Option<&'static ParamCatalogEntry> {
-    PARAM_CATALOG
-        .iter()
-        .find(|entry| entry.api_format == api_format && entry.key == key)
-}
 
 /// Validates and canonicalizes a model's declared [`ParamSpec`] list for `api_format`.
 ///

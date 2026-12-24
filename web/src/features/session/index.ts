@@ -6,8 +6,6 @@ export {
 export {
     createSession,
     markSessionSeen,
-    markSessionTurnFinished,
     refreshSessions,
-    setSessionActiveTurn,
     stopSessionStatusWatch,
 } from "./useSessions";

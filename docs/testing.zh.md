@@ -33,6 +33,7 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 | `just source-check` | 已跟踪源文件与 crate / 客户端边界 | Pull request（`Repo CI`）与推送前 | 生产代码超过 300 行时输出警告；超过 500 行或违反命名、标记与边界规则时失败 |
 | `just source-check-strict` | 已跟踪源文件与 crate / 客户端边界 | 阶段性收敛 | 生产代码超过 300 行目标或违反命名、标记与边界规则时失败 |
 | `just deadcode-check` | 通过 `knip` 检查 TypeScript（`web/`、`desktop/`、`scripts/`） | Pull request（`Repo CI`）与推送前 | 存在未使用的文件、导出或依赖时失败（[knip.json](../knip.json)） |
+| `just rust-lint-check` | Rust workspace，以及以 `wasm32-unknown-unknown` 为 target 的 `lemma-surface` | Pull request（`Rust CI`）；推送前由 `just check-plan` 选择该命令或其单 crate 形式 | 出现任何 Clippy 警告即失败；第二次运行检查仅由该 target 编译的 `wasm.rs` |
 | `just dup-check` | 通过 `jscpd` 扫描源文件 | 阶段性收敛（[lemma-refactor](../.agents/skills/lemma-refactor/SKILL.md)） | 输出重复片段统计并以退出码 0 结束（[.jscpd.json](../.jscpd.json) 未设失败阈值） |
 | `just rust-cov-strict`、`just web-cov-strict`、`just desktop-cov-strict`、`just mobile-android-cov-strict` | Rust、网页端、桌面端、Android | 阶段性收敛 | 强制校验各区域达到 100% 覆盖率 |
 
@@ -41,7 +42,9 @@ Lemma 如何在仓库各部分组织、运行与度量测试。
 优先运行真实代码，只在模型网络边界做假：
 
 - Rust 存储与工具使用临时目录，存储故障直接在文件系统中制造（例如用目录占用临时文件的路径），并向真实适配器、`Engine` 与 `ClientConnection` 喂入脚本化的厂商 SSE 或本机回环 HTTP 响应。
+- 三端共用的会话视图状态归约统一在 `crates/lemma-surface` 中测试，各客户端无需重复。这些测试具有确定性：测试向 `SessionSurface` 传入当前时间，自行应答其返回的每个副作用，无需 I/O、定时器或引擎。
 - Android 在 `MapSettings` 上运行 `SettingsRepository`，并让 `UniffiLemmaApi` 在测试进程内调用宿主机编译的 `lemma-uniffi`，配合回环 mock 模型服务。
+- 网页端测试运行真实的 `surface.wasm`：[web/vite.config.ts](../web/vite.config.ts) 中的 `virtualServers` 使 `happy-dom` 无需开发服务器即可从 `web/src/gen/` 获取该模块。
 - 依赖时间的网页端逻辑使用 vitest 假时钟。
 
 ## 测试编写原则

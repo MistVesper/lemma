@@ -154,6 +154,7 @@ mod tests {
         Adapter, ApiFormat, BoxEventStream, Connector, ContextWindowRegistry, Endpoint, Failure,
         FailureReason, ModelError, ModelRequest, RegistryProvider,
     };
+    use lemma_exec::adapter::ReqwestTransport;
     use lemma_store::provider::ProviderService;
     use lemma_store::session::SessionService;
     use uuid::Uuid;
@@ -207,7 +208,11 @@ mod tests {
         let dir = env::temp_dir().join(format!("lemma-new-models-{}", Uuid::new_v4()));
         let providers = Arc::new(ProviderService::open(&dir, OneListedModel)?);
         let sessions = SessionService::open(&dir).await?;
-        let agent = Arc::new(Agent::new(sessions, Arc::clone(&providers), None));
+        let agent = Arc::new(Agent::new(
+            sessions,
+            Arc::clone(&providers),
+            ReqwestTransport::new()?,
+        ));
         let handler = RequestHandler::new(providers, agent);
 
         let reply = handler

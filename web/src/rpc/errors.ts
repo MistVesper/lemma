@@ -1,16 +1,4 @@
-import type { Failure } from "@/gen/wire/Failure";
-import type { FailureReason } from "@/gen/wire/FailureReason";
-
-/** Cause of a {@link ClientFailure}: the engine's, or one only a client detects. */
-export type ClientFailureReason =
-    | FailureReason
-    | "engineDisconnected"
-    | "requestTimeout";
-
-/** Why a request failed, as the engine answered or as the client found. */
-export interface ClientFailure extends Pick<Failure, "detail"> {
-    reason: ClientFailureReason;
-}
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
 
 /** A request that failed with `failure`. */
 export class RpcError extends Error {
@@ -25,11 +13,10 @@ export class RpcError extends Error {
 
 /** The failure of a request whose channel to the engine closed. */
 export const ENGINE_DISCONNECTED: ClientFailure = {
-    reason: "engineDisconnected",
-    detail: "",
+    case: "engineDisconnected",
 };
 
-const REQUEST_TIMEOUT: ClientFailure = { reason: "requestTimeout", detail: "" };
+const REQUEST_TIMEOUT: ClientFailure = { case: "requestTimeout" };
 
 /** The failure a request ended with, or undefined when the client cancelled it. */
 export function toFailure(cause: unknown): ClientFailure | undefined {
@@ -42,8 +29,6 @@ export function toFailure(cause: unknown): ClientFailure | undefined {
     if (cause instanceof DOMException && cause.name === "TimeoutError") {
         return REQUEST_TIMEOUT;
     }
-    return {
-        reason: "internal",
-        detail: cause instanceof Error ? cause.message : String(cause),
-    };
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    return { case: "answered", value: { reason: "internal", detail } };
 }

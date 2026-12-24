@@ -10,13 +10,12 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, TimeDelta, Utc};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, ContextWindowRegistry, Endpoint,
-    Failure, FailureReason, Field, FieldRule, FieldViolation, Message as CoreMessage, ModelError,
-    ModelRequest, StopReason, TextContent,
+    Failure, FailureReason, Field, FieldRule, FieldViolation, Message as CoreMessage,
+    ModelCapabilities, ModelError, ModelRequest, StopReason, TextContent,
 };
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
-    Message, MessageStatus, ParsedSessionLog, Session, SessionEntry, SessionError,
-    SessionLogWriter, SessionService,
+    Message, MessageStatus, Session, SessionEntry, SessionError, SessionLogWriter, SessionService,
 };
 use tokio::task::JoinSet;
 use uuid::Uuid;
@@ -67,15 +66,9 @@ fn at(millis: i64) -> DateTime<Utc> {
     DateTime::from_timestamp_millis(1_700_000_000_000 + millis).unwrap_or_default()
 }
 
-fn entry(
-    session_id: Uuid,
-    parent_id: Option<Uuid>,
-    text: &str,
-    created_at: DateTime<Utc>,
-) -> Message {
+fn entry(parent_id: Option<Uuid>, text: &str, created_at: DateTime<Utc>) -> Message {
     Message {
         id: Uuid::new_v4(),
-        session_id,
         parent_id,
         body: CoreMessage::User {
             content: vec![ContentBlock::Text(TextContent {
@@ -93,13 +86,12 @@ fn entry(
 }
 
 fn assistant_entry(
-    session_id: Uuid,
     parent_id: Option<Uuid>,
     text: &str,
     api_format: Option<ApiFormat>,
     created_at: DateTime<Utc>,
 ) -> Message {
-    let mut message = entry(session_id, parent_id, text, created_at);
+    let mut message = entry(parent_id, text, created_at);
     message.body = CoreMessage::Assistant {
         content: vec![ContentBlock::Text(TextContent {
             text: text.to_owned(),
@@ -112,13 +104,12 @@ fn assistant_entry(
 }
 
 fn tool_result_entry(
-    session_id: Uuid,
     parent_id: Option<Uuid>,
     tool_call_id: &str,
     tool_name: &str,
     created_at: DateTime<Utc>,
 ) -> Message {
-    let mut message = entry(session_id, parent_id, "", created_at);
+    let mut message = entry(parent_id, "", created_at);
     message.body = CoreMessage::ToolResult {
         tool_call_id: tool_call_id.to_owned(),
         tool_name: tool_name.to_owned(),
@@ -136,17 +127,18 @@ async fn append(
     session_id: Uuid,
     records: &[SessionEntry],
 ) -> Result<(), Box<dyn Error>> {
-    let (_, mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
+    let (.., mut log) = SessionLogWriter::load(sessions.log_path(session_id)).await?;
     log.append(records).await?;
     Ok(())
 }
 
 async fn append_messages(
     sessions: &SessionService,
+    session_id: Uuid,
     messages: &[&Message],
 ) -> Result<(), Box<dyn Error>> {
     for &message in messages {
-        append(sessions, message.session_id, &[SessionEntry::from(message)]).await?;
+        append(sessions, session_id, &[SessionEntry::from(message)]).await?;
     }
     Ok(())
 }
@@ -159,10 +151,10 @@ async fn append_chain(
     let mut ids = Vec::new();
     let mut parent_id = None;
     for n in 0..count {
-        let message = entry(session_id, parent_id, &format!("m{n}"), at(n));
+        let message = entry(parent_id, &format!("m{n}"), at(n));
         parent_id = Some(message.id);
         ids.push(message.id);
-        append_messages(sessions, &[&message]).await?;
+        append_messages(sessions, session_id, &[&message]).await?;
     }
     Ok(ids)
 }
@@ -171,12 +163,12 @@ async fn logged_messages(
     sessions: &SessionService,
     session_id: Uuid,
 ) -> Result<Vec<Message>, SessionError> {
-    Ok(read_log(&sessions.log_path(session_id)).await?.messages)
+    Ok(read_log(&sessions.log_path(session_id)).await?.1)
 }
 
-async fn read_log(path: &Path) -> Result<ParsedSessionLog, SessionError> {
-    let (parsed, _) = SessionLogWriter::load(path.to_owned()).await?;
-    Ok(parsed)
+async fn read_log(path: &Path) -> Result<(Session, Vec<Message>), SessionError> {
+    let (session, messages, _) = SessionLogWriter::load(path.to_owned()).await?;
+    Ok((session, messages))
 }
 
 fn record_line(message: &Message) -> Result<Vec<u8>, serde_json::Error> {
@@ -379,24 +371,20 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
 
-    let empty = read_log(&log_path).await?;
-    assert_eq!(
-        empty.session(),
-        session,
-        "a new log replays the created session"
-    );
-    assert!(empty.messages.is_empty(), "a new log has no messages");
+    let (created, messages) = read_log(&log_path).await?;
+    assert_eq!(created, session, "a new log replays the created session");
+    assert!(messages.is_empty(), "a new log has no messages");
 
-    let m0 = entry(session.id, None, "m0", at(0));
-    let m1 = assistant_entry(session.id, Some(m0.id), "a1", None, at(10));
-    let mut m2 = assistant_entry(session.id, Some(m0.id), "a2", None, at(20));
+    let m0 = entry(None, "m0", at(0));
+    let m1 = assistant_entry(Some(m0.id), "a1", None, at(10));
+    let mut m2 = assistant_entry(Some(m0.id), "a2", None, at(20));
     m2.status = MessageStatus::Error;
     m2.failure = Some(Failure::new(
         FailureReason::ReplyInterrupted,
         "upstream closed".to_owned(),
     ));
-    let m3 = tool_result_entry(session.id, Some(m1.id), "c1", "bash", at(25));
-    append_messages(&sessions, &[&m0, &m1, &m2, &m3]).await?;
+    let m3 = tool_result_entry(Some(m1.id), "c1", "bash", at(25));
+    append_messages(&sessions, session.id, &[&m0, &m1, &m2, &m3]).await?;
     for record in [
         SessionEntry::Label {
             target_id: m0.id,
@@ -415,23 +403,22 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
         append(&sessions, session.id, &[record]).await?;
     }
 
-    let parsed = read_log(&log_path).await?;
-    let ids: Vec<Uuid> = parsed.messages.iter().map(|m| m.id).collect();
+    let (replayed, messages) = read_log(&log_path).await?;
+    let ids: Vec<Uuid> = messages.iter().map(|m| m.id).collect();
     assert_eq!(ids, [m0.id, m1.id, m2.id, m3.id], "append order");
-    assert_eq!(parsed.leaf_id, Some(m2.id), "active leaf");
-    assert_eq!(parsed.title, "Plans");
-    assert_eq!(parsed.updated_at, at(50), "latest entry timestamp");
+    assert_eq!(replayed.leaf_id, Some(m2.id), "active leaf");
+    assert_eq!(replayed.title, "Plans");
+    assert_eq!(replayed.updated_at, at(50), "latest entry timestamp");
     assert_eq!(
-        parsed.messages[0].label.as_deref(),
+        messages[0].label.as_deref(),
         Some("root"),
         "projected label"
     );
-    assert_eq!(parsed.messages[0].role(), "user");
-    assert_eq!(parsed.messages[2].role(), "assistant");
-    assert_eq!(parsed.messages[3].role(), "tool");
-    assert_eq!(parsed.messages[2].status, MessageStatus::Error);
+    let bodies: Vec<_> = messages.iter().map(|m| &m.body).collect();
+    assert_eq!(bodies, [&m0.body, &m1.body, &m2.body, &m3.body]);
+    assert_eq!(messages[2].status, MessageStatus::Error);
     assert_eq!(
-        parsed.messages[2].failure,
+        messages[2].failure,
         Some(Failure::new(
             FailureReason::ReplyInterrupted,
             "upstream closed".to_owned()
@@ -475,15 +462,14 @@ async fn a_stored_failure_round_trips_its_reason_and_detail() -> Result<(), Box<
     ];
 
     for (index, failure) in failures.iter().enumerate() {
-        let mut message = assistant_entry(session.id, None, "reply", None, at(index as i64));
+        let mut message = assistant_entry(None, "reply", None, at(index as i64));
         message.status = MessageStatus::Error;
         message.failure = Some(failure.clone());
-        append_messages(&sessions, &[&message]).await?;
+        append_messages(&sessions, session.id, &[&message]).await?;
     }
 
-    let parsed = read_log(&sessions.log_path(session.id)).await?;
-    let replayed: Vec<Option<Failure>> =
-        parsed.messages.iter().map(|m| m.failure.clone()).collect();
+    let messages = logged_messages(&sessions, session.id).await?;
+    let replayed: Vec<Option<Failure>> = messages.into_iter().map(|m| m.failure).collect();
     let expected: Vec<Option<Failure>> = failures.into_iter().map(Some).collect();
     assert_eq!(replayed, expected, "every failure survives the log");
     Ok(())
@@ -520,9 +506,9 @@ async fn a_batch_is_one_record_per_line_and_a_torn_last_line_keeps_the_others()
     let sessions = SessionService::open(&data.0).await?;
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
-    let first = entry(session.id, None, "first", at(0));
-    let second = assistant_entry(session.id, Some(first.id), "second", None, at(1));
-    let third = entry(session.id, Some(second.id), "third", at(2));
+    let first = entry(None, "first", at(0));
+    let second = assistant_entry(Some(first.id), "second", None, at(1));
+    let third = entry(Some(second.id), "third", at(2));
     let batch = [&first, &second, &third].map(SessionEntry::from);
 
     append(&sessions, session.id, &batch).await?;
@@ -558,12 +544,12 @@ async fn records_past_the_last_good_record_are_cut_by_the_next_append() -> Resul
     let sessions = SessionService::open(&data.0).await?;
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
-    let first = entry(session.id, None, "first", at(0));
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let first = entry(None, "first", at(0));
     log.append(&[SessionEntry::from(&first)]).await?;
     let saved = fs::read(&log_path)?;
-    let failed = entry(session.id, Some(first.id), "failed", at(1));
-    let also_failed = entry(session.id, Some(failed.id), "also failed", at(2));
+    let failed = entry(Some(first.id), "failed", at(1));
+    let also_failed = entry(Some(failed.id), "also failed", at(2));
     let leftover = [
         saved.clone(),
         record_line(&failed)?,
@@ -571,7 +557,7 @@ async fn records_past_the_last_good_record_are_cut_by_the_next_append() -> Resul
     ];
     fs::write(&log_path, leftover.concat())?;
 
-    let next = entry(session.id, Some(first.id), "next", at(3));
+    let next = entry(Some(first.id), "next", at(3));
     log.append(&[SessionEntry::from(&next)]).await?;
 
     assert_eq!(fs::read(&log_path)?, [saved, record_line(&next)?].concat());
@@ -588,9 +574,9 @@ async fn a_torn_tail_is_cut_by_the_first_append_and_kept_by_load() -> Result<(),
     let torn = [header.as_slice(), b"{\"type\":\"leaf\""].concat();
     fs::write(&log_path, &torn)?;
 
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
     assert_eq!(fs::read(&log_path)?, torn, "loading modifies nothing");
-    let message = entry(session.id, None, "first", at(0));
+    let message = entry(None, "first", at(0));
     log.append(&[SessionEntry::from(&message)]).await?;
 
     assert_eq!(
@@ -608,12 +594,12 @@ async fn a_log_shorter_than_its_last_good_record_is_an_error_and_kept() -> Resul
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
     let header = fs::read(&log_path)?;
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
-    let first = entry(session.id, None, "first", at(0));
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let first = entry(None, "first", at(0));
     log.append(&[SessionEntry::from(&first)]).await?;
     fs::write(&log_path, &header)?;
 
-    let second = entry(session.id, Some(first.id), "second", at(1));
+    let second = entry(Some(first.id), "second", at(1));
     let appended = log.append(&[SessionEntry::from(&second)]).await;
 
     assert!(
@@ -631,8 +617,8 @@ async fn a_writer_appends_again_after_a_failed_append() -> Result<(), Box<dyn Er
     let session = sessions.create(None).await?;
     let log_path = sessions.log_path(session.id);
     let header = fs::read(&log_path)?;
-    let (_, mut log) = SessionLogWriter::load(log_path.clone()).await?;
-    let message = entry(session.id, None, "first", at(0));
+    let (.., mut log) = SessionLogWriter::load(log_path.clone()).await?;
+    let message = entry(None, "first", at(0));
     let records = [SessionEntry::from(&message)];
 
     let writable = set_read_only(&log_path)?;
@@ -665,25 +651,24 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
             api_key: "sk-original".to_owned(),
             api_path: String::new(),
             models_path: String::new(),
-            models: vec![ProviderModel::new(
-                "model-a",
-                ApiFormat::OpenAiCompatible,
-                128_000,
-            )],
+            models: vec![ProviderModel {
+                id: "model-a".to_owned(),
+                name: "model-a".to_owned(),
+                enabled: true,
+                context_window: 128_000,
+                vendor: String::new(),
+                release_date: String::new(),
+                capabilities: ModelCapabilities::default(),
+                params: Vec::new(),
+            }],
         })
         .await?;
     let session = sessions.create(None).await?;
-    let mut answer = assistant_entry(
-        session.id,
-        None,
-        "hello",
-        Some(ApiFormat::OpenAiCompatible),
-        at(0),
-    );
+    let mut answer = assistant_entry(None, "hello", Some(ApiFormat::OpenAiCompatible), at(0));
     answer.provider_id = Some(provider.id);
     answer.model = Some("model-a".to_owned());
     let answer_id = answer.id;
-    append_messages(&sessions, &[&answer]).await?;
+    append_messages(&sessions, session.id, &[&answer]).await?;
 
     providers.delete(provider.id).await?;
 
@@ -798,8 +783,8 @@ async fn malformed_or_corrupt_jsonl_logs_fail_as_store_errors() -> Result<(), Bo
     let log_path = sessions.log_path(session.id);
     let header_line = fs::read_to_string(&log_path)?;
 
-    let msg = assistant_entry(session.id, None, "hello", Some(ApiFormat::Anthropic), at(0));
-    append_messages(&sessions, &[&msg]).await?;
+    let msg = assistant_entry(None, "hello", Some(ApiFormat::Anthropic), at(0));
+    append_messages(&sessions, session.id, &[&msg]).await?;
     let with_msg = fs::read_to_string(&log_path)?;
 
     let label_line = format!(
@@ -857,10 +842,10 @@ async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn 
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
     let branched = sessions.create(None).await?;
-    let u0 = entry(branched.id, None, "q", at(1));
-    let a1 = assistant_entry(branched.id, Some(u0.id), "branch 1", None, at(2));
-    let a2 = assistant_entry(branched.id, Some(u0.id), "branch 2", None, at(3));
-    append_messages(&sessions, &[&u0, &a1, &a2]).await?;
+    let u0 = entry(None, "q", at(1));
+    let a1 = assistant_entry(Some(u0.id), "branch 1", None, at(2));
+    let a2 = assistant_entry(Some(u0.id), "branch 2", None, at(3));
+    append_messages(&sessions, branched.id, &[&u0, &a1, &a2]).await?;
     for record in [
         SessionEntry::SessionInfo {
             title: "Branched".to_owned(),
@@ -880,9 +865,9 @@ async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn 
     }
 
     let rewound = sessions.create(None).await?;
-    let ru = entry(rewound.id, None, "rq", at(7));
-    let ra = assistant_entry(rewound.id, Some(ru.id), "ra", None, at(8));
-    append_messages(&sessions, &[&ru, &ra]).await?;
+    let ru = entry(None, "rq", at(7));
+    let ra = assistant_entry(Some(ru.id), "ra", None, at(8));
+    append_messages(&sessions, rewound.id, &[&ru, &ra]).await?;
     let rewind = SessionEntry::Leaf {
         leaf_id: None,
         updated_at: at(9),
@@ -890,9 +875,9 @@ async fn opening_lists_the_sessions_their_logs_describe() -> Result<(), Box<dyn 
     append(&sessions, rewound.id, &[rewind]).await?;
 
     let user_leaf = sessions.create(None).await?;
-    let lu = entry(user_leaf.id, None, "lq", at(10));
-    let la = assistant_entry(user_leaf.id, Some(lu.id), "la", None, at(11));
-    append_messages(&sessions, &[&lu, &la]).await?;
+    let lu = entry(None, "lq", at(10));
+    let la = assistant_entry(Some(lu.id), "la", None, at(11));
+    append_messages(&sessions, user_leaf.id, &[&lu, &la]).await?;
     let back_to_user = SessionEntry::Leaf {
         leaf_id: Some(lu.id),
         updated_at: at(12),
@@ -954,8 +939,8 @@ async fn opening_quarantines_corrupt_and_other_version_logs_and_lists_the_rest()
     fs::create_dir_all(sessions_dir.join(format!("{}.jsonl", Uuid::new_v4())))?;
 
     let read_only = sessions.create(None).await?;
-    let answered = entry(read_only.id, None, "read me", at(1));
-    append_messages(&sessions, &[&answered]).await?;
+    let answered = entry(None, "read me", at(1));
+    append_messages(&sessions, read_only.id, &[&answered]).await?;
     let read_only_path = sessions.log_path(read_only.id);
     let read_only_permissions = set_read_only(&read_only_path)?;
 
@@ -1045,8 +1030,8 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
     let session = sessions.create(None).await?;
-    let first = entry(session.id, None, "first", at(0));
-    append_messages(&sessions, &[&first]).await?;
+    let first = entry(None, "first", at(0));
+    append_messages(&sessions, session.id, &[&first]).await?;
     let log_path = sessions.log_path(session.id);
     let valid_bytes = fs::read(&log_path)?;
     let valid_len = valid_bytes.len();
@@ -1057,8 +1042,8 @@ async fn incomplete_tail_over_8kb_is_truncated_and_incomplete_creates_are_delete
     fs::write(&log_path, torn)?;
 
     let before = logged_messages(&sessions, session.id).await?;
-    let second = entry(session.id, Some(first.id), "second", at(1));
-    append_messages(&sessions, &[&second]).await?;
+    let second = entry(Some(first.id), "second", at(1));
+    append_messages(&sessions, session.id, &[&second]).await?;
     let after = logged_messages(&sessions, session.id).await?;
 
     assert_eq!(

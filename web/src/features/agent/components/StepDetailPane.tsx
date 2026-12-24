@@ -1,5 +1,7 @@
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { StepDetail } from "@/gen/surface/StepDetail";
 import {
     cn,
     CodeBlock,
@@ -11,32 +13,31 @@ import {
     TooltipTrigger,
 } from "@/ui";
 
-import type { DetailPayload } from "../tool-output";
-
-function DetailBody({
+/** Memoized, so frames that leave the detail alone do not render it again. */
+const DetailBody = memo(function DetailBody({
     detail,
     warn,
 }: {
-    detail: DetailPayload;
+    detail: StepDetail;
     warn: boolean;
 }) {
     const { t } = useTranslation();
 
-    switch (detail.kind) {
+    switch (detail.case) {
         case "prose":
             return (
                 <div className="text-reading text-foreground">
-                    <Markdown>{detail.text}</Markdown>
+                    <Markdown>{detail.value}</Markdown>
                 </div>
             );
         case "code":
             return (
                 <CodeBlock
-                    code={detail.code}
-                    language={detail.language ?? ""}
+                    code={detail.value.code}
+                    language={detail.value.language ?? ""}
                     actions={
                         <CopyButton
-                            text={detail.code}
+                            text={detail.value.code}
                             label={t("common.copyCode")}
                             copiedLabel={t("common.copied")}
                             failedLabel={t("common.copyFailed")}
@@ -45,34 +46,35 @@ function DetailBody({
                 />
             );
         case "web": {
-            const hits = detail.hits.map((hit, index) => ({
-                key: `${index}:${hit.url}`,
-                hit,
+            const { note } = detail.value;
+            const sources = detail.value.sources.map((source, index) => ({
+                key: `${index}:${source.url}`,
+                source,
             }));
             return (
                 <div className="flex flex-col gap-2">
-                    {detail.note !== undefined && (
+                    {note !== undefined && (
                         <p className="text-small text-muted-foreground">
-                            {detail.note}
+                            {note}
                         </p>
                     )}
-                    {hits.map(({ key, hit }) => (
+                    {sources.map(({ key, source }) => (
                         <a
                             key={key}
-                            href={hit.url}
+                            href={source.url}
                             target="_blank"
                             rel="noreferrer"
                             className="flex flex-col gap-1 rounded-md border border-border p-3 transition-colors duration-fast hover:bg-accent"
                         >
                             <span className="text-body font-medium text-foreground">
-                                {hit.title}
+                                {source.title}
                             </span>
                             <span className="truncate font-mono text-caption text-brand">
-                                {hit.url}
+                                {source.url}
                             </span>
-                            {hit.snippet !== "" && (
+                            {source.snippet !== "" && (
                                 <span className="text-small text-muted-foreground">
-                                    {hit.snippet}
+                                    {source.snippet}
                                 </span>
                             )}
                         </a>
@@ -88,15 +90,15 @@ function DetailBody({
                         warn ? "text-destructive" : "text-foreground",
                     )}
                 >
-                    {detail.text}
+                    {detail.value}
                 </pre>
             );
     }
-}
+});
 
 /**
  * Drawer contents for a timeline step or a reply's code block: the header, then
- * prose, code, web hits, or output.
+ * prose, code, web sources, or output once `detail` is known.
  */
 export function StepDetailPane({
     verb,
@@ -109,7 +111,7 @@ export function StepDetailPane({
     verb: string;
     title: string;
     meta: string | undefined;
-    detail: DetailPayload;
+    detail: StepDetail | null;
     warn: boolean;
     onClose: () => void;
 }) {
@@ -140,10 +142,12 @@ export function StepDetailPane({
                 onClose={onClose}
             />
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                <DetailBody
-                    detail={detail}
-                    warn={warn}
-                />
+                {detail !== null && (
+                    <DetailBody
+                        detail={detail}
+                        warn={warn}
+                    />
+                )}
             </div>
         </div>
     );

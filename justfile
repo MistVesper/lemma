@@ -8,6 +8,7 @@ default:
 [group('rust')]
 rust-lint-check:
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --package lemma-surface --target wasm32-unknown-unknown -- -D warnings
 
 # Apply clippy fixes
 [group('rust')]

@@ -10,6 +10,8 @@ import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.core.Reply
+import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
@@ -17,11 +19,13 @@ import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionStatus
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
+import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 /** A [LemmaApi] for tests that records calls and delegates answers to replaceable handlers. */
@@ -87,7 +91,7 @@ class FakeLemmaApi : LemmaApi {
         { _, _, _ ->
             flowOf(defaultDoneFrame())
         }
-    var onWatchSessionStatuses: () -> Flow<List<SessionStatus>> = { emptyFlow() }
+    var onWatchSessionStatuses: () -> Flow<List<SessionStatus>> = { flow { awaitCancellation() } }
     var onAbortSession: suspend (sessionId: String) -> Unit = {}
 
     /** Stored drafts by session ID, null for the session not created yet. */
@@ -97,6 +101,37 @@ class FakeLemmaApi : LemmaApi {
     val draftWrites = mutableListOf<Pair<String?, String>>()
     var onGetDraft: suspend (sessionId: String?) -> String = { drafts[it].orEmpty() }
     var onSetDraft: suspend (sessionId: String?, text: String) -> Unit = { _, _ -> }
+
+    /** Answers the requests of an open session, recorded under the name of their request. */
+    override suspend fun call(request: Request): Reply =
+        when (request) {
+            is Request.ListMessages -> {
+                val sessionId = request.v1.sessionId
+                calls += Call("listMessages", sessionId)
+                Reply.ListMessages(onListMessages(sessionId))
+            }
+            is Request.SetSessionLeaf -> {
+                val (sessionId, leafId) = request.v1
+                calls += Call("setSessionLeaf", sessionId, leafId)
+                onSetSessionLeaf(sessionId, leafId)
+                Reply.SetSessionLeaf(sampleSession(sessionId).copy(leafId = leafId))
+            }
+            is Request.SetMessageLabel -> {
+                val (sessionId, messageId, label) = request.v1
+                calls += Call("setMessageLabel", sessionId, messageId, label)
+                Reply.SetMessageLabel(onSetMessageLabel(sessionId, messageId, label))
+            }
+            is Request.SendInput -> {
+                calls += Call("sendInput", request.v1)
+                Reply.SendInput(onSendInput(request.v1))
+            }
+            is Request.AbortSession -> {
+                calls += Call("abortSession", request.v1.sessionId)
+                onAbortSession(request.v1.sessionId)
+                Reply.AbortSession
+            }
+            else -> error("an open session never sends $request")
+        }
 
     override suspend fun listSessions(): List<Session> {
         calls += Call("listSessions")
@@ -116,25 +151,6 @@ class FakeLemmaApi : LemmaApi {
     override suspend fun deleteSession(id: String) {
         calls += Call("deleteSession", id)
         onDeleteSession(id)
-    }
-
-    override suspend fun listMessages(sessionId: String): ListMessagesReply {
-        calls += Call("listMessages", sessionId)
-        return onListMessages(sessionId)
-    }
-
-    override suspend fun setSessionLeaf(sessionId: String, leafId: String?) {
-        calls += Call("setSessionLeaf", sessionId, leafId)
-        onSetSessionLeaf(sessionId, leafId)
-    }
-
-    override suspend fun setMessageLabel(
-        sessionId: String,
-        messageId: String,
-        label: String,
-    ): Message {
-        calls += Call("setMessageLabel", sessionId, messageId, label)
-        return onSetMessageLabel(sessionId, messageId, label)
     }
 
     override suspend fun getDraft(sessionId: String?): String = onGetDraft(sessionId)
@@ -206,24 +222,11 @@ class FakeLemmaApi : LemmaApi {
         return onSetWebProviderOrder(function, ids)
     }
 
-    override suspend fun sendInput(request: SendInputRequest): SendInputReply {
-        calls += Call("sendInput", request)
-        return onSendInput(request)
-    }
-
-    override fun watchSession(
-        sessionId: String,
-        afterSeq: Long,
-        epoch: Long,
-    ): Flow<SessionFrame> {
+    override fun watchSession(request: WatchSessionRequest): Flow<SessionFrame> {
+        val (sessionId, afterSeq, epoch) = request
         calls += Call("watchSession", sessionId, afterSeq, epoch)
         return onWatchSession(sessionId, afterSeq, epoch)
     }
 
     override fun watchSessionStatuses(): Flow<List<SessionStatus>> = onWatchSessionStatuses()
-
-    override suspend fun abortSession(sessionId: String) {
-        calls += Call("abortSession", sessionId)
-        onAbortSession(sessionId)
-    }
 }

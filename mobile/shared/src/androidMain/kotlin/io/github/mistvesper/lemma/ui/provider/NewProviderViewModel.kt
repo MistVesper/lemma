@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.core.ApiFormat
@@ -15,7 +14,8 @@ import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.fieldText
-import io.github.mistvesper.lemma.i18n.otherText
+import io.github.mistvesper.lemma.i18n.otherNotice
+import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlinx.coroutines.launch
 
 private val INLINE_FIELDS =
@@ -94,6 +94,6 @@ internal class NewProviderViewModel(
     private fun show(failure: ClientFailure) {
         identifierError = fieldText(failure, Field.ProviderIdentifier)
         baseUrlError = fieldText(failure, Field.ProviderBaseUrl)
-        error = otherText(failure, INLINE_FIELDS)?.let { FailureNotice(it, failure.detail) }
+        error = otherNotice(failure, INLINE_FIELDS)
     }
 }

@@ -5,6 +5,7 @@ import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.FieldViolation
+import io.github.mistvesper.lemma.surface.ClientFailure
 
 /** The violation of [field] for breaking [rule]. */
 fun violation(field: Field, rule: FieldRule): FieldViolation = FieldViolation(field, rule)

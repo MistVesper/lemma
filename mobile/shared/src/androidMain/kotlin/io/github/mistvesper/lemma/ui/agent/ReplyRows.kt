@@ -16,11 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.client.ClientFailure
-import io.github.mistvesper.lemma.core.Failure
-import io.github.mistvesper.lemma.core.FailureReason
-import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.surface.TurnState
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
 import io.github.mistvesper.lemma.ui.components.LemmaCopyButton
@@ -36,18 +33,17 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The timeline of the steps [row]'s reply took, whose steps open with [onOpenStep], and the
- * thinking hint while its final step has nothing to show yet.
+ * thinking hint while the reply has nothing to show yet.
  */
 @Composable
 internal fun ReplySteps(
     row: MessageRow.Steps,
-    onOpenStep: (TurnStep) -> Unit,
+    onOpenStep: (stepId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val reply = row.reply
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (reply.steps.isNotEmpty()) StepTimeline(reply.steps, reply.key, onOpenStep)
-        if (reply.pending) ThinkingLoader()
+        if (row.steps.isNotEmpty()) StepTimeline(row.steps, row.summary, row.key, onOpenStep)
+        if (row.pending) ThinkingLoader()
     }
 }
 
@@ -67,8 +63,8 @@ internal fun ReplyText(
 }
 
 /**
- * How [row]'s reply ended: a stop notice, the failure line of a failed reply, or the actions on its
- * text with its [source] and, for the latest reply, [onRegenerate].
+ * How [row]'s turn ended: a stop notice, the failure line of a failed turn, or the actions on the
+ * reply's text with its [source] and [onRegenerate].
  */
 @Composable
 internal fun ReplyOutcome(
@@ -77,33 +73,28 @@ internal fun ReplyOutcome(
     onRegenerate: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val closed = row.closed
-    when (closed.status) {
-        MessageStatus.ABORTED ->
+    when (val state = row.state) {
+        TurnState.Aborted ->
             Text(
                 text = stringResource(Res.string.agent_aborted_notice),
                 style = LemmaTheme.typography.small,
                 color = LemmaTheme.colors.subtleForeground,
                 modifier = modifier,
             )
-        MessageStatus.ERROR ->
-            FailureNoticeText(
-                failureNotice(
-                    ClientFailure.Answered(closed.failure ?: Failure(FailureReason.Internal, ""))
-                ),
-                modifier,
-            )
-        else ->
+        is TurnState.Failed -> FailureNoticeText(failureNotice(state.v1), modifier)
+        TurnState.Done ->
             Column(modifier = modifier) {
-                if (closed.contentFiltered) {
+                if (row.reply?.contentFiltered == true) {
                     Text(
                         text = stringResource(Res.string.session_content_filtered),
                         style = LemmaTheme.typography.small,
                         color = LemmaTheme.colors.subtleForeground,
                     )
                 }
-                MessageActions(closed.content, source, onRegenerate)
+                MessageActions(row.reply?.text.orEmpty(), source, onRegenerate)
             }
+        TurnState.Open,
+        TurnState.Unanswered -> Unit
     }
 }
 

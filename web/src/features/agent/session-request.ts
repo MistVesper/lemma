@@ -1,10 +1,6 @@
-import { modelCapabilities } from "@/features/provider";
-import type {
-    ParamCatalogItem,
-    ParamState,
-    RequestParam,
-} from "@/features/provider";
-import type { Model } from "@/gen/wire/Model";
+import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import type { ParamControl } from "@/gen/surface/ParamControl";
+import type { ParamState } from "@/gen/surface/ParamState";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 import {
     readStoredValue,
@@ -46,41 +42,8 @@ export function sessionRequestKey(sessionKey: string): StorageKey {
 }
 
 /** Key of one model's parameters within a session's request choices. */
-export function requestModelKey(providerId: string, model: string): string {
+export function requestModelKey({ providerId, model }: ModelChoice): string {
     return `${providerId}/${model}`;
-}
-
-/**
- * The web search mode of a turn on `model`: the session's choice while the
- * model supports it, else local tools for models that call tools and off for
- * the rest.
- */
-export function webSearchModeFor(
-    chosen: WebSearchMode | undefined,
-    model: Pick<Model, "capabilities" | "params"> | undefined,
-    paramCatalog: readonly ParamCatalogItem[],
-): WebSearchMode {
-    if (
-        chosen !== undefined &&
-        (chosen !== "builtin" || hasBuiltinWebSearch(model, paramCatalog))
-    ) {
-        return chosen;
-    }
-    return model === undefined || model.capabilities.tools ? "tool" : "off";
-}
-
-/**
- * Whether `model` declares built-in web search through its capabilities or a
- * web parameter of `paramCatalog`.
- */
-export function hasBuiltinWebSearch(
-    model: Pick<Model, "capabilities" | "params"> | undefined,
-    paramCatalog: readonly ParamCatalogItem[],
-): boolean {
-    return (
-        model !== undefined &&
-        modelCapabilities(model, paramCatalog).includes("web")
-    );
 }
 
 /**
@@ -91,7 +54,7 @@ export function hasBuiltinWebSearch(
 export function pinModelRequest(
     request: SessionRequest,
     modelKey: string,
-    params: readonly RequestParam[],
+    params: readonly Pick<ParamControl, "name" | "state">[],
     webSearchMode: WebSearchMode,
 ): SessionRequest {
     return {
@@ -164,7 +127,7 @@ function parseParamState(value: unknown): ParamState | undefined {
                 : undefined;
         case "int":
             return typeof stored === "number" && Number.isFinite(stored)
-                ? { kind: "int", on, value: Math.round(stored) }
+                ? { kind: "int", on, value: toSafeInteger(stored) }
                 : undefined;
         case "float":
             return typeof stored === "number" && Number.isFinite(stored)
@@ -183,6 +146,14 @@ function parseParamState(value: unknown): ParamState | undefined {
         default:
             return undefined;
     }
+}
+
+/** The nearest integer to `value` that fits the 64-bit integers of the engine. */
+function toSafeInteger(value: number): number {
+    return Math.min(
+        Math.max(Math.round(value), Number.MIN_SAFE_INTEGER),
+        Number.MAX_SAFE_INTEGER,
+    );
 }
 
 function field(value: unknown, name: string): unknown {

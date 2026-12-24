@@ -1,8 +1,8 @@
 import type { TFunction } from "i18next";
 
-import { failureText } from "@/i18n/failure-text";
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import { failureDetail, failureText } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import type { ClientFailure } from "@/rpc/errors";
 import { copyText, toast } from "@/ui";
 
 /**
@@ -26,8 +26,9 @@ export function showFailureTextToast(
     text: string,
     t: TFunction,
 ): void {
-    const id = `${text}\n${failure.detail}`;
-    if (failure.detail === "") {
+    const detail = failureDetail(failure);
+    const id = `${text}\n${detail}`;
+    if (detail === "") {
         toast.error(text, { id });
         return;
     }
@@ -36,7 +37,7 @@ export function showFailureTextToast(
         action: {
             label: t("common.copyDetails"),
             onClick: () => {
-                void copyText(failure.detail, t("common.copyFailed"));
+                void copyText(detail, t("common.copyFailed"));
             },
         },
     });

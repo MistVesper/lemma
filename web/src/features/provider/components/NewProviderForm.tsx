@@ -2,10 +2,10 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
-import type { ClientFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import {
     Button,

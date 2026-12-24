@@ -9,14 +9,12 @@ use crate::agent::turn::Turn;
 
 pub(crate) fn settled(
     id: Uuid,
-    session_id: Uuid,
     parent_id: Option<Uuid>,
     body: Message,
     created_at: DateTime<Utc>,
 ) -> StoredMessage {
     StoredMessage {
         id,
-        session_id,
         parent_id,
         body,
         status: MessageStatus::Done,
@@ -32,7 +30,6 @@ pub(crate) fn settled(
 /// The reply that ends a model step of `turn`, or closes a turn whose binding is unknown.
 pub(crate) fn assistant<A>(
     id: Uuid,
-    session_id: Uuid,
     parent_id: Option<Uuid>,
     turn: Option<&Turn<A>>,
     outcome: StepOutcome,
@@ -54,7 +51,7 @@ pub(crate) fn assistant<A>(
         model: turn.map(|turn| turn.model.clone()),
         provider_id: turn.map(|turn| turn.provider_id),
         api_format: turn.map(|turn| turn.api_format),
-        ..settled(id, session_id, parent_id, body, created_at)
+        ..settled(id, parent_id, body, created_at)
     }
 }
 

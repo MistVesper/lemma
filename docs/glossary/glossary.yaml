@@ -14,8 +14,8 @@ sections:
           - crates/lemma-store/src/session/item.rs
           - crates/lemma-store/src/session/session_entry.rs
         def:
-          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and any number of bound directories, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log."
-          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与任意数量的绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿与日志。"
+          en: "An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and any number of bound directories, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft, its generated `scratch/<session id>` directory when present, and its log, and keeps bound directories and named workspaces."
+          zh: "由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与任意数量的绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿、自动生成的 `scratch/<session id>` 目录（如有）与日志，并保留绑定目录与命名工作区。"
       - en: draft
         zh: 草稿
         anchors:
@@ -181,15 +181,23 @@ sections:
           - crates/lemma-exec/src/tool/local_exec_env.rs
           - crates/lemma-exec/src/tool/host_directory_list.rs
         def:
-          en: "A root directory of a session's file and shell tools: one of the canonical directories bound to the session, all of equal rank, or its workspace when none is bound. The data directory and everything in it cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`."
-          zh: "会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（各目录地位相同），未绑定目录时为其工作区。数据目录及其中的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`bash` 要求显式传入 `workdir`。"
+          en: "A root directory of a session's file and shell tools: one of the canonical directories bound to the session (a host directory or a named workspace `workspaces/<name>`), all of equal rank, or its generated `scratch/<session id>` directory when none is bound. The data directory and everything in it outside `workspaces/<name>` cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`."
+          zh: "会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（宿主机目录或命名工作区 `workspaces/<name>`，各目录地位相同），未绑定目录时为自动生成的 `scratch/<session id>` 目录。数据目录及其中 `workspaces/<name>` 以外的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`bash` 要求显式传入 `workdir`。"
       - en: workspace
         zh: 工作区
         anchors:
+          - crates/lemma-store/src/session/session_service/sessions.rs
           - crates/lemma-engine/src/agent/service.rs
         def:
-          en: The generated `workspaces/<session id>` directory under the local data directory, used only by a session without bound directories.
-          zh: 在本地数据目录下生成的 `workspaces/<session id>` 目录，仅供未绑定目录的会话使用。
+          en: "A user-created named directory `workspaces/<name>` under the local data directory, which one or more sessions can bind. Clients manage workspaces through `ListWorkspaces`, `CreateWorkspace`, and `DeleteWorkspace`, which is refused with `WorkspaceInUse` while any session binds the workspace."
+          zh: "用户在本地数据目录下创建的命名目录 `workspaces/<name>`，可由一个或多个会话绑定。客户端通过 `ListWorkspaces`、`CreateWorkspace` 与 `DeleteWorkspace` 管理工作区；仍有会话绑定该工作区时，`DeleteWorkspace` 以 `WorkspaceInUse` 拒绝删除。"
+      - en: execution environment
+        zh: 执行环境
+        anchors:
+          - crates/lemma-exec/src/tool/local_exec_env.rs
+        def:
+          en: "The `PATH` directory list (`extra_path`) and environment variables (`variables`) stored in `environment.json` through `GetEnvironment` and `UpdateEnvironment`. They apply to `bash` child processes, together with a fallback `HOME` and `TMPDIR` (`tmp/` under the data directory) when the host lacks them, and are omitted from model requests and `<environment_context>`."
+          zh: "经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的 `PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `bash` 子进程，宿主机缺少 `HOME` 或 `TMPDIR` 时一并提供回退值（数据目录下的 `tmp/`）；模型请求与 `<environment_context>` 均不包含这些设置。"
       - en: web backend
         zh: 网页搜索与抓取后端
         forbid_zh: ["Web 后端", "Web 工具"]
@@ -210,8 +218,8 @@ sections:
         anchors:
           - crates/lemma-engine/src/engine.rs
         def:
-          en: "`Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `workspaces/`, `logs/`)."
-          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`workspaces/`、`logs/`）应答 `wire` 请求与事件流订阅。"
+          en: "`Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `environment.json`, `drafts.json`, `workspaces/`, `scratch/`, `logs/`)."
+          zh: "`lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。"
       - en: session surface
         zh: 会话视图状态
         anchors:
@@ -300,8 +308,8 @@ terminology:
       - en: workspace
         zh: workspace
         note:
-          en: "Keep Cargo/npm `workspace` in English; translate `workspaces/<session id>` as 工作区"
-          zh: 'Cargo/npm workspace 保留英文；`workspaces/<session id>` 目录译作"工作区"'
+          en: "Keep Cargo/npm `workspace` in English; translate `workspaces/<name>` as 工作区"
+          zh: 'Cargo/npm workspace 保留英文；`workspaces/<name>` 目录译作"工作区"'
       - en: worktree
         zh: worktree
         forbid_zh: ["工作树"]

@@ -65,7 +65,17 @@ internal class OpenSession(
 
     var status by
         mutableStateOf(
-            SurfaceStatus(SurfacePhase.Loading, ComposerControl.ACTIVE, null, null, 0, 0, null)
+            SurfaceStatus(
+                phase = SurfacePhase.Loading,
+                control = ComposerControl.ACTIVE,
+                run = null,
+                dock = null,
+                pathCount = 0,
+                treeRevision = 0,
+                lastModel = null,
+                contextTokens = null,
+                totalUsage = null,
+            )
         )
         private set
 

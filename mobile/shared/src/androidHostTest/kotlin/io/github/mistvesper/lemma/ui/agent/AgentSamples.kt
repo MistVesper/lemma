@@ -36,6 +36,7 @@ fun askOf(id: String, parentId: String? = null, text: String = id): Message =
         blocks = listOf(textOf(text)),
         providerId = null,
         model = null,
+        usage = null,
         status = MessageStatus.DONE,
         createdAt = 0L,
         failure = null,
@@ -58,6 +59,7 @@ fun stepOf(
         blocks = blocks.toList(),
         providerId = "openai",
         model = "gpt-4o",
+        usage = null,
         status = status,
         createdAt = 0L,
         failure = null,
@@ -76,6 +78,7 @@ fun turnViewOf(key: String, state: TurnState, reply: ReplyView? = null): TurnVie
         state = state,
         pending = false,
         reply = reply,
+        usage = null,
         steps = emptyList(),
         summary = StepSummary(thinking = null, actions = emptyList()),
     )

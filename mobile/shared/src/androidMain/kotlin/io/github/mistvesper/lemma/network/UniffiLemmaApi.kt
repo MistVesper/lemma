@@ -70,7 +70,9 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
         }
 
     override suspend fun createSession(): Session =
-        call(Request.CreateSession(CreateSessionRequest(null))).expect<Reply.CreateSession>().v1
+        call(Request.CreateSession(CreateSessionRequest(emptyList())))
+            .expect<Reply.CreateSession>()
+            .v1
 
     override suspend fun renameSession(id: String, title: String): Session =
         call(Request.RenameSession(RenameSessionRequest(id, title)))

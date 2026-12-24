@@ -61,6 +61,7 @@ private fun fieldName(field: Field): String =
     when (field) {
         Field.ProviderIdentifier -> "failure_field_provider_identifier"
         Field.ProviderBaseUrl -> "failure_field_provider_base_url"
+        Field.ProviderApiFormat -> "failure_field_provider_api_format"
         is Field.ModelId -> "failure_field_model_id"
         is Field.ModelParam -> "failure_field_model_param"
         is Field.ModelContextWindow -> "failure_field_model_context_window"
@@ -88,6 +89,7 @@ private fun reasonName(reason: FailureReason): String =
         FailureReason.ProviderNotFound -> "failure_reason_provider_not_found"
         FailureReason.MessageNotFound -> "failure_reason_message_not_found"
         FailureReason.DirectoryNotFound -> "failure_reason_directory_not_found"
+        FailureReason.DataDirForbidden -> "failure_reason_data_dir_forbidden"
         FailureReason.ModelNotFound -> "failure_reason_model_not_found"
         FailureReason.SessionBusy -> "failure_reason_session_busy"
         FailureReason.SessionControlledElsewhere -> "failure_reason_session_controlled_elsewhere"

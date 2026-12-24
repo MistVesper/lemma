@@ -2,291 +2,122 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { ParamState } from "@/features/provider";
-import { wireMessage } from "@/testing/wire";
+import type { StepDetail } from "@/gen/surface/StepDetail";
+import type { StepView } from "@/gen/surface/StepView";
+import { surfaceStep, surfaceTurn } from "@/testing/surface";
 
-import type { ConversationTurn } from "../conversation";
-import type { SessionTreeRow } from "../session-tree";
-import type { TurnStep } from "../step-details";
+import { useActiveSessionStore } from "../store";
 import { useSessionRightPane } from "../useSessionRightPane";
+import type { RightPane } from "../useSessionRightPane";
 import { ComposerDock } from "./ComposerDock";
 import { SessionRightPane } from "./SessionRightPane";
 
-const makeStep = (patch: Partial<TurnStep>): TurnStep => ({
-    id: "s1",
-    kind: "tool",
-    toolName: "bash",
-    argument: "ls",
-    plainArgument: false,
-    isError: false,
-    selfHealed: false,
-    state: "done",
-    detail: { kind: "output", text: "ok" },
-    ...patch,
-});
+const showSteps = (...steps: StepView[]) =>
+    useActiveSessionStore.setState({ turns: [surfaceTurn({ steps })] });
 
-const NO_PARAMS = {
-    params: [],
-    onChangeParam: vi.fn<(name: string, state: ParamState) => void>(),
+const inspect = (step: Partial<StepView>, detail: StepDetail) => {
+    const shown = surfaceStep(step);
+    act(() => {
+        showSteps(shown);
+        useActiveSessionStore.setState({
+            inspectedStepId: shown.id,
+            inspectedDetail: detail,
+        });
+    });
+};
+
+const renderPane = (pane: RightPane) => {
+    const onClose = vi.fn<() => void>();
+    render(
+        <SessionRightPane
+            pane={pane}
+            params={[]}
+            onSelectTreeRow={vi.fn<() => void>()}
+            onChangeParam={vi.fn<() => void>()}
+            onClose={onClose}
+        />,
+    );
+    return { onClose };
 };
 
 afterEach(() => {
+    useActiveSessionStore.getState().reset();
     vi.restoreAllMocks();
 });
 
-it("renders SessionRightPane localized verbs, code/web/output bodies, and ComposerDock fallbacks", async () => {
-    const user = userEvent.setup();
-    const onSelectTreeRow = vi.fn<(id: string) => void>();
-    const onSaveLabel = vi.fn<(id: string, label: string) => void>();
-    const onClose = vi.fn<() => void>();
+it("shows the verb, title, note, and detail of the inspected step", () => {
+    inspect(
+        { label: { case: "read" }, argument: "src/app.ts" },
+        { case: "code", value: { code: "hello" } },
+    );
+    renderPane({ mode: "step" });
+    expect(screen.getByText("read")).toBeDefined();
+    expect(
+        screen.getByRole("heading", { level: 2, name: "src/app.ts" }),
+    ).toBeDefined();
+    expect(screen.getByText("hello")).toBeDefined();
 
-    const { rerender } = render(
-        <SessionRightPane
-            pane={{
-                mode: "step",
-                step: makeStep({
-                    id: "s-code-nolang",
-                    toolName: "read_file",
-                    argument: "",
-                    detail: { kind: "code", code: "hello" },
-                }),
-            }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
+    inspect(
+        {
+            label: { case: "thinking" },
+            argument: "First line",
+            plainArgument: true,
+        },
+        { case: "prose", value: "First line\n\nSecond" },
     );
     expect(
-        screen.getByRole("heading", { level: 2, name: "read_file" }),
+        screen.getByRole("heading", { level: 2, name: "Thought" }),
     ).toBeDefined();
+    expect(screen.getByText("Second")).toBeDefined();
 
-    rerender(
-        <SessionRightPane
-            pane={{
-                mode: "step",
-                step: makeStep({
-                    id: "s-write",
-                    toolName: "write_file",
-                    argument: "out.txt",
-                    detail: { kind: "output", text: "wrote" },
-                }),
-            }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
-    );
-    expect(screen.getByText("write")).toBeDefined();
-
-    rerender(
-        <SessionRightPane
-            pane={{
-                mode: "step",
-                step: makeStep({
-                    id: "s-fetch",
-                    toolName: "web_fetch",
-                    argument: "https://example.com",
-                    detail: { kind: "output", text: "fetched" },
-                }),
-            }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
-    );
-    expect(screen.getByText("fetch")).toBeDefined();
-
-    rerender(
-        <SessionRightPane
-            pane={{
-                mode: "step",
-                step: makeStep({
-                    id: "s-web-nosnip",
-                    toolName: undefined,
-                    argument: "",
-                    via: "ddg",
-                    detail: {
-                        kind: "web",
-                        note: "Search summary",
-                        hits: [
-                            {
-                                title: "Hit",
-                                url: "https://h.test",
-                                snippet: "",
-                            },
-                        ],
-                    },
-                }),
-            }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
-    );
-    expect(screen.getByText("ddg")).toBeDefined();
-    expect(screen.getByText("Search summary")).toBeDefined();
-
-    rerender(
-        <SessionRightPane
-            pane={{
-                mode: "step",
-                step: makeStep({
-                    id: "s-custom",
-                    toolName: "grep",
-                    argument: "foo",
-                    isError: true,
-                    detail: { kind: "output", text: "err" },
-                }),
-            }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
+    inspect(
+        { label: { case: "tool", value: "grep" }, isError: true, via: "x" },
+        { case: "output", value: "err" },
     );
     expect(screen.getByText("grep")).toBeDefined();
     expect(screen.getByText("Failed")).toBeDefined();
+    expect(screen.queryByText("x")).toBeNull();
+    expect(screen.getByText("err").className).toContain("text-destructive");
+});
 
-    rerender(
-        <SessionRightPane
-            pane={{
-                mode: "step",
-                step: makeStep({
-                    id: "s-ok",
-                    toolName: "bash",
-                    argument: "pwd",
-                    isError: false,
-                    detail: { kind: "output", text: "/work" },
-                }),
-            }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
+it("lists web sources that share a URL without a duplicate key warning", () => {
+    const consoleError = vi.spyOn(console, "error");
+    const source = { url: "https://h.test", snippet: "" };
+    inspect(
+        { label: { case: "search" }, argument: "lemma", via: "ddg" },
+        {
+            case: "web",
+            value: {
+                note: "Search summary",
+                sources: [
+                    { ...source, title: "First excerpt" },
+                    { ...source, title: "Second excerpt", snippet: "More" },
+                ],
+            },
+        },
     );
-    expect(screen.getByText("/work")).toBeDefined();
+    renderPane({ mode: "step" });
 
-    rerender(
-        <SessionRightPane
-            pane={{ mode: "code", code: "plain", language: "" }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
-    );
+    expect(screen.getByText("ddg")).toBeDefined();
+    expect(screen.getByText("Search summary")).toBeDefined();
+    expect(screen.getByText("First excerpt")).toBeDefined();
+    expect(screen.getByRole("link", { name: /Second excerpt/u })).toBeDefined();
+    expect(screen.getByText("More")).toBeDefined();
+    expect(consoleError).not.toHaveBeenCalled();
+});
+
+it("names a code block without a language", () => {
+    renderPane({ mode: "code", code: "plain", language: "" });
+
     expect(
         screen.getByRole("heading", { level: 2, name: "Code" }),
     ).toBeDefined();
-
-    const rows: SessionTreeRow[] = [
-        {
-            id: "u1",
-            kind: "question",
-            title: "Question",
-            label: "tag-1",
-            rails: ["tee"],
-            hasTopSpine: false,
-            onPath: true,
-            isLeaf: false,
-        },
-        {
-            id: "a1",
-            kind: "answer",
-            title: "",
-            meta: "08:09",
-            rails: ["bar"],
-            hasTopSpine: true,
-            onPath: true,
-            isLeaf: true,
-        },
-    ];
-    rerender(
-        <SessionRightPane
-            pane={{ mode: "tree", rows, pathCount: 2 }}
-            onSelectTreeRow={onSelectTreeRow}
-            onSaveLabel={onSaveLabel}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
-    );
-    expect(screen.getByText("08:09")).toBeDefined();
-    await user.click(
-        screen.getByRole("button", { name: /^Question\s*tag-1/u }),
-    );
-    expect(onSelectTreeRow).toHaveBeenCalledWith("u1");
-
-    rerender(
-        <ComposerDock
-            state={{
-                kind: "failure",
-                actions: ["retry", "switchModel"],
-                retryModel: "m1",
-                onRetry: vi.fn<() => void>(),
-                onSwitchModel: vi.fn<() => void>(),
-                onOpenProviderSettings: vi.fn<() => void>(),
-                onNewSession: vi.fn<() => void>(),
-            }}
-        />,
-    );
-    expect(screen.getByRole("button", { name: "Retry with m1" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Switch model" })).toBeDefined();
-});
-
-it("renders web hits that share a URL without a duplicate key warning", () => {
-    const consoleError = vi.spyOn(console, "error");
-
-    render(
-        <SessionRightPane
-            pane={{
-                mode: "step",
-                step: makeStep({
-                    detail: {
-                        kind: "web",
-                        hits: [
-                            {
-                                title: "First excerpt",
-                                url: "https://h.test",
-                                snippet: "",
-                            },
-                            {
-                                title: "Second excerpt",
-                                url: "https://h.test",
-                                snippet: "",
-                            },
-                        ],
-                    },
-                }),
-            }}
-            onSelectTreeRow={vi.fn<(id: string) => void>()}
-            onSaveLabel={vi.fn<(id: string, label: string) => void>()}
-            {...NO_PARAMS}
-            onClose={vi.fn<() => void>()}
-        />,
-    );
-
-    expect(screen.getByText("First excerpt")).toBeDefined();
-    expect(screen.getByText("Second excerpt")).toBeDefined();
-    expect(consoleError).not.toHaveBeenCalled();
+    expect(screen.getByText("plain")).toBeDefined();
 });
 
 it("shows the advanced parameter pane and its empty state", async () => {
     const user = userEvent.setup();
-    const onClose = vi.fn<() => void>();
-    render(
-        <SessionRightPane
-            pane={{ mode: "params" }}
-            onSelectTreeRow={vi.fn<(id: string) => void>()}
-            onSaveLabel={vi.fn<(id: string, label: string) => void>()}
-            {...NO_PARAMS}
-            onClose={onClose}
-        />,
-    );
+    const { onClose } = renderPane({ mode: "params" });
 
     expect(
         screen.getByRole("heading", { level: 2, name: "Advanced parameters" }),
@@ -298,36 +129,47 @@ it("shows the advanced parameter pane and its empty state", async () => {
     expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("resolves inspected steps from liveTurn and closes when the step disappears", () => {
-    const userMsg = wireMessage({ id: "u1", role: "user", status: "done" });
-    const settledStep = makeStep({ id: "s-settled" });
-    const settledTurn: ConversationTurn = {
-        id: "u0",
-        userMessage: userMsg,
-        finalReply: undefined,
-        steps: [settledStep],
-        open: false,
-    };
-    const liveStep = makeStep({ id: "s-live" });
-    const liveTurn: ConversationTurn = {
-        id: "u1",
-        userMessage: userMsg,
-        finalReply: undefined,
-        steps: [liveStep],
-        open: true,
-    };
-    const conversation = { settledTurns: [settledTurn], liveTurn };
-    const { result } = renderHook(() =>
-        useSessionRightPane("c1", conversation, [userMsg], "u1"),
+it("shows one pane at a time and an inspected step while the path has it", () => {
+    showSteps(surfaceStep({ id: "a1:0" }));
+    const { result, unmount } = renderHook(() => useSessionRightPane());
+
+    act(() => result.current.openStep("a1:0"));
+    expect(result.current.pane).toEqual({ mode: "step" });
+    act(() => result.current.toggle("tree"));
+    expect(result.current.pane).toEqual({ mode: "tree" });
+    expect(useActiveSessionStore.getState().inspectedStepId).toBeNull();
+    act(() => result.current.toggle("tree"));
+    expect(result.current.pane).toBeUndefined();
+
+    act(() => result.current.openStep("a1:0"));
+    act(() => showSteps(surfaceStep({ id: "a2:0" })));
+    expect(result.current.pane).toBeUndefined();
+    unmount();
+    expect(useActiveSessionStore.getState().inspectedStepId).toBeNull();
+});
+
+it("docks the actions of a failed turn in their order", () => {
+    const onAction = vi.fn<() => void>();
+    render(
+        <ComposerDock
+            dock={{
+                case: "turnFailed",
+                value: {
+                    questionId: "u1",
+                    failure: { case: "engineDisconnected" },
+                    actions: ["retry", "switchModel"],
+                },
+            }}
+            retryModel="m1"
+            onCancelRewind={onAction}
+            onRetry={onAction}
+            onSwitchModel={onAction}
+            onOpenProviderSettings={onAction}
+            onNewSession={onAction}
+        />,
     );
 
-    act(() => {
-        result.current.openStep("s-live");
-    });
-    expect(result.current.activePane).toEqual({ mode: "step", step: liveStep });
-
-    act(() => {
-        result.current.openStep("s-missing");
-    });
-    expect(result.current.activePane).toBeUndefined();
+    expect(
+        screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Retry with m1", "Switch model"]);
 });

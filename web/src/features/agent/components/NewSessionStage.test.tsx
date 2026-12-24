@@ -2,7 +2,6 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import type { ModelProviderGroup } from "@/features/provider";
 import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Session } from "@/gen/wire/Session";
@@ -13,12 +12,12 @@ import {
     wireEvent,
     wireFrame,
     wireModel,
+    wireProvider,
     wireSession,
 } from "@/testing/wire";
 import { Toaster, TooltipProvider } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
-import type { ModelSelection } from "../useModelSelection";
 import { NewSessionStage } from "./NewSessionStage";
 import type { NewSessionStageProps } from "./NewSessionStage";
 import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
@@ -49,24 +48,27 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
-vi.mock("@/rpc/clients", () => ({
-    agentClient: { sendInput: rpc.sendInput, watchSession: rpc.watchSession },
-    sessionClient: {
-        createSession: rpc.createSession,
-        listMessages: rpc.listMessages,
-        getDraft: rpc.getDraft,
-        setDraft: rpc.setDraft,
-    },
-}));
+vi.mock("@/rpc/clients", async () => {
+    const { executeWith } = await import("@/testing/engine");
+    return {
+        agentClient: {
+            execute: executeWith({
+                listMessages: rpc.listMessages,
+                sendInput: rpc.sendInput,
+            }),
+            watchSession: rpc.watchSession,
+        },
+        sessionClient: {
+            createSession: rpc.createSession,
+            getDraft: rpc.getDraft,
+            setDraft: rpc.setDraft,
+        },
+    };
+});
 
-const defaultOptions: ModelSelection[] = [{ providerId: "p1", model: "m1" }];
-
-const defaultProviders: ModelProviderGroup[] = [
-    {
+const defaultProviders = [
+    wireProvider({
         id: "p1",
-        name: "Acme",
-        enabled: true,
-        apiFormat: "openai",
         models: [
             wireModel({
                 id: "m1",
@@ -75,7 +77,7 @@ const defaultProviders: ModelProviderGroup[] = [
                 capabilities: wireCapabilities({ tools: true }),
             }),
         ],
-    },
+    }),
 ];
 
 const defaultDirectoryControl: SessionDirectoryControl = {
@@ -97,9 +99,7 @@ const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
             <Toaster />
             <NewSessionStage
                 directoryControl={defaultDirectoryControl}
-                modelOptions={defaultOptions}
                 providers={defaultProviders}
-                paramCatalog={[]}
                 onOpenProviders={vi.fn<() => void>()}
                 {...props}
             />
@@ -108,6 +108,7 @@ const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
 
 beforeEach(() => {
     useActiveSessionStore.getState().reset();
+    useActiveSessionStore.setState({ drafts: {} });
     localStorage.clear();
     vi.resetAllMocks();
     rpc.createSession.mockResolvedValue(createdSession("new"));
@@ -144,7 +145,6 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
         directory: "/work/custom",
     });
     expect(onSessionCreated).toHaveBeenCalledWith("new");
-    expect(rpc.listMessages).not.toHaveBeenCalled();
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "new",
         content: "start here",
@@ -171,9 +171,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
             <Toaster />
             <NewSessionStage
                 directoryControl={defaultDirectoryControl}
-                modelOptions={[]}
                 providers={[]}
-                paramCatalog={[]}
                 onOpenProviders={vi.fn<() => void>()}
                 onSessionCreated={onSessionCreated}
             />

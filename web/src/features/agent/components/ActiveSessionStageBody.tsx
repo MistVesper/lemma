@@ -1,44 +1,37 @@
 import { useTranslation } from "react-i18next";
 
-import { FailureNotice } from "@/store/failure-notice";
-import type { LoadState } from "@/store/loaded-hook";
+import { FailureLine } from "@/store/failure-notice";
 import { Button, Empty, EmptyContent, EmptyDescription, Skeleton } from "@/ui";
 
-import type { ClientMessage } from "../client-message";
-import type { ConversationTurn } from "../conversation";
-import type { TurnStep } from "../step-details";
+import { useActiveSessionStore } from "../store";
 import { TurnView } from "./TurnView";
+import type { TurnViewProps } from "./TurnView";
 
-interface ActiveSessionStageBodyProps {
-    loadState: LoadState;
-    settledTurns: readonly ConversationTurn[];
-    liveTurn: ConversationTurn | null;
-    inspectedStepId: string | undefined;
-    reconnecting: boolean;
-    onRetryLoad: () => void;
-    onInspectStep: (step: TurnStep) => void;
-    onInspectCode: (code: string, language: string) => void;
-    onRegenerate: (turn: ConversationTurn, reply: ClientMessage) => void;
-}
+type ActiveSessionStageBodyProps = Pick<
+    TurnViewProps,
+    "onInspectStep" | "onInspectCode" | "onRegenerate"
+>;
 
 /**
- * Renders the active session's loading skeleton, retryable load error, or
- * physically isolated `settledTurns` and `liveTurn` list.
+ * The turns of the open session, or its loading skeleton or retryable load
+ * error. It holds the subscription to the turns, so streamed frames render only
+ * this part of the stage.
  */
-export function ActiveSessionStageBody({
-    loadState,
-    settledTurns,
-    liveTurn,
-    inspectedStepId,
-    reconnecting,
-    onRetryLoad,
-    onInspectStep,
-    onInspectCode,
-    onRegenerate,
-}: ActiveSessionStageBodyProps) {
+export function ActiveSessionStageBody(
+    turnActions: ActiveSessionStageBodyProps,
+) {
     const { t } = useTranslation();
+    const turns = useActiveSessionStore((state) => state.turns);
+    const phase = useActiveSessionStore((state) => state.status.phase);
+    const reconnecting = useActiveSessionStore(
+        (state) => state.status.run?.reconnecting === true,
+    );
+    const inspectedStepId = useActiveSessionStore(
+        (state) => state.inspectedStepId,
+    );
+    const retryLoad = useActiveSessionStore((state) => state.retryLoad);
 
-    if (loadState.status === "loading") {
+    if (phase.case === "loading" && turns.length === 0) {
         return (
             <output
                 aria-label={t("common.loading")}
@@ -50,49 +43,36 @@ export function ActiveSessionStageBody({
         );
     }
 
-    if (loadState.status === "error") {
-        return (
-            <Empty>
-                <EmptyDescription>
-                    <FailureNotice
-                        cause={loadState.error}
-                        t={t}
-                    />
-                </EmptyDescription>
-                <EmptyContent>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={onRetryLoad}
-                    >
-                        {t("common.retry")}
-                    </Button>
-                </EmptyContent>
-            </Empty>
-        );
-    }
-
     return (
         <div className="flex flex-col gap-6">
-            {settledTurns.map((turn) => (
+            {turns.map((turn) => (
                 <TurnView
-                    key={turn.id}
+                    key={turn.key}
                     turn={turn}
-                    activePaneStepId={stepIdForTurn(turn, inspectedStepId)}
-                    onInspectStep={onInspectStep}
-                    onInspectCode={onInspectCode}
-                    onRegenerate={onRegenerate}
+                    activeStepId={
+                        turn.steps.find(({ id }) => id === inspectedStepId)?.id
+                    }
+                    {...turnActions}
                 />
             ))}
-            {liveTurn !== null && (
-                <TurnView
-                    key={liveTurn.id}
-                    turn={liveTurn}
-                    activePaneStepId={stepIdForTurn(liveTurn, inspectedStepId)}
-                    onInspectStep={onInspectStep}
-                    onInspectCode={onInspectCode}
-                    onRegenerate={onRegenerate}
-                />
+            {phase.case === "loadFailed" && (
+                <Empty>
+                    <EmptyDescription>
+                        <FailureLine
+                            failure={phase.value}
+                            t={t}
+                        />
+                    </EmptyDescription>
+                    <EmptyContent>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={retryLoad}
+                        >
+                            {t("common.retry")}
+                        </Button>
+                    </EmptyContent>
+                </Empty>
             )}
             {reconnecting && (
                 <p className="text-small text-warning">
@@ -101,14 +81,4 @@ export function ActiveSessionStageBody({
             )}
         </div>
     );
-}
-
-function stepIdForTurn(
-    turn: ConversationTurn,
-    inspectedId: string | undefined,
-): string | undefined {
-    return inspectedId !== undefined &&
-        turn.steps.some((step) => step.id === inspectedId)
-        ? inspectedId
-        : undefined;
 }

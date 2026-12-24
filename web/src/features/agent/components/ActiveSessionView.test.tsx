@@ -4,245 +4,180 @@ import {
     render,
     screen,
     waitFor,
+    within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { ModelProviderGroup } from "@/features/provider";
 import { stopSessionStatusWatch } from "@/features/session";
 import type { Failure } from "@/gen/wire/Failure";
-import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
-import type { MessageRole } from "@/gen/wire/MessageRole";
-import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
+import type { SendInputReply } from "@/gen/wire/SendInputReply";
+import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
+import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { frameSource, rpcFailure } from "@/testing/engine";
+import type { FrameSource } from "@/testing/engine";
+import {
+    answer,
+    eventFrame,
+    question,
+    stepStarted,
+    textDelta,
+    thinkingDelta,
+    turnDone,
+    turnStarted,
+} from "@/testing/run-events";
 import {
     wireCapabilities,
-    wireEvent,
-    wireFrame,
     wireMessage,
     wireModel,
-    wireParamItem,
+    wireProvider,
+    wireSession,
 } from "@/testing/wire";
 import * as ui from "@/ui";
 import { toast, Toaster, TooltipProvider } from "@/ui";
 
-import { openLive } from "../live-state";
 import { useActiveSessionStore } from "../store";
-import type { TurnTarget } from "../turn-target";
-import type { ModelSelection } from "../useModelSelection";
 import { ActiveSessionView } from "./ActiveSessionView";
 import type { ActiveSessionViewProps } from "./ActiveSessionView";
-
-type Stream = AsyncIterable<SessionFrame>;
-
-const firstButton = (name: string): HTMLElement => {
-    const [button] = screen.getAllByRole("button", { name });
-    if (button === undefined) {
-        throw new TypeError(`missing ${name} button`);
-    }
-    return button;
-};
+import * as composerModule from "./SessionComposer";
 
 const rpc = vi.hoisted(() => ({
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
-    setSessionLeaf:
-        vi.fn<
-            (req: { sessionId: string; leafId?: string }) => Promise<unknown>
-        >(),
-    setMessageLabel:
-        vi.fn<
-            (req: {
-                sessionId: string;
-                messageId: string;
-                label: string;
-            }) => Promise<unknown>
-        >(),
-    sendInput:
-        vi.fn<
-            (
-                req: object,
-            ) => Promise<{ messageId: string; disposition: InputDisposition }>
-        >(),
+    setSessionLeaf: vi.fn<(req: { leafId?: string }) => Promise<Session>>(),
+    setMessageLabel: vi.fn<(req: object) => Promise<Message>>(),
+    sendInput: vi.fn<(req: SendInputRequest) => Promise<SendInputReply>>(),
+    abortSession: vi.fn<(req: object) => Promise<void>>(),
     watchSession:
         vi.fn<
-            (req: {
-                sessionId: string;
-                afterSeq: number;
-                epoch: number;
-            }) => Stream
+            (req: object, signal: AbortSignal) => AsyncIterable<SessionFrame>
         >(),
-    abortSession: vi.fn<(req: { sessionId: string }) => Promise<void>>(),
-    getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
-    setDraft:
-        vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
+    getDraft: vi.fn<(req: object) => Promise<string>>(),
+    setDraft: vi.fn<(req: object) => Promise<void>>(),
 }));
 
-vi.mock("@/rpc/clients", () => ({
-    agentClient: {
-        sendInput: rpc.sendInput,
-        watchSession: rpc.watchSession,
-        abortSession: rpc.abortSession,
-    },
-    sessionClient: {
-        listMessages: rpc.listMessages,
-        setSessionLeaf: rpc.setSessionLeaf,
-        setMessageLabel: rpc.setMessageLabel,
-        getDraft: rpc.getDraft,
-        setDraft: rpc.setDraft,
-    },
-}));
+vi.mock("@/rpc/clients", async () => {
+    const { executeWith } = await import("@/testing/engine");
+    const { watchSession, getDraft, setDraft, ...answers } = rpc;
+    return {
+        agentClient: { execute: executeWith(answers), watchSession },
+        sessionClient: { getDraft, setDraft },
+    };
+});
 
-const defaultOptions: ModelSelection[] = [{ providerId: "p1", model: "m1" }];
-
-const defaultProviders: ModelProviderGroup[] = [
-    {
+const PROVIDERS = [
+    wireProvider({
         id: "p1",
-        name: "Acme",
-        enabled: true,
-        apiFormat: "openai",
         models: [
             wireModel({
                 id: "m1",
-                name: "m1",
-                enabled: true,
                 capabilities: wireCapabilities({ tools: true }),
+                params: [
+                    {
+                        key: "temperature",
+                        domain: { kind: "float_range", min: 0, max: 2 },
+                    },
+                ],
             }),
         ],
-    },
-];
-
-const defaultCatalog: ParamCatalogItem[] = [
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "temperature",
-        surface: "params",
-        step: 0.1,
-        template: {
-            key: "temperature",
-            domain: { kind: "float_range", min: 0, max: 2 },
-        },
     }),
 ];
-
-const message = (
-    id: string,
-    role: MessageRole,
-    content: string,
-    extra: Partial<Message> = {},
-): Message =>
-    wireMessage({
-        id,
-        role,
-        blocks: content === "" ? [] : [{ case: "text", value: content }],
-        ...(role === "assistant" ? { providerId: "p1", model: "m1" } : {}),
-        createdAt: new Date(2026, 9, 31, 9, 5).getTime(),
-        ...extra,
-    });
 
 const history = (messages: Message[], leafId?: string): ListMessagesReply => ({
     messages,
     ...(leafId === undefined ? {} : { leafId }),
 });
 
-const providerFailure = (detail: string): Failure => ({
-    reason: "provider_failure",
-    detail,
-});
+const failed = (id: string, parentId: string, failure: Failure): Message =>
+    answer(id, "", parentId, { status: "error", failure });
 
-const deltaFrame = (seq: number, content: string): SessionFrame =>
-    wireFrame([
-        wireEvent(seq, {
-            case: "textDelta",
-            value: { blockIndex: 0, content },
-        }),
-    ]);
+const viewOf = ({
+    sessionId = "c1",
+    ...props
+}: Partial<ActiveSessionViewProps> = {}) => (
+    <TooltipProvider>
+        <Toaster />
+        <ActiveSessionView
+            key={sessionId}
+            sessionId={sessionId}
+            providers={PROVIDERS}
+            onOpenProviders={vi.fn<() => void>()}
+            onOpenProvider={vi.fn<(providerId: string) => void>()}
+            onNewSession={vi.fn<() => void>()}
+            {...props}
+        />
+    </TooltipProvider>
+);
 
-const createGatedDeltaStream = (
-    liveMs: number,
-    gate0: Promise<undefined>,
-    gate1: Promise<undefined>,
-    gate2: Promise<undefined>,
-    finishGate: Promise<undefined>,
-) =>
-    async function* () {
-        yield wireFrame([
-            wireEvent(
-                1,
-                {
-                    case: "turnStarted",
-                    value: {
-                        messageId: "u-live",
-                        parentId: "a2",
-                        content: "Live question",
-                        providerId: "p1",
-                        model: "m1",
-                    },
-                },
-                liveMs,
-            ),
-            wireEvent(2, {
-                case: "stepStarted",
-                value: {
-                    messageId: "a-live",
-                    parentId: "u-live",
-                    providerId: "p1",
-                    model: "m1",
-                },
-            }),
-        ]);
-        await gate0;
-        yield deltaFrame(3, "chunk-0 ");
-        await gate1;
-        yield deltaFrame(4, "chunk-1 ");
-        await gate2;
-        yield deltaFrame(5, "chunk-2 ");
-        await finishGate;
-        yield wireFrame([wireEvent(10, { case: "turnDone" })]);
-    };
+const composer = () =>
+    screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Type a message…",
+    });
 
-const countHistoricalCalls = (
-    calls: readonly (readonly [number])[],
-    targets: ReadonlySet<number>,
-): number => calls.filter(([ms]) => targets.has(ms)).length;
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
-const regenerateDisabledStates = () =>
-    screen
-        .getAllByRole("button", { name: "Regenerate" })
-        .map((button) => button.hasAttribute("disabled"));
+const regenerateButtons = () =>
+    screen.getAllByRole<HTMLButtonElement>("button", { name: "Regenerate" });
 
-const doneStream = async function* () {
-    await Promise.resolve();
-    yield wireFrame([wireEvent(1, { case: "turnDone" })]);
+const watchNext = (): FrameSource => {
+    const source = frameSource();
+    rpc.watchSession.mockImplementationOnce((_request, signal) =>
+        source.watch(signal),
+    );
+    return source;
 };
 
-const renderActive = (props: Partial<ActiveSessionViewProps> = {}) =>
-    render(
-        <TooltipProvider>
-            <Toaster />
-            <ActiveSessionView
-                sessionId="c1"
-                directory="/work/alpha"
-                modelOptions={defaultOptions}
-                providers={defaultProviders}
-                paramCatalog={defaultCatalog}
-                onOpenProviders={vi.fn<() => void>()}
-                onOpenProvider={vi.fn<(providerId: string) => void>()}
-                onNewSession={vi.fn<() => void>()}
-                {...props}
-            />
-        </TooltipProvider>,
-    );
+const push = (source: FrameSource, ...frames: SessionFrame[]) =>
+    act(async () => {
+        source.push(...frames);
+        await Promise.resolve();
+    });
 
-const composer = () => screen.getByRole("textbox", { name: "Type a message…" });
+const FIRST_ASKED_AT = 1_700_000_001_000;
+
+const toolCall = (id: string, name: string, args: object) => ({
+    case: "toolCall" as const,
+    value: { id, name, arguments: JSON.stringify(args) },
+});
+
+const toolResultOf = (
+    id: string,
+    parentId: string,
+    text: string,
+    toolResult: { toolCallId: string; toolName: string; isError: boolean },
+    details: object,
+) =>
+    wireMessage({
+        id,
+        role: "tool",
+        parentId,
+        blocks: [{ case: "text", value: text }],
+        toolResult: { ...toolResult, details: JSON.stringify(details) },
+    });
+
+const treePane = () => screen.queryByRole("tree", { name: "Session tree" });
+
+/** Opens a session with one answered question. */
+const renderAnswered = async (props: Partial<ActiveSessionViewProps> = {}) => {
+    rpc.listMessages.mockResolvedValue(
+        history(
+            [
+                question("u1", "First", { createdAt: FIRST_ASKED_AT }),
+                answer("a1", "Reply 1", "u1"),
+            ],
+            "a1",
+        ),
+    );
+    const view = render(viewOf(props));
+    await screen.findByText("Reply 1");
+    return view;
+};
 
 beforeEach(() => {
-    stopSessionStatusWatch();
-    useActiveSessionStore.getState().reset();
-    localStorage.clear();
     vi.resetAllMocks();
     toast.dismiss();
     rpc.listMessages.mockResolvedValue(history([]));
@@ -250,17 +185,29 @@ beforeEach(() => {
         messageId: "u-sent",
         disposition: "started",
     });
-    rpc.watchSession.mockImplementation(doneStream);
+    rpc.watchSession.mockImplementation((_request, signal) =>
+        frameSource().watch(signal),
+    );
     rpc.abortSession.mockResolvedValue();
-    rpc.setSessionLeaf.mockResolvedValue({});
+    rpc.setSessionLeaf.mockImplementation(({ leafId }) =>
+        Promise.resolve(
+            wireSession({
+                id: "c1",
+                ...(leafId === undefined ? {} : { leafId }),
+            }),
+        ),
+    );
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
-    rpc.setMessageLabel.mockImplementation(({ label }) =>
-        Promise.resolve(message("u1", "user", "q", { label })),
-    );
 });
 
 afterEach(() => {
+    stopSessionStatusWatch();
+    act(() => {
+        useActiveSessionStore.getState().reset();
+        useActiveSessionStore.setState({ drafts: {} });
+    });
+    localStorage.clear();
     vi.restoreAllMocks();
 });
 
@@ -269,93 +216,170 @@ it("renders loading skeleton and retryable error state when listMessages fails",
     rpc.listMessages
         .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED))
         .mockResolvedValueOnce(
-            history([message("u1", "user", "Recovered turn")], "u1"),
+            history([question("u1", "Recovered turn")], "u1"),
         );
 
-    renderActive();
+    render(viewOf());
 
     expect(screen.getByRole("status", { name: "Loading…" })).toBeDefined();
     expect(
         await screen.findByText("Connection failed, try again"),
     ).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(button("Retry"));
     expect(await screen.findByText("Recovered turn")).toBeDefined();
 });
 
-it("keeps settled historical TurnView instances from re-rendering while a live turn starts, streams, and ends", async () => {
-    const HIST_1_MS = 1_700_000_001_000;
-    const HIST_2_MS = 1_700_000_002_000;
-    const LIVE_MS = 1_700_000_099_000;
-
-    rpc.listMessages.mockResolvedValue(
-        history(
-            [
-                message("u1", "user", "Historical Q1", {
-                    createdAt: HIST_1_MS,
-                }),
-                message("a1", "assistant", "Historical A1", { parentId: "u1" }),
-                message("u2", "user", "Historical Q2", {
-                    parentId: "a1",
-                    createdAt: HIST_2_MS,
-                }),
-                message("a2", "assistant", "Historical A2", { parentId: "u2" }),
-            ],
-            "a2",
-        ),
-    );
-
-    const gate0 = Promise.withResolvers<undefined>();
-    const gate1 = Promise.withResolvers<undefined>();
-    const gate2 = Promise.withResolvers<undefined>();
-    const finishGate = Promise.withResolvers<undefined>();
-    rpc.watchSession.mockImplementation(
-        createGatedDeltaStream(
-            LIVE_MS,
-            gate0.promise,
-            gate1.promise,
-            gate2.promise,
-            finishGate.promise,
-        ),
-    );
-
-    renderActive();
-    expect(await screen.findByText("Historical A2")).toBeDefined();
-
+it("keeps settled turns from re-rendering and a timeline expanded while a turn starts, streams, and ends", async () => {
+    const user = userEvent.setup();
+    const source = watchNext();
+    await renderAnswered();
     const clockSpy = vi.spyOn(ui, "formatClockTime");
-    const sending = useActiveSessionStore
-        .getState()
-        .send(
-            {
-                providerId: "p1",
-                model: "m1",
-                webSearchMode: "tool",
-                params: { case: "explicit", value: {} },
-            },
-            "Live question",
-        );
 
-    await screen.findByText("Live question");
-    expect(regenerateDisabledStates()).toEqual([true, true]);
-
-    gate0.resolve(undefined);
-    await screen.findByText(/chunk-0/u);
-    gate1.resolve(undefined);
+    await user.type(composer(), "Second{Enter}");
+    await push(
+        source,
+        eventFrame(
+            1,
+            turnStarted("u-sent", "Second", "a1"),
+            stepStarted("a2", "u-sent"),
+            thinkingDelta("Plan"),
+        ),
+    );
+    await user.click(await screen.findByRole("button", { name: /1 step$/u }));
+    for (const [index, chunk] of ["chunk-0 ", "chunk-1 "].entries()) {
+        // oxlint-disable-next-line no-await-in-loop -- each frame renders before the next one arrives
+        await push(source, eventFrame(4 + index, textDelta(chunk, 1)));
+    }
     await screen.findByText(/chunk-1/u);
-    gate2.resolve(undefined);
-    await screen.findByText(/chunk-2/u);
+    expect(regenerateButtons().map(({ disabled }) => disabled)).toEqual([true]);
 
-    finishGate.resolve(undefined);
-    await sending;
+    const settledReply = answer("a2", "", "u-sent", {
+        blocks: [
+            { case: "thinking", value: { thinking: "Plan" } },
+            { case: "text", value: "chunk-0 chunk-1 " },
+        ],
+    });
+    await push(
+        source,
+        eventFrame(
+            6,
+            ...turnDone(
+                question("u-sent", "Second", { parentId: "a1" }),
+                settledReply,
+            ),
+        ),
+    );
 
     await waitFor(() => {
-        expect(regenerateDisabledStates()).toEqual([false, false, false]);
+        expect(regenerateButtons().map(({ disabled }) => disabled)).toEqual([
+            false,
+            false,
+        ]);
     });
-    expect(
-        countHistoricalCalls(
-            clockSpy.mock.calls,
-            new Set([HIST_1_MS, HIST_2_MS]),
+    expect(button(/1 step$/u).getAttribute("aria-expanded")).toBe("true");
+    expect(clockSpy.mock.calls.filter(([ms]) => ms === FIRST_ASKED_AT)).toEqual(
+        [],
+    );
+    expect(clockSpy).toHaveBeenCalled();
+});
+
+it("keeps an IME composition and skips composer renders while a reply streams", async () => {
+    const user = userEvent.setup();
+    const renders = vi.spyOn(composerModule, "SessionComposer");
+    const source = watchNext();
+    await renderAnswered();
+    await user.type(composer(), "Go{Enter}");
+    await push(
+        source,
+        eventFrame(
+            1,
+            turnStarted("u-sent", "Go", "a1"),
+            stepStarted("a2", "u-sent"),
+            thinkingDelta("Plan"),
         ),
-    ).toBe(0);
+    );
+    await screen.findByRole("button", { name: /1 step$/u });
+
+    const textarea = composer();
+    textarea.focus();
+    fireEvent.compositionStart(textarea);
+    fireEvent.change(textarea, { target: { value: "ni hao" } });
+    expect(renders).toHaveBeenCalled();
+    renders.mockClear();
+    const frames = [
+        eventFrame(4, thinkingDelta(" more")),
+        eventFrame(5, thinkingDelta("\nsecond line")),
+        eventFrame(6, textDelta("Hel", 1)),
+        eventFrame(7, textDelta("lo ", 1)),
+        eventFrame(8, textDelta("world", 1)),
+    ];
+    for (const frame of frames) {
+        // oxlint-disable-next-line no-await-in-loop -- each frame renders before the next one arrives
+        await push(source, frame);
+        expect(composer()).toBe(textarea);
+        expect(textarea.value).toBe("ni hao");
+    }
+    await waitFor(() => {
+        expect(document.body.textContent).toContain("Hello world");
+    });
+    expect(renders).not.toHaveBeenCalled();
+
+    const call = { id: "t1", name: "bash", arguments: '{"command":"ls"}' };
+    await push(
+        source,
+        eventFrame(
+            9,
+            {
+                case: "messageSettled",
+                value: question("u-sent", "Go", { parentId: "a1" }),
+            },
+            {
+                case: "messageSettled",
+                value: answer("a2", "", "u-sent", {
+                    blocks: [{ case: "toolCall", value: call }],
+                }),
+            },
+            {
+                case: "toolCallStarted",
+                value: {
+                    blockIndex: 0,
+                    callId: call.id,
+                    name: call.name,
+                    arguments: call.arguments,
+                },
+            },
+        ),
+    );
+    await screen.findByText("Running bash…");
+    renders.mockClear();
+    for (const [index, outputDelta] of ["a\n", "b\n", "c\n"].entries()) {
+        // oxlint-disable-next-line no-await-in-loop -- each frame renders before the next one arrives
+        await push(
+            source,
+            eventFrame(12 + index, {
+                case: "toolCallUpdated",
+                value: { callId: call.id, outputDelta },
+            }),
+        );
+    }
+    expect(renders).not.toHaveBeenCalled();
+
+    expect(composer()).toBe(textarea);
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.value).toBe("ni hao");
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(rpc.sendInput).toHaveBeenCalledOnce();
+
+    fireEvent.compositionEnd(textarea);
+    fireEvent.change(textarea, { target: { value: "你好" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    await waitFor(() => {
+        expect(rpc.sendInput).toHaveBeenCalledTimes(2);
+    });
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        content: "你好",
+        delivery: "followUp",
+    });
 });
 
 it("inspects ordered timeline steps and markdown code blocks in the right pane", async () => {
@@ -363,9 +387,8 @@ it("inspects ordered timeline steps and markdown code blocks in the right pane",
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                message("u1", "user", "Explain code"),
-                message("a1", "assistant", "", {
-                    parentId: "u1",
+                question("u1", "Explain code"),
+                answer("a1", "", "u1", {
                     blocks: [
                         {
                             case: "thinking",
@@ -375,107 +398,86 @@ it("inspects ordered timeline steps and markdown code blocks in the right pane",
                                 finishedAt: 2200,
                             },
                         },
-                        {
-                            case: "toolCall",
-                            value: {
-                                id: "tc1",
-                                name: "read_file",
-                                arguments: '{"path":"src/app.ts"}',
-                            },
-                        },
-                        {
-                            case: "toolCall",
-                            value: {
-                                id: "tc2",
-                                name: "bash",
-                                arguments: '{"command":"npm test"}',
-                            },
-                        },
-                        {
-                            case: "toolCall",
-                            value: {
-                                id: "tc3",
-                                name: "web_search",
-                                arguments: '{"query":"lemma"}',
-                            },
-                        },
+                        toolCall("tc1", "read_file", { path: "src/app.ts" }),
+                        toolCall("tc2", "bash", { command: "npm test" }),
+                        toolCall("tc3", "web_search", { query: "lemma" }),
                     ],
                 }),
-                message("t1", "tool", "const x = 1;", {
-                    parentId: "a1",
-                    toolResult: {
+                toolResultOf(
+                    "t1",
+                    "a1",
+                    "const x = 1;",
+                    {
                         toolCallId: "tc1",
                         toolName: "read_file",
                         isError: false,
-                        details: '{"path":"src/app.ts"}',
                     },
-                }),
-                message("t2", "tool", "boom", {
-                    parentId: "t1",
-                    toolResult: {
-                        toolCallId: "tc2",
-                        toolName: "bash",
-                        isError: true,
-                        details: '{"stderr":"boom","exit_code":1}',
-                    },
-                }),
-                message("t3", "tool", "1. Lemma Docs", {
-                    parentId: "t2",
-                    toolResult: {
+                    { path: "src/app.ts" },
+                ),
+                toolResultOf(
+                    "t2",
+                    "t1",
+                    "boom",
+                    { toolCallId: "tc2", toolName: "bash", isError: true },
+                    { stderr: "boom", exit_code: 1 },
+                ),
+                toolResultOf(
+                    "t3",
+                    "t2",
+                    "1. Lemma Docs",
+                    {
                         toolCallId: "tc3",
                         toolName: "web_search",
                         isError: false,
-                        details: JSON.stringify({
-                            provider: "brave",
-                            results: [
-                                {
-                                    title: "Lemma Docs",
-                                    url: "https://lemma.example",
-                                    snippet: "Docs summary",
-                                },
-                            ],
-                        }),
                     },
-                }),
-                message(
+                    {
+                        provider: "brave",
+                        results: [
+                            {
+                                title: "Lemma Docs",
+                                url: "https://lemma.example",
+                                snippet: "Docs summary",
+                            },
+                        ],
+                    },
+                ),
+                answer(
                     "a2",
-                    "assistant",
                     "Here it is:\n\n```ts\nconst answer = 42;\n```\n",
-                    { parentId: "t3" },
+                    "t3",
                 ),
             ],
             "a2",
         ),
     );
 
-    renderActive();
+    render(viewOf());
     await user.click(
         await screen.findByRole("button", { name: /Thought 1\.2s/u }),
     );
-    await user.click(screen.getByRole("button", { name: /Checking files/u }));
+    await user.click(button(/Checking files/u));
     expect(
         await screen.findByRole("heading", { level: 2, name: "Thought" }),
     ).toBeDefined();
 
-    await user.click(screen.getByRole("button", { name: /src\/app\.ts/u }));
+    await user.click(button(/src\/app\.ts/u));
     expect(
         await screen.findByRole("heading", { level: 2, name: "src/app.ts" }),
     ).toBeDefined();
     expect(screen.getByText("const x = 1;")).toBeDefined();
 
-    await user.click(screen.getByRole("button", { name: /^bash\s*npm test/u }));
+    await user.click(button(/^bash\s*npm test/u));
     expect(screen.getAllByText("Failed · fixed later")).toHaveLength(2);
     expect(screen.getByText(/boom/u)).toBeDefined();
 
-    await user.click(screen.getByRole("button", { name: /lemma/u }));
+    await user.click(button(/^search\s*lemma/u));
     expect(screen.getByRole("link", { name: /Lemma Docs/u })).toBeDefined();
+    expect(button(/^search\s*lemma/u).dataset.active).toBe("");
 
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(button("Close"));
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
 
-    await user.click(
-        await screen.findByRole("button", { name: "Open on right" }),
-    );
+    await user.click(button("Open on right"));
     expect(
         await screen.findByRole("heading", { level: 2, name: "ts" }),
     ).toBeDefined();
@@ -483,217 +485,141 @@ it("inspects ordered timeline steps and markdown code blocks in the right pane",
     expect(screen.queryByRole("heading", { level: 2, name: "ts" })).toBeNull();
 });
 
-it("toggles tree with Ctrl+K, switches branches, rewinds, restores, and labels nodes", async () => {
+it("toggles the tree with Ctrl+K, switches branches, rewinds, restores, and reports a failed label", async () => {
     const user = userEvent.setup();
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                message("u1", "user", "First question"),
-                message("a1", "assistant", "First reply", { parentId: "u1" }),
-                message("a1b", "assistant", "Alt reply", { parentId: "u1" }),
+                question("u1", "First question"),
+                answer("a1", "First reply", "u1"),
+                answer("a1b", "Alt reply", "u1"),
             ],
             "a1",
         ),
     );
-
-    renderActive();
+    render(viewOf());
     expect(await screen.findByText("First reply")).toBeDefined();
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true, altKey: true });
-    expect(screen.queryByText("Session tree")).toBeNull();
-
+    fireEvent.keyDown(composer(), { key: "k", ctrlKey: true, bubbles: true });
+    expect(treePane()).toBeNull();
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    expect(await screen.findByText("Session tree")).toBeDefined();
+    expect(treePane()).not.toBeNull();
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    expect(screen.queryByText("Session tree")).toBeNull();
+    expect(treePane()).toBeNull();
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    await user.click(await screen.findByRole("button", { name: /Alt reply/u }));
+    await user.click(button("Tree · 2 paths"));
+    await user.click(button(/Alt reply/u));
     await waitFor(() => {
         expect(rpc.setSessionLeaf).toHaveBeenCalledWith({
             sessionId: "c1",
             leafId: "a1b",
         });
     });
+    await waitFor(() => {
+        expect(
+            within(screen.getByRole("tree"))
+                .getByRole("treeitem", { name: /Alt reply/u })
+                .getAttribute("aria-selected"),
+        ).toBe("true");
+    });
 
-    rpc.setMessageLabel.mockRejectedValueOnce(new Error("label failed"));
-    await user.click(firstButton("Label"));
+    rpc.setMessageLabel.mockRejectedValueOnce(rpcFailure("internal"));
+    await user.click(screen.getAllByRole("button", { name: "Label" })[0]!);
     await user.type(
         screen.getByRole("textbox", { name: "Label…" }),
         "important{Enter}",
     );
     expect(await screen.findByText("Internal error")).toBeDefined();
 
-    rpc.setSessionLeaf.mockRejectedValueOnce(new Error("leaf failed"));
-    await user.click(screen.getByRole("button", { name: /First reply/u }));
-    await waitFor(() => {
-        expect(rpc.setSessionLeaf).toHaveBeenCalledTimes(2);
-    });
-
-    await user.click(screen.getByRole("button", { name: /First question/u }));
-    expect(screen.queryByText("Session tree")).toBeNull();
-    expect(composer()).toHaveProperty("value", "First question");
-
-    await user.click(screen.getByRole("button", { name: "Restore branch" }));
-    expect(composer()).toHaveProperty("value", "");
-
-    await user.click(screen.getByRole("button", { name: /Tree/u }));
-    expect(await screen.findByText("Session tree")).toBeDefined();
-    await user.click(screen.getByRole("button", { name: /Tree/u }));
-    expect(screen.queryByText("Session tree")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /Tree/u }));
-    useActiveSessionStore.setState({ live: openLive([]) });
     await user.click(
-        await screen.findByRole("button", { name: /First question/u }),
+        within(screen.getByRole("tree")).getByRole("button", {
+            name: /First question/u,
+        }),
     );
-    expect(composer()).toHaveProperty("value", "");
-    useActiveSessionStore.setState({ live: null });
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(treePane()).toBeNull();
+    expect(composer().value).toBe("First question");
+    expect(document.activeElement).toBe(composer());
+    await user.click(button("Restore branch"));
+    expect(composer().value).toBe("");
+
+    await user.type(composer(), "Next{Enter}");
+    await user.click(button("Tree · 2 paths"));
+    await user.click(
+        within(screen.getByRole("tree")).getByRole("button", {
+            name: /First question/u,
+        }),
+    );
+    expect(treePane()).not.toBeNull();
+    expect(composer().value).toBe("");
 });
 
-it("retries failed turns with or without selected model and handles retry errors", async () => {
+it("retries a failed turn with the selected model and offers no retry without one", async () => {
     const user = userEvent.setup();
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                message("u0", "user", "First"),
-                message("a0", "assistant", "Done", { parentId: "u0" }),
-                message("u1", "user", "Run task", { parentId: "a0" }),
-                message("a1", "assistant", "", {
-                    parentId: "u1",
-                    status: "error",
-                    failure: providerFailure("Upstream 500"),
-                    providerId: "p-err",
-                    model: "m-err",
-                }),
+                question("u0", "First"),
+                answer("a0", "Done", "u0"),
+                question("u1", "Run task", { parentId: "a0" }),
+                failed("a1", "u1", { reason: "provider_failure", detail: "" }),
             ],
             "a1",
         ),
     );
 
-    const { rerender } = renderActive({ modelOptions: [], providers: [] });
-    expect(
-        await screen.findByText(
-            "The provider failed or is overloaded, try again or switch models",
-        ),
-    ).toBeDefined();
-
-    rpc.sendInput.mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED));
-    await user.click(screen.getByRole("button", { name: "Retry with m-err" }));
-    await waitFor(() => {
-        expect(rpc.sendInput).toHaveBeenCalledWith(
-            expect.objectContaining({
-                sessionId: "c1",
-                content: "Run task",
-                providerId: "p-err",
-                model: "m-err",
-                delivery: "start",
-                branch: { case: "message", value: "a0" },
-            }),
-            expect.anything(),
-        );
-    });
-    expect(
-        await screen.findByText("Connection failed, try again"),
-    ).toBeDefined();
-
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <ActiveSessionView
-                sessionId="c1"
-                modelOptions={defaultOptions}
-                providers={defaultProviders}
-                paramCatalog={defaultCatalog}
-                onOpenProviders={vi.fn<() => void>()}
-                onOpenProvider={vi.fn<(providerId: string) => void>()}
-                onNewSession={vi.fn<() => void>()}
-            />
-        </TooltipProvider>,
+    const { rerender } = render(viewOf({ providers: [] }));
+    await screen.findByText(
+        "The provider failed or is overloaded, try again or switch models",
     );
+    expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+    expect(button("Switch model")).toBeDefined();
 
-    await user.click(screen.getByRole("button", { name: "Switch model" }));
+    rerender(viewOf());
+    await user.click(button("Switch model"));
     expect(
         await screen.findByRole("searchbox", { name: "Search models…" }),
     ).toBeDefined();
     await user.keyboard("{Escape}");
 
-    rpc.sendInput.mockRejectedValueOnce(new Error("retry boom"));
-    await user.click(screen.getByRole("button", { name: "Retry with m1" }));
+    rpc.sendInput.mockRejectedValueOnce(rpcFailure("internal"));
+    await user.click(button("Retry with m1"));
     expect(await screen.findByText("Internal error")).toBeDefined();
+    await user.click(await screen.findByRole("button", { name: /^Retry/u }));
 
-    await user.click(screen.getByRole("button", { name: "Retry with m1" }));
     await waitFor(() => {
-        expect(rpc.sendInput).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-                providerId: "p1",
-                model: "m1",
-                branch: { case: "message", value: "a0" },
-            }),
-            expect.anything(),
-        );
+        expect(rpc.sendInput).toHaveBeenCalledTimes(2);
     });
-
-    rpc.listMessages.mockResolvedValueOnce(
-        history(
-            [
-                message("u0", "user", "First"),
-                message("a0", "assistant", "", {
-                    parentId: "u0",
-                    status: "error",
-                    failure: providerFailure("Root error"),
-                    providerId: "p-err",
-                    model: "m-err",
-                }),
-            ],
-            "a0",
-        ),
-    );
-    await useActiveSessionStore.getState().open("c2");
-    expect(
-        await screen.findByText(
-            "The provider failed or is overloaded, try again or switch models",
-        ),
-    ).toBeDefined();
-    useActiveSessionStore.setState({
-        send: vi.fn<() => Promise<void>>(() => Promise.resolve()),
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        sessionId: "c1",
+        content: "Run task",
+        providerId: "p1",
+        model: "m1",
+        delivery: "start",
+        branch: { case: "message", value: "a0" },
     });
-    await user.click(screen.getByRole("button", { name: "Retry with m1" }));
-    expect(useActiveSessionStore.getState().send).toHaveBeenCalledWith(
-        expect.objectContaining({ providerId: "p1", model: "m1" }),
-        "First",
-        "",
-    );
 });
 
 it("shows a failure line under every failed reply and offers the actions of the last one", async () => {
     const user = userEvent.setup();
     const onOpenProvider = vi.fn<(providerId: string) => void>();
-    const onNewSession = vi.fn<() => void>();
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                message("u0", "user", "First"),
-                message("a0", "assistant", "", {
-                    parentId: "u0",
-                    status: "error",
-                    failure: { reason: "context_limit", detail: "" },
-                }),
-                message("u1", "user", "Second", { parentId: "a0" }),
-                message("a1", "assistant", "", {
-                    parentId: "u1",
-                    status: "error",
-                    failure: {
-                        reason: "api_key_invalid",
-                        detail: "upstream 401",
-                    },
+                question("u0", "First"),
+                failed("a0", "u0", { reason: "context_limit", detail: "" }),
+                question("u1", "Second", { parentId: "a0" }),
+                failed("a1", "u1", {
+                    reason: "api_key_invalid",
+                    detail: "upstream 401",
                 }),
             ],
             "a1",
         ),
     );
 
-    renderActive({ onOpenProvider, onNewSession });
+    render(viewOf({ onOpenProvider }));
 
     expect(
         await screen.findByText(
@@ -706,15 +632,10 @@ it("shows a failure line under every failed reply and offers the actions of the 
         ),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
-    expect(screen.queryByText("upstream 401")).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Show details" }));
-
+    await user.click(button("Show details"));
     expect(screen.getByText("upstream 401")).toBeDefined();
 
-    await user.click(
-        screen.getByRole("button", { name: "Open provider settings" }),
-    );
+    await user.click(button("Open provider settings"));
     expect(onOpenProvider).toHaveBeenCalledExactlyOnceWith("p1");
 });
 
@@ -722,57 +643,30 @@ it("offers no actions for a failed turn whose failure maps to none", async () =>
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                message("u1", "user", "Hello"),
-                message("a1", "assistant", "", {
-                    parentId: "u1",
-                    status: "error",
-                    failure: { reason: "internal", detail: "db: closed" },
-                }),
+                question("u1", "Hello"),
+                failed("a1", "u1", { reason: "internal", detail: "" }),
             ],
             "a1",
         ),
     );
 
-    renderActive();
+    render(viewOf());
 
     expect(await screen.findByText("Internal error")).toBeDefined();
     expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
     expect(screen.queryByRole("button", { name: "Switch model" })).toBeNull();
 });
 
-it("renders streaming step, queued count, steer, follow-up, abort error toast, and reconnect indicators", async () => {
+it("shows the queue of a run, steers it, reports a failed stop, and notes a broken watch", async () => {
     const user = userEvent.setup();
-    renderActive();
-    await waitFor(() => {
-        expect(rpc.listMessages).toHaveBeenCalled();
-    });
-
-    const abort = vi
-        .fn<() => Promise<void>>()
-        .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED))
-        .mockResolvedValueOnce();
-    const steer = vi.fn<(target: TurnTarget, c: string) => Promise<void>>(() =>
-        Promise.resolve(),
-    );
-    useActiveSessionStore.setState({
-        abort,
-        steer,
-        messages: [
-            message("u1", "user", "Run it"),
-            message("a1", "assistant", "", {
-                parentId: "u1",
-                blocks: [
-                    {
-                        case: "toolCall",
-                        value: { id: "c1", name: "bash", arguments: "{}" },
-                    },
-                ],
-            }),
-        ],
-        leafId: "a1",
-        live: {
-            ...openLive([]),
-            queued: [
+    const source = watchNext();
+    await renderAnswered();
+    await user.type(composer(), "Run it{Enter}");
+    await push(
+        source,
+        eventFrame(1, turnStarted("u-sent", "Run it", "a1"), {
+            case: "queueUpdated",
+            value: [
                 {
                     messageId: "q1",
                     content: "queued",
@@ -781,217 +675,89 @@ it("renders streaming step, queued count, steer, follow-up, abort error toast, a
                     delivery: "followUp",
                 },
             ],
-        },
-    });
-    expect(await screen.findByText("Running bash…")).toBeDefined();
-    expect(screen.getByText("1 queued")).toBeDefined();
+        }),
+    );
+    expect(await screen.findByText("1 queued")).toBeDefined();
 
     await user.type(composer(), "interrupt now");
-    await user.click(screen.getByRole("button", { name: "Steer" }));
-    expect(steer).toHaveBeenCalledWith(
-        expect.objectContaining({ providerId: "p1", model: "m1" }),
-        "interrupt now",
-    );
-
-    await user.click(screen.getByRole("button", { name: "Stop" }));
-    expect(abort).toHaveBeenCalledOnce();
-    expect(
-        await screen.findByText("Connection failed, try again"),
-    ).toBeDefined();
-
-    useActiveSessionStore.setState({
-        live: { ...openLive([]), reconnecting: true },
+    await user.click(button("Steer"));
+    await waitFor(() => {
+        expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+            content: "interrupt now",
+            delivery: "steer",
+        });
     });
+    expect(composer().value).toBe("");
+
+    rpc.abortSession.mockRejectedValueOnce(rpcFailure("internal"));
+    await user.click(button("Stop"));
+    expect(await screen.findByText("Internal error")).toBeDefined();
+
+    source.fail(new RpcError(ENGINE_DISCONNECTED));
     expect(await screen.findAllByText("Reconnecting…")).toHaveLength(2);
 });
 
-it("isolates unsent drafts per sessionId, trims on send, and closes stale panes across switches", async () => {
+it("isolates unsent drafts per session, trims on send, and closes the pane across switches", async () => {
     const user = userEvent.setup();
-    const { rerender } = renderActive({ sessionId: "c1" });
-    await waitFor(() => {
-        expect(rpc.listMessages).toHaveBeenCalledWith({ sessionId: "c1" });
-    });
-
+    const { rerender } = render(viewOf());
     await user.type(composer(), "  draft for c1  ");
-    await user.click(screen.getByRole("button", { name: /Tree/u }));
-    expect(await screen.findByText("Session tree")).toBeDefined();
+    await user.click(button(/^Tree/u));
+    expect(screen.getByRole("tree")).toBeDefined();
 
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <ActiveSessionView
-                sessionId="c2"
-                modelOptions={defaultOptions}
-                providers={defaultProviders}
-                paramCatalog={defaultCatalog}
-                onOpenProviders={vi.fn<() => void>()}
-                onOpenProvider={vi.fn<(providerId: string) => void>()}
-                onNewSession={vi.fn<() => void>()}
-            />
-        </TooltipProvider>,
-    );
+    rerender(viewOf({ sessionId: "c2" }));
     await waitFor(() => {
         expect(rpc.listMessages).toHaveBeenCalledWith({ sessionId: "c2" });
     });
-    expect(screen.queryByText("Session tree")).toBeNull();
-    expect(composer()).toHaveProperty("value", "");
-
+    expect(screen.queryByRole("tree")).toBeNull();
+    expect(composer().value).toBe("");
     await user.type(composer(), "draft for c2");
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <ActiveSessionView
-                sessionId="c1"
-                modelOptions={defaultOptions}
-                providers={defaultProviders}
-                paramCatalog={defaultCatalog}
-                onOpenProviders={vi.fn<() => void>()}
-                onOpenProvider={vi.fn<(providerId: string) => void>()}
-                onNewSession={vi.fn<() => void>()}
-            />
-        </TooltipProvider>,
-    );
-    expect(composer()).toHaveProperty("value", "  draft for c1  ");
 
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    rerender(viewOf());
+    expect(composer().value).toBe("  draft for c1  ");
+    await user.click(button("Send"));
     await waitFor(() => {
-        expect(rpc.sendInput).toHaveBeenCalledWith(
-            expect.objectContaining({
-                sessionId: "c1",
-                content: "draft for c1",
-            }),
-            expect.anything(),
-        );
+        expect(rpc.sendInput).toHaveBeenCalledOnce();
     });
-    expect(composer()).toHaveProperty("value", "");
-
-    useActiveSessionStore.setState({
-        send: () => Promise.reject(new Error("submit boom")),
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        sessionId: "c1",
+        content: "draft for c1",
     });
-    await user.type(composer(), "trigger error");
-    await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Internal error")).toBeDefined();
+    expect(composer().value).toBe("");
 });
 
-it("ignores Ctrl+K inside composer and regenerates settled turns on sibling branch", async () => {
+it("regenerates any answered turn beside its first answer", async () => {
     const user = userEvent.setup();
     rpc.listMessages.mockResolvedValue(
         history(
             [
-                message("u1", "user", "Explain it"),
-                message("a1", "assistant", "Initial answer", {
-                    parentId: "u1",
-                }),
+                question("u1", "First"),
+                answer("a1", "Reply 1", "u1"),
+                question("u2", "Second", { parentId: "a1" }),
+                answer("a2", "Reply 2", "u2"),
             ],
-            "a1",
+            "a2",
         ),
     );
+    render(viewOf());
+    await screen.findByText("Reply 2");
 
-    const { rerender } = renderActive();
-    expect(await screen.findByText("Initial answer")).toBeDefined();
+    await user.click(regenerateButtons()[0]!);
 
-    composer().focus();
-    fireEvent.keyDown(composer(), { key: "k", ctrlKey: true, bubbles: true });
-    expect(screen.queryByText("Session tree")).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Regenerate" }));
     await waitFor(() => {
-        expect(rpc.sendInput).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-                sessionId: "c1",
-                content: "Explain it",
-                providerId: "p1",
-                model: "m1",
-                branch: { case: "root" },
-            }),
-            expect.anything(),
-        );
+        expect(rpc.sendInput).toHaveBeenCalledOnce();
     });
-    await waitFor(() => {
-        expect(useActiveSessionStore.getState().live).toBeNull();
-    });
-
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <ActiveSessionView
-                sessionId="c1"
-                modelOptions={[]}
-                providers={[]}
-                paramCatalog={defaultCatalog}
-                onOpenProviders={vi.fn<() => void>()}
-                onOpenProvider={vi.fn<(providerId: string) => void>()}
-                onNewSession={vi.fn<() => void>()}
-            />
-        </TooltipProvider>,
-    );
-    act(() => {
-        useActiveSessionStore.setState({
-            messages: [
-                message("u-no-m", "user", "No model"),
-                wireMessage({
-                    id: "a-no-m",
-                    role: "assistant",
-                    parentId: "u-no-m",
-                    blocks: [{ case: "text", value: "Settled without model" }],
-                }),
-                message("u-saved", "user", "Saved model turn", {
-                    parentId: "a-no-m",
-                }),
-                message("a-saved", "assistant", "Settled with saved model", {
-                    parentId: "u-saved",
-                    providerId: "p-saved",
-                    model: "m-saved",
-                }),
-            ],
-            leafId: "a-saved",
-        });
-    });
-    const regenButtons = screen.getAllByRole("button", { name: "Regenerate" });
-    await user.click(regenButtons[0]!);
-    await user.click(regenButtons[1]!);
-    await waitFor(() => {
-        expect(rpc.sendInput).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-                providerId: "p-saved",
-                model: "m-saved",
-                branch: { case: "message", value: "a-no-m" },
-            }),
-            expect.anything(),
-        );
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        content: "First",
+        providerId: "p1",
+        model: "m1",
+        branch: { case: "root" },
     });
 });
 
 it("opens the advanced parameter pane from the plus menu and sends switched-on TurnParams", async () => {
     const user = userEvent.setup();
-    renderActive({
-        providers: [
-            {
-                id: "p1",
-                name: "Acme",
-                enabled: true,
-                apiFormat: "openai",
-                models: [
-                    wireModel({
-                        id: "m1",
-                        name: "m1",
-                        enabled: true,
-                        capabilities: wireCapabilities({ tools: true }),
-                        params: [
-                            {
-                                key: "temperature",
-                                domain: { kind: "float_range", min: 0, max: 2 },
-                            },
-                        ],
-                    }),
-                ],
-            },
-        ],
-    });
-    await waitFor(() => {
-        expect(rpc.listMessages).toHaveBeenCalled();
-    });
-    await user.click(screen.getByRole("button", { name: "More options" }));
+    await renderAnswered();
+    await user.click(button("More options"));
     await user.click(
         await screen.findByRole("menuitemcheckbox", {
             name: "Advanced parameters",
@@ -1003,16 +769,14 @@ it("opens the advanced parameter pane from the plus menu and sends switched-on T
     );
     await user.type(composer(), "warm{Enter}");
     await waitFor(() => {
-        expect(rpc.sendInput).toHaveBeenCalledWith(
-            expect.objectContaining({
-                content: "warm",
-                webSearchMode: "tool",
-                params: {
-                    case: "explicit",
-                    value: { temperature: { case: "float", value: 0 } },
-                },
-            }),
-            expect.anything(),
-        );
+        expect(rpc.sendInput).toHaveBeenCalledOnce();
+    });
+    expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
+        content: "warm",
+        webSearchMode: "tool",
+        params: {
+            case: "explicit",
+            value: { temperature: { case: "float", value: 0 } },
+        },
     });
 });

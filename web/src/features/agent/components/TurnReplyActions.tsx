@@ -16,7 +16,9 @@ import { useActiveSessionStore } from "../store";
 function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
     const { t } = useTranslation();
     const [spins, setSpins] = useState(0);
-    const streaming = useActiveSessionStore((state) => state.live !== null);
+    const running = useActiveSessionStore(
+        (state) => state.status.run !== undefined,
+    );
     const label = t("session.regenerate");
 
     return (
@@ -28,7 +30,7 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
                         variant="ghost"
                         size="icon-sm"
                         aria-label={label}
-                        disabled={streaming}
+                        disabled={running}
                         onClick={() => {
                             setSpins((count) => count + 1);
                             onRegenerate();
@@ -53,10 +55,10 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
 
 /**
  * Action row of a settled reply: copy, regenerate (its icon spins once per
- * click, and it stays disabled while the session streams), and `meta`. The row
+ * click, and it stays disabled while the session runs), and `meta`. The row
  * stays dimmed until the enclosing `group/turn` is hovered or focused, except
- * on touch screens. Only the regenerate button follows `streaming`, so turns
- * keep their rendering when a live turn starts or ends.
+ * on touch screens. Only the regenerate button follows the run, so turns keep
+ * their rendering when one starts or ends.
  */
 export function TurnReplyActions({
     text,

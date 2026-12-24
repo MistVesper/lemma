@@ -1,84 +1,64 @@
 import { create } from "zustand";
 
-import {
-    markSessionTurnFinished,
-    setSessionActiveTurn,
-} from "@/features/session";
+import { createSession, markSessionSeen } from "@/features/session";
+import type { SurfaceInput } from "@/gen/surface/SurfaceInput";
+import type { TreeRow } from "@/gen/surface/TreeRow";
+import type { TurnTarget } from "@/gen/surface/TurnTarget";
 import { i18n } from "@/i18n";
 import { failureText } from "@/i18n/failure-text";
 import { agentClient, sessionClient } from "@/rpc/clients";
-import { toFailure } from "@/rpc/errors";
+import { RpcError, toFailure } from "@/rpc/errors";
 import { showFailureTextToast, showFailureToast } from "@/store/failure-toast";
-import { LOADING_STATE } from "@/store/loaded-hook";
-import type { LoadState } from "@/store/loaded-hook";
 
-import { createActiveTurnRunner } from "./active-turn";
-import type { ClientMessage } from "./client-message";
 import { createDraftSync } from "./draft-sync";
-import type { LiveState } from "./live-state";
-import { resolveSendParent } from "./send-parent";
-import {
-    EMPTY_SESSION,
-    labelActiveMessage,
-    openActiveSession,
-    restoreDraftIfEmpty,
-    sendQueuedInput,
-    startNewActiveSession,
-    switchActiveLeaf,
-} from "./session-actions";
-import type { SessionActionPorts } from "./session-actions";
-import { forgetSessionRequest } from "./session-request";
-import {
-    buildCancelRewindPatch,
-    buildRewindPatch,
-    setDraftEntry,
-} from "./session-rewind";
-import type { RewindState } from "./session-rewind";
-import type { TurnTarget } from "./turn-target";
+import { adoptDraftRequest, forgetSessionRequest } from "./session-request";
+import { EMPTY_VIEW, outputPatch } from "./session-view";
+import type { SessionView } from "./session-view";
+import { createSurfaceDriver } from "./surface-driver";
+import type { SurfaceDriver } from "./surface-driver";
 
-export interface ActiveSessionState {
+/**
+ * The open session and the composer drafts of every session. Actions the
+ * session cannot take in its current state change nothing, and their failures
+ * show as toasts.
+ */
+export interface ActiveSessionState extends SessionView {
     sessionId: string | null;
-    loadState: LoadState;
-    rewind: RewindState | null;
+    /** Composer text by session id, `""` for the session not created yet. */
     drafts: Record<string, string>;
-    /** Settled messages of every branch in arrival order. */
-    messages: readonly ClientMessage[];
-    /** End of the active path, which may be a partial message of `live`. */
-    leafId: string | undefined;
-    /** The watched run, or null between runs. */
-    live: LiveState | null;
     setDraft: (sessionKey: string, text: string) => void;
-    clearDraft: (sessionKey: string) => void;
     loadDraft: (sessionKey: string) => Promise<void>;
     flushDrafts: () => void;
+    /** Creates a session, opens it, and asks its first question `content`. */
     startNewSession: (input: {
         directory: string | undefined;
         target: TurnTarget;
         content: string;
-    }) => Promise<{ sessionId: string; turn: Promise<void> }>;
-    open: (sessionId: string) => Promise<void>;
-    send: (
-        target: TurnTarget,
-        content: string,
-        explicitParentId?: string,
-    ) => Promise<void>;
-    steer: (target: TurnTarget, content: string) => Promise<void>;
-    followUp: (target: TurnTarget, content: string) => Promise<void>;
-    abort: () => Promise<void>;
-    switchLeaf: (leafId: string | undefined) => Promise<void>;
-    startRewind: (userMessageId: string) => void;
+    }) => Promise<string>;
+    open: (sessionId: string) => void;
+    retryLoad: () => void;
+    submit: (text: string, target: TurnTarget) => void;
+    steer: (text: string, target: TurnTarget) => void;
+    regenerate: (questionId: string, target: TurnTarget) => void;
+    stop: () => void;
+    selectLeaf: (messageId: string) => void;
+    rewind: (questionId: string) => void;
     cancelRewind: () => void;
-    labelMessage: (messageId: string, label: string) => Promise<void>;
+    setLabel: (messageId: string, label: string) => void;
+    inspect: (stepId: string | null) => void;
+    /** The session tree; the same rows until `status.treeRevision` grows. */
+    tree: () => readonly TreeRow[];
+    /** Closes the open session, if any; drafts stay. */
     reset: () => void;
 }
+
+const NO_ROWS: readonly TreeRow[] = [];
 
 export const useActiveSessionStore = create<ActiveSessionState>()((
     set,
     get,
     api,
 ) => {
-    let openGen = 0;
-
     const draftSync = createDraftSync({
         read: (sessionKey) => sessionClient.getDraft(draftSession(sessionKey)),
         save: (sessionKey, text) =>
@@ -101,158 +81,134 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
     });
     globalThis.addEventListener("pagehide", draftSync.flush);
 
-    const runner = createActiveTurnRunner({
-        patchStore: (patch) => set(patch),
-        sendInput: (req, signal) => agentClient.sendInput(req, signal),
-        watchSession: (sessionId, afterSeq, epoch, signal) =>
-            agentClient.watchSession({ sessionId, afterSeq, epoch }, signal),
-        abortSession: (sessionId) => agentClient.abortSession({ sessionId }),
-        reloadSnapshot: async (sessionId, isCurrent) => {
-            const snapshot = await sessionClient.listMessages({ sessionId });
-            return isCurrent() && get().sessionId === sessionId
-                ? snapshot
-                : null;
-        },
-        onUserMessageStarted: setSessionActiveTurn,
-        onTurnOutcome: (sessionId, status) => {
-            if (status === "aborted") {
-                setSessionActiveTurn(sessionId, undefined);
-            } else {
-                markSessionTurnFinished(
-                    sessionId,
-                    status,
-                    get().sessionId === sessionId,
-                );
-            }
-        },
-    });
+    let driver: SurfaceDriver | null = null;
 
-    const ports: SessionActionPorts = {
-        nextGen: () => ++openGen,
-        currentGen: () => openGen,
-        get,
-        set,
-        runner,
-        listMessages: (sessionId) => sessionClient.listMessages({ sessionId }),
-        setSessionLeaf: (sessionId, leafId) =>
-            sessionClient.setSessionLeaf({
-                sessionId,
-                ...(leafId === undefined ? {} : { leafId }),
-            }),
-        setMessageLabel: (sessionId, messageId, label) =>
-            sessionClient.setMessageLabel({ sessionId, messageId, label }),
-        sendQueuedRpc: (sessionId, target, content, delivery) =>
-            agentClient.sendInput({
-                ...target,
-                sessionId,
-                content,
-                delivery,
-                branch: { case: "activeLeaf" },
-            }),
+    const setDraft = (sessionKey: string, text: string) =>
+        set(({ drafts }) => ({ drafts: withDraft(drafts, sessionKey, text) }));
+
+    const restoreDraft = (sessionKey: string, text: string) => {
+        if ((get().drafts[sessionKey] ?? "") === "") {
+            setDraft(sessionKey, text);
+        }
+    };
+
+    const apply = (input: SurfaceInput) => driver?.apply(input);
+
+    /** Closes the open session and loads `sessionId` in its place. */
+    const show = (sessionId: string) => {
+        driver?.close();
+        driver = createSurfaceDriver(sessionId, {
+            execute: (request, signal) => agentClient.execute(request, signal),
+            watchSession: (request, signal) =>
+                agentClient.watchSession(request, signal),
+            show: (output) => set((state) => outputPatch(state, output)),
+            replaceDraft: (text) => setDraft(sessionId, text),
+            restoreDraft: (text) => restoreDraft(sessionId, text),
+            notify: (failure) =>
+                showFailureToast(new RpcError(failure), i18n.t),
+        });
+        set({ sessionId, ...EMPTY_VIEW });
+        apply({ case: "load" });
+    };
+
+    /** Sends the composer text, which returns to the composer if it fails. */
+    const send = (
+        urgency: "submit" | "steer",
+        text: string,
+        target: TurnTarget,
+    ) => {
+        const { sessionId } = get();
+        if (sessionId !== null) {
+            setDraft(sessionId, "");
+            apply({ case: urgency, value: { text, target } });
+        }
     };
 
     return {
         sessionId: null,
-        loadState: LOADING_STATE,
+        ...EMPTY_VIEW,
         drafts: {},
-        ...EMPTY_SESSION,
-        setDraft: (key, text) =>
-            set((s) => ({ drafts: setDraftEntry(s.drafts, key, text) })),
-        clearDraft: (key) =>
-            set((s) => ({ drafts: setDraftEntry(s.drafts, key, "") })),
+        setDraft,
         loadDraft: async (sessionKey) => {
             try {
                 const text = await draftSync.load(sessionKey);
-                if (text === null || text === "") {
-                    return;
+                if (text !== null) {
+                    restoreDraft(sessionKey, text);
                 }
-                set((s) =>
-                    (s.drafts[sessionKey] ?? "") === ""
-                        ? { drafts: setDraftEntry(s.drafts, sessionKey, text) }
-                        : {},
-                );
             } catch (error) {
                 showFailureToast(error, i18n.t);
             }
         },
         flushDrafts: draftSync.flush,
-        startNewSession: (input) => startNewActiveSession(ports, input),
-        open: (sessionId) => openActiveSession(ports, sessionId),
-        send: async (target, content, explicitParentId) => {
-            const { sessionId, live, rewind, leafId, messages, drafts } = get();
-            if (sessionId === null) {
-                return;
-            }
-            if (live !== null) {
-                if (explicitParentId === undefined) {
-                    await sendQueuedInput(ports, "followUp", target, content);
-                }
-                return;
-            }
-            const { branch, targetParentId } = resolveSendParent(
-                explicitParentId,
-                rewind,
-                leafId,
-            );
-            const savedDraft =
-                explicitParentId === undefined
-                    ? (drafts[sessionId] ?? content)
-                    : "";
-            if (explicitParentId === undefined) {
-                set((s) => ({
-                    drafts: setDraftEntry(s.drafts, sessionId, ""),
-                }));
-            }
-            await runner.send({
-                sessionId,
-                messages,
-                previousLeafId: leafId,
-                previousRewind: rewind,
-                targetParentId,
-                branch,
-                target,
-                content,
-                onRollback: () =>
-                    restoreDraftIfEmpty(set, sessionId, savedDraft),
-            });
+        startNewSession: async ({ directory, target, content }) => {
+            const sessionId = await createSession(directory);
+            adoptDraftRequest(sessionId);
+            setDraft("", "");
+            show(sessionId);
+            send("submit", content, target);
+            return sessionId;
         },
-        steer: (target, content) =>
-            sendQueuedInput(ports, "steer", target, content),
-        followUp: (target, content) =>
-            sendQueuedInput(ports, "followUp", target, content),
-        abort: () => runner.abort(),
-        switchLeaf: (leafId) => switchActiveLeaf(ports, leafId),
-        startRewind: (userMessageId) => {
-            const patch = buildRewindPatch(get(), userMessageId);
-            if (patch !== null) {
-                set(patch);
+        open: (sessionId) => {
+            markSessionSeen(sessionId);
+            if (get().sessionId !== sessionId) {
+                show(sessionId);
             }
         },
-        cancelRewind: () => {
-            const patch = buildCancelRewindPatch(get());
-            if (patch !== null) {
-                set(patch);
-            }
+        retryLoad: () => apply({ case: "load" }),
+        submit: (text, target) => send("submit", text, target),
+        steer: (text, target) => send("steer", text, target),
+        regenerate: (questionId, target) =>
+            apply({ case: "regenerate", value: { questionId, target } }),
+        stop: () => apply({ case: "stop" }),
+        selectLeaf: (messageId) =>
+            apply({ case: "selectLeaf", value: messageId }),
+        rewind: (questionId) => {
+            const { sessionId, drafts } = get();
+            const draft = drafts[sessionId ?? ""] ?? "";
+            apply({ case: "rewind", value: { questionId, draft } });
         },
-        labelMessage: (messageId, label) =>
-            labelActiveMessage(ports, messageId, label),
+        cancelRewind: () => apply({ case: "cancelRewind" }),
+        setLabel: (messageId, label) =>
+            apply({ case: "setLabel", value: { messageId, label } }),
+        inspect: (stepId) => {
+            set({ inspectedStepId: stepId, inspectedDetail: null });
+            apply({ case: "inspect", value: stepId });
+        },
+        tree: () => driver?.tree() ?? NO_ROWS,
         reset: () => {
-            openGen += 1;
-            runner.cancel();
-            set(useActiveSessionStore.getInitialState(), true);
+            driver?.close();
+            driver = null;
+            set({ sessionId: null, ...EMPTY_VIEW });
         },
     };
 });
+
+/** `drafts` with `text` under `key`, or without `key` when `text` is empty. */
+function withDraft(
+    drafts: Record<string, string>,
+    key: string,
+    text: string,
+): Record<string, string> {
+    if (text !== "") {
+        return { ...drafts, [key]: text };
+    }
+    const { [key]: _removed, ...rest } = drafts;
+    return key in drafts ? rest : drafts;
+}
 
 function draftSession(sessionKey: string): { sessionId?: string } {
     return sessionKey === "" ? {} : { sessionId: sessionKey };
 }
 
 /**
- * Drops what the client keeps for a deleted session: its unsent draft and its
- * request choices.
+ * Drops what the client keeps for a deleted session: its view when it is open,
+ * its unsent draft, and its request choices.
  */
 export function forgetSession(sessionId: string): void {
-    useActiveSessionStore.getState().clearDraft(sessionId);
+    const store = useActiveSessionStore.getState();
+    if (store.sessionId === sessionId) {
+        store.reset();
+    }
+    store.setDraft(sessionId, "");
     forgetSessionRequest(sessionId);
 }

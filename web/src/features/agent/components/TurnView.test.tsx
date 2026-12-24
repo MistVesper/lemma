@@ -2,351 +2,146 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import type { ContentBlock } from "@/gen/wire/ContentBlock";
-import type { Failure } from "@/gen/wire/Failure";
-import { wireMessage } from "@/testing/wire";
+import type { ReplyView } from "@/gen/surface/ReplyView";
+import type { TurnView as Turn } from "@/gen/surface/TurnView";
+import { surfaceStep, surfaceTurn } from "@/testing/surface";
 
-import type { ClientMessage } from "../client-message";
-import type { ConversationTurn } from "../conversation";
-import type { TurnStep } from "../step-details";
 import { TurnView } from "./TurnView";
+import type { TurnViewProps } from "./TurnView";
 
 const paragraphText =
     (text: string) =>
     (_content: string, element: Element | null): boolean =>
         element?.tagName === "P" && element.textContent === text;
 
-const baseItem = (
-    id: string,
-    role: "user" | "assistant",
-    patch: {
-        content?: string;
-        status?: ClientMessage["status"];
-        model?: string;
-        createdAtMs?: number;
-        thinkingFinishedMs?: number;
-        failure?: Failure;
-        contentFiltered?: boolean;
-    } = {},
-): ClientMessage => {
-    const blocks: ContentBlock[] = [];
-    if (patch.thinkingFinishedMs !== undefined) {
-        blocks.push({
-            case: "thinking",
-            value: { thinking: "plan", finishedAt: patch.thinkingFinishedMs },
-        });
-    }
-    if (patch.content !== undefined && patch.content !== "") {
-        blocks.push({ case: "text", value: patch.content });
-    }
-    return {
-        ...wireMessage({
-            id,
-            role,
-            blocks,
-            createdAt: patch.createdAtMs ?? 0,
-            contentFiltered: patch.contentFiltered ?? false,
-            ...(role === "assistant"
-                ? { providerId: "p1", model: patch.model ?? "m1" }
-                : {}),
-        }),
-        status: patch.status ?? "done",
-        failure: patch.failure,
-    };
-};
-
-const makeStep = (patch: Partial<TurnStep>): TurnStep => ({
-    id: "s1",
-    kind: "tool",
-    toolName: "bash",
-    argument: "ls",
-    plainArgument: false,
-    isError: false,
-    selfHealed: false,
-    state: "done",
-    detail: { kind: "output", text: "ok" },
-    ...patch,
+const reply = (init: Partial<ReplyView> = {}): ReplyView => ({
+    messageId: "a1",
+    text: "",
+    providerId: "p1",
+    model: "m1",
+    contentFiltered: false,
+    ...init,
 });
 
-it("renders TurnView summaries, step variants, settled actions, streaming, aborted, and empty reply branches", async () => {
-    const user = userEvent.setup();
-    const onInspectStep = vi.fn<(step: TurnStep) => void>();
-    const onInspectCode = vi.fn<(code: string, language: string) => void>();
-    const onRegenerate =
-        vi.fn<(turn: ConversationTurn, reply: ClientMessage) => void>();
-
-    const multiToolTurn: ConversationTurn = {
-        id: "t1",
-        userMessage: baseItem("u1", "user", {
-            content: "Check project",
-            createdAtMs: 1000,
-        }),
-        finalReply: baseItem("a1", "assistant", {
-            content: "All done",
-            model: "gpt-5",
-            createdAtMs: 9000,
-            thinkingFinishedMs: 3400,
-        }),
-        steps: [
-            makeStep({
-                id: "s-think-empty",
-                kind: "thinking",
-                argument: "",
-                plainArgument: true,
-                detail: { kind: "prose", text: "" },
-            }),
-            makeStep({ id: "s-read", toolName: "read_file", argument: "" }),
-            makeStep({
-                id: "s-write",
-                toolName: "write_file",
-                argument: "src/out.ts",
-            }),
-            makeStep({
-                id: "s-write-empty",
-                toolName: "write_file",
-                argument: "",
-            }),
-            makeStep({
-                id: "s-bash-empty",
-                toolName: "bash",
-                argument: "",
-                isError: true,
-            }),
-            makeStep({
-                id: "s-search-1",
-                toolName: "web_search",
-                argument: "q",
-                plainArgument: true,
-                via: "tavily",
-            }),
-            makeStep({
-                id: "s-search-2",
-                toolName: "web_search",
-                argument: "q2",
-                plainArgument: true,
-            }),
-            makeStep({
-                id: "s-fetch",
-                toolName: "web_fetch",
-                argument: "https://example.com",
-            }),
-            makeStep({
-                id: "s-custom",
-                toolName: "custom_tool",
-                argument: "arg",
-            }),
-        ],
-        open: false,
-    };
-
-    const { rerender } = render(
+const renderTurn = (turn: Partial<Turn>, props: Partial<TurnViewProps> = {}) =>
+    render(
         <TurnView
-            turn={multiToolTurn}
-            activePaneStepId="s-read"
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-            onRegenerate={onRegenerate}
+            turn={surfaceTurn(turn)}
+            activeStepId={undefined}
+            onInspectStep={vi.fn<TurnViewProps["onInspectStep"]>()}
+            onInspectCode={vi.fn<TurnViewProps["onInspectCode"]>()}
+            onRegenerate={vi.fn<(questionId: string) => void>()}
+            {...props}
         />,
     );
+
+it("shows the model and duration of a settled reply, regenerates it, and inspects its steps", async () => {
+    const user = userEvent.setup();
+    const onInspectStep = vi.fn<(stepId: string) => void>();
+    const onRegenerate = vi.fn<(questionId: string) => void>();
+    renderTurn(
+        {
+            questionId: "u7",
+            question: "Check project",
+            reply: reply({ text: "All done", model: "gpt-5", elapsedMs: 2400 }),
+            steps: [
+                surfaceStep({
+                    id: "a1:0",
+                    label: { case: "write" },
+                    argument: "src/out.ts",
+                }),
+                surfaceStep({ id: "a1:1", argument: "pwd" }),
+                surfaceStep({
+                    id: "a1:2",
+                    label: { case: "fetch" },
+                    argument: "https://example.com",
+                }),
+            ],
+            summary: {
+                actions: [
+                    { case: "wrote", value: "out.ts" },
+                    { case: "ran", value: "pwd" },
+                    { case: "fetchedWeb" },
+                ],
+            },
+        },
+        { onInspectStep, onRegenerate },
+    );
+
+    expect(screen.getByText("Check project")).toBeDefined();
     expect(screen.getByText("gpt-5 · 2.4s")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Regenerate" }));
-    expect(onRegenerate).toHaveBeenCalledWith(
-        multiToolTurn,
-        multiToolTurn.finalReply,
-    );
-    const summaryBtn = screen.getByRole("button", {
-        name: /Thought · read read_file · wrote out\.ts · wrote write_file · ran bash · searched the web · fetched page · custom_tool/u,
-    });
-    expect(screen.getByText("9 steps")).toBeDefined();
-    await user.click(summaryBtn);
-    expect(screen.getByText("Failed")).toBeDefined();
-    expect(screen.getByText("tavily")).toBeDefined();
-    await user.click(
-        screen.getByRole("button", { name: /^custom_tool\s*arg/u }),
-    );
-    expect(onInspectStep).toHaveBeenCalledTimes(1);
+    expect(onRegenerate).toHaveBeenCalledExactlyOnceWith("u7");
 
-    rerender(
-        <TurnView
-            turn={{
-                id: "t2",
-                userMessage: baseItem("u2", "user", {
-                    content: "Aborted turn",
-                    createdAtMs: new Date(2026, 9, 31, 14, 5).getTime(),
-                }),
-                finalReply: baseItem("a2", "assistant", { status: "aborted" }),
-                steps: [
-                    makeStep({
-                        id: "s-think-run",
-                        kind: "thinking",
-                        argument: "Analyzing",
-                        plainArgument: true,
-                        state: "running",
-                        detail: { kind: "prose", text: "Analyzing" },
-                    }),
-                    makeStep({
-                        id: "s-nameless",
-                        toolName: undefined,
-                        argument: "",
-                    }),
-                ],
-                open: false,
-            }}
-            activePaneStepId={undefined}
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-        />,
+    await user.click(
+        screen.getByRole("button", {
+            name: /wrote out\.ts · ran pwd · fetched page\s*3 steps/u,
+        }),
     );
+    await user.click(screen.getByRole("button", { name: /^bash\s*pwd$/u }));
+    expect(onInspectStep).toHaveBeenCalledExactlyOnceWith("a1:1");
+});
+
+it("offers no regeneration without a selected model", () => {
+    renderTurn(
+        { reply: reply({ text: "Answer" }) },
+        { onRegenerate: undefined },
+    );
+
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+});
+
+it("shows a streaming reply without settled actions", () => {
+    renderTurn({
+        state: { case: "open" },
+        reply: reply({ text: "Streaming reply" }),
+    });
+
+    expect(screen.getByText(paragraphText("Streaming reply"))).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+});
+
+it("notes a stopped turn at the time of its question", () => {
+    renderTurn({
+        askedAt: new Date(2026, 9, 31, 14, 5).getTime(),
+        state: { case: "aborted" },
+        steps: [surfaceStep()],
+        summary: { thinking: { running: true }, actions: [] },
+    });
+
     expect(screen.getByText("14:05")).toBeDefined();
     expect(screen.getByText("Generation stopped.")).toBeDefined();
     expect(screen.getByRole("button", { name: /Thinking…/u })).toBeDefined();
-
-    rerender(
-        <TurnView
-            turn={{
-                id: "t3",
-                userMessage: baseItem("u3", "user", { content: "Fallback" }),
-                finalReply: baseItem("a3", "assistant", {
-                    content: "Streaming reply",
-                    status: "unspecified",
-                }),
-                steps: [
-                    makeStep({
-                        id: "s-only-nameless",
-                        toolName: undefined,
-                        argument: "",
-                    }),
-                ],
-                open: true,
-            }}
-            activePaneStepId={undefined}
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-        />,
-    );
-    expect(screen.getByText(paragraphText("Streaming reply"))).toBeDefined();
-    expect(screen.getAllByText("1 step").length).toBeGreaterThanOrEqual(1);
-
-    rerender(
-        <TurnView
-            turn={{
-                id: "t4",
-                userMessage: baseItem("u4", "user", { content: "Steps only" }),
-                finalReply: undefined,
-                steps: [
-                    makeStep({
-                        id: "s-only",
-                        toolName: "bash",
-                        argument: "pwd",
-                    }),
-                ],
-                open: false,
-            }}
-            activePaneStepId={undefined}
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-        />,
-    );
-    expect(screen.getByRole("button", { name: /ran pwd/u })).toBeDefined();
-
-    rerender(
-        <TurnView
-            turn={{
-                id: "t5",
-                userMessage: baseItem("u5", "user", { content: "No reply" }),
-                finalReply: undefined,
-                steps: [],
-                open: false,
-            }}
-            activePaneStepId={undefined}
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-        />,
-    );
-    expect(screen.getByText("No reply")).toBeDefined();
-
-    rerender(
-        <TurnView
-            turn={{
-                id: "t6",
-                userMessage: baseItem("u6", "user", {
-                    content: "Empty settled",
-                }),
-                finalReply: baseItem("a6", "assistant", { model: "" }),
-                steps: [],
-                open: false,
-            }}
-            activePaneStepId={undefined}
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-        />,
-    );
-    expect(screen.getByText("Empty settled")).toBeDefined();
 });
 
-it("shows a failure line with its detail under a failed reply and notes a filtered one", async () => {
+it("shows a failure line with its detail under a failed reply", async () => {
     const user = userEvent.setup();
-    const onInspectStep = vi.fn<(step: TurnStep) => void>();
-    const onInspectCode = vi.fn<(code: string, language: string) => void>();
-    const failure: Failure = {
-        reason: "reply_interrupted",
-        detail: "stream ended without a terminal event",
-    };
+    const detail = "stream ended without a terminal event";
+    renderTurn({
+        state: {
+            case: "failed",
+            value: {
+                case: "answered",
+                value: { reason: "reply_interrupted", detail },
+            },
+        },
+        reply: reply({ text: "Partial" }),
+    });
 
-    const { rerender } = render(
-        <TurnView
-            turn={{
-                id: "t1",
-                userMessage: baseItem("u1", "user", { content: "Ask" }),
-                finalReply: baseItem("a1", "assistant", {
-                    content: "Partial",
-                    status: "error",
-                    failure,
-                }),
-                steps: [],
-                open: false,
-            }}
-            activePaneStepId={undefined}
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-        />,
-    );
-
+    expect(screen.getByText(paragraphText("Partial"))).toBeDefined();
     expect(
         screen.getByText("The reply was interrupted, try again"),
     ).toBeDefined();
-    expect(
-        screen.queryByText("stream ended without a terminal event"),
-    ).toBeNull();
-
+    expect(screen.queryByText(detail)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByText(detail)).toBeDefined();
+});
 
-    expect(
-        screen.getByText("stream ended without a terminal event"),
-    ).toBeDefined();
-
-    rerender(
-        <TurnView
-            turn={{
-                id: "t2",
-                userMessage: baseItem("u2", "user", { content: "Ask again" }),
-                finalReply: baseItem("a2", "assistant", {
-                    content: "Cut short",
-                    contentFiltered: true,
-                }),
-                steps: [],
-                open: false,
-            }}
-            activePaneStepId={undefined}
-            onInspectStep={onInspectStep}
-            onInspectCode={onInspectCode}
-        />,
-    );
+it("notes a filtered reply", () => {
+    renderTurn({ reply: reply({ text: "Cut short", contentFiltered: true }) });
 
     expect(
         screen.getByText("The provider's content policy stopped this reply"),
     ).toBeDefined();
-    expect(screen.queryByText("The reply was interrupted, try again")).toBe(
-        null,
-    );
 });

@@ -1,70 +1,76 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { expect, it, vi } from "vitest";
+
+import { surfaceStep } from "@/testing/surface";
 
 import { StepTimeline } from "./StepTimeline";
 
-it("toggles open state and renders interactive and static step rows", async () => {
+it("expands into its steps, marks the inspected one, and selects a step", async () => {
     const user = userEvent.setup();
-    const onSelect = vi.fn<() => void>();
+    const onSelectStep = vi.fn<(stepId: string) => void>();
+    render(
+        <StepTimeline
+            steps={[
+                surfaceStep({
+                    id: "a1:0",
+                    label: { case: "thinking" },
+                    argument: "",
+                    plainArgument: true,
+                    state: "running",
+                }),
+                surfaceStep({
+                    id: "a1:1",
+                    label: { case: "read" },
+                    argument: "src/index.ts",
+                }),
+                surfaceStep({
+                    id: "a1:2",
+                    label: { case: "tool", value: "grep" },
+                    argument: "foo",
+                    isError: true,
+                }),
+                surfaceStep({
+                    id: "a1:3",
+                    argument: "npm test",
+                    isError: true,
+                    selfHealed: true,
+                }),
+                surfaceStep({
+                    id: "a1:4",
+                    label: { case: "search" },
+                    argument: "lemma",
+                    via: "tavily",
+                }),
+            ]}
+            summary={{
+                thinking: { running: false, totalMs: 1200 },
+                actions: [
+                    { case: "read", value: "index.ts" },
+                    { case: "used", value: "grep" },
+                    { case: "searchedWeb" },
+                ],
+            }}
+            activeStepId="a1:1"
+            onSelectStep={onSelectStep}
+        />,
+    );
 
-    function TimelineHarness() {
-        const [open, setOpen] = useState(false);
-        return (
-            <StepTimeline
-                summary="3 steps"
-                outcome="1.2s"
-                open={open}
-                onOpenChange={setOpen}
-                rows={[
-                    {
-                        id: "r1",
-                        verb: "read",
-                        argument: "src/index.ts",
-                        via: "fs",
-                        meta: "12ms",
-                        active: true,
-                        onSelect,
-                    },
-                    {
-                        id: "r2",
-                        verb: "grep",
-                        argument: "src/app.ts",
-                        active: false,
-                        onSelect,
-                    },
-                    {
-                        id: "r3",
-                        verb: "warn",
-                        argument: "Retried request",
-                        plainArgument: true,
-                        warn: true,
-                    },
-                    {
-                        id: "r4",
-                        verb: "note",
-                        argument: "Cached step",
-                        active: true,
-                    },
-                ]}
-            />
-        );
-    }
-
-    render(<TimelineHarness />);
-
-    const toggle = screen.getByRole("button", { name: /3 steps/u });
+    const toggle = screen.getByRole("button", {
+        name: "Thought 1.2s · read index.ts · grep · searched the web 5 steps",
+    });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("1.2s")).toBeDefined();
-
     await user.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
-    const rowButton = screen.getByRole("button", { name: /src\/index\.ts/u });
-    expect(rowButton.dataset.active).toBe("");
-    await user.click(rowButton);
-    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /Thinking…/u })).toBeDefined();
+    const read = screen.getByRole("button", { name: /src\/index\.ts/u });
+    expect(read.dataset.active).toBe("");
+    const grep = screen.getByRole("button", { name: /^grep\s*foo\s*Failed$/u });
+    expect(grep.dataset.active).toBeUndefined();
+    expect(screen.getByText("Failed · fixed later")).toBeDefined();
+    expect(screen.getByText("tavily")).toBeDefined();
 
-    expect(screen.getByText("Retried request")).toBeDefined();
+    await user.click(grep);
+    expect(onSelectStep).toHaveBeenCalledExactlyOnceWith("a1:2");
 });

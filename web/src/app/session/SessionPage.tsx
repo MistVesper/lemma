@@ -1,7 +1,7 @@
 import { useNavigate, useOutletContext, useParams } from "react-router";
 
 import { ActiveSessionView, NewSessionStage } from "@/features/agent";
-import { useModelOptions } from "@/features/provider";
+import { useProviders } from "@/features/provider";
 import type { SessionDirectoryState } from "@/features/session";
 
 import { paths, rememberSessionPath, sessionPath } from "../route-paths";
@@ -15,7 +15,7 @@ export function SessionPage() {
     const navigate = useNavigate();
     const activeId = useParams().id ?? null;
     const directoryState = useOutletContext<SessionDirectoryState>();
-    const { options, providers, paramCatalog } = useModelOptions();
+    const providers = useProviders((state) => state.list);
     const startSession = useStartSession();
 
     const openSettings = (path: string) => {
@@ -34,9 +34,7 @@ export function SessionPage() {
                     onSelectDirectory: directoryState.selectDirectory,
                     onPickDirectory: directoryState.pickDirectory,
                 }}
-                modelOptions={options}
                 providers={providers}
-                paramCatalog={paramCatalog}
                 onOpenProviders={openProviders}
                 onSessionCreated={(id) => {
                     void navigate(paths.session(id));
@@ -47,11 +45,10 @@ export function SessionPage() {
 
     return (
         <ActiveSessionView
+            key={activeId}
             sessionId={activeId}
             directory={directoryState.directory}
-            modelOptions={options}
             providers={providers}
-            paramCatalog={paramCatalog}
             onOpenProviders={openProviders}
             onOpenProvider={(providerId) =>
                 openSettings(paths.providerSettings(providerId))

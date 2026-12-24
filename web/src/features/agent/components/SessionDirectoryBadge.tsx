@@ -1,6 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 
-import { lastPathSegment } from "../tool-output";
+import { lastPathSegment } from "../path-segment";
 
 interface SessionDirectoryBadgeProps {
     directory: string;

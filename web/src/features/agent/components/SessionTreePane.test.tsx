@@ -1,105 +1,130 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { TreeRow } from "@/gen/surface/TreeRow";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
+import type { Message } from "@/gen/wire/Message";
+import { wireMessage } from "@/testing/wire";
 import { DrawerLayout } from "@/ui";
 
-import type { SessionTreeRow } from "../session-tree";
+import { useActiveSessionStore } from "../store";
 import { SessionTreePane } from "./SessionTreePane";
 
-const ROWS: SessionTreeRow[] = [
-    {
-        id: "n1",
-        kind: "question",
-        title: "Explain architecture",
+const rpc = vi.hoisted(() => ({
+    listMessages: vi.fn<() => Promise<ListMessagesReply>>(),
+    setMessageLabel: vi.fn<(req: object) => Promise<Message>>(),
+}));
+
+vi.mock("@/rpc/clients", async () => {
+    const { executeWith } = await import("@/testing/engine");
+    return { agentClient: { execute: executeWith(rpc) }, sessionClient: {} };
+});
+
+const CLOCK = new Date(2026, 9, 31, 14, 5).getTime();
+
+const SUMMARY = wireMessage({
+    id: "a1",
+    parentId: "u1",
+    role: "assistant",
+    blocks: [{ case: "text", value: "Summary of crates" }],
+    model: "gpt-5",
+});
+
+const MESSAGES = [
+    wireMessage({
+        id: "u1",
+        role: "user",
+        blocks: [{ case: "text", value: "Explain architecture" }],
+        createdAt: CLOCK,
         label: "main",
-        meta: "14:00",
-        rails: [],
-        hasTopSpine: false,
-        onPath: true,
-        isLeaf: false,
-    },
-    {
-        id: "n2",
-        kind: "answer",
-        title: "Summary of crates",
-        rails: ["tee"],
-        hasTopSpine: true,
-        onPath: false,
-        isLeaf: true,
-    },
-    {
-        id: "n3",
-        kind: "question",
-        title: "Alternative approach",
-        rails: ["bar", "empty"],
-        hasTopSpine: true,
-        onPath: false,
-        isLeaf: false,
-    },
+    }),
+    SUMMARY,
+    wireMessage({
+        id: "u2",
+        role: "user",
+        blocks: [{ case: "text", value: "Alternative approach" }],
+    }),
+    wireMessage({
+        id: "a2",
+        parentId: "u2",
+        role: "assistant",
+        status: "error",
+        failure: { reason: "rate_limited", detail: "" },
+    }),
 ];
+
+const openTree = async () => {
+    act(() => useActiveSessionStore.getState().open("s1"));
+    await vi.waitFor(() => {
+        expect(useActiveSessionStore.getState().tree()).toHaveLength(4);
+    });
+};
+
+const itemTexts = () =>
+    screen.queryAllByRole("treeitem").map((item) => item.textContent);
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    rpc.listMessages.mockResolvedValue({ messages: MESSAGES, leafId: "a1" });
+});
+
+afterEach(() => {
+    act(() => useActiveSessionStore.getState().reset());
+});
 
 it("supports WAI-ARIA tree keyboard navigation, search filtering, and inline label editing", async () => {
     const user = userEvent.setup();
-    const onSelectRow = vi.fn<(id: string) => void>();
-    const onSaveLabel = vi.fn<(id: string, label: string) => void>();
+    const onSelectRow = vi.fn<(row: TreeRow) => void>();
     const onClose = vi.fn<() => void>();
+    const selected = () => onSelectRow.mock.lastCall?.[0].id;
+    await openTree();
 
     render(
         <SessionTreePane
-            rows={ROWS}
-            pathCount={2}
             onSelectRow={onSelectRow}
-            onSaveLabel={onSaveLabel}
             onClose={onClose}
         />,
     );
 
-    expect(screen.getByText("tree")).toBeDefined();
-    expect(
-        screen.getByRole("heading", { level: 2, name: "Session tree" }),
-    ).toBeDefined();
     expect(screen.getByRole("tree", { name: "Session tree" })).toBeDefined();
     expect(screen.getByText("2 paths")).toBeDefined();
-
     const treeItems = screen.getAllByRole("treeitem");
-    expect(treeItems).toHaveLength(3);
-    expect(treeItems[0]?.getAttribute("aria-selected")).toBe("true");
-    expect(treeItems[1]?.getAttribute("aria-selected")).toBe("false");
-    expect(treeItems[0]?.tabIndex).toBe(0);
-    expect(treeItems[1]?.tabIndex).toBe(-1);
+    expect(treeItems).toHaveLength(4);
+    expect(treeItems[0]?.textContent).toMatch(/Explain architecturemain14:05/u);
+    expect(treeItems[1]?.textContent).toMatch(/Summary of cratesgpt-5/u);
+    expect(treeItems.map((item) => item.getAttribute("aria-selected"))).toEqual(
+        ["true", "true", "false", "false"],
+    );
+    expect(treeItems.map((item) => item.tabIndex)).toEqual([0, -1, -1, -1]);
 
     treeItems[0]?.focus();
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(treeItems[1]);
     await user.keyboard("{End}");
-    expect(document.activeElement).toBe(treeItems[2]);
+    expect(document.activeElement).toBe(treeItems[3]);
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(treeItems[0]);
     await user.keyboard(" ");
-    expect(onSelectRow).toHaveBeenCalledWith("n1");
+    expect(selected()).toBe("u1");
 
     const search = screen.getByRole("searchbox", { name: "Search tree…" });
-    expect(search.getAttribute("aria-controls")).not.toBeNull();
     await user.click(search);
     await user.keyboard("{ArrowDown}{ArrowUp}{ArrowUp}{Enter}");
-    expect(onSelectRow).toHaveBeenCalledWith("n3");
+    expect(selected()).toBe("a2");
 
     await user.click(screen.getByRole("button", { name: "Questions" }));
+    expect(itemTexts()).toHaveLength(2);
     expect(screen.queryByText("Summary of crates")).toBeNull();
-
     await user.click(screen.getByRole("button", { name: "Labeled" }));
-    expect(screen.getByText("Explain architecture")).toBeDefined();
-    expect(screen.queryByText("Alternative approach")).toBeNull();
-
+    expect(itemTexts()).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "All" }));
-    await user.type(search, "crates");
-    expect(screen.getByText("Summary of crates")).toBeDefined();
 
+    await user.type(search, "limiting");
+    expect(itemTexts()).toHaveLength(1);
     await user.clear(search);
     await user.type(search, "main");
     expect(screen.getByText("Explain architecture")).toBeDefined();
-
     await user.clear(search);
     await user.type(search, "missing-node");
     expect(screen.getByText("No matching messages.")).toBeDefined();
@@ -112,16 +137,25 @@ it("supports WAI-ARIA tree keyboard navigation, search filtering, and inline lab
     await user.type(editInput, "{Escape}");
     expect(screen.queryByRole("textbox", { name: "Label…" })).toBeNull();
 
+    rpc.setMessageLabel.mockResolvedValue({ ...SUMMARY, label: "branch-a" });
     await user.type(search, "crates");
     await user.click(screen.getByRole("button", { name: "Label" }));
     await user.type(
         screen.getByRole("textbox", { name: "Label…" }),
         "branch-a{Enter}",
     );
-    expect(onSaveLabel).toHaveBeenCalledWith("n2", "branch-a");
-
-    await user.click(screen.getByRole("button", { name: "Summary of crates" }));
-    expect(onSelectRow).toHaveBeenCalledWith("n2");
+    expect(rpc.setMessageLabel).toHaveBeenCalledWith({
+        sessionId: "s1",
+        messageId: "a1",
+        label: "branch-a",
+    });
+    await user.click(
+        await screen.findByRole("button", { name: /Summary.*branch-a/u }),
+    );
+    expect(onSelectRow.mock.lastCall?.[0]).toMatchObject({
+        id: "a1",
+        kind: "answer",
+    });
 
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -130,16 +164,14 @@ it("supports WAI-ARIA tree keyboard navigation, search filtering, and inline lab
 it("clears a non-empty search on Escape before Escape closes the drawer, and marks parent rows expanded", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn<() => void>();
+    await openTree();
     render(
         <DrawerLayout
             drawerId="tree"
             onClose={onClose}
             drawer={
                 <SessionTreePane
-                    rows={ROWS}
-                    pathCount={2}
-                    onSelectRow={vi.fn<(id: string) => void>()}
-                    onSaveLabel={vi.fn<(id: string, label: string) => void>()}
+                    onSelectRow={vi.fn<(row: TreeRow) => void>()}
                     onClose={onClose}
                 />
             }
@@ -151,13 +183,13 @@ it("clears a non-empty search on Escape before Escape closes the drawer, and mar
     const expanded = screen
         .getAllByRole("treeitem")
         .map((item) => item.getAttribute("aria-expanded"));
-    expect(expanded).toEqual(["true", null, "true"]);
+    expect(expanded).toEqual(["true", null, "true", null]);
 
     const search = screen.getByRole("searchbox", { name: "Search tree…" });
     await user.type(search, "missing-node");
     await user.keyboard("{Escape}");
     expect(search).toHaveProperty("value", "");
-    expect(screen.getAllByRole("treeitem")).toHaveLength(3);
+    expect(screen.getAllByRole("treeitem")).toHaveLength(4);
     expect(onClose).not.toHaveBeenCalled();
 
     await user.keyboard("{Escape}");

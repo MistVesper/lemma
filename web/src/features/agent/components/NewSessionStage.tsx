@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ModelProviderGroup, ParamCatalogItem } from "@/features/provider";
+import type { Provider } from "@/gen/wire/Provider";
 import { showFailureToast } from "@/store/failure-toast";
 import { Wordmark } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
 import { useModelSelection } from "../useModelSelection";
-import type { ModelSelection } from "../useModelSelection";
 import { useSessionRequest } from "../useSessionRequest";
 import { ComposerPlusMenu } from "./ComposerPlusMenu";
 import { ModelPickerPopover } from "./ModelPickerPopover";
@@ -17,9 +16,7 @@ import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
 export interface NewSessionStageProps {
     directoryControl: SessionDirectoryControl;
-    modelOptions: ModelSelection[];
-    providers: ModelProviderGroup[];
-    paramCatalog: readonly ParamCatalogItem[];
+    providers: readonly Provider[];
     onOpenProviders: () => void;
     onSessionCreated?: ((sessionId: string) => void) | undefined;
 }
@@ -27,35 +24,32 @@ export interface NewSessionStageProps {
 /** Centered home stage for composing the first message of a new session. */
 export function NewSessionStage({
     directoryControl,
-    modelOptions,
     providers,
-    paramCatalog,
     onOpenProviders,
     onSessionCreated,
 }: NewSessionStageProps) {
     const { t } = useTranslation();
     const [creating, setCreating] = useState(false);
-    const { model, selectModel } = useModelSelection(modelOptions);
-    const request = useSessionRequest("", providers, paramCatalog, model);
+    const { model, selectModel } = useModelSelection(providers, undefined);
+    const request = useSessionRequest("", providers, model);
+    const { turnTarget } = request;
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
     const handleSubmit =
-        model === null
+        turnTarget === undefined
             ? undefined
             : (text: string) => {
                   setCreating(true);
                   void (async () => {
                       try {
-                          const { sessionId, turn } =
-                              await useActiveSessionStore
-                                  .getState()
-                                  .startNewSession({
-                                      directory: directoryControl.directory,
-                                      target: request.turnTarget(model),
-                                      content: text,
-                                  });
+                          const sessionId = await useActiveSessionStore
+                              .getState()
+                              .startNewSession({
+                                  directory: directoryControl.directory,
+                                  target: turnTarget(),
+                                  content: text,
+                              });
                           onSessionCreated?.(sessionId);
-                          await turn;
                       } catch (error) {
                           showFailureToast(error, t);
                       } finally {
@@ -75,7 +69,7 @@ export function NewSessionStage({
                     sessionKey=""
                     onSubmit={handleSubmit}
                     streaming={creating}
-                    disabled={model === null}
+                    disabled={turnTarget === undefined}
                     footerStart={
                         <>
                             <ComposerPlusMenu

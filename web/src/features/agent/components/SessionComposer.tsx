@@ -2,15 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-    Button,
-    CornerDownLeftIcon,
-    formatDuration,
-    isImeComposing,
-} from "@/ui";
+import { Button, CornerDownLeftIcon, isImeComposing } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
-import { useStopwatch } from "../useStopwatch";
 
 interface SessionComposerProps {
     sessionKey: string;
@@ -22,19 +16,11 @@ interface SessionComposerProps {
     footerStart: ReactNode;
     modelControl: ReactNode;
     dock?: ReactNode;
-    running?:
-        | {
-              stepLabel: string;
-              queuedCount?: number | undefined;
-              startedAtMs?: number | undefined;
-              warn: boolean;
-              onStop: () => void;
-          }
-        | undefined;
+    runBar?: ReactNode;
 }
 
 /**
- * 680px composer with an optional top dock, a collapsible live status bar, an
+ * 680px composer with an optional top dock, a collapsible `runBar`, an
  * auto-growing input, the `footerStart` controls, and the `modelControl` beside
  * send; it owns the per-session draft subscription so typing never re-renders
  * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
@@ -51,7 +37,7 @@ export function SessionComposer({
     footerStart,
     modelControl,
     dock,
-    running,
+    runBar,
 }: SessionComposerProps) {
     const { t } = useTranslation();
     const draft = useActiveSessionStore(
@@ -61,7 +47,6 @@ export function SessionComposer({
     const [isComposing, setIsComposing] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const prevFocusTriggerRef = useRef(focusTrigger);
-    const elapsed = useStopwatch(running?.startedAtMs);
     const trimmed = draft.trim();
     const sendAllowed = trimmed !== "" && !disabled;
     const placeholder = disabled
@@ -115,50 +100,10 @@ export function SessionComposer({
             </div>
             <div
                 className="grid-collapse"
-                data-open={running !== undefined}
-                inert={running === undefined}
+                data-open={runBar !== undefined}
+                inert={runBar === undefined}
             >
-                <div>
-                    {running !== undefined && (
-                        <div className="flex items-center gap-2 border-b border-border bg-muted/60 px-3 py-1.5 text-small">
-                            {running.warn ? (
-                                <span
-                                    aria-hidden="true"
-                                    className="size-1.5 shrink-0 rounded-full bg-warning"
-                                />
-                            ) : (
-                                <span
-                                    aria-hidden="true"
-                                    className="live-dot shrink-0"
-                                />
-                            )}
-                            <span className="min-w-0 flex-1 truncate text-foreground">
-                                {running.stepLabel}
-                            </span>
-                            {running.queuedCount !== undefined &&
-                                running.queuedCount > 0 && (
-                                    <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
-                                        {t("agent.queuedCount", {
-                                            count: running.queuedCount,
-                                        })}
-                                    </span>
-                                )}
-                            {elapsed !== undefined && (
-                                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
-                                    {formatDuration(elapsed, true)}
-                                </span>
-                            )}
-                            <Button
-                                type="button"
-                                size="xs"
-                                variant="ghost"
-                                onClick={running.onStop}
-                            >
-                                {t("agent.stopShort")}
-                            </Button>
-                        </div>
-                    )}
-                </div>
+                <div>{runBar}</div>
             </div>
             <textarea
                 ref={textareaRef}

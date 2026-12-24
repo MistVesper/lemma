@@ -41,7 +41,7 @@ pub enum SessionEventKind {
     /// The provider finished a web search.
     WebSearchFinished(WebSearchBlock),
     /// A message settled in the tree.
-    MessageSettled(Message),
+    MessageSettled(Box<Message>),
     /// The queue changed to these inputs, steering ones first.
     QueueUpdated(Vec<QueuedInput>),
     /// The turn completed.

@@ -209,5 +209,5 @@ pub(crate) fn tool_output(call_id: &str, output: &str) -> SessionEventKind {
 }
 
 pub(crate) fn settled(message: Message) -> SessionEventKind {
-    SessionEventKind::MessageSettled(message)
+    SessionEventKind::MessageSettled(Box::new(message))
 }

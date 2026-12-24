@@ -131,7 +131,7 @@ fn event_kind(kind: SessionEventKind) -> wire::SessionEventKind {
             output_delta,
         }),
         SessionEventKind::MessageSettled { message: settled } => {
-            wire::SessionEventKind::MessageSettled(message(&settled))
+            wire::SessionEventKind::MessageSettled(Box::new(message(&settled)))
         }
         SessionEventKind::WebSearchStarted {
             block_index,

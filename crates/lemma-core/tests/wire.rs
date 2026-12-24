@@ -338,7 +338,7 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                 events: vec![SessionEvent {
                     seq: 1,
                     occurred_at: 1_700_000_000_000,
-                    kind: SessionEventKind::MessageSettled(Message {
+                    kind: SessionEventKind::MessageSettled(Box::new(Message {
                         id: "m".to_owned(),
                         parent_id: None,
                         role: MessageRole::Tool,
@@ -359,7 +359,7 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                         }),
                         label: None,
                         content_filtered: false,
-                    }),
+                    })),
                 }],
                 epoch: 5,
                 reset: false,

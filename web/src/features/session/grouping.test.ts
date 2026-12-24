@@ -10,28 +10,27 @@ import {
     visibleDirectorySessions,
 } from "./grouping";
 
-const mk = (id: string, updatedAtMs: number, directory?: string) =>
-    wireSession({
+const mk = (id: string, directory?: string) => ({
+    session: wireSession({
         id,
-        title: id,
-        updatedAt: updatedAtMs,
         ...(directory === undefined ? {} : { directory }),
-    });
+    }),
+});
 
 describe("groupSessions", () => {
-    it("groups sessions by directory ordered by newest activity", () => {
+    it("groups sessions by directory in the order of the list", () => {
         const groups = groupSessions([
-            mk("a1", 100, "/work/alpha"),
-            mk("d1", 300),
-            mk("b1", 200, "/work/beta"),
-            mk("a2", 400, "/work/alpha"),
-            mk("d2", 50),
+            mk("a2", "/work/alpha"),
+            mk("d1"),
+            mk("b1", "/work/beta"),
+            mk("a1", "/work/alpha"),
+            mk("d2"),
         ]);
 
         expect(
             groups.map((g) => ({
                 directory: g.directory,
-                ids: g.items.map((s) => s.id),
+                ids: g.items.map(({ session }) => session.id),
             })),
         ).toEqual([
             { directory: "/work/alpha", ids: ["a2", "a1"] },
@@ -68,7 +67,7 @@ describe("directoryBasename", () => {
 
 describe("visibleDirectorySessions", () => {
     it("shows all items when five or fewer exist", () => {
-        const items = [1, 2, 3, 4, 5].map((n) => mk(`s${n}`, n));
+        const items = [1, 2, 3, 4, 5].map((n) => mk(`s${n}`));
         expect(visibleDirectorySessions(items, false)).toEqual({
             visible: items,
             hiddenCount: 0,
@@ -76,7 +75,7 @@ describe("visibleDirectorySessions", () => {
     });
 
     it("shows the first four items and counts hidden items for six or more", () => {
-        const items = [1, 2, 3, 4, 5, 6].map((n) => mk(`s${n}`, n));
+        const items = [1, 2, 3, 4, 5, 6].map((n) => mk(`s${n}`));
         expect(visibleDirectorySessions(items, false)).toEqual({
             visible: items.slice(0, VISIBLE_SESSION_LIMIT),
             hiddenCount: 2,
@@ -84,7 +83,7 @@ describe("visibleDirectorySessions", () => {
     });
 
     it("shows all items when expanded", () => {
-        const items = [1, 2, 3, 4, 5, 6, 7].map((n) => mk(`s${n}`, n));
+        const items = [1, 2, 3, 4, 5, 6, 7].map((n) => mk(`s${n}`));
         expect(visibleDirectorySessions(items, true)).toEqual({
             visible: items,
             hiddenCount: 0,

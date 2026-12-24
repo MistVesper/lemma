@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ListedSession } from "@/gen/surface/ListedSession";
+import type { SessionMarker } from "@/gen/surface/SessionMarker";
 import type { Session } from "@/gen/wire/Session";
 import {
     DropdownMenu,
@@ -21,10 +23,8 @@ import {
 import { formatSessionTime } from "../grouping";
 
 interface SessionItemProps {
-    session: Session;
+    listed: ListedSession;
     active: boolean;
-    unseenDone: boolean;
-    errored: boolean;
     onOpen: (id: string) => void;
     onRequestRename: (session: Session) => void;
     onDelete: (id: string) => void;
@@ -62,17 +62,13 @@ function SessionActions({ children }: { children: ReactNode }) {
 }
 
 function TrailingIndicator({
-    activeMessageId,
-    errored,
-    unseenDone,
+    marker,
     timeText,
 }: {
-    activeMessageId?: string | undefined;
-    errored: boolean;
-    unseenDone: boolean;
+    marker: SessionMarker | undefined;
     timeText: string;
 }) {
-    if (activeMessageId !== undefined) {
+    if (marker === "running") {
         return (
             <span
                 aria-hidden="true"
@@ -80,7 +76,7 @@ function TrailingIndicator({
             />
         );
     }
-    if (errored) {
+    if (marker === "failed") {
         return (
             <span
                 aria-hidden="true"
@@ -89,7 +85,7 @@ function TrailingIndicator({
             />
         );
     }
-    if (unseenDone) {
+    if (marker === "finished") {
         return (
             <span
                 aria-hidden="true"
@@ -108,14 +104,12 @@ function TrailingIndicator({
 }
 
 /**
- * Single session row with trailing live/error/unseen indicator, hover time,
+ * Single session row with trailing running/failed/finished marker, hover time,
  * tooltip, and actions menu.
  */
 export function SessionItem({
-    session,
+    listed: { session, marker },
     active,
-    unseenDone,
-    errored,
     onOpen,
     onRequestRename,
     onDelete,
@@ -140,9 +134,7 @@ export function SessionItem({
                         {titleLabel}
                     </span>
                     <TrailingIndicator
-                        activeMessageId={session.activeMessageId}
-                        errored={errored}
-                        unseenDone={unseenDone}
+                        marker={marker}
                         timeText={timeText}
                     />
                 </TooltipTrigger>

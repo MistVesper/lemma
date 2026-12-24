@@ -7,14 +7,15 @@ import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Provider } from "@/gen/wire/Provider";
 import type { Session } from "@/gen/wire/Session";
-import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { WebProvider } from "@/gen/wire/WebProvider";
-import { idleStatuses } from "@/testing/engine";
+import { listing } from "@/testing/engine";
 import {
     wireCapabilities,
     wireEvent,
     wireFrame,
     wireMessage,
+    wireMessages,
     wireModel,
     wireProvider,
     wireSession,
@@ -24,7 +25,8 @@ import {
 import type { DesktopBridge } from "../../../desktop/src/titlebar";
 
 const rpc = vi.hoisted(() => ({
-    listSessions: vi.fn<(req: object) => Promise<Session[]>>(),
+    watchSessions:
+        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     createSession: vi.fn<(req: object) => Promise<Session>>(),
     listMessages: vi.fn<(req: object) => Promise<ListMessagesReply>>(),
     getDraft: vi.fn<(req: object) => Promise<string>>(),
@@ -46,16 +48,15 @@ const rpc = vi.hoisted(() => ({
                 req: object,
             ) => Promise<{ messageId: string; disposition: InputDisposition }>
         >(),
+    releaseControl: vi.fn<(req: object) => Promise<void>>(),
     watchSession: vi.fn<(req: object) => AsyncIterable<object>>(),
-    watchSessionStatuses:
-        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionStatus[]>>(),
 }));
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
     return {
         sessionClient: {
-            listSessions: rpc.listSessions,
+            watchSessions: rpc.watchSessions,
             createSession: rpc.createSession,
             getDraft: rpc.getDraft,
             setDraft: rpc.setDraft,
@@ -68,9 +69,9 @@ vi.mock("@/rpc/clients", async () => {
             execute: executeWith({
                 listMessages: rpc.listMessages,
                 sendInput: rpc.sendInput,
+                releaseControl: rpc.releaseControl,
             }),
             watchSession: rpc.watchSession,
-            watchSessionStatuses: rpc.watchSessionStatuses,
         },
     };
 });
@@ -148,11 +149,10 @@ function setViewportWidth(width: number) {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    rpc.listSessions.mockResolvedValue([
-        session("c1", "Trip plans", "/work/proj"),
-        session("c2", ""),
-    ]);
-    rpc.listMessages.mockResolvedValue({ messages: [] });
+    rpc.watchSessions.mockImplementation(
+        listing(session("c1", "Trip plans", "/work/proj"), session("c2", "")),
+    );
+    rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
     rpc.listProviders.mockResolvedValue({
@@ -161,7 +161,6 @@ beforeEach(() => {
         paramCatalog: [],
     });
     rpc.listWebProviders.mockResolvedValue([]);
-    rpc.watchSessionStatuses.mockImplementation(idleStatuses);
 });
 
 afterEach(() => {
@@ -411,25 +410,30 @@ it("opens the provider of a failed reply from its failure actions", async () => 
             }),
         ),
     });
-    rpc.listMessages.mockResolvedValue({
-        messages: [
-            wireMessage({
-                id: "u1",
-                role: "user",
-                blocks: [{ case: "text", value: "Hi" }],
-            }),
-            wireMessage({
-                id: "a1",
-                parentId: "u1",
-                role: "assistant",
-                status: "error",
-                providerId: "beta",
-                model: "m1",
-                failure: { reason: "api_key_invalid", detail: "upstream 401" },
-            }),
-        ],
-        leafId: "a1",
-    });
+    rpc.listMessages.mockResolvedValue(
+        wireMessages({
+            messages: [
+                wireMessage({
+                    id: "u1",
+                    role: "user",
+                    blocks: [{ case: "text", value: "Hi" }],
+                }),
+                wireMessage({
+                    id: "a1",
+                    parentId: "u1",
+                    role: "assistant",
+                    status: "error",
+                    providerId: "beta",
+                    model: "m1",
+                    failure: {
+                        reason: "api_key_invalid",
+                        detail: "upstream 401",
+                    },
+                }),
+            ],
+            leafId: "a1",
+        }),
+    );
     await start("/sessions/c1");
 
     await user.click(
@@ -468,7 +472,7 @@ it("keeps the sidebar open on settings without storing toggles", async () => {
 it("opens and closes the sidebar sheet across mobile routes", async () => {
     const user = userEvent.setup();
     setViewportWidth(500);
-    rpc.listSessions.mockResolvedValue([session("c1", "Trip plans")]);
+    rpc.watchSessions.mockImplementation(listing(session("c1", "Trip plans")));
     await start("/");
 
     await user.click(

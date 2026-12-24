@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { Session } from "@/gen/wire/Session";
+import type { ListedSession } from "@/gen/surface/ListedSession";
 import { getPlatform } from "@/platform/platform";
 import { useStoredValue } from "@/store/useStoredValue";
 import type { StoredCodec } from "@/store/useStoredValue";
@@ -57,12 +57,11 @@ const RECENT_DIRECTORIES_CODEC: StoredCodec<string[]> = {
 
 function mergeRecentDirectories(
     stored: string[],
-    sessions: readonly Session[],
+    sessions: readonly ListedSession[],
 ): string[] {
     const seen = new Set(stored);
     const merged = [...stored];
-    const byRecent = sessions.toSorted((a, b) => b.updatedAt - a.updatedAt);
-    for (const session of byRecent) {
+    for (const { session } of sessions) {
         const dir = session.directory;
         if (dir !== undefined && dir !== "" && !seen.has(dir)) {
             seen.add(dir);
@@ -114,8 +113,8 @@ export function useSessionDirectory(
         return picked;
     };
 
-    const sessionDirectory =
-        id === null ? undefined : sessions.find((c) => c.id === id)?.directory;
+    const sessionDirectory = sessions.find(({ session }) => session.id === id)
+        ?.session.directory;
 
     return {
         directory: id === null ? selected : sessionDirectory,

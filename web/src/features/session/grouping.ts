@@ -1,28 +1,29 @@
-import type { Session } from "@/gen/wire/Session";
+import type { ListedSession } from "@/gen/surface/ListedSession";
 import { formatClockTime } from "@/ui";
 
 export interface DirectoryGroup {
     directory: string;
-    items: Session[];
+    items: ListedSession[];
 }
 
 export const VISIBLE_SESSION_LIMIT = 4;
 const COLLAPSE_THRESHOLD = 5;
 
 /**
- * Groups sessions by bound directory (`""` for default workspace), newest
- * activity first.
+ * Groups `sessions` by bound directory (`""` for default workspace), keeping
+ * their order.
  */
-export function groupSessions(sessions: readonly Session[]): DirectoryGroup[] {
-    const byDirectory = new Map<string, Session[]>();
-    const sorted = sessions.toSorted((a, b) => b.updatedAt - a.updatedAt);
-    for (const session of sorted) {
-        const key = session.directory ?? "";
+export function groupSessions(
+    sessions: readonly ListedSession[],
+): DirectoryGroup[] {
+    const byDirectory = new Map<string, ListedSession[]>();
+    for (const listed of sessions) {
+        const key = listed.session.directory ?? "";
         const items = byDirectory.get(key);
         if (items === undefined) {
-            byDirectory.set(key, [session]);
+            byDirectory.set(key, [listed]);
         } else {
-            items.push(session);
+            items.push(listed);
         }
     }
     return Array.from(byDirectory, ([directory, items]) => ({
@@ -49,9 +50,9 @@ export function directoryBasename(
  * is true.
  */
 export function visibleDirectorySessions(
-    items: Session[],
+    items: ListedSession[],
     expanded: boolean,
-): { visible: Session[]; hiddenCount: number } {
+): { visible: ListedSession[]; hiddenCount: number } {
     if (items.length <= COLLAPSE_THRESHOLD || expanded) {
         return { visible: items, hiddenCount: 0 };
     }

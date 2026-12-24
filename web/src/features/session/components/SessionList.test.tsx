@@ -4,33 +4,27 @@ import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Session } from "@/gen/wire/Session";
-import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { TurnOutcome } from "@/gen/wire/TurnOutcome";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
-import { idleStatuses, rpcFailure } from "@/testing/engine";
-import { wireSession } from "@/testing/wire";
+import { frameSource, rpcFailure } from "@/testing/engine";
+import type { FrameSource } from "@/testing/engine";
+import { wireSession, wireSessionListFrame } from "@/testing/wire";
 import { SidebarProvider, Toaster, TooltipProvider } from "@/ui";
 
-import { stopSessionStatusWatch, useSessionStore } from "../store";
+import { stopSessionWatch, useSessionStore } from "../store";
 import { SessionList } from "./SessionList";
 import type { SessionListProps } from "./SessionList";
 
 const rpc = vi.hoisted(() => ({
-    listSessions: vi.fn<(req: object) => Promise<Session[]>>(),
     renameSession:
         vi.fn<(req: { id: string; title: string }) => Promise<Session>>(),
     deleteSession: vi.fn<(req: { id: string }) => Promise<void>>(),
-    watchSessionStatuses:
-        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionStatus[]>>(),
+    watchSessions:
+        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
 }));
 
-vi.mock("@/rpc/clients", () => ({
-    sessionClient: {
-        listSessions: rpc.listSessions,
-        renameSession: rpc.renameSession,
-        deleteSession: rpc.deleteSession,
-    },
-    agentClient: { watchSessionStatuses: rpc.watchSessionStatuses },
-}));
+vi.mock("@/rpc/clients", () => ({ sessionClient: rpc }));
 
 const NOW = new Date(2026, 9, 31, 12, 0, 0).getTime();
 const DAY = 24 * 60 * 60 * 1000;
@@ -50,28 +44,48 @@ const session = (
         ...extra,
     });
 
-const finished = (
-    sessionId: string,
-    lastOutcome: SessionStatus["lastOutcome"] & object,
-): SessionStatus => ({ sessionId, lastOutcome, updatedAt: NOW });
+const ended = (listed: Session, outcome: TurnOutcome): Session => ({
+    ...listed,
+    lastRun: { outcome, endedAt: NOW },
+});
+
+let frames: FrameSource<SessionListFrame>;
+
+/** Answers the next watch with a list of `sessions`. */
+const list = (...sessions: Session[]) => {
+    frames = frameSource();
+    frames.push(wireSessionListFrame(sessions, { reset: true }));
+    rpc.watchSessions.mockImplementation(frames.watch);
+};
+
+const push = (sessions: Session[], deleted: string[] = []) =>
+    act(async () => {
+        frames.push(wireSessionListFrame(sessions, { deleted }));
+        await Promise.resolve();
+    });
+
+const listElement = (props: Partial<SessionListProps>) => (
+    <TooltipProvider>
+        <Toaster />
+        <SidebarProvider
+            open
+            onOpenChange={() => {}}
+        >
+            <SessionList
+                activeSessionId="c1"
+                onSelectSession={vi.fn<(id: string) => void>()}
+                {...props}
+            />
+        </SidebarProvider>
+    </TooltipProvider>
+);
 
 const renderList = (props: Partial<SessionListProps> = {}) =>
-    render(
-        <TooltipProvider>
-            <Toaster />
-            <SidebarProvider
-                open
-                onOpenChange={() => {}}
-            >
-                <SessionList
-                    activeSessionId="c1"
-                    onSelectSession={vi.fn<(id: string) => void>()}
-                    {...props}
-                />
-            </SidebarProvider>
-        </TooltipProvider>,
-    );
+    render(listElement(props));
+
 const rowOf = (title: string) => screen.getByText(title).closest("button");
+const finishedMark = (title: string) =>
+    rowOf(title)?.querySelector(".bg-completion");
 
 const openActions = async (user: UserEvent, title: string) => {
     const row = (await screen.findByText(title)).closest("li");
@@ -89,17 +103,16 @@ const startRename = async (user: UserEvent, title: string) => {
 };
 
 beforeEach(() => {
-    stopSessionStatusWatch();
+    stopSessionWatch();
     vi.resetAllMocks();
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     useSessionStore.setState(useSessionStore.getInitialState());
-    rpc.watchSessionStatuses.mockImplementation(idleStatuses);
-    rpc.listSessions.mockResolvedValue([
+    list(
         session("c1", "Trip plans", 0, "/work/alpha"),
         session("c2", "", DAY),
         session("c3", "Budget", 3 * DAY, "/work/alpha"),
         session("c4", "Old notes", 30 * DAY),
-    ]);
+    );
     rpc.renameSession.mockImplementation(({ id, title }) =>
         Promise.resolve(session(id, title, 0, "/work/alpha")),
     );
@@ -107,7 +120,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    stopSessionStatusWatch();
+    stopSessionWatch();
     vi.useRealTimers();
 });
 
@@ -132,9 +145,10 @@ it("shows placeholders, then sessions grouped by directory with active markers",
 
 it("renders error state when initial load fails and recovers on Retry", async () => {
     const user = userEvent.setup();
-    rpc.listSessions
-        .mockRejectedValueOnce(new RpcError(ENGINE_DISCONNECTED))
-        .mockResolvedValueOnce([session("c1", "Trip plans", 0, "/work/alpha")]);
+    list(session("c1", "Trip plans", 0, "/work/alpha"));
+    const offline = frameSource<SessionListFrame>();
+    offline.fail(new RpcError(ENGINE_DISCONNECTED));
+    rpc.watchSessions.mockImplementationOnce(offline.watch);
 
     renderList();
 
@@ -187,14 +201,14 @@ it("highlights Default workspace when new-session directory is undefined", async
 
 it("collapses and expands directory groups and reveals overflow sessions", async () => {
     const user = userEvent.setup();
-    rpc.listSessions.mockResolvedValue([
+    list(
         session("s1", "One", 1000, "/work/many"),
         session("s2", "Two", 2000, "/work/many"),
         session("s3", "Three", 3000, "/work/many"),
         session("s4", "Four", 4000, "/work/many"),
         session("s5", "Five", 5000, "/work/many"),
         session("s6", "Six", 6000, "/work/many"),
-    ]);
+    );
     renderList({ activeSessionId: undefined });
 
     expect(await screen.findByText("One")).toBeDefined();
@@ -212,31 +226,30 @@ it("collapses and expands directory groups and reveals overflow sessions", async
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
 
-it("renders live, error, unseen-done, and hover-time trailing indicators", async () => {
-    rpc.listSessions.mockResolvedValue([
+it("renders running, failed, finished, and hover-time trailing indicators", async () => {
+    const failed = session("err", "Errored", 0, "/work/s");
+    const done = session("done", "Unseen", 0, "/work/s");
+    const activeDone = session("activeDone", "ActiveDone", 0, "/work/s");
+    list(
         session("live", "Live", 0, "/work/s", { activeMessageId: "m1" }),
-        session("err", "Errored", 0, "/work/s"),
-        session("done", "Unseen", 0, "/work/s"),
-        session("activeDone", "ActiveDone", 0, "/work/s"),
+        failed,
+        done,
+        activeDone,
         session("timed", "Timed", 0, "/work/t"),
         session("notime", "NoTime", undefined, "/work/t"),
-    ]);
+    );
 
     renderList({ activeSessionId: "activeDone" });
     expect(await screen.findByText("Live")).toBeDefined();
 
-    act(() => {
-        const { setViewing, applyStatuses } = useSessionStore.getState();
-        setViewing("activeDone");
-        applyStatuses([
-            finished("err", {
-                case: "error",
-                value: { reason: "internal", detail: "" },
-            }),
-            finished("done", { case: "done" }),
-            finished("activeDone", { case: "done" }),
-        ]);
-    });
+    await push([
+        ended(failed, {
+            case: "error",
+            value: { reason: "internal", detail: "" },
+        }),
+        ended(done, { case: "done" }),
+        ended(activeDone, { case: "done" }),
+    ]);
 
     expect(rowOf("Live")?.querySelector(".live-dot")).not.toBeNull();
     expect(
@@ -248,38 +261,26 @@ it("renders live, error, unseen-done, and hover-time trailing indicators", async
     expect(rowOf("NoTime")?.querySelector(".tabular-nums")).toBeNull();
 });
 
-it("opens a session, clears markers, and loads the list only once", async () => {
+it("clears the marker of an opened session and lists the sessions only once", async () => {
     const user = userEvent.setup();
     const onSelectSession = vi.fn<(id: string) => void>();
-    const { unmount } = renderList({ onSelectSession });
+    const { rerender, unmount } = render(listElement({ onSelectSession }));
 
     await screen.findByText("Budget");
-    act(() => {
-        useSessionStore
-            .getState()
-            .applyStatuses([finished("c3", { case: "done" })]);
-    });
-    expect(
-        screen
-            .getByText("Budget")
-            .closest("button")
-            ?.querySelector(".bg-completion"),
-    ).not.toBeNull();
+    await push([
+        ended(session("c3", "Budget", 0, "/work/alpha"), { case: "done" }),
+    ]);
+    expect(finishedMark("Budget")).not.toBeNull();
 
     await user.click(screen.getByText("Budget"));
-    expect(
-        screen
-            .getByText("Budget")
-            .closest("button")
-            ?.querySelector(".bg-completion"),
-    ).toBeNull();
+    expect(onSelectSession).toHaveBeenCalledWith("c3");
+    rerender(listElement({ activeSessionId: "c3" }));
+    expect(finishedMark("Budget")).toBeNull();
 
     unmount();
     renderList();
     await screen.findByText("Budget");
-
-    expect(onSelectSession).toHaveBeenCalledWith("c3");
-    expect(rpc.listSessions).toHaveBeenCalledOnce();
+    expect(rpc.watchSessions).toHaveBeenCalledOnce();
 });
 
 it("renames via dialog and keeps the trimmed title", async () => {
@@ -290,8 +291,10 @@ it("renames via dialog and keeps the trimmed title", async () => {
     await user.clear(input);
     await user.type(input, "  2027 budget ");
     await user.click(screen.getByRole("button", { name: "Save" }));
+    await push([session("c3", "2027 budget", 0, "/work/alpha")]);
 
     expect(await screen.findByText("2027 budget")).toBeDefined();
+    expect(screen.queryByRole("textbox", { name: "Rename" })).toBeNull();
     expect(rpc.renameSession).toHaveBeenCalledWith({
         id: "c3",
         title: "2027 budget",
@@ -402,6 +405,7 @@ it("deletes a session once, only after confirmation", async () => {
     exit.finish();
     animations.mockRestore();
 
+    await push([], ["c4"]);
     await vi.waitFor(() => {
         expect(screen.queryByText("Old notes")).toBeNull();
         expect(

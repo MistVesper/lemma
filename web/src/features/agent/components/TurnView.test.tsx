@@ -35,6 +35,13 @@ const renderTurn = (turn: Partial<Turn>, props: Partial<TurnViewProps> = {}) =>
         />,
     );
 
+/** The rows of the token breakdown on screen, such as `["Input", "1,240"]`. */
+const breakdown = async () =>
+    (await screen.findAllByRole("term")).map((term) => [
+        term.textContent,
+        term.nextElementSibling?.textContent,
+    ]);
+
 it("shows the model and duration of a settled reply, regenerates it, and inspects its steps", async () => {
     const user = userEvent.setup();
     const onInspectStep = vi.fn<(stepId: string) => void>();
@@ -80,6 +87,55 @@ it("shows the model and duration of a settled reply, regenerates it, and inspect
     );
     await user.click(screen.getByRole("button", { name: /^bash\s*pwd$/u }));
     expect(onInspectStep).toHaveBeenCalledExactlyOnceWith("a1:1");
+});
+
+it("shows the tokens of a turn and breaks them down on hover", async () => {
+    const user = userEvent.setup();
+    renderTurn({
+        reply: reply({ text: "Answer", model: "gpt-5", elapsedMs: 2400 }),
+        usage: {
+            input: 12_400,
+            output: 340,
+            cache_read: 11_000,
+            cache_write: 0,
+            reasoning: 200,
+        },
+    });
+
+    await user.hover(
+        screen.getByRole("button", {
+            name: "gpt-5 · 2.4s · 12.4k in · 340 out",
+        }),
+    );
+
+    expect(await breakdown()).toEqual([
+        ["Input", "12,400"],
+        ["Cache read", "11,000"],
+        ["Cache write", "0"],
+        ["Output", "340"],
+        ["Reasoning", "200"],
+    ]);
+});
+
+it("breaks down only the token parts the provider reported, on focus too", async () => {
+    const user = userEvent.setup();
+    renderTurn(
+        {
+            reply: reply({ messageId: "a1", text: "", model: "gpt-5" }),
+            usage: { input: 1240, output: 56 },
+        },
+        { onRegenerate: undefined },
+    );
+
+    await user.tab();
+
+    expect(document.activeElement?.textContent).toBe(
+        "gpt-5 · 1.2k in · 56 out",
+    );
+    expect(await breakdown()).toEqual([
+        ["Input", "1,240"],
+        ["Output", "56"],
+    ]);
 });
 
 it("offers no regeneration without a selected model", () => {

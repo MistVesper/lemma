@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -67,7 +68,7 @@ export function TurnReplyActions({
     onRegenerate,
 }: {
     text: string;
-    meta: string | undefined;
+    meta: ReactNode;
     onRegenerate: (() => void) | undefined;
 }) {
     const { t } = useTranslation();
@@ -85,9 +86,7 @@ export function TurnReplyActions({
             {onRegenerate !== undefined && (
                 <RegenerateButton onRegenerate={onRegenerate} />
             )}
-            {meta !== undefined && (
-                <span className="ml-1 tabular-nums">{meta}</span>
-            )}
+            {meta}
         </div>
     );
 }

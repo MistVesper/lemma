@@ -445,6 +445,12 @@ async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
     sessions.set_draft(None, "next session").await?;
     let edited = sessions.draft(Some(deleted.id)).await;
     let next_session = sessions.draft(None).await;
+    let stored = BTreeMap::from([
+        (deleted.id, "first, edited".to_owned()),
+        (cleared.id, "cleared".to_owned()),
+        (kept.id, "kept".to_owned()),
+    ]);
+    assert_eq!(sessions.session_drafts(), stored);
 
     sessions.set_draft(Some(cleared.id), "").await?;
     sessions.set_draft(None, "").await?;
@@ -473,6 +479,10 @@ async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
     assert!(
         late_clear.is_ok(),
         "clearing an absent draft: {late_clear:?}"
+    );
+    assert_eq!(
+        sessions.session_drafts(),
+        BTreeMap::from([(kept.id, "kept".to_owned())])
     );
     Ok(())
 }

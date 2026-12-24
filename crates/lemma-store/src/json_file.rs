@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -13,7 +13,9 @@ use tokio::task;
 #[derive(Debug, Clone)]
 pub(crate) struct JsonFile<T> {
     path: PathBuf,
-    value: Arc<Mutex<T>>,
+    /// Held during an update, from reading the value to replacing it.
+    updating: Arc<Mutex<()>>,
+    value: Arc<RwLock<T>>,
 }
 
 impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
@@ -34,14 +36,22 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
         };
         Ok(Self {
             path,
-            value: Arc::new(Mutex::new(value)),
+            updating: Arc::default(),
+            value: Arc::new(RwLock::new(value)),
         })
     }
 
     /// Returns what `view` extracts from the current value, after any update in
     /// progress.
     pub(crate) async fn read<R>(&self, view: impl FnOnce(&T) -> R) -> R {
-        view(&*self.value.lock().await)
+        let _settled = self.updating.lock().await;
+        self.peek(view)
+    }
+
+    /// Returns what `view` extracts from the current value, which is the one before
+    /// the update in progress, if any.
+    pub(crate) fn peek<R>(&self, view: impl FnOnce(&T) -> R) -> R {
+        view(&self.value.read().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Applies `change` to a copy of the value, writes the copy, then makes it
@@ -57,15 +67,17 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
         change: impl FnOnce(&mut T) -> Result<R, E>,
     ) -> Result<R, E>
     where
-        T: Send + 'static,
+        T: Send + Sync + 'static,
     {
-        let mut value = Arc::clone(&self.value).lock_owned().await;
-        let mut next = T::clone(&value);
+        let updating = Arc::clone(&self.updating).lock_owned().await;
+        let mut next = self.peek(T::clone);
         let output = change(&mut next)?;
         let path = self.path.clone();
+        let value = Arc::clone(&self.value);
         task::spawn_blocking(move || {
+            let _updating = updating;
             write(&path, &next)?;
-            *value = next;
+            *value.write().unwrap_or_else(PoisonError::into_inner) = next;
             Ok::<_, io::Error>(())
         })
         .await

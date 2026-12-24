@@ -26,6 +26,13 @@ impl SessionService {
             .await
     }
 
+    /// The stored draft of every session that has one, without waiting for a draft
+    /// still being written.
+    #[must_use]
+    pub fn session_drafts(&self) -> BTreeMap<Uuid, String> {
+        self.drafts.peek(|drafts| drafts.sessions.clone())
+    }
+
     /// Stores `text` as the draft of `session_id`, or of the session not
     /// created yet when `session_id` is `None`, deleting the draft when `text`
     /// is empty. An unchanged draft is not written again.

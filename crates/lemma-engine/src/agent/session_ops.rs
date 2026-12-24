@@ -16,14 +16,6 @@ use crate::agent::session_tree::SessionTree;
 use crate::agent::session_watch;
 
 impl<C: Connector> Agent<C> {
-    /// Reads the stored draft of every listed session into the session list.
-    pub(crate) async fn load_drafts(&self) {
-        for session in self.sessions.list_sessions() {
-            let draft = self.sessions.draft(Some(session.id)).await;
-            self.table().set_draft(session.id, &draft);
-        }
-    }
-
     /// Creates a new session, which `creator` controls.
     ///
     /// # Errors

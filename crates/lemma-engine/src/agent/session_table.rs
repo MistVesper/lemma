@@ -65,12 +65,13 @@ struct RevisedRow {
 }
 
 impl SessionTable {
-    /// Lists the stored sessions, each idle, free, and without a draft.
+    /// Lists the stored sessions with their drafts, each idle and free.
     pub(crate) fn new(sessions: &SessionService) -> Self {
         let mut table = TableSnapshot::default();
         table.connections.insert(ConnectionId::ENGINE);
+        let mut drafts = sessions.session_drafts();
         for session in sessions.list_sessions() {
-            table.revise(&session);
+            table.revise(&session).draft = drafts.remove(&session.id).unwrap_or_default();
         }
         Self {
             table: watch::Sender::new(table),

@@ -3,10 +3,22 @@ session:
     platforms: [web, android]
     en: "More actions"
     zh: "更多操作"
+  addCurrentDirectory:
+    platforms: [web, android]
+    en: "Add current directory"
+    zh: "添加当前目录"
+  addDirectory:
+    platforms: [web, android]
+    en: "Add directory"
+    zh: "添加目录"
   chooseOtherDirectory:
-    platforms: [web]
-    en: "Choose another directory…"
-    zh: "选择其他目录…"
+    platforms: [web, android]
+    en: "Choose directory…"
+    zh: "选择目录…"
+  clearDirectories:
+    platforms: [web, android]
+    en: "Use default workspace"
+    zh: "使用默认工作区"
   codeTitle:
     platforms: [web, android]
     en: "Code"
@@ -27,6 +39,19 @@ session:
     platforms: [web, android]
     en: "Permanently delete this session?"
     zh: "彻底删除该会话？"
+  directories:
+    platforms: [web, android]
+    en: "Directories"
+    zh: "目录"
+  directoryCount:
+    platforms: [web, android]
+    plural: count
+    params: { count: number }
+    en:
+      one: "{count} directory"
+      other: "{count} directories"
+    zh:
+      other: "{count} 个目录"
   draftSaveFailed:
     platforms: [web, android]
     params: { reason: string }
@@ -110,6 +135,10 @@ session:
     platforms: [web]
     en: "No optional advanced parameters for this model."
     zh: "当前模型无可选高级参数。"
+  noSubdirectories:
+    platforms: [web, android]
+    en: "No subdirectories."
+    zh: "没有子目录。"
   openInPane:
     platforms: [web]
     en: "Open on right"
@@ -127,6 +156,10 @@ session:
     platforms: [web]
     en: "params"
     zh: "参数"
+  parentDirectory:
+    platforms: [web, android]
+    en: "Parent directory"
+    zh: "上级目录"
   providerDisabledGoSettings:
     platforms: [web]
     en: "Disabled · Settings"
@@ -135,6 +168,11 @@ session:
     platforms: [web, android]
     en: "Regenerate"
     zh: "重新生成"
+  removeDirectory:
+    platforms: [web, android]
+    params: { name: string }
+    en: "Remove {name}"
+    zh: "移除 {name}"
   removeStop:
     platforms: [web]
     params: { value: string }
@@ -288,6 +326,40 @@ session:
     platforms: [web]
     en: "tree"
     zh: "分支"
+  usageCacheRead:
+    platforms: [web, android]
+    en: "Cache read"
+    zh: "缓存读取"
+  usageCacheWrite:
+    platforms: [web, android]
+    en: "Cache write"
+    zh: "缓存写入"
+  usageContext:
+    platforms: [web, android]
+    params: { used: string, limit: string }
+    en: "{used} / {limit} context"
+    zh: "上下文 {used} / {limit}"
+  usageInput:
+    platforms: [web, android]
+    en: "Input"
+    zh: "输入"
+  usageOutput:
+    platforms: [web, android]
+    en: "Output"
+    zh: "输出"
+  usageReasoning:
+    platforms: [web, android]
+    en: "Reasoning"
+    zh: "思考"
+  usageTitle:
+    platforms: [web, android]
+    en: "Token usage"
+    zh: "词元用量"
+  usageTokens:
+    platforms: [web, android]
+    params: { input: string, output: string }
+    en: "{input} in · {output} out"
+    zh: "输入 {input} · 输出 {output}"
   webSearch:
     platforms: [web]
     en: "Web search & fetch"

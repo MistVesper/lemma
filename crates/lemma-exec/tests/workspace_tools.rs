@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use lemma_exec::tool::{
     BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, LocalExecEnv, ReadFileTool,
-    ToolError, ToolOutput, ToolRegistry, WriteFileTool,
+    ToolError, ToolOutput, ToolRegistry, WriteFileTool, list_host_directories,
 };
 use serde_json::{Value, json};
 use tokio::time;
@@ -1029,5 +1029,80 @@ async fn command_spawning_background_grandchild_inheriting_stdout_finishes_withi
         matches!(invalid, Err(ToolError::Execution(msg)) if msg.starts_with("read invalid.bin:")),
         "non-utf8 file read fails as execution error"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_a_host_directory_returns_the_directories_in_it() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let canonical = dunce::canonicalize(&workspace.0)?;
+    let data = workspace.0.join("data");
+    for name in ["beta", "Alpha", "data", "gone"] {
+        fs::create_dir(workspace.0.join(name))?;
+    }
+    fs::write(workspace.0.join("file.txt"), "x")?;
+    link_dir(&workspace.0.join("beta"), &workspace.0.join("Link"))?;
+    link_dir(&data, &workspace.0.join("data-link"))?;
+    link_dir(&workspace.0.join("gone"), &workspace.0.join("dangling"))?;
+    fs::remove_dir(workspace.0.join("gone"))?;
+
+    let list = list_host_directories(Some(&workspace.0.join(".")), Some(&data)).await?;
+
+    assert_eq!(list.current.as_deref(), canonical.to_str());
+    assert_eq!(
+        list.parent.as_deref(),
+        canonical.parent().and_then(Path::to_str)
+    );
+    let entries: Vec<(&str, &Path)> = list
+        .entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), Path::new(&entry.path)))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("Alpha", canonical.join("Alpha").as_path()),
+            ("beta", canonical.join("beta").as_path()),
+            ("Link", canonical.join("Link").as_path()),
+        ]
+    );
+
+    let unfiltered = list_host_directories(Some(&workspace.0), None).await?;
+    assert_eq!(unfiltered.entries.len(), 5, "{unfiltered:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_a_missing_path_or_a_file_fails() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let file = workspace.0.join("file.txt");
+    fs::write(&file, "x")?;
+
+    for path in [&file, &workspace.0.join("missing")] {
+        let listed = list_host_directories(Some(path), None).await;
+        assert!(listed.is_err(), "{path:?}: {listed:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_starts_at_the_drives_or_the_home_directory() -> Result<(), Box<dyn Error>> {
+    let temp = dunce::canonicalize(env::temp_dir())?;
+    let root = temp.ancestors().last().ok_or("no root")?;
+
+    let start = list_host_directories(None, None).await?;
+    let at_root = list_host_directories(Some(root), None).await?;
+
+    assert_eq!(at_root.current.as_deref(), root.to_str());
+    assert_eq!(at_root.parent, None, "nothing above a root");
+    if cfg!(windows) {
+        let home = env::home_dir().ok_or("no home directory")?;
+        assert_eq!((start.current, start.parent), (None, None));
+        let paths: Vec<&Path> = start.entries.iter().map(|e| Path::new(&e.path)).collect();
+        assert_eq!(paths.first(), Some(&home.as_path()), "{paths:?}");
+        assert!(paths.contains(&root), "{paths:?}");
+    } else {
+        assert!(start.current.is_some(), "{start:?}");
+    }
     Ok(())
 }

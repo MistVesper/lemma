@@ -1,18 +1,5 @@
 use lemma_core::{ContentBlock, Message, StopReason, WebSearchContent, WebSearchSource, wire};
-use lemma_store::session::{Message as StoredMessage, MessageStatus, Session};
-use uuid::Uuid;
-
-/// `session` with the user message of its running turn.
-pub(crate) fn session(session: Session, active_message_id: Option<Uuid>) -> wire::Session {
-    wire::Session {
-        id: session.id.to_string(),
-        title: session.title,
-        leaf_id: session.leaf_id.map(|id| id.to_string()),
-        updated_at: session.updated_at.timestamp_millis(),
-        directory: session.directory,
-        active_message_id: active_message_id.map(|id| id.to_string()),
-    }
-}
+use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 /// `stored` without the fields and blocks only a provider reads.
 pub(crate) fn message(stored: &StoredMessage) -> wire::Message {

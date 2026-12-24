@@ -17,7 +17,7 @@ impl<C: Connector> RequestHandler<C> {
     pub(crate) fn watch(&self, request: WatchRequest) -> Result<Watch, Failure> {
         match request {
             WatchRequest::WatchSession(request) => self.watch_session(&request),
-            WatchRequest::WatchSessionStatuses => Ok(self.watch_session_statuses()),
+            WatchRequest::WatchSessions => Ok(self.watch_sessions()),
         }
     }
 
@@ -34,11 +34,11 @@ impl<C: Connector> RequestHandler<C> {
         })))
     }
 
-    fn watch_session_statuses(&self) -> Watch {
-        let statuses = self.agent.watch_session_statuses();
-        Watch::new(statuses.map(|changed| {
-            let changed = changed.into_iter().map(projection::session_status);
-            WatchFrame::WatchSessionStatuses(changed.collect())
+    fn watch_sessions(&self) -> Watch {
+        let caller = self.caller;
+        let changes = self.agent.watch_sessions();
+        Watch::new(changes.map(move |change| {
+            WatchFrame::WatchSessions(projection::session_list_frame(change, caller))
         }))
     }
 }

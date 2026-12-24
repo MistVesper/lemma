@@ -10,25 +10,38 @@ use uuid::Uuid;
 use crate::agent::agent_error::AgentError;
 use crate::agent::detached::detached;
 use crate::agent::service::Agent;
-use crate::agent::session_event::{SessionStatusSnapshot, WatchFrame};
+use crate::agent::session_event::WatchFrame;
+use crate::agent::session_table::{ConnectionId, SessionListChange, SessionRow, SessionTable};
 use crate::agent::session_tree::SessionTree;
 use crate::agent::session_watch;
 
 impl<C: Connector> Agent<C> {
-    /// Lists all sessions in most-recently-updated order.
-    #[must_use]
-    pub fn list_sessions(&self) -> Vec<Session> {
-        self.sessions.list_sessions()
+    /// Reads the stored draft of every listed session into the session list.
+    pub(crate) async fn load_drafts(&self) {
+        for session in self.sessions.list_sessions() {
+            let draft = self.sessions.draft(Some(session.id)).await;
+            self.table().set_draft(session.id, &draft);
+        }
     }
 
-    /// Creates a new session.
+    /// Creates a new session, which `creator` controls.
     ///
     /// # Errors
     ///
     /// [`SessionError::DirectoryNotFound`] or [`SessionError::Store`] on failure.
-    pub async fn create_session(&self, directory: Option<&Path>) -> Result<Session, SessionError> {
+    pub async fn create_session(
+        &self,
+        directory: Option<&Path>,
+        creator: ConnectionId,
+    ) -> Result<Session, SessionError> {
         let (sessions, directory) = (self.sessions.clone(), directory.map(Path::to_owned));
-        detached(async move { sessions.create(directory.as_deref()).await }).await
+        let table = Arc::clone(&self.open_sessions.table);
+        detached(async move {
+            let session = sessions.create(directory.as_deref()).await?;
+            table.insert(&session, creator);
+            Ok(session)
+        })
+        .await
     }
 
     /// Reads the unsent composer text of `session_id`, or of the session not
@@ -63,8 +76,20 @@ impl<C: Connector> Agent<C> {
     ///
     /// [`SessionError::NotFound`] or [`SessionError::Store`] on failure.
     pub async fn list_messages(&self, session_id: Uuid) -> Result<SessionTree, SessionError> {
+        self.read_session(session_id).await.map(|(tree, _)| tree)
+    }
+
+    /// Reads the message tree of `session_id` with its listed row at the same instant.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NotFound`] or [`SessionError::Store`] on failure.
+    pub(crate) async fn read_session(
+        &self,
+        session_id: Uuid,
+    ) -> Result<(SessionTree, SessionRow), SessionError> {
         let handle = self.open_sessions.open(session_id)?;
-        detached(async move { handle.list_messages().await }).await
+        detached(async move { handle.read().await }).await
     }
 
     /// Renames `session_id` through its coordinated handle.
@@ -145,13 +170,12 @@ impl<C: Connector> Agent<C> {
         ))
     }
 
-    /// Subscribes to global session running/outcome changes across all sessions.
-    pub fn watch_session_statuses(
+    /// Streams the complete session list, then every change of it, merged per session while
+    /// the watcher is busy.
+    pub fn watch_sessions(
         &self,
-    ) -> impl Stream<Item = Vec<SessionStatusSnapshot>> + Send + 'static + use<C> {
-        self.open_sessions
-            .statuses
-            .subscribe(self.open_sessions.shutdown.clone())
+    ) -> impl Stream<Item = SessionListChange> + Send + 'static + use<C> {
+        self.table().subscribe(self.shutdown_token().clone())
     }
 
     /// Clears pending queues and cancels any active run on `session_id`.
@@ -164,12 +188,17 @@ impl<C: Connector> Agent<C> {
     /// User message ID of the turn currently running on `session_id`, if any.
     #[must_use]
     pub fn active_message_id(&self, session_id: Uuid) -> Option<Uuid> {
-        self.open_sessions.statuses.active_message_id(session_id)
+        self.table().active_message_id(session_id)
     }
 
     /// Triggers global engine shutdown, closing all active watch streams and aborting runs.
     pub fn shutdown(&self) {
         self.open_sessions.shutdown.cancel_immediate();
+    }
+
+    /// The listed sessions and the connections that control them.
+    pub(crate) fn table(&self) -> &SessionTable {
+        &self.open_sessions.table
     }
 
     /// Cancelled once [`Self::shutdown`] has been called.

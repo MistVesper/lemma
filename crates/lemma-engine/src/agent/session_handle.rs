@@ -16,8 +16,8 @@ use crate::agent::loaded_tree::LoadedTree;
 use crate::agent::open_sessions::OpenSessions;
 use crate::agent::run::Run;
 use crate::agent::send_input::{InputDelivery, InputDisposition};
-use crate::agent::session_event::{SessionEventKind, SessionStatusSnapshot, TurnOutcome};
-use crate::agent::status_hub::StatusHub;
+use crate::agent::session_event::{EndedRun, SessionEventKind, TurnOutcome};
+use crate::agent::session_table::SessionTable;
 use crate::agent::transition::{self, Change, Input, UserInput};
 use crate::agent::work::{self, Work};
 use crate::failure_log;
@@ -25,13 +25,13 @@ use crate::failure_log;
 /// Single writer of one session.
 ///
 /// Every change holds the session lock and follows one order: append to the log, update the
-/// tree and the session list, publish events and status, derive the next work. A failed
-/// append stops it before any of the later steps.
+/// tree and the stored session list, publish events and the listed row, derive the next work.
+/// A failed append stops it before any of the later steps.
 #[derive(Debug)]
 pub(crate) struct SessionHandle<A> {
     pub(crate) session_id: Uuid,
     pub(crate) events: watch::Sender<EventBuffer>,
-    pub(crate) statuses: Arc<StatusHub>,
+    pub(crate) table: Arc<SessionTable>,
     sessions: SessionService,
     state: Mutex<SessionState<A>>,
 }
@@ -62,12 +62,12 @@ impl<A> SessionHandle<A> {
     pub(crate) fn new(
         session_id: Uuid,
         sessions: SessionService,
-        statuses: Arc<StatusHub>,
+        table: Arc<SessionTable>,
     ) -> Self {
         Self {
             session_id,
             events: watch::Sender::new(EventBuffer::new()),
-            statuses,
+            table,
             sessions,
             state: Mutex::new(SessionState {
                 deleting: false,
@@ -99,7 +99,7 @@ impl<A> SessionHandle<A> {
                 open_sessions.hold_unwatched_run(self);
             });
         }
-        self.publish(session, change, false);
+        self.publish(session, change);
         Ok(disposition)
     }
 
@@ -130,22 +130,21 @@ impl<A> SessionHandle<A> {
     /// Cancels the work in flight of the active run and empties its queue.
     pub(crate) async fn abort(&self) -> Result<(), SessionError> {
         let mut state = self.state.lock().await;
-        self.apply(&mut state, Input::Abort).await.map(drop)
+        self.apply(&mut state, Input::Abort).await
     }
 
     /// Aborts the active run, waits for it to end, then deletes the session's draft and log.
-    /// Unless that fails, the session answers as deleted from the start. Its status is cleared
-    /// once: when the run ends, or with the files when none was active.
+    /// Unless that fails, the session answers as deleted from the start; it stays listed until
+    /// its files are gone.
     pub(crate) async fn delete(&self, open_sessions: &OpenSessions<A>) -> Result<(), SessionError> {
-        let was_running = {
+        {
             let mut state = self.state.lock().await;
             if state.deleting {
                 return Err(SessionError::NotFound);
             }
-            let was_running = self.apply(&mut state, Input::Abort).await?;
+            self.apply(&mut state, Input::Abort).await?;
             state.deleting = true;
-            was_running
-        };
+        }
         self.wait_idle().await;
         let mut state = self.state.lock().await;
         state.loaded = None;
@@ -153,9 +152,10 @@ impl<A> SessionHandle<A> {
         state.deleting = deleted.is_ok();
         if deleted.is_ok() {
             open_sessions.release_run(self.session_id);
-        }
-        if deleted.is_ok() && !was_running {
-            self.statuses.clear(self.session_id);
+            self.table.remove(self.session_id);
+        } else {
+            let draft = self.sessions.draft(Some(self.session_id)).await;
+            self.table.set_draft(self.session_id, &draft);
         }
         deleted
     }
@@ -163,7 +163,7 @@ impl<A> SessionHandle<A> {
     pub(crate) async fn wait_idle(&self) {
         let mut events = self.events.subscribe();
         let _ = events
-            .wait_for(|_| self.statuses.active_message_id(self.session_id).is_none())
+            .wait_for(|_| self.table.active_message_id(self.session_id).is_none())
             .await;
     }
 
@@ -190,6 +190,7 @@ impl<A> SessionHandle<A> {
                 let run = None;
                 let mut session = LoadedSession { tree, log, run };
                 self.save_messages(&mut session, &closing).await?;
+                self.table.record(&session.tree.meta);
                 session
             }
         };
@@ -216,7 +217,20 @@ impl<A> SessionHandle<A> {
         .await
     }
 
-    /// Appends `records` as one batch, then applies them to the tree and the session list.
+    /// Saves `record`, then applies it to the tree and the listed row.
+    async fn edit<R>(
+        &self,
+        session: &mut LoadedSession<A>,
+        record: SessionEntry,
+        apply: impl FnOnce(&mut LoadedTree) -> R,
+    ) -> Result<R, SessionError> {
+        let applied = self.save(session, &[record], apply).await?;
+        self.table.record(&session.tree.meta);
+        Ok(applied)
+    }
+
+    /// Appends `records` as one batch, then applies them to the tree and the stored session
+    /// list.
     async fn save<R>(
         &self,
         session: &mut LoadedSession<A>,
@@ -229,9 +243,9 @@ impl<A> SessionHandle<A> {
         Ok(applied)
     }
 
-    /// Applies `input` to the active run; `false` when no run is active. A failed run ends
-    /// even when its closing records cannot be saved.
-    async fn apply(&self, state: &mut SessionState<A>, input: Input) -> Result<bool, SessionError> {
+    /// Applies `input` to the active run, if any. A failed run ends even when its closing
+    /// records cannot be saved.
+    async fn apply(&self, state: &mut SessionState<A>, input: Input) -> Result<(), SessionError> {
         if let Some(session) = &mut state.loaded
             && let Some(run) = &session.run
         {
@@ -247,38 +261,32 @@ impl<A> SessionHandle<A> {
                 change.events.retain(|(_, kind)| !settled(kind));
             }
             if saved.is_ok() || failed {
-                self.publish(session, change, state.deleting);
+                self.publish(session, change);
             }
-            return saved.map(|()| true);
+            return saved;
         }
-        Ok(false)
+        Ok(())
     }
 
     /// Makes `change`, whose messages are saved, the current state, and publishes its events
-    /// and status together, so that a watcher that sees the last event of a run also sees its
-    /// outcome. The end of a run while `deleting` clears the status instead.
-    fn publish(&self, session: &mut LoadedSession<A>, change: Change<A>, deleting: bool) {
-        let active = |run: &Option<Run<A>>| run.as_ref().map(|run| run.turn.message_id);
-        let previous = active(&session.run);
+    /// and the listed row together, so that a watcher that sees the last event of a run also
+    /// sees its outcome.
+    fn publish(&self, session: &mut LoadedSession<A>, change: Change<A>) {
         session.run = change.run;
-        let active_message_id = active(&session.run);
+        let active_message_id = session.run.as_ref().map(|run| run.turn.message_id);
         if let Some(TurnOutcome::Error { failure }) = &change.outcome {
             failure_log::log_turn(self.session_id, failure);
         }
+        let ended = change.outcome.map(|outcome| EndedRun {
+            outcome,
+            ended_at: change.at,
+        });
         self.events.send_modify(|buffer| {
             for (at, kind) in change.events {
                 buffer.push(at, kind);
             }
-            if deleting && active_message_id.is_none() {
-                self.statuses.clear(self.session_id);
-            } else if active_message_id != previous {
-                self.statuses.publish(SessionStatusSnapshot {
-                    session_id: self.session_id,
-                    active_message_id,
-                    last_outcome: change.outcome,
-                    updated_at: change.at,
-                });
-            }
+            self.table
+                .record_run(&session.tree.meta, active_message_id, ended);
         });
     }
 }
@@ -418,7 +426,7 @@ mod tests {
         session.set_read_only(false)?;
 
         assert!(matches!(sent, Err(AgentError::Store(_))), "{sent:?}");
-        assert!(session.handle.list_messages().await?.messages.is_empty());
+        assert!(session.handle.read().await?.0.messages.is_empty());
         let work = session.handle.first_work().await?;
         assert!(work.is_none(), "no run starts: {work:?}");
         Ok(())
@@ -437,7 +445,7 @@ mod tests {
         let disposition = session.send(Uuid::new_v4()).await?;
 
         assert_eq!(disposition, InputDisposition::Started);
-        let messages = session.handle.list_messages().await?.messages;
+        let messages = session.handle.read().await?.0.messages;
         let settled: Vec<_> = messages.iter().map(|m| (&m.body, m.status)).collect();
         assert!(
             matches!(

@@ -9,12 +9,15 @@ use lemma_exec::tool::CancelToken;
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
+use crate::agent::ConnectionId;
 use crate::engine::Engine;
 use crate::watch::Watch;
 
-/// Runs the calls and watches of one client side by side in one task.
+/// Runs the calls and watches of one client side by side in one task, and frees the sessions
+/// the client controls when dropped.
 pub(crate) struct FrameMultiplexer {
     engine: Engine,
+    connection: ConnectionId,
     frames: UnboundedSender<ServerFrame>,
     /// Calls and watches whose last frame has not been sent, by the id the client chose.
     active: HashMap<i64, Operation>,
@@ -46,6 +49,7 @@ enum ProtocolViolation {
 impl FrameMultiplexer {
     pub(crate) fn new(engine: Engine, frames: UnboundedSender<ServerFrame>) -> Self {
         Self {
+            connection: engine.connect(),
             engine,
             frames,
             active: HashMap::new(),
@@ -78,12 +82,12 @@ impl FrameMultiplexer {
         match serde_json::from_str(line)? {
             ClientFrame::Call { id, request } => {
                 self.require_unused(id)?;
-                let answer = self.engine.call(request);
+                let answer = self.engine.call_as(self.connection, request);
                 self.start(id, None, answer.map(move |answer| answered(id, answer)));
             }
             ClientFrame::Watch { id, request } => {
                 self.require_unused(id)?;
-                match self.engine.watch(request) {
+                match self.engine.watch_as(self.connection, request) {
                     Ok(watch) => self.start_watch(id, watch),
                     Err(error) => self.send(ServerFrame::Error { id, error }),
                 }
@@ -143,6 +147,12 @@ impl FrameMultiplexer {
 
     fn send(&self, frame: ServerFrame) {
         let _ = self.frames.send(frame);
+    }
+}
+
+impl Drop for FrameMultiplexer {
+    fn drop(&mut self) {
+        self.engine.disconnect(self.connection);
     }
 }
 

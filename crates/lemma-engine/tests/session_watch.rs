@@ -7,7 +7,7 @@ use std::error::Error;
 use std::time::Duration;
 
 use chat::{Chat, events_until, next_frame, started};
-use common::assert_internal;
+use common::{assert_internal, next_list};
 use lemma_core::wire::{SessionEventKind, WatchRequest};
 use lemma_engine::Watch;
 use tokio::time;
@@ -67,14 +67,15 @@ async fn dropping_a_watch_that_waits_leaves_the_run_alone() -> Result<(), Box<dy
 #[tokio::test]
 async fn shutdown_ends_open_watches_and_rejects_new_ones() -> Result<(), Box<dyn Error>> {
     let chat = Chat::open().await?;
-    let statuses = started(chat.engine.watch(WatchRequest::WatchSessionStatuses));
-    let mut waiting = Box::pin(statuses.next());
+    let list = started(chat.engine.watch(WatchRequest::WatchSessions));
+    next_list(&list).await;
+    let mut waiting = Box::pin(list.next());
     assert!(futures::poll!(&mut waiting).is_pending());
 
     chat.engine.shutdown();
 
     assert_eq!(waiting.await, None);
-    for request in [WatchRequest::WatchSessionStatuses, chat.watch_request(0, 0)] {
+    for request in [WatchRequest::WatchSessions, chat.watch_request(0, 0)] {
         assert_internal(&chat.engine.watch(request), SHUT_DOWN);
     }
     chat.engine.close().await;

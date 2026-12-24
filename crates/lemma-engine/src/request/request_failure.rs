@@ -69,7 +69,7 @@ pub(super) fn from_agent(error: AgentError) -> Failure {
     }
 }
 
-fn rejected(reason: FailureReason) -> Failure {
+pub(super) fn rejected(reason: FailureReason) -> Failure {
     Failure::new(reason, String::new())
 }
 

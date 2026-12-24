@@ -49,7 +49,7 @@ mod tests {
     use std::sync::Arc;
 
     use futures::{StreamExt, stream};
-    use lemma_core::wire::WatchFrame;
+    use lemma_core::wire::{SessionListFrame, WatchFrame};
 
     use super::Watch;
 
@@ -71,7 +71,11 @@ mod tests {
 
     #[tokio::test]
     async fn an_ended_watch_stays_ended() {
-        let batch = WatchFrame::WatchSessionStatuses(Vec::new());
+        let batch = WatchFrame::WatchSessions(SessionListFrame {
+            reset: true,
+            sessions: Vec::new(),
+            deleted: Vec::new(),
+        });
         let watch = Watch::new(stream::iter([batch.clone()]));
 
         assert_eq!(watch.next().await, Some(batch));

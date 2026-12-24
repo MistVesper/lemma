@@ -167,12 +167,8 @@ fn inspect_state<A>(
     let cursor_seq = &mut cursor.cursor_seq;
     let mut step = InspectStep::default();
     handle.events.send_if_modified(|buffer| {
-        let status = handle.statuses.latest(handle.session_id);
         step.epoch = buffer.epoch;
-        step.running = status
-            .as_ref()
-            .is_some_and(|status| status.active_message_id.is_some());
-        step.last_outcome = status.and_then(|status| status.last_outcome);
+        (step.running, step.last_outcome) = handle.table.run_state(handle.session_id);
         step.reset = read_events(
             buffer,
             *id,
@@ -298,9 +294,7 @@ mod tests {
     use uuid::Uuid;
 
     use crate::agent::open_sessions::OpenSessions;
-    use crate::agent::session_event::{
-        SessionEventKind, SessionStatusSnapshot, TurnOutcome, WatchFrame,
-    };
+    use crate::agent::session_event::{EndedRun, SessionEventKind, TurnOutcome, WatchFrame};
     use crate::agent::session_handle::SessionHandle;
     use crate::agent::tool_retention::LAG_LIMIT_BYTES;
 
@@ -310,6 +304,7 @@ mod tests {
 
     #[derive(Clone)]
     struct WatchedSession {
+        session: Session,
         open_sessions: Arc<OpenSessions<()>>,
         handle: Arc<SessionHandle<()>>,
     }
@@ -328,6 +323,7 @@ mod tests {
             let open_sessions = Arc::new(OpenSessions::new(sessions));
             let handle = open_sessions.open(session.id)?;
             Ok(Self {
+                session,
                 open_sessions,
                 handle,
             })
@@ -350,13 +346,14 @@ mod tests {
             });
         }
 
-        fn publish(&self, active_message_id: Option<Uuid>, last_outcome: Option<TurnOutcome>) {
-            self.handle.statuses.publish(SessionStatusSnapshot {
-                session_id: self.handle.session_id,
-                active_message_id,
-                last_outcome,
-                updated_at: Utc::now(),
+        fn publish(&self, active_message_id: Option<Uuid>, outcome: Option<TurnOutcome>) {
+            let ended = outcome.map(|outcome| EndedRun {
+                outcome,
+                ended_at: Utc::now(),
             });
+            self.handle
+                .table
+                .record_run(&self.session, active_message_id, ended);
         }
 
         fn watch(&self, after_seq: u64, epoch: u64) -> impl Stream<Item = WatchFrame> + use<> {
@@ -690,6 +687,7 @@ mod tests {
         let WatchedSession {
             open_sessions,
             handle,
+            ..
         } = WatchedSession::running().await?;
         open_sessions.hold_unwatched_run(&handle);
         let held = Arc::downgrade(&handle);
@@ -721,6 +719,7 @@ mod tests {
         let WatchedSession {
             open_sessions,
             handle,
+            ..
         } = WatchedSession::idle().await?;
         open_sessions.hold_unwatched_run(&handle);
         let held = Arc::downgrade(&handle);

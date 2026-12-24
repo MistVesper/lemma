@@ -21,17 +21,13 @@ pub enum TurnOutcome {
     },
 }
 
-/// Global sidebar status snapshot for one session.
+/// A session run that has ended.
 #[derive(Debug, Clone, PartialEq)]
-pub struct SessionStatusSnapshot {
-    /// Session UUID.
-    pub session_id: Uuid,
-    /// User message UUID currently running, or `None` when idle.
-    pub active_message_id: Option<Uuid>,
-    /// Terminal outcome of the most recent run, when known.
-    pub last_outcome: Option<TurnOutcome>,
-    /// Server instant of this status update.
-    pub updated_at: DateTime<Utc>,
+pub struct EndedRun {
+    /// How the run ended.
+    pub outcome: TurnOutcome,
+    /// Server instant at which the run ended.
+    pub ended_at: DateTime<Utc>,
 }
 
 /// One batched frame emitted by [`crate::agent::Agent::watch_session_frames`].

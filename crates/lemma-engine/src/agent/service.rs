@@ -24,7 +24,7 @@ use crate::agent::turn::Turn;
 use crate::agent::web_tools::{self, PreparedWebBackends};
 
 /// Dispatches user inputs, coordinates in-memory session trees and append logs,
-/// streams session events and global statuses, and aborts active runs.
+/// streams session events and the session list, and aborts active runs.
 #[derive(Debug)]
 pub struct Agent<C: Connector> {
     pub(super) sessions: SessionService,
@@ -34,7 +34,7 @@ pub struct Agent<C: Connector> {
 }
 
 impl<C: Connector> Agent<C> {
-    /// Creates the agent over the session and provider domains.
+    /// Creates the agent over the session and provider domains, listing the stored sessions.
     #[must_use]
     pub fn new(
         sessions: SessionService,

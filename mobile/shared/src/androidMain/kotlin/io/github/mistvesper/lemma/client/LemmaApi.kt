@@ -2,18 +2,17 @@ package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
-import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.ListProvidersReply
-import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.SendInputReply
-import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.Reply
+import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionStatus
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
+import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +23,9 @@ import kotlinx.coroutines.flow.Flow
  */
 interface LemmaApi {
 
+    /** Answers [request] with the [Reply] variant of the same name. */
+    suspend fun call(request: Request): Reply
+
     /** Lists sessions, most recently updated first. */
     suspend fun listSessions(): List<Session>
 
@@ -33,15 +35,6 @@ interface LemmaApi {
 
     /** Deletes a session and all of its messages and its draft. */
     suspend fun deleteSession(id: String)
-
-    /** Lists the session's message tree, oldest first, with its active leaf and running turn. */
-    suspend fun listMessages(sessionId: String): ListMessagesReply
-
-    /** Moves the session's active path to end at [leafId]; null rewinds it before the root. */
-    suspend fun setSessionLeaf(sessionId: String, leafId: String?)
-
-    /** Sets the bookmark [label] on a session message; an empty string clears it. */
-    suspend fun setMessageLabel(sessionId: String, messageId: String, label: String): Message
 
     /**
      * Reads the unsent composer text of [sessionId], or of the session not created yet when null.
@@ -81,17 +74,12 @@ interface LemmaApi {
 
     suspend fun setWebProviderOrder(function: WebFunction, ids: List<String>): List<WebProvider>
 
-    suspend fun sendInput(request: SendInputRequest): SendInputReply
-
     /**
-     * Streams batched session events on [sessionId] after [afterSeq] within [epoch], closing once
-     * the session drains back to idle.
+     * Streams batched events of the session [request] names, from the cursor it carries, closing
+     * once the session drains back to idle.
      */
-    fun watchSession(sessionId: String, afterSeq: Long = 0L, epoch: Long = 0L): Flow<SessionFrame>
+    fun watchSession(request: WatchSessionRequest): Flow<SessionFrame>
 
     /** Streams real-time status changes across all sessions. */
     fun watchSessionStatuses(): Flow<List<SessionStatus>>
-
-    /** Clears pending queues and aborts any active run on [sessionId]. */
-    suspend fun abortSession(sessionId: String)
 }

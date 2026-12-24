@@ -27,6 +27,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.surface.StepDetail
+import io.github.mistvesper.lemma.surface.StepState
+import io.github.mistvesper.lemma.surface.StepView
+import io.github.mistvesper.lemma.surface.WebDetail
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaCode
@@ -42,34 +46,35 @@ import lemma.mobile.shared.generated.resources.common_copy_code
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A virtualized sheet showing [step] in full under its verb, argument, and backend or failure:
- * chunked reasoning Markdown, line-chunked code, web results with safe URI handling, or line-
- * chunked command output.
+ * A virtualized sheet showing the [detail] of [step], once it is known, under the step's verb,
+ * argument, and backend or failure: chunked reasoning Markdown, line-chunked code, web results with
+ * safe URI handling, or line-chunked command output.
  */
 @Composable
-internal fun StepDetailSheet(step: TurnStep, onDismiss: () -> Unit) {
+internal fun StepDetailSheet(step: StepView, detail: StepDetail?, onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
-    val detail = step.detail
+    val code = (detail as? StepDetail.Code)?.v1
     val proseChunks =
         remember(detail) {
-            if (detail is StepDetail.Prose) splitMarkdownChunks(detail.text) else emptyList()
+            if (detail is StepDetail.Prose) splitMarkdownChunks(detail.v1) else emptyList()
         }
     val lineChunks =
         remember(detail) {
             when (detail) {
-                is StepDetail.Code -> splitLineChunks(detail.code)
-                is StepDetail.Output -> splitLineChunks(detail.text)
+                is StepDetail.Code -> splitLineChunks(detail.v1.code)
+                is StepDetail.Output -> splitLineChunks(detail.v1)
                 is StepDetail.Prose,
-                is StepDetail.Web -> emptyList()
+                is StepDetail.Web,
+                null -> emptyList()
             }
         }
     LemmaBottomSheet(onDismiss = onDismiss, title = stringResource(Res.string.agent_step_details)) {
         StepHeader(step)
         Spacer(modifier = Modifier.height(12.dp))
-        if (detail is StepDetail.Code) {
+        if (code != null) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 LemmaCopyButton(
-                    text = detail.code,
+                    text = code.code,
                     label = stringResource(Res.string.common_copy_code),
                     iconSize = 14.dp,
                 )
@@ -81,9 +86,10 @@ internal fun StepDetailSheet(step: TurnStep, onDismiss: () -> Unit) {
         ) {
             when (detail) {
                 is StepDetail.Prose -> proseItems(proseChunks)
-                is StepDetail.Code -> codeItems(lineChunks, detail.language)
-                is StepDetail.Web -> webItems(detail, uriHandler)
-                is StepDetail.Output -> outputItems(step, detail.text, lineChunks)
+                is StepDetail.Code -> codeItems(lineChunks, detail.v1.language)
+                is StepDetail.Web -> webItems(detail.v1, uriHandler)
+                is StepDetail.Output -> outputItems(step, detail.v1, lineChunks)
+                null -> Unit
             }
         }
     }
@@ -116,7 +122,7 @@ private fun LazyListScope.codeItems(chunks: List<String>, language: String?) {
     }
 }
 
-private fun LazyListScope.webItems(detail: StepDetail.Web, uriHandler: UriHandler) {
+private fun LazyListScope.webItems(detail: WebDetail, uriHandler: UriHandler) {
     detail.note?.let { note ->
         item(key = "note") {
             Text(
@@ -126,33 +132,33 @@ private fun LazyListScope.webItems(detail: StepDetail.Web, uriHandler: UriHandle
             )
         }
     }
-    itemsIndexed(detail.hits, key = { index, _ -> "hit-$index" }) { _, hit ->
+    itemsIndexed(detail.sources, key = { index, _ -> "source-$index" }) { _, source ->
         Column(
             modifier =
                 Modifier.fillMaxWidth()
                     .clip(LemmaTheme.shapes.md)
                     .border(1.dp, LemmaTheme.colors.border, LemmaTheme.shapes.md)
-                    .clickable(enabled = hit.url.isNotEmpty()) {
-                        openUriSafely(uriHandler, hit.url)
+                    .clickable(enabled = source.url.isNotEmpty()) {
+                        openUriSafely(uriHandler, source.url)
                     }
                     .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = hit.title,
+                text = source.title,
                 style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
                 color = LemmaTheme.colors.foreground,
             )
             Text(
-                text = hit.url,
+                text = source.url,
                 style = LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace),
                 color = LemmaTheme.colors.brand,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (hit.snippet.isNotEmpty()) {
+            if (source.snippet.isNotEmpty()) {
                 Text(
-                    text = hit.snippet,
+                    text = source.snippet,
                     style = LemmaTheme.typography.small,
                     color = LemmaTheme.colors.mutedForeground,
                 )
@@ -161,8 +167,8 @@ private fun LazyListScope.webItems(detail: StepDetail.Web, uriHandler: UriHandle
     }
 }
 
-private fun LazyListScope.outputItems(step: TurnStep, fullText: String, chunks: List<String>) {
-    if (step.running && fullText.isEmpty()) {
+private fun LazyListScope.outputItems(step: StepView, fullText: String, chunks: List<String>) {
+    if (step.state == StepState.RUNNING && fullText.isEmpty()) {
         item(key = "waiting") {
             Text(
                 text = stringResource(Res.string.agent_tool_call_waiting),
@@ -197,13 +203,13 @@ internal fun openUriSafely(uriHandler: UriHandler, url: String) {
 }
 
 @Composable
-private fun StepHeader(step: TurnStep) {
+private fun StepHeader(step: StepView) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = stepVerb(step).text(),
+            text = stepVerb(step.label).text(),
             style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
             color = LemmaTheme.colors.mutedForeground,
             maxLines = 1,

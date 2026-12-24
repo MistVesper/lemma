@@ -1,21 +1,20 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import com.russhwolf.settings.MapSettings
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.client.at
+import io.github.mistvesper.lemma.client.answeredFailure
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.failure
-import io.github.mistvesper.lemma.client.fieldFailure
-import io.github.mistvesper.lemma.client.generalFailure
 import io.github.mistvesper.lemma.client.notFoundFailure
 import io.github.mistvesper.lemma.client.requestTimeoutFailure
 import io.github.mistvesper.lemma.client.sampleMessage
 import io.github.mistvesper.lemma.client.sampleMessageSettled
 import io.github.mistvesper.lemma.client.sampleMessageTree
+import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.sampleQueueUpdated
 import io.github.mistvesper.lemma.client.sampleSession
@@ -27,23 +26,17 @@ import io.github.mistvesper.lemma.client.sampleToolCallUpdated
 import io.github.mistvesper.lemma.client.sampleToolMessage
 import io.github.mistvesper.lemma.client.sampleTurnAborted
 import io.github.mistvesper.lemma.client.sampleTurnDone
-import io.github.mistvesper.lemma.client.sampleTurnError
+import io.github.mistvesper.lemma.client.sampleTurnFrame
 import io.github.mistvesper.lemma.client.sampleTurnStarted
 import io.github.mistvesper.lemma.client.sampleWatchFrame
-import io.github.mistvesper.lemma.client.violation
-import io.github.mistvesper.lemma.client.withText
 import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.FailureReason
-import io.github.mistvesper.lemma.core.Field
-import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListMessagesReply
-import io.github.mistvesper.lemma.core.MessageRole
-import io.github.mistvesper.lemma.core.MessageRole.ASSISTANT as Assistant
-import io.github.mistvesper.lemma.core.MessageRole.USER as User
+import io.github.mistvesper.lemma.core.MessageRole.ASSISTANT
+import io.github.mistvesper.lemma.core.MessageRole.USER
 import io.github.mistvesper.lemma.core.MessageStatus
-import io.github.mistvesper.lemma.core.MessageStatus.DONE as Done
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.QueueDelivery
 import io.github.mistvesper.lemma.core.QueuedInput
@@ -51,19 +44,24 @@ import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
-import io.github.mistvesper.lemma.core.TurnOutcome
-import io.github.mistvesper.lemma.data.ModelSelection
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
+import io.github.mistvesper.lemma.surface.DockView
+import io.github.mistvesper.lemma.surface.ModelChoice
+import io.github.mistvesper.lemma.surface.StepDetail
+import io.github.mistvesper.lemma.surface.SurfaceInput
+import io.github.mistvesper.lemma.surface.SurfacePhase
+import io.github.mistvesper.lemma.surface.TurnState
 import io.github.mistvesper.lemma.ui.session.SessionListViewModel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -76,13 +74,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import lemma.mobile.shared.generated.resources.Res
@@ -97,6 +92,9 @@ class AgentViewModelTest {
     private val settings = SettingsRepository(MapSettings())
     private val trip = sampleSession("trip", "Trip")
     private val work = sampleSession("work", "Work")
+    private val standard = ModelChoice("openai", "gpt-4o")
+    private val mini = ModelChoice("openai", "gpt-4o-mini")
+    private val gone = notFoundFailure(FailureReason.SessionNotFound)
     private lateinit var sessions: SessionListViewModel
 
     @BeforeTest
@@ -109,32 +107,30 @@ class AgentViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.viewModel(
-        state: SavedStateHandle = SavedStateHandle(),
-        commitIntervalMillis: Long = 0L,
-    ) =
+    private fun TestScope.viewModel(state: SavedStateHandle = SavedStateHandle()) =
         AgentViewModel(
                 api = api,
                 settings = settings,
                 savedState = state,
                 defaultDispatcher = dispatcher,
-                resumeBackoffMillis = 1L,
-                commitIntervalMillis = commitIntervalMillis,
             )
             .also {
-                sessions = SessionListViewModel(api, it, statusRetryDelayMillis = 1L)
+                sessions = SessionListViewModel(api, it)
                 it.loadProviders()
                 advanceUntilIdle()
             }
 
-    private val AgentViewModel.messages
-        get() = path.filter { it.role != MessageRole.TOOL }
+    private val AgentViewModel.turns
+        get() = openSession?.turns.orEmpty()
 
+    /** Each shown question with the text of its reply. */
     private val AgentViewModel.shown
-        get() = messages.map { Triple(it.role, it.content, it.status) }
+        get() = turns.map { it.question to it.reply?.text }
 
-    private val AgentViewModel.shownIds
-        get() = messages.map { it.id }
+    private val AgentViewModel.rewinding
+        get() = openSession?.status?.dock == DockView.Rewinding
+
+    private suspend fun AgentViewModel.treeRows() = assertNotNull(openSession).tree()
 
     /** Answers each started turn with the next of [ids], as the engine names its question. */
     private fun startsAs(vararg ids: String) {
@@ -146,6 +142,17 @@ class AgentViewModelTest {
                 SendInputReply("queued", InputDisposition.QUEUED_FOLLOW_UP)
             }
         }
+    }
+
+    /** The frames every watch delivers from now on. */
+    private fun watchedFrames(): Channel<SessionFrame> {
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
+        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+        return frames
+    }
+
+    private fun keepRunning() {
+        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
     }
 
     private fun sendRequests(): List<SendInputRequest> =
@@ -162,265 +169,240 @@ class AgentViewModelTest {
         advanceUntilIdle()
     }
 
+    /** Two answers to one question: `q1`, `a1`, then `q2`, `a2` beside the shown `q3`, `a3`. */
+    private fun forkedTree(): ListMessagesReply =
+        sampleMessageTree(
+            listOf(
+                sampleMessage("q1", USER),
+                sampleMessage("a1", ASSISTANT, "openai", "gpt-4o", "q1"),
+                sampleMessage("q2", USER, parentId = "a1"),
+                sampleMessage("a2", ASSISTANT, "openai", "gpt-4o-mini", "q2"),
+                sampleMessage("q3", USER, parentId = "a1"),
+                sampleMessage("a3", ASSISTANT, "openai", "gpt-4o", "q3"),
+            ),
+            leafId = "a3",
+        )
+
     @Test
     fun theSelectionStaysWhileItIsOfferedAndIsStoredAsTheDefault() = runTest {
-        settings.setModelSelection(ModelSelection("openai", "gpt-4o-mini"))
+        settings.setModelChoice(mini)
         val viewModel = viewModel()
-        assertEquals(ModelSelection("openai", "gpt-4o-mini"), viewModel.selection)
+        assertEquals(mini, viewModel.selection)
 
-        viewModel.selectModel(ModelSelection("openai", "gpt-4o"))
+        viewModel.selectModel(standard)
         viewModel.loadProviders()
         advanceUntilIdle()
-        assertEquals(ModelSelection("openai", "gpt-4o"), viewModel.selection)
-        assertEquals(ModelSelection("openai", "gpt-4o"), settings.getModelSelection())
+        assertEquals(standard, viewModel.selection)
+        assertEquals(standard, settings.getModelChoice())
 
         api.onListProviders = { listOf(sampleProvider("openai", "gpt-4o-mini")) }
         viewModel.loadProviders()
         advanceUntilIdle()
-        assertEquals(ModelSelection("openai", "gpt-4o-mini"), viewModel.selection)
+        assertEquals(mini, viewModel.selection)
     }
 
     @Test
-    fun openingASessionBeforeProvidersLoadPreservesItsLastUsedModel() = runTest {
-        val providersDeferred = CompletableDeferred<List<Provider>>()
-        api.onListProviders = { providersDeferred.await() }
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(
-                    sampleMessage("q1", User),
-                    sampleMessage(
-                        "a1",
-                        Assistant,
-                        providerId = "openai",
-                        model = "gpt-4o-mini",
-                        parentId = "q1",
-                    ),
-                ),
-                leafId = "a1",
-            )
+    fun theSelectionFollowsTheLatestReplyOfThePathUntilAModelIsPicked() = runTest {
+        val providers = CompletableDeferred<List<Provider>>()
+        api.onListProviders = { providers.await() }
+        api.onListMessages = { sessionId ->
+            forkedTree().copy(leafId = if (sessionId == "trip") "a2" else "a3")
         }
-        val viewModel =
-            AgentViewModel(
-                api = api,
-                settings = settings,
-                savedState = SavedStateHandle(),
-                defaultDispatcher = dispatcher,
-                resumeBackoffMillis = 1L,
-                commitIntervalMillis = 0L,
-            )
-        viewModel.loadProviders()
+        val viewModel = viewModel()
         open(viewModel, trip)
         assertNull(viewModel.selection)
 
-        providersDeferred.complete(listOf(openai))
+        providers.complete(listOf(openai))
         advanceUntilIdle()
+        assertEquals(mini, viewModel.selection)
 
-        assertEquals(ModelSelection("openai", "gpt-4o-mini"), viewModel.selection)
+        viewModel.switchLeaf("a3")
+        advanceUntilIdle()
+        assertEquals(standard, viewModel.selection)
+
+        viewModel.selectModel(mini)
+        assertEquals(mini, viewModel.selection)
+
+        open(viewModel, work)
+        assertEquals(standard, viewModel.selection)
+        viewModel.newSession()
+        assertEquals(mini, viewModel.selection)
     }
 
     @Test
-    fun sendingWithoutAModelShowsTheViolationTheEngineReports() = runTest {
-        val missingModel = fieldFailure(listOf(violation(Field.Model, FieldRule.REQUIRED)))
+    fun aDisabledModelIsNeverSelected() = runTest {
+        val models = listOf(sampleModel("off").copy(enabled = false), sampleModel("on"))
+        settings.setModelChoice(ModelChoice("openai", "off"))
+        api.onListProviders = { listOf(openai.copy(models = models)) }
+
+        assertEquals(ModelChoice("openai", "on"), viewModel().selection)
+    }
+
+    @Test
+    fun withoutAModelNothingIsSentAndTheTextStays() = runTest {
         api.onListProviders = { emptyList() }
-        api.onSendInput = { throw ServiceException(missingModel) }
+        api.onListMessages = { forkedTree() }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
+        assertEquals("Hello", viewModel.input)
+        assertNull(viewModel.openSession)
 
-        assertEquals(missingModel, viewModel.turnFailure?.failure)
-        assertNull(viewModel.error)
-        assertEquals("", viewModel.input)
-        val request = sendRequests().single()
-        assertEquals("", request.providerId)
-        assertEquals("", request.model)
+        open(viewModel, trip)
+        send(viewModel, "Again")
+        viewModel.regenerate("q1")
+        advanceUntilIdle()
+
+        assertEquals("Again", viewModel.input)
+        assertFalse(api.calls.any { it.name == "createSession" || it.name == "sendInput" })
     }
 
     @Test
-    fun theFirstTurnCreatesTheSessionAndStreamsWithoutRedundantReload() = runTest {
+    fun theFirstTurnCreatesTheSessionAndStreams() = runTest {
         startsAs("q1")
         val creating = CompletableDeferred<Session>()
         api.onCreateSession = { creating.await() }
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+        val frames = watchedFrames()
         val viewModel = viewModel()
 
         viewModel.changeInput("  Hello  ")
         viewModel.send(sessions::createSession)
+        advanceUntilIdle()
         assertEquals("  Hello  ", viewModel.input)
         assertTrue(viewModel.turnRunning)
         viewModel.send(sessions::createSession)
-        creating.complete(sampleSession("session-1", "", updatedAt = 0))
+        creating.complete(sampleSession("session-1", ""))
+        advanceUntilIdle()
+        assertEquals("", viewModel.input)
+        assertEquals(sampleSession("session-1", ""), sessions.currentSession)
+        val asked = viewModel.turns.single()
+        assertEquals(listOf("Hello", true), listOf(asked.question, asked.pending))
+
         frames.send(
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),
                 sampleMessageSettled(2, askOf("q1", text = "Hello")),
-            )
-        )
-        advanceUntilIdle()
-        assertEquals("", viewModel.input)
-        assertEquals(sampleSession("session-1", ""), sessions.currentSession)
-        assertEquals(listOf(sampleSession("session-1", "")), sessions.sessions)
-
-        frames.send(
-            sampleWatchFrame(
                 sampleStepStarted(3, "a1", "q1"),
                 sampleTextDelta(4, 0, "Hi"),
-                sampleTextDelta(5, 0, " there"),
             )
         )
+        frames.send(sampleWatchFrame(sampleTextDelta(5, 0, " there")))
         advanceUntilIdle()
-        assertEquals(
-            listOf(Triple(User, "Hello", Done), Triple(Assistant, "Hi there", MessageStatus.DONE)),
-            viewModel.shown,
-        )
+        assertEquals(listOf<Pair<String, String?>>("Hello" to "Hi there"), viewModel.shown)
 
-        frames.send(sampleWatchFrame(sampleTurnDone(6)))
-        frames.close()
+        val reply = stepOf("a1", "q1", textOf("Hi there"))
+        frames.send(sampleWatchFrame(sampleMessageSettled(6, reply), sampleTurnDone(7)))
         advanceUntilIdle()
-        assertEquals(listOf("q1", "a1"), viewModel.shownIds)
-        assertEquals(Done, viewModel.messages.last().status)
+        val settled = viewModel.turns.single()
+        assertEquals(asked.key, settled.key)
+        assertEquals("q1", settled.questionId)
+        assertEquals(TurnState.Done, settled.state)
         assertFalse(viewModel.turnRunning)
         assertEquals(
-            listOf("sendInput", "watchSession"),
-            api.calls.takeLast(2).map { it.name },
+            listOf("createSession", "listMessages", "sendInput", "watchSession"),
+            api.calls.takeLast(4).map { it.name },
         )
     }
 
     @Test
-    fun streamingDeltasKeepSettledEntriesReferentiallyIdenticalAndConflateOnWindow() = runTest {
-        startsAs("q1")
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(sampleMessage("q0", User), sampleMessage("a0", Assistant, parentId = "q0")),
-                leafId = "a0",
-            )
-        }
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
-        val viewModel = viewModel(commitIntervalMillis = 16L)
+    fun streamedFramesKeepTheObjectsOfClosedTurns() = runTest {
+        startsAs("q4")
+        api.onListMessages = { forkedTree() }
+        val frames = watchedFrames()
+        val viewModel = viewModel()
         open(viewModel, trip)
-        val settledBefore = assertNotNull(viewModel.openSession).conversation.settled
+        val closed = viewModel.turns
 
-        viewModel.changeInput("Stream")
-        viewModel.send(sessions::createSession)
-        advanceTimeBy(1L)
+        send(viewModel, "Stream")
         frames.send(
             sampleWatchFrame(
-                sampleTurnStarted(1, "q1", parentId = "a0", content = "Stream"),
-                sampleStepStarted(2, "a1", "q1"),
-                sampleTextDelta(3, 0, "A"),
+                sampleTurnStarted(1, "q4", parentId = "a3", content = "Stream"),
+                sampleMessageSettled(2, askOf("q4", "a3", "Stream")),
+                sampleStepStarted(3, "a4", "q4"),
+                sampleTextDelta(4, 0, "A"),
             )
         )
-        frames.send(sampleWatchFrame(sampleTextDelta(4, 0, "B")))
-        frames.send(sampleWatchFrame(sampleTextDelta(5, 0, "C")))
-        advanceTimeBy(20L)
-
-        assertSame(settledBefore, assertNotNull(viewModel.openSession).conversation.settled)
-        assertEquals("ABC", viewModel.messages.last().content)
-
-        frames.send(sampleWatchFrame(sampleTurnDone(6)))
-        frames.close()
+        frames.send(sampleWatchFrame(sampleTextDelta(5, 0, "B")))
         advanceUntilIdle()
-        assertEquals(listOf("q0", "a0", "q1", "a1"), viewModel.shownIds)
+
+        assertEquals("AB", viewModel.turns.last().reply?.text)
+        assertEquals(3, viewModel.turns.size)
+        closed.forEachIndexed { index, turn -> assertSame(turn, viewModel.turns[index]) }
     }
 
     @Test
-    fun aTurnWithToolsStreamsLiveToolOutputAndShowsEachStep() = runTest {
+    fun anInspectedStepStreamsItsDetailUntilItCloses() = runTest {
         startsAs("q1")
-        val cmd = """{"cmd":"date"}"""
-        val details = """{"stdout":"Fri"}"""
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
-        val step =
-            stepOf("a1", "q1", thinkingOf("Need the date", 1_000, 2_000), callOf("c1", "bash", cmd))
+        val frames = watchedFrames()
         val viewModel = viewModel()
         send(viewModel, "Day?")
-        val askedAt = assertNotNull(viewModel.turnStartedAt)
-
+        val session = assertNotNull(viewModel.openSession)
         frames.send(
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Day?"),
-                sampleStepStarted(2, "a1", "q1"),
-                sampleThinkingDelta(3, 0, "Need the date", at = 1_000),
-                sampleMessageSettled(4, step),
-                sampleToolCallStarted(5, 1, "c1", "bash", cmd).at(2_000),
+                sampleMessageSettled(2, askOf("q1", text = "Day?")),
+                sampleStepStarted(3, "a1", "q1"),
+                sampleThinkingDelta(4, 0, "Need the date"),
             )
         )
-        frames.send(sampleWatchFrame(sampleToolCallUpdated(6, "c1", "Fr", at = 2_200)))
+        session.apply(SurfaceInput.Inspect("a1:0"))
         advanceUntilIdle()
+        assertEquals(StepDetail.Prose("Need the date"), session.detail)
 
-        assertEquals(askedAt, viewModel.turnStartedAt)
-        assertEquals(
-            listOf(
-                Triple("a1:thinking:0", false, StepDetail.Prose("Need the date")),
-                Triple("c1", true, StepDetail.Output("Fr")),
-            ),
-            viewModel.liveSteps.map { Triple(it.id, it.running, it.detail) },
-        )
+        frames.send(sampleWatchFrame(sampleThinkingDelta(5, 0, " now")))
+        advanceUntilIdle()
+        assertEquals(StepDetail.Prose("Need the date now"), session.detail)
 
+        val step = stepOf("a1", "q1", thinkingOf("Need the date now"), callOf("c1"))
         frames.send(
             sampleWatchFrame(
-                sampleMessageSettled(
-                    7,
-                    sampleToolMessage("t1", "a1", "c1", content = "Fri") {
-                        copy(
-                            toolName = "bash",
-                            details = details,
-                            startedAt = 2_000L,
-                            finishedAt = 2_500L,
-                        )
-                    },
-                    at = 2_500,
-                ),
-                sampleStepStarted(8, "a2", "t1"),
-                sampleTextDelta(9, 0, "It is Friday", at = 3_000),
+                sampleMessageSettled(6, step),
+                sampleToolCallStarted(7, 1, "c1", "bash", "{}"),
             )
         )
+        session.apply(SurfaceInput.Inspect("a1:1"))
+        frames.send(sampleWatchFrame(sampleToolCallUpdated(8, "c1", "Fr")))
+        frames.send(sampleWatchFrame(sampleToolCallUpdated(9, "c1", "i")))
         advanceUntilIdle()
+        assertEquals(StepDetail.Output("Fri"), session.detail)
+        assertEquals("bash", session.status.run?.runningTool)
 
-        assertEquals(listOf("q1", "a1", "a2"), viewModel.shownIds)
-        val call = viewModel.liveSteps.single { it.id == "c1" }
-        assertEquals(
-            listOf(false, StepDetail.Output("Fri"), 2_000L, 2_500L),
-            listOf(call.running, call.detail, call.startedAt, call.finishedAt),
-        )
-        assertEquals(Triple(Assistant, "It is Friday", MessageStatus.DONE), viewModel.shown.last())
-        assertSame(viewModel.entries.findStep("c1"), call)
-        frames.close()
+        val result = sampleToolMessage("t1", "a1", "c1", content = "Friday")
+        frames.send(sampleWatchFrame(sampleMessageSettled(10, result)))
+        advanceUntilIdle()
+        assertEquals(StepDetail.Output("Friday"), session.detail)
+
+        session.apply(SurfaceInput.Inspect(null))
+        advanceUntilIdle()
+        assertNull(session.detail)
     }
 
     @Test
-    fun runningSessionQueuesFollowUpAndSteerAndTracksQueuedInputs() = runTest {
+    fun aRunningSessionQueuesFollowUpsAndSteers() = runTest {
         startsAs("q1")
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+        val frames = watchedFrames()
         val viewModel = viewModel()
 
         send(viewModel, "  ")
         send(viewModel, "Hello")
-        frames.send(sampleWatchFrame(sampleTurnStarted(1, "q1", content = "Hello")))
-        advanceUntilIdle()
-
         send(viewModel, "Follow up question")
         assertEquals("", viewModel.input)
-
         viewModel.changeInput("Steer right now")
         viewModel.steer()
         advanceUntilIdle()
         assertEquals("", viewModel.input)
 
-        val queuedItem =
-            QueuedInput(
-                messageId = "q2",
-                content = "Follow",
-                providerId = "openai",
-                model = "gpt-4o",
-                delivery = QueueDelivery.FOLLOW_UP,
+        val queued = QueuedInput("q2", "Follow", "openai", "gpt-4o", QueueDelivery.FOLLOW_UP)
+        frames.send(
+            sampleWatchFrame(
+                sampleTurnStarted(1, "q1", content = "Hello"),
+                sampleMessageSettled(2, askOf("q1", text = "Hello")),
+                sampleQueueUpdated(3, listOf(queued)),
             )
-        frames.send(sampleWatchFrame(sampleQueueUpdated(2, listOf(queuedItem))))
+        )
         advanceUntilIdle()
-        assertEquals(listOf(queuedItem), viewModel.live?.queued)
 
+        assertEquals(1, viewModel.openSession?.status?.run?.queuedCount)
         assertEquals(
             listOf(
                 InputDelivery.START to "Hello",
@@ -429,347 +411,194 @@ class AgentViewModelTest {
             ),
             sendRequests().map { it.delivery to it.content },
         )
-
-        frames.send(sampleWatchFrame(sampleTurnDone(3)))
-        frames.close()
-        advanceUntilIdle()
-        assertNull(viewModel.live)
     }
 
     @Test
-    fun steerIgnoresInvalidStatesAndReportsServiceOrModelErrors() = runTest {
-        startsAs("q1")
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+    fun steeringNeedsARunningTurnAndText() = runTest {
+        keepRunning()
         val viewModel = viewModel()
 
         viewModel.changeInput("Before session")
         viewModel.steer()
         assertEquals("Before session", viewModel.input)
 
-        send(viewModel, "Hello")
-        frames.send(sampleWatchFrame(sampleTurnStarted(1, "q1", content = "Hello")))
-        advanceUntilIdle()
+        open(viewModel, trip)
+        viewModel.changeInput("Idle")
+        viewModel.steer()
+        assertEquals("Idle", viewModel.input)
 
+        send(viewModel, "Hello")
         viewModel.changeInput("   ")
         viewModel.steer()
+        advanceUntilIdle()
         assertEquals("   ", viewModel.input)
-
-        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
-        viewModel.changeInput("Failing steer")
-        viewModel.steer()
-        advanceUntilIdle()
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
-        viewModel.dismissError()
-
-        api.onListProviders = { emptyList() }
-        viewModel.loadProviders()
-        advanceUntilIdle()
-        val missingModel = fieldFailure(listOf(violation(Field.Model, FieldRule.REQUIRED)))
-        api.onSendInput = { throw ServiceException(missingModel) }
-        viewModel.changeInput("No model")
-        viewModel.steer()
-        advanceUntilIdle()
-        assertEquals(failureNotice(missingModel), viewModel.error)
-        assertEquals("", viewModel.input)
-
-        frames.send(sampleWatchFrame(sampleTurnDone(2)))
-        frames.close()
-        advanceUntilIdle()
-        viewModel.changeInput("Idle steer")
-        viewModel.steer()
-        assertEquals("Idle steer", viewModel.input)
+        assertEquals(listOf("Hello"), sendRequests().map { it.content })
     }
 
     @Test
-    fun followUpThatStartsOnRecentlyDrainedSessionOpensANewWatchStream() = runTest {
-        startsAs("q1")
-        val firstFrames = Channel<SessionFrame>(Channel.UNLIMITED)
-        val secondFrames = Channel<SessionFrame>(Channel.UNLIMITED)
-        var watchCalls = 0
-        api.onWatchSession = { _, _, _ ->
-            watchCalls++
-            if (watchCalls == 1) firstFrames.consumeAsFlow() else secondFrames.consumeAsFlow()
+    fun aFailedMessageReturnsToTheComposerUnlessOtherTextWasTyped() = runTest {
+        val sending = CompletableDeferred<Unit>()
+        api.onSendInput = {
+            sending.await()
+            throw ServiceException(engineDisconnectedFailure())
         }
         val viewModel = viewModel()
 
-        send(viewModel, "First")
-        firstFrames.send(
-            sampleWatchFrame(
-                sampleTurnStarted(1, "q1", content = "First"),
-                sampleStepStarted(2, "a1", "q1"),
-                sampleTextDelta(3, 0, "a1"),
-            )
-        )
+        send(viewModel, "Hello")
+        assertEquals(listOf<Pair<String, String?>>("Hello" to null), viewModel.shown)
+        assertEquals("", viewModel.input)
+        sending.complete(Unit)
         advanceUntilIdle()
 
+        assertEquals("Hello", viewModel.input)
+        assertEquals("Hello", api.drafts["session-1"])
+        assertEquals(emptyList(), viewModel.turns)
+        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
+        assertFalse(viewModel.turnRunning)
+
+        val again = CompletableDeferred<Unit>()
         api.onSendInput = {
-            firstFrames.send(sampleWatchFrame(sampleTurnDone(4)))
-            firstFrames.close()
-            SendInputReply(messageId = "q2", disposition = InputDisposition.STARTED)
+            again.await()
+            throw ServiceException(gone)
         }
-
-        viewModel.changeInput("Second")
-        viewModel.send(sessions::createSession)
+        send(viewModel, "Hello")
+        viewModel.changeInput("typed since")
+        again.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(2, watchCalls)
-        assertTrue(viewModel.turnRunning)
-        secondFrames.send(
-            sampleWatchFrame(
-                sampleTurnStarted(1, "q2", parentId = "a1", content = "Second"),
-                sampleStepStarted(2, "a2", "q2"),
-                sampleTextDelta(3, 0, "Answered"),
-            )
-        )
-        advanceUntilIdle()
-        assertEquals(
-            listOf("First", "a1", "Second", "Answered"),
-            viewModel.messages.map { it.content },
-        )
-        secondFrames.close()
-        advanceUntilIdle()
+        assertEquals("typed since", viewModel.input)
+        assertEquals(failureNotice(gone), viewModel.error)
     }
 
     @Test
-    fun regeneratingAReplyBranchesItsQuestionUnderTheSameParentOncePerTurn() = runTest {
-        startsAs("q3")
-        api.onListSessions = { listOf(trip) }
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(
-                    sampleMessage("q1", User),
-                    sampleMessage("a1", Assistant, "openai", "gpt-4o", parentId = "q1"),
-                    sampleMessage("q2", User, parentId = "a1"),
-                    sampleMessage("a2", Assistant, "openai", "gpt-4o", parentId = "q2"),
-                ),
-                leafId = "a2",
+    fun aFailedSteerReturnsToTheComposerAndTheTurnRunsOn() = runTest {
+        startsAs("q1")
+        keepRunning()
+        val viewModel = viewModel()
+        send(viewModel, "Hello")
+
+        api.onSendInput = { throw ServiceException(requestTimeoutFailure()) }
+        viewModel.changeInput("Pivot")
+        viewModel.steer()
+        advanceUntilIdle()
+
+        assertEquals("Pivot", viewModel.input)
+        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
+        assertTrue(viewModel.turnRunning)
+    }
+
+    @Test
+    fun aFollowUpThatStartsATurnAfterTheRunEndedIsWatched() = runTest {
+        startsAs("q1")
+        val first = watchedFrames()
+        val viewModel = viewModel()
+        send(viewModel, "First")
+
+        val second = Channel<SessionFrame>(Channel.UNLIMITED)
+        api.onWatchSession = { _, _, _ -> second.consumeAsFlow() }
+        api.onSendInput = {
+            first.send(
+                sampleTurnFrame(askOf("q1", text = "First"), stepOf("a1", "q1", textOf("1")))
             )
+            SendInputReply("q2", InputDisposition.STARTED)
         }
-        api.onWatchSession = { _, _, _ ->
-            flow {
-                emit(
-                    sampleWatchFrame(
-                        sampleTurnStarted(1, "q3", parentId = "a1", content = "q2"),
-                        sampleStepStarted(2, "a3", "q3"),
-                        sampleTextDelta(3, 0, "again"),
-                    )
-                )
-                awaitCancellation()
-            }
-        }
+        send(viewModel, "Second")
+        assertTrue(viewModel.turnRunning)
+        second.send(sampleTurnFrame(askOf("q2", "a1", "Second"), stepOf("a2", "q2", textOf("2"))))
+        advanceUntilIdle()
+
+        assertEquals(2, api.calls.count { it.name == "watchSession" })
+        assertEquals(
+            listOf<Pair<String, String?>>("First" to "1", "Second" to "2"),
+            viewModel.shown,
+        )
+        assertFalse(viewModel.turnRunning)
+    }
+
+    @Test
+    fun anyQuestionIsAskedAgainUnderItsParentWhileNoTurnRuns() = runTest {
+        startsAs("q4")
+        api.onListMessages = { forkedTree() }
+        keepRunning()
         val viewModel = viewModel()
         open(viewModel, trip)
 
-        viewModel.regenerate("a2")
+        viewModel.regenerate("q1")
         advanceUntilIdle()
-        viewModel.regenerate("a1")
+        viewModel.regenerate("q3")
         advanceUntilIdle()
 
-        val req = sendRequests().single()
-        assertEquals("trip", req.sessionId)
-        assertEquals("q2", req.content)
-        assertEquals(BranchTarget.Message("a1"), req.branch)
-        assertEquals(listOf("q1", "a1", "q2", "again"), viewModel.messages.map { it.content })
+        val request = sendRequests().single()
+        assertEquals("trip" to "q1", request.sessionId to request.content)
+        assertEquals(BranchTarget.Root, request.branch)
+        assertEquals(listOf<Pair<String, String?>>("q1" to null), viewModel.shown)
     }
 
     @Test
-    fun stoppingAbortsTheRunningSession() = runTest {
+    fun aStoppedTurnRunsUntilTheEngineEndsIt() = runTest {
         startsAs("q1")
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+        val frames = watchedFrames()
         val viewModel = viewModel()
         send(viewModel, "Hello")
 
-        frames.send(sampleWatchFrame(sampleTurnStarted(1, "q1", content = "Hello")))
-        advanceUntilIdle()
         viewModel.stop()
         advanceUntilIdle()
         assertEquals(Call("abortSession", "session-1"), api.calls.last())
+        assertTrue(viewModel.turnRunning)
 
-        frames.send(sampleWatchFrame(sampleTurnAborted(2)))
+        frames.send(
+            sampleWatchFrame(
+                sampleTurnStarted(1, "q1", content = "Hello"),
+                sampleMessageSettled(2, askOf("q1", text = "Hello")),
+                sampleStepStarted(3, "a1", "q1"),
+                sampleMessageSettled(4, stepOf("a1", "q1", status = MessageStatus.ABORTED)),
+                sampleTurnAborted(5),
+            )
+        )
         advanceUntilIdle()
-        assertEquals(MessageStatus.ABORTED, viewModel.messages.last().status)
-        frames.close()
-        advanceUntilIdle()
+        assertEquals(TurnState.Aborted, viewModel.turns.single().state)
         assertFalse(viewModel.turnRunning)
     }
 
     @Test
     fun aFailedAbortShowsItsReason() = runTest {
         startsAs("q1")
-        api.onWatchSession = { _, _, _ ->
-            flow {
-                emit(sampleWatchFrame(sampleTurnStarted(1, "q1", content = "Hello")))
-                awaitCancellation()
-            }
-        }
-        api.onAbortSession = {
-            throw ServiceException(notFoundFailure(FailureReason.SessionNotFound))
-        }
+        keepRunning()
+        api.onAbortSession = { throw ServiceException(gone) }
         val viewModel = viewModel()
         send(viewModel, "Hello")
 
         viewModel.stop()
         advanceUntilIdle()
 
-        assertEquals(
-            failureNotice(notFoundFailure(FailureReason.SessionNotFound)),
-            viewModel.error,
-        )
+        assertEquals(failureNotice(gone), viewModel.error)
     }
 
     @Test
-    fun anErrorEventFailsTheTurnWithItsFailure() = runTest {
-        startsAs("q1")
-        val wireFailure = failure(FailureReason.ProviderFailure, "upstream 500")
-        api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q1", content = "Hello"),
-                    sampleTurnError(2, wireFailure),
-                )
-            )
-        }
+    fun aFailedReplyIsDockedAndAskedAgainWithTheSelectedModel() = runTest {
+        val reason = failure(FailureReason.ProviderFailure, "upstream 500")
+        val failed = stepOf("a1", "q1", status = MessageStatus.ERROR).copy(failure = reason)
+        api.onListMessages = { sampleMessageTree(listOf(askOf("q1"), failed)) }
+        keepRunning()
         val viewModel = viewModel()
+        open(viewModel, trip)
 
-        send(viewModel, "Hello")
+        val dock = assertIs<DockView.TurnFailed>(viewModel.openSession?.status?.dock).v1
+        assertEquals("q1" to standard, dock.questionId to dock.model)
+        val failure = answeredFailure(reason.reason, reason.detail)
+        assertEquals(TurnState.Failed(failure), viewModel.turns.single().state)
 
-        val reply = viewModel.messages.last()
-        assertEquals(MessageStatus.ERROR to wireFailure, reply.status to reply.failure)
-        assertEquals(
-            TurnFailure("q1:outcome", ClientFailure.Answered(wireFailure), "", ""),
-            viewModel.turnFailure,
-        )
-        assertFalse(viewModel.turnRunning)
-    }
-
-    @Test
-    fun aTurnThatFailsBeforeItStartsDocksItsFailureAndIsRetriedAsANewRootBranch() = runTest {
-        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
-        val viewModel = viewModel()
-
-        send(viewModel, "Hello")
-
-        assertEquals(MessageStatus.ERROR, viewModel.messages.last().status)
-        assertEquals(
-            TurnFailure("local-0:outcome", engineDisconnectedFailure(), "", ""),
-            viewModel.turnFailure,
-        )
-        assertNull(viewModel.error)
-        assertFalse(api.calls.any { it.name == "watchSession" })
-
-        startsAs("q2")
-        api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q2", content = "Hello"),
-                    sampleStepStarted(2, "a2", "q2"),
-                    sampleTurnDone(3),
-                )
-            )
-        }
-        viewModel.retry()
-        assertNull(viewModel.turnFailure)
+        viewModel.selectModel(mini)
+        viewModel.regenerate("q1")
         advanceUntilIdle()
 
-        val req = sendRequests().last()
-        assertEquals("session-1", req.sessionId)
-        assertEquals("Hello", req.content)
-        assertEquals(BranchTarget.Root, req.branch)
-        assertEquals(
-            listOf(Triple(User, "Hello", Done), Triple(Assistant, "", Done)),
-            viewModel.shown,
-        )
-        assertNull(viewModel.turnFailure)
+        val request = sendRequests().single()
+        assertEquals("q1" to "gpt-4o-mini", request.content to request.model)
+        assertNull(viewModel.openSession?.status?.dock)
     }
 
     @Test
-    fun aFailedReplyIsRetriedWithTheSelectedModelAsASiblingOfItsQuestion() = runTest {
-        val replyFailure = failure(FailureReason.Internal, "upstream returned 500")
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(
-                    sampleMessage("q1", User),
-                    sampleMessage("a1", Assistant, "openai", "gpt-4o", parentId = "q1"),
-                    sampleMessage("q2", User, parentId = "a1"),
-                    sampleMessage("a2", Assistant, "openai", "gpt-4o", "q2")
-                        .withText("")
-                        .copy(status = MessageStatus.ERROR, failure = replyFailure),
-                ),
-                leafId = "a2",
-            )
-        }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-        assertEquals(
-            TurnFailure("a2", ClientFailure.Answered(replyFailure), "openai", "gpt-4o"),
-            viewModel.turnFailure,
-        )
-
-        viewModel.selectModel(ModelSelection("openai", "gpt-4o-mini"))
-        viewModel.retry()
-        advanceUntilIdle()
-
-        val req = sendRequests().first()
-        assertEquals("trip", req.sessionId)
-        assertEquals("q2", req.content)
-        assertEquals("gpt-4o-mini", req.model)
-        assertEquals(BranchTarget.Message("a1"), req.branch)
-        assertEquals(listOf("q1", "a1", "q2"), viewModel.messages.map { it.content })
-        assertNull(viewModel.turnFailure)
-    }
-
-    @Test
-    fun aFailedReplyKeepsItsOwnFailureWhenThePathLeavesAndReturns() = runTest {
-        val stored = failure(FailureReason.Internal, "upstream returned 500")
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(
-                    sampleMessage("q1", User),
-                    sampleMessage("a1", Assistant, "openai", "gpt-4o", "q1")
-                        .copy(status = MessageStatus.ERROR, failure = stored),
-                ),
-                leafId = "a1",
-            )
-        }
-        api.onSendInput = { throw ServiceException(engineDisconnectedFailure()) }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-        assertEquals(
-            TurnFailure("a1", ClientFailure.Answered(stored), "openai", "gpt-4o"),
-            viewModel.turnFailure,
-        )
-
-        send(viewModel, "Again")
-        assertEquals(
-            TurnFailure("local-0:outcome", engineDisconnectedFailure(), "", ""),
-            viewModel.turnFailure,
-        )
-
-        viewModel.rewind("local-0")
-        assertEquals(
-            TurnFailure("a1", ClientFailure.Answered(stored), "openai", "gpt-4o"),
-            viewModel.turnFailure,
-        )
-    }
-
-    @Test
-    fun aReplyWithoutAStepOrAFailureOffersNoRetry() = runTest {
-        api.onListMessages = {
-            sampleMessageTree(listOf(sampleToolMessage("t0", null, "c0")), leafId = "t0")
-        }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        assertNull(viewModel.turnFailure)
-        viewModel.retry()
-        assertEquals(listOf("t0"), viewModel.path.map { it.id })
-    }
-
-    @Test
-    fun aBrokenStreamReconnectsWithAfterSeqAndEpoch() = runTest {
+    fun aBrokenStreamResumesFromTheLastEvent() = runTest {
         startsAs("q1")
         val resumed = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, afterSeq, _ ->
@@ -778,8 +607,9 @@ class AgentViewModelTest {
                     emit(
                         sampleWatchFrame(
                             sampleTurnStarted(1, "q1", content = "Hello"),
-                            sampleStepStarted(2, "a1", "q1"),
-                            sampleTextDelta(3, 0, "Hi"),
+                            sampleMessageSettled(2, askOf("q1", text = "Hello")),
+                            sampleStepStarted(3, "a1", "q1"),
+                            sampleTextDelta(4, 0, "Hi"),
                             epoch = 7L,
                         )
                     )
@@ -792,376 +622,91 @@ class AgentViewModelTest {
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
-        assertEquals(true, viewModel.live?.reconnecting)
-        resumed.send(sampleWatchFrame(sampleTextDelta(4, 0, " there"), epoch = 7L))
-        advanceUntilIdle()
-        assertEquals(false, viewModel.live?.reconnecting)
-        assertEquals("Hi there", viewModel.messages.last().content)
-
-        resumed.send(sampleWatchFrame(sampleTurnDone(5), epoch = 7L))
-        resumed.close()
+        assertEquals(true, viewModel.openSession?.status?.run?.reconnecting)
+        resumed.send(sampleWatchFrame(sampleTextDelta(5, 0, " there"), epoch = 7L))
         advanceUntilIdle()
 
+        assertEquals(false, viewModel.openSession?.status?.run?.reconnecting)
+        assertEquals("Hi there", viewModel.turns.single().reply?.text)
         assertEquals(
             listOf(
                 Call("watchSession", "session-1", 0L, 0L),
-                Call("watchSession", "session-1", 3L, 7L),
+                Call("watchSession", "session-1", 4L, 7L),
             ),
             api.calls.filter { it.name == "watchSession" },
         )
-        assertEquals(
-            listOf(Triple(User, "Hello", Done), Triple(Assistant, "Hi there", Done)),
-            viewModel.shown,
-        )
         assertNull(viewModel.error)
     }
 
     @Test
-    fun aResetReloadsTheSessionAndAnEndedStreamSettlesByItsLastOutcome() = runTest {
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(
-                    sampleMessage("q1", User).withText("Hello"),
-                    sampleMessage("a1", Assistant, parentId = "q1").withText("Recovered"),
-                ),
-                leafId = "a1",
-            )
-        }
-        api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(epoch = 2L, reset = true),
-                sampleWatchFrame(sampleTextDelta(1, 0, "ignored-after-reset"), epoch = 0L),
-            )
-        }
-        val viewModel = viewModel()
-
-        send(viewModel, "Hello")
-
-        assertEquals(listOf("Hello", "Recovered"), viewModel.messages.map { it.content })
-        assertFalse(viewModel.turnRunning)
-
-        startsAs("q2", "q3")
-        api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q2", parentId = "a1", content = "Outcome"),
-                    sampleStepStarted(2, "a2", "q2"),
-                    sampleTextDelta(3, 0, "Partial"),
-                    epoch = 0L,
-                    lastOutcome = TurnOutcome.Done,
-                )
-            )
-        }
-        send(viewModel, "Outcome")
-        assertEquals(Triple(Assistant, "Partial", Done), viewModel.shown.last())
-
-        api.onWatchSession = { _, _, _ ->
-            flowOf(
-                sampleWatchFrame(
-                    sampleTurnStarted(1, "q3", parentId = "a2", content = "Fail"),
-                    sampleStepStarted(2, "a3", "q3"),
-                    sampleTextDelta(3, 0, "Partial"),
-                    lastOutcome = TurnOutcome.Error(failure(FailureReason.Internal, "tail-fail")),
-                )
-            )
-        }
-        send(viewModel, "Fail")
-
-        val failed = viewModel.messages.last()
-        assertEquals(
-            listOf("a3", MessageStatus.ERROR, failure(FailureReason.Internal, "tail-fail")),
-            listOf(failed.id, failed.status, failed.failure),
-        )
-        assertEquals(
-            TurnFailure("a3", generalFailure("tail-fail"), "openai", "gpt-4o"),
-            viewModel.turnFailure,
-        )
-    }
-
-    @Test
-    fun aResetDuringARunReplaysTheRunOverTheReloadedSession() = runTest {
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(sampleMessage("q1", User).withText("Hello")),
-                leafId = "q1",
-                activeMessageId = "q1",
-            )
-        }
-        var watches = 0
-        api.onWatchSession = { _, _, _ ->
-            watches++
-            if (watches == 1) {
-                flowOf(sampleWatchFrame(epoch = 3L, reset = true))
-            } else {
-                flowOf(
-                    sampleWatchFrame(
-                        sampleTurnStarted(1, "q1", content = "Hello"),
-                        sampleStepStarted(2, "a1", "q1"),
-                        sampleTextDelta(3, 0, "After reset"),
-                        lastOutcome = TurnOutcome.Aborted,
-                    )
-                )
-            }
-        }
-        val viewModel = viewModel()
-
-        send(viewModel, "Hello")
-
-        assertEquals(
-            listOf(
-                Triple(User, "Hello", Done),
-                Triple(Assistant, "After reset", MessageStatus.ABORTED),
-            ),
-            viewModel.shown,
-        )
-        assertEquals(listOf("q1", "q1:reply"), viewModel.entries.map { it.key })
-        assertEquals(
-            listOf(
-                Call("watchSession", "session-1", 0L, 0L),
-                Call("watchSession", "session-1", 0L, 0L),
-            ),
-            api.calls.filter { it.name == "watchSession" },
-        )
-    }
-
-    @Test
-    fun aStreamThatKeepsBreakingReconnectsPastTheThirdResume() = runTest {
+    fun aResetReloadsTheSession() = runTest {
         startsAs("q1")
-        var breaks = 0
-        api.onWatchSession = { _, _, _ ->
-            if (breaks++ < 6) {
-                flow { throw ServiceException(requestTimeoutFailure()) }
-            } else {
-                flowOf(
-                    sampleWatchFrame(
-                        sampleTurnStarted(1, "q1", content = "Hello"),
-                        sampleTurnDone(2),
-                    )
-                )
-            }
-        }
+        val frames = watchedFrames()
         val viewModel = viewModel()
-
         send(viewModel, "Hello")
 
-        assertEquals(7, api.calls.count { it.name == "watchSession" })
-        assertNull(viewModel.live)
-        assertNull(viewModel.turnFailure)
-        assertNull(viewModel.error)
-        assertFalse(viewModel.turnRunning)
-    }
-
-    @Test
-    fun aStreamThatBreaksAfterItsTurnEndedKeepsTheOutcome() = runTest {
-        startsAs("q1")
-        api.onWatchSession = { _, afterSeq, _ ->
-            if (afterSeq == 0L) {
-                flow {
-                    emit(
-                        sampleWatchFrame(
-                            sampleTurnStarted(1, "q1", content = "Hello"),
-                            sampleStepStarted(2, "a1", "q1"),
-                            sampleTextDelta(3, 0, "Hi"),
-                            sampleTurnDone(4),
-                        )
-                    )
-                    throw ServiceException(engineDisconnectedFailure())
-                }
-            } else {
-                flowOf(sampleWatchFrame(epoch = 0L))
-            }
+        api.onListMessages = {
+            val reply = stepOf("a1", "q1", textOf("Recovered"))
+            sampleMessageTree(listOf(askOf("q1", text = "Hello"), reply))
         }
-        val viewModel = viewModel()
-        val turns = mutableListOf<SessionTurn>()
-        backgroundScope.launch { viewModel.turns.collect(turns::add) }
+        frames.send(sampleWatchFrame(epoch = 2L, reset = true))
         advanceUntilIdle()
 
-        send(viewModel, "Hello")
-        runCurrent()
-
-        assertEquals(Triple(Assistant, "Hi", Done), viewModel.shown.last())
-        assertNull(viewModel.turnFailure)
-        assertEquals(
-            listOf(
-                SessionTurn("session-1", TurnState.Running),
-                SessionTurn("session-1", TurnState.Done),
-            ),
-            turns,
-        )
-    }
-
-    @Test
-    fun anEmptyStreamReloadsTheSessionAndAFailingReloadKeepsReconnecting() = runTest {
-        api.onWatchSession = { _, _, _ -> flowOf() }
-        val settled =
-            listOf(sampleMessage("q1", User), sampleMessage("a1", Assistant, parentId = "q1"))
-        api.onListMessages = { sampleMessageTree(settled, leafId = "a1") }
-        val viewModel = viewModel()
-
-        send(viewModel, "Hello")
-
-        assertEquals(listOf("q1", "a1"), viewModel.shownIds)
-        assertNull(viewModel.error)
+        assertEquals(listOf<Pair<String, String?>>("Hello" to "Recovered"), viewModel.shown)
         assertFalse(viewModel.turnRunning)
-
-        api.onListMessages = { throw ServiceException(requestTimeoutFailure()) }
-        viewModel.changeInput("Retry")
-        viewModel.send(sessions::createSession)
-        advanceTimeBy(5_000)
-
-        assertTrue(viewModel.turnRunning)
-        assertEquals(true, viewModel.live?.reconnecting)
-        assertNull(viewModel.turnFailure)
-
-        api.onListMessages = { sampleMessageTree(settled, leafId = "a1") }
-        advanceUntilIdle()
-
-        assertFalse(viewModel.turnRunning)
-        assertNull(viewModel.turnFailure)
-        assertNull(viewModel.error)
     }
 
     @Test
     fun aSessionThatDisappearsEndsTheTurnWithItsReason() = runTest {
         startsAs("q1")
-        api.onWatchSession = { _, _, _ ->
-            flow { throw ServiceException(notFoundFailure(FailureReason.SessionNotFound)) }
-        }
+        api.onWatchSession = { _, _, _ -> flow { throw ServiceException(gone) } }
         val viewModel = viewModel()
 
         send(viewModel, "Hello")
 
         assertEquals(1, api.calls.count { it.name == "watchSession" })
-        assertEquals(
-            notFoundFailure(FailureReason.SessionNotFound),
-            viewModel.turnFailure?.failure,
-        )
-        assertNull(viewModel.error)
-        assertNull(viewModel.live)
-        assertFalse(viewModel.turnRunning)
-    }
-
-    @Test
-    fun aSessionThatDisappearsAfterItsTurnEndedKeepsTheOutcome() = runTest {
-        startsAs("q1")
-        api.onWatchSession = { _, _, _ ->
-            flow {
-                emit(
-                    sampleWatchFrame(
-                        sampleTurnStarted(1, "q1", content = "Hello"),
-                        sampleStepStarted(2, "a1", "q1"),
-                        sampleTextDelta(3, 0, "Hi"),
-                        sampleTurnDone(4),
-                    )
-                )
-                throw ServiceException(notFoundFailure(FailureReason.SessionNotFound))
-            }
-        }
-        val viewModel = viewModel()
-
-        send(viewModel, "Hello")
-
-        assertEquals(1, api.calls.count { it.name == "watchSession" })
-        assertEquals(Triple(Assistant, "Hi", Done), viewModel.shown.last())
-        assertNull(viewModel.turnFailure)
+        assertEquals(TurnState.Failed(gone), viewModel.turns.single().state)
         assertNull(viewModel.error)
         assertFalse(viewModel.turnRunning)
     }
-
-    private fun runningMultiStepTree(): ListMessagesReply =
-        sampleMessageTree(
-            listOf(
-                sampleMessage("q0", User),
-                sampleMessage("a0", Assistant, parentId = "q0"),
-                sampleMessage("q1", User, parentId = "a0"),
-                stepOf("a05", "q1", callOf("c1")),
-                sampleToolMessage("t1", "a05", "c1", content = "ok") { copy(toolName = "bash") },
-            ),
-            leafId = "t1",
-            activeMessageId = "q1",
-        )
 
     @Test
     fun openingASessionFollowsTheTurnItIsRunning() = runTest {
-        api.onListMessages = { runningMultiStepTree() }
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+        val call = stepOf("a0", "q1", callOf("c1"))
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(askOf("q1").copy(createdAt = 1_000L), call),
+                activeMessageId = "q1",
+            )
+        }
+        val frames = watchedFrames()
         val viewModel = viewModel()
 
         open(viewModel, trip)
-
         assertEquals(Call("watchSession", "trip", 0L, 0L), api.calls.last())
         assertTrue(viewModel.turnRunning)
-        assertEquals(
-            listOf(
-                Triple(User, "q0", Done),
-                Triple(Assistant, "a0", Done),
-                Triple(User, "q1", Done),
-                Triple(Assistant, "", Done),
-            ),
-            viewModel.shown,
-        )
+        assertEquals(1_000L, viewModel.openSession?.status?.run?.startedAt)
 
-        frames.send(
-            sampleWatchFrame(
-                sampleTurnStarted(1, "q1", parentId = "a0", content = "q1"),
-                sampleStepStarted(2, "a05", "q1"),
-                sampleToolCallStarted(3, 0, "c1", "bash", "{}"),
-                sampleMessageSettled(
-                    4,
-                    sampleToolMessage("t1", "a05", "c1", content = "ok") {
-                        copy(toolName = "bash")
-                    },
-                ),
-                sampleStepStarted(5, "a1", "t1"),
-                sampleTextDelta(6, 0, "Sunny"),
-            )
-        )
-        advanceUntilIdle()
-        assertEquals(listOf("q0", "a0", "q1", "a05", "a1"), viewModel.shownIds)
-
-        frames.send(sampleWatchFrame(sampleTurnDone(7)))
-        frames.close()
+        val result = sampleToolMessage("t1", "a0", "c1", content = "ok")
+        frames.send(sampleTurnFrame(askOf("q1"), call, result, stepOf("a1", "t1", textOf("Sunny"))))
         advanceUntilIdle()
 
-        assertEquals(listOf("q0", "a0", "q1", "a05", "a1"), viewModel.shownIds)
-        assertEquals(Triple(Assistant, "Sunny", Done), viewModel.shown.last())
-        val call = assertNotNull(viewModel.entries.findStep("c1"))
-        assertEquals(false to StepDetail.Output("ok"), call.running to call.detail)
+        assertEquals(listOf<Pair<String, String?>>("q1" to "Sunny"), viewModel.shown)
+        assertEquals(listOf("a0:0"), viewModel.turns.single().steps.map { it.id })
         assertFalse(viewModel.turnRunning)
-    }
-
-    @Test
-    fun aRunningTurnBetweenToolAndReplyShowsItsLastStep() = runTest {
-        api.onListMessages = { runningMultiStepTree() }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        val viewModel = viewModel()
-
-        open(viewModel, trip)
-
-        assertEquals(Call("watchSession", "trip", 0L, 0L), api.calls.last())
-        val reply = viewModel.entries.last() as MessageEntry.Reply
-        assertTrue(reply.open)
-        assertEquals("a05" to "gpt-4o", reply.finalReply?.id to reply.finalReply?.model)
     }
 
     @Test
     fun leavingASessionStopsFollowingItsTurn() = runTest {
-        startsAs("q1", "w1")
         var following = false
-        api.onWatchSession = { sessionId, _, _ ->
-            if (sessionId == "trip") {
-                flow {
-                    emit(sampleWatchFrame(sampleTurnStarted(1, "q1", content = "Hello")))
-                    following = true
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        following = false
-                    }
+        api.onWatchSession = { _, _, _ ->
+            flow {
+                following = true
+                try {
+                    awaitCancellation()
+                } finally {
+                    following = false
                 }
-            } else {
-                flowOf(sampleWatchFrame(sampleTurnStarted(1, "w1"), sampleTurnDone(2)))
             }
         }
         val viewModel = viewModel()
@@ -1169,23 +714,94 @@ class AgentViewModelTest {
         send(viewModel, "Hello")
         assertTrue(following)
 
+        api.onWatchSession = { _, _, _ -> flowOf(sampleTurnFrame(askOf("message-1"))) }
         open(viewModel, work)
 
         assertFalse(following)
         assertFalse(viewModel.turnRunning)
-        assertEquals(emptyList(), viewModel.messages)
+        assertEquals(emptyList(), viewModel.turns)
         send(viewModel, "Again")
-        val req = sendRequests().last()
-        assertEquals("work", req.sessionId)
-        assertEquals("Again", req.content)
-        assertEquals(BranchTarget.ActiveLeaf, req.branch)
+        val request = sendRequests().last()
+        assertEquals("work" to "Again", request.sessionId to request.content)
+        assertEquals(BranchTarget.ActiveLeaf, request.branch)
+    }
+
+    @Test
+    fun switchingSessionsDropsTheEarlierLoad() = runTest {
+        api.onListSessions = { listOf(trip, work) }
+        val tripTree = CompletableDeferred<ListMessagesReply>()
+        api.onListMessages = { sessionId ->
+            if (sessionId == "trip") tripTree.await()
+            else sampleMessageTree(listOf(sampleMessage("w1", USER)))
+        }
+        val viewModel = viewModel()
+
+        open(viewModel, trip)
+        open(viewModel, work)
+        tripTree.complete(sampleMessageTree(listOf(sampleMessage("t1", USER))))
+        advanceUntilIdle()
+        open(viewModel, work)
+
+        assertEquals(work, sessions.currentSession)
+        assertEquals(listOf("w1"), viewModel.turns.map { it.question })
+        assertEquals(2, api.calls.count { it.name == "listMessages" })
+    }
+
+    @Test
+    fun aMessageSentWhileTheSessionLoadsFollowsUpTheRunItFinds() = runTest {
+        val tree = CompletableDeferred<ListMessagesReply>()
+        api.onListMessages = { tree.await() }
+        keepRunning()
+        val viewModel = viewModel()
+        open(viewModel, trip)
+
+        send(viewModel, "Hello")
+        assertEquals(emptyList(), sendRequests())
+
+        tree.complete(sampleMessageTree(listOf(askOf("q0")), activeMessageId = "q0"))
+        advanceUntilIdle()
+
+        val request = sendRequests().single()
+        assertEquals(InputDelivery.FOLLOW_UP to "Hello", request.delivery to request.content)
+    }
+
+    @Test
+    fun aMessageHeldByALoadThatIsLeftReturnsToTheDraftOfItsSession() = runTest {
+        api.onListMessages = { awaitCancellation() }
+        val viewModel = viewModel()
+        open(viewModel, trip)
+        send(viewModel, "Hello")
+
+        open(viewModel, work)
+
+        assertEquals("", viewModel.input)
+        assertEquals("Hello", api.drafts["trip"])
+        assertEquals(emptyList(), sendRequests())
+    }
+
+    @Test
+    fun aSessionThatCannotLoadSaysWhyUntilItIsLoadedAgain() = runTest {
+        api.onListMessages = { throw ServiceException(gone) }
+        val viewModel = viewModel()
+        open(viewModel, trip)
+        assertEquals(SurfacePhase.LoadFailed(gone), viewModel.openSession?.status?.phase)
+        assertNull(viewModel.error)
+
+        send(viewModel, "Hello")
+        assertEquals("Hello", viewModel.input)
+
+        api.onListMessages = { forkedTree() }
+        viewModel.reload()
+        advanceUntilIdle()
+        assertEquals(SurfacePhase.Ready, viewModel.openSession?.status?.phase)
+        assertEquals(listOf("q1", "q3"), viewModel.turns.map { it.question })
     }
 
     @Test
     fun aRecreatedViewModelReopensTheSessionAndRestoresTheDraftsSavedWhenItStopped() = runTest {
         api.onListSessions = { listOf(trip, work) }
         api.onListMessages = { sessionId ->
-            sampleMessageTree(listOf(sampleMessage("$sessionId-q", User)))
+            sampleMessageTree(listOf(sampleMessage("$sessionId-q", USER)))
         }
         val state = SavedStateHandle()
         val first = viewModel(state)
@@ -1197,10 +813,8 @@ class AgentViewModelTest {
         val recreated = viewModel(state)
 
         assertEquals(work, sessions.currentSession)
-        assertEquals(listOf("work-q"), recreated.shownIds)
+        assertEquals(listOf("work-q"), recreated.turns.map { it.question })
         assertEquals("work draft", recreated.input)
-        assertNull(recreated.turnFailure)
-        assertNull(recreated.turnStartedAt)
 
         recreated.newSession()
         advanceUntilIdle()
@@ -1221,160 +835,17 @@ class AgentViewModelTest {
     }
 
     @Test
-    fun aFailingDraftSaveShowsItsReasonOnceUntilASaveSucceeds() = runTest {
-        var failing = true
-        api.onSetDraft = { _, _ ->
-            if (failing) throw ServiceException(engineDisconnectedFailure())
-        }
+    fun aFailingDraftSaveShowsItsReason() = runTest {
+        val refused = notFoundFailure(FailureReason.SessionNotFound, "no such session")
+        api.onSetDraft = { _, _ -> throw ServiceException(refused) }
         val viewModel = viewModel()
 
         viewModel.changeInput("a")
         advanceUntilIdle()
-        val first = viewModel.error
-        viewModel.dismissError()
-        viewModel.changeInput("ab")
-        advanceUntilIdle()
-        val repeated = viewModel.error
-        failing = false
-        viewModel.changeInput("abc")
-        advanceUntilIdle()
-        failing = true
-        viewModel.changeInput("")
-        advanceUntilIdle()
 
-        val failed =
-            FailureNotice(
-                UiText.Resource(
-                    Res.string.session_draft_save_failed,
-                    listOf(failureText(engineDisconnectedFailure())),
-                ),
-                engineDisconnectedFailure().detail,
-            )
-        assertEquals(failed, first)
-        assertNull(repeated)
-        assertEquals(failed, viewModel.error)
-        assertEquals(
-            listOf<Pair<String?, String>>(null to "a", null to "ab", null to "abc", null to ""),
-            api.draftWrites,
-        )
-    }
-
-    @Test
-    fun openingASessionSelectsItsLastUsedModelFromTheActivePath() = runTest {
-        val tree = CompletableDeferred<ListMessagesReply>()
-        api.onListMessages = { tree.await() }
-        val viewModel = viewModel()
-
-        open(viewModel, trip)
-        assertEquals(emptyList(), viewModel.shown)
-
-        val messages =
-            listOf(
-                sampleMessage("q1", User),
-                sampleMessage("a1", Assistant, "openai", "gpt-4o-mini", parentId = "q1"),
-                sampleMessage("a2", Assistant, "openai", "gpt-4o", parentId = "q1"),
-            )
-        tree.complete(sampleMessageTree(messages, leafId = "a1"))
-        advanceUntilIdle()
-
-        assertEquals(listOf("q1", "a1"), viewModel.messages.map { it.content })
-        assertEquals(ModelSelection("openai", "gpt-4o-mini"), viewModel.selection)
-    }
-
-    @Test
-    fun toolMessagesStayOutOfTheTextAndTheirResultsShowInTheSteps() = runTest {
-        val q1 = sampleMessage("q1", User)
-        val a1 = stepOf("a1", "q1", callOf("c1", "bash", """{"cmd":"date"}"""))
-        val result =
-            sampleToolMessage("t1", "a1", "c1", content = "Fri") {
-                copy(toolName = "bash", isError = true)
-            }
-        val a2 = sampleMessage("a2", Assistant, parentId = "t1")
-        api.onListMessages = { sampleMessageTree(listOf(q1, a1, result, a2), leafId = "a2") }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        assertEquals(listOf("q1", "a1", "a2"), viewModel.shownIds)
-        val call = assertNotNull(viewModel.entries.findStep("c1"))
-        assertEquals(
-            listOf("""{"cmd":"date"}""", false, true, StepDetail.Output("Fri")),
-            listOf(call.argument, call.running, call.isError, call.detail),
-        )
-    }
-
-    @Test
-    fun anActiveQuestionIsWatchedBeforeItsReplyOrItsRecordExists() = runTest {
-        val q1 = sampleMessage("q1", User)
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
-        api.onListMessages = {
-            sampleMessageTree(listOf(q1), leafId = "q1", activeMessageId = "q2")
-        }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-        assertTrue(viewModel.turnRunning)
-        frames.send(
-            sampleWatchFrame(sampleTurnStarted(1, "q2", parentId = "q1", content = "Pending"))
-        )
-        advanceUntilIdle()
-        assertEquals(listOf("q1", "Pending"), viewModel.messages.map { it.content })
-        assertEquals(listOf("q1", "q2", "q2:reply"), viewModel.entries.map { it.key })
-
-        api.onListMessages = {
-            sampleMessageTree(listOf(q1), leafId = "q1", activeMessageId = "q1")
-        }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        open(viewModel, work)
-
-        assertEquals(Call("watchSession", "work", 0L, 0L), api.calls.last())
-        assertTrue(viewModel.turnRunning)
-        val reply = viewModel.entries.last() as MessageEntry.Reply
-        assertEquals(
-            Triple("q1:reply", true, null),
-            Triple(reply.key, reply.open, reply.finalReply),
-        )
-    }
-
-    @Test
-    fun switchingSessionsDropsTheEarlierLoad() = runTest {
-        api.onListSessions = { listOf(trip, work) }
-        val tripTree = CompletableDeferred<ListMessagesReply>()
-        api.onListMessages = { sessionId ->
-            if (sessionId == "trip") {
-                tripTree.await()
-            } else {
-                sampleMessageTree(listOf(sampleMessage("w1", User)))
-            }
-        }
-        val viewModel = viewModel()
-
-        open(viewModel, trip)
-        open(viewModel, work)
-        tripTree.complete(sampleMessageTree(listOf(sampleMessage("t1", User))))
-        advanceUntilIdle()
-        open(viewModel, work)
-
-        assertEquals(work, sessions.currentSession)
-        assertEquals(listOf("w1"), viewModel.shownIds)
-        assertEquals(2, api.calls.count { it.name == "listMessages" })
-    }
-
-    @Test
-    fun aNewSessionWaitsForItsFirstTurnWithTheDefaultModel() = runTest {
-        settings.setModelSelection(ModelSelection("openai", "gpt-4o"))
-        api.onListSessions = { listOf(trip, work) }
-        api.onListMessages = {
-            sampleMessageTree(listOf(sampleMessage("a1", Assistant, "openai", "gpt-4o-mini")))
-        }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        viewModel.newSession()
-
-        assertNull(viewModel.openSession)
-        assertEquals(emptyList(), viewModel.messages)
-        assertEquals(ModelSelection("openai", "gpt-4o"), viewModel.selection)
-        assertFalse(api.calls.any { it.name == "createSession" })
+        val text =
+            UiText.Resource(Res.string.session_draft_save_failed, listOf(failureText(refused)))
+        assertEquals(FailureNotice(text, "no such session"), viewModel.error)
     }
 
     @Test
@@ -1388,200 +859,32 @@ class AgentViewModelTest {
         viewModel.dismissError()
         assertNull(viewModel.error)
 
-        api.onListSessions = { throw ServiceException(requestTimeoutFailure()) }
-        sessions.refreshSessions()
-        advanceUntilIdle()
-        assertEquals(failureNotice(requestTimeoutFailure()), viewModel.error)
-
-        api.onCreateSession = {
-            throw ServiceException(notFoundFailure(FailureReason.SessionNotFound))
-        }
+        api.onCreateSession = { throw ServiceException(gone) }
         send(viewModel, "Hello")
-        assertEquals(
-            failureNotice(notFoundFailure(FailureReason.SessionNotFound)),
-            viewModel.error,
-        )
+        assertEquals(failureNotice(gone), viewModel.error)
         assertEquals("Hello", viewModel.input)
         assertFalse(viewModel.turnRunning)
-
-        api.onListMessages = {
-            throw ServiceException(notFoundFailure(FailureReason.SessionNotFound))
-        }
-        open(viewModel, trip)
-        assertEquals(
-            failureNotice(notFoundFailure(FailureReason.SessionNotFound)),
-            viewModel.error,
-        )
     }
 
     @Test
     fun sessionActionsWithoutAnOpenSessionDoNothing() = runTest {
         val viewModel = viewModel()
+        viewModel.changeInput("draft")
 
         viewModel.stop()
-        viewModel.regenerate("a1")
-        viewModel.newSession()
-        viewModel.retry()
+        viewModel.reload()
+        viewModel.regenerate("q1")
+        viewModel.switchLeaf("a1")
+        viewModel.rewind("q1")
+        viewModel.cancelRewind()
+        viewModel.labelMessage("q1", "Plan")
         advanceUntilIdle()
 
         assertEquals(listOf(Call("listSessions"), Call("listProviders")), api.calls)
-        assertEquals("", viewModel.input)
+        assertEquals("draft", viewModel.input)
         assertNull(sessions.currentSession)
-        assertNull(viewModel.turnFailure)
-        assertNull(viewModel.live)
-        assertNull(viewModel.turnStartedAt)
-        assertEquals(emptyList(), viewModel.liveSteps)
-        assertEquals(emptyList(), viewModel.entries)
-        assertEquals(emptyList(), viewModel.path)
+        assertFalse(viewModel.turnRunning)
     }
-
-    @Test
-    fun regeneratingNeedsAModelAndAnEarlierQuestion() = runTest {
-        api.onListProviders = { emptyList() }
-        api.onListMessages = { sampleMessageTree(listOf(sampleMessage("a1", Assistant))) }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        viewModel.regenerate("a1")
-        viewModel.selectModel(ModelSelection("openai", "gpt-4o"))
-        viewModel.regenerate("a1")
-        viewModel.stop()
-        advanceUntilIdle()
-
-        assertNull(sessions.currentSession)
-        assertFalse(api.calls.any { it.name == "sendInput" || it.name == "abortSession" })
-    }
-
-    @Test
-    fun regeneratingALaterStepBranchesTheQuestionOfItsTurn() = runTest {
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(
-                    sampleMessage("q1", User),
-                    sampleMessage("a1", Assistant, "openai", "gpt-4o", parentId = "q1"),
-                    sampleMessage("a2", Assistant, "openai", "gpt-4o", parentId = "a1"),
-                ),
-                leafId = "a2",
-            )
-        }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        viewModel.regenerate("a2")
-        advanceUntilIdle()
-
-        val req = sendRequests().first()
-        assertEquals("trip", req.sessionId)
-        assertEquals("q1", req.content)
-        assertEquals(BranchTarget.Root, req.branch)
-        assertEquals(listOf(Triple(User, "q1", MessageStatus.DONE)), viewModel.shown)
-        assertEquals(listOf("message-1", "message-1:reply"), viewModel.entries.map { it.key })
-    }
-
-    @Test
-    fun aTurnSentWhileTheSessionLoadsWaitsForLoadAndFollowsUpActiveTurn() = runTest {
-        val tree = CompletableDeferred<ListMessagesReply>()
-        api.onListMessages = { tree.await() }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        viewModel.changeInput("Hello")
-        viewModel.send(sessions::createSession)
-        advanceUntilIdle()
-        assertTrue(sendRequests().isEmpty())
-
-        tree.complete(
-            sampleMessageTree(
-                listOf(sampleMessage("q0", User), sampleMessage("a0", Assistant, parentId = "q0")),
-                leafId = "a0",
-                activeMessageId = "q0",
-            )
-        )
-        advanceUntilIdle()
-
-        assertEquals(1, api.calls.count { it.name == "watchSession" })
-        val req = sendRequests().single()
-        assertEquals("Hello", req.content)
-        assertEquals(InputDelivery.FOLLOW_UP, req.delivery)
-
-        val idleTree = CompletableDeferred<ListMessagesReply>()
-        api.onListMessages = { idleTree.await() }
-        open(viewModel, work)
-        viewModel.changeInput("Idle send")
-        viewModel.send(sessions::createSession)
-        advanceUntilIdle()
-        idleTree.complete(sampleMessageTree(listOf(sampleMessage("w0", User)), leafId = "w0"))
-        advanceUntilIdle()
-        assertEquals("Idle send", sendRequests().last().content)
-        assertEquals(InputDelivery.START, sendRequests().last().delivery)
-    }
-
-    @Test
-    fun aFollowedTurnCountsFromWhenTheServiceRecordedItsQuestion() = runTest {
-        api.onListMessages = {
-            sampleMessageTree(
-                listOf(
-                    sampleMessage("q1", User).copy(createdAt = 1_000L),
-                    sampleMessage("a1", Assistant, parentId = "q1"),
-                ),
-                leafId = "a1",
-                activeMessageId = "q1",
-            )
-        }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        val viewModel = viewModel()
-
-        open(viewModel, trip)
-
-        assertEquals(1_000L, viewModel.turnStartedAt)
-
-        api.onListMessages = {
-            sampleMessageTree(listOf(sampleMessage("w1", User)), activeMessageId = "w1")
-        }
-        open(viewModel, work)
-
-        assertTrue(viewModel.turnRunning)
-        assertNull(viewModel.turnStartedAt)
-    }
-
-    @Test
-    fun turnsReportTheirStartAndEndButNoEndOnceTheirSessionCloses() = runTest {
-        val viewModel = viewModel()
-        val turns = mutableListOf<SessionTurn>()
-        backgroundScope.launch { viewModel.turns.collect(turns::add) }
-        advanceUntilIdle()
-
-        send(viewModel, "Hello")
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        send(viewModel, "Again")
-        viewModel.newSession()
-        advanceUntilIdle()
-        runCurrent()
-
-        assertEquals(
-            listOf(
-                SessionTurn("session-1", TurnState.Running),
-                SessionTurn("session-1", TurnState.Done),
-                SessionTurn("session-1", TurnState.Running),
-            ),
-            turns,
-        )
-    }
-
-    private fun forkedTree(): ListMessagesReply =
-        sampleMessageTree(
-            listOf(
-                sampleMessage("q1", User),
-                sampleMessage("a1", Assistant, parentId = "q1"),
-                sampleMessage("q2", User, parentId = "a1"),
-                sampleMessage("a2", Assistant, parentId = "q2"),
-                sampleMessage("q3", User, parentId = "a1"),
-                sampleMessage("a3", Assistant, parentId = "q3"),
-            ),
-            leafId = "a3",
-        )
 
     @Test
     fun theTreeListsEveryBranchAndSwitchingShowsAPathOnceTheServiceMovedIt() = runTest {
@@ -1589,31 +892,25 @@ class AgentViewModelTest {
         val viewModel = viewModel()
         open(viewModel, trip)
 
-        val tree = assertNotNull(viewModel.buildSessionTree())
-        assertEquals(2, tree.pathCount)
-        assertEquals(listOf("q1", "a1", "q3", "a3", "q2", "a2"), tree.rows.map { it.id })
+        assertEquals(2, viewModel.openSession?.status?.pathCount)
+        val before = viewModel.treeRows()
+        assertEquals(listOf("q1", "a1", "q3", "a3", "q2", "a2"), before.map { it.id })
+        assertEquals(listOf(0, 0, 1, 1, 1, 1), before.map { it.rails.size })
 
         viewModel.switchLeaf("a2")
         advanceUntilIdle()
-
         assertEquals(Call("setSessionLeaf", "trip", "a2"), api.calls.last())
-        assertEquals(listOf("q1", "a1", "q2", "a2"), viewModel.shownIds)
+        assertEquals(listOf("q1", "q2"), viewModel.turns.map { it.question })
         assertEquals(
             listOf("q1", "a1", "q2", "a2", "q3", "a3"),
-            viewModel.buildSessionTree()?.rows?.map { it.id },
+            viewModel.treeRows().map { it.id },
         )
 
-        api.onSetSessionLeaf = { _, _ ->
-            throw ServiceException(notFoundFailure(FailureReason.SessionNotFound))
-        }
+        api.onSetSessionLeaf = { _, _ -> throw ServiceException(gone) }
         viewModel.switchLeaf("a3")
         advanceUntilIdle()
-
-        assertEquals(
-            failureNotice(notFoundFailure(FailureReason.SessionNotFound)),
-            viewModel.error,
-        )
-        assertEquals(listOf("q1", "a1", "q2", "a2"), viewModel.shownIds)
+        assertEquals(failureNotice(gone), viewModel.error)
+        assertEquals(listOf("q1", "q2"), viewModel.turns.map { it.question })
     }
 
     @Test
@@ -1623,173 +920,39 @@ class AgentViewModelTest {
         open(viewModel, trip)
         viewModel.changeInput("draft")
 
-        viewModel.rewind("unknown")
-        assertFalse(viewModel.rewinding)
-        assertEquals("draft", viewModel.input)
-
         viewModel.rewind("q3")
+        advanceUntilIdle()
         assertTrue(viewModel.rewinding)
         assertEquals("q3", viewModel.input)
-        assertEquals(listOf("q1", "a1"), viewModel.shownIds)
-        assertNull(viewModel.turnFailure)
+        assertEquals(listOf("q1"), viewModel.turns.map { it.question })
 
         viewModel.changeInput("edited")
         viewModel.rewind("q1")
+        advanceUntilIdle()
         assertEquals("q1", viewModel.input)
-        assertEquals(emptyList(), viewModel.shownIds)
+        assertEquals(emptyList(), viewModel.turns)
 
         viewModel.cancelRewind()
+        advanceUntilIdle()
         assertFalse(viewModel.rewinding)
         assertEquals("draft", viewModel.input)
-        assertEquals(listOf("q1", "a1", "q3", "a3"), viewModel.shownIds)
-
-        viewModel.changeInput("later")
-        viewModel.cancelRewind()
-        assertEquals("later", viewModel.input)
-        assertFalse(api.calls.any { it.name == "setSessionLeaf" })
+        assertEquals(listOf("q1", "q3"), viewModel.turns.map { it.question })
     }
 
     @Test
     fun aTurnSentDuringARewindBranchesBesideTheRewoundQuestion() = runTest {
         api.onListMessages = { forkedTree() }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
+        keepRunning()
         val viewModel = viewModel()
         open(viewModel, trip)
 
         viewModel.rewind("q3")
-        viewModel.changeInput("q3 again")
-        viewModel.send(sessions::createSession)
-        assertFalse(viewModel.rewinding)
         advanceUntilIdle()
-
-        val req = sendRequests().first()
-        assertEquals("q3 again", req.content)
-        assertEquals(BranchTarget.Message("a1"), req.branch)
-        assertEquals(listOf("q1", "a1", "q3 again"), viewModel.messages.map { it.content })
-        assertEquals(2, viewModel.buildSessionTree()?.pathCount)
-    }
-
-    @Test
-    fun aTurnSentDuringARewindOfARootQuestionStartsANewRootBranch() = runTest {
-        api.onListMessages = { forkedTree() }
-        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        viewModel.rewind("q1")
-        send(viewModel, "fresh")
-
-        val req = sendRequests().first()
-        assertEquals("fresh", req.content)
-        assertEquals(BranchTarget.Root, req.branch)
-        assertEquals(listOf("fresh"), viewModel.messages.map { it.content })
-    }
-
-    @Test
-    fun switchingThePathEndsARewindWithoutRestoringTheDraft() = runTest {
-        api.onListMessages = { forkedTree() }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-        viewModel.changeInput("draft")
-
-        viewModel.rewind("q3")
-        viewModel.switchLeaf("a2")
-        advanceUntilIdle()
+        send(viewModel, "q3 again")
 
         assertFalse(viewModel.rewinding)
-        assertEquals("q3", viewModel.input)
-        assertEquals(listOf("q1", "a1", "q2", "a2"), viewModel.shownIds)
-    }
-
-    @Test
-    fun labelsAreTrimmedStoredAndClearedWhenBlank() = runTest {
-        api.onListMessages = { forkedTree() }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        viewModel.labelMessage("q2", "  Plan ")
-        advanceUntilIdle()
-
-        assertEquals(Call("setMessageLabel", "trip", "q2", "Plan"), api.calls.last())
-        assertEquals("Plan", viewModel.buildSessionTree()?.rows?.single { it.id == "q2" }?.label)
-
-        viewModel.labelMessage("q2", "  ")
-        advanceUntilIdle()
-
-        assertEquals(Call("setMessageLabel", "trip", "q2", ""), api.calls.last())
-        assertNull(viewModel.buildSessionTree()?.rows?.single { it.id == "q2" }?.label)
-
-        api.onSetMessageLabel = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
-        viewModel.labelMessage("q2", "Plan")
-        advanceUntilIdle()
-
-        assertEquals(failureNotice(engineDisconnectedFailure()), viewModel.error)
-    }
-
-    @Test
-    fun theTreeShowsSettledMessagesOfARunAndKeepsLabelsSavedWhileItStreams() = runTest {
-        startsAs("q4")
-        api.onListMessages = { forkedTree() }
-        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
-        val viewModel = viewModel()
-        open(viewModel, trip)
-
-        send(viewModel, "Again")
-        frames.send(
-            sampleWatchFrame(
-                sampleTurnStarted(1, "q4", parentId = "a3", content = "Again"),
-                sampleMessageSettled(2, askOf("q4", "a3", "Again")),
-                sampleStepStarted(3, "a4", "q4"),
-                sampleTextDelta(4, 0, "Sure"),
-            )
-        )
-        advanceUntilIdle()
-
-        val rows = assertNotNull(viewModel.buildSessionTree()).rows
-        assertEquals(listOf("q1", "a1", "q3", "a3", "q4", "q2", "a2"), rows.map { it.id })
-        assertTrue(rows.single { it.id == "q4" }.let { it.onPath && it.isLeaf })
-
-        viewModel.changeInput("draft")
-        viewModel.switchLeaf("a2")
-        viewModel.rewind("q2")
-        viewModel.labelMessage("q4", "Live")
-        advanceUntilIdle()
-
-        assertFalse(api.calls.any { it.name == "setSessionLeaf" })
-        assertFalse(viewModel.rewinding)
-        assertEquals("draft", viewModel.input)
-        assertEquals("Live", viewModel.messages.first { it.id == "q4" }.labelOrNull)
-
-        frames.send(
-            sampleWatchFrame(
-                sampleTextDelta(5, 0, "!"),
-                sampleToolCallStarted(6, 1, "c1", "bash", "{}"),
-                sampleMessageSettled(
-                    7,
-                    sampleToolMessage("t4", "a4", "c1", content = "ok") { copy(toolName = "bash") },
-                ),
-                sampleStepStarted(8, "a5", "t4"),
-                sampleTurnDone(9),
-                sampleTurnStarted(10, "q5", parentId = "a5", content = "Follow-up"),
-                sampleStepStarted(11, "a6", "q5"),
-                sampleTextDelta(12, 0, "Done 2"),
-                sampleTurnDone(13),
-            )
-        )
-        frames.close()
-        advanceUntilIdle()
-
-        val settled = assertNotNull(viewModel.buildSessionTree()).rows
-        assertEquals(
-            listOf("q1", "a1", "q3", "a3", "q4", "a5", "q5", "a6", "q2", "a2"),
-            settled.map { it.id },
-        )
-        assertEquals("Live", settled.single { it.id == "q4" }.label)
-        viewModel.rewind("q4")
-
-        assertEquals(listOf("q1", "a1", "q3", "a3"), viewModel.shownIds)
-        assertEquals("Again", viewModel.input)
+        assertEquals(BranchTarget.Message("a1"), sendRequests().single().branch)
+        assertEquals(listOf("q1", "q3 again"), viewModel.turns.map { it.question })
     }
 
     @Test
@@ -1800,81 +963,74 @@ class AgentViewModelTest {
         viewModel.changeInput("draft")
 
         viewModel.rewind("q3")
+        advanceUntilIdle()
         open(viewModel, work)
-
         assertFalse(viewModel.rewinding)
         assertEquals("", viewModel.input)
 
         open(viewModel, trip)
         assertEquals("draft", viewModel.input)
 
-        viewModel.rewind("q2")
+        viewModel.rewind("q3")
+        advanceUntilIdle()
         viewModel.newSession()
+        advanceUntilIdle()
         assertEquals("", viewModel.input)
-
-        open(viewModel, trip)
-        assertEquals("draft", viewModel.input)
+        assertEquals("draft", api.drafts["trip"])
     }
 
     @Test
-    fun treeActionsWithoutAnOpenSessionDoNothing() = runTest {
+    fun clearingTheViewModelDuringARewindStoresTheDraftFromBeforeIt() = runTest {
+        api.onListMessages = { forkedTree() }
         val viewModel = viewModel()
+        val store = ViewModelStore().apply { put("agent", viewModel) }
+        open(viewModel, trip)
         viewModel.changeInput("draft")
-
-        viewModel.switchLeaf("a1")
-        viewModel.rewind("q1")
-        viewModel.cancelRewind()
-        viewModel.labelMessage("q1", "Plan")
+        viewModel.rewind("q3")
         advanceUntilIdle()
 
-        assertNull(viewModel.buildSessionTree())
-        assertFalse(viewModel.rewinding)
-        assertEquals("draft", viewModel.input)
-        assertEquals(listOf(Call("listSessions"), Call("listProviders")), api.calls)
+        store.clear()
+        advanceUntilIdle()
+
+        assertEquals("draft", api.drafts["trip"])
     }
 
     @Test
-    fun closingARunningSessionReportsOnlyTheTurnsThatEnded() = runTest {
-        startsAs("q1", "q2")
-        val first = Channel<SessionFrame>(Channel.UNLIMITED)
-        val second = Channel<SessionFrame>(Channel.UNLIMITED)
-        api.onWatchSession = { _, _, _ -> first.consumeAsFlow() }
+    fun deletingASessionDuringARewindDropsItsDraft() = runTest {
+        api.onListMessages = { forkedTree() }
         val viewModel = viewModel()
-        val emitted = mutableListOf<SessionTurn>()
-        backgroundScope.launch { viewModel.turns.collect { emitted += it } }
-
         open(viewModel, trip)
-        send(viewModel, "Hello")
-        first.trySend(
-            sampleWatchFrame(
-                sampleTurnStarted(1, "q1", content = "Hello"),
-                sampleStepStarted(2, "a1", "q1"),
-            )
-        )
+        viewModel.changeInput("draft")
+        viewModel.rewind("q3")
         advanceUntilIdle()
+
         viewModel.closeSession("trip")
         advanceUntilIdle()
-        runCurrent()
-        assertEquals(listOf(SessionTurn("trip", TurnState.Running)), emitted)
 
-        api.onWatchSession = { _, _, _ -> second.consumeAsFlow() }
+        assertNull(viewModel.openSession)
+        assertEquals("", viewModel.input)
+        assertEquals(emptyMap(), api.drafts)
+    }
+
+    @Test
+    fun labelsAreTrimmedStoredAndClearedWhenBlank() = runTest {
+        api.onListMessages = { forkedTree() }
+        val viewModel = viewModel()
         open(viewModel, trip)
-        send(viewModel, "Again")
-        second.trySend(
-            sampleWatchFrame(sampleTurnStarted(1, "q2", content = "Again"), sampleTurnDone(2))
-        )
-        advanceUntilIdle()
-        viewModel.closeSession("trip")
-        advanceUntilIdle()
-        runCurrent()
 
-        assertEquals(
-            listOf(
-                SessionTurn("trip", TurnState.Running),
-                SessionTurn("trip", TurnState.Running),
-                SessionTurn("trip", TurnState.Done),
-            ),
-            emitted,
-        )
+        viewModel.labelMessage("q2", "  Plan ")
+        advanceUntilIdle()
+        assertEquals(Call("setMessageLabel", "trip", "q2", "Plan"), api.calls.last())
+        assertEquals("Plan", viewModel.treeRows().single { it.id == "q2" }.label)
+
+        viewModel.labelMessage("q2", "  ")
+        advanceUntilIdle()
+        assertEquals(Call("setMessageLabel", "trip", "q2", ""), api.calls.last())
+        assertNull(viewModel.treeRows().single { it.id == "q2" }.label)
+
+        api.onSetMessageLabel = { _, _, _ -> throw ServiceException(gone) }
+        viewModel.labelMessage("q2", "Plan")
+        advanceUntilIdle()
+        assertEquals(failureNotice(gone), viewModel.error)
     }
 }

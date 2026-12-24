@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.data
 
 import com.russhwolf.settings.MapSettings
+import io.github.mistvesper.lemma.surface.ModelChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -38,9 +39,9 @@ class SettingsRepositoryTest {
     @Test
     fun storesTheDefaultModel() {
         val repo = SettingsRepository(MapSettings())
-        assertNull(repo.getModelSelection())
+        assertNull(repo.getModelChoice())
 
-        repo.setModelSelection(ModelSelection("openai", "gpt-4o"))
-        assertEquals(ModelSelection("openai", "gpt-4o"), repo.getModelSelection())
+        repo.setModelChoice(ModelChoice("openai", "gpt-4o"))
+        assertEquals(ModelChoice("openai", "gpt-4o"), repo.getModelChoice())
     }
 }

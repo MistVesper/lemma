@@ -31,6 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.i18n.UiText
+import io.github.mistvesper.lemma.i18n.failureText
+import io.github.mistvesper.lemma.surface.ClientFailure
+import io.github.mistvesper.lemma.surface.TreeRow
+import io.github.mistvesper.lemma.surface.TreeRowKind
+import io.github.mistvesper.lemma.surface.TreeTitle
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaTextField
@@ -46,15 +52,16 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The session [tree] in a sheet titled with its path count, with a search field and filters above
- * its rows. Linear runs share one column and the rows below a fork indent; the shown path comes
- * first with brand dots and its leaf a completion square, while the other branches fade. Tapping a
- * row calls [onSelect] while [navigable]; a long press edits its label for [onSaveLabel], where an
- * empty label clears it.
+ * The session tree of [rows] in a sheet titled with its [pathCount], with a search field and
+ * filters above the rows. Linear runs share one column and the rows below a fork indent; the shown
+ * path comes first with brand dots and its leaf a completion square, while the other branches fade.
+ * Tapping a row calls [onSelect] while [navigable]; a long press edits its label for [onSaveLabel],
+ * where an empty label clears it.
  */
 @Composable
 internal fun SessionTreeSheet(
-    tree: SessionTree,
+    rows: List<TreeRow>,
+    pathCount: Int,
     navigable: Boolean,
     onSelect: (TreeRow) -> Unit,
     onSaveLabel: (id: String, label: String) -> Unit,
@@ -63,14 +70,13 @@ internal fun SessionTreeSheet(
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(TreeFilter.All) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    val titles = tree.rows.map { it.title.text() }
+    val titles = rows.map { it.title.uiText().text() }
     val needle = query.trim()
-    val visible = tree.rows.zip(titles).filter { (row, title) -> filter.shows(row, title, needle) }
+    val visible = rows.zip(titles).filter { (row, title) -> filter.shows(row, title, needle) }
 
     LemmaBottomSheet(
         onDismiss = onDismiss,
-        title =
-            pluralStringResource(Res.plurals.session_tree_button, tree.pathCount, tree.pathCount),
+        title = pluralStringResource(Res.plurals.session_tree_button, pathCount, pathCount),
     ) {
         Text(
             text = stringResource(Res.string.session_tree_hint_touch),
@@ -118,7 +124,7 @@ internal fun SessionTreeSheet(
         }
     }
 
-    tree.rows
+    rows
         .firstOrNull { it.id == editingId }
         ?.let { row ->
             TreeLabelDialog(
@@ -131,6 +137,12 @@ internal fun SessionTreeSheet(
             )
         }
 }
+
+private fun TreeTitle.uiText(): UiText =
+    when (this) {
+        is TreeTitle.Text -> UiText.Raw(v1)
+        is TreeTitle.Failed -> failureText(ClientFailure.Answered(v1))
+    }
 
 @Composable
 private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
@@ -168,7 +180,7 @@ private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLong
                     onLongClick = onLongClick,
                     onClick = onClick,
                 )
-                .padding(start = 6.dp + 16.dp * row.depth, end = 6.dp),
+                .padding(start = 6.dp + 16.dp * row.rails.size, end = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -195,7 +207,7 @@ private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLong
             color =
                 when {
                     !row.onPath -> LemmaTheme.colors.subtleForeground
-                    row.question -> LemmaTheme.colors.foreground
+                    row.kind == TreeRowKind.QUESTION -> LemmaTheme.colors.foreground
                     else -> LemmaTheme.colors.mutedForeground
                 },
             maxLines = 1,

@@ -1,7 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.saveable.Saver
-import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.surface.TurnView
 import io.github.mistvesper.lemma.ui.components.MarkdownChunk
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 
@@ -21,7 +21,7 @@ internal sealed interface SessionSheet {
     data class Code(val messageId: String, val blockIndex: Int) : SessionSheet
 }
 
-/** A code block's text and language, looked up by message ID in the active path. */
+/** A code block's text and language, looked up by reply ID on the active path. */
 internal data class ResolvedCodeBlock(val code: String, val language: String?)
 
 internal val SessionSheetSaver: Saver<SessionSheet, String> =
@@ -54,14 +54,16 @@ internal fun decodeSessionSheet(raw: String): SessionSheet =
         else -> SessionSheet.None
     }
 
-/** Resolves code chunk [blockIndex] inside message [messageId], or null when unavailable. */
+/** Resolves code chunk [blockIndex] of the reply [messageId], or null when unavailable. */
 internal fun findCodeBlock(
-    messages: List<Message>,
+    turns: List<TurnView>,
     messageId: String,
     blockIndex: Int,
 ): ResolvedCodeBlock? {
-    val message = messages.firstOrNull { it.id == messageId } ?: return null
-    val chunk =
-        splitMarkdownChunks(message.content).getOrNull(blockIndex) as? MarkdownChunk.CodeFence
+    val reply = turns.firstNotNullOfOrNull { turn ->
+        turn.reply?.takeIf { it.messageId == messageId }
+    }
+    val chunks = splitMarkdownChunks(reply?.text ?: return null)
+    val chunk = chunks.getOrNull(blockIndex) as? MarkdownChunk.CodeFence
     return chunk?.let { ResolvedCodeBlock(it.code, it.language) }
 }

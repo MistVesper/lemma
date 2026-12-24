@@ -1,5 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,22 +9,27 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.core.InputDelivery
-import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.client.detail
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
-import io.github.mistvesper.lemma.data.ModelSelection
+import io.github.mistvesper.lemma.core.TurnParams
+import io.github.mistvesper.lemma.core.WebSearchMode
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
+import io.github.mistvesper.lemma.surface.ClientFailure
+import io.github.mistvesper.lemma.surface.LabelInput
+import io.github.mistvesper.lemma.surface.ModelChoice
+import io.github.mistvesper.lemma.surface.RegenerateInput
+import io.github.mistvesper.lemma.surface.RewindInput
+import io.github.mistvesper.lemma.surface.SubmitInput
+import io.github.mistvesper.lemma.surface.SurfaceInput
+import io.github.mistvesper.lemma.surface.TurnTarget
+import io.github.mistvesper.lemma.uniffi.pickModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.session_draft_save_failed
@@ -39,32 +45,40 @@ internal class AgentViewModel(
     private val api: LemmaApi,
     private val settings: SettingsRepository,
     private val savedState: SavedStateHandle,
-    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val resumeBackoffMillis: Long = DEFAULT_RESUME_BACKOFF_MILLIS,
-    private val commitIntervalMillis: Long = STREAM_COMMIT_INTERVAL_MS,
+    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+    private val surfaceLane = defaultDispatcher.limitedParallelism(1)
     private var startingTurn by mutableStateOf(false)
-    private var providersLoaded = false
-    private var pendingSessionPath: List<Message>? = null
     private val drafts =
         DraftSync(
             api,
             viewModelScope,
             onLoadFailed = { error = failureNotice(it) },
-            onSaveFailed = {
-                error =
-                    FailureNotice(
-                        UiText.Resource(
-                            Res.string.session_draft_save_failed,
-                            listOf(failureText(it)),
-                        ),
-                        it.detail,
-                    )
-            },
+            onSaveFailed = { error = draftSaveNotice(it) },
         )
-    private val _turns = MutableSharedFlow<SessionTurn>(extraBufferCapacity = Channel.UNLIMITED)
+    private val host =
+        object : SessionHost {
+            override fun replaceDraft(sessionId: String, text: String) {
+                if (openSession?.id == sessionId) {
+                    changeInput(text)
+                } else {
+                    drafts.change(sessionId, text)
+                    drafts.flush()
+                }
+            }
 
-    val turns: SharedFlow<SessionTurn> = _turns.asSharedFlow()
+            override fun restoreDraft(sessionId: String, text: String) {
+                val typed = if (openSession?.id == sessionId) input else drafts.textOf(sessionId)
+                if (typed.isEmpty()) replaceDraft(sessionId, text)
+            }
+
+            override fun notify(failure: ClientFailure) {
+                error = failureNotice(failure)
+            }
+        }
+
+    /** The model picked for the open session, until another one opens. */
+    private var picked by mutableStateOf<ModelChoice?>(null)
 
     var openSession by mutableStateOf<OpenSession?>(null)
         private set
@@ -75,66 +89,29 @@ internal class AgentViewModel(
     var providers by mutableStateOf<List<Provider>>(emptyList())
         private set
 
-    var selection by mutableStateOf<ModelSelection?>(null)
-        private set
-
     var error by mutableStateOf<FailureNotice?>(null)
         private set
 
-    /** The entries along the active path: the closed turns, then the running one. */
-    val entries: List<MessageEntry>
-        get() = conversation?.entries.orEmpty()
-
-    /** The messages along the active path, oldest first. */
-    val path: List<Message>
-        get() = conversation?.path.orEmpty()
-
-    /** The run the open session watches, or null while none runs. */
-    val live: LiveState?
-        get() = openSession?.live
+    /**
+     * The model of the next turn: the picked one, else that of the latest reply, else the saved
+     * one, else the first one offered; null when no provider offers any.
+     */
+    val selection: ModelChoice? by derivedStateOf {
+        pickModel(providers, picked ?: openSession?.lastModel, settings.getModelChoice())
+    }
 
     val turnRunning: Boolean
-        get() = startingTurn || openSession?.turnRunning == true
-
-    /** The steps of the running turn's reply. */
-    val liveSteps: List<TurnStep>
-        get() = conversation?.liveReply?.steps.orEmpty()
-
-    /** When the running turn's question was sent, in epoch milliseconds, or null when unknown. */
-    val turnStartedAt: Long?
-        get() = conversation?.startedAt
-
-    /** The failed reply that ended the last closed turn, or null while a turn runs. */
-    val turnFailure: TurnFailure?
-        get() = openSession?.takeIf { !turnRunning }?.turnFailure()
-
-    val rewinding: Boolean
-        get() = openSession?.rewinding == true
-
-    private val conversation: Conversation?
-        get() = openSession?.conversation
+        get() = startingTurn || openSession?.status?.run != null
 
     init {
         val restored = savedState.get<String>(KEY_OPEN_SESSION)
-        if (restored == null) loadDraft(null) else open(restored)
+        if (restored == null) openDraft(null) else open(restored)
     }
 
-    /** Lazily computes the message tree of the open session; null when no session is open. */
-    fun buildSessionTree(): SessionTree? = openSession?.buildTree()
-
-    /** Reloads providers while preserving an open session's last-used model selection. */
     fun loadProviders() {
         viewModelScope.launch {
             try {
-                val loaded = api.listProviders().providers
-                providers = loaded
-                providersLoaded = true
-                val pending = pendingSessionPath
-                pendingSessionPath = null
-                selection =
-                    pending?.let { lastUsedSelection(it, loaded) }
-                        ?: selection?.takeIf { it.isOffered(loaded) }
-                        ?: defaultSelection(loaded, settings.getModelSelection())
+                providers = api.listProviders().providers
             } catch (e: ServiceException) {
                 error = failureNotice(e.failure)
             }
@@ -142,17 +119,19 @@ internal class AgentViewModel(
     }
 
     fun newSession() {
-        close()
-        selection = defaultSelection(providers, settings.getModelSelection())
+        leave()
+        savedState.remove<String>(KEY_OPEN_SESSION)
+        openDraft(null)
     }
 
     fun selectSession(session: Session) {
         if (session.id != openSession?.id) open(session.id)
     }
 
+    /** Leaves the deleted session [sessionId] when it is open, and drops its draft. */
     fun closeSession(sessionId: String) {
-        drafts.change(sessionId, "")
-        if (openSession?.id == sessionId) close()
+        drafts.forget(sessionId)
+        if (openSession?.id == sessionId) newSession()
     }
 
     fun showError(notice: FailureNotice) {
@@ -169,29 +148,26 @@ internal class AgentViewModel(
         drafts.flush()
     }
 
-    fun selectModel(selection: ModelSelection) {
-        this.selection = selection
-        settings.setModelSelection(selection)
+    fun selectModel(choice: ModelChoice) {
+        settings.setModelChoice(choice)
+        picked = choice
     }
 
+    /** Sends the input to the open session, or to the one [createSession] returns. */
     fun send(createSession: suspend () -> Session) {
-        val text = input.trim()
-        if (text.isEmpty() || startingTurn) return
+        if (startingTurn) return
+        val submit = submitInput() ?: return
         openSession?.let { session ->
-            clearInput(session.id)
-            if (session.turnRunning) {
-                session.enqueue(text, selection, InputDelivery.FOLLOW_UP)
-            } else {
-                session.send(text, selection, null)
-            }
+            changeInput("")
+            session.apply(SurfaceInput.Submit(submit))
             return
         }
         startingTurn = true
         viewModelScope.launch {
             try {
                 val session = createSession()
-                clearInput(null)
-                show(session.id).send(text, selection, null)
+                changeInput("")
+                open(session.id).apply(SurfaceInput.Submit(submit))
             } catch (e: ServiceException) {
                 error = failureNotice(e.failure)
             } finally {
@@ -200,99 +176,91 @@ internal class AgentViewModel(
         }
     }
 
+    /** Sends the input into the running turn; does nothing while none runs. */
     fun steer() {
-        val session = openSession?.takeIf { it.turnRunning } ?: return
-        val text = input.trim()
-        if (text.isEmpty()) return
-        clearInput(session.id)
-        session.enqueue(text, selection, InputDelivery.STEER)
+        val session = openSession?.takeIf { it.status.run != null } ?: return
+        val submit = submitInput() ?: return
+        changeInput("")
+        session.apply(SurfaceInput.Steer(submit))
     }
 
     fun stop() {
-        openSession?.stop()
+        openSession?.apply(SurfaceInput.Stop)
     }
 
-    fun regenerate(messageId: String) {
-        if (turnRunning) return
-        openSession?.regenerate(messageId, selection)
+    /** Loads the open session again after its messages could not be loaded. */
+    fun reload() {
+        openSession?.apply(SurfaceInput.Load)
     }
 
-    fun retry() {
-        turnFailure?.let { regenerate(it.messageId) }
+    fun regenerate(questionId: String) {
+        openSession?.apply(SurfaceInput.Regenerate(RegenerateInput(questionId, turnTarget())))
     }
 
     fun switchLeaf(messageId: String) {
-        if (!turnRunning) openSession?.switchLeaf(messageId)
+        openSession?.apply(SurfaceInput.SelectLeaf(messageId))
     }
 
     fun rewind(questionId: String) {
-        if (turnRunning) return
-        openSession?.rewind(questionId, input)?.let(::changeInput)
+        openSession?.apply(SurfaceInput.Rewind(RewindInput(questionId, input)))
     }
 
     fun cancelRewind() {
-        openSession?.cancelRewind()?.let(::changeInput)
+        openSession?.apply(SurfaceInput.CancelRewind)
     }
 
     fun labelMessage(messageId: String, label: String) {
-        openSession?.label(messageId, label.trim())
+        openSession?.apply(SurfaceInput.SetLabel(LabelInput(messageId, label)))
     }
 
     fun dismissError() {
         error = null
     }
 
-    private fun open(sessionId: String) {
-        pendingSessionPath = null
-        show(sessionId).load { newestFirst ->
-            if (providersLoaded) {
-                selection =
-                    lastUsedSelection(newestFirst, providers)
-                        ?: defaultSelection(providers, settings.getModelSelection())
-            } else {
-                pendingSessionPath = newestFirst
-            }
-        }
+    override fun onCleared() {
+        leave()
     }
 
-    private fun show(sessionId: String): OpenSession {
-        cancelRewind()
-        openSession?.close()
+    private fun open(sessionId: String): OpenSession {
+        leave()
         savedState[KEY_OPEN_SESSION] = sessionId
-        loadDraft(sessionId)
-        return OpenSession(
-                id = sessionId,
-                api = api,
-                parent = viewModelScope,
-                defaultDispatcher = defaultDispatcher,
-                onTurn = { _turns.tryEmit(SessionTurn(sessionId, it)) },
-                onError = { error = it },
-                resumeBackoffMillis = resumeBackoffMillis,
-                commitIntervalMillis = commitIntervalMillis,
-            )
-            .also { openSession = it }
+        val session = OpenSession(sessionId, api, viewModelScope, surfaceLane, host)
+        openSession = session
+        openDraft(sessionId)
+        session.apply(SurfaceInput.Load)
+        return session
     }
 
-    private fun close() {
-        cancelRewind()
-        openSession?.close()
+    /** Closes the open session, which returns its unsent text to its stored draft. */
+    private fun leave() {
+        val left = openSession
         openSession = null
-        pendingSessionPath = null
-        savedState.remove<String>(KEY_OPEN_SESSION)
-        loadDraft(null)
+        picked = null
+        left?.close()
     }
 
     /**
      * Clears the input and shows the stored draft of [sessionId] once it loads; [DraftSync] drops
      * the read when the input changes or another session opens first.
      */
-    private fun loadDraft(sessionId: String?) {
+    private fun openDraft(sessionId: String?) {
         input = ""
         drafts.open(sessionId) { input = it }
     }
 
-    private fun clearInput(sessionId: String?) {
-        input = ""
-        drafts.change(sessionId, "")
+    /** The trimmed input with what its turn runs on; null while it is blank or without a model. */
+    private fun submitInput(): SubmitInput? {
+        val text = input.trim().ifEmpty { null } ?: return null
+        return turnTarget()?.let { SubmitInput(text, it) }
+    }
+
+    private fun turnTarget(): TurnTarget? = selection?.let {
+        TurnTarget(it, WebSearchMode.OFF, TurnParams.ModelDefaults)
     }
 }
+
+private fun draftSaveNotice(failure: ClientFailure): FailureNotice =
+    FailureNotice(
+        UiText.Resource(Res.string.session_draft_save_failed, listOf(failureText(failure))),
+        failure.detail,
+    )

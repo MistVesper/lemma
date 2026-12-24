@@ -1,8 +1,8 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -33,13 +33,19 @@ internal class DraftSync(
     private val revisions = mutableMapOf<String?, Int>()
     private val queues = mutableMapOf<String?, Mutex>()
     private val failing = mutableSetOf<String?>()
+    private val forgotten = mutableSetOf<String?>()
     private var opened = 0
+
+    /** The latest text of [sessionId] typed or read here; empty when there is none. */
+    fun textOf(sessionId: String?): String =
+        waiting[sessionId]?.first ?: stored[sessionId].orEmpty()
 
     /**
      * Saves [text] as the draft of [sessionId]: empty text at once, other text after
      * [DRAFT_SAVE_DELAY_MILLIS] without a further change of that key.
      */
     fun change(sessionId: String?, text: String) {
+        if (sessionId in forgotten) return
         revisions[sessionId] = (revisions[sessionId] ?: 0) + 1
         waiting.remove(sessionId)?.let { (_, job) -> job.cancel() }
         if (stored[sessionId] == text) return
@@ -54,6 +60,12 @@ internal class DraftSync(
                     waiting.remove(sessionId)
                     save(sessionId, text)
                 }
+    }
+
+    /** Deletes the draft of [sessionId], whose session is gone, and ignores its later changes. */
+    fun forget(sessionId: String) {
+        change(sessionId, "")
+        forgotten += sessionId
     }
 
     /**

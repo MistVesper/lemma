@@ -1,38 +1,48 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
-import io.github.mistvesper.lemma.core.Message
+import io.github.mistvesper.lemma.surface.ReplyView
+import io.github.mistvesper.lemma.surface.StepSummary
+import io.github.mistvesper.lemma.surface.StepView
+import io.github.mistvesper.lemma.surface.TurnState
+import io.github.mistvesper.lemma.surface.TurnView
 import io.github.mistvesper.lemma.ui.components.MarkdownChunk
 import io.github.mistvesper.lemma.ui.components.splitMarkdownChunks
 
 /**
- * One row of the virtualized message list: a question, or one part of a reply, so a long reply
- * composes only the markdown chunks on screen. [startsEntry] marks the first row of its entry.
+ * One row of the virtualized message list: a question, or one part of its reply, so a long reply
+ * composes only the markdown chunks on screen. [startsEntry] marks a question and the first row of
+ * a reply.
  */
 @Immutable
 internal sealed interface MessageRow {
     val key: String
     val startsEntry: Boolean
 
-    /** A user [message]. */
+    /** The question [text] of the turn [turnKey]. */
     @Immutable
-    data class Question(val message: Message) : MessageRow {
-        override val key: String
-            get() = message.id
+    data class Question(val turnKey: String, val text: String) : MessageRow {
+        override val key
+            get() = turnKey
 
         override val startsEntry
             get() = true
     }
 
-    /** The step timeline of [reply], and the thinking hint while its final step shows nothing. */
+    /** The timeline of [steps], and the thinking hint while the turn is [pending]. */
     @Immutable
-    data class Steps(val reply: MessageEntry.Reply, override val startsEntry: Boolean) :
-        MessageRow {
+    data class Steps(
+        val turnKey: String,
+        val steps: List<StepView>,
+        val summary: StepSummary,
+        val pending: Boolean,
+        override val startsEntry: Boolean,
+    ) : MessageRow {
         override val key
-            get() = "${reply.key}:steps"
+            get() = "$turnKey:steps"
     }
 
-    /** The markdown [chunk] of the text of the reply step [messageId]. */
+    /** The markdown [chunk] of the reply [messageId]. */
     @Immutable
     data class Text(
         val messageId: String,
@@ -44,29 +54,47 @@ internal sealed interface MessageRow {
     }
 
     /**
-     * How [reply] ended, read from its [closed] final step: its stop notice, its failure line, or
-     * its actions once it is done.
+     * How a closed turn ended, told by its [state]: a stop notice, a failure line, or the actions
+     * on its [reply] and on the question [questionId] once it is done.
      */
     @Immutable
     data class Outcome(
-        val reply: MessageEntry.Reply,
-        val closed: Message,
+        val turnKey: String,
+        val questionId: String?,
+        val state: TurnState,
+        val reply: ReplyView?,
         override val startsEntry: Boolean,
     ) : MessageRow {
         override val key
-            get() = "${reply.key}:outcome"
+            get() = "$turnKey:outcome"
     }
 }
 
-/** The rows of [reply]: its steps, the chunks of its final step's text, then how it ended. */
-internal fun replyRows(reply: MessageEntry.Reply): List<MessageRow> {
-    val rows = mutableListOf<MessageRow>()
-    if (reply.steps.isNotEmpty() || reply.pending) rows += MessageRow.Steps(reply, rows.isEmpty())
-    reply.finalReply?.let { step ->
-        for (chunk in splitMarkdownChunks(step.content)) {
-            rows += MessageRow.Text(step.id, chunk, rows.isEmpty())
+/** The rows of [turn]: its question, its steps, the chunks of its reply, then how it ended. */
+internal fun messageRows(turn: TurnView): List<MessageRow> = buildList {
+    add(MessageRow.Question(turn.key, turn.question))
+    if (turn.steps.isNotEmpty() || turn.pending) {
+        add(MessageRow.Steps(turn.key, turn.steps, turn.summary, turn.pending, startsEntry = true))
+    }
+    turn.reply?.let { reply ->
+        for (chunk in splitMarkdownChunks(reply.text)) {
+            add(MessageRow.Text(reply.messageId, chunk, startsEntry = size == 1))
         }
     }
-    reply.closedReply?.let { rows += MessageRow.Outcome(reply, it, rows.isEmpty()) }
-    return rows
+    when (turn.state) {
+        TurnState.Done,
+        TurnState.Aborted,
+        is TurnState.Failed ->
+            add(
+                MessageRow.Outcome(
+                    turnKey = turn.key,
+                    questionId = turn.questionId,
+                    state = turn.state,
+                    reply = turn.reply,
+                    startsEntry = size == 1,
+                )
+            )
+        TurnState.Open,
+        TurnState.Unanswered -> Unit
+    }
 }

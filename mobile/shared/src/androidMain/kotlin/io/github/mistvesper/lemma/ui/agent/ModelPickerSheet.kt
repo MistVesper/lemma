@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.data.ModelSelection
+import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaButton
@@ -42,8 +42,8 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun ModelPickerSheet(
     providers: List<Provider>,
-    selection: ModelSelection?,
-    onSelect: (ModelSelection) -> Unit,
+    selection: ModelChoice?,
+    onSelect: (ModelChoice) -> Unit,
     onManageProviders: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -67,8 +67,9 @@ internal fun ModelPickerSheet(
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
-                    items(provider.models, key = { "${provider.id}/${it.id}" }) { model ->
-                        val option = ModelSelection(provider.id, model.id)
+                    val offered = provider.models.filter { it.enabled }
+                    items(offered, key = { "${provider.id}/${it.id}" }) { model ->
+                        val option = ModelChoice(provider.id, model.id)
                         ModelRow(
                             name = model.id,
                             selected = option == selection,

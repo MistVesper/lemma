@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.surface.StepSummary
+import io.github.mistvesper.lemma.surface.StepView
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.LemmaDisclosureChevron
 import io.github.mistvesper.lemma.ui.components.lemmaDisclosure
@@ -35,20 +37,25 @@ import lemma.mobile.shared.generated.resources.agent_step_count
 import org.jetbrains.compose.resources.pluralStringResource
 
 /**
- * A reply's thinking and tool calls in the order they happened, collapsed under a summary of what
+ * A reply's thinking and tool calls in the order they happened, collapsed under a [summary] of what
  * it did and how many steps it took. Each row names its step's verb, argument, backend, and
  * failure; tapping a row calls [onOpenStep]. [key] keeps the open state across recompositions.
  */
 @Composable
-internal fun StepTimeline(steps: List<TurnStep>, key: String, onOpenStep: (TurnStep) -> Unit) {
+internal fun StepTimeline(
+    steps: List<StepView>,
+    summary: StepSummary,
+    key: String,
+    onOpenStep: (stepId: String) -> Unit,
+) {
     var open by rememberSaveable(key) { mutableStateOf(false) }
-    val summary =
-        stepSummary(steps)
+    val stepCount = pluralStringResource(Res.plurals.agent_step_count, steps.size, steps.size)
+    val title =
+        summaryParts(summary)
             .map { it.text() }
+            .filter { it.isNotEmpty() }
             .joinToString(" · ")
-            .ifEmpty {
-                pluralStringResource(Res.plurals.agent_step_count, steps.size, steps.size)
-            }
+            .ifEmpty { stepCount }
     Column {
         Row(
             modifier =
@@ -62,7 +69,7 @@ internal fun StepTimeline(steps: List<TurnStep>, key: String, onOpenStep: (TurnS
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = summary,
+                text = title,
                 style = LemmaTheme.typography.small.copy(fontWeight = FontWeight.Medium),
                 color = LemmaTheme.colors.mutedForeground,
                 maxLines = 1,
@@ -70,7 +77,7 @@ internal fun StepTimeline(steps: List<TurnStep>, key: String, onOpenStep: (TurnS
                 modifier = Modifier.weight(1f, fill = false),
             )
             Text(
-                text = pluralStringResource(Res.plurals.agent_step_count, steps.size, steps.size),
+                text = stepCount,
                 style = LemmaTheme.typography.caption,
                 color = LemmaTheme.colors.subtleForeground,
                 maxLines = 1,
@@ -79,14 +86,14 @@ internal fun StepTimeline(steps: List<TurnStep>, key: String, onOpenStep: (TurnS
         }
         AnimatedVisibility(open) {
             Column(modifier = Modifier.padding(top = 2.dp)) {
-                for (step in steps) StepRow(step) { onOpenStep(step) }
+                for (step in steps) StepRow(step) { onOpenStep(step.id) }
             }
         }
     }
 }
 
 @Composable
-private fun StepRow(step: TurnStep, onClick: () -> Unit) {
+private fun StepRow(step: StepView, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -98,7 +105,7 @@ private fun StepRow(step: TurnStep, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = stepVerb(step).text(),
+            text = stepVerb(step.label).text(),
             style = LemmaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
             color =
                 if (step.isError) LemmaTheme.colors.warning else LemmaTheme.colors.mutedForeground,
@@ -136,6 +143,6 @@ private fun StepRow(step: TurnStep, onClick: () -> Unit) {
 /** The style of [step]'s argument: small text for prose, monospaced captions for code. */
 @Composable
 @ReadOnlyComposable
-internal fun stepArgumentStyle(step: TurnStep) =
+internal fun stepArgumentStyle(step: StepView) =
     if (step.plainArgument) LemmaTheme.typography.small
     else LemmaTheme.typography.caption.copy(fontFamily = FontFamily.Monospace)

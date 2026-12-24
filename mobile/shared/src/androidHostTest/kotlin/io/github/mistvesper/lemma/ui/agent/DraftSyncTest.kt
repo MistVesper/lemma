@@ -1,9 +1,9 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
@@ -131,5 +131,35 @@ class DraftSyncTest {
             listOf<Pair<String?, String>>("s1" to "slow", "s1" to "", "s1" to "ok", "s1" to ""),
             api.draftWrites,
         )
+    }
+
+    @Test
+    fun theLatestTextOfAKeyIsKnownBeforeAndAfterItsSaveAndOnceItIsRead() = runTest {
+        api.drafts["s2"] = "stored"
+        val drafts = drafts()
+        val unknown = drafts.textOf("s2")
+
+        drafts.change("s1", "typed")
+        val waiting = drafts.textOf("s1")
+        drafts.open("s2") { loaded += it }
+        runCurrent()
+
+        assertEquals(
+            listOf("", "typed", "typed", "stored"),
+            listOf(unknown, waiting, drafts.textOf("s1"), drafts.textOf("s2")),
+        )
+    }
+
+    @Test
+    fun aForgottenKeyLosesItsDraftAndIgnoresLaterChanges() = runTest {
+        val drafts = drafts()
+
+        drafts.change("s1", "typed")
+        drafts.forget("s1")
+        drafts.change("s1", "late")
+        drafts.flush()
+        runCurrent()
+
+        assertEquals(listOf<Pair<String?, String>>("s1" to ""), api.draftWrites)
     }
 }

@@ -17,30 +17,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.mistvesper.lemma.surface.RunView
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_queued_count
+import lemma.mobile.shared.generated.resources.agent_reconnecting
+import lemma.mobile.shared.generated.resources.agent_running_tool
 import lemma.mobile.shared.generated.resources.agent_stop_short
+import lemma.mobile.shared.generated.resources.agent_thinking_in_progress
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val TICK_MILLIS = 100L
 
 /**
- * The running turn's [step] with any positive [queuedCount], the time since [startedAt], in epoch
- * milliseconds, ticking on the frame clock when it is known, and an action that stops the turn;
- * [warn] marks a stream that reconnects after it broke.
+ * What [run] does now, how many messages wait for its turn, the time since that turn's question
+ * ticking on the frame clock, and an action that stops the turn; a warning color marks a broken
+ * watch.
  */
 @Composable
-internal fun RunningStatusRow(
-    step: String,
-    startedAt: Long?,
-    queuedCount: Int,
-    warn: Boolean,
-    onStop: () -> Unit,
-) {
+internal fun RunningStatusRow(run: RunView, onStop: () -> Unit) {
+    val startedAt = run.startedAt
     val elapsed by
         produceState<Long?>(null, startedAt) {
             if (startedAt == null) {
@@ -64,25 +63,26 @@ internal fun RunningStatusRow(
                 modifier =
                     Modifier.size(6.dp)
                         .background(
-                            if (warn) LemmaTheme.colors.warning else LemmaTheme.colors.brand,
+                            if (run.reconnecting) LemmaTheme.colors.warning
+                            else LemmaTheme.colors.brand,
                             CircleShape,
                         )
             )
             Text(
-                text = step,
+                text = run.activity(),
                 style = LemmaTheme.typography.small,
                 color = LemmaTheme.colors.foreground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (queuedCount > 0) {
+            if (run.queuedCount > 0) {
                 Text(
                     text =
                         pluralStringResource(
                             Res.plurals.agent_queued_count,
-                            queuedCount,
-                            queuedCount,
+                            run.queuedCount,
+                            run.queuedCount,
                         ),
                     style = LemmaTheme.typography.caption,
                     color = LemmaTheme.colors.mutedForeground,
@@ -102,5 +102,15 @@ internal fun RunningStatusRow(
                 onClick = onStop,
             )
         }
+    }
+}
+
+@Composable
+private fun RunView.activity(): String {
+    val tool = runningTool
+    return when {
+        reconnecting -> stringResource(Res.string.agent_reconnecting)
+        tool == null -> stringResource(Res.string.agent_thinking_in_progress)
+        else -> stringResource(Res.string.agent_running_tool, tool)
     }
 }

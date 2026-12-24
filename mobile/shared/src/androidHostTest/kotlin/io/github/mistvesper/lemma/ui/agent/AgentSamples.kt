@@ -6,7 +6,13 @@ import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.core.ThinkingBlock
 import io.github.mistvesper.lemma.core.ToolCallBlock
-import io.github.mistvesper.lemma.core.ToolResult
+import io.github.mistvesper.lemma.surface.ReplyView
+import io.github.mistvesper.lemma.surface.StepLabel
+import io.github.mistvesper.lemma.surface.StepState
+import io.github.mistvesper.lemma.surface.StepSummary
+import io.github.mistvesper.lemma.surface.StepView
+import io.github.mistvesper.lemma.surface.TurnState
+import io.github.mistvesper.lemma.surface.TurnView
 
 /** A text block of [text]. */
 fun textOf(text: String): ContentBlock = ContentBlock.Text(text)
@@ -60,33 +66,47 @@ fun stepOf(
         contentFiltered = false,
     )
 
-/** The settled result [id] of call [callId] under [parentId] with [output]. */
-fun resultOf(
-    id: String,
-    parentId: String?,
-    callId: String,
-    output: String = "out",
-    isError: Boolean = false,
-): Message =
-    Message(
-        id = id,
-        parentId = parentId,
-        role = MessageRole.TOOL,
-        blocks = listOf(textOf(output)),
-        providerId = null,
-        model = null,
-        status = MessageStatus.DONE,
-        createdAt = 0L,
-        failure = null,
-        toolResult =
-            ToolResult(
-                toolCallId = callId,
-                toolName = "bash",
-                isError = isError,
-                details = null,
-                startedAt = null,
-                finishedAt = null,
-            ),
-        label = null,
+/** The turn [key] asking its key, in [state] with [reply] and no steps. */
+fun turnViewOf(key: String, state: TurnState, reply: ReplyView? = null): TurnView =
+    TurnView(
+        key = key,
+        questionId = key,
+        question = key,
+        askedAt = 0L,
+        state = state,
+        pending = false,
+        reply = reply,
+        steps = emptyList(),
+        summary = StepSummary(thinking = null, actions = emptyList()),
+    )
+
+/** The reply [messageId] saying [text], from the model [model] of [providerId]. */
+fun replyViewOf(
+    messageId: String,
+    text: String = "",
+    providerId: String? = null,
+    model: String? = null,
+): ReplyView =
+    ReplyView(
+        messageId = messageId,
+        text = text,
+        providerId = providerId,
+        model = model,
+        elapsedMs = null,
         contentFiltered = false,
+    )
+
+/** A finished step doing what [label] says with [argument]. */
+fun stepViewOf(label: StepLabel, argument: String = ""): StepView =
+    StepView(
+        id = "a1:0",
+        label = label,
+        argument = argument,
+        plainArgument = false,
+        state = StepState.DONE,
+        startedAt = null,
+        finishedAt = null,
+        via = null,
+        isError = false,
+        selfHealed = false,
     )

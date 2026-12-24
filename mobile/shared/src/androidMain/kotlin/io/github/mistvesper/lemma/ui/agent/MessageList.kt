@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,8 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
-import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.Provider
+import io.github.mistvesper.lemma.surface.ReplyView
+import io.github.mistvesper.lemma.surface.TurnState
+import io.github.mistvesper.lemma.surface.TurnView
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
@@ -47,21 +50,21 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The shown [entries], oldest first, kept at the newest while the reader stays there. Each entry
- * shows as [MessageRow]s, so a long reply composes only the markdown chunks on screen; settled
- * entries keep their rows across streaming frames so Compose skips recomposing them.
+ * The shown [turns], oldest first, kept at the newest while the reader stays there. Each turn shows
+ * as [MessageRow]s, so a long reply composes only the markdown chunks on screen; an unchanged turn
+ * keeps its rows across streaming frames so Compose skips recomposing them.
  */
 @Composable
 internal fun MessageList(
-    entries: List<MessageEntry>,
+    turns: List<TurnView>,
     providers: List<Provider>,
     canRegenerate: Boolean,
-    onRegenerate: (String) -> Unit,
-    onOpenStep: (TurnStep) -> Unit,
+    onRegenerate: (questionId: String) -> Unit,
+    onOpenStep: (stepId: String) -> Unit,
     onOpenCode: (messageId: String, blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (entries.isEmpty()) {
+    if (turns.isEmpty()) {
         EmptyState(modifier = modifier.fillMaxSize())
         return
     }
@@ -73,15 +76,13 @@ internal fun MessageList(
         }
     }
     var following by remember { mutableStateOf(true) }
-    val lastReply = entries.filterIsInstance<MessageEntry.Reply>().lastOrNull()
-    val lastUserId = entries.filterIsInstance<MessageEntry.Question>().lastOrNull()?.message?.id
-    val rows = entries.flatMap { it.rows }
+    val rows = turns.flatMap { turn -> key(turn.key) { remember(turn) { messageRows(turn) } } }
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
             .collect { scrolling -> following = !scrolling && atNewest }
     }
-    LaunchedEffect(lastUserId) {
+    LaunchedEffect(turns.last().key) {
         following = true
         listState.scrollToItem(0)
     }
@@ -100,21 +101,21 @@ internal fun MessageList(
             items(rows.asReversed(), key = { it.key }) { row ->
                 val gap = if (row.startsEntry) Modifier.padding(top = 8.dp) else Modifier
                 when (row) {
-                    is MessageRow.Question -> UserMessage(row.message.content, gap)
+                    is MessageRow.Question -> UserMessage(row.text, gap)
                     is MessageRow.Steps -> ReplySteps(row, onOpenStep, gap)
                     is MessageRow.Text -> ReplyText(row, onOpenCode, gap)
                     is MessageRow.Outcome -> {
-                        val finalReply = row.reply.finalReply
+                        val questionId = row.questionId
                         ReplyOutcome(
                             row = row,
-                            source = finalReply?.let { messageSource(it, providers) },
+                            source = row.reply?.let { messageSource(it, providers) },
                             onRegenerate =
                                 if (
                                     canRegenerate &&
-                                        finalReply != null &&
-                                        row.reply.key == lastReply?.key
+                                        questionId != null &&
+                                        row.state == TurnState.Done
                                 ) {
-                                    { onRegenerate(finalReply.id) }
+                                    { onRegenerate(questionId) }
                                 } else {
                                     null
                                 },
@@ -163,10 +164,10 @@ private fun ScrollToNewestButton(
     }
 }
 
-/** Who wrote [message]: the provider's name and the model, or the model alone. */
-internal fun messageSource(message: Message, providers: List<Provider>): String? {
-    val model = message.model?.takeIf { it.isNotEmpty() } ?: return null
-    val name = providers.find { it.id == message.providerId }?.name
+/** Who wrote [reply]: the provider's name and the model, or the model alone. */
+internal fun messageSource(reply: ReplyView, providers: List<Provider>): String? {
+    val model = reply.model?.takeIf { it.isNotEmpty() } ?: return null
+    val name = providers.find { it.id == reply.providerId }?.name
     return if (name.isNullOrEmpty()) model else "$name · $model"
 }
 

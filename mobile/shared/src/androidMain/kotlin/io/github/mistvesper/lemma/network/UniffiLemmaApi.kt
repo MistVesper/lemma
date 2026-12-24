@@ -1,9 +1,7 @@
 package io.github.mistvesper.lemma.network
 
-import io.github.mistvesper.lemma.client.ClientFailure
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
-import io.github.mistvesper.lemma.core.AbortSessionRequest
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CheckProviderRequest
 import io.github.mistvesper.lemma.core.CreateProviderRequest
@@ -14,30 +12,24 @@ import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.FetchModelsRequest
 import io.github.mistvesper.lemma.core.GetDraftRequest
-import io.github.mistvesper.lemma.core.ListMessagesReply
-import io.github.mistvesper.lemma.core.ListMessagesRequest
 import io.github.mistvesper.lemma.core.ListProvidersReply
-import io.github.mistvesper.lemma.core.Message
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.NewModelsRequest
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.RenameSessionRequest
 import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
-import io.github.mistvesper.lemma.core.SendInputReply
-import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionStatus
 import io.github.mistvesper.lemma.core.SetDraftRequest
-import io.github.mistvesper.lemma.core.SetMessageLabelRequest
-import io.github.mistvesper.lemma.core.SetSessionLeafRequest
 import io.github.mistvesper.lemma.core.SetWebProviderOrderRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.uniffi.EngineException
 import io.github.mistvesper.lemma.uniffi.LemmaEngine
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +52,21 @@ private const val PROVIDER_CALL_TIMEOUT_MILLIS = 15_000L
 @Suppress("InjectDispatcher")
 class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
 
+    override suspend fun call(request: Request): Reply =
+        withContext(Dispatchers.IO) {
+            try {
+                if (request.reachesProvider) {
+                    withTimeout(PROVIDER_CALL_TIMEOUT_MILLIS) { engine.call(request) }
+                } else {
+                    engine.call(request)
+                }
+            } catch (e: TimeoutCancellationException) {
+                throw ServiceException(ClientFailure.RequestTimeout, e)
+            } catch (e: EngineException) {
+                throw e.toServiceException()
+            }
+        }
+
     override suspend fun listSessions(): List<Session> =
         call(Request.ListSessions).expect<Reply.ListSessions>().v1
 
@@ -74,22 +81,6 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
     override suspend fun deleteSession(id: String) {
         call(Request.DeleteSession(DeleteSessionRequest(id)))
     }
-
-    override suspend fun listMessages(sessionId: String): ListMessagesReply =
-        call(Request.ListMessages(ListMessagesRequest(sessionId))).expect<Reply.ListMessages>().v1
-
-    override suspend fun setSessionLeaf(sessionId: String, leafId: String?) {
-        call(Request.SetSessionLeaf(SetSessionLeafRequest(sessionId, leafId)))
-    }
-
-    override suspend fun setMessageLabel(
-        sessionId: String,
-        messageId: String,
-        label: String,
-    ): Message =
-        call(Request.SetMessageLabel(SetMessageLabelRequest(sessionId, messageId, label)))
-            .expect<Reply.SetMessageLabel>()
-            .v1
 
     override suspend fun getDraft(sessionId: String?): String =
         call(Request.GetDraft(GetDraftRequest(sessionId))).expect<Reply.GetDraft>().v1
@@ -116,15 +107,15 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
         baseUrl: String,
         ids: List<String>,
     ): List<Model> =
-        providerCall(Request.NewModels(NewModelsRequest(apiFormat, baseUrl, ids)))
+        call(Request.NewModels(NewModelsRequest(apiFormat, baseUrl, ids)))
             .expect<Reply.NewModels>()
             .v1
 
     override suspend fun fetchModels(id: String): List<String> =
-        providerCall(Request.FetchModels(FetchModelsRequest(id))).expect<Reply.FetchModels>().v1
+        call(Request.FetchModels(FetchModelsRequest(id))).expect<Reply.FetchModels>().v1
 
     override suspend fun checkProvider(id: String, model: String) {
-        providerCall(Request.CheckProvider(CheckProviderRequest(id, model)))
+        call(Request.CheckProvider(CheckProviderRequest(id, model)))
     }
 
     override suspend fun listWebProviders(): List<WebProvider> =
@@ -141,19 +132,15 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
             .expect<Reply.SetWebProviderOrder>()
             .v1
 
-    override suspend fun sendInput(request: SendInputRequest): SendInputReply =
-        call(Request.SendInput(request)).expect<Reply.SendInput>().v1
-
-    override fun watchSession(sessionId: String, afterSeq: Long, epoch: Long): Flow<SessionFrame> =
-        flow {
-            openWatch { engine.watchSession(WatchSessionRequest(sessionId, afterSeq, epoch)) }
-                .use { watch ->
-                    while (true) {
-                        val frame = withContext(Dispatchers.IO) { watch.next() } ?: break
-                        emit(frame)
-                    }
+    override fun watchSession(request: WatchSessionRequest): Flow<SessionFrame> = flow {
+        openWatch { engine.watchSession(request) }
+            .use { watch ->
+                while (true) {
+                    val frame = withContext(Dispatchers.IO) { watch.next() } ?: break
+                    emit(frame)
                 }
-        }
+            }
+    }
 
     override fun watchSessionStatuses(): Flow<List<SessionStatus>> = flow {
         openWatch { engine.watchSessionStatuses() }
@@ -164,27 +151,12 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
                 }
             }
     }
-
-    override suspend fun abortSession(sessionId: String) {
-        call(Request.AbortSession(AbortSessionRequest(sessionId)))
-    }
-
-    private suspend fun call(request: Request): Reply =
-        try {
-            withContext(Dispatchers.IO) { engine.call(request) }
-        } catch (e: EngineException) {
-            throw e.toServiceException()
-        }
-
-    private suspend fun providerCall(request: Request): Reply =
-        withContext(Dispatchers.IO) {
-            try {
-                withTimeout(PROVIDER_CALL_TIMEOUT_MILLIS) { call(request) }
-            } catch (e: TimeoutCancellationException) {
-                throw ServiceException(ClientFailure.RequestTimeout, e)
-            }
-        }
 }
+
+/** Whether the engine asks a model provider before it answers this request. */
+private val Request.reachesProvider: Boolean
+    get() =
+        this is Request.NewModels || this is Request.FetchModels || this is Request.CheckProvider
 
 /** The [Reply] variant the request asked for; the engine answers every call with the same name. */
 private inline fun <reified T : Reply> Reply.expect(): T =

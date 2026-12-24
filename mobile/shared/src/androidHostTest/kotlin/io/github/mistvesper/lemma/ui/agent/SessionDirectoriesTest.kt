@@ -1,0 +1,208 @@
+package io.github.mistvesper.lemma.ui.agent
+
+import androidx.lifecycle.SavedStateHandle
+import com.russhwolf.settings.MapSettings
+import io.github.mistvesper.lemma.client.FakeLemmaApi
+import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
+import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.answeredFailure
+import io.github.mistvesper.lemma.client.sampleProvider
+import io.github.mistvesper.lemma.client.sampleSession
+import io.github.mistvesper.lemma.core.DirectoryEntry
+import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.ListDirectoriesReply
+import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.i18n.failureNotice
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionDirectoriesTest {
+
+    private val dispatcher = StandardTestDispatcher()
+    private val api =
+        FakeLemmaApi().apply { onListProviders = { listOf(sampleProvider("openai", "gpt-4o")) } }
+    private val trip = sampleSession("trip", "Trip", directories = listOf("/a", "/b"))
+    private val forbidden = answeredFailure(FailureReason.DataDirForbidden, "/data")
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun TestScope.viewModel(state: SavedStateHandle = SavedStateHandle()) =
+        AgentViewModel(
+                api = api,
+                settings = SettingsRepository(MapSettings()),
+                savedState = state,
+                defaultDispatcher = dispatcher,
+            )
+            .also {
+                it.loadProviders()
+                advanceUntilIdle()
+            }
+
+    private fun TestScope.send(viewModel: AgentViewModel, text: String) {
+        viewModel.changeInput(text)
+        viewModel.send(api::createSession)
+        advanceUntilIdle()
+    }
+
+    private fun directoryCalls() =
+        api.calls.filter { it.name == "createSession" || it.name == "setSessionDirectories" }
+
+    @Test
+    fun theDirectoriesPickedForANewSessionAreUsedOnceItIsCreated() = runTest {
+        val viewModel = viewModel()
+        val directories = viewModel.directories
+        assertEquals(emptyList(), directories.bound)
+
+        directories.add("/a")
+        directories.add("/b")
+        directories.add("/a")
+        directories.remove("/b")
+        directories.add("/c")
+        assertEquals(listOf("/a", "/c"), directories.bound)
+        send(viewModel, "Hello")
+
+        assertEquals(listOf(Call("createSession", listOf("/a", "/c"))), directoryCalls())
+        assertEquals(listOf("/a", "/c"), directories.bound)
+        viewModel.newSession()
+        assertEquals(emptyList(), directories.bound)
+    }
+
+    @Test
+    fun pickedDirectoriesOutliveARefusedCreationAndTheProcess() = runTest {
+        api.onCreateSession = { throw ServiceException(forbidden) }
+        val state = SavedStateHandle()
+        val viewModel = viewModel(state)
+        viewModel.directories.add("/data")
+
+        send(viewModel, "Hello")
+
+        assertEquals(failureNotice(forbidden), viewModel.error)
+        assertEquals("Hello", viewModel.input)
+        assertEquals(listOf("/data"), viewModel.directories.bound)
+        val restored = viewModel(state).directories
+        assertEquals(listOf("/data"), restored.bound)
+        restored.clear()
+        assertEquals(emptyList(), restored.bound)
+    }
+
+    @Test
+    fun changesOfAnOpenSessionEachStartFromTheOneBefore() = runTest {
+        val first = CompletableDeferred<Unit>()
+        api.onSetSessionDirectories = { id, directories ->
+            first.await()
+            sampleSession(id, directories = directories)
+        }
+        val viewModel = viewModel()
+        viewModel.selectSession(trip)
+        advanceUntilIdle()
+
+        viewModel.directories.remove("/a")
+        viewModel.directories.add("/c")
+        advanceUntilIdle()
+        assertEquals(listOf("/a", "/b"), viewModel.directories.bound)
+        first.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                Call("setSessionDirectories", "trip", listOf("/b")),
+                Call("setSessionDirectories", "trip", listOf("/b", "/c")),
+            ),
+            directoryCalls(),
+        )
+        assertEquals(listOf("/b", "/c"), viewModel.directories.bound)
+    }
+
+    @Test
+    fun aRefusedChangeKeepsTheDirectoriesAndShowsWhy() = runTest {
+        val viewModel = viewModel()
+        viewModel.selectSession(trip)
+        advanceUntilIdle()
+
+        for (refused in listOf(forbidden, answeredFailure(FailureReason.SessionBusy))) {
+            api.onSetSessionDirectories = { _, _ -> throw ServiceException(refused) }
+            viewModel.directories.add("/data")
+            advanceUntilIdle()
+
+            assertEquals(failureNotice(refused), viewModel.error)
+            assertEquals(listOf("/a", "/b"), viewModel.directories.bound)
+        }
+    }
+
+    @Test
+    fun aRestoredSessionLearnsItsDirectoriesFromTheSessionList() = runTest {
+        val state = SavedStateHandle()
+        viewModel(state).selectSession(trip)
+        advanceUntilIdle()
+        val viewModel = viewModel(state)
+
+        viewModel.directories.add("/c")
+        advanceUntilIdle()
+        assertNull(viewModel.directories.bound)
+        assertEquals(emptyList(), directoryCalls())
+
+        viewModel.followListed(listOf(sampleSession("work", directories = listOf("/w")), trip))
+        assertEquals(listOf("/a", "/b"), viewModel.directories.bound)
+        viewModel.followListed(listOf(trip.copy(directories = listOf("/b"))))
+        assertEquals(listOf("/b"), viewModel.directories.bound)
+    }
+
+    @Test
+    fun onlyTheLatestPlaceShowsAndAFailedOneKeepsTheListBefore() = runTest {
+        val home = placeOf("/home", parent = "/", "notes")
+        val slow = CompletableDeferred<ListDirectoriesReply>()
+        api.onListDirectories = { path -> if (path == null) slow.await() else home }
+        val viewModel = viewModel()
+        val directories = viewModel.directories
+
+        directories.browse(null)
+        advanceUntilIdle()
+        directories.browse("/home")
+        slow.complete(placeOf("/", parent = null))
+        advanceUntilIdle()
+        assertEquals(home, directories.listing)
+
+        api.onListDirectories = { throw ServiceException(forbidden) }
+        directories.browse("/data")
+        advanceUntilIdle()
+        assertEquals(home, directories.listing)
+        assertEquals(failureNotice(forbidden), viewModel.error)
+    }
+
+    @Test
+    fun aDirectoryIsNamedAfterItsLastComponent() {
+        assertEquals(
+            listOf("notes", "home", "/"),
+            listOf("/home/me/notes", "/home", "/").map(::directoryName),
+        )
+    }
+}
+
+/** The place [path] below [parent] holding the directories [names]. */
+internal fun placeOf(path: String, parent: String?, vararg names: String): ListDirectoriesReply =
+    ListDirectoriesReply(
+        current = path,
+        parent = parent,
+        entries = names.map { DirectoryEntry(name = it, path = "${path.trimEnd('/')}/$it") },
+    )

@@ -48,6 +48,10 @@ internal class AgentViewModel(
     private var startingTurn by mutableStateOf(false)
     private val draft =
         ComposerDraft(api, viewModelScope, openSession = { openSession }) { error = it }
+    val directories =
+        SessionDirectories(api, viewModelScope, savedState, openSession = { openSession }) {
+            error = failureNotice(it)
+        }
 
     /** The closings of the sessions left here, which reopening one of them waits for. */
     private val closings = mutableMapOf<String, Job>()
@@ -86,8 +90,11 @@ internal class AgentViewModel(
     val control: ComposerControl
         get() = openSession?.status?.control ?: ComposerControl.ACTIVE
 
-    /** Whether the user can ask a question again or move to another branch. */
-    val canBranch: Boolean
+    /**
+     * Whether the user can ask a question again, move to another branch, or change the directories:
+     * no turn runs, and no other client controls the open session.
+     */
+    val canEditSession: Boolean
         get() = !turnRunning && control == ComposerControl.ACTIVE
 
     init {
@@ -112,13 +119,13 @@ internal class AgentViewModel(
     }
 
     fun selectSession(session: Session) {
-        if (session.id != openSession?.id) open(session.id)
+        if (session.id != openSession?.id) open(session.id).directories = session.directories
     }
 
     /** Passes the new row of the open session on when [rows] of the session list hold one. */
     fun followListed(rows: List<Session>) {
         val session = openSession ?: return
-        rows.find { it.id == session.id }?.let { session.apply(SurfaceInput.Listed(it)) }
+        rows.find { it.id == session.id }?.let(session::follow)
     }
 
     /** Leaves the deleted session [sessionId] when it is open, and drops its draft. */
@@ -145,8 +152,11 @@ internal class AgentViewModel(
         picked = choice
     }
 
-    /** Sends the input to the open session, or to the one [createSession] returns. */
-    fun send(createSession: suspend () -> Session) {
+    /**
+     * Sends the input to the open session, or to the one [createSession] returns for the
+     * directories picked for it.
+     */
+    fun send(createSession: suspend (directories: List<String>) -> Session) {
         if (startingTurn) return
         val submit = submitInput() ?: return
         openSession?.let { session ->
@@ -157,9 +167,12 @@ internal class AgentViewModel(
         startingTurn = true
         viewModelScope.launch {
             try {
-                val session = createSession()
+                val created = createSession(directories.ofNewSession)
+                directories.resetNewSession()
                 changeInput("")
-                open(session.id).apply(SurfaceInput.Submit(submit))
+                val session = open(created.id)
+                session.directories = created.directories
+                session.apply(SurfaceInput.Submit(submit))
             } catch (e: ServiceException) {
                 error = failureNotice(e.failure)
             } finally {

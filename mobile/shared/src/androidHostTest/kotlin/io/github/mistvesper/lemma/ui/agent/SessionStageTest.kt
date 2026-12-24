@@ -231,6 +231,7 @@ class SessionStageTest {
                 SessionSheet.ModelPicker,
                 SessionSheet.Tree,
                 SessionSheet.Usage,
+                SessionSheet.Directories,
                 SessionSheet.Step("step-1"),
                 SessionSheet.Code("msg-1", 3),
             )
@@ -379,6 +380,7 @@ class SessionStageTest {
         )
 
     @Test
+    @Config(qualifiers = TALL_SCREEN)
     fun aCodeBlockInAReplyOpensInASheetTitledWithItsLanguage() {
         val answer = "Run:\n\n```kotlin\nval x = 1\n```\n\nThen:\n\n```\nls -la\n```\n\nDone."
         api.onWatchSession = { _, _, _ ->

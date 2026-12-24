@@ -58,6 +58,9 @@ fun sampleModel(id: String, tools: Boolean = true): Model =
                 glmWebSearch = false,
                 googleSearch = false,
                 urlContext = false,
+                alwaysReplayReasoning = false,
+                thinkingBlockBinding = false,
+                inlineInstructions = false,
             ),
         params = listOf(ParamSpec("stream", ParamDomain.Bool(defaultValue = true))),
     )
@@ -73,7 +76,7 @@ fun sampleProvider(
     Provider(
         id = id,
         source = ProviderSource.CUSTOM,
-        vendor = "",
+        formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS),
         identifier = id,
         name = name,
         enabled = enabled,
@@ -86,21 +89,22 @@ fun sampleProvider(
         presetModified = false,
     )
 
-/** A predefined [Provider] serving the Anthropic Messages format with tool-capable [models]. */
+/** A predefined [Provider] switching between [formats], the first one active, with [models]. */
 fun samplePredefinedProvider(
     id: String,
     vararg models: String,
     enabled: Boolean = false,
     apiKey: String = "",
+    formats: List<ApiFormat> = listOf(ApiFormat.ANTHROPIC_MESSAGES),
 ): Provider =
     Provider(
         id = id,
         source = ProviderSource.PREDEFINED,
-        vendor = "",
+        formats = formats,
         identifier = id,
         name = id,
         enabled = enabled,
-        apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
+        apiFormat = formats.first(),
         baseUrl = "",
         apiPath = "",
         modelsPath = "",
@@ -143,6 +147,7 @@ fun sampleMessage(
         blocks = if (id.isNotEmpty()) listOf(ContentBlock.Text(id)) else emptyList(),
         providerId = providerId,
         model = model,
+        usage = null,
         status = MessageStatus.DONE,
         createdAt = 0L,
         failure = null,
@@ -170,6 +175,7 @@ fun sampleToolMessage(
         blocks = if (content.isNotEmpty()) listOf(ContentBlock.Text(content)) else emptyList(),
         providerId = null,
         model = null,
+        usage = null,
         status = MessageStatus.DONE,
         createdAt = 0L,
         failure = null,
@@ -203,19 +209,23 @@ fun sampleMessageTree(
         draft = draft,
     )
 
-/** A [Session] this client controls, last updated at [updatedAt] epoch milliseconds. */
+/**
+ * A [Session] this client controls in [directories], last updated at [updatedAt] epoch
+ * milliseconds.
+ */
 fun sampleSession(
     id: String,
     title: String = id,
     updatedAt: Long = 0L,
     activeMessageId: String? = null,
+    directories: List<String> = emptyList(),
 ): Session =
     Session(
         id = id,
         title = title,
         leafId = null,
         updatedAt = updatedAt,
-        directory = null,
+        directories = directories,
         activeMessageId = activeMessageId,
         lastRun = null,
         control = SessionControl.YOURS,

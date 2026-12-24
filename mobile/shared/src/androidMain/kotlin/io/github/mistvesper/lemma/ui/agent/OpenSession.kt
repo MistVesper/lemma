@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.core.Request
+import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.surface.CallEffect
 import io.github.mistvesper.lemma.surface.CallReply
 import io.github.mistvesper.lemma.surface.ComposerControl
@@ -56,6 +57,7 @@ internal class OpenSession(
     private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
     private val surface = SessionSurface(id)
     private val reducing = Mutex()
+    private val rebinding = Mutex()
 
     /** The running watches by the ticket of their effect. */
     private val watches = mutableMapOf<Int, Job>()
@@ -65,13 +67,26 @@ internal class OpenSession(
 
     var status by
         mutableStateOf(
-            SurfaceStatus(SurfacePhase.Loading, ComposerControl.ACTIVE, null, null, 0, 0, null)
+            SurfaceStatus(
+                phase = SurfacePhase.Loading,
+                control = ComposerControl.ACTIVE,
+                run = null,
+                dock = null,
+                pathCount = 0,
+                treeRevision = 0,
+                lastModel = null,
+                contextTokens = null,
+                totalUsage = null,
+            )
         )
         private set
 
     /** The detail of the inspected step; null while none is inspected or known. */
     var detail by mutableStateOf<StepDetail?>(null)
         private set
+
+    /** The directories the tools work in, as last reported; null until the engine told them. */
+    var directories by mutableStateOf<List<String>?>(null)
 
     /** The model of the latest reply on the active path. */
     val lastModel: ModelChoice? by derivedStateOf { status.lastModel }
@@ -81,6 +96,26 @@ internal class OpenSession(
         scope.launch {
             after?.join()
             reduce(input, scope)
+        }
+    }
+
+    /** Takes over [row], which the session list delivered for this session. */
+    fun follow(row: Session) {
+        directories = row.directories
+        apply(SurfaceInput.Listed(row))
+    }
+
+    /** Replaces the directories by [change] of them once the changes before it are done. */
+    fun changeDirectories(change: (List<String>) -> List<String>) {
+        scope.launch {
+            rebinding.withLock {
+                val bound = directories ?: return@withLock
+                try {
+                    directories = api.setSessionDirectories(id, change(bound)).directories
+                } catch (e: ServiceException) {
+                    host.notify(e.failure)
+                }
+            }
         }
     }
 

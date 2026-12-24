@@ -47,6 +47,7 @@ internal fun PredefinedProviderDetailScreen(
                 if (viewModel.canEnable) null
                 else stringResource(Res.string.provider_enable_needs_key),
         )
+        ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
         ConnectionCheck(
             models = provider.models.map { it.id },
             model = viewModel.checkModel,

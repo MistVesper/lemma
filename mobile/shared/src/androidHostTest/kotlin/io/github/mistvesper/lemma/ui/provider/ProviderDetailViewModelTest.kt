@@ -702,6 +702,36 @@ class ProviderDetailViewModelTest {
         advanceUntilIdle()
         assertEquals(CheckResult.Failed(failureNotice(rejected)), viewModel.checkResult)
     }
+
+    @Test
+    fun switchingTheFormatReplacesUnsavedConnectionEditsWithItsStoredEndpoint() = runTest {
+        val formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES)
+        val messages =
+            stored.copy(
+                formats = formats,
+                apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
+                baseUrl = "https://api.example.com/anthropic",
+                apiPath = "/messages",
+                models = listOf(sampleModel("claude")),
+            )
+        api.onUpdateProvider = { messages }
+        val viewModel = ProviderDetailViewModel(api, stored.copy(formats = formats), {}, {})
+        viewModel.apiKey = "sk-draft"
+        viewModel.baseUrl = "https://draft.example.com"
+        viewModel.apiPath = "/draft"
+
+        viewModel.switchFormat(ApiFormat.ANTHROPIC_MESSAGES)
+        advanceUntilIdle()
+
+        val expected = updateRequest().copy(apiFormat = ApiFormat.ANTHROPIC_MESSAGES)
+        assertEquals(listOf(Call("updateProvider", expected)), api.calls)
+        assertEquals(messages, viewModel.provider)
+        assertEquals(
+            listOf("sk-test", "https://api.example.com/anthropic", "/messages"),
+            listOf(viewModel.apiKey, viewModel.baseUrl, viewModel.apiPath),
+        )
+        assertFalse(viewModel.dirty)
+    }
 }
 
 private fun updateRequest(
@@ -711,7 +741,17 @@ private fun updateRequest(
     apiPath: String? = null,
     models: List<Model>? = null,
 ): UpdateProviderRequest =
-    UpdateProviderRequest("openai", null, baseUrl, apiKey, enabled, apiPath, null, models)
+    UpdateProviderRequest(
+        id = "openai",
+        apiFormat = null,
+        name = null,
+        baseUrl = baseUrl,
+        apiKey = apiKey,
+        enabled = enabled,
+        apiPath = apiPath,
+        modelsPath = null,
+        models = models,
+    )
 
 private fun modelsPatchRequest(vararg added: Model): UpdateProviderRequest =
     updateRequest(models = added.toList())

@@ -12,6 +12,8 @@ import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.FetchModelsRequest
 import io.github.mistvesper.lemma.core.GetDraftRequest
+import io.github.mistvesper.lemma.core.ListDirectoriesReply
+import io.github.mistvesper.lemma.core.ListDirectoriesRequest
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.NewModelsRequest
@@ -24,6 +26,7 @@ import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.SetDraftRequest
+import io.github.mistvesper.lemma.core.SetSessionDirectoriesRequest
 import io.github.mistvesper.lemma.core.SetWebProviderOrderRequest
 import io.github.mistvesper.lemma.core.TakeControlRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
@@ -69,8 +72,23 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
             }
         }
 
-    override suspend fun createSession(): Session =
-        call(Request.CreateSession(CreateSessionRequest(null))).expect<Reply.CreateSession>().v1
+    override suspend fun createSession(directories: List<String>): Session =
+        call(Request.CreateSession(CreateSessionRequest(directories)))
+            .expect<Reply.CreateSession>()
+            .v1
+
+    override suspend fun setSessionDirectories(
+        sessionId: String,
+        directories: List<String>,
+    ): Session =
+        call(Request.SetSessionDirectories(SetSessionDirectoriesRequest(sessionId, directories)))
+            .expect<Reply.SetSessionDirectories>()
+            .v1
+
+    override suspend fun listDirectories(path: String?): ListDirectoriesReply =
+        call(Request.ListDirectories(ListDirectoriesRequest(path)))
+            .expect<Reply.ListDirectories>()
+            .v1
 
     override suspend fun renameSession(id: String, title: String): Session =
         call(Request.RenameSession(RenameSessionRequest(id, title)))

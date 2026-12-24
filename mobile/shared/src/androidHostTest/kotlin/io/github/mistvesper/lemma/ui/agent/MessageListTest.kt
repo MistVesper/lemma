@@ -90,6 +90,20 @@ class MessageListTest {
     }
 
     @Test
+    fun aDoneTurnShowsTheTokensItUsedBesideItsModel() {
+        val used = usageOf(input = 1_234, output = 300)
+        show(
+            turnViewOf("q1", TurnState.Aborted, replyViewOf("a1", "First")).copy(usage = used),
+            turnViewOf("q2", TurnState.Done, replyViewOf("a2", "Second")),
+            turnViewOf("q3", TurnState.Done, replyViewOf("a3", "Third", "openai", "gpt-4o"))
+                .copy(usage = used),
+        )
+
+        compose.onNodeWithText("gpt-4o").assertIsDisplayed()
+        compose.onNodeWithText("1.2k in · 300 out").assertIsDisplayed()
+    }
+
+    @Test
     fun aReplyNamesItsProviderWhenTheProviderIsKnownAndNamed() {
         val reply = replyViewOf("a1", providerId = "openai")
         val named = sampleProvider("openai")

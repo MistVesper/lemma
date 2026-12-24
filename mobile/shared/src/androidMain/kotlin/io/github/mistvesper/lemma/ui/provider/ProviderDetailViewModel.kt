@@ -7,10 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
-import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
@@ -95,16 +95,12 @@ internal class ProviderDetailViewModel(
         writes.launch {
             try {
                 val request =
-                    UpdateProviderRequest(
-                        id = provider.id,
-                        name = null,
-                        baseUrl = trimmedUrl.takeIf { it != provider.baseUrl },
-                        apiKey = trimmedKey.takeIf { it != provider.apiKey },
-                        enabled = null,
-                        apiPath = trimmedPath.takeIf { it != provider.apiPath },
-                        modelsPath = null,
-                        models = null,
-                    )
+                    emptyUpdate(provider.id)
+                        .copy(
+                            baseUrl = trimmedUrl.takeIf { it != provider.baseUrl },
+                            apiKey = trimmedKey.takeIf { it != provider.apiKey },
+                            apiPath = trimmedPath.takeIf { it != provider.apiPath },
+                        )
                 show(api.updateProvider(request))
                 check.clear()
                 discardEdits()
@@ -127,16 +123,16 @@ internal class ProviderDetailViewModel(
     fun setEnabled(enabled: Boolean) {
         clearFailure()
         writes.update({ it.copy(enabled = enabled) }) { changed ->
-            UpdateProviderRequest(
-                id = changed.id,
-                name = null,
-                baseUrl = null,
-                apiKey = null,
-                enabled = changed.enabled,
-                apiPath = null,
-                modelsPath = null,
-                models = null,
-            )
+            emptyUpdate(changed.id).copy(enabled = changed.enabled)
+        }
+    }
+
+    /** Switches to [apiFormat], whose stored endpoint replaces the unsaved connection edits. */
+    fun switchFormat(apiFormat: ApiFormat) {
+        clearFailure()
+        writes.switchFormat(apiFormat) {
+            check.clear()
+            discardEdits()
         }
     }
 
@@ -155,20 +151,7 @@ internal class ProviderDetailViewModel(
         nameError = null
         writes.launch {
             try {
-                val saved =
-                    api.updateProvider(
-                        UpdateProviderRequest(
-                            id = provider.id,
-                            name = name,
-                            baseUrl = null,
-                            apiKey = null,
-                            enabled = null,
-                            apiPath = null,
-                            modelsPath = null,
-                            models = null,
-                        )
-                    )
-                show(saved)
+                show(api.updateProvider(emptyUpdate(provider.id).copy(name = name)))
                 nameDraft = null
             } catch (e: ServiceException) {
                 nameError = failureNotice(e.failure)
@@ -271,16 +254,7 @@ internal class ProviderDetailViewModel(
             val updated = transform(previous.models)
             if (updated == previous.models) null else previous.copy(models = updated)
         }) { changed ->
-            UpdateProviderRequest(
-                id = changed.id,
-                name = null,
-                baseUrl = null,
-                apiKey = null,
-                enabled = null,
-                apiPath = null,
-                modelsPath = null,
-                models = changed.models,
-            )
+            emptyUpdate(changed.id).copy(models = changed.models)
         }
     }
 

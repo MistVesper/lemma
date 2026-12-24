@@ -1078,7 +1078,7 @@ class AgentViewModelTest {
         val viewModel = viewModel()
         open(viewModel, trip)
         assertEquals(ComposerControl.OBSERVING, viewModel.control)
-        assertFalse(viewModel.canBranch)
+        assertFalse(viewModel.canEditSession)
         assertEquals("theirs", viewModel.input)
         listElsewhere("theirs, longer")
         assertEquals("theirs, longer", viewModel.input)

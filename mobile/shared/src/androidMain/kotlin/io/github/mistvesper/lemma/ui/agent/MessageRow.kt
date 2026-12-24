@@ -1,6 +1,7 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.runtime.Immutable
+import io.github.mistvesper.lemma.core.Usage
 import io.github.mistvesper.lemma.surface.ReplyView
 import io.github.mistvesper.lemma.surface.StepSummary
 import io.github.mistvesper.lemma.surface.StepView
@@ -55,7 +56,7 @@ internal sealed interface MessageRow {
 
     /**
      * How a closed turn ended, told by its [state]: a stop notice, a failure line, or the actions
-     * on its [reply] and on the question [questionId] once it is done.
+     * on its [reply] and on the question [questionId] with the turn's [usage] once it is done.
      */
     @Immutable
     data class Outcome(
@@ -63,6 +64,7 @@ internal sealed interface MessageRow {
         val questionId: String?,
         val state: TurnState,
         val reply: ReplyView?,
+        val usage: Usage?,
         override val startsEntry: Boolean,
     ) : MessageRow {
         override val key
@@ -91,6 +93,7 @@ internal fun messageRows(turn: TurnView): List<MessageRow> = buildList {
                     questionId = turn.questionId,
                     state = turn.state,
                     reply = turn.reply,
+                    usage = turn.usage,
                     startsEntry = size == 1,
                 )
             )

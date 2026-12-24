@@ -90,7 +90,7 @@ internal class SessionListViewModel(
         agent.followListed(listOf(session))
     }
 
-    suspend fun createSession(): Session = api.createSession()
+    suspend fun createSession(directories: List<String>): Session = api.createSession(directories)
 
     /** Opens the rename dialog of [session]. */
     fun openRename(session: Session) {

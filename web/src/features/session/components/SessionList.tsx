@@ -39,7 +39,7 @@ export interface SessionListProps {
     activeNewDirectory?: string | undefined;
     isNewSessionView?: boolean | undefined;
     onSelectSession: (id: string) => void;
-    onNewInDirectory?: ((directory: string | undefined) => void) | undefined;
+    onNewInDirectory?: ((directories: string[]) => void) | undefined;
     onSessionDeleted?: ((id: string) => void) | undefined;
 }
 

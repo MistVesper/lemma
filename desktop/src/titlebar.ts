@@ -25,9 +25,4 @@ export interface DesktopBridge {
     connectEngine(): void;
     setTitleBar(theme: TitleBarTheme): void;
     toggleMaximize(): void;
-    /**
-     * Shows the native directory picker; resolves the chosen absolute path, or
-     * `null` when canceled.
-     */
-    pickDirectory(): Promise<string | null>;
 }

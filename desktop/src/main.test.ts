@@ -44,12 +44,6 @@ const mocks = vi.hoisted(() => {
                     listener: (event: unknown, ...args: unknown[]) => void,
                 ) => void
             >(),
-            handle: vi.fn<
-                (
-                    channel: string,
-                    listener: (...args: unknown[]) => unknown,
-                ) => void
-            >(),
         },
         BrowserWindow: { getAllWindows: vi.fn<() => unknown[]>(() => []) },
         Menu: { setApplicationMenu: vi.fn<(menu: unknown) => void>() },
@@ -65,7 +59,6 @@ const mocks = vi.hoisted(() => {
             vi.fn<(window: FakeWindow | null, detail: string) => void>(),
         registerAppScheme: vi.fn<() => void>(),
         serveApp: vi.fn<() => void>(),
-        pickDirectory: vi.fn<() => Promise<string | null>>(),
     };
 });
 
@@ -97,8 +90,6 @@ vi.mock("./main-window", () => ({
     loadFatalPage: mocks.loadFatalPage,
     titleBarOverlay: vi.fn<() => Record<string, unknown>>(),
 }));
-
-vi.mock("./pick-directory", () => ({ pickDirectory: mocks.pickDirectory }));
 
 const fakeFrame = (url: string): FakeFrame => ({
     url,

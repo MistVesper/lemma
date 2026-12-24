@@ -13,7 +13,6 @@ const bridge = (patch: Partial<DesktopBridge>): DesktopBridge => ({
     connectEngine: () => {},
     setTitleBar: () => {},
     toggleMaximize: () => {},
-    pickDirectory: () => Promise.resolve("C:\\work\\project"),
     ...patch,
 });
 
@@ -36,7 +35,6 @@ it("runs as the browser client without a desktop bridge", async () => {
 
     const platform = getPlatform();
 
-    expect(platform.directoryPicker).toBeNull();
     expect(platform.titlebarHeight).toBe(0);
     expect(getPlatform()).toBe(platform);
 });
@@ -54,9 +52,6 @@ it("reaches the desktop shell when the preload exposes its bridge", async () => 
     platform.window.toggleMaximize();
     expect(setTitleBar).toHaveBeenCalledWith("dark");
     expect(toggleMaximize).toHaveBeenCalledOnce();
-    await expect(platform.directoryPicker?.pick()).resolves.toBe(
-        "C:\\work\\project",
-    );
 });
 
 it("carries lines over the port the preload hands the page", async () => {

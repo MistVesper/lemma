@@ -17,7 +17,6 @@ import {
     loadFatalPage,
     titleBarOverlay,
 } from "./main-window";
-import { pickDirectory } from "./pick-directory";
 
 if (started) {
     app.quit();
@@ -82,11 +81,6 @@ ipcMain.on("toggle-maximize", () => {
     } else {
         window.maximize();
     }
-});
-
-ipcMain.handle("pick-directory", () => {
-    const window = activeWindow();
-    return window === null ? Promise.resolve(null) : pickDirectory(window);
 });
 
 let fatalDetail: string | null = null;

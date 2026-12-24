@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import type { ListedSession } from "@/gen/surface/ListedSession";
+import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import { sessionClient } from "@/rpc/clients";
@@ -24,7 +25,9 @@ export interface SessionState {
      * once they are listed or listing failed. A started list stays up to date.
      */
     refresh: () => Promise<void>;
-    create: (directory?: string) => Promise<string>;
+    create: (directories: string[]) => Promise<string>;
+    /** Binds session `id` to `directories` in place of the bound ones. */
+    setDirectories: (id: string, directories: string[]) => Promise<void>;
     /** Renames session `id`, which stays free if no client controls it. */
     rename: (id: string, title: string) => Promise<void>;
     delete: (id: string) => Promise<void>;
@@ -86,11 +89,16 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         await started.promise;
     }),
 
-    create: async (directory) => {
-        const session = await sessionClient.createSession(
-            directory === undefined ? {} : { directory },
-        );
+    create: async (directories) => {
+        const session = await sessionClient.createSession({ directories });
         return session.id;
+    },
+
+    setDirectories: async (id, directories) => {
+        await sessionClient.setSessionDirectories({
+            sessionId: id,
+            directories,
+        });
     },
 
     rename: async (id, title) => {
@@ -134,6 +142,21 @@ export function followSession(
     return () => {
         followers.delete(follower);
     };
+}
+
+/**
+ * Lists the directories in `path` on the engine's host, or in its start place
+ * without one: the home directory or, on Windows, the home directory and the
+ * drives.
+ */
+export function listDirectories(
+    path: string | undefined,
+    signal: AbortSignal,
+): Promise<ListDirectoriesReply> {
+    return sessionClient.listDirectories(
+        path === undefined ? {} : { path },
+        signal,
+    );
 }
 
 /**

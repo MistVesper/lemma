@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 
+import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { Provider } from "@/gen/wire/Provider";
 import { PickerTrigger } from "@/ui";
@@ -22,10 +23,10 @@ import { SessionComposer } from "./SessionComposer";
 import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
 import { SessionRightPane } from "./SessionRightPane";
 import { SessionStage } from "./SessionStage";
+import { SessionUsageIndicator } from "./SessionUsageIndicator";
 
 export interface ActiveSessionViewProps {
     sessionId: string;
-    directory?: string | undefined;
     providers: readonly Provider[];
     onOpenProviders: () => void;
     onOpenProvider: (providerId: string) => void;
@@ -40,7 +41,6 @@ export interface ActiveSessionViewProps {
  */
 export function ActiveSessionView({
     sessionId,
-    directory,
     providers,
     onOpenProviders,
     onOpenProvider,
@@ -48,9 +48,15 @@ export function ActiveSessionView({
 }: ActiveSessionViewProps) {
     const { t } = useTranslation();
     const drawerId = useId();
-    const { control, run, dock, pathCount, lastModel } = useActiveSessionStore(
-        (state) => state.status,
-    );
+    const {
+        control,
+        run,
+        dock,
+        pathCount,
+        lastModel,
+        contextTokens,
+        totalUsage,
+    } = useActiveSessionStore((state) => state.status);
     const outline = useOutline();
     const {
         submit,
@@ -188,9 +194,12 @@ export function ActiveSessionView({
                                     onToggle: () => rightPane.toggle("params"),
                                 }}
                             />
-                            {directory !== undefined && (
-                                <SessionDirectoryBadge directory={directory} />
-                            )}
+                            <SessionDirectoryBadge
+                                sessionId={sessionId}
+                                editable={
+                                    control === "active" && run === undefined
+                                }
+                            />
                             <PickerTrigger
                                 label={t("session.treeButton", {
                                     count: pathCount,
@@ -206,6 +215,16 @@ export function ActiveSessionView({
                                 }
                                 onClick={() => rightPane.toggle("tree")}
                             />
+                            {totalUsage !== undefined && (
+                                <SessionUsageIndicator
+                                    contextTokens={contextTokens}
+                                    contextWindow={contextWindowOf(
+                                        providers,
+                                        model,
+                                    )}
+                                    totalUsage={totalUsage}
+                                />
+                            )}
                         </>
                     }
                     modelControl={
@@ -230,6 +249,15 @@ export function ActiveSessionView({
             />
         </SessionStage>
     );
+}
+
+function contextWindowOf(
+    providers: readonly Provider[],
+    choice: ModelChoice | null,
+): number | undefined {
+    return providers
+        .find(({ id }) => id === choice?.providerId)
+        ?.models.find(({ id }) => id === choice?.model)?.contextWindow;
 }
 
 function selectActions(state: ActiveSessionState) {

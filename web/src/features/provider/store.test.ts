@@ -31,6 +31,7 @@ const rpc = vi.hoisted(() => ({
         vi.fn<
             (req: {
                 id: string;
+                apiFormat?: ApiFormat | undefined;
                 apiKey?: string | undefined;
                 models?: Model[] | undefined;
                 enabled?: boolean | undefined;
@@ -112,7 +113,6 @@ const predefinedProvider = (patch: object = {}) =>
     wireProvider({
         id: "anthropic-id",
         source: "predefined",
-        vendor: "anthropic",
         apiKey: "sk-ant",
         enabled: false,
         identifier: "anthropic",
@@ -230,6 +230,30 @@ it("saves models and connection patches, and resets presets", async () => {
     );
     await state().reset("anthropic-id");
     expect(state().list.at(-1)?.presetModified).toBe(false);
+});
+
+it("replaces the endpoint and models of a provider that switched its format", async () => {
+    const chat = wireProvider({
+        id: "o",
+        formats: ["openai-chat-completions", "openai-responses"],
+        apiKey: "sk-shared",
+    });
+    const responses: Provider = {
+        ...chat,
+        apiFormat: "openai-responses",
+        apiPath: "/responses",
+        models: [opusModel],
+    };
+    useProviderStore.setState({ list: [chat] });
+    rpc.updateProvider.mockResolvedValue(responses);
+
+    await state().update("o", { apiFormat: "openai-responses" });
+
+    expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
+        id: "o",
+        apiFormat: "openai-responses",
+    });
+    expect(state().list).toEqual([responses]);
 });
 
 it("removes a deleted custom provider", async () => {

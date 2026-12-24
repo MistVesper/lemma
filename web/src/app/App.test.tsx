@@ -76,15 +76,14 @@ vi.mock("@/rpc/clients", async () => {
     };
 });
 
-const session = (id: string, title: string, directory = "") =>
-    wireSession({ id, title, directory, updatedAt: Date.now() });
+const session = (id: string, title: string, ...directories: string[]) =>
+    wireSession({ id, title, directories, updatedAt: Date.now() });
 
 const desktopBridge = () => ({
     titlebarHeight: 40,
     connectEngine: vi.fn<DesktopBridge["connectEngine"]>(),
     setTitleBar: vi.fn<DesktopBridge["setTitleBar"]>(),
     toggleMaximize: vi.fn<DesktopBridge["toggleMaximize"]>(),
-    pickDirectory: vi.fn<DesktopBridge["pickDirectory"]>(),
 });
 
 const start = async (path: string) => {
@@ -262,7 +261,7 @@ it("creates a session for the first message and opens it", async () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     await atPath("/sessions/c9");
-    expect(rpc.createSession).toHaveBeenCalledWith({});
+    expect(rpc.createSession).toHaveBeenCalledWith({ directories: [] });
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
         sessionId: "c9",
         content: "hello",

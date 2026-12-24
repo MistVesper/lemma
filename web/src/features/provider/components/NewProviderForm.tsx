@@ -10,19 +10,15 @@ import { failureLinesNode } from "@/store/failure-lines-node";
 import {
     Button,
     Input,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
     SettingsField,
     SettingsPage,
     SettingsSectionCompact,
 } from "@/ui";
 
-import { API_FORMAT_I18N_KEYS, API_FORMATS } from "../api-format";
+import { API_FORMATS } from "../api-format";
 import type { ConnectionValues } from "../connection";
 import type { NewProvider } from "../store";
+import { ApiFormatSelect } from "./ApiFormatSelect";
 import { ConnectionFields } from "./ConnectionFields";
 
 interface NewProviderFormProps {
@@ -59,10 +55,6 @@ export function NewProviderForm({
         undefined,
     );
     const title = name.trim() === "" ? identifier.trim() : name.trim();
-    const formatItems = API_FORMATS.map((format) => ({
-        value: format,
-        label: t(API_FORMAT_I18N_KEYS[format]),
-    }));
 
     const handleSave = async () => {
         const trimmedIdentifier = identifier.trim();
@@ -157,34 +149,12 @@ export function NewProviderForm({
                     htmlFor={formatId}
                     description={t("provider.apiFormatDesc")}
                 >
-                    <Select
-                        items={formatItems}
+                    <ApiFormatSelect
+                        id={formatId}
+                        formats={API_FORMATS}
                         value={apiFormat}
-                        onValueChange={(value) => {
-                            for (const option of API_FORMATS.filter(
-                                (format) => format === value,
-                            )) {
-                                setApiFormat(option);
-                            }
-                        }}
-                    >
-                        <SelectTrigger
-                            id={formatId}
-                            className="w-full"
-                        >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {formatItems.map(({ value, label }) => (
-                                <SelectItem
-                                    key={value}
-                                    value={value}
-                                >
-                                    {label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                        onChange={setApiFormat}
+                    />
                 </SettingsField>
                 <ConnectionFields
                     apiFormat={apiFormat}

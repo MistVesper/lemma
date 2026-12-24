@@ -105,7 +105,8 @@ function TrailingIndicator({
 
 /**
  * Single session row with trailing running/failed/finished marker, hover time,
- * tooltip, and actions menu.
+ * tooltip, and actions menu; a session bound to several directories counts the
+ * ones beyond its group's directory.
  */
 export function SessionItem({
     listed: { session, marker },
@@ -118,6 +119,7 @@ export function SessionItem({
     const timeText = formatSessionTime(session.updatedAt);
     const titleLabel =
         session.title === "" ? t("sidebar.newSession") : session.title;
+    const directoryCount = session.directories.length;
 
     return (
         <SidebarMenuItem>
@@ -133,12 +135,28 @@ export function SessionItem({
                     <span className="min-w-0 flex-1 truncate">
                         {titleLabel}
                     </span>
+                    {directoryCount > 1 && (
+                        <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                            +{directoryCount - 1}
+                        </span>
+                    )}
                     <TrailingIndicator
                         marker={marker}
                         timeText={timeText}
                     />
                 </TooltipTrigger>
-                <TooltipContent side="right">{titleLabel}</TooltipContent>
+                <TooltipContent side="right">
+                    <div className="flex flex-col">
+                        <span>{titleLabel}</span>
+                        {directoryCount > 1 && (
+                            <span className="opacity-80">
+                                {t("session.directoryCount", {
+                                    count: directoryCount,
+                                })}
+                            </span>
+                        )}
+                    </div>
+                </TooltipContent>
             </Tooltip>
             <SessionActions>
                 <DropdownMenuItem onClick={() => onRequestRename(session)}>

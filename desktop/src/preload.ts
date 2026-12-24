@@ -19,9 +19,5 @@ const bridge: DesktopBridge = {
     toggleMaximize: (): void => {
         ipcRenderer.send("toggle-maximize");
     },
-    pickDirectory: async (): Promise<string | null> => {
-        const chosen: unknown = await ipcRenderer.invoke("pick-directory");
-        return typeof chosen === "string" ? chosen : null;
-    },
 };
 contextBridge.exposeInMainWorld("lemmaDesktop", bridge);

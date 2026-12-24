@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useNewSessionDirectories } from "@/features/session";
 import type { Provider } from "@/gen/wire/Provider";
 import { showFailureToast } from "@/store/failure-toast";
 import { Wordmark } from "@/ui";
@@ -12,10 +13,8 @@ import { ComposerPlusMenu } from "./ComposerPlusMenu";
 import { ModelPickerPopover } from "./ModelPickerPopover";
 import { SessionComposer } from "./SessionComposer";
 import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
-import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
 export interface NewSessionStageProps {
-    directoryControl: SessionDirectoryControl;
     providers: readonly Provider[];
     onOpenProviders: () => void;
     onSessionCreated?: ((sessionId: string) => void) | undefined;
@@ -23,7 +22,6 @@ export interface NewSessionStageProps {
 
 /** Centered home stage for composing the first message of a new session. */
 export function NewSessionStage({
-    directoryControl,
     providers,
     onOpenProviders,
     onSessionCreated,
@@ -33,6 +31,7 @@ export function NewSessionStage({
     const { model, selectModel } = useModelSelection(providers, undefined);
     const request = useSessionRequest("", providers, model);
     const { turnTarget } = request;
+    const { directories } = useNewSessionDirectories();
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
     const handleSubmit =
@@ -45,7 +44,7 @@ export function NewSessionStage({
                           const sessionId = await useActiveSessionStore
                               .getState()
                               .startNewSession({
-                                  directory: directoryControl.directory,
+                                  directories,
                                   target: turnTarget(),
                                   content: text,
                               });
@@ -77,9 +76,7 @@ export function NewSessionStage({
                                 builtinWebSearch={request.builtinWebSearch}
                                 onWebSearchModeChange={request.setWebSearchMode}
                             />
-                            <SessionDirectoryPicker
-                                directoryControl={directoryControl}
-                            />
+                            <SessionDirectoryPicker />
                         </>
                     }
                     modelControl={

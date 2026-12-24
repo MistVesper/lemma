@@ -1,7 +1,6 @@
 import { ENGINE_PORT_MESSAGE } from "../../../desktop/src/titlebar";
 import type { DesktopBridge } from "../../../desktop/src/titlebar";
 import type {
-    DirectoryPicker,
     EngineChannel,
     EngineChannelListener,
     PlatformAdapter,
@@ -15,7 +14,6 @@ declare global {
 
 export class DesktopAdapter implements PlatformAdapter {
     readonly window: PlatformAdapter["window"];
-    readonly directoryPicker: DirectoryPicker;
     readonly titlebarHeight: number;
     readonly #bridge: DesktopBridge;
 
@@ -23,7 +21,6 @@ export class DesktopAdapter implements PlatformAdapter {
         this.#bridge = bridge;
         this.titlebarHeight = bridge.titlebarHeight;
         this.window = bridge;
-        this.directoryPicker = { pick: () => bridge.pickDirectory() };
     }
 
     /** Takes a message port to the engine process from the preload script. */

@@ -33,7 +33,7 @@ export interface ActiveSessionState extends SessionView {
     flushDrafts: () => void;
     /** Creates a session, opens it, and asks its first question `content`. */
     startNewSession: (input: {
-        directory: string | undefined;
+        directories: string[];
         target: TurnTarget;
         content: string;
     }) => Promise<string>;
@@ -198,8 +198,8 @@ export const useActiveSessionStore = create<ActiveSessionState>()((
             }
         },
         flushDrafts: draftSync.flush,
-        startNewSession: async ({ directory, target, content }) => {
-            const sessionId = await createSession(directory);
+        startNewSession: async ({ directories, target, content }) => {
+            const sessionId = await createSession(directories);
             adoptDraftRequest(sessionId);
             setDraft("", "");
             show(sessionId);

@@ -32,6 +32,7 @@ export {
     EllipsisIcon,
     EyeIcon,
     FileTextIcon,
+    FolderIcon,
     GlobeIcon,
     HammerIcon,
     LightbulbIcon,

@@ -1,102 +1,107 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { useNewSessionDirectories } from "@/features/session";
+import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
+import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
+import { listHostDirectories } from "@/testing/host-directories";
 import { Toaster, TooltipProvider } from "@/ui";
 
-import { SessionDirectoryBadge } from "./SessionDirectoryBadge";
 import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
 
-it("renders SessionDirectoryBadge and handles SessionDirectoryPicker selection and errors", async () => {
-    const user = userEvent.setup();
-    const onSelectDirectory = vi.fn<(dir: string | undefined) => void>();
-    const onPickDirectory = vi
-        .fn<() => Promise<string | undefined>>()
-        .mockResolvedValueOnce("C:\\work\\picked")
-        .mockResolvedValueOnce(undefined)
-        .mockRejectedValueOnce(new Error("picker failed"));
+const rpc = vi.hoisted(() => ({
+    listDirectories:
+        vi.fn<(req: ListDirectoriesRequest) => Promise<ListDirectoriesReply>>(),
+}));
 
-    const { rerender } = render(
+vi.mock("@/rpc/clients", () => ({ sessionClient: rpc }));
+
+const renderPicker = () => {
+    render(
         <TooltipProvider>
             <Toaster />
-            <SessionDirectoryBadge directory="C:\\work\\project" />
+            <SessionDirectoryPicker />
         </TooltipProvider>,
     );
-    expect(screen.getByText("project")).toBeDefined();
+    const { result: selection } = renderHook(() => useNewSessionDirectories());
+    return { user: userEvent.setup(), selection };
+};
 
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <SessionDirectoryPicker
-                directoryControl={{
-                    directory: undefined,
-                    recentDirectories: ["/work/alpha"],
-                    canPickDirectory: true,
-                    onSelectDirectory,
-                    onPickDirectory,
-                }}
-            />
-        </TooltipProvider>,
+const button = (name: string) => screen.findByRole("button", { name });
+const option = (name: RegExp) => screen.findByRole("option", { name });
+
+beforeEach(() => {
+    rpc.listDirectories.mockImplementation(listHostDirectories);
+    localStorage.setItem(
+        "lemma.recentDirectories",
+        JSON.stringify(["/work/alpha", "/work/beta"]),
+    );
+});
+
+afterEach(() => {
+    const { result } = renderHook(() => useNewSessionDirectories());
+    act(() => result.current.selectDirectories([]));
+    localStorage.clear();
+});
+
+it("binds none, one, or several recent directories", async () => {
+    const { user, selection } = renderPicker();
+
+    await user.click(await button("Default workspace"));
+    await user.click(await option(/beta/u));
+    await user.click(await button("beta"));
+    await user.click(await option(/alpha/u));
+    expect(selection.current.directories).toEqual([
+        "/work/alpha",
+        "/work/beta",
+    ]);
+
+    await user.click(await button("alpha +1"));
+    expect((await option(/alpha/u)).getAttribute("aria-selected")).toBe("true");
+    await user.click(await option(/alpha/u));
+    expect(selection.current.directories).toEqual(["/work/beta"]);
+
+    await user.click(await button("beta"));
+    await user.click(await option(/^Default workspace$/u));
+    expect(selection.current.directories).toEqual([]);
+    expect(await button("Default workspace")).toBeDefined();
+});
+
+it("notes a filter without matches", async () => {
+    const { user } = renderPicker();
+
+    await user.click(await button("Default workspace"));
+    await user.type(
+        await screen.findByRole("searchbox", { name: "Filter directories…" }),
+        "zzz",
     );
 
-    await user.click(screen.getByRole("button", { name: "Default workspace" }));
-    await user.click(await screen.findByRole("option", { name: /alpha/u }));
-    expect(onSelectDirectory).toHaveBeenCalledWith("/work/alpha");
-
-    await user.click(screen.getByRole("button", { name: "Default workspace" }));
-    await user.click(
-        await screen.findByRole("button", {
-            name: "Choose another directory…",
-        }),
-    );
-    await waitFor(() => {
-        expect(onSelectDirectory).toHaveBeenCalledWith("C:\\work\\picked");
-    });
-
-    await user.click(screen.getByRole("button", { name: "Default workspace" }));
-    await user.click(
-        await screen.findByRole("button", {
-            name: "Choose another directory…",
-        }),
-    );
-    await waitFor(() => {
-        expect(onPickDirectory).toHaveBeenCalledTimes(2);
-    });
-    expect(onSelectDirectory).toHaveBeenCalledTimes(2);
-
-    await user.click(screen.getByRole("button", { name: "Default workspace" }));
-    await user.click(
-        await screen.findByRole("button", {
-            name: "Choose another directory…",
-        }),
-    );
-    expect(await screen.findByText("Internal error")).toBeDefined();
-
-    rerender(
-        <TooltipProvider>
-            <Toaster />
-            <SessionDirectoryPicker
-                directoryControl={{
-                    directory: "/work/custom",
-                    recentDirectories: [],
-                    canPickDirectory: false,
-                    onSelectDirectory,
-                }}
-            />
-        </TooltipProvider>,
-    );
-    await user.click(screen.getByRole("button", { name: "custom" }));
-    expect(
-        screen.queryByRole("button", { name: "Choose another directory…" }),
-    ).toBeNull();
-    const filterBox = await screen.findByRole("searchbox", {
-        name: "Filter directories…",
-    });
-    await user.type(filterBox, "zzz");
     expect(await screen.findByText("No matching directories.")).toBeDefined();
-    await user.clear(filterBox);
-    await user.click(
-        await screen.findByRole("option", { name: "Default workspace" }),
-    );
-    expect(onSelectDirectory).toHaveBeenLastCalledWith(undefined);
+});
+
+it("binds directories of the host once the dialog is saved", async () => {
+    const { user, selection } = renderPicker();
+    act(() => selection.current.selectDirectories(["/work/alpha"]));
+
+    await user.click(await button("alpha"));
+    await user.click(await button("Choose directory…"));
+    expect(await screen.findByRole("dialog")).toBeDefined();
+    await user.click(await button("C:\\"));
+    await user.click(await button("work"));
+    await user.click(await button("beta"));
+    await screen.findByText("No subdirectories.");
+    await user.click(await button("Add current directory"));
+    await user.click(await button("Remove alpha"));
+    expect(selection.current.directories).toEqual(["/work/alpha"]);
+    await user.click(await button("Save"));
+
+    expect(selection.current.directories).toEqual(["C:\\work\\beta"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await user.click(await button("beta"));
+    await user.click(await button("Choose directory…"));
+    await user.click(await button("Use default workspace"));
+    await user.click(await button("Cancel"));
+    expect(selection.current.directories).toEqual(["C:\\work\\beta"]);
 });

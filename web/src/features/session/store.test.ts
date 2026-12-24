@@ -1,15 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import { frameSource, listing, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
 
-import { followSession, stopSessionWatch, useSessionStore } from "./store";
+import {
+    followSession,
+    listDirectories,
+    stopSessionWatch,
+    useSessionStore,
+} from "./store";
 import {
     createSession,
     refreshSessions,
+    setSessionDirectories,
     setViewingSession,
 } from "./useSessions";
 
@@ -17,6 +24,11 @@ const rpc = vi.hoisted(() => ({
     watchSessions:
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     createSession: vi.fn<(req: object) => Promise<Session>>(),
+    setSessionDirectories: vi.fn<(req: object) => Promise<Session>>(),
+    listDirectories:
+        vi.fn<
+            (req: object, signal: AbortSignal) => Promise<ListDirectoriesReply>
+        >(),
     renameSession:
         vi.fn<(req: { id: string; title: string }) => Promise<Session>>(),
     deleteSession: vi.fn<(req: { id: string }) => Promise<void>>(),
@@ -29,7 +41,7 @@ const C1 = wireSession({
     id: "c1",
     title: "First",
     updatedAt: 5000,
-    directory: "C:\\work\\first",
+    directories: ["C:\\work\\first"],
     activeMessageId: "m3",
 });
 const C2 = wireSession({ id: "c2", updatedAt: 4000, control: "free" });
@@ -200,12 +212,28 @@ describe("changes", () => {
     it("returns the id of a created session", async () => {
         rpc.createSession.mockResolvedValue(wireSession({ id: "c3" }));
 
-        await expect(createSession("C:\\work\\new")).resolves.toBe("c3");
-        await expect(createSession()).resolves.toBe("c3");
+        const bound = ["C:\\work\\docs", "C:\\work\\new"];
+        await expect(createSession(bound)).resolves.toBe("c3");
+        await expect(createSession([])).resolves.toBe("c3");
 
         expect(rpc.createSession.mock.calls).toEqual([
-            [{ directory: "C:\\work\\new" }],
-            [{}],
+            [{ directories: bound }],
+            [{ directories: [] }],
+        ]);
+    });
+
+    it("binds a session to other directories and reports a refusal", async () => {
+        const refused = rpcFailure("session_busy");
+        rpc.setSessionDirectories
+            .mockResolvedValueOnce(C1)
+            .mockRejectedValueOnce(refused);
+
+        await setSessionDirectories("c1", ["/work/a", "/work/b"]);
+        await expect(setSessionDirectories("c1", [])).rejects.toBe(refused);
+
+        expect(rpc.setSessionDirectories.mock.calls).toEqual([
+            [{ sessionId: "c1", directories: ["/work/a", "/work/b"] }],
+            [{ sessionId: "c1", directories: [] }],
         ]);
     });
 
@@ -235,6 +263,22 @@ describe("changes", () => {
 
         await expect(state().rename("c2", "Other")).rejects.toBe(refused);
         await expect(state().delete("c2")).rejects.toBe(refused);
+    });
+});
+
+describe("listDirectories", () => {
+    it("lists a path, or the start place without one", async () => {
+        const reply = { current: "/work", parent: "/", entries: [] };
+        rpc.listDirectories.mockResolvedValue(reply);
+        const { signal } = new AbortController();
+
+        await expect(listDirectories("/work", signal)).resolves.toBe(reply);
+        await listDirectories(undefined, signal);
+
+        expect(rpc.listDirectories.mock.calls).toEqual([
+            [{ path: "/work" }, signal],
+            [{}, signal],
+        ]);
     });
 });
 

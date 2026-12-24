@@ -1308,11 +1308,11 @@ async fn openai_responses_replays_its_own_reasoning_items_and_omits_foreign_sign
             headers: vec![header("authorization", "Bearer key")],
             body: Some(json!({
                 "model": "gpt-5",
-                "instructions": "Be precise.",
                 "store": false,
                 "include": ["reasoning.encrypted_content"],
                 "stream": true,
                 "input": [
+                    { "role": "developer", "content": "Be precise." },
                     { "role": "user", "content": "Hi" },
                     {
                         "type": "reasoning",
@@ -1920,7 +1920,14 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
     };
     let stream_events = collect(&stream_tx, endpoint(ApiFormat::OpenAiResponses), full_req).await?;
     let body = stream_tx.sent()[0].body.clone().ok_or("missing body")?;
-    assert_eq!(body["instructions"], "Follow instructions.");
+    assert_eq!(body.get("instructions"), None);
+    assert_eq!(
+        body["input"],
+        json!([
+            { "role": "developer", "content": "Follow instructions." },
+            { "role": "user", "content": "Search" },
+        ])
+    );
     assert_eq!(body["stream"], true);
     assert_eq!(body["store"], false);
     assert_eq!(body["prompt_cache_key"], "sess-resp-1");

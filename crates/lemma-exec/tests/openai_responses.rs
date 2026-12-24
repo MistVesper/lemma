@@ -12,7 +12,7 @@ use lemma_core::{
 use serde_json::json;
 
 use crate::common::{
-    ScriptedTransport, assert_classified, assistant, call, collect, collect_outcomes, delta, done,
+    ScriptedTransport, assert_classified, assistant, collect, collect_outcomes, delta, done,
     endpoint, text, thinking, tool_result, user,
 };
 
@@ -43,8 +43,15 @@ fn json_request() -> ModelRequest {
     }
 }
 
+fn signed_call(id: &str, item_id: &str) -> ToolCall {
+    let replay = ToolCallReplay::OpenAiResponses {
+        item_id: item_id.to_owned(),
+    };
+    ToolCall::from_value(id, "read_file", json!({ "path": "a.txt" }), Some(replay))
+}
+
 #[tokio::test]
-async fn openai_responses_encodes_reasoning_replay_without_optional_fields_and_skips_empty_blocks()
+async fn openai_responses_sends_reasoning_only_with_encrypted_content_and_item_ids_only_beside_it()
 -> Result<(), Box<dyn Error>> {
     let transport = ScriptedTransport::streaming(&sse(&[
         r#"{"type":"response.completed","response":{"status":"completed"}}"#,
@@ -70,7 +77,7 @@ async fn openai_responses_encodes_reasoning_replay_without_optional_fields_and_s
                         }),
                     ),
                     text(""),
-                    ContentBlock::ToolCall(call("call-1", "read_file", json!({ "path": "a.txt" }))),
+                    ContentBlock::ToolCall(signed_call("call-1", "fc_1")),
                     ContentBlock::WebSearch(WebSearchContent {
                         id: "ws_1".to_owned(),
                         query: "rust async".to_owned(),
@@ -80,6 +87,20 @@ async fn openai_responses_encodes_reasoning_replay_without_optional_fields_and_s
                 StopReason::ToolUse,
             ),
             tool_result("call-1", "read_file", "hello", false),
+            assistant(
+                vec![
+                    thinking(
+                        "lost",
+                        Some(ThinkingReplay::OpenAiResponses {
+                            id: "rs_2".to_owned(),
+                            encrypted_content: Some(String::new()),
+                        }),
+                    ),
+                    ContentBlock::ToolCall(signed_call("call-2", "fc_2")),
+                ],
+                StopReason::ToolUse,
+            ),
+            tool_result("call-2", "read_file", "again", false),
         ],
         wire: ResolvedWireParams {
             stream: Some(true),
@@ -97,17 +118,20 @@ async fn openai_responses_encodes_reasoning_replay_without_optional_fields_and_s
             { "role": "user", "content": "Hi" },
             { "type": "reasoning", "summary": [], "encrypted_content": "enc_1" },
             {
-                "type": "reasoning",
-                "id": "rs_1",
-                "summary": [{ "type": "summary_text", "text": "plan" }],
-            },
-            {
                 "type": "function_call",
+                "id": "fc_1",
                 "call_id": "call-1",
                 "name": "read_file",
                 "arguments": r#"{"path":"a.txt"}"#,
             },
             { "type": "function_call_output", "call_id": "call-1", "output": "hello" },
+            {
+                "type": "function_call",
+                "call_id": "call-2",
+                "name": "read_file",
+                "arguments": r#"{"path":"a.txt"}"#,
+            },
+            { "type": "function_call_output", "call_id": "call-2", "output": "again" },
         ]),
         "responses input items"
     );

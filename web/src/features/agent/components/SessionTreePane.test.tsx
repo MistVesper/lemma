@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TreeRow } from "@/gen/surface/TreeRow";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
-import { wireMessage } from "@/testing/wire";
+import { wireMessage, wireMessages } from "@/testing/wire";
 import { DrawerLayout } from "@/ui";
 
 import { useActiveSessionStore } from "../store";
@@ -66,7 +66,9 @@ const itemTexts = () =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    rpc.listMessages.mockResolvedValue({ messages: MESSAGES, leafId: "a1" });
+    rpc.listMessages.mockResolvedValue(
+        wireMessages({ messages: MESSAGES, leafId: "a1" }),
+    );
 });
 
 afterEach(() => {

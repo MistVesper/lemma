@@ -101,6 +101,8 @@ fn expected_keys() -> BTreeSet<&'static str> {
         FailureReason::DirectoryNotFound => Some("failure.reason.directoryNotFound"),
         FailureReason::ModelNotFound => Some("failure.reason.modelNotFound"),
         FailureReason::SessionBusy => Some("failure.reason.sessionBusy"),
+        FailureReason::SessionControlledElsewhere =>
+            Some("failure.reason.sessionControlledElsewhere"),
         FailureReason::ApiKeyRequired => Some("failure.reason.apiKeyRequired"),
         FailureReason::EndpointMismatch => Some("failure.reason.endpointMismatch"),
         FailureReason::ApiKeyInvalid => Some("failure.reason.apiKeyInvalid"),

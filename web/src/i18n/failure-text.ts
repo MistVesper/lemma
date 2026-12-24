@@ -31,6 +31,7 @@ const REASON_KEYS = {
     directory_not_found: "failure.reason.directoryNotFound",
     model_not_found: "failure.reason.modelNotFound",
     session_busy: "failure.reason.sessionBusy",
+    session_controlled_elsewhere: "failure.reason.sessionControlledElsewhere",
     api_key_required: "failure.reason.apiKeyRequired",
     endpoint_mismatch: "failure.reason.endpointMismatch",
     api_key_invalid: "failure.reason.apiKeyInvalid",

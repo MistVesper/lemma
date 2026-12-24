@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::common::{logged_messages, text_block, watch_events};
+use crate::common::{logged_messages, text_block, until_idle, watch_events};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -1142,13 +1142,9 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;
     let agent = setup.agent()?;
 
-    let mut statuses = Box::pin(agent.watch_session_statuses());
+    let mut changes = Box::pin(agent.watch_sessions());
     agent.send_input(setup.request(session_id)).await?;
-    while statuses
-        .next()
-        .await
-        .is_some_and(|changed| changed.iter().any(|status| status.last_outcome.is_none()))
-    {}
+    until_idle(&mut changes).await;
     let replay_frames: Vec<_> = agent
         .watch_session_frames(session_id, 0, 0)?
         .collect()

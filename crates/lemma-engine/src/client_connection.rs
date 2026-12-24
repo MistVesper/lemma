@@ -12,7 +12,8 @@ use crate::frame_multiplexer::FrameMultiplexer;
 /// The host passes on every line the client sends and sends every line [`Self::next`] returns.
 /// The connection ends when it is closed or dropped, when the engine shuts down, and when the
 /// client breaks the protocol: with a line that is no frame, a `pull` or `cancel` of `false`,
-/// or an id that is still in use. Its calls and watches end with it.
+/// or an id that is still in use. Its calls and watches end with it, and the sessions it
+/// controls are free.
 #[derive(Debug)]
 pub struct ClientConnection {
     lines: mpsc::UnboundedSender<String>,

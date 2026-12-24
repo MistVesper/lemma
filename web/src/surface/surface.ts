@@ -1,4 +1,5 @@
 import initSurface from "@/gen/surface.wasm?init";
+import type { ListedSession } from "@/gen/surface/ListedSession";
 import type { ModelChoice } from "@/gen/surface/ModelChoice";
 import type { ParamControl } from "@/gen/surface/ParamControl";
 import type { ParamState } from "@/gen/surface/ParamState";
@@ -9,7 +10,7 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import type { Provider } from "@/gen/wire/Provider";
-import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { TurnParams } from "@/gen/wire/TurnParams";
 import type { WebSearchMode } from "@/gen/wire/WebSearchMode";
 
@@ -22,6 +23,10 @@ interface SurfaceExports {
     destroy: (id: number) => void;
     apply: (id: number) => number;
     tree: (id: number) => number;
+    create_list: () => number;
+    destroy_list: (id: number) => void;
+    apply_list: (id: number) => number;
+    select_list: (id: number) => number;
     evaluate: () => number;
 }
 
@@ -29,7 +34,6 @@ interface SurfaceExports {
 interface FunctionResults {
     pickModel: ModelChoice | null;
     reconnectDelayMs: number;
-    statusUpdateApplies: boolean;
     offersBuiltinWebSearch: boolean;
     webSearchModeFor: WebSearchMode;
     paramControls: ParamControl[];
@@ -39,6 +43,8 @@ interface FunctionResults {
 interface Answers extends FunctionResults {
     apply: SurfaceOutput;
     tree: TreeRow[];
+    apply_list: ListedSession[];
+    select_list: ListedSession[];
 }
 
 const encoder = new TextEncoder();
@@ -85,6 +91,33 @@ export class SessionSurfaceHandle {
     }
 }
 
+/** The session list, held by `surface.wasm` until `destroy`. */
+export interface SessionListHandle {
+    /**
+     * Applies a frame of the `WatchSessions` watch and returns the whole list,
+     * most recently updated first.
+     */
+    apply: (frame: SessionListFrame) => ListedSession[];
+    /**
+     * Makes `openSessionId` the open session, or none for `null`, and returns
+     * the whole list without the mark its ended run left.
+     */
+    select: (openSessionId: string | null) => ListedSession[];
+    /** Frees the list; `apply` and `select` throw afterwards. */
+    destroy: () => void;
+}
+
+/** Creates the session list before any frame has arrived. */
+export function createSessionList(): SessionListHandle {
+    const id = surfaceExports().create_list();
+    return {
+        apply: (frame) => read("apply_list", write(frame).apply_list(id)),
+        select: (openSessionId) =>
+            read("select_list", write(openSessionId).select_list(id)),
+        destroy: () => surfaceExports().destroy_list(id),
+    };
+}
+
 /**
  * The model to select: `lastUsed`, the latest reply model on the active path,
  * then `stored`, the saved choice, then the first model `providers` offers;
@@ -101,17 +134,6 @@ export function pickModel(
 /** The wait before a watch reconnects after `attempt` failures in a row. */
 export function reconnectDelayMs(attempt: number): number {
     return evaluate("reconnectDelayMs", { attempt });
-}
-
-/**
- * Whether `incoming` is newer than the last status applied to its session,
- * whose `updatedAt` is `existingUpdatedAt`, absent before the first.
- */
-export function statusUpdateApplies(
-    existingUpdatedAt: number | undefined,
-    incoming: SessionStatus,
-): boolean {
-    return evaluate("statusUpdateApplies", { existingUpdatedAt, incoming });
 }
 
 /** Whether a model mounts the web search its vendor offers under `apiFormat`. */

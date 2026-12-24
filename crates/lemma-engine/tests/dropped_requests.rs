@@ -108,7 +108,7 @@ async fn a_deletion_whose_request_is_dropped_still_deletes_the_session()
     assert!(!finished, "the request is dropped while deleting");
 
     let deleted = async {
-        while !env.agent.list_sessions().is_empty() {
+        while !env.sessions.list_sessions().is_empty() {
             task::yield_now().await;
         }
     };

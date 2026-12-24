@@ -19,6 +19,7 @@ import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
 import io.github.mistvesper.lemma.surface.ClientFailure
+import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.LabelInput
 import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.RegenerateInput
@@ -30,6 +31,7 @@ import io.github.mistvesper.lemma.uniffi.pickModel
 import io.github.mistvesper.lemma.uniffi.webSearchModeFor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.session_draft_save_failed
@@ -59,23 +61,43 @@ internal class AgentViewModel(
     private val host =
         object : SessionHost {
             override fun replaceDraft(sessionId: String, text: String) {
-                if (openSession?.id == sessionId) {
-                    changeInput(text)
-                } else {
+                if (openSession?.id != sessionId) {
                     drafts.change(sessionId, text)
                     drafts.flush()
+                } else if (control == ComposerControl.ACTIVE) {
+                    changeInput(text)
+                } else {
+                    drafts.adopt(sessionId, text)
+                    input = text
                 }
             }
 
             override fun restoreDraft(sessionId: String, text: String) {
-                val typed = if (openSession?.id == sessionId) input else drafts.textOf(sessionId)
-                if (typed.isEmpty()) replaceDraft(sessionId, text)
+                val isOpen = openSession?.id == sessionId
+                val typed = if (isOpen) input else drafts.textOf(sessionId)
+                if (typed.isNotEmpty()) return
+                if (isOpen && control != ComposerControl.ACTIVE) {
+                    input = text
+                } else {
+                    replaceDraft(sessionId, text)
+                }
+            }
+
+            override fun dropUnsavedDraft(sessionId: String) {
+                drafts.cancel(sessionId)
+            }
+
+            override suspend fun awaitSavedDraft(sessionId: String) {
+                drafts.awaitQueued(sessionId)
             }
 
             override fun notify(failure: ClientFailure) {
                 error = failureNotice(failure)
             }
         }
+
+    /** The closings of the sessions left here, which reopening one of them waits for. */
+    private val closings = mutableMapOf<String, Job>()
 
     /** The model picked for the open session, until another one opens. */
     private var picked by mutableStateOf<ModelChoice?>(null)
@@ -103,6 +125,14 @@ internal class AgentViewModel(
     val turnRunning: Boolean
         get() = startingTurn || openSession?.status?.run != null
 
+    /** Whether the user can write in the composer and change the open session. */
+    val control: ComposerControl
+        get() = openSession?.status?.control ?: ComposerControl.ACTIVE
+
+    /** Whether the user can ask a question again or move to another branch. */
+    val canBranch: Boolean
+        get() = !turnRunning && control == ComposerControl.ACTIVE
+
     init {
         val restored = savedState.get<String>(KEY_OPEN_SESSION)
         if (restored == null) openDraft(null) else open(restored)
@@ -126,6 +156,12 @@ internal class AgentViewModel(
 
     fun selectSession(session: Session) {
         if (session.id != openSession?.id) open(session.id)
+    }
+
+    /** Passes the new row of the open session on when [rows] of the session list hold one. */
+    fun followListed(rows: List<Session>) {
+        val session = openSession ?: return
+        rows.find { it.id == session.id }?.let { session.apply(SurfaceInput.Listed(it)) }
     }
 
     /** Leaves the deleted session [sessionId] when it is open, and drops its draft. */
@@ -188,6 +224,11 @@ internal class AgentViewModel(
         openSession?.apply(SurfaceInput.Stop)
     }
 
+    /** Asks for control of the open session, in which another client may be writing. */
+    fun takeControl() {
+        openSession?.apply(SurfaceInput.TakeControl)
+    }
+
     /** Loads the open session again after its messages could not be loaded. */
     fun reload() {
         openSession?.apply(SurfaceInput.Load)
@@ -224,19 +265,28 @@ internal class AgentViewModel(
     private fun open(sessionId: String): OpenSession {
         leave()
         savedState[KEY_OPEN_SESSION] = sessionId
-        val session = OpenSession(sessionId, api, viewModelScope, surfaceLane, host)
+        val session =
+            OpenSession(
+                id = sessionId,
+                api = api,
+                parent = viewModelScope,
+                lane = surfaceLane,
+                host = host,
+                after = closings.remove(sessionId),
+            )
         openSession = session
         openDraft(sessionId)
         session.apply(SurfaceInput.Load)
         return session
     }
 
-    /** Closes the open session, which returns its unsent text to its stored draft. */
+    /** Saves the input and closes the open session, which returns its unsent text to its draft. */
     private fun leave() {
+        drafts.flush()
         val left = openSession
         openSession = null
         picked = null
-        left?.close()
+        left?.let { closings[it.id] = it.close() }
     }
 
     /**

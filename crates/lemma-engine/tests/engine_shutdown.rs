@@ -29,11 +29,15 @@ async fn calls_are_rejected_from_shutdown_on() -> Result<(), Box<dyn Error>> {
     });
 
     engine.shutdown();
-    for request in [set_draft("late"), Request::ListSessions, new_models.clone()] {
+    for request in [
+        set_draft("late"),
+        Request::ListProviders,
+        new_models.clone(),
+    ] {
         assert_internal(&engine.call(request).await, SHUT_DOWN);
     }
     engine.close().await;
-    for request in [set_draft("late"), Request::ListSessions, new_models] {
+    for request in [set_draft("late"), Request::ListProviders, new_models] {
         assert_internal(&engine.call(request).await, SHUT_DOWN);
     }
 

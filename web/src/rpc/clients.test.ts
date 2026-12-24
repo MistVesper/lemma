@@ -31,13 +31,13 @@ afterEach(() => {
 });
 
 it("opens the platform's channel with the first request", async () => {
-    const { sessionClient } = await loadClients();
+    const { providerClient } = await loadClients();
     expect(mocks.openChannel).not.toHaveBeenCalled();
 
-    void sessionClient.listSessions();
+    void providerClient.listProviders();
 
     await vi.waitFor(() => {
-        expect(sent).toEqual([{ id: 1, method: "listSessions" }]);
+        expect(sent).toEqual([{ id: 1, method: "listProviders" }]);
     });
     expect(mocks.openChannel).toHaveBeenCalledOnce();
 });

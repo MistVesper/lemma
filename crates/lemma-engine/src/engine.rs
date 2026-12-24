@@ -12,7 +12,7 @@ use lemma_store::session::SessionService;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use tokio::{task, time};
 
-use crate::agent::Agent;
+use crate::agent::{Agent, ConnectionId};
 use crate::data_dir_lock::DataDirLock;
 use crate::engine_open_error::EngineOpenError;
 use crate::logging;
@@ -60,6 +60,7 @@ impl Engine {
             .await
             .map_err(EngineOpenError::Sessions)?;
         let agent = Arc::new(Agent::new(sessions, Arc::clone(&providers), transport));
+        agent.load_drafts().await;
         Ok(Self {
             inner: Arc::new(EngineInner {
                 handler: RequestHandler::new(providers, Arc::clone(&agent)),
@@ -75,7 +76,8 @@ impl Engine {
     /// A call that only touches local files finishes once started, even when the returned
     /// future is dropped. A call that reaches the network ([`Request::FetchModels`],
     /// [`Request::NewModels`], and [`Request::CheckProvider`]) stops with the future or with
-    /// the engine.
+    /// the engine. Direct calls share one connection, apart from every
+    /// [`ClientConnection`](crate::ClientConnection), and control sessions as that one.
     ///
     /// # Errors
     ///
@@ -84,12 +86,24 @@ impl Engine {
         &self,
         request: Request,
     ) -> impl Future<Output = Result<Reply, Failure>> + Send + use<> {
+        self.call_as(ConnectionId::ENGINE, request)
+    }
+
+    /// Answers `request` of `caller` like [`Self::call`]. Who controls the session it names is
+    /// settled before this returns, so the requests of a connection count in the order sent.
+    pub(crate) fn call_as(
+        &self,
+        caller: ConnectionId,
+        request: Request,
+    ) -> impl Future<Output = Result<Reply, Failure>> + Send + use<> {
         let inner = Arc::clone(&self.inner);
+        let handler = inner.handler.of(caller);
+        let admitted = handler.admit(&request);
         async move {
             if reaches_network(&request) {
-                inner.call_until_shutdown(request).await
+                inner.call_until_shutdown(handler, request).await
             } else {
-                inner.call_to_completion(request).await
+                inner.call_to_completion(handler, admitted, request).await
             }
         }
     }
@@ -101,10 +115,28 @@ impl Engine {
     ///
     /// The [`Failure`] clients show, or [`FailureReason::Internal`] once shutdown has begun.
     pub fn watch(&self, request: WatchRequest) -> Result<Watch, Failure> {
+        self.watch_as(ConnectionId::ENGINE, request)
+    }
+
+    /// Starts a watch of `caller` like [`Self::watch`].
+    pub(crate) fn watch_as(
+        &self,
+        caller: ConnectionId,
+        request: WatchRequest,
+    ) -> Result<Watch, Failure> {
         if self.inner.agent.shutdown_token().is_cancelled() {
             return Err(shut_down());
         }
-        self.inner.handler.watch(request)
+        self.inner.handler.of(caller).watch(request)
+    }
+
+    pub(crate) fn connect(&self) -> ConnectionId {
+        self.inner.agent.table().connect()
+    }
+
+    /// Frees every session `connection` controls.
+    pub(crate) fn disconnect(&self, connection: ConnectionId) {
+        self.inner.agent.table().disconnect(connection);
     }
 
     /// Aborts active runs, ends every watch and network call, and rejects later calls.
@@ -142,19 +174,29 @@ impl Debug for Engine {
 }
 
 impl EngineInner {
-    async fn call_until_shutdown(&self, request: Request) -> Result<Reply, Failure> {
+    async fn call_until_shutdown(
+        &self,
+        handler: RequestHandler<HostConnector>,
+        request: Request,
+    ) -> Result<Reply, Failure> {
         tokio::select! {
             biased;
             () = self.agent.shutdown_token().cancelled() => Err(shut_down()),
-            answer = self.handler.call(request) => answer,
+            answer = handler.call(request) => answer,
         }
     }
 
-    async fn call_to_completion(self: Arc<Self>, request: Request) -> Result<Reply, Failure> {
+    async fn call_to_completion(
+        &self,
+        handler: RequestHandler<HostConnector>,
+        admitted: Result<(), Failure>,
+        request: Request,
+    ) -> Result<Reply, Failure> {
         let running = self.admit_local_call().ok_or_else(shut_down)?;
+        admitted?;
         task::spawn(async move {
             let _running = running;
-            self.handler.call(request).await
+            handler.call(request).await
         })
         .await
         .unwrap_or_else(|panicked| Err(request::internal(panicked.to_string())))

@@ -7,9 +7,9 @@ import {
     within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { stopSessionStatusWatch } from "@/features/session";
+import { refreshSessions } from "@/features/session";
 import type { Failure } from "@/gen/wire/Failure";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
@@ -17,6 +17,7 @@ import type { SendInputReply } from "@/gen/wire/SendInputReply";
 import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
@@ -33,9 +34,11 @@ import {
 import {
     wireCapabilities,
     wireMessage,
+    wireMessages,
     wireModel,
     wireProvider,
     wireSession,
+    wireSessionListFrame,
 } from "@/testing/wire";
 import * as ui from "@/ui";
 import { toast, Toaster, TooltipProvider } from "@/ui";
@@ -46,26 +49,31 @@ import type { ActiveSessionViewProps } from "./ActiveSessionView";
 import * as composerModule from "./SessionComposer";
 
 const rpc = vi.hoisted(() => ({
+    watchSessions:
+        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     setSessionLeaf: vi.fn<(req: { leafId?: string }) => Promise<Session>>(),
     setMessageLabel: vi.fn<(req: object) => Promise<Message>>(),
     sendInput: vi.fn<(req: SendInputRequest) => Promise<SendInputReply>>(),
     abortSession: vi.fn<(req: object) => Promise<void>>(),
+    takeControl: vi.fn<(req: object) => Promise<Session>>(),
+    releaseControl: vi.fn<(req: object) => Promise<void>>(),
     watchSession:
         vi.fn<
             (req: object, signal: AbortSignal) => AsyncIterable<SessionFrame>
         >(),
-    getDraft: vi.fn<(req: object) => Promise<string>>(),
-    setDraft: vi.fn<(req: object) => Promise<void>>(),
+    getDraft: vi.fn<(req: { sessionId?: string }) => Promise<string>>(),
+    setDraft:
+        vi.fn<(req: { sessionId?: string; text: string }) => Promise<void>>(),
 }));
 
 vi.mock("@/rpc/clients", async () => {
     const { executeWith } = await import("@/testing/engine");
-    const { watchSession, getDraft, setDraft, ...answers } = rpc;
+    const { watchSessions, watchSession, getDraft, setDraft, ...answers } = rpc;
     return {
         agentClient: { execute: executeWith(answers), watchSession },
-        sessionClient: { getDraft, setDraft },
+        sessionClient: { watchSessions, getDraft, setDraft },
     };
 });
 
@@ -87,10 +95,8 @@ const PROVIDERS = [
     }),
 ];
 
-const history = (messages: Message[], leafId?: string): ListMessagesReply => ({
-    messages,
-    ...(leafId === undefined ? {} : { leafId }),
-});
+const history = (messages: Message[], leafId?: string): ListMessagesReply =>
+    wireMessages({ messages, ...(leafId === undefined ? {} : { leafId }) });
 
 const failed = (id: string, parentId: string, failure: Failure): Message =>
     answer(id, "", parentId, { status: "error", failure });
@@ -177,6 +183,25 @@ const renderAnswered = async (props: Partial<ActiveSessionViewProps> = {}) => {
     return view;
 };
 
+const sessionFrames = frameSource<SessionListFrame>();
+
+/** Lists a new row of session `c1`, which another client controls. */
+const listRow = (row: Partial<Session>) =>
+    act(async () => {
+        sessionFrames.push(
+            wireSessionListFrame([
+                wireSession({ id: "c1", control: "elsewhere", ...row }),
+            ]),
+        );
+        await Promise.resolve();
+    });
+
+beforeAll(async () => {
+    rpc.watchSessions.mockImplementationOnce(sessionFrames.watch);
+    sessionFrames.push(wireSessionListFrame([], { reset: true }));
+    await refreshSessions();
+});
+
 beforeEach(() => {
     vi.resetAllMocks();
     toast.dismiss();
@@ -189,6 +214,7 @@ beforeEach(() => {
         frameSource().watch(signal),
     );
     rpc.abortSession.mockResolvedValue();
+    rpc.releaseControl.mockResolvedValue();
     rpc.setSessionLeaf.mockImplementation(({ leafId }) =>
         Promise.resolve(
             wireSession({
@@ -202,7 +228,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    stopSessionStatusWatch();
     act(() => {
         useActiveSessionStore.getState().reset();
         useActiveSessionStore.setState({ drafts: {} });
@@ -699,6 +724,10 @@ it("shows the queue of a run, steers it, reports a failed stop, and notes a brok
 
 it("isolates unsent drafts per session, trims on send, and closes the pane across switches", async () => {
     const user = userEvent.setup();
+    rpc.getDraft
+        .mockResolvedValueOnce("")
+        .mockResolvedValueOnce("")
+        .mockResolvedValueOnce("  draft for c1  ");
     const { rerender } = render(viewOf());
     await user.type(composer(), "  draft for c1  ");
     await user.click(button(/^Tree/u));
@@ -779,4 +808,68 @@ it("opens the advanced parameter pane from the plus menu and sends switched-on T
             value: { temperature: { case: "float", value: 0 } },
         },
     });
+});
+
+it("mirrors the draft of another client, stops its run, and focuses the composer once a click took over", async () => {
+    const user = userEvent.setup();
+    const messages = [question("u1", "First"), answer("a1", "Reply 1", "u1")];
+    rpc.listMessages.mockResolvedValue(
+        wireMessages({
+            messages,
+            leafId: "a1",
+            control: "elsewhere",
+            draft: "half a",
+        }),
+    );
+    render(viewOf());
+    await screen.findByText("Reply 1");
+    const isLocked = () => composer().closest("[inert]") !== null;
+    expect(composer().value).toBe("half a");
+    expect(isLocked()).toBe(true);
+    expect(regenerateButtons()[0]?.disabled).toBe(true);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("button", { name: "Label" })).toBeNull();
+    await user.click(
+        within(screen.getByRole("tree")).getByRole("button", {
+            name: /First/u,
+        }),
+    );
+    expect(treePane()).not.toBeNull();
+
+    await listRow({ leafId: "a1", draft: "half a thought" });
+    expect(composer().value).toBe("half a thought");
+
+    rpc.listMessages.mockResolvedValue(
+        wireMessages({
+            messages: [
+                ...messages,
+                question("u2", "half a thought", { parentId: "a1" }),
+            ],
+            leafId: "u2",
+            activeMessageId: "u2",
+            control: "elsewhere",
+        }),
+    );
+    await listRow({ leafId: "u2", activeMessageId: "u2" });
+    expect(composer().value).toBe("");
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(rpc.abortSession).toHaveBeenCalledOnce();
+
+    const taking = Promise.withResolvers<Session>();
+    rpc.takeControl.mockReturnValueOnce(taking.promise);
+    await user.click(button("Read-only here · click to take over"));
+    expect(button("Taking over…").getAttribute("aria-busy")).toBe("true");
+    expect(isLocked()).toBe(true);
+    await act(async () => {
+        taking.resolve(
+            wireSession({ id: "c1", leafId: "u2", activeMessageId: "u2" }),
+        );
+        await taking.promise;
+    });
+    await waitFor(() => {
+        expect(isLocked()).toBe(false);
+    });
+    expect(document.activeElement).toBe(composer());
+    expect(screen.queryByRole("button", { name: "Taking over…" })).toBeNull();
+    expect(rpc.setDraft).not.toHaveBeenCalled();
 });

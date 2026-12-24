@@ -2,7 +2,9 @@ package io.github.mistvesper.lemma.ui.agent
 
 import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.client.answeredFailure
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
+import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -161,5 +163,35 @@ class DraftSyncTest {
         runCurrent()
 
         assertEquals(listOf<Pair<String?, String>>("s1" to ""), api.draftWrites)
+    }
+
+    @Test
+    fun aDraftOfAnotherClientReplacesAnUnsavedChangeWithoutASave() = runTest {
+        val drafts = drafts()
+
+        drafts.change("s1", "mine")
+        drafts.adopt("s1", "theirs")
+        drafts.change("s1", "theirs")
+        drafts.change("s2", "dropped")
+        drafts.cancel("s2")
+        advanceTimeBy(DRAFT_SAVE_DELAY_MILLIS + 1)
+
+        assertEquals("theirs", drafts.textOf("s1"))
+        assertEquals(emptyList(), api.draftWrites)
+    }
+
+    @Test
+    fun aSaveRefusedForAnotherClientsControlIsNotReported() = runTest {
+        api.onSetDraft = { _, _ ->
+            throw ServiceException(answeredFailure(FailureReason.SessionControlledElsewhere))
+        }
+        val drafts = drafts()
+
+        drafts.change("s1", "mine")
+        drafts.flush()
+        drafts.awaitQueued("s1")
+
+        assertEquals(listOf<Pair<String?, String>>("s1" to "mine"), api.draftWrites)
+        assertEquals(emptyList(), saveFailures)
     }
 }

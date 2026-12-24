@@ -6,7 +6,7 @@ use lemma_store::session::{SessionError, SessionService};
 use uuid::Uuid;
 
 use crate::agent::session_handle::SessionHandle;
-use crate::agent::status_hub::StatusHub;
+use crate::agent::session_table::SessionTable;
 
 /// The sessions in memory.
 ///
@@ -17,7 +17,7 @@ use crate::agent::status_hub::StatusHub;
 pub(crate) struct OpenSessions<A> {
     sessions: SessionService,
     entries: Mutex<HashMap<Uuid, OpenSession<A>>>,
-    pub(crate) statuses: Arc<StatusHub>,
+    pub(crate) table: Arc<SessionTable>,
     pub(crate) shutdown: CancelToken,
 }
 
@@ -30,9 +30,9 @@ struct OpenSession<A> {
 impl<A> OpenSessions<A> {
     pub(crate) fn new(sessions: SessionService) -> Self {
         Self {
+            table: Arc::new(SessionTable::new(&sessions)),
             sessions,
             entries: Mutex::default(),
-            statuses: Arc::default(),
             shutdown: CancelToken::new(),
         }
     }
@@ -58,7 +58,7 @@ impl<A> OpenSessions<A> {
         let handle = Arc::new(SessionHandle::new(
             session_id,
             self.sessions.clone(),
-            Arc::clone(&self.statuses),
+            Arc::clone(&self.table),
         ));
         let entry = OpenSession {
             handle: Arc::downgrade(&handle),

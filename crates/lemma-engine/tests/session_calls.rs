@@ -6,11 +6,11 @@ mod common;
 use std::error::Error;
 use std::fs;
 
-use common::{DataDir, assert_internal, broken_fields, call, open_engine, rejected};
+use common::{DataDir, assert_internal, broken_fields, call, list_sessions, open_engine, rejected};
 use lemma_core::wire::{
     CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesReply,
-    ListMessagesRequest, RenameSessionRequest, Reply, Request, Session, SetDraftRequest,
-    SetMessageLabelRequest, SetSessionLeafRequest,
+    ListMessagesRequest, RenameSessionRequest, Reply, Request, Session, SessionControl,
+    SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
 };
 use lemma_core::{Failure, FailureReason, Field, FieldRule};
 use lemma_engine::Engine;
@@ -85,7 +85,7 @@ async fn sessions_are_created_renamed_listed_and_deleted() -> Result<(), Box<dyn
             title: " Plans ".to_owned(),
         })
     );
-    let listed = call!(engine, ListSessions);
+    let listed = list_sessions(&engine).await;
     let messages = call!(
         engine,
         ListMessages(ListMessagesRequest {
@@ -100,7 +100,7 @@ async fn sessions_are_created_renamed_listed_and_deleted() -> Result<(), Box<dyn
         })
     );
     let deleted = engine.call(delete(&created.id)).await;
-    let after = call!(engine, ListSessions);
+    let after = list_sessions(&engine).await;
 
     assert!(created.updated_at > 0, "{created:?}");
     assert_eq!(
@@ -114,6 +114,8 @@ async fn sessions_are_created_renamed_listed_and_deleted() -> Result<(), Box<dyn
             messages: Vec::new(),
             leaf_id: None,
             active_message_id: None,
+            control: SessionControl::Yours,
+            draft: String::new(),
         }
     );
     assert_eq!(rewound.leaf_id, None);
@@ -151,6 +153,39 @@ async fn drafts_are_kept_per_session_until_cleared_or_their_session_is_deleted()
         "deleting a session deletes its draft"
     );
     engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_listed_session_carries_its_draft_which_a_restart_keeps() -> Result<(), Box<dyn Error>> {
+    let (dir, engine) = open_engine().await?;
+    let id = create(&engine).await.id;
+    engine.call(set_draft(Some(&id), "half")).await.ok();
+    let before = list_sessions(&engine).await;
+    assert_eq!(before[0].draft, "half");
+    assert_eq!(before[0].control, SessionControl::Yours);
+    engine.close().await;
+
+    let reopened = Engine::open(&dir.0).await?;
+
+    let after = list_sessions(&reopened).await;
+    assert_eq!(
+        after,
+        [Session {
+            control: SessionControl::Free,
+            ..before[0].clone()
+        }]
+    );
+    let read = call!(
+        reopened,
+        ListMessages(ListMessagesRequest {
+            session_id: id.clone()
+        })
+    );
+    assert_eq!(read.draft, "half");
+    reopened.call(set_draft(Some(&id), "")).await.ok();
+    assert_eq!(list_sessions(&reopened).await[0].draft, "");
+    reopened.close().await;
     Ok(())
 }
 
@@ -193,7 +228,7 @@ async fn invalid_requests_carry_their_failures_and_change_nothing() -> Result<()
         assert_eq!(answer, Err(expected), "answer to {request:?}");
     }
 
-    assert_eq!(call!(engine, ListSessions), [session]);
+    assert_eq!(list_sessions(&engine).await, [session]);
     engine.close().await;
     Ok(())
 }
@@ -232,7 +267,7 @@ async fn a_session_is_bound_to_an_existing_directory() -> Result<(), Box<dyn Err
         .await;
 
     assert_eq!(created.directory, Some(canonical.display().to_string()));
-    assert_eq!(call!(engine, ListSessions), [created]);
+    assert_eq!(list_sessions(&engine).await, [created]);
     assert_eq!(
         rejected,
         Err(Failure::new(FailureReason::DirectoryNotFound, missing))

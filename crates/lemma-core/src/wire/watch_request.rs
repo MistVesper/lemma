@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 pub enum WatchRequest {
     /// Streams the events of a session's active or latest run.
     WatchSession(WatchSessionRequest),
-    /// Streams the running state and outcome of every session, starting with a full snapshot.
-    WatchSessionStatuses,
+    /// Streams the session list: every session first, then what changes.
+    WatchSessions,
 }
 
 /// Parameters of [`WatchRequest::WatchSession`].

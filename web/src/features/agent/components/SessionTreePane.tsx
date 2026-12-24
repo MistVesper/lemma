@@ -36,6 +36,9 @@ export function SessionTreePane({
     const rows = useActiveSessionStore((state) => state.tree());
     const pathCount = useActiveSessionStore((state) => state.status.pathCount);
     const setLabel = useActiveSessionStore((state) => state.setLabel);
+    const canLabel = useActiveSessionStore(
+        (state) => state.status.control === "active",
+    );
     const treeId = useId();
     const rowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
     const [query, setQuery] = useState("");
@@ -190,7 +193,7 @@ export function SessionTreePane({
                             row={row}
                             title={title}
                             active={index === safeCursor}
-                            isEditing={editingId === row.id}
+                            isEditing={canLabel && editingId === row.id}
                             draft={draft}
                             rowRef={(el) => {
                                 if (el === null) {
@@ -202,10 +205,14 @@ export function SessionTreePane({
                             onFocusRow={() => setCursor(index)}
                             onTreeKeyDown={(e) => handleKeyNavigation(e, true)}
                             onSelect={() => onSelectRow(row)}
-                            onStartEdit={() => {
-                                setEditingId(row.id);
-                                setDraft(row.label ?? "");
-                            }}
+                            onStartEdit={
+                                canLabel
+                                    ? () => {
+                                          setEditingId(row.id);
+                                          setDraft(row.label ?? "");
+                                      }
+                                    : undefined
+                            }
                             onDraftChange={setDraft}
                             onCommitEdit={() => {
                                 setLabel(row.id, draft.trim());

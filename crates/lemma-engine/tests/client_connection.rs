@@ -9,11 +9,14 @@ use std::fs;
 use std::time::Duration;
 
 use chat::{Chat, next_frame, remaining_events, started};
-use common::{SilentVendor, open_engine, rejected};
+use common::{SilentVendor, next_list, open_engine, rejected};
 use lemma_core::FailureReason;
 use lemma_core::wire::{
-    AbortSessionRequest, ClientFrame, DeleteSessionRequest, Reply, Request, ServerFrame,
-    SessionEventKind, SessionFrame, TurnOutcome, WatchFrame, WatchRequest,
+    AbortSessionRequest, ClientFrame, CreateSessionRequest, DeleteSessionRequest, GetDraftRequest,
+    ListMessagesRequest, ReleaseControlRequest, RenameSessionRequest, Reply, Request,
+    SendInputRequest, ServerFrame, Session, SessionControl, SessionEventKind, SessionFrame,
+    SessionListFrame, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+    TakeControlRequest, TurnOutcome, WatchFrame, WatchRequest,
 };
 use lemma_engine::{ClientConnection, Engine};
 use tokio::time;
@@ -68,10 +71,15 @@ impl Client {
     }
 }
 
-fn no_sessions(id: i64) -> ServerFrame {
+/// A call whose answer is [`no_draft`].
+fn read_draft() -> Request {
+    Request::GetDraft(GetDraftRequest { session_id: None })
+}
+
+fn no_draft(id: i64) -> ServerFrame {
     ServerFrame::Result {
         id,
-        result: Box::new(Reply::ListSessions(Vec::new())),
+        result: Box::new(Reply::GetDraft(String::new())),
     }
 }
 
@@ -87,8 +95,8 @@ async fn calls_answer_under_their_ids_as_soon_as_each_is_done() -> Result<(), Bo
 
     client.call(1, vendor.fetch_models())?;
     vendor.request_arrived().await?;
-    client.call(2, Request::ListSessions)?;
-    assert_eq!(client.next().await?, Some(no_sessions(2)));
+    client.call(2, read_draft())?;
+    assert_eq!(client.next().await?, Some(no_draft(2)));
 
     client.call(
         2,
@@ -107,10 +115,10 @@ async fn calls_answer_under_their_ids_as_soon_as_each_is_done() -> Result<(), Bo
 
     client.cancel(1)?;
     vendor.request_left().await?;
-    client.call(1, Request::ListSessions)?;
+    client.call(1, read_draft())?;
     assert_eq!(
         client.next().await?,
-        Some(no_sessions(1)),
+        Some(no_draft(1)),
         "a cancelled call sends nothing more"
     );
     engine.close().await;
@@ -122,12 +130,12 @@ async fn a_watch_sends_one_batch_per_pull_until_it_ends() -> Result<(), Box<dyn 
     let chat = Chat::open().await?;
     let client = Client::connect(&chat.engine);
     chat.run("answer").await;
-    client.watch(7, WatchRequest::WatchSessionStatuses)?;
+    client.watch(7, WatchRequest::WatchSessions)?;
     assert!(
         matches!(
             client.next().await?,
-            Some(ServerFrame::Batch { id: 7, batch: WatchFrame::WatchSessionStatuses(statuses) })
-                if statuses.len() == 1
+            Some(ServerFrame::Batch { id: 7, batch: WatchFrame::WatchSessions(list) })
+                if list.reset && list.sessions.len() == 1
         ),
         "the snapshot answers the watch request"
     );
@@ -216,14 +224,13 @@ async fn a_client_that_stops_pulling_is_reset_after_four_mebibytes_of_tool_outpu
     let first = client.next_session_frame(1).await?;
     assert!(!first.reset, "{first:?}");
 
-    let statuses = started(chat.engine.watch(WatchRequest::WatchSessionStatuses));
+    let list = started(chat.engine.watch(WatchRequest::WatchSessions));
     chat.release_tool()?;
     let mut outcome = None;
     while outcome.is_none() {
-        let Some(WatchFrame::WatchSessionStatuses(changed)) = statuses.next().await else {
-            return Err("the statuses ended before the run".into());
-        };
-        outcome = changed.into_iter().find_map(|status| status.last_outcome);
+        let changed = next_list(&list).await.sessions;
+        let mut ended = changed.into_iter().filter_map(|session| session.last_run);
+        outcome = ended.next().map(|run| run.outcome);
     }
     assert_eq!(outcome, Some(TurnOutcome::Done));
     assert!(client.is_quiet().await, "no batch without a pull");
@@ -255,8 +262,8 @@ async fn a_line_that_breaks_the_protocol_ends_the_connection_and_its_calls()
         r#"{"id":2,"method":"renameSession","params":{"id":"x"}}"#,
         r#"{"id":1,"pull":false}"#,
         r#"{"id":1,"cancel":false}"#,
-        r#"{"id":1,"method":"listSessions"}"#,
-        r#"{"id":1,"method":"watchSessionStatuses"}"#,
+        r#"{"id":1,"method":"listProviders"}"#,
+        r#"{"id":1,"method":"watchSessions"}"#,
     ] {
         let client = Client::connect(&engine);
         client.call(1, vendor.fetch_models())?;
@@ -266,7 +273,7 @@ async fn a_line_that_breaks_the_protocol_ends_the_connection_and_its_calls()
 
         assert_eq!(client.next().await?, None, "after {line}");
         vendor.request_left().await?;
-        client.call(3, Request::ListSessions)?;
+        client.call(3, read_draft())?;
         assert_eq!(client.next().await?, None, "ended for good after {line}");
     }
     engine.close().await;
@@ -284,8 +291,8 @@ async fn pulls_and_cancels_of_unknown_ids_are_ignored() -> Result<(), Box<dyn Er
     client.pull(9)?;
     client.cancel(9)?;
 
-    client.call(2, Request::ListSessions)?;
-    assert_eq!(client.next().await?, Some(no_sessions(2)));
+    client.call(2, read_draft())?;
+    assert_eq!(client.next().await?, Some(no_draft(2)));
     engine.close().await;
     Ok(())
 }
@@ -297,7 +304,11 @@ async fn a_connection_ends_when_it_is_closed_or_dropped_or_the_engine_shuts_down
     let vendor = SilentVendor::start(&engine).await?;
     let connect = async || -> Result<Client, Box<dyn Error>> {
         let client = Client::connect(&engine);
-        client.watch(1, WatchRequest::WatchSessionStatuses)?;
+        client.watch(1, WatchRequest::WatchSessions)?;
+        assert!(matches!(
+            client.next().await?,
+            Some(ServerFrame::Batch { id: 1, .. })
+        ));
         client.call(2, vendor.fetch_models())?;
         vendor.request_arrived().await?;
         Ok(client)
@@ -315,6 +326,270 @@ async fn a_connection_ends_when_it_is_closed_or_dropped_or_the_engine_shuts_down
     engine.shutdown();
     assert_eq!(shut_down.next().await?, None);
     vendor.request_left().await?;
+    engine.close().await;
+    Ok(())
+}
+
+/// The clients of one engine with a session that `first` created.
+struct Pair {
+    first: Client,
+    second: Client,
+    session_id: String,
+}
+
+/// Id every call of [`Pair`] uses.
+const CALL: i64 = 1;
+/// Id of the watch of the session list each client of [`Pair`] has open.
+const LIST: i64 = 2;
+
+impl Client {
+    /// The answer to `request`, passing over batches of the session list.
+    async fn answer(&self, request: Request) -> Result<Result<Reply, FailureReason>, String> {
+        self.call(CALL, request)
+            .map_err(|error| error.to_string())?;
+        loop {
+            match self.next().await.map_err(|error| error.to_string())? {
+                Some(ServerFrame::Result { result, .. }) => return Ok(Ok(*result)),
+                Some(ServerFrame::Error { error, .. }) => return Ok(Err(error.reason)),
+                Some(ServerFrame::Batch { .. }) => {}
+                other => return Err(format!("no answer: {other:?}")),
+            }
+        }
+    }
+
+    /// The next change of the session list, asked for with a new watch or a pull.
+    async fn list(&self) -> Result<SessionListFrame, Box<dyn Error>> {
+        match self.next().await? {
+            Some(ServerFrame::Batch {
+                id: LIST,
+                batch: WatchFrame::WatchSessions(list),
+            }) => Ok(list),
+            other => Err(format!("no session list: {other:?}").into()),
+        }
+    }
+
+    /// Who controls the only session, read from a new watch.
+    async fn control(&self) -> Result<SessionControl, Box<dyn Error>> {
+        self.watch(LIST, WatchRequest::WatchSessions)?;
+        let list = self.list().await?;
+        self.cancel(LIST)?;
+        match &list.sessions[..] {
+            [session] => Ok(session.control),
+            other => Err(format!("not one session: {other:?}").into()),
+        }
+    }
+}
+
+impl Pair {
+    async fn open(engine: &Engine) -> Result<Self, Box<dyn Error>> {
+        let first = Client::connect(engine);
+        let request = CreateSessionRequest { directory: None };
+        let Ok(Reply::CreateSession(created)) =
+            first.answer(Request::CreateSession(request)).await?
+        else {
+            return Err("no session was created".into());
+        };
+        assert_eq!(
+            created.control,
+            SessionControl::Yours,
+            "the creator controls it"
+        );
+        Ok(Self {
+            first,
+            second: Client::connect(engine),
+            session_id: created.id,
+        })
+    }
+
+    fn read(&self) -> Request {
+        Request::ListMessages(ListMessagesRequest {
+            session_id: self.session_id.clone(),
+        })
+    }
+
+    fn take(&self) -> Request {
+        Request::TakeControl(TakeControlRequest {
+            session_id: self.session_id.clone(),
+        })
+    }
+
+    fn release(&self) -> Request {
+        Request::ReleaseControl(ReleaseControlRequest {
+            session_id: self.session_id.clone(),
+        })
+    }
+
+    fn draft(&self, text: &str) -> Request {
+        Request::SetDraft(SetDraftRequest {
+            session_id: Some(self.session_id.clone()),
+            text: text.to_owned(),
+        })
+    }
+
+    /// Every change only the controlling connection may make.
+    fn changes(&self, input: SendInputRequest) -> Vec<Request> {
+        let session_id = || self.session_id.clone();
+        vec![
+            Request::SendInput(input),
+            Request::SetSessionLeaf(SetSessionLeafRequest {
+                session_id: session_id(),
+                leaf_id: None,
+            }),
+            Request::SetMessageLabel(SetMessageLabelRequest {
+                session_id: session_id(),
+                message_id: session_id(),
+                label: String::new(),
+            }),
+            Request::RenameSession(RenameSessionRequest {
+                id: session_id(),
+                title: "t".to_owned(),
+            }),
+            self.draft("overwritten"),
+            Request::DeleteSession(DeleteSessionRequest { id: session_id() }),
+        ]
+    }
+}
+
+#[tokio::test]
+async fn only_the_connection_that_controls_a_session_changes_it() -> Result<(), Box<dyn Error>> {
+    let chat = Chat::open().await?;
+    let first = Client::connect(&chat.engine);
+    let pair = Pair {
+        first,
+        second: Client::connect(&chat.engine),
+        session_id: chat.session_id.clone(),
+    };
+    assert_eq!(pair.first.control().await?, SessionControl::Elsewhere);
+    let taken = pair.first.answer(pair.take()).await?;
+    assert!(
+        matches!(
+            &taken,
+            Ok(Reply::TakeControl(Session {
+                control: SessionControl::Yours,
+                ..
+            }))
+        ),
+        "{taken:?}"
+    );
+    pair.first.answer(pair.draft("half")).await?.ok();
+
+    let read = pair.second.answer(pair.read()).await?;
+    assert!(
+        matches!(
+            &read,
+            Ok(Reply::ListMessages(tree))
+                if tree.control == SessionControl::Elsewhere && tree.draft == "half"
+        ),
+        "reading leaves the session where it is: {read:?}"
+    );
+    for change in pair.changes(chat.input("answer", "hi")) {
+        assert_eq!(
+            pair.second.answer(change.clone()).await?,
+            Err(FailureReason::SessionControlledElsewhere),
+            "{change:?}"
+        );
+    }
+    for free in [
+        Request::AbortSession(AbortSessionRequest {
+            session_id: pair.session_id.clone(),
+        }),
+        Request::GetDraft(GetDraftRequest {
+            session_id: Some(pair.session_id.clone()),
+        }),
+        Request::SetDraft(SetDraftRequest {
+            session_id: None,
+            text: "new session".to_owned(),
+        }),
+        Request::ListProviders,
+        pair.release(),
+    ] {
+        let answer = pair.second.answer(free.clone()).await?;
+        assert!(answer.is_ok(), "{free:?} answered {answer:?}");
+    }
+    assert_eq!(
+        pair.first.control().await?,
+        SessionControl::Yours,
+        "another connection cannot release it"
+    );
+    chat.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_session_taken_over_reports_it_to_the_connection_that_lost_it()
+-> Result<(), Box<dyn Error>> {
+    let (_dir, engine) = open_engine().await?;
+    let pair = Pair::open(&engine).await?;
+    pair.first.watch(LIST, WatchRequest::WatchSessions)?;
+    assert!(pair.first.list().await?.reset);
+    pair.first.pull(LIST)?;
+
+    pair.second.answer(pair.take()).await?.ok();
+
+    let lost = pair.first.list().await?;
+    assert_eq!(lost.sessions[0].control, SessionControl::Elsewhere);
+    pair.first.pull(LIST)?;
+    pair.second
+        .answer(pair.draft("typed elsewhere"))
+        .await?
+        .ok();
+    let typed = pair.first.list().await?;
+    assert_eq!(typed.sessions[0].draft, "typed elsewhere");
+    pair.first.pull(LIST)?;
+    drop(pair.second);
+    let freed = pair.first.list().await?;
+    assert_eq!(freed.sessions[0].control, SessionControl::Free);
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_free_session_belongs_to_the_next_connection_that_reads_or_changes_it()
+-> Result<(), Box<dyn Error>> {
+    let (_dir, engine) = open_engine().await?;
+    let pair = Pair::open(&engine).await?;
+
+    pair.first.answer(pair.release()).await?.ok();
+    assert_eq!(pair.second.control().await?, SessionControl::Free);
+    let read = pair.second.answer(pair.read()).await?;
+    assert!(
+        matches!(&read, Ok(Reply::ListMessages(tree)) if tree.control == SessionControl::Yours),
+        "{read:?}"
+    );
+    pair.second.answer(pair.release()).await?.ok();
+    let changed = pair.first.answer(pair.draft("mine")).await?;
+
+    assert_eq!(changed, Ok(Reply::SetDraft));
+    assert_eq!(pair.first.control().await?, SessionControl::Yours);
+    engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn requests_of_one_connection_settle_control_in_the_order_sent() -> Result<(), Box<dyn Error>>
+{
+    let (_dir, engine) = open_engine().await?;
+    let pair = Pair::open(&engine).await?;
+
+    for round in 0..50 {
+        let text = format!("draft {round}");
+        pair.first.call(3, pair.read())?;
+        pair.first.call(4, pair.draft(&text))?;
+        pair.first.call(5, pair.release())?;
+        for _ in 0..3 {
+            let answer = pair.first.next().await?;
+            assert!(
+                matches!(answer, Some(ServerFrame::Result { .. })),
+                "{answer:?}"
+            );
+        }
+
+        assert_eq!(
+            pair.first.control().await?,
+            SessionControl::Free,
+            "the release came last in round {round}"
+        );
+    }
     engine.close().await;
     Ok(())
 }

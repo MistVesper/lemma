@@ -6,8 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.surface.CallEffect
 import io.github.mistvesper.lemma.surface.CallReply
+import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.DetailPatch
 import io.github.mistvesper.lemma.surface.EffectFailure
 import io.github.mistvesper.lemma.surface.ModelChoice
@@ -39,7 +41,9 @@ import kotlinx.coroutines.withContext
 /**
  * The open session [id] over its [SessionSurface], which runs on [lane]: each input is applied,
  * shown, and followed by its effects before the next one. An update keeps the objects of the
- * [turns] it leaves alone, so a streamed frame recomposes only the turn it changes.
+ * [turns] it leaves alone, so a streamed frame recomposes only the turn it changes. The inputs wait
+ * for [after], the closing of the same session opened before, so that loading takes control behind
+ * the release of that one.
  */
 internal class OpenSession(
     val id: String,
@@ -47,6 +51,7 @@ internal class OpenSession(
     private val parent: CoroutineScope,
     private val lane: CoroutineDispatcher,
     private val host: SessionHost,
+    private val after: Job?,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
     private val surface = SessionSurface(id)
@@ -58,7 +63,10 @@ internal class OpenSession(
     var turns by mutableStateOf(emptyList<TurnView>())
         private set
 
-    var status by mutableStateOf(SurfaceStatus(SurfacePhase.Loading, null, null, 0, 0, null))
+    var status by
+        mutableStateOf(
+            SurfaceStatus(SurfacePhase.Loading, ComposerControl.ACTIVE, null, null, 0, 0, null)
+        )
         private set
 
     /** The detail of the inspected step; null while none is inspected or known. */
@@ -70,28 +78,33 @@ internal class OpenSession(
 
     /** Applies [input] once the inputs before it are done. */
     fun apply(input: SurfaceInput) {
-        scope.launch { reduce(input) }
+        scope.launch {
+            after?.join()
+            reduce(input, scope)
+        }
     }
 
     /** The rows of the session tree, which change with [SurfaceStatus.treeRevision]. */
     suspend fun tree(): List<TreeRow> = scope.async(lane) { surface.tree() }.await()
 
     /**
-     * Leaves the session: cancels its calls and watches, returns unsent text to [host], and frees
-     * the surface, even when [parent] is already cancelled.
+     * Leaves the session: cancels its calls and watches, returns unsent text to [host], gives up
+     * control, and frees the surface, even when [parent] is already cancelled. The returned job
+     * ends with all of it.
      */
-    fun close() {
+    fun close(): Job {
         scope.cancel()
-        parent.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) {
-                reduce(SurfaceInput.Close)
-                surface.close()
-            }
+        return parent.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) { reduce(SurfaceInput.Close, this) }
+            surface.close()
         }
     }
 
-    /** An applied input is always shown, because its effects can carry the only copy of a draft. */
-    private suspend fun reduce(input: SurfaceInput) = reducing.withLock {
+    /**
+     * Applies [input] and launches its calls and watches in [effects]. An applied input is always
+     * shown, because its effects can carry the only copy of a draft.
+     */
+    private suspend fun reduce(input: SurfaceInput, effects: CoroutineScope) = reducing.withLock {
         withContext(NonCancellable) {
             val output =
                 withContext(lane) {
@@ -99,25 +112,28 @@ internal class OpenSession(
                 }
             if (input is SurfaceInput.Inspect) detail = null
             show(output)
-            output.effects.forEach(::perform)
+            output.effects.forEach { perform(it, effects) }
         }
     }
 
     private fun show(output: SurfaceOutput) {
         output.turns?.let { update -> turns = turns.take(update.keep) + update.tail }
         status = output.status
+        if (output.status.control != ComposerControl.ACTIVE) host.dropUnsavedDraft(id)
         output.detail?.let { patch -> detail = detail.patched(patch) }
     }
 
-    private fun perform(effect: SurfaceEffect) {
+    private fun perform(effect: SurfaceEffect, effects: CoroutineScope) {
         when (effect) {
-            is SurfaceEffect.Call -> scope.launch { reduce(answer(effect.v1)) }
-            is SurfaceEffect.Watch -> watches[effect.v1.ticket] = scope.launch { watch(effect.v1) }
+            is SurfaceEffect.Call -> effects.launch { reduce(answer(effect.v1), effects) }
+            is SurfaceEffect.Watch -> watches[effect.v1.ticket] = effects.launch {
+                    watch(effect.v1, effects)
+                }
             is SurfaceEffect.StopWatch -> watches.remove(effect.v1)?.cancel()
             is SurfaceEffect.RetryAfter ->
-                scope.launch {
+                effects.launch {
                     delay(effect.v1.delayMs)
-                    reduce(SurfaceInput.RetryElapsed(effect.v1.ticket))
+                    reduce(SurfaceInput.RetryElapsed(effect.v1.ticket), effects)
                 }
             is SurfaceEffect.ReplaceDraft -> host.replaceDraft(id, effect.v1)
             is SurfaceEffect.RestoreDraft -> host.restoreDraft(id, effect.v1)
@@ -127,23 +143,24 @@ internal class OpenSession(
 
     private suspend fun answer(call: CallEffect): SurfaceInput =
         try {
+            if (call.request is Request.ReleaseControl) host.awaitSavedDraft(id)
             SurfaceInput.CallReplied(CallReply(call.ticket, api.call(call.request)))
         } catch (e: ServiceException) {
             SurfaceInput.CallFailed(EffectFailure(call.ticket, e.failure))
         }
 
-    private suspend fun watch(watch: WatchEffect) {
+    private suspend fun watch(watch: WatchEffect, effects: CoroutineScope) {
         val ended =
             try {
                 api.watchSession(watch.request).collect { frame ->
-                    reduce(SurfaceInput.FrameArrived(WatchBatch(watch.ticket, frame)))
+                    reduce(SurfaceInput.FrameArrived(WatchBatch(watch.ticket, frame)), effects)
                 }
                 SurfaceInput.WatchEnded(watch.ticket)
             } catch (e: ServiceException) {
                 SurfaceInput.WatchFailed(EffectFailure(watch.ticket, e.failure))
             }
         watches.remove(watch.ticket)
-        reduce(ended)
+        reduce(ended, effects)
     }
 }
 

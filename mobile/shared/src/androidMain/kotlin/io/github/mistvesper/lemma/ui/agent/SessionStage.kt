@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.SurfacePhase
 import io.github.mistvesper.lemma.surface.TreeRowKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -99,7 +100,7 @@ internal fun SessionStage(
                         MessageList(
                             turns = session?.turns.orEmpty(),
                             providers = viewModel.providers,
-                            canRegenerate = !viewModel.turnRunning,
+                            canRegenerate = viewModel.canBranch,
                             onRegenerate = viewModel::regenerate,
                             onOpenStep = { sheet = SessionSheet.Step(it) },
                             onOpenCode = { messageId, blockIndex ->
@@ -129,6 +130,8 @@ internal fun SessionStage(
         MessageComposer(
             value = viewModel.input,
             onValueChange = viewModel::changeInput,
+            control = viewModel.control,
+            onTakeControl = viewModel::takeControl,
             turnRunning = viewModel.turnRunning,
             hasModel = viewModel.selection != null,
             onSend = { viewModel.send(createSession) },
@@ -180,7 +183,8 @@ internal fun SessionStage(
             session?.let {
                 OpenedTree(
                     session = it,
-                    navigable = !viewModel.turnRunning,
+                    navigable = viewModel.canBranch,
+                    labelable = viewModel.control == ComposerControl.ACTIVE,
                     onSelect = { row ->
                         closeSheet()
                         if (row.kind == TreeRowKind.QUESTION) {

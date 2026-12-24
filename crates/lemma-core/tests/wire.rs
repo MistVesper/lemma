@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::fmt::Debug;
 
 use lemma_core::wire::{
-    BranchTarget, ClientFrame, ContentBlock, InputDelivery, Message, MessageRole, MessageStatus,
-    Reply, Request, SendInputRequest, ServerFrame, SessionEvent, SessionEventKind, SessionFrame,
-    ToolResult, TurnOutcome, WatchFrame, WatchRequest, WatchSessionRequest,
+    BranchTarget, ClientFrame, ContentBlock, EndedRun, InputDelivery, Message, MessageRole,
+    MessageStatus, Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl,
+    SessionEvent, SessionEventKind, SessionFrame, SessionListFrame, TakeControlRequest, ToolResult,
+    TurnOutcome, WatchFrame, WatchRequest, WatchSessionRequest,
 };
 use lemma_core::{
     Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams, WebSearchMode,
@@ -96,9 +97,9 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
     assert_line(
         &ClientFrame::Watch {
             id: 4,
-            request: WatchRequest::WatchSessionStatuses,
+            request: WatchRequest::WatchSessions,
         },
-        &json!({ "id": 4, "method": "watchSessionStatuses" }),
+        &json!({ "id": 4, "method": "watchSessions" }),
     )?;
     assert_line(
         &ClientFrame::Pull { id: 4, pull: true },
@@ -110,6 +111,75 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
             cancel: true,
         },
         &json!({ "id": 4, "cancel": true }),
+    )
+}
+
+#[test]
+fn the_session_list_names_who_controls_each_session() -> Result<(), serde_json::Error> {
+    assert_line(
+        &ClientFrame::Call {
+            id: 1,
+            request: Request::TakeControl(TakeControlRequest {
+                session_id: "s".to_owned(),
+            }),
+        },
+        &json!({ "id": 1, "method": "takeControl", "params": { "sessionId": "s" } }),
+    )?;
+    let controlled = |id: &str, control| Session {
+        id: id.to_owned(),
+        title: String::new(),
+        leaf_id: None,
+        updated_at: 7,
+        directory: None,
+        active_message_id: None,
+        last_run: None,
+        control,
+        draft: "half".to_owned(),
+    };
+    assert_line(
+        &ServerFrame::Batch {
+            id: 2,
+            batch: WatchFrame::WatchSessions(SessionListFrame {
+                reset: true,
+                sessions: vec![
+                    Session {
+                        last_run: Some(EndedRun {
+                            outcome: TurnOutcome::Aborted,
+                            ended_at: 5,
+                        }),
+                        ..controlled("a", SessionControl::Yours)
+                    },
+                    controlled("b", SessionControl::Free),
+                    controlled("c", SessionControl::Elsewhere),
+                ],
+                deleted: vec!["d".to_owned()],
+            }),
+        },
+        &json!({
+            "id": 2,
+            "batch": {
+                "case": "watchSessions",
+                "value": {
+                    "reset": true,
+                    "sessions": [
+                        {
+                            "id": "a", "title": "", "updatedAt": 7, "control": "yours",
+                            "draft": "half",
+                            "lastRun": { "outcome": { "case": "aborted" }, "endedAt": 5 }
+                        },
+                        {
+                            "id": "b", "title": "", "updatedAt": 7, "control": "free",
+                            "draft": "half"
+                        },
+                        {
+                            "id": "c", "title": "", "updatedAt": 7, "control": "elsewhere",
+                            "draft": "half"
+                        }
+                    ],
+                    "deleted": ["d"]
+                }
+            }
+        }),
     )
 }
 

@@ -1,6 +1,6 @@
 package io.github.mistvesper.lemma.ui.session
 
-import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.surface.ListedSession
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -36,31 +36,28 @@ internal enum class SessionPeriod {
     Earlier,
 }
 
-internal data class SessionGroup(val period: SessionPeriod, val sessions: List<Session>)
+internal data class SessionGroup(val period: SessionPeriod, val sessions: List<ListedSession>)
 
 /**
- * [sessions] grouped by the day in [timeZone] of their last update relative to [today], most
- * recently updated first; empty groups are left out.
+ * [sessions] grouped by the day in [timeZone] of their last update relative to [today], keeping
+ * their order; empty groups are left out.
  */
 internal fun groupSessions(
-    sessions: List<Session>,
+    sessions: List<ListedSession>,
     today: LocalDate,
     timeZone: TimeZone,
 ): List<SessionGroup> {
-    val byPeriod =
-        sessions
-            .sortedByDescending { it.updatedAt }
-            .groupBy { session ->
-                val updatedAt = session.updatedAt
-                val day = Instant.fromEpochMilliseconds(updatedAt).toLocalDateTime(timeZone)
-                val days = day.date.daysUntil(today)
-                when {
-                    days <= 0 -> SessionPeriod.Today
-                    days == 1 -> SessionPeriod.Yesterday
-                    days <= 6 -> SessionPeriod.Last7Days
-                    else -> SessionPeriod.Earlier
-                }
-            }
+    val byPeriod = sessions.groupBy { listed ->
+        val updatedAt = listed.session.updatedAt
+        val day = Instant.fromEpochMilliseconds(updatedAt).toLocalDateTime(timeZone)
+        val days = day.date.daysUntil(today)
+        when {
+            days <= 0 -> SessionPeriod.Today
+            days == 1 -> SessionPeriod.Yesterday
+            days <= 6 -> SessionPeriod.Last7Days
+            else -> SessionPeriod.Earlier
+        }
+    }
     return SessionPeriod.entries.mapNotNull { period ->
         byPeriod[period]?.let { SessionGroup(period, it) }
     }

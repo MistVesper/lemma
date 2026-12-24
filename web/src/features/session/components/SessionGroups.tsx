@@ -67,17 +67,11 @@ export function SessionGroups({
     const {
         list: sessions,
         loadState,
-        unseenDoneIds,
-        erroredIds,
         refresh,
-        markSeen,
     } = useSessions((s) => ({
         list: s.list,
         loadState: s.loadState,
-        unseenDoneIds: s.unseenDoneIds,
-        erroredIds: s.erroredIds,
         refresh: s.refresh,
-        markSeen: s.markSeen,
     }));
     const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(
         () => new Set(),
@@ -179,26 +173,15 @@ export function SessionGroups({
                             <div>
                                 <SidebarGroupContent>
                                     <SidebarMenu>
-                                        {visible.map((session) => (
+                                        {visible.map((listed) => (
                                             <SessionItem
-                                                key={session.id}
-                                                session={session}
+                                                key={listed.session.id}
+                                                listed={listed}
                                                 active={
-                                                    session.id ===
+                                                    listed.session.id ===
                                                     activeSessionId
                                                 }
-                                                unseenDone={
-                                                    session.id !==
-                                                        activeSessionId &&
-                                                    unseenDoneIds.has(
-                                                        session.id,
-                                                    )
-                                                }
-                                                errored={erroredIds.has(
-                                                    session.id,
-                                                )}
                                                 onOpen={(id) => {
-                                                    markSeen(id);
                                                     setOpenMobile(false);
                                                     onOpenSession(id);
                                                 }}

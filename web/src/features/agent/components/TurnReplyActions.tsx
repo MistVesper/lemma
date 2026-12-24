@@ -16,8 +16,8 @@ import { useActiveSessionStore } from "../store";
 function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
     const { t } = useTranslation();
     const [spins, setSpins] = useState(0);
-    const running = useActiveSessionStore(
-        (state) => state.status.run !== undefined,
+    const disabled = useActiveSessionStore(
+        ({ status }) => status.run !== undefined || status.control !== "active",
     );
     const label = t("session.regenerate");
 
@@ -30,7 +30,7 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
                         variant="ghost"
                         size="icon-sm"
                         aria-label={label}
-                        disabled={running}
+                        disabled={disabled}
                         onClick={() => {
                             setSpins((count) => count + 1);
                             onRegenerate();
@@ -55,10 +55,11 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
 
 /**
  * Action row of a settled reply: copy, regenerate (its icon spins once per
- * click, and it stays disabled while the session runs), and `meta`. The row
- * stays dimmed until the enclosing `group/turn` is hovered or focused, except
- * on touch screens. Only the regenerate button follows the run, so turns keep
- * their rendering when one starts or ends.
+ * click, and it stays disabled while the session runs or another client may be
+ * writing in it), and `meta`. The row stays dimmed until the enclosing
+ * `group/turn` is hovered or focused, except on touch screens. Only the
+ * regenerate button follows the session status, so turns keep their rendering
+ * when it changes.
  */
 export function TurnReplyActions({
     text,

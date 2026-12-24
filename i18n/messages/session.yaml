@@ -165,6 +165,18 @@ session:
     platforms: [web, android]
     en: "Switch model"
     zh: "切换模型"
+  observingHint:
+    platforms: [web]
+    en: "Read-only here · click to take over"
+    zh: "当前窗口只读 · 点击接管"
+  observingHintTouch:
+    platforms: [android]
+    en: "Read-only here · tap to take over"
+    zh: "当前窗口只读 · 轻触接管"
+  takingControl:
+    platforms: [web, android]
+    en: "Taking over…"
+    zh: "正在接管…"
   contentFiltered:
     platforms: [web, android]
     en: "The provider's content policy stopped this reply"

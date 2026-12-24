@@ -3,6 +3,7 @@ package io.github.mistvesper.lemma.client
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BlockDelta
 import io.github.mistvesper.lemma.core.ContentBlock
+import io.github.mistvesper.lemma.core.EndedRun
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.Message
@@ -16,9 +17,11 @@ import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderSource
 import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionEvent
 import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.StepStart
 import io.github.mistvesper.lemma.core.ToolCallOutput
 import io.github.mistvesper.lemma.core.ToolCallStart
@@ -184,15 +187,23 @@ fun sampleToolMessage(
         contentFiltered = false,
     )
 
-/** Wraps [messages] into a [ListMessagesReply]. */
+/** Wraps [messages] into the [ListMessagesReply] of a session this client controls. */
 fun sampleMessageTree(
     messages: List<Message>,
     leafId: String? = messages.lastOrNull()?.id,
     activeMessageId: String? = null,
+    control: SessionControl = SessionControl.YOURS,
+    draft: String = "",
 ): ListMessagesReply =
-    ListMessagesReply(messages = messages, leafId = leafId, activeMessageId = activeMessageId)
+    ListMessagesReply(
+        messages = messages,
+        leafId = leafId,
+        activeMessageId = activeMessageId,
+        control = control,
+        draft = draft,
+    )
 
-/** A [Session] titled [title], last updated at [updatedAt] epoch milliseconds. */
+/** A [Session] this client controls, last updated at [updatedAt] epoch milliseconds. */
 fun sampleSession(
     id: String,
     title: String = id,
@@ -206,7 +217,22 @@ fun sampleSession(
         updatedAt = updatedAt,
         directory = null,
         activeMessageId = activeMessageId,
+        lastRun = null,
+        control = SessionControl.YOURS,
+        draft = "",
     )
+
+/** This session once its run ended with [outcome] at [endedAt]. */
+fun Session.ended(outcome: TurnOutcome, endedAt: Long): Session =
+    copy(activeMessageId = null, updatedAt = endedAt, lastRun = EndedRun(outcome, endedAt))
+
+/** One frame of the session list with the changed [sessions] and the [deleted] ones. */
+fun sampleSessionListFrame(
+    vararg sessions: Session,
+    reset: Boolean = false,
+    deleted: List<String> = emptyList(),
+): SessionListFrame =
+    SessionListFrame(reset = reset, sessions = sessions.toList(), deleted = deleted)
 
 /**
  * Wraps [events] into one [SessionFrame] frame with optional [epoch], [reset], and [lastOutcome].

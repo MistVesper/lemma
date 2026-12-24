@@ -1,9 +1,9 @@
 //! Messages and events the engine sends.
 
 use lemma_core::wire::{
-    BlockDelta, ContentBlock, ListMessagesReply, Message, MessageRole, MessageStatus,
-    SessionEventKind, StepStart, ThinkingBlock, ToolCallBlock, ToolCallOutput, ToolCallStart,
-    ToolResult, TurnStart,
+    BlockDelta, ContentBlock, ListMessagesReply, Message, MessageRole, MessageStatus, Session,
+    SessionControl, SessionEventKind, StepStart, ThinkingBlock, ToolCallBlock, ToolCallOutput,
+    ToolCallStart, ToolResult, TurnStart,
 };
 use lemma_core::{Failure, FailureReason};
 
@@ -117,6 +117,23 @@ pub(crate) fn snapshot(
         leaf_id: messages.last().map(|message| message.id.clone()),
         messages,
         active_message_id: active_message_id.map(str::to_owned),
+        control: SessionControl::Yours,
+        draft: String::new(),
+    }
+}
+
+/// The idle session of [`Host`](crate::host::Host) as its client lists it at leaf `leaf_id`.
+pub(crate) fn session_at(leaf_id: &str) -> Session {
+    Session {
+        id: "s1".to_owned(),
+        title: String::new(),
+        leaf_id: Some(leaf_id.to_owned()),
+        updated_at: 1,
+        directory: None,
+        active_message_id: None,
+        last_run: None,
+        control: SessionControl::Yours,
+        draft: String::new(),
     }
 }
 

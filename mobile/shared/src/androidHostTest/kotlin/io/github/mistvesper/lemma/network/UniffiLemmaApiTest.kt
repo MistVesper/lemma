@@ -22,11 +22,14 @@ import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionEvent
 import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SetMessageLabelRequest
 import io.github.mistvesper.lemma.core.SetSessionLeafRequest
+import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
@@ -295,13 +298,16 @@ class UniffiLemmaApiTest {
     }
 
     @Test
-    fun aTurnStreamsBatchedFramesPersistsMessagesAndReportsStatuses() = runTest {
+    fun aTurnStreamsBatchedFramesPersistsMessagesAndListsItsEnd() = runTest {
         val api = api()
         val provider = api.createProvider(vendorRequest("answer"))
         val session = api.createSession()
 
         assertTrue(api.listMessages(session.id).messages.isEmpty())
-        val statusDeferred = async(Dispatchers.IO) { api.watchSessionStatuses().first() }
+        val listing =
+            async(Dispatchers.IO) {
+                api.watchSessions().first { frame -> frame.sessions.any { it.lastRun != null } }
+            }
 
         val sent =
             api.sendInput(
@@ -332,8 +338,9 @@ class UniffiLemmaApiTest {
         assertTrue(tree.messages.all { it.createdAt > 0L })
         assertEquals(tree.messages, activePath(tree.messages, tree.leafId))
 
-        val statusBatch = statusDeferred.await()
-        assertTrue(statusBatch.any { it.sessionId == session.id })
+        val listed = listing.await().sessions.single()
+        assertEquals(session.id to TurnOutcome.Done, listed.id to listed.lastRun?.outcome)
+        assertNull(listed.activeMessageId)
     }
 
     @Test
@@ -590,18 +597,29 @@ class UniffiLemmaApiTest {
     @Test
     fun aWatchCancelledWhileItsNextIsPendingCanBeSubscribedAgain() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("answer"))
         val session = api.createSession()
 
-        val pending = launch(Dispatchers.IO) { api.watchSessionStatuses().collect {} }
+        val pending = launch(Dispatchers.IO) { api.watchSessions().collect {} }
         withContext(Dispatchers.IO) { delay(500) }
         pending.cancelAndJoin()
 
-        val statuses = async(Dispatchers.IO) { api.watchSessionStatuses().first() }
-        api.sendInput(inputRequest(session.id, provider.id, "answer", "hi", InputDelivery.START))
-        api.watchSession(session.id).toList()
+        assertEquals(listOf(session.id), api.listSessions().map { it.id })
+    }
 
-        assertTrue(statuses.await().any { it.sessionId == session.id })
+    @Test
+    fun controlOfASessionIsGivenUpAndTakenAgain() = runTest {
+        val api = api()
+        val session = api.createSession()
+        val created = api.listSessions().single().control
+
+        api.releaseControl(session.id)
+        val released = api.listSessions().single().control
+        val taken = api.takeControl(session.id).control
+
+        assertEquals(
+            listOf(SessionControl.YOURS, SessionControl.FREE, SessionControl.YOURS),
+            listOf(created, released, taken),
+        )
     }
 
     @Test
@@ -615,12 +633,16 @@ class UniffiLemmaApiTest {
 
                 override fun restoreDraft(sessionId: String, text: String) = Unit
 
+                override fun dropUnsavedDraft(sessionId: String) = Unit
+
+                override suspend fun awaitSavedDraft(sessionId: String) = Unit
+
                 override fun notify(failure: ClientFailure) {
                     failures += failure
                 }
             }
         val lane = Dispatchers.Default.limitedParallelism(1)
-        val session = OpenSession(api.createSession().id, api, this, lane, host)
+        val session = OpenSession(api.createSession().id, api, this, lane, host, after = null)
         val target =
             TurnTarget(
                 ModelChoice(provider.id, "tool"),
@@ -740,6 +762,9 @@ private inline fun <reified T : SessionEventKind> List<SessionEvent>.kinds(): Li
 private fun Message.text(): String = assertIs<ContentBlock.Text>(blocks.single()).v1
 
 private fun ServiceException.answered(): Failure = assertIs<ClientFailure.Answered>(failure).v1
+
+/** The sessions of the first frame of a new watch. */
+private suspend fun UniffiLemmaApi.listSessions(): List<Session> = watchSessions().first().sessions
 
 private suspend fun UniffiLemmaApi.listMessages(sessionId: String): ListMessagesReply =
     assertIs<Reply.ListMessages>(call(Request.ListMessages(ListMessagesRequest(sessionId)))).v1

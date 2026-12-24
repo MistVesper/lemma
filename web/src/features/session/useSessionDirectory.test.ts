@@ -6,18 +6,12 @@ import { wireSession } from "@/testing/wire";
 import { useSessionStore } from "./store";
 import { useSessionDirectory } from "./useSessionDirectory";
 
-const session = (
-    id: string,
-    title: string,
-    updatedAtMs: number,
-    directory?: string,
-) =>
-    wireSession({
+const listed = (id: string, directory?: string) => ({
+    session: wireSession({
         id,
-        title,
-        updatedAt: updatedAtMs,
         ...(directory === undefined ? {} : { directory }),
-    });
+    }),
+});
 
 const platform = vi.hoisted(() => {
     const state: {
@@ -33,10 +27,10 @@ beforeEach(() => {
     platform.directoryPicker = null;
     useSessionStore.setState({
         list: [
-            session("c1", "Project", 200, "C:\\work\\project"),
-            session("c2", "Scratch", 300),
-            session("c3", "Docs", 400, "C:\\work\\docs"),
-            session("c4", "Empty", 500, ""),
+            listed("c4", ""),
+            listed("c3", "C:\\work\\docs"),
+            listed("c2"),
+            listed("c1", "C:\\work\\project"),
         ],
     });
 });

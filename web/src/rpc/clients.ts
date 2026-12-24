@@ -6,6 +6,7 @@ import type { DeleteSessionRequest } from "@/gen/wire/DeleteSessionRequest";
 import type { FetchModelsRequest } from "@/gen/wire/FetchModelsRequest";
 import type { GetDraftRequest } from "@/gen/wire/GetDraftRequest";
 import type { NewModelsRequest } from "@/gen/wire/NewModelsRequest";
+import type { ReleaseControlRequest } from "@/gen/wire/ReleaseControlRequest";
 import type { RenameSessionRequest } from "@/gen/wire/RenameSessionRequest";
 import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
@@ -28,18 +29,19 @@ export const agentClient = {
     execute,
     watchSession: (params: WatchSessionRequest, signal: AbortSignal) =>
         watch({ method: "watchSession", params }, signal),
-    watchSessionStatuses: (signal: AbortSignal) =>
-        watch({ method: "watchSessionStatuses" }, signal),
 };
 
 export const sessionClient = {
-    listSessions: () => call({ method: "listSessions" }),
+    watchSessions: (signal: AbortSignal) =>
+        watch({ method: "watchSessions" }, signal),
     createSession: (params: CreateSessionRequest) =>
         call({ method: "createSession", params }),
     renameSession: (params: RenameSessionRequest) =>
         call({ method: "renameSession", params }),
     deleteSession: (params: DeleteSessionRequest) =>
         call({ method: "deleteSession", params }),
+    releaseControl: (params: ReleaseControlRequest) =>
+        call({ method: "releaseControl", params }),
     getDraft: (params: GetDraftRequest) => call({ method: "getDraft", params }),
     setDraft: (params: SetDraftRequest) => call({ method: "setDraft", params }),
 };

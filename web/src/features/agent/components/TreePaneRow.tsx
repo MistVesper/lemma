@@ -92,7 +92,8 @@ export function TreePaneRow({
     onFocusRow: () => void;
     onTreeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
     onSelect: () => void;
-    onStartEdit: () => void;
+    /** Undefined while the label cannot be edited. */
+    onStartEdit: (() => void) | undefined;
     onDraftChange: (value: string) => void;
     onCommitEdit: () => void;
     onCancelEdit: () => void;
@@ -144,7 +145,7 @@ export function TreePaneRow({
                         formatClockTime(row.createdAt)}
                 </span>
             </button>
-            {isEditing ? (
+            {isEditing && (
                 <input
                     ref={focusInput}
                     type="text"
@@ -167,7 +168,8 @@ export function TreePaneRow({
                     aria-label={t("session.treeLabelPlaceholder")}
                     className="w-28 shrink-0 rounded-sm border border-input bg-surface px-1.5 py-0.5 text-caption text-foreground outline-none focus:border-brand"
                 />
-            ) : (
+            )}
+            {!isEditing && onStartEdit !== undefined && (
                 <button
                     type="button"
                     onClick={onStartEdit}

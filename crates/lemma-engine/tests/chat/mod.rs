@@ -153,7 +153,7 @@ pub(crate) fn started(watch: Result<Watch, Failure>) -> Watch {
 pub(crate) async fn next_frame(watch: &Watch) -> Option<SessionFrame> {
     match watch.next().await? {
         WatchFrame::WatchSession(frame) => Some(frame),
-        other @ WatchFrame::WatchSessionStatuses(_) => panic!("not a session frame: {other:?}"),
+        other @ WatchFrame::WatchSessions(_) => panic!("not a session frame: {other:?}"),
     }
 }
 

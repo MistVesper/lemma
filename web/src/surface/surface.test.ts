@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
+import type { ListedSession } from "@/gen/surface/ListedSession";
 import type { SurfaceEffect } from "@/gen/surface/SurfaceEffect";
 import type { SurfaceOutput } from "@/gen/surface/SurfaceOutput";
 import type { TurnTarget } from "@/gen/surface/TurnTarget";
@@ -7,24 +8,26 @@ import type { ContentBlock } from "@/gen/wire/ContentBlock";
 import type { ParamSpec } from "@/gen/wire/ParamSpec";
 import type { Reply } from "@/gen/wire/Reply";
 import type { SessionEventKind } from "@/gen/wire/SessionEventKind";
-import type { SessionStatus } from "@/gen/wire/SessionStatus";
 import {
     wireCapabilities,
     wireEvent,
     wireFrame,
     wireMessage,
     wireModel,
+    wireMessages,
     wireProvider,
+    wireSession,
+    wireSessionListFrame,
 } from "@/testing/wire";
 
 import {
+    createSessionList,
     SessionSurfaceHandle,
     loadSurface,
     offersBuiltinWebSearch,
     paramControls,
     pickModel,
     reconnectDelayMs,
-    statusUpdateApplies,
     turnParams,
     webSearchModeFor,
 } from "./surface";
@@ -84,7 +87,7 @@ function openSession(question: string): {
     ];
     const opened = answer(surface, load.ticket, {
         case: "listMessages",
-        value: { messages, leafId: "a1" },
+        value: wireMessages({ messages, leafId: "a1" }),
     });
     return { surface, opened };
 }
@@ -267,6 +270,39 @@ describe("SessionSurfaceHandle", () => {
     });
 });
 
+const markers = (rows: ListedSession[]) =>
+    rows.map(({ session, marker }) => [session.id, marker]);
+
+describe("createSessionList", () => {
+    it("marks a run that ended until its session is opened", () => {
+        const list = createSessionList();
+        const s1 = wireSession({ id: "s1", updatedAt: 1 });
+        const s2 = wireSession({ id: "s2", updatedAt: 2 });
+
+        const listed = list.apply(
+            wireSessionListFrame([{ ...s1, activeMessageId: "u1" }, s2], {
+                reset: true,
+            }),
+        );
+        expect(markers(listed)).toEqual([
+            ["s2", undefined],
+            ["s1", "running"],
+        ]);
+        const lastRun = { outcome: { case: "done" }, endedAt: 3 } as const;
+        const ended = list.apply(
+            wireSessionListFrame([{ ...s1, updatedAt: 3, lastRun }], {
+                deleted: ["s2"],
+            }),
+        );
+        expect(markers(ended)).toEqual([["s1", "finished"]]);
+        expect(markers(list.select("s1"))).toEqual([["s1", undefined]]);
+        expect(markers(list.select(null))).toEqual([["s1", undefined]]);
+
+        list.destroy();
+        expect(() => list.select(null)).toThrow("select_list");
+    });
+});
+
 describe("stateless functions", () => {
     const temperature: ParamSpec = {
         key: "temperature",
@@ -308,18 +344,6 @@ describe("stateless functions", () => {
         );
 
         expect(delays).toEqual([500, 1000, 2000, 10_000]);
-    });
-
-    it("applies only statuses newer than the last one", () => {
-        const incoming: SessionStatus = {
-            sessionId: "s1",
-            lastOutcome: { case: "done" },
-            updatedAt: NOW,
-        };
-
-        expect(statusUpdateApplies(undefined, incoming)).toBe(true);
-        expect(statusUpdateApplies(NOW - 1, incoming)).toBe(true);
-        expect(statusUpdateApplies(NOW, incoming)).toBe(false);
     });
 
     it("resolves built-in web search by API format", () => {

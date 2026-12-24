@@ -1,8 +1,6 @@
 import { createLoadedHook } from "@/store/loaded-hook";
 
-import { stopSessionStatusWatch, useSessionStore } from "./store";
-
-export { stopSessionStatusWatch };
+import { useSessionStore } from "./store";
 
 export function refreshSessions(): Promise<void> {
     return useSessionStore.getState().refresh();
@@ -20,8 +18,4 @@ export const useSessions = createLoadedHook(useSessionStore);
 
 export function setViewingSession(id: string | null): void {
     useSessionStore.getState().setViewing(id);
-}
-
-export function markSessionSeen(id: string): void {
-    useSessionStore.getState().markSeen(id);
 }

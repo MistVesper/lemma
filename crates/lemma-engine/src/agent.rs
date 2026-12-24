@@ -19,9 +19,9 @@ mod session_event;
 mod session_handle;
 mod session_ops;
 mod session_run;
+mod session_table;
 mod session_tree;
 mod session_watch;
-mod status_hub;
 mod stream;
 mod tool_retention;
 mod tool_runtime;
@@ -36,7 +36,6 @@ pub use send_input::{
     InputDelivery, InputDisposition, QueueDelivery, QueuedInput, SendInputRequest, SendInputResult,
 };
 pub use service::Agent;
-pub use session_event::{
-    SessionEvent, SessionEventKind, SessionStatusSnapshot, TurnOutcome, WatchFrame,
-};
+pub use session_event::{EndedRun, SessionEvent, SessionEventKind, TurnOutcome, WatchFrame};
+pub use session_table::{ConnectionId, SessionListChange, SessionRow};
 pub use session_tree::SessionTree;

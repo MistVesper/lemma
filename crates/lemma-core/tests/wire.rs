@@ -12,7 +12,7 @@ use lemma_core::wire::{
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams,
-    WebSearchMode,
+    Usage, WebSearchMode,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -243,6 +243,43 @@ fn the_session_list_names_who_controls_each_session() -> Result<(), serde_json::
 }
 
 #[test]
+fn a_reply_carries_the_usage_its_log_record_holds() -> Result<(), serde_json::Error> {
+    assert_line(
+        &Message {
+            id: "a".to_owned(),
+            parent_id: Some("u".to_owned()),
+            role: MessageRole::Assistant,
+            blocks: Vec::new(),
+            provider_id: None,
+            model: None,
+            usage: Some(Usage {
+                input: 12,
+                output: 3,
+                cache_read: Some(8),
+                cache_write: None,
+                reasoning: None,
+            }),
+            status: MessageStatus::Done,
+            created_at: 7,
+            failure: None,
+            tool_result: None,
+            label: None,
+            content_filtered: false,
+        },
+        &json!({
+            "id": "a",
+            "parentId": "u",
+            "role": "assistant",
+            "blocks": [],
+            "usage": { "input": 12, "output": 3, "cache_read": 8 },
+            "status": "done",
+            "createdAt": 7,
+            "contentFiltered": false
+        }),
+    )
+}
+
+#[test]
 fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde_json::Error> {
     assert_line(
         &ServerFrame::Result {
@@ -265,6 +302,7 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                         blocks: vec![ContentBlock::Text("done".to_owned())],
                         provider_id: None,
                         model: None,
+                        usage: None,
                         status: MessageStatus::Done,
                         created_at: 1_700_000_000_000,
                         failure: None,

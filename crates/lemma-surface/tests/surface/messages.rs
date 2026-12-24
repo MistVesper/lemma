@@ -5,7 +5,7 @@ use lemma_core::wire::{
     SessionControl, SessionEventKind, StepStart, ThinkingBlock, ToolCallBlock, ToolCallOutput,
     ToolCallStart, ToolResult, TurnStart,
 };
-use lemma_core::{Failure, FailureReason};
+use lemma_core::{Failure, FailureReason, Usage};
 
 pub(crate) const PROVIDER: &str = "p1";
 pub(crate) const MODEL: &str = "m1";
@@ -18,6 +18,7 @@ fn message(id: &str, parent_id: Option<&str>, role: MessageRole) -> Message {
         blocks: Vec::new(),
         provider_id: None,
         model: None,
+        usage: None,
         status: MessageStatus::Done,
         created_at: 1_000,
         failure: None,
@@ -69,6 +70,22 @@ pub(crate) fn assistant(id: &str, parent_id: &str, blocks: Vec<ContentBlock>) ->
 
 pub(crate) fn answer(id: &str, parent_id: &str, reply: &str) -> Message {
     assistant(id, parent_id, vec![text(reply)])
+}
+
+/// A reply that consumed `input` tokens and produced one.
+pub(crate) fn metered(id: &str, parent_id: &str, input: i64) -> Message {
+    Message {
+        usage: Some(tokens(input, 1)),
+        ..answer(id, parent_id, id)
+    }
+}
+
+pub(crate) fn tokens(input: i64, output: i64) -> Usage {
+    Usage {
+        input,
+        output,
+        ..Usage::default()
+    }
 }
 
 pub(crate) fn aborted(id: &str, parent_id: &str) -> Message {

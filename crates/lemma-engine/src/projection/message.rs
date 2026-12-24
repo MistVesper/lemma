@@ -3,9 +3,9 @@ use lemma_store::session::{Message as StoredMessage, MessageStatus};
 
 /// `stored` without the fields and blocks only a provider reads.
 pub(crate) fn message(stored: &StoredMessage) -> wire::Message {
-    let (role, tool_result) = match &stored.body {
-        Message::User { .. } => (wire::MessageRole::User, None),
-        Message::Assistant { .. } => (wire::MessageRole::Assistant, None),
+    let (role, usage, tool_result) = match &stored.body {
+        Message::User { .. } => (wire::MessageRole::User, None, None),
+        Message::Assistant { usage, .. } => (wire::MessageRole::Assistant, *usage, None),
         Message::ToolResult {
             tool_call_id,
             tool_name,
@@ -23,7 +23,7 @@ pub(crate) fn message(stored: &StoredMessage) -> wire::Message {
                 started_at: started_at.map(|at| at.timestamp_millis()),
                 finished_at: finished_at.map(|at| at.timestamp_millis()),
             };
-            (wire::MessageRole::Tool, Some(result))
+            (wire::MessageRole::Tool, None, Some(result))
         }
     };
     let status = match stored.status {
@@ -45,6 +45,7 @@ pub(crate) fn message(stored: &StoredMessage) -> wire::Message {
         blocks: blocks(stored.body.content()),
         provider_id: stored.provider_id.map(|id| id.to_string()),
         model: stored.model.clone(),
+        usage,
         status,
         created_at: stored.created_at.timestamp_millis(),
         failure: stored.failure.clone(),
@@ -102,7 +103,7 @@ mod tests {
     use chrono::DateTime;
     use lemma_core::{
         ContentBlock, Failure, FailureReason, Message, StopReason, TextContent, ThinkingContent,
-        ThinkingReplay, ToolCall, wire,
+        ThinkingReplay, ToolCall, Usage, wire,
     };
     use lemma_store::session::{Message as StoredMessage, MessageStatus};
     use serde_json::json;
@@ -115,6 +116,7 @@ mod tests {
             id: Uuid::from_u128(1),
             parent_id: None,
             body,
+            context_update: None,
             status: MessageStatus::Done,
             failure: None,
             provider_id: None,
@@ -158,7 +160,17 @@ mod tests {
             ContentBlock::ToolCall(call),
         ];
 
-        let shown = message(&stored(assistant(StopReason::ToolUse, content)));
+        let usage = Some(Usage {
+            input: 12,
+            output: 3,
+            reasoning: Some(1),
+            ..Usage::default()
+        });
+        let shown = message(&stored(Message::Assistant {
+            content,
+            stop_reason: StopReason::ToolUse,
+            usage,
+        }));
 
         assert_eq!(
             shown,
@@ -181,6 +193,7 @@ mod tests {
                 ],
                 provider_id: None,
                 model: None,
+                usage,
                 status: wire::MessageStatus::Done,
                 created_at: 0,
                 failure: None,

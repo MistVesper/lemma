@@ -29,8 +29,10 @@ const REASON_KEYS = {
     provider_not_found: "failure.reason.providerNotFound",
     message_not_found: "failure.reason.messageNotFound",
     directory_not_found: "failure.reason.directoryNotFound",
+    data_dir_forbidden: "failure.reason.dataDirForbidden",
     model_not_found: "failure.reason.modelNotFound",
     session_busy: "failure.reason.sessionBusy",
+    session_controlled_elsewhere: "failure.reason.sessionControlledElsewhere",
     api_key_required: "failure.reason.apiKeyRequired",
     endpoint_mismatch: "failure.reason.endpointMismatch",
     api_key_invalid: "failure.reason.apiKeyInvalid",
@@ -53,6 +55,7 @@ const CLIENT_KEYS = {
 const FIELD_KEYS = {
     provider_identifier: "failure.field.providerIdentifier",
     provider_base_url: "failure.field.providerBaseUrl",
+    provider_api_format: "failure.field.providerApiFormat",
     model_id: "failure.field.modelId",
     model_context_window: "failure.field.modelContextWindow",
     model_param: "failure.field.modelParam",

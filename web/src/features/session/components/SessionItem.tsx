@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ListedSession } from "@/gen/surface/ListedSession";
+import type { SessionMarker } from "@/gen/surface/SessionMarker";
 import type { Session } from "@/gen/wire/Session";
 import {
     DropdownMenu,
@@ -21,10 +23,8 @@ import {
 import { formatSessionTime } from "../grouping";
 
 interface SessionItemProps {
-    session: Session;
+    listed: ListedSession;
     active: boolean;
-    unseenDone: boolean;
-    errored: boolean;
     onOpen: (id: string) => void;
     onRequestRename: (session: Session) => void;
     onDelete: (id: string) => void;
@@ -62,17 +62,13 @@ function SessionActions({ children }: { children: ReactNode }) {
 }
 
 function TrailingIndicator({
-    activeMessageId,
-    errored,
-    unseenDone,
+    marker,
     timeText,
 }: {
-    activeMessageId?: string | undefined;
-    errored: boolean;
-    unseenDone: boolean;
+    marker: SessionMarker | undefined;
     timeText: string;
 }) {
-    if (activeMessageId !== undefined) {
+    if (marker === "running") {
         return (
             <span
                 aria-hidden="true"
@@ -80,7 +76,7 @@ function TrailingIndicator({
             />
         );
     }
-    if (errored) {
+    if (marker === "failed") {
         return (
             <span
                 aria-hidden="true"
@@ -89,7 +85,7 @@ function TrailingIndicator({
             />
         );
     }
-    if (unseenDone) {
+    if (marker === "finished") {
         return (
             <span
                 aria-hidden="true"
@@ -108,14 +104,13 @@ function TrailingIndicator({
 }
 
 /**
- * Single session row with trailing live/error/unseen indicator, hover time,
- * tooltip, and actions menu.
+ * Single session row with trailing running/failed/finished marker, hover time,
+ * tooltip, and actions menu; a session bound to several directories counts the
+ * ones beyond its group's directory.
  */
 export function SessionItem({
-    session,
+    listed: { session, marker },
     active,
-    unseenDone,
-    errored,
     onOpen,
     onRequestRename,
     onDelete,
@@ -124,6 +119,7 @@ export function SessionItem({
     const timeText = formatSessionTime(session.updatedAt);
     const titleLabel =
         session.title === "" ? t("sidebar.newSession") : session.title;
+    const directoryCount = session.directories.length;
 
     return (
         <SidebarMenuItem>
@@ -139,14 +135,28 @@ export function SessionItem({
                     <span className="min-w-0 flex-1 truncate">
                         {titleLabel}
                     </span>
+                    {directoryCount > 1 && (
+                        <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                            +{directoryCount - 1}
+                        </span>
+                    )}
                     <TrailingIndicator
-                        activeMessageId={session.activeMessageId}
-                        errored={errored}
-                        unseenDone={unseenDone}
+                        marker={marker}
                         timeText={timeText}
                     />
                 </TooltipTrigger>
-                <TooltipContent side="right">{titleLabel}</TooltipContent>
+                <TooltipContent side="right">
+                    <div className="flex flex-col">
+                        <span>{titleLabel}</span>
+                        {directoryCount > 1 && (
+                            <span className="opacity-80">
+                                {t("session.directoryCount", {
+                                    count: directoryCount,
+                                })}
+                            </span>
+                        )}
+                    </div>
+                </TooltipContent>
             </Tooltip>
             <SessionActions>
                 <DropdownMenuItem onClick={() => onRequestRename(session)}>

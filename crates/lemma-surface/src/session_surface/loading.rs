@@ -32,8 +32,16 @@ impl SessionSurface {
     }
 
     /// Shows the loaded messages and watches the active run, if any, from its first event.
+    ///
+    /// Only the first load settles who controls the session: a later reply may have been read
+    /// before a change of control the session list has already told of.
     pub(super) fn loaded(&mut self, snapshot: ListMessagesReply) {
         let is_running = snapshot.active_message_id.is_some();
+        if self.phase != SurfacePhase::Ready {
+            self.control_reported(snapshot.control, snapshot.draft);
+        } else if !self.is_active() {
+            self.mirror(snapshot.draft);
+        }
         self.phase = SurfacePhase::Ready;
         self.transcript.drop_remains();
         self.transcript
@@ -75,6 +83,7 @@ impl SessionSurface {
             self.outbox.push(SurfaceEffect::StopWatch(ticket));
         }
         self.outbox.drop_calls();
+        self.release_control();
         self.inspection = None;
         self.phase = SurfacePhase::Loading;
         self.transcript.drop_remains();

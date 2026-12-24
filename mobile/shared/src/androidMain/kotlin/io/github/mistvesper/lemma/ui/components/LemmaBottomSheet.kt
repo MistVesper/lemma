@@ -29,9 +29,9 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 private const val MAX_HEIGHT_FRACTION = 0.76f
 
 /**
- * A modal sheet rising from the bottom edge, at most 76% of the window tall, with a drag handle and
- * an optional [title] above [content]. Opening it hides the soft keyboard; dragging it down,
- * tapping the scrim, or a back press calls [onDismiss].
+ * A modal sheet flush with the bottom edge. Below its drag handle, an optional [title] and
+ * [content] together take at most 76% of the window height. Opening it hides the soft keyboard;
+ * dragging it down, tapping the scrim, or a back press calls [onDismiss].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +50,7 @@ fun LemmaBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = modifier.heightIn(max = maxHeight),
+        modifier = modifier,
         sheetState =
             rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,
@@ -73,23 +73,27 @@ fun LemmaBottomSheet(
             )
         },
     ) {
-        title?.let {
-            Text(
-                text = it,
-                style = LemmaTheme.typography.title,
-                color = LemmaTheme.colors.foreground,
+        Column(modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+            title?.let {
+                Text(
+                    text = it,
+                    style = LemmaTheme.typography.title,
+                    color = LemmaTheme.colors.foreground,
+                    modifier =
+                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).semantics {
+                            heading()
+                        },
+                )
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border)
+                )
+            }
+            Column(
                 modifier =
-                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).semantics {
-                        heading()
-                    },
-            )
-            Box(
-                modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border)
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                content = content,
             )
         }
-        Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            content = content,
-        )
     }
 }

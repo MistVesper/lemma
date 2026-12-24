@@ -4,6 +4,10 @@ use serde_json::{Map, Value};
 
 use crate::adapter::request;
 
+/// Signature Gemini accepts on a function call it did not sign, such as one another model
+/// made earlier in the session.
+const UNSIGNED_CALL_SIGNATURE: &str = "skip_thought_signature_validator";
+
 #[derive(Serialize)]
 pub(super) struct GeminiContent<'msg> {
     role: &'static str,
@@ -25,8 +29,8 @@ enum GeminiPart<'msg> {
     FunctionCall {
         #[serde(rename = "functionCall")]
         function_call: GeminiFunctionCall<'msg>,
-        #[serde(rename = "thoughtSignature", skip_serializing_if = "Option::is_none")]
-        thought_signature: Option<&'msg str>,
+        #[serde(rename = "thoughtSignature")]
+        thought_signature: &'msg str,
     },
     FunctionResponse {
         #[serde(rename = "functionResponse")]
@@ -36,49 +40,75 @@ enum GeminiPart<'msg> {
 
 #[derive(Serialize)]
 struct GeminiFunctionCall<'msg> {
+    #[serde(skip_serializing_if = "str::is_empty")]
+    id: &'msg str,
     name: &'msg str,
     args: &'msg Map<String, Value>,
 }
 
 #[derive(Serialize)]
 struct GeminiFunctionResponse<'msg> {
+    #[serde(skip_serializing_if = "str::is_empty")]
+    id: &'msg str,
     name: &'msg str,
     response: Map<String, Value>,
 }
 
+/// Encodes the history with alternating roles: parallel tool results and the user message
+/// that follows them share one `user` content. A context update is the part before the text of
+/// its user message.
 pub(super) fn encode(messages: &[Message]) -> Vec<GeminiContent<'_>> {
-    messages
-        .iter()
-        .map(|m| match m {
-            Message::User { content } => GeminiContent {
-                role: "user",
-                parts: vec![GeminiPart::Text {
-                    text: request::text_of(content),
-                }],
-            },
-            Message::Assistant { content, .. } => encode_assistant(content),
-            Message::ToolResult {
-                tool_name, content, ..
+    let mut contents: Vec<GeminiContent<'_>> = Vec::with_capacity(messages.len());
+    for message in messages {
+        match message {
+            Message::User {
+                content,
+                context_update,
             } => {
-                let raw = request::text_of(content);
-                let response =
-                    serde_json::from_str::<Map<String, Value>>(&raw).unwrap_or_else(|_| {
-                        let mut map = Map::new();
-                        map.insert("text".to_owned(), Value::String(raw));
-                        map
-                    });
-                GeminiContent {
-                    role: "user",
-                    parts: vec![GeminiPart::FunctionResponse {
-                        function_response: GeminiFunctionResponse {
-                            name: tool_name,
-                            response,
-                        },
-                    }],
+                if let Some(context) = context_update {
+                    let text = context.clone();
+                    push_user_part(&mut contents, GeminiPart::Text { text });
                 }
+                let text = request::text_of(content);
+                push_user_part(&mut contents, GeminiPart::Text { text });
             }
-        })
-        .collect()
+            Message::Assistant { content, .. } => contents.push(encode_assistant(content)),
+            Message::ToolResult {
+                tool_call_id,
+                tool_name,
+                content,
+                ..
+            } => {
+                let function_response = GeminiFunctionResponse {
+                    id: tool_call_id,
+                    name: tool_name,
+                    response: response_object(content),
+                };
+                push_user_part(
+                    &mut contents,
+                    GeminiPart::FunctionResponse { function_response },
+                );
+            }
+        }
+    }
+    contents
+}
+
+/// Adds `part` to the last content when that is a `user` one, and to a new one otherwise.
+fn push_user_part<'msg>(contents: &mut Vec<GeminiContent<'msg>>, part: GeminiPart<'msg>) {
+    match contents.last_mut() {
+        Some(last) if last.role == "user" => last.parts.push(part),
+        _ => contents.push(GeminiContent {
+            role: "user",
+            parts: vec![part],
+        }),
+    }
+}
+
+fn response_object(content: &[ContentBlock]) -> Map<String, Value> {
+    let raw = request::text_of(content);
+    serde_json::from_str(&raw)
+        .unwrap_or_else(|_| Map::from_iter([("text".to_owned(), Value::String(raw))]))
 }
 
 fn encode_assistant(content: &[ContentBlock]) -> GeminiContent<'_> {
@@ -115,13 +145,12 @@ fn encode_assistant(content: &[ContentBlock]) -> GeminiContent<'_> {
             ContentBlock::Text(_) | ContentBlock::WebSearch(_) => {}
             ContentBlock::ToolCall(c) => {
                 let thought_signature = match &c.replay {
-                    Some(ToolCallReplay::Gemini { thought_signature }) => {
-                        Some(thought_signature.as_str())
-                    }
-                    _ => None,
+                    Some(ToolCallReplay::Gemini { thought_signature }) => thought_signature,
+                    Some(ToolCallReplay::OpenAiResponses { .. }) | None => UNSIGNED_CALL_SIGNATURE,
                 };
                 parts.push(GeminiPart::FunctionCall {
                     function_call: GeminiFunctionCall {
+                        id: &c.id,
                         name: &c.name,
                         args: &c.arguments,
                     },

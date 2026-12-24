@@ -1,11 +1,11 @@
 use lemma_core::FailureReason;
-use lemma_core::wire::{BranchTarget, InputDelivery, Reply, Request, Session};
+use lemma_core::wire::{BranchTarget, InputDelivery, Reply, Request};
 use lemma_surface::{
     ClientFailure, DockView, LabelInput, RegenerateInput, SurfaceEffect, SurfaceInput,
 };
 
 use crate::host::Host;
-use crate::messages::{answer, failed, failure, snapshot, user};
+use crate::messages::{answer, failed, failure, session_at, snapshot, user};
 
 fn two_turns() -> Host {
     Host::idle(vec![
@@ -22,17 +22,6 @@ fn replaces(draft: &str) -> SurfaceEffect {
 
 fn busy() -> ClientFailure {
     ClientFailure::Answered(failure(FailureReason::SessionBusy))
-}
-
-fn session_at(leaf_id: &str) -> Session {
-    Session {
-        id: "s1".to_owned(),
-        title: String::new(),
-        leaf_id: Some(leaf_id.to_owned()),
-        updated_at: 1,
-        directory: None,
-        active_message_id: None,
-    }
 }
 
 #[test]
@@ -118,7 +107,7 @@ fn closing_or_leaving_the_branch_restores_the_draft_first() {
     closed.rewind("u2", "unsent thought");
     closed.effects();
     closed.apply(SurfaceInput::Close);
-    assert_eq!(closed.effects(), [replaces("unsent thought")]);
+    assert_eq!(closed.effects().first(), Some(&replaces("unsent thought")));
 
     let mut switched = two_turns();
     switched.rewind("u2", "unsent thought");

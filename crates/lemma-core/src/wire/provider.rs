@@ -13,15 +13,16 @@ pub struct Provider {
     pub id: String,
     /// Origin of the provider.
     pub source: ProviderSource,
-    /// Vendor group of a predefined provider; empty for custom ones.
-    pub vendor: String,
+    /// API formats the provider can switch between, its default first; a custom provider has
+    /// only the one it was created with.
+    pub formats: Vec<ApiFormat>,
     /// Machine identifier, unique within `source` and immutable after creation.
     pub identifier: String,
     /// Display name.
     pub name: String,
     /// Whether the provider's models are selectable.
     pub enabled: bool,
-    /// API format, immutable after creation.
+    /// Active API format, one of `formats`. The endpoint and model fields below belong to it.
     pub api_format: ApiFormat,
     /// API base URL.
     pub base_url: String,
@@ -29,7 +30,7 @@ pub struct Provider {
     pub api_path: String,
     /// Model-list path override; empty selects the format default.
     pub models_path: String,
-    /// Plaintext API key; empty when unset.
+    /// Plaintext API key shared by every format; empty when unset.
     pub api_key: String,
     /// Configured models.
     pub models: Vec<Model>,

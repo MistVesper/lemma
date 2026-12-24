@@ -10,8 +10,8 @@ pub struct Session {
     pub title: String,
     /// Active leaf message id in the tree.
     pub leaf_id: Option<Uuid>,
-    /// Canonical workspace directory path, when bound.
-    pub directory: Option<String>,
+    /// Canonical paths of the bound directories, sorted and without duplicates.
+    pub directories: Vec<String>,
     /// Last modification timestamp.
     pub updated_at: DateTime<Utc>,
 }

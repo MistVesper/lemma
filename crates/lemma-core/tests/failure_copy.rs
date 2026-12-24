@@ -99,8 +99,11 @@ fn expected_keys() -> BTreeSet<&'static str> {
         FailureReason::ProviderNotFound => Some("failure.reason.providerNotFound"),
         FailureReason::MessageNotFound => Some("failure.reason.messageNotFound"),
         FailureReason::DirectoryNotFound => Some("failure.reason.directoryNotFound"),
+        FailureReason::DataDirForbidden => Some("failure.reason.dataDirForbidden"),
         FailureReason::ModelNotFound => Some("failure.reason.modelNotFound"),
         FailureReason::SessionBusy => Some("failure.reason.sessionBusy"),
+        FailureReason::SessionControlledElsewhere =>
+            Some("failure.reason.sessionControlledElsewhere"),
         FailureReason::ApiKeyRequired => Some("failure.reason.apiKeyRequired"),
         FailureReason::EndpointMismatch => Some("failure.reason.endpointMismatch"),
         FailureReason::ApiKeyInvalid => Some("failure.reason.apiKeyInvalid"),
@@ -117,6 +120,7 @@ fn expected_keys() -> BTreeSet<&'static str> {
     let fields = variant_keys!(Field {
         Field::ProviderIdentifier => Some("failure.field.providerIdentifier"),
         Field::ProviderBaseUrl => Some("failure.field.providerBaseUrl"),
+        Field::ProviderApiFormat => Some("failure.field.providerApiFormat"),
         Field::ModelId { .. } => Some("failure.field.modelId"),
         Field::ModelContextWindow { .. } => Some("failure.field.modelContextWindow"),
         Field::ModelParam { .. } => Some("failure.field.modelParam"),

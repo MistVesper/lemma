@@ -4,12 +4,16 @@ use std::collections::HashMap;
 use std::fmt::Debug;
 
 use lemma_core::wire::{
-    BranchTarget, ClientFrame, ContentBlock, InputDelivery, Message, MessageRole, MessageStatus,
-    Reply, Request, SendInputRequest, ServerFrame, SessionEvent, SessionEventKind, SessionFrame,
-    ToolResult, TurnOutcome, WatchFrame, WatchRequest, WatchSessionRequest,
+    BranchTarget, ClientFrame, ContentBlock, DirectoryEntry, EndedRun, InputDelivery,
+    ListDirectoriesReply, ListDirectoriesRequest, Message, MessageRole, MessageStatus, Provider,
+    ProviderSource, Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl,
+    SessionEvent, SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest,
+    TakeControlRequest, ToolResult, TurnOutcome, UpdateProviderRequest, WatchFrame, WatchRequest,
+    WatchSessionRequest,
 };
 use lemma_core::{
-    Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams, WebSearchMode,
+    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams,
+    Usage, WebSearchMode,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -96,9 +100,9 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
     assert_line(
         &ClientFrame::Watch {
             id: 4,
-            request: WatchRequest::WatchSessionStatuses,
+            request: WatchRequest::WatchSessions,
         },
-        &json!({ "id": 4, "method": "watchSessionStatuses" }),
+        &json!({ "id": 4, "method": "watchSessions" }),
     )?;
     assert_line(
         &ClientFrame::Pull { id: 4, pull: true },
@@ -110,6 +114,211 @@ fn client_frames_carry_an_operation_a_pull_or_a_cancel() -> Result<(), serde_jso
             cancel: true,
         },
         &json!({ "id": 4, "cancel": true }),
+    )
+}
+
+#[test]
+fn a_provider_names_its_formats_and_an_update_switches_between_them()
+-> Result<(), serde_json::Error> {
+    assert_line(
+        &Request::UpdateProvider(UpdateProviderRequest {
+            id: "p".to_owned(),
+            api_format: Some(ApiFormat::AnthropicMessages),
+            name: None,
+            base_url: None,
+            api_key: None,
+            enabled: None,
+            api_path: None,
+            models_path: None,
+            models: None,
+        }),
+        &json!({
+            "method": "updateProvider",
+            "params": { "id": "p", "apiFormat": "anthropic-messages" }
+        }),
+    )?;
+    assert_line(
+        &Provider {
+            id: "p".to_owned(),
+            source: ProviderSource::Predefined,
+            formats: vec![
+                ApiFormat::OpenAiChatCompletions,
+                ApiFormat::AnthropicMessages,
+            ],
+            identifier: "deepseek".to_owned(),
+            name: "DeepSeek".to_owned(),
+            enabled: true,
+            api_format: ApiFormat::AnthropicMessages,
+            base_url: "https://api.deepseek.com/anthropic".to_owned(),
+            api_path: String::new(),
+            models_path: String::new(),
+            api_key: "sk".to_owned(),
+            models: Vec::new(),
+            preset_modified: true,
+        },
+        &json!({
+            "id": "p",
+            "source": "predefined",
+            "formats": ["openai-chat-completions", "anthropic-messages"],
+            "identifier": "deepseek",
+            "name": "DeepSeek",
+            "enabled": true,
+            "apiFormat": "anthropic-messages",
+            "baseUrl": "https://api.deepseek.com/anthropic",
+            "apiPath": "",
+            "modelsPath": "",
+            "apiKey": "sk",
+            "models": [],
+            "presetModified": true
+        }),
+    )
+}
+
+#[test]
+fn the_session_list_names_who_controls_each_session() -> Result<(), serde_json::Error> {
+    assert_line(
+        &ClientFrame::Call {
+            id: 1,
+            request: Request::TakeControl(TakeControlRequest {
+                session_id: "s".to_owned(),
+            }),
+        },
+        &json!({ "id": 1, "method": "takeControl", "params": { "sessionId": "s" } }),
+    )?;
+    let controlled = |id: &str, control| Session {
+        id: id.to_owned(),
+        title: String::new(),
+        leaf_id: None,
+        updated_at: 7,
+        directories: Vec::new(),
+        active_message_id: None,
+        last_run: None,
+        control,
+        draft: "half".to_owned(),
+    };
+    assert_line(
+        &ServerFrame::Batch {
+            id: 2,
+            batch: WatchFrame::WatchSessions(SessionListFrame {
+                reset: true,
+                sessions: vec![
+                    Session {
+                        last_run: Some(EndedRun {
+                            outcome: TurnOutcome::Aborted,
+                            ended_at: 5,
+                        }),
+                        directories: vec!["/a".to_owned(), "/b".to_owned()],
+                        ..controlled("a", SessionControl::Yours)
+                    },
+                    controlled("b", SessionControl::Free),
+                    controlled("c", SessionControl::Elsewhere),
+                ],
+                deleted: vec!["d".to_owned()],
+            }),
+        },
+        &json!({
+            "id": 2,
+            "batch": {
+                "case": "watchSessions",
+                "value": {
+                    "reset": true,
+                    "sessions": [
+                        {
+                            "id": "a", "title": "", "updatedAt": 7, "control": "yours",
+                            "draft": "half", "directories": ["/a", "/b"],
+                            "lastRun": { "outcome": { "case": "aborted" }, "endedAt": 5 }
+                        },
+                        {
+                            "id": "b", "title": "", "updatedAt": 7, "control": "free",
+                            "draft": "half", "directories": []
+                        },
+                        {
+                            "id": "c", "title": "", "updatedAt": 7, "control": "elsewhere",
+                            "draft": "half", "directories": []
+                        }
+                    ],
+                    "deleted": ["d"]
+                }
+            }
+        }),
+    )
+}
+
+#[test]
+fn directories_are_listed_from_a_place_and_replaced_as_a_set() -> Result<(), serde_json::Error> {
+    let list = |path: Option<&str>| {
+        Request::ListDirectories(ListDirectoriesRequest {
+            path: path.map(str::to_owned),
+        })
+    };
+    assert_line(
+        &list(None),
+        &json!({ "method": "listDirectories", "params": {} }),
+    )?;
+    assert_line(
+        &list(Some("/home")),
+        &json!({ "method": "listDirectories", "params": { "path": "/home" } }),
+    )?;
+    assert_line(
+        &Reply::ListDirectories(ListDirectoriesReply {
+            current: Some("/home".to_owned()),
+            parent: None,
+            entries: vec![DirectoryEntry {
+                name: "me".to_owned(),
+                path: "/home/me".to_owned(),
+            }],
+        }),
+        &json!({
+            "case": "listDirectories",
+            "value": { "current": "/home", "entries": [{ "name": "me", "path": "/home/me" }] }
+        }),
+    )?;
+    assert_line(
+        &Request::SetSessionDirectories(SetSessionDirectoriesRequest {
+            session_id: "s".to_owned(),
+            directories: vec!["/home/me".to_owned()],
+        }),
+        &json!({
+            "method": "setSessionDirectories",
+            "params": { "sessionId": "s", "directories": ["/home/me"] }
+        }),
+    )
+}
+
+#[test]
+fn a_reply_carries_the_usage_its_log_record_holds() -> Result<(), serde_json::Error> {
+    assert_line(
+        &Message {
+            id: "a".to_owned(),
+            parent_id: Some("u".to_owned()),
+            role: MessageRole::Assistant,
+            blocks: Vec::new(),
+            provider_id: None,
+            model: None,
+            usage: Some(Usage {
+                input: 12,
+                output: 3,
+                cache_read: Some(8),
+                cache_write: None,
+                reasoning: None,
+            }),
+            status: MessageStatus::Done,
+            created_at: 7,
+            failure: None,
+            tool_result: None,
+            label: None,
+            content_filtered: false,
+        },
+        &json!({
+            "id": "a",
+            "parentId": "u",
+            "role": "assistant",
+            "blocks": [],
+            "usage": { "input": 12, "output": 3, "cache_read": 8 },
+            "status": "done",
+            "createdAt": 7,
+            "contentFiltered": false
+        }),
     )
 }
 
@@ -129,13 +338,14 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                 events: vec![SessionEvent {
                     seq: 1,
                     occurred_at: 1_700_000_000_000,
-                    kind: SessionEventKind::MessageSettled(Message {
+                    kind: SessionEventKind::MessageSettled(Box::new(Message {
                         id: "m".to_owned(),
                         parent_id: None,
                         role: MessageRole::Tool,
                         blocks: vec![ContentBlock::Text("done".to_owned())],
                         provider_id: None,
                         model: None,
+                        usage: None,
                         status: MessageStatus::Done,
                         created_at: 1_700_000_000_000,
                         failure: None,
@@ -149,7 +359,7 @@ fn server_frames_carry_a_result_a_batch_an_end_or_an_error() -> Result<(), serde
                         }),
                         label: None,
                         content_filtered: false,
-                    }),
+                    })),
                 }],
                 epoch: 5,
                 reset: false,

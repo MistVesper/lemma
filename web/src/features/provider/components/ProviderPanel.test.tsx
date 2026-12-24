@@ -17,6 +17,7 @@ import { ProviderPanel } from "./ProviderPanel";
 
 interface UpdateRequest {
     id: string;
+    apiFormat?: ApiFormat | undefined;
     name?: string | undefined;
     apiKey?: string | undefined;
     baseUrl?: string | undefined;
@@ -653,6 +654,123 @@ it("shows a predefined provider with editable models and no deletion, and requir
     expect(
         screen.queryByRole("button", { name: "Reset to preset defaults" }),
     ).toBeNull();
+});
+
+const multiFormatProvider = (): Provider => ({
+    ...predefinedProvider({ apiKey: "sk-ds" }),
+    formats: ["anthropic-messages", "openai-chat-completions"],
+});
+
+const pickFormat = async (name: string) => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox", { name: "API format" }));
+    await user.click(await screen.findByRole("option", { name }));
+};
+
+it("switches a predefined provider to another format with its own endpoint and models", async () => {
+    const user = userEvent.setup();
+    const saved = multiFormatProvider();
+    rpc.listProviders.mockResolvedValue({
+        providers: [saved],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    rpc.updateProvider.mockResolvedValue({
+        ...saved,
+        apiFormat: "openai-chat-completions",
+        baseUrl: "https://api.deepseek.com",
+        apiPath: "/beta/chat",
+        models: [chatModel("deepseek-chat")],
+    });
+    rpc.checkProvider.mockResolvedValue();
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+    expect(
+        screen.getByText(/each format keeps its own base URL/u),
+    ).toBeDefined();
+    await user.click(check());
+    await screen.findByText("The provider answered.");
+
+    await user.type(screen.getByLabelText("Base URL"), "/unsaved");
+    await pickFormat("OpenAI Chat Completions");
+
+    expect(
+        await screen.findByRole("switch", {
+            name: "deepseek-chat Enable model",
+        }),
+    ).toBeDefined();
+    expect(rpc.updateProvider).toHaveBeenCalledExactlyOnceWith({
+        id: "deepseek-id",
+        apiFormat: "openai-chat-completions",
+    });
+    expect(
+        screen.getByRole("combobox", { name: "API format" }).textContent,
+    ).toBe("OpenAI Chat Completions");
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.deepseek.com",
+    );
+    expect(screen.getByLabelText("Request path")).toHaveProperty(
+        "value",
+        "/beta/chat",
+    );
+    expect(screen.getByLabelText("API key")).toHaveProperty("value", "sk-ds");
+    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
+    expect(screen.queryByText("The provider answered.")).toBeNull();
+
+    await user.click(
+        screen.getByRole("switch", { name: "deepseek-chat Enable model" }),
+    );
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
+        apiFormat: "openai-chat-completions",
+        models: [chatModel("deepseek-chat", false)],
+    });
+});
+
+it("keeps the format and unsaved edits when switching is refused", async () => {
+    const user = userEvent.setup();
+    rpc.listProviders.mockResolvedValue({
+        providers: [multiFormatProvider()],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    rpc.updateProvider.mockRejectedValueOnce(
+        rpcFailure({
+            invalid_fields: [
+                { field: "provider_api_format", rule: "out_of_range" },
+            ],
+        }),
+    );
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+
+    await user.type(screen.getByLabelText("Base URL"), "/v2");
+    await pickFormat("OpenAI Chat Completions");
+
+    expect(
+        await screen.findAllByText("API format is out of range"),
+    ).toHaveLength(1);
+    expect(
+        screen.getByRole("combobox", { name: "API format" }).textContent,
+    ).toBe("Anthropic Messages");
+    expect(screen.getByLabelText("Base URL")).toHaveProperty(
+        "value",
+        "https://api.deepseek.com/anthropic/v2",
+    );
+    expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+});
+
+it("shows the format of a single-format provider as text", async () => {
+    renderPanel();
+    await screen.findByRole("heading", { name: "Acme" });
+
+    expect(screen.getByText("OpenAI Chat Completions")).toBeDefined();
+    expect(
+        screen.getByText(
+            "API format the provider speaks; cannot be changed after creation.",
+        ),
+    ).toBeDefined();
+    expect(screen.queryByRole("combobox", { name: "API format" })).toBeNull();
 });
 
 it("resets a modified predefined provider after confirming, discarding unsaved edits", async () => {

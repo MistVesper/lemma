@@ -3,32 +3,51 @@ use std::sync::Arc;
 
 use futures::Stream;
 use lemma_core::Connector;
-use lemma_exec::tool::CancelToken;
+use lemma_exec::tool::{self, CancelToken, HostDirectoryError, HostDirectoryList};
 use lemma_store::session::{Message as StoredMessage, Session, SessionError};
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
 use crate::agent::detached::detached;
 use crate::agent::service::Agent;
-use crate::agent::session_event::{SessionStatusSnapshot, WatchFrame};
+use crate::agent::session_event::WatchFrame;
+use crate::agent::session_table::{ConnectionId, SessionListChange, SessionRow, SessionTable};
 use crate::agent::session_tree::SessionTree;
 use crate::agent::session_watch;
 
 impl<C: Connector> Agent<C> {
-    /// Lists all sessions in most-recently-updated order.
-    #[must_use]
-    pub fn list_sessions(&self) -> Vec<Session> {
-        self.sessions.list_sessions()
-    }
-
-    /// Creates a new session.
+    /// Creates a new session bound to `directories`, which `creator` controls; without any, it
+    /// works in a generated workspace.
     ///
     /// # Errors
     ///
-    /// [`SessionError::DirectoryNotFound`] or [`SessionError::Store`] on failure.
-    pub async fn create_session(&self, directory: Option<&Path>) -> Result<Session, SessionError> {
-        let (sessions, directory) = (self.sessions.clone(), directory.map(Path::to_owned));
-        detached(async move { sessions.create(directory.as_deref()).await }).await
+    /// The error of [`SessionService::create`](lemma_store::session::SessionService::create).
+    pub async fn create_session(
+        &self,
+        directories: &[String],
+        creator: ConnectionId,
+    ) -> Result<Session, SessionError> {
+        let (sessions, directories) = (self.sessions.clone(), directories.to_vec());
+        let table = Arc::clone(&self.open_sessions.table);
+        detached(async move {
+            let session = sessions.create(&directories).await?;
+            table.insert(&session, creator);
+            Ok(session)
+        })
+        .await
+    }
+
+    /// Lists the directories in `path`, or in the start place when `path` is `None`, without
+    /// the data directory.
+    ///
+    /// # Errors
+    ///
+    /// The error of [`tool::list_host_directories`].
+    pub(crate) async fn list_directories(
+        &self,
+        path: Option<&Path>,
+    ) -> Result<HostDirectoryList, HostDirectoryError> {
+        tool::list_host_directories(path, Some(self.sessions.data_dir())).await
     }
 
     /// Reads the unsent composer text of `session_id`, or of the session not
@@ -63,8 +82,20 @@ impl<C: Connector> Agent<C> {
     ///
     /// [`SessionError::NotFound`] or [`SessionError::Store`] on failure.
     pub async fn list_messages(&self, session_id: Uuid) -> Result<SessionTree, SessionError> {
+        self.read_session(session_id).await.map(|(tree, _)| tree)
+    }
+
+    /// Reads the message tree of `session_id` with its listed row at the same instant.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NotFound`] or [`SessionError::Store`] on failure.
+    pub(crate) async fn read_session(
+        &self,
+        session_id: Uuid,
+    ) -> Result<(SessionTree, SessionRow), SessionError> {
         let handle = self.open_sessions.open(session_id)?;
-        detached(async move { handle.list_messages().await }).await
+        detached(async move { handle.read().await }).await
     }
 
     /// Renames `session_id` through its coordinated handle.
@@ -90,6 +121,22 @@ impl<C: Connector> Agent<C> {
     ) -> Result<Session, AgentError> {
         let handle = self.open_sessions.open(session_id)?;
         detached(async move { handle.set_leaf(leaf_id).await }).await
+    }
+
+    /// Replaces the directories `session_id` is bound to while idle; an empty list returns it to
+    /// its generated workspace.
+    ///
+    /// # Errors
+    ///
+    /// [`AgentError::SessionBusy`] when running, or [`AgentError`] mapped from [`SessionError`].
+    pub async fn set_session_directories(
+        &self,
+        session_id: Uuid,
+        directories: &[String],
+    ) -> Result<Session, AgentError> {
+        let handle = self.open_sessions.open(session_id)?;
+        let directories = self.sessions.normalize_directories(directories).await?;
+        detached(async move { handle.set_directories(directories).await }).await
     }
 
     /// Sets or clears a branch label on `message_id`.
@@ -145,13 +192,12 @@ impl<C: Connector> Agent<C> {
         ))
     }
 
-    /// Subscribes to global session running/outcome changes across all sessions.
-    pub fn watch_session_statuses(
+    /// Streams the complete session list, then every change of it, merged per session while
+    /// the watcher is busy.
+    pub fn watch_sessions(
         &self,
-    ) -> impl Stream<Item = Vec<SessionStatusSnapshot>> + Send + 'static + use<C> {
-        self.open_sessions
-            .statuses
-            .subscribe(self.open_sessions.shutdown.clone())
+    ) -> impl Stream<Item = SessionListChange> + Send + 'static + use<C> {
+        self.table().subscribe(self.shutdown_token().clone())
     }
 
     /// Clears pending queues and cancels any active run on `session_id`.
@@ -164,12 +210,17 @@ impl<C: Connector> Agent<C> {
     /// User message ID of the turn currently running on `session_id`, if any.
     #[must_use]
     pub fn active_message_id(&self, session_id: Uuid) -> Option<Uuid> {
-        self.open_sessions.statuses.active_message_id(session_id)
+        self.table().active_message_id(session_id)
     }
 
     /// Triggers global engine shutdown, closing all active watch streams and aborting runs.
     pub fn shutdown(&self) {
         self.open_sessions.shutdown.cancel_immediate();
+    }
+
+    /// The listed sessions and the connections that control them.
+    pub(crate) fn table(&self) -> &SessionTable {
+        &self.open_sessions.table
     }
 
     /// Cancelled once [`Self::shutdown`] has been called.

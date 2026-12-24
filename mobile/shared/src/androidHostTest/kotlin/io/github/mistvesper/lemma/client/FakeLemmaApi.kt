@@ -4,6 +4,7 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
+import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Message
@@ -16,17 +17,17 @@ import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
-import io.github.mistvesper.lemma.core.SessionStatus
+import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /** A [LemmaApi] for tests that records calls and delegates answers to replaceable handlers. */
 class FakeLemmaApi : LemmaApi {
@@ -38,16 +39,28 @@ class FakeLemmaApi : LemmaApi {
 
     val calls = mutableListOf<Call>()
 
-    var onListSessions: suspend () -> List<Session> = { emptyList() }
-    var onCreateSession: suspend () -> Session = {
-        sampleSession("session-${calls.count { it.name == "createSession" }}", "")
+    var onCreateSession: suspend (directories: List<String>) -> Session = { directories ->
+        sampleSession(
+            "session-${calls.count { it.name == "createSession" }}",
+            "",
+            directories = directories,
+        )
+    }
+    var onSetSessionDirectories: suspend (sessionId: String, directories: List<String>) -> Session =
+        { sessionId, directories ->
+            sampleSession(sessionId, directories = directories)
+        }
+    var onListDirectories: suspend (path: String?) -> ListDirectoriesReply = {
+        ListDirectoriesReply(current = it, parent = null, entries = emptyList())
     }
     var onRenameSession: suspend (id: String, title: String) -> Session = { id, title ->
         sampleSession(id, title)
     }
     var onDeleteSession: suspend (id: String) -> Unit = {}
+    var onTakeControl: suspend (id: String) -> Session = { sampleSession(it) }
+    var onReleaseControl: suspend (id: String) -> Unit = {}
     var onListMessages: suspend (sessionId: String) -> ListMessagesReply = {
-        ListMessagesReply(messages = emptyList(), leafId = null, activeMessageId = null)
+        sampleMessageTree(emptyList())
     }
     var onSetSessionLeaf: suspend (sessionId: String, leafId: String?) -> Unit = { _, _ -> }
     var onSetMessageLabel:
@@ -91,7 +104,10 @@ class FakeLemmaApi : LemmaApi {
         { _, _, _ ->
             flowOf(defaultDoneFrame())
         }
-    var onWatchSessionStatuses: () -> Flow<List<SessionStatus>> = { flow { awaitCancellation() } }
+
+    /** The frames of the session list, unless [onWatchSessions] delivers others. */
+    val sessionFrames = Channel<SessionListFrame>(Channel.UNLIMITED)
+    var onWatchSessions: () -> Flow<SessionListFrame> = { sessionFrames.receiveAsFlow() }
     var onAbortSession: suspend (sessionId: String) -> Unit = {}
 
     /** Stored drafts by session ID, null for the session not created yet. */
@@ -130,17 +146,33 @@ class FakeLemmaApi : LemmaApi {
                 onAbortSession(request.v1.sessionId)
                 Reply.AbortSession
             }
+            is Request.TakeControl -> Reply.TakeControl(takeControl(request.v1.sessionId))
+            is Request.ReleaseControl -> {
+                releaseControl(request.v1.sessionId)
+                Reply.ReleaseControl
+            }
             else -> error("an open session never sends $request")
         }
 
-    override suspend fun listSessions(): List<Session> {
-        calls += Call("listSessions")
-        return onListSessions()
+    /** Creates a session and lists it, as the engine does. */
+    override suspend fun createSession(directories: List<String>): Session {
+        calls += Call("createSession", directories)
+        return onCreateSession(directories).also {
+            sessionFrames.send(sampleSessionListFrame(it))
+        }
     }
 
-    override suspend fun createSession(): Session {
-        calls += Call("createSession")
-        return onCreateSession()
+    override suspend fun setSessionDirectories(
+        sessionId: String,
+        directories: List<String>,
+    ): Session {
+        calls += Call("setSessionDirectories", sessionId, directories)
+        return onSetSessionDirectories(sessionId, directories)
+    }
+
+    override suspend fun listDirectories(path: String?): ListDirectoriesReply {
+        calls += Call("listDirectories", path)
+        return onListDirectories(path)
     }
 
     override suspend fun renameSession(id: String, title: String): Session {
@@ -151,6 +183,16 @@ class FakeLemmaApi : LemmaApi {
     override suspend fun deleteSession(id: String) {
         calls += Call("deleteSession", id)
         onDeleteSession(id)
+    }
+
+    override suspend fun takeControl(id: String): Session {
+        calls += Call("takeControl", id)
+        return onTakeControl(id)
+    }
+
+    override suspend fun releaseControl(id: String) {
+        calls += Call("releaseControl", id)
+        onReleaseControl(id)
     }
 
     override suspend fun getDraft(sessionId: String?): String = onGetDraft(sessionId)
@@ -228,5 +270,5 @@ class FakeLemmaApi : LemmaApi {
         return onWatchSession(sessionId, afterSeq, epoch)
     }
 
-    override fun watchSessionStatuses(): Flow<List<SessionStatus>> = onWatchSessionStatuses()
+    override fun watchSessions(): Flow<SessionListFrame> = onWatchSessions()
 }

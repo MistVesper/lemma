@@ -33,10 +33,14 @@ pub enum FailureReason {
     MessageNotFound,
     /// The session directory is missing or not an absolute directory.
     DirectoryNotFound,
+    /// The directory is the engine's data directory or inside it, which no session may bind.
+    DataDirForbidden,
     /// The model is absent from its provider's list or unknown to the provider.
     ModelNotFound,
     /// The session already has a running turn.
     SessionBusy,
+    /// Another connection controls the session.
+    SessionControlledElsewhere,
     /// Enabling the provider requires a saved API key.
     ApiKeyRequired,
     /// The provider's answer does not match its API format.

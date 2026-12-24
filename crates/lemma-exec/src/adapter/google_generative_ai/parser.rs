@@ -59,7 +59,7 @@ impl Parser {
         let mut parser = Self::new(step);
         let mut events = Vec::new();
         for chunk in chunks {
-            events.extend(parser.parse_chunk(chunk));
+            events.extend(parser.parse_chunk(chunk)?);
         }
         if !parser.saw_event {
             return Err(error::endpoint_mismatch(
@@ -119,7 +119,7 @@ impl Parser {
         }
     }
 
-    fn parse_chunk(&mut self, chunk: Chunk) -> Vec<StreamEvent> {
+    fn parse_chunk(&mut self, chunk: Chunk) -> Result<Vec<StreamEvent>, ModelError> {
         self.saw_event |= !chunk.candidates.is_empty()
             || chunk.usage.is_some()
             || chunk.prompt_feedback.is_some();
@@ -131,9 +131,11 @@ impl Parser {
             .and_then(|feedback| feedback.block_reason)
             .is_some();
         let mut finish = None;
+        let mut finish_message = None;
         let mut parts = Vec::new();
         if let Some(cand) = chunk.candidates.into_iter().next() {
             finish = cand.finish_reason;
+            finish_message = cand.finish_message;
             if let Some(grounding) = cand.grounding {
                 self.grounding.record_grounding(grounding);
             }
@@ -153,15 +155,19 @@ impl Parser {
             self.grounding.flush(&mut events);
             self.stop = StopReason::ContentFilter;
         } else if let Some(reason) = finish.as_deref() {
+            let stop = chunk::map_finish_reason(reason).ok_or_else(|| {
+                let message = finish_message.map_or_else(String::new, |text| format!(": {text}"));
+                error::interrupted(format!("gemini gave the reply up with {reason}{message}"))
+            })?;
             self.saw_terminal = true;
             self.grounding.flush(&mut events);
             self.stop = if self.called_tool {
                 StopReason::ToolUse
             } else {
-                chunk::map_finish_reason(reason)
+                stop
             };
         }
-        events
+        Ok(events)
     }
 }
 
@@ -172,7 +178,7 @@ impl SseParser for Parser {
         if chunk.error.is_some() {
             return Err(error::classify(ApiFormat::GoogleGenerativeAi, None, data));
         }
-        Ok(self.parse_chunk(chunk))
+        self.parse_chunk(chunk)
     }
 
     fn on_eof(&mut self) -> Option<Usage> {

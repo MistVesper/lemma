@@ -56,6 +56,7 @@ fn stored(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
         id: Uuid::new_v4(),
         parent_id,
         body,
+        context_update: None,
         status: MessageStatus::Done,
         failure: None,
         provider_id: None,
@@ -86,6 +87,7 @@ async fn no_tool_model_receives_no_tools_or_tool_history() -> Result<(), Box<dyn
             content: vec![ContentBlock::Text(TextContent {
                 text: "old question".to_owned(),
             })],
+            context_update: None,
         },
     );
     let mixed = stored(

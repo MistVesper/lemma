@@ -18,7 +18,12 @@ export interface SessionView {
 /** The view of a session before its surface has reported anything. */
 export const EMPTY_VIEW: SessionView = {
     turns: [],
-    status: { phase: { case: "loading" }, pathCount: 0, treeRevision: 0 },
+    status: {
+        phase: { case: "loading" },
+        control: "active",
+        pathCount: 0,
+        treeRevision: 0,
+    },
     inspectedStepId: null,
     inspectedDetail: null,
 };

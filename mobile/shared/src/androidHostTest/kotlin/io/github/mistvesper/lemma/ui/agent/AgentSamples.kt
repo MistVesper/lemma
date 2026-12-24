@@ -6,6 +6,7 @@ import io.github.mistvesper.lemma.core.MessageRole
 import io.github.mistvesper.lemma.core.MessageStatus
 import io.github.mistvesper.lemma.core.ThinkingBlock
 import io.github.mistvesper.lemma.core.ToolCallBlock
+import io.github.mistvesper.lemma.core.Usage
 import io.github.mistvesper.lemma.surface.ReplyView
 import io.github.mistvesper.lemma.surface.StepLabel
 import io.github.mistvesper.lemma.surface.StepState
@@ -36,6 +37,7 @@ fun askOf(id: String, parentId: String? = null, text: String = id): Message =
         blocks = listOf(textOf(text)),
         providerId = null,
         model = null,
+        usage = null,
         status = MessageStatus.DONE,
         createdAt = 0L,
         failure = null,
@@ -58,12 +60,29 @@ fun stepOf(
         blocks = blocks.toList(),
         providerId = "openai",
         model = "gpt-4o",
+        usage = null,
         status = status,
         createdAt = 0L,
         failure = null,
         toolResult = null,
         label = null,
         contentFiltered = false,
+    )
+
+/** The tokens of a reply, with the details its provider reported. */
+fun usageOf(
+    input: Long,
+    output: Long,
+    cacheRead: Long? = null,
+    cacheWrite: Long? = null,
+    reasoning: Long? = null,
+): Usage =
+    Usage(
+        input = input,
+        output = output,
+        cacheRead = cacheRead,
+        cacheWrite = cacheWrite,
+        reasoning = reasoning,
     )
 
 /** The turn [key] asking its key, in [state] with [reply] and no steps. */
@@ -76,6 +95,7 @@ fun turnViewOf(key: String, state: TurnState, reply: ReplyView? = null): TurnVie
         state = state,
         pending = false,
         reply = reply,
+        usage = null,
         steps = emptyList(),
         summary = StepSummary(thinking = null, actions = emptyList()),
     )

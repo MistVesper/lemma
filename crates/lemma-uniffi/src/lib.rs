@@ -1,5 +1,5 @@
 //! UniFFI facade for Android: the engine answering calls and watches in process
-//! over a data directory, and the view state of open sessions.
+//! over a data directory, and the view state of the open session and the session list.
 
 mod platform_verifier;
 mod surface;
@@ -9,15 +9,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use lemma_core::Failure;
 use lemma_core::wire::{
-    Reply, Request, SessionFrame, SessionStatus, WatchFrame, WatchRequest, WatchSessionRequest,
+    Reply, Request, SessionFrame, SessionListFrame, WatchFrame, WatchRequest, WatchSessionRequest,
 };
 use lemma_engine::logging::{Console, install};
 use lemma_engine::{Engine, Watch};
 use thiserror::Error;
 
 pub use surface::{
-    SessionSurface, offers_builtin_web_search, pick_model, reconnect_delay_ms,
-    status_update_applies, web_search_mode_for,
+    SessionList, SessionSurface, offers_builtin_web_search, pick_model, reconnect_delay_ms,
+    web_search_mode_for,
 };
 
 uniffi::setup_scaffolding!();
@@ -102,17 +102,17 @@ impl LemmaEngine {
             .map_err(|failure| EngineError::Failed { failure })
     }
 
-    /// Starts a watch of the running state and latest outcome of every session.
+    /// Starts a watch of the session list.
     ///
     /// # Errors
     ///
     /// [`EngineError::Closed`] once [`Self::shutdown`] has taken the engine, and
     /// [`EngineError::Failed`] with the failure clients show otherwise.
-    pub fn watch_session_statuses(&self) -> Result<Arc<StatusWatch>, EngineError> {
+    pub fn watch_sessions(&self) -> Result<Arc<SessionListWatch>, EngineError> {
         let engine = self.engine().ok_or(EngineError::Closed)?;
         engine
-            .watch(WatchRequest::WatchSessionStatuses)
-            .map(|watch| Arc::new(StatusWatch { watch }))
+            .watch(WatchRequest::WatchSessions)
+            .map(|watch| Arc::new(SessionListWatch { watch }))
             .map_err(|failure| EngineError::Failed { failure })
     }
 
@@ -151,23 +151,24 @@ impl SessionWatch {
     pub async fn next(&self) -> Option<SessionFrame> {
         match self.watch.next().await {
             Some(WatchFrame::WatchSession(frame)) => Some(frame),
-            Some(WatchFrame::WatchSessionStatuses(_)) | None => None,
+            Some(WatchFrame::WatchSessions(_)) | None => None,
         }
     }
 }
 
-/// A watch of every session's status; dropping it ends the watch.
+/// A watch of the session list; dropping it ends the watch.
 #[derive(Debug, uniffi::Object)]
-pub struct StatusWatch {
+pub struct SessionListWatch {
     watch: Watch,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
-impl StatusWatch {
-    /// Waits for the next batch of changed statuses; `None` once the watch has ended.
-    pub async fn next(&self) -> Option<Vec<SessionStatus>> {
+impl SessionListWatch {
+    /// Waits for the complete list, then for each batch of changes; `None` once the watch has
+    /// ended.
+    pub async fn next(&self) -> Option<SessionListFrame> {
         match self.watch.next().await {
-            Some(WatchFrame::WatchSessionStatuses(statuses)) => Some(statuses),
+            Some(WatchFrame::WatchSessions(frame)) => Some(frame),
             Some(WatchFrame::WatchSession(_)) | None => None,
         }
     }

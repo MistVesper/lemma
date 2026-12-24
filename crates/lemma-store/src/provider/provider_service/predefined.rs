@@ -39,8 +39,8 @@ impl<C: Connector> ProviderService<C> {
             .await
     }
 
-    /// Restores a predefined provider's name, endpoints, and models to built-in
-    /// defaults while preserving its stored API key and enabled state.
+    /// Restores a predefined provider's name, default API format, and the endpoints and
+    /// models of all its formats while preserving its stored API key and enabled state.
     ///
     /// # Errors
     ///
@@ -56,10 +56,8 @@ impl<C: Connector> ProviderService<C> {
                 }
                 let preset = preset::find(&current.identifier).ok_or(ProviderError::NotFound)?;
                 preset.name.clone_into(&mut current.name);
-                preset.base_url.clone_into(&mut current.base_url);
-                current.api_path.clear();
-                current.models_path.clear();
-                current.models = preset.default_models();
+                current.active = preset.default_format.to_stored();
+                current.inactive.clear();
                 Ok(current.clone())
             })
             .await?;
@@ -78,15 +76,12 @@ fn missing_predefined(stored: &[StoredProvider]) -> impl Iterator<Item = StoredP
         })
         .map(|preset| StoredProvider {
             id: Uuid::new_v4(),
-            api_format: preset.api_format,
             source: ProviderSource::Predefined,
             identifier: preset.identifier.to_owned(),
             name: preset.name.to_owned(),
-            base_url: preset.base_url.to_owned(),
             api_key: String::new(),
-            api_path: String::new(),
-            models_path: String::new(),
-            models: preset.default_models(),
             enabled: false,
+            active: preset.default_format.to_stored(),
+            inactive: Vec::new(),
         })
 }

@@ -8,6 +8,8 @@ use crate::param_catalog_data::{PARAM_CATALOG, TemplateDomain};
 use crate::param_key::ParamKey;
 
 const MAX_STRING_LIST_ITEMS: i32 = 64;
+/// Output limit of an Anthropic Messages model whose own limit is unknown.
+const DEFAULT_MAX_TOKENS: i64 = 32_768;
 
 /// Validates and canonicalizes a model's declared [`ParamSpec`] list for `api_format`.
 ///
@@ -65,11 +67,15 @@ pub fn validate_and_normalize_params(
     Ok(indexed.into_iter().map(|(_, spec)| spec).collect())
 }
 
-/// Basic capabilities and parameter specs of a model a client adds to a provider.
+/// Capabilities and parameter specs, in catalog order, of a model known only by its API
+/// format. The Anthropic format requires `max_tokens`, so it alone mounts an output limit.
+/// Many servers implement Chat Completions without `store`, so it is sent there only once a
+/// user sets it.
 #[must_use]
 pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<ParamSpec>) {
     let mut capabilities = ModelCapabilities {
         tools: true,
+        inline_instructions: api_format == ApiFormat::OpenAiResponses,
         ..Default::default()
     };
     let stream_on = ParamSpec {
@@ -78,26 +84,26 @@ pub fn new_model_defaults(api_format: ApiFormat) -> (ModelCapabilities, Vec<Para
             default_value: Some(true),
         },
     };
-    let store_off = ParamSpec {
+    let store = |default_value| ParamSpec {
         key: ParamKey::Store.as_str().to_owned(),
-        domain: ParamDomain::Bool {
-            default_value: Some(false),
-        },
+        domain: ParamDomain::Bool { default_value },
     };
     let params = match api_format {
         ApiFormat::OpenAiChatCompletions => {
             capabilities.stream_include_usage = true;
-            vec![stream_on]
+            vec![stream_on, store(None)]
         }
-        ApiFormat::OpenAiResponses | ApiFormat::GoogleGenerativeAi => vec![stream_on, store_off],
+        ApiFormat::OpenAiResponses | ApiFormat::GoogleGenerativeAi => {
+            vec![stream_on, store(Some(false))]
+        }
         ApiFormat::AnthropicMessages => vec![
             stream_on,
             ParamSpec {
                 key: ParamKey::MaxTokens.as_str().to_owned(),
                 domain: ParamDomain::IntRange {
                     min: Some(1),
-                    max: Some(32_768),
-                    default_value: Some(32_768),
+                    max: Some(DEFAULT_MAX_TOKENS),
+                    default_value: Some(DEFAULT_MAX_TOKENS),
                 },
             },
         ],

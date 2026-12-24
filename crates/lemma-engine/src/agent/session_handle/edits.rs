@@ -5,18 +5,22 @@ use lemma_store::session::{Message as StoredMessage, Session, SessionEntry, Sess
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
+use crate::agent::session_table::SessionRow;
 use crate::agent::session_tree::SessionTree;
 
 use super::SessionHandle;
 
 impl<A> SessionHandle<A> {
-    pub(crate) async fn list_messages(&self) -> Result<SessionTree, SessionError> {
+    /// The messages of the session with its listed row, which belong to the same instant.
+    pub(crate) async fn read(&self) -> Result<(SessionTree, SessionRow), SessionError> {
         let mut state = self.state.lock().await;
         let tree = &self.load(&mut state).await?.tree;
-        Ok(SessionTree {
+        let messages = SessionTree {
             leaf_id: tree.meta.leaf_id,
             messages: tree.messages.clone(),
-        })
+        };
+        let row = self.table.find(self.session_id);
+        Ok((messages, row.ok_or(SessionError::NotFound)?))
     }
 
     pub(crate) async fn set_leaf(&self, leaf_id: Option<Uuid>) -> Result<Session, AgentError> {
@@ -33,8 +37,31 @@ impl<A> SessionHandle<A> {
             leaf_id,
             updated_at,
         };
-        self.save(session, &[record], |tree| {
+        self.edit(session, record, |tree| {
             tree.apply_leaf(leaf_id, updated_at);
+        })
+        .await?;
+        Ok(session.tree.meta.clone())
+    }
+
+    /// Binds the session to `directories`, which are normalized. A run keeps the directories it
+    /// started with, so they change only between runs.
+    pub(crate) async fn set_directories(
+        &self,
+        directories: Vec<String>,
+    ) -> Result<Session, AgentError> {
+        let mut state = self.state.lock().await;
+        let session = self.load(&mut state).await?;
+        if session.run.is_some() {
+            return Err(AgentError::SessionBusy);
+        }
+        let updated_at = Utc::now();
+        let record = SessionEntry::Directories {
+            directories: directories.clone(),
+            updated_at,
+        };
+        self.edit(session, record, |tree| {
+            tree.apply_directories(directories, updated_at);
         })
         .await?;
         Ok(session.tree.meta.clone())
@@ -58,7 +85,7 @@ impl<A> SessionHandle<A> {
             label: label.clone(),
             created_at,
         };
-        self.save(session, &[record], |tree| {
+        self.edit(session, record, |tree| {
             tree.apply_label(index, label, created_at)
         })
         .await
@@ -76,7 +103,7 @@ impl<A> SessionHandle<A> {
             title: title.to_owned(),
             updated_at,
         };
-        self.save(session, &[record], |tree| {
+        self.edit(session, record, |tree| {
             tree.apply_rename(title.to_owned(), updated_at);
         })
         .await?;
@@ -87,6 +114,9 @@ impl<A> SessionHandle<A> {
     /// cannot gain a new one.
     pub(crate) async fn set_draft(&self, text: &str) -> Result<(), SessionError> {
         let _state = self.state.lock().await;
-        self.sessions.set_draft(Some(self.session_id), text).await
+        let session_id = self.session_id;
+        self.sessions.set_draft(Some(session_id), text).await?;
+        self.table.set_draft(session_id, text);
+        Ok(())
     }
 }

@@ -1,11 +1,11 @@
 //! Messages and events the engine sends.
 
 use lemma_core::wire::{
-    BlockDelta, ContentBlock, ListMessagesReply, Message, MessageRole, MessageStatus,
-    SessionEventKind, StepStart, ThinkingBlock, ToolCallBlock, ToolCallOutput, ToolCallStart,
-    ToolResult, TurnStart,
+    BlockDelta, ContentBlock, ListMessagesReply, Message, MessageRole, MessageStatus, Session,
+    SessionControl, SessionEventKind, StepStart, ThinkingBlock, ToolCallBlock, ToolCallOutput,
+    ToolCallStart, ToolResult, TurnStart,
 };
-use lemma_core::{Failure, FailureReason};
+use lemma_core::{Failure, FailureReason, Usage};
 
 pub(crate) const PROVIDER: &str = "p1";
 pub(crate) const MODEL: &str = "m1";
@@ -18,6 +18,7 @@ fn message(id: &str, parent_id: Option<&str>, role: MessageRole) -> Message {
         blocks: Vec::new(),
         provider_id: None,
         model: None,
+        usage: None,
         status: MessageStatus::Done,
         created_at: 1_000,
         failure: None,
@@ -71,6 +72,22 @@ pub(crate) fn answer(id: &str, parent_id: &str, reply: &str) -> Message {
     assistant(id, parent_id, vec![text(reply)])
 }
 
+/// A reply that consumed `input` tokens and produced one.
+pub(crate) fn metered(id: &str, parent_id: &str, input: i64) -> Message {
+    Message {
+        usage: Some(tokens(input, 1)),
+        ..answer(id, parent_id, id)
+    }
+}
+
+pub(crate) fn tokens(input: i64, output: i64) -> Usage {
+    Usage {
+        input,
+        output,
+        ..Usage::default()
+    }
+}
+
 pub(crate) fn aborted(id: &str, parent_id: &str) -> Message {
     Message {
         status: MessageStatus::Aborted,
@@ -117,6 +134,23 @@ pub(crate) fn snapshot(
         leaf_id: messages.last().map(|message| message.id.clone()),
         messages,
         active_message_id: active_message_id.map(str::to_owned),
+        control: SessionControl::Yours,
+        draft: String::new(),
+    }
+}
+
+/// The idle session of [`Host`](crate::host::Host) as its client lists it at leaf `leaf_id`.
+pub(crate) fn session_at(leaf_id: &str) -> Session {
+    Session {
+        id: "s1".to_owned(),
+        title: String::new(),
+        leaf_id: Some(leaf_id.to_owned()),
+        updated_at: 1,
+        directories: Vec::new(),
+        active_message_id: None,
+        last_run: None,
+        control: SessionControl::Yours,
+        draft: String::new(),
     }
 }
 
@@ -175,5 +209,5 @@ pub(crate) fn tool_output(call_id: &str, output: &str) -> SessionEventKind {
 }
 
 pub(crate) fn settled(message: Message) -> SessionEventKind {
-    SessionEventKind::MessageSettled(message)
+    SessionEventKind::MessageSettled(Box::new(message))
 }

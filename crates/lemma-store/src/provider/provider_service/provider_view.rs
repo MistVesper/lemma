@@ -12,13 +12,14 @@ pub struct ProviderView {
     pub id: Uuid,
     /// Origin (`Predefined` or `Custom`).
     pub source: ProviderSource,
-    /// Vendor grouping identifier for predefined providers; empty for custom providers.
-    pub vendor: String,
     /// Machine identifier unique within `source`, immutable after creation.
     pub identifier: String,
     /// Display name.
     pub name: String,
-    /// API format, immutable after creation.
+    /// API formats the provider can switch between, the preset's default first; a custom
+    /// provider has only the one it was created with.
+    pub formats: Vec<ApiFormat>,
+    /// Active API format, whose endpoint and models the fields below hold.
     pub api_format: ApiFormat,
     /// API base URL.
     pub base_url: String,

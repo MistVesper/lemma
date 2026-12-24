@@ -20,7 +20,7 @@ impl SessionSurface {
         if text.trim().is_empty() {
             return;
         }
-        let Some(target) = target else {
+        let Some(target) = target.filter(|_| self.is_active()) else {
             self.restore_draft(text);
             return;
         };

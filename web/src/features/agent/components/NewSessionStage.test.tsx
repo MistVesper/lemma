@@ -11,6 +11,7 @@ import {
     wireCapabilities,
     wireEvent,
     wireFrame,
+    wireMessages,
     wireModel,
     wireProvider,
     wireSession,
@@ -20,10 +21,10 @@ import { Toaster, TooltipProvider } from "@/ui";
 import { useActiveSessionStore } from "../store";
 import { NewSessionStage } from "./NewSessionStage";
 import type { NewSessionStageProps } from "./NewSessionStage";
-import type { SessionDirectoryControl } from "./SessionDirectoryPicker";
 
 const rpc = vi.hoisted(() => ({
-    createSession: vi.fn<(req: { directory?: string }) => Promise<Session>>(),
+    createSession:
+        vi.fn<(req: { directories: string[] }) => Promise<Session>>(),
     listMessages:
         vi.fn<(req: { sessionId: string }) => Promise<ListMessagesReply>>(),
     sendInput:
@@ -80,12 +81,6 @@ const defaultProviders = [
     }),
 ];
 
-const defaultDirectoryControl: SessionDirectoryControl = {
-    directory: undefined,
-    recentDirectories: ["/work/alpha"],
-    canPickDirectory: false,
-};
-
 const doneStream = async function* () {
     await Promise.resolve();
     yield wireFrame([wireEvent(1, { case: "turnDone" })]);
@@ -98,7 +93,6 @@ const renderStage = (props: Partial<NewSessionStageProps> = {}) =>
         <TooltipProvider>
             <Toaster />
             <NewSessionStage
-                directoryControl={defaultDirectoryControl}
                 providers={defaultProviders}
                 onOpenProviders={vi.fn<() => void>()}
                 {...props}
@@ -112,7 +106,7 @@ beforeEach(() => {
     localStorage.clear();
     vi.resetAllMocks();
     rpc.createSession.mockResolvedValue(createdSession("new"));
-    rpc.listMessages.mockResolvedValue({ messages: [] });
+    rpc.listMessages.mockResolvedValue(wireMessages());
     rpc.sendInput.mockResolvedValue({
         messageId: "u1",
         disposition: "started",
@@ -126,14 +120,15 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
     const user = userEvent.setup();
     const onSessionCreated = vi.fn<(id: string) => void>();
 
-    const { rerender } = renderStage({
-        directoryControl: {
-            directory: "/work/custom",
-            recentDirectories: [],
-            canPickDirectory: false,
-        },
-        onSessionCreated,
-    });
+    localStorage.setItem(
+        "lemma.recentDirectories",
+        JSON.stringify(["/work/custom", "/work/alpha"]),
+    );
+    const { rerender } = renderStage({ onSessionCreated });
+    await user.click(screen.getByRole("button", { name: "Default workspace" }));
+    await user.click(await screen.findByRole("option", { name: /custom/u }));
+    await user.click(screen.getByRole("button", { name: "custom" }));
+    await user.click(await screen.findByRole("option", { name: /alpha/u }));
 
     const composer = screen.getByRole("textbox", { name: "Type a message…" });
     await user.type(composer, "start here");
@@ -142,7 +137,7 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
         expect(rpc.sendInput).toHaveBeenCalled();
     });
     expect(rpc.createSession).toHaveBeenCalledWith({
-        directory: "/work/custom",
+        directories: ["/work/alpha", "/work/custom"],
     });
     expect(onSessionCreated).toHaveBeenCalledWith("new");
     expect(rpc.sendInput.mock.lastCall?.[0]).toMatchObject({
@@ -170,7 +165,6 @@ it("atomically creates a session, adopts request choices, notifies onSessionCrea
         <TooltipProvider>
             <Toaster />
             <NewSessionStage
-                directoryControl={defaultDirectoryControl}
                 providers={[]}
                 onOpenProviders={vi.fn<() => void>()}
                 onSessionCreated={onSessionCreated}

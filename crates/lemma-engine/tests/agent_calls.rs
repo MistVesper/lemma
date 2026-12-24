@@ -11,15 +11,15 @@ use std::fs;
 
 use chat::{Chat, events_until, remaining_events, remaining_frames, started, streaming_model};
 use common::{
-    DataDir, assert_internal, broken_fields, call, choice, flag, open_engine, param, rejected,
-    text_block,
+    DataDir, assert_internal, broken_fields, call, choice, flag, list_sessions, next_list,
+    open_engine, param, rejected, text_block,
 };
 use lemma_core::wire::{
     AbortSessionRequest, BranchTarget, ContentBlock, CreateProviderRequest, CreateSessionRequest,
     DeleteSessionRequest, InputDelivery, InputDisposition, Message, MessageRole, MessageStatus,
     Model, Reply, Request, SendInputRequest, SessionEvent, SessionEventKind, SessionFrame,
-    SessionStatus, SetMessageLabelRequest, SetSessionLeafRequest, TurnOutcome,
-    UpdateProviderRequest, WatchFrame, WatchRequest, WatchSessionRequest,
+    SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest, TurnOutcome,
+    UpdateProviderRequest, WatchRequest, WatchSessionRequest,
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, ModelCapabilities, ParamDomain, ParamSpec,
@@ -98,6 +98,7 @@ async fn replace_models(chat: &Chat, models: Vec<Model>) {
         chat.engine,
         UpdateProvider(UpdateProviderRequest {
             id: chat.provider_id.clone(),
+            api_format: None,
             name: None,
             base_url: None,
             api_key: None,
@@ -179,42 +180,38 @@ async fn a_turn_streams_indexed_blocks_and_stores_them_in_order() -> Result<(), 
 }
 
 #[tokio::test]
-async fn session_statuses_report_running_turns_and_their_outcome() -> Result<(), Box<dyn Error>> {
+async fn the_session_list_reports_running_turns_and_their_outcome() -> Result<(), Box<dyn Error>> {
     let chat = Chat::open().await?;
-    let statuses = started(chat.engine.watch(WatchRequest::WatchSessionStatuses));
+    let list = started(chat.engine.watch(WatchRequest::WatchSessions));
+    let first = next_list(&list).await;
+    assert!(first.reset && first.deleted.is_empty(), "{first:?}");
+    let ids: Vec<_> = first.sessions.iter().map(|session| &session.id).collect();
+    assert_eq!(ids, [&chat.session_id]);
 
-    let sent = chat.send(chat.input("answer", "hi")).await;
+    let sent = chat.send(chat.input("hang", "hi")).await;
+    let running = next_list(&list).await;
+    assert!(!running.reset, "{running:?}");
+    let session = &running.sessions[0];
+    assert_eq!(session.active_message_id.as_ref(), Some(&sent.message_id));
+    assert_eq!(session.leaf_id.as_ref(), Some(&sent.message_id));
+    assert_eq!(session.last_run, None);
 
-    let mut changes: Vec<SessionStatus> = Vec::new();
-    while changes
-        .last()
-        .is_none_or(|last| last.last_outcome.is_none())
-    {
-        match statuses.next().await {
-            Some(WatchFrame::WatchSessionStatuses(changed)) => changes.extend(changed),
-            other => panic!("{other:?}"),
-        }
-    }
-    let changes: Vec<_> = changes
-        .into_iter()
-        .map(|status| {
-            (
-                status.session_id,
-                status.active_message_id,
-                status.last_outcome,
-            )
-        })
-        .collect();
-    let id = chat.session_id.clone();
-    assert_eq!(
-        changes,
-        [
-            (id.clone(), Some(sent.message_id), None),
-            (id, None, Some(TurnOutcome::Done))
-        ]
+    let abort = AbortSessionRequest {
+        session_id: chat.session_id.clone(),
+    };
+    chat.engine.call(Request::AbortSession(abort)).await.ok();
+    let ended = next_list(&list).await;
+    let session = &ended.sessions[0];
+    assert_eq!(session.active_message_id, None);
+    assert_ne!(session.leaf_id.as_ref(), Some(&sent.message_id));
+    let last_run = session.last_run.as_ref();
+    assert!(
+        last_run.is_some_and(|run| run.outcome == TurnOutcome::Aborted && run.ended_at > 0),
+        "{last_run:?}"
     );
+
     chat.engine.close().await;
-    assert_eq!(statuses.next().await, None, "closing ends the watch");
+    assert_eq!(list.next().await, None, "closing ends the watch");
     Ok(())
 }
 
@@ -328,7 +325,7 @@ async fn a_watch_resumes_after_its_cursor_while_inputs_queue_and_the_run_aborts(
         Some(&started.message_id)
     );
     assert!(by_role(&streaming.messages, MessageRole::Assistant).is_empty());
-    let sessions = call!(chat.engine, ListSessions);
+    let sessions = list_sessions(&chat.engine).await;
     assert_eq!(sessions[0].active_message_id, Some(started.message_id));
 
     let from_root = SendInputRequest {
@@ -381,6 +378,36 @@ async fn a_watch_resumes_after_its_cursor_while_inputs_queue_and_the_run_aborts(
         panic!("{tree:?}");
     };
     assert_eq!(reply.status, MessageStatus::Aborted);
+    chat.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_directories_of_a_session_change_only_between_runs() -> Result<(), Box<dyn Error>> {
+    let chat = Chat::open().await?;
+    let bound = DataDir::new();
+    fs::create_dir_all(&bound.0)?;
+    let change = Request::SetSessionDirectories(SetSessionDirectoriesRequest {
+        session_id: chat.session_id.clone(),
+        directories: vec![bound.0.display().to_string()],
+    });
+    chat.send(chat.input("hang", "hi")).await;
+    let watch = chat.watch(0, 0);
+
+    let during = chat.engine.call(change.clone()).await;
+    assert_eq!(during, Err(rejected(FailureReason::SessionBusy)));
+    assert!(
+        list_sessions(&chat.engine).await[0].directories.is_empty(),
+        "a refused change leaves the session as it is"
+    );
+
+    chat.engine.call(abort(&chat.session_id)).await.ok();
+    remaining_events(&watch).await;
+    let after = chat.engine.call(change).await;
+    assert!(
+        matches!(&after, Ok(Reply::SetSessionDirectories(session)) if session.directories.len() == 1),
+        "{after:?}"
+    );
     chat.engine.close().await;
     Ok(())
 }
@@ -522,7 +549,7 @@ async fn deleting_a_session_while_a_tool_runs_leaves_no_log_behind() -> Result<(
     remaining_events(&watch).await;
 
     assert!(!chat.session_log().exists());
-    assert_eq!(call!(chat.engine, ListSessions), []);
+    assert_eq!(list_sessions(&chat.engine).await, []);
     chat.engine.close().await;
     Ok(())
 }
@@ -558,7 +585,7 @@ async fn an_input_is_rejected_once_the_bound_directory_is_gone() -> Result<(), B
     let session = call!(
         chat.engine,
         CreateSession(CreateSessionRequest {
-            directory: Some(bound.clone()),
+            directories: vec![bound.clone()],
         })
     );
     drop(dir);
@@ -657,7 +684,9 @@ async fn invalid_watches_carry_their_failures() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
     let session = call!(
         engine,
-        CreateSession(CreateSessionRequest { directory: None })
+        CreateSession(CreateSessionRequest {
+            directories: Vec::new()
+        })
     );
     let watch = |session_id: &str, after_seq: i64, epoch: i64| {
         engine.watch(WatchRequest::WatchSession(WatchSessionRequest {
@@ -854,7 +883,9 @@ async fn run_with_defaults(
     );
     let session = call!(
         chat.engine,
-        CreateSession(CreateSessionRequest { directory: None })
+        CreateSession(CreateSessionRequest {
+            directories: Vec::new()
+        })
     );
     chat.send(SendInputRequest {
         session_id: session.id.clone(),

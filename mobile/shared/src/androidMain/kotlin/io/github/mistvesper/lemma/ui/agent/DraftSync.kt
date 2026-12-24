@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.ui.agent
 
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.surface.ClientFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -20,7 +21,8 @@ internal const val DRAFT_SAVE_DELAY_MILLIS = 300L
  * Engine persistence of composer drafts keyed by session ID, null for the session not created yet:
  * runs each key's reads and saves in order, finishes started saves after [scope] is cancelled,
  * reports failed reads to [onLoadFailed], and reports the first failed save of a key to
- * [onSaveFailed] until one of its saves succeeds.
+ * [onSaveFailed] until one of its saves succeeds. A save the engine refuses because another client
+ * controls the session is dropped, as that client writes the draft.
  */
 internal class DraftSync(
     private val api: LemmaApi,
@@ -46,8 +48,7 @@ internal class DraftSync(
      */
     fun change(sessionId: String?, text: String) {
         if (sessionId in forgotten) return
-        revisions[sessionId] = (revisions[sessionId] ?: 0) + 1
-        waiting.remove(sessionId)?.let { (_, job) -> job.cancel() }
+        revise(sessionId)
         if (stored[sessionId] == text) return
         if (text.isEmpty()) {
             save(sessionId, text)
@@ -60,6 +61,20 @@ internal class DraftSync(
                     waiting.remove(sessionId)
                     save(sessionId, text)
                 }
+    }
+
+    /**
+     * Takes [text], which the engine reported, as the stored draft of [sessionId]; a change still
+     * waiting for its quiet period is dropped.
+     */
+    fun adopt(sessionId: String, text: String) {
+        revise(sessionId)
+        stored[sessionId] = text
+    }
+
+    /** Drops the change of [sessionId] still waiting for its quiet period. */
+    fun cancel(sessionId: String?) {
+        waiting.remove(sessionId)?.let { (_, job) -> job.cancel() }
     }
 
     /** Deletes the draft of [sessionId], whose session is gone, and ignores its later changes. */
@@ -101,6 +116,16 @@ internal class DraftSync(
         }
     }
 
+    /** Returns once the queued reads and saves of [sessionId] have ended. */
+    suspend fun awaitQueued(sessionId: String) {
+        queue(sessionId).withLock {}
+    }
+
+    private fun revise(sessionId: String?) {
+        revisions[sessionId] = (revisions[sessionId] ?: 0) + 1
+        cancel(sessionId)
+    }
+
     private fun save(sessionId: String?, text: String) {
         stored[sessionId] = text
         val queue = queue(sessionId)
@@ -112,7 +137,9 @@ internal class DraftSync(
                         failing.remove(sessionId)
                     } catch (e: ServiceException) {
                         if (stored[sessionId] == text) stored.remove(sessionId)
-                        if (failing.add(sessionId)) onSaveFailed(e.failure)
+                        if (!e.failure.isControlledElsewhere && failing.add(sessionId)) {
+                            onSaveFailed(e.failure)
+                        }
                     }
                 }
             }
@@ -121,3 +148,7 @@ internal class DraftSync(
 
     private fun queue(sessionId: String?): Mutex = queues.getOrPut(sessionId) { Mutex() }
 }
+
+/** Whether the engine refused a change because another client controls the session. */
+private val ClientFailure.isControlledElsewhere: Boolean
+    get() = this is ClientFailure.Answered && v1.reason == FailureReason.SessionControlledElsewhere

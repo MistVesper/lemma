@@ -5,7 +5,7 @@ use std::process;
 
 use ts_rs::{Config, TS};
 
-use crate::{ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
+use crate::{ListedSession, ModelChoice, SurfaceInput, SurfaceOutput, TreeRow};
 
 #[test]
 fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>> {
@@ -18,19 +18,29 @@ fn the_types_of_the_surface_export_as_typescript() -> Result<(), Box<dyn Error>>
     SurfaceOutput::export_all(&config)?;
     TreeRow::export_all(&config)?;
     ModelChoice::export_all(&config)?;
+    ListedSession::export_all(&config)?;
 
     let exported = |name: &str| fs::read_to_string(out_dir.join(format!("{name}.ts")));
     let input = exported("SurfaceInput")?;
     let turn = exported("TurnView")?;
+    let status = exported("SurfaceStatus")?;
+    let usage = exported("Usage")?;
     let row = exported("TreeRow")?;
     let choice = exported("ModelChoice")?;
+    let listed = exported("ListedSession")?;
     fs::remove_dir_all(&out_dir)?;
     for (declaration, expected) in [
         (&input, r#"{ "case": "inspect", "value": string | null }"#),
         (&turn, "questionId?: string"),
         (&turn, "askedAt: number"),
+        (&turn, "usage?: Usage"),
+        (&status, "contextTokens?: number"),
+        (&status, "totalUsage?: Usage"),
+        (&usage, "input: number"),
+        (&usage, "cache_read?: number"),
         (&row, "rails: Array<TreeRail>"),
         (&choice, "providerId: string"),
+        (&listed, "marker?: SessionMarker"),
     ] {
         assert!(
             declaration.contains(expected),

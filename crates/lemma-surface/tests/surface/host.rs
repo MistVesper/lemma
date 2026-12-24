@@ -57,7 +57,7 @@ impl Host {
         Self::loaded(messages::snapshot(messages, Some(active_id)))
     }
 
-    fn loaded(snapshot: ListMessagesReply) -> Self {
+    pub(crate) fn loaded(snapshot: ListMessagesReply) -> Self {
         let mut host = Self::loading();
         host.reply_messages(snapshot);
         host

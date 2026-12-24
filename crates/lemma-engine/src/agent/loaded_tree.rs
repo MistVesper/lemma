@@ -1,9 +1,12 @@
 use std::collections::{HashMap, HashSet};
+use std::iter;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, ToolCall};
-use lemma_store::session::{Message as StoredMessage, MessageStatus, Session, SessionError};
+use lemma_store::session::{
+    ContextUpdate, Message as StoredMessage, MessageStatus, Session, SessionError,
+};
 use uuid::Uuid;
 
 use crate::agent::branch_target::BranchTarget;
@@ -50,6 +53,13 @@ impl LoadedTree {
         }
         path.reverse();
         Ok(path)
+    }
+
+    /// The last context recorded on the way from the root to `leaf_id`.
+    pub(crate) fn nearest_context_update(&self, leaf_id: Option<Uuid>) -> Option<&ContextUpdate> {
+        let parent = |id: Option<Uuid>| id.and_then(|id| self.find(id));
+        iter::successors(parent(leaf_id), |message| parent(message.parent_id))
+            .find_map(|message| message.context_update.as_ref())
     }
 
     pub(crate) fn resolve_branch_parent(
@@ -127,6 +137,15 @@ impl LoadedTree {
 
     pub(crate) fn apply_rename(&mut self, title: String, updated_at: DateTime<Utc>) {
         self.meta.title = title;
+        self.meta.updated_at = updated_at;
+    }
+
+    pub(crate) fn apply_directories(
+        &mut self,
+        directories: Vec<String>,
+        updated_at: DateTime<Utc>,
+    ) {
+        self.meta.directories = directories;
         self.meta.updated_at = updated_at;
     }
 
@@ -226,7 +245,7 @@ mod tests {
             id: Uuid::new_v4(),
             title: "Original".to_owned(),
             leaf_id,
-            directory: None,
+            directories: Vec::new(),
             updated_at: DateTime::UNIX_EPOCH,
         }
     }
@@ -242,6 +261,7 @@ mod tests {
             id,
             parent_id,
             body,
+            context_update: None,
             status,
             failure: None,
             provider_id: None,
@@ -262,6 +282,7 @@ mod tests {
             content: vec![ContentBlock::Text(TextContent {
                 text: text.to_owned(),
             })],
+            context_update: None,
         }
     }
 

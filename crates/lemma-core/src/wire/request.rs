@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::wire::directory_list::ListDirectoriesRequest;
 use crate::wire::provider_request::{
     CheckProviderRequest, CreateProviderRequest, DeleteProviderRequest, FetchModelsRequest,
     NewModelsRequest, ResetProviderRequest, UpdateProviderRequest,
@@ -7,7 +8,8 @@ use crate::wire::provider_request::{
 use crate::wire::send_input::{AbortSessionRequest, SendInputRequest};
 use crate::wire::session_request::{
     CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
-    RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+    ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
+    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
 };
 use crate::wire::web_provider::{SetWebProviderOrderRequest, UpdateWebProviderRequest};
 
@@ -41,16 +43,27 @@ pub enum Request {
     UpdateWebProvider(UpdateWebProviderRequest),
     /// Replaces the fallback order of one web function.
     SetWebProviderOrder(SetWebProviderOrderRequest),
-    /// Lists every session, most recently updated first.
-    ListSessions,
-    /// Creates a session.
+    /// Creates a session, which the caller controls.
     CreateSession(CreateSessionRequest),
     /// Renames a session.
     RenameSession(RenameSessionRequest),
-    /// Reads the complete message tree of a session.
+    /// Reads the complete message tree of a session, and takes control of a free one.
     ListMessages(ListMessagesRequest),
+    /// Takes control of a session from whichever connection has it. Changing a session another
+    /// connection controls fails with
+    /// [`SessionControlledElsewhere`](crate::FailureReason::SessionControlledElsewhere), and
+    /// changing a free one takes control of it.
+    TakeControl(TakeControlRequest),
+    /// Frees a session the caller controls; any other session stays as it is.
+    ReleaseControl(ReleaseControlRequest),
     /// Moves the active leaf of an idle session.
     SetSessionLeaf(SetSessionLeafRequest),
+    /// Replaces the directories the tools of an idle session work in.
+    SetSessionDirectories(SetSessionDirectoriesRequest),
+    /// Lists the directories a user can choose from on the engine's host. The engine's data
+    /// directory is left out, and listing it or anything inside it fails with
+    /// [`DataDirForbidden`](crate::FailureReason::DataDirForbidden).
+    ListDirectories(ListDirectoriesRequest),
     /// Sets or clears the branch label of a message.
     SetMessageLabel(SetMessageLabelRequest),
     /// Deletes a session with all of its messages and its draft.
@@ -61,6 +74,6 @@ pub enum Request {
     SetDraft(SetDraftRequest),
     /// Starts a turn or queues its message on the running one.
     SendInput(SendInputRequest),
-    /// Cancels the running turn of a session and clears its queue.
+    /// Cancels the running turn of a session and clears its queue, whoever controls the session.
     AbortSession(AbortSessionRequest),
 }

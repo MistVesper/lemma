@@ -9,8 +9,7 @@ use super::event::{self, ContentBlockStart, Delta, Event, RawUsage};
 use super::web_search::ServerSearches;
 
 pub(super) struct Parser {
-    input: Option<i64>,
-    output: Option<i64>,
+    usage: RawUsage,
     stop: StopReason,
     block: Block,
     searches: ServerSearches,
@@ -21,8 +20,7 @@ pub(super) struct Parser {
 impl Default for Parser {
     fn default() -> Self {
         Self {
-            input: None,
-            output: None,
+            usage: RawUsage::default(),
             stop: StopReason::Stop,
             block: Block::None,
             searches: ServerSearches::default(),
@@ -54,22 +52,6 @@ enum Block {
 }
 
 impl Parser {
-    fn usage(&self) -> Option<Usage> {
-        (self.input.is_some() || self.output.is_some()).then(|| Usage {
-            input: self.input.unwrap_or(0),
-            output: self.output.unwrap_or(0),
-        })
-    }
-
-    fn merge(&mut self, u: &RawUsage) {
-        if let Some(input) = u.input() {
-            self.input = Some(input);
-        }
-        if let Some(o) = u.output_tokens {
-            self.output = Some(o);
-        }
-    }
-
     fn block_start(&mut self, block: ContentBlockStart) -> Vec<StreamEvent> {
         match block.kind.as_str() {
             "text" => {
@@ -203,7 +185,7 @@ impl SseParser for Parser {
             "content_block_stop" => Ok(self.block_stop()),
             "message_start" => {
                 if let Some(u) = event.message.and_then(|m| m.usage) {
-                    self.merge(&u);
+                    self.usage.merge(u);
                 }
                 Ok(Vec::new())
             }
@@ -212,7 +194,7 @@ impl SseParser for Parser {
                     self.stop = event::map_stop_reason(reason);
                 }
                 if let Some(u) = event.usage {
-                    self.merge(&u);
+                    self.usage.merge(u);
                 }
                 Ok(Vec::new())
             }
@@ -222,7 +204,7 @@ impl SseParser for Parser {
                 self.searches.flush(&mut out);
                 out.push(StreamEvent::Done {
                     stop_reason: self.stop,
-                    usage: self.usage(),
+                    usage: self.usage.usage(),
                 });
                 Ok(out)
             }
@@ -232,7 +214,7 @@ impl SseParser for Parser {
     }
 
     fn on_eof(&mut self) -> Option<Usage> {
-        self.usage()
+        self.usage.usage()
     }
 
     fn flush(&mut self) -> Vec<StreamEvent> {

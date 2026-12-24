@@ -8,7 +8,7 @@ sidebar:
     en: "Back to sessions"
     zh: "返回会话"
   defaultWorkspace:
-    platforms: [web]
+    platforms: [web, android]
     en: "Default workspace"
     zh: "默认工作区"
   moreSessions:

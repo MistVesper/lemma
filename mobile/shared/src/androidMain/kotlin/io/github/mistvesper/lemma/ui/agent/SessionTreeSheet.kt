@@ -55,14 +55,15 @@ import org.jetbrains.compose.resources.stringResource
  * The session tree of [rows] in a sheet titled with its [pathCount], with a search field and
  * filters above the rows. Linear runs share one column and the rows below a fork indent; the shown
  * path comes first with brand dots and its leaf a completion square, while the other branches fade.
- * Tapping a row calls [onSelect] while [navigable]; a long press edits its label for [onSaveLabel],
- * where an empty label clears it.
+ * Tapping a row calls [onSelect] while [navigable]; a long press edits its label for [onSaveLabel]
+ * while [labelable], where an empty label clears it.
  */
 @Composable
 internal fun SessionTreeSheet(
     rows: List<TreeRow>,
     pathCount: Int,
     navigable: Boolean,
+    labelable: Boolean,
     onSelect: (TreeRow) -> Unit,
     onSaveLabel: (id: String, label: String) -> Unit,
     onDismiss: () -> Unit,
@@ -117,7 +118,7 @@ internal fun SessionTreeSheet(
                         row = row,
                         title = title,
                         onClick = { if (navigable) onSelect(row) },
-                        onLongClick = { editingId = row.id },
+                        onLongClick = { if (labelable) editingId = row.id },
                     )
                 }
             }

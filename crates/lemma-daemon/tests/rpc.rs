@@ -102,12 +102,14 @@ impl Client {
         Ok(answer["result"]["value"].clone())
     }
 
+    /// Whether the engine lists `count` sessions, read from watch `id`, which is then free.
     async fn has_sessions(&mut self, id: i64, count: usize) -> Result<bool, Box<dyn Error>> {
-        self.send(json!({ "id": id, "method": "listSessions" }))
+        self.send(json!({ "id": id, "method": "watchSessions" }))
             .await?;
-        let answer = self.next().await?;
-        let sessions = answer["result"]["value"].as_array().map(Vec::len);
-        Ok(answer["id"] == id && sessions == Some(count))
+        let list = self.next().await?;
+        self.send(json!({ "id": id, "cancel": true })).await?;
+        let sessions = list["batch"]["value"]["sessions"].as_array();
+        Ok(list["id"] == id && sessions.map(Vec::len) == Some(count))
     }
 
     /// Creates a provider whose requests reach `vendor`, and returns its id.
@@ -208,12 +210,12 @@ async fn one_socket_carries_calls_watches_pulls_and_cancels() -> Result<(), Box<
     let sent = client.call(3, "sendInput", input).await?;
 
     client
-        .send(json!({ "id": 4, "method": "watchSessionStatuses" }))
+        .send(json!({ "id": 4, "method": "watchSessions" }))
         .await?;
     let running = client.next().await?;
     assert_eq!(running["id"], 4, "{running}");
     assert_eq!(
-        running["batch"]["value"][0]["activeMessageId"], sent["messageId"],
+        running["batch"]["value"]["sessions"][0]["activeMessageId"], sent["messageId"],
         "{running}"
     );
 
@@ -230,7 +232,7 @@ async fn one_socket_carries_calls_watches_pulls_and_cancels() -> Result<(), Box<
     client.send(json!({ "id": 4, "pull": true })).await?;
     let ended = client.next().await?;
     assert_eq!(
-        ended["batch"]["value"][0]["lastOutcome"]["case"], "aborted",
+        ended["batch"]["value"]["sessions"][0]["lastRun"]["outcome"]["case"], "aborted",
         "{ended}"
     );
 
@@ -255,6 +257,34 @@ async fn a_socket_that_closes_ends_its_calls() -> Result<(), Box<dyn Error>> {
 
     let mut received = Vec::new();
     let _ = time::timeout(PATIENCE, request.read_to_end(&mut received)).await?;
+    daemon.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_socket_that_closes_frees_the_session_it_controls() -> Result<(), Box<dyn Error>> {
+    let daemon = Daemon::start().await?;
+    let mut writer = daemon.open(&[]).await?;
+    let mut observer = daemon.open(&[]).await?;
+    let session = writer.call(1, "createSession", json!({})).await?;
+    assert_eq!(session["control"], "yours", "{session}");
+    observer
+        .send(json!({ "id": 1, "method": "watchSessions" }))
+        .await?;
+    let listed = observer.next().await?;
+    assert_eq!(
+        listed["batch"]["value"]["sessions"][0]["control"], "elsewhere",
+        "{listed}"
+    );
+
+    writer.0.close(None).await?;
+
+    observer.send(json!({ "id": 1, "pull": true })).await?;
+    let freed = observer.next().await?;
+    assert_eq!(
+        freed["batch"]["value"]["sessions"][0]["control"], "free",
+        "{freed}"
+    );
     daemon.engine.close().await;
     Ok(())
 }
@@ -292,9 +322,13 @@ async fn engine_shutdown_closes_open_sockets_and_lets_the_server_end() -> Result
     let daemon = Daemon::start().await?;
     let mut client = daemon.open(&[]).await?;
     client
-        .send(json!({ "id": 1, "method": "watchSessionStatuses" }))
+        .send(json!({ "id": 1, "method": "watchSessions" }))
         .await?;
-    assert!(client.has_sessions(2, 0).await?, "the socket is in use");
+    let list = client.next().await?;
+    assert_eq!(
+        list["batch"]["value"],
+        json!({ "reset": true, "sessions": [], "deleted": [] })
+    );
 
     daemon.engine.shutdown();
 

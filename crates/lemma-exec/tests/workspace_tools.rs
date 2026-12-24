@@ -10,8 +10,9 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use lemma_exec::tool::{
-    BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, LocalExecEnv, ReadFileTool,
-    ToolError, ToolOutput, ToolRegistry, WriteFileTool,
+    BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, HostDirectoryError,
+    LocalExecEnv, ReadFileTool, ToolError, ToolOutput, ToolRegistry, WriteFileTool,
+    list_host_directories,
 };
 use serde_json::{Value, json};
 use tokio::time;
@@ -33,7 +34,7 @@ impl Workspace {
     }
 
     async fn env(&self) -> io::Result<LocalExecEnv> {
-        LocalExecEnv::open(&self.0, CancelToken::new()).await
+        LocalExecEnv::open(&[&self.0], None, CancelToken::new()).await
     }
 }
 
@@ -101,6 +102,41 @@ fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
     }
 }
 
+/// Runs `action` while the content of `dir` cannot be listed but can still be reached.
+#[cfg(unix)]
+async fn while_unlistable<T>(dir: &Path, action: impl Future<Output = T>) -> io::Result<T> {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::set_permissions(dir, Permissions::from_mode(0o311))?;
+    let output = action.await;
+    fs::set_permissions(dir, Permissions::from_mode(0o755))?;
+    Ok(output)
+}
+
+#[cfg(windows)]
+async fn while_unlistable<T>(dir: &Path, action: impl Future<Output = T>) -> io::Result<T> {
+    use std::process::{Command, Stdio};
+
+    const EVERYONE: &str = "*S-1-1-0";
+    let icacls = |args: [&str; 2]| {
+        let status = Command::new("icacls")
+            .arg(dir)
+            .args(args)
+            .stdout(Stdio::null())
+            .status()?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("icacls exited with {status}")))
+        }
+    };
+    icacls(["/deny", &format!("{EVERYONE}:(RD)")])?;
+    let output = action.await;
+    icacls(["/remove:d", EVERYONE])?;
+    Ok(output)
+}
+
 #[tokio::test]
 async fn paths_that_leave_the_root_are_rejected() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
@@ -139,7 +175,7 @@ async fn an_absolute_path_inside_the_root_is_accepted() -> Result<(), Box<dyn Er
 async fn a_root_spelled_in_another_letter_case_is_the_same_root() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let env = workspace.env().await?;
-    let upper = PathBuf::from(env.root().to_string_lossy().to_uppercase());
+    let upper = PathBuf::from(env.roots()[0].to_string_lossy().to_uppercase());
 
     env.write_file(&upper.join("case.txt"), "x").await?;
 
@@ -219,9 +255,198 @@ async fn file_system_failures_are_execution_errors() -> Result<(), Box<dyn Error
 async fn an_environment_over_a_missing_root_fails_to_open() {
     let missing = env::temp_dir().join(format!("missing-{}", Uuid::new_v4()));
 
-    let opened = LocalExecEnv::open(&missing, CancelToken::new()).await;
+    let opened = LocalExecEnv::open(&[&missing], None, CancelToken::new()).await;
 
     assert!(opened.is_err(), "{opened:?}");
+}
+
+#[tokio::test]
+async fn an_environment_without_a_root_fails_to_open() {
+    let roots: [&Path; 0] = [];
+
+    let opened = LocalExecEnv::open(&roots, None, CancelToken::new()).await;
+
+    assert!(
+        matches!(&opened, Err(error) if error.kind() == io::ErrorKind::InvalidInput),
+        "{opened:?}"
+    );
+}
+
+#[tokio::test]
+async fn several_roots_are_equal_and_need_absolute_paths() -> Result<(), Box<dyn Error>> {
+    let parent = Workspace::new()?;
+    let (first, second) = (parent.0.join("a"), parent.0.join("b"));
+    fs::create_dir(&first)?;
+    fs::create_dir(&second)?;
+    let env = LocalExecEnv::open(
+        &[&second, &first, &second.join(".")],
+        None,
+        CancelToken::new(),
+    )
+    .await?;
+    let canonical = dunce::canonicalize(&parent.0)?;
+    assert_eq!(
+        env.roots(),
+        [canonical.join("a"), canonical.join("b")],
+        "canonical, sorted, deduplicated"
+    );
+
+    for root in [&first, &second] {
+        env.write_file(&root.join("note.txt"), "x").await?;
+        assert_eq!(env.read_file(&root.join("note.txt")).await?, "x");
+    }
+    assert_outside(&env, &parent.0.join("c.txt")).await;
+    assert_outside(&env, &first.join("..").join("b").join("note.txt")).await;
+
+    let relative = env.read_file(Path::new("note.txt")).await;
+    let Err(ToolError::Validation(message)) = relative else {
+        return Err(format!("a relative path was accepted: {relative:?}").into());
+    };
+    for root in env.roots() {
+        assert!(message.contains(&root.display().to_string()), "{message}");
+    }
+    assert_outside(&env, Path::new("new.txt")).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_data_directory_below_a_bound_ancestor_is_forbidden() -> Result<(), Box<dyn Error>> {
+    let home = Workspace::new()?;
+    let data = home.0.join("data");
+    let scratch = data.join("workspaces").join("session");
+    fs::create_dir_all(&scratch)?;
+    fs::create_dir(home.0.join("data-sibling"))?;
+    fs::write(data.join("providers.json"), "secret")?;
+    link_dir(&data, &home.0.join("link"))?;
+    let env = LocalExecEnv::open(&[&home.0], Some(&data), CancelToken::new()).await?;
+
+    for path in [
+        "data",
+        "data/providers.json",
+        "data/new/file.txt",
+        "data/workspaces/session/a.txt",
+        "link/providers.json",
+        "link/new.txt",
+    ] {
+        let read = env.read_file(Path::new(path)).await;
+        let write = env.write_file(Path::new(path), "x").await;
+        let command = env
+            .exec_command(
+                "echo x",
+                Some(Path::new(path)),
+                Duration::from_secs(30),
+                &|_| {},
+            )
+            .await;
+        for error in [read.err(), write.err(), command.err()] {
+            assert!(
+                matches!(&error, Some(ToolError::Validation(message)) if message.starts_with("path inside engine data directory is forbidden: ")),
+                "{path}: {error:?}"
+            );
+        }
+    }
+    assert_eq!(fs::read_to_string(data.join("providers.json"))?, "secret");
+    assert!(!data.join("new").exists() && !data.join("new.txt").exists());
+
+    env.write_file(Path::new("data-sibling/a.txt"), "x").await?;
+    env.write_file(Path::new("a.txt"), "x").await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_root_inside_the_data_directory_gives_access_to_itself_only() -> Result<(), Box<dyn Error>>
+{
+    let data = Workspace::new()?;
+    let scratch = data.0.join("workspaces").join("session");
+    fs::create_dir_all(&scratch)?;
+    fs::write(data.0.join("providers.json"), "secret")?;
+    let env = LocalExecEnv::open(&[&scratch], Some(&data.0), CancelToken::new()).await?;
+
+    env.write_file(Path::new("a.txt"), "x").await?;
+
+    assert_eq!(env.read_file(&scratch.join("a.txt")).await?, "x");
+    assert_outside(&env, &data.0.join("providers.json")).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_forbidden_directory_missing_at_open_is_still_forbidden() -> Result<(), Box<dyn Error>> {
+    let home = Workspace::new()?;
+    let data = dunce::canonicalize(&home.0)?.join("data");
+    let env = LocalExecEnv::open(&[&home.0], Some(&data), CancelToken::new()).await?;
+
+    assert_outside(&env, Path::new("data/new.txt")).await;
+
+    assert!(!data.exists(), "nothing is created");
+    Ok(())
+}
+
+#[tokio::test]
+async fn bash_starts_in_its_workdir() -> Result<(), Box<dyn Error>> {
+    let parent = Workspace::new()?;
+    let (first, second) = (parent.0.join("a"), parent.0.join("b"));
+    fs::create_dir_all(first.join("nested"))?;
+    fs::create_dir(&second)?;
+    fs::write(first.join("nested").join("marker.txt"), "nested")?;
+    fs::write(second.join("marker.txt"), "second")?;
+    let print = if cfg!(windows) {
+        "type marker.txt"
+    } else {
+        "cat marker.txt"
+    };
+    let registry = registry();
+    let single = LocalExecEnv::open(&[&first], None, CancelToken::new()).await?;
+    let several = LocalExecEnv::open(&[&first, &second], None, CancelToken::new()).await?;
+
+    for (env, workdir, expected) in [
+        (&single, PathBuf::from("nested"), "nested"),
+        (&single, first.join("nested"), "nested"),
+        (&several, first.join("nested"), "nested"),
+        (&several, second.clone(), "second"),
+    ] {
+        let ran = run(
+            &registry,
+            env,
+            "bash",
+            json!({ "command": print, "workdir": workdir }),
+        )
+        .await?;
+        let details = ran.details.ok_or("missing bash details")?;
+        assert_eq!(details["stdout"], expected, "{workdir:?}: {details}");
+    }
+
+    let marker = second.join("marker.txt");
+    for (env, workdir) in [
+        (&several, None),
+        (&several, Some(PathBuf::from("nested"))),
+        (&several, Some(parent.0.clone())),
+        (&several, Some(marker)),
+        (&single, Some(PathBuf::from("missing"))),
+        (&single, Some(second.clone())),
+        (&single, Some(PathBuf::from("../b"))),
+    ] {
+        let refused = run(
+            &registry,
+            env,
+            "bash",
+            json!({ "command": print, "workdir": workdir }),
+        )
+        .await;
+        assert!(
+            matches!(refused, Err(ToolError::Validation(_))),
+            "{workdir:?}: {refused:?}"
+        );
+    }
+
+    let omitted = run(&registry, &several, "bash", json!({ "command": print })).await;
+    let Err(ToolError::Validation(message)) = omitted else {
+        return Err(format!("an omitted workdir was accepted: {omitted:?}").into());
+    };
+    assert!(message.contains("workdir"), "{message}");
+    for root in several.roots() {
+        assert!(message.contains(&root.display().to_string()), "{message}");
+    }
+    Ok(())
 }
 
 #[tokio::test]
@@ -234,6 +459,7 @@ async fn a_command_reports_its_exit_code_and_streams_incremental_output()
     let result = env
         .exec_command(
             "echo out&& echo err 1>&2&& exit 3",
+            None,
             Duration::from_secs(30),
             &|chunk| {
                 chunks
@@ -271,7 +497,7 @@ async fn a_command_runs_in_the_root() -> Result<(), Box<dyn Error>> {
     };
 
     let result = env
-        .exec_command(print, Duration::from_secs(30), &|_| {})
+        .exec_command(print, None, Duration::from_secs(30), &|_| {})
         .await?;
 
     assert_eq!(
@@ -320,14 +546,14 @@ async fn a_command_past_its_timeout_is_stopped_with_its_output_so_far() -> Resul
 async fn cancelling_the_turn_stops_a_running_command() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let cancel = CancelToken::new();
-    let env = LocalExecEnv::open(&workspace.0, cancel.clone()).await?;
+    let env = LocalExecEnv::open(&[&workspace.0], None, cancel.clone()).await?;
     tokio::spawn(async move {
         time::sleep(Duration::from_millis(500)).await;
         cancel.cancel();
     });
 
     let result = env
-        .exec_command(STARTED_THEN_WAITS, Duration::from_secs(60), &|_| {})
+        .exec_command(STARTED_THEN_WAITS, None, Duration::from_secs(60), &|_| {})
         .await?;
 
     assert_eq!(result.stop, Some(CommandStop::Aborted), "{result:?}");
@@ -343,7 +569,12 @@ async fn a_command_that_ignores_sigterm_is_killed() -> Result<(), Box<dyn Error>
     let started = Instant::now();
 
     let result = env
-        .exec_command("trap '' TERM; sleep 60", Duration::from_secs(1), &|_| {})
+        .exec_command(
+            "trap '' TERM; sleep 60",
+            None,
+            Duration::from_secs(1),
+            &|_| {},
+        )
         .await?;
 
     assert_eq!(
@@ -364,7 +595,7 @@ async fn cancelling_for_shutdown_kills_a_command_without_the_sigterm_grace_perio
 -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let cancel = CancelToken::new();
-    let env = LocalExecEnv::open(&workspace.0, cancel.clone()).await?;
+    let env = LocalExecEnv::open(&[&workspace.0], None, cancel.clone()).await?;
     tokio::spawn(async move {
         time::sleep(Duration::from_millis(500)).await;
         cancel.cancel_immediate();
@@ -372,7 +603,12 @@ async fn cancelling_for_shutdown_kills_a_command_without_the_sigterm_grace_perio
     let started = Instant::now();
 
     let result = env
-        .exec_command("trap '' TERM; sleep 60", Duration::from_secs(60), &|_| {})
+        .exec_command(
+            "trap '' TERM; sleep 60",
+            None,
+            Duration::from_secs(60),
+            &|_| {},
+        )
         .await?;
 
     let elapsed = started.elapsed();
@@ -394,6 +630,7 @@ async fn stopping_a_command_also_kills_grandchildren_that_ignore_sigterm()
     let result = env
         .exec_command(
             "sh -c 'trap \"\" TERM; echo $$ > grandchild.pid; exec sleep 60' & wait",
+            None,
             Duration::from_secs(1),
             &|_| {},
         )
@@ -417,6 +654,7 @@ async fn a_command_that_closes_its_output_still_stops_at_its_timeout() -> Result
     let result = env
         .exec_command(
             "exec >/dev/null 2>&1; sleep 30",
+            None,
             Duration::from_secs(1),
             &|_| {},
         )
@@ -435,7 +673,7 @@ async fn a_command_that_closes_its_output_still_stops_at_its_timeout() -> Result
 async fn cancelling_a_command_that_closed_its_output_stops_it() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let cancel = CancelToken::new();
-    let env = LocalExecEnv::open(&workspace.0, cancel.clone()).await?;
+    let env = LocalExecEnv::open(&[&workspace.0], None, cancel.clone()).await?;
     tokio::spawn(async move {
         time::sleep(Duration::from_millis(500)).await;
         cancel.cancel();
@@ -444,6 +682,7 @@ async fn cancelling_a_command_that_closed_its_output_stops_it() -> Result<(), Bo
     let result = env
         .exec_command(
             "exec >/dev/null 2>&1; sleep 30",
+            None,
             Duration::from_secs(60),
             &|_| {},
         )
@@ -462,6 +701,7 @@ async fn a_finished_command_leaves_no_background_process_running() -> Result<(),
     let result = env
         .exec_command(
             "sleep 60 >/dev/null 2>&1 & echo $! > background.pid",
+            None,
             Duration::from_secs(30),
             &|_| {},
         )
@@ -482,7 +722,12 @@ async fn a_finished_command_leaves_no_background_process_running() -> Result<(),
     let env = workspace.env().await?;
 
     let result = env
-        .exec_command("start /B cmd /C late.cmd", Duration::from_secs(30), &|_| {})
+        .exec_command(
+            "start /B cmd /C late.cmd",
+            None,
+            Duration::from_secs(30),
+            &|_| {},
+        )
         .await?;
 
     assert_eq!(result.stop, None, "{result:?}");
@@ -721,6 +966,7 @@ impl ExecEnv for AbortedEmptyEnv {
     async fn exec_command(
         &self,
         _command: &str,
+        _workdir: Option<&Path>,
         _timeout: Duration,
         _on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ExecCommandResult, ToolError> {
@@ -792,7 +1038,7 @@ async fn command_spawning_background_grandchild_inheriting_stdout_finishes_withi
     let started = Instant::now();
 
     let res = env
-        .exec_command(cmd, Duration::from_secs(30), &|_| {})
+        .exec_command(cmd, None, Duration::from_secs(30), &|_| {})
         .await?;
 
     assert!(
@@ -819,5 +1065,137 @@ async fn command_spawning_background_grandchild_inheriting_stdout_finishes_withi
         matches!(invalid, Err(ToolError::Execution(msg)) if msg.starts_with("read invalid.bin:")),
         "non-utf8 file read fails as execution error"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_a_host_directory_returns_the_directories_in_it() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let canonical = dunce::canonicalize(&workspace.0)?;
+    let data = workspace.0.join("data");
+    for name in ["beta", "Alpha", "data", "gone"] {
+        fs::create_dir(workspace.0.join(name))?;
+    }
+    fs::write(workspace.0.join("file.txt"), "x")?;
+    link_dir(&workspace.0.join("beta"), &workspace.0.join("Link"))?;
+    link_dir(&data, &workspace.0.join("data-link"))?;
+    link_dir(&workspace.0.join("gone"), &workspace.0.join("dangling"))?;
+    fs::remove_dir(workspace.0.join("gone"))?;
+
+    let list = list_host_directories(Some(&workspace.0.join(".")), Some(&data)).await?;
+
+    assert_eq!(list.current.as_deref(), canonical.to_str());
+    assert_eq!(
+        list.parent.as_deref(),
+        canonical.parent().and_then(Path::to_str)
+    );
+    let entries: Vec<(&str, &Path)> = list
+        .entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), Path::new(&entry.path)))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("Alpha", canonical.join("Alpha").as_path()),
+            ("beta", canonical.join("beta").as_path()),
+            ("Link", canonical.join("Link").as_path()),
+        ]
+    );
+
+    let unfiltered = list_host_directories(Some(&workspace.0), None).await?;
+    assert_eq!(unfiltered.entries.len(), 5, "{unfiltered:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unreadable_directory_is_not_offered_as_the_parent() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let locked = workspace.0.join("locked");
+    let open = locked.join("open");
+    fs::create_dir_all(open.join("inner"))?;
+    let canonical = dunce::canonicalize(&open)?;
+
+    let (above, list) = while_unlistable(&locked, async {
+        (
+            list_host_directories(Some(&locked), None).await,
+            list_host_directories(Some(&open), None).await,
+        )
+    })
+    .await?;
+
+    assert!(matches!(above, Err(HostDirectoryError::Io(_))), "{above:?}");
+    let list = list?;
+    assert_eq!(list.current.as_deref(), canonical.to_str());
+    assert_eq!(list.parent, None);
+    let names: Vec<&str> = list.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["inner"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_a_missing_path_or_a_file_fails() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let file = workspace.0.join("file.txt");
+    fs::write(&file, "x")?;
+
+    for path in [&file, &workspace.0.join("missing")] {
+        let listed = list_host_directories(Some(path), None).await;
+        assert!(
+            matches!(listed, Err(HostDirectoryError::Io(_))),
+            "{path:?}: {listed:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_the_forbidden_directory_or_anything_inside_it_fails() -> Result<(), Box<dyn Error>>
+{
+    let workspace = Workspace::new()?;
+    let data = workspace.0.join("data");
+    fs::create_dir_all(data.join("sessions"))?;
+    fs::create_dir(workspace.0.join("data-backup"))?;
+    let link = workspace.0.join("link");
+    link_dir(&data, &link)?;
+
+    for path in [
+        &data,
+        &data.join("sessions"),
+        &link,
+        &link.join("sessions"),
+        &workspace.0.join("data-backup").join("..").join("data"),
+    ] {
+        let listed = list_host_directories(Some(path), Some(&data)).await;
+        assert!(
+            matches!(listed, Err(HostDirectoryError::Forbidden)),
+            "{path:?}: {listed:?}"
+        );
+    }
+    let sibling = workspace.0.join("data-backup");
+    let listed = list_host_directories(Some(&sibling), Some(&data)).await;
+    assert!(listed.is_ok(), "only the name starts alike: {listed:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_starts_at_the_drives_or_the_home_directory() -> Result<(), Box<dyn Error>> {
+    let temp = dunce::canonicalize(env::temp_dir())?;
+    let root = temp.ancestors().last().ok_or("no root")?;
+
+    let start = list_host_directories(None, None).await?;
+    let at_root = list_host_directories(Some(root), None).await?;
+
+    assert_eq!(at_root.current.as_deref(), root.to_str());
+    assert_eq!(at_root.parent, None, "nothing above a root");
+    if cfg!(windows) {
+        let home = env::home_dir().ok_or("no home directory")?;
+        assert_eq!((start.current, start.parent), (None, None));
+        let paths: Vec<&Path> = start.entries.iter().map(|e| Path::new(&e.path)).collect();
+        assert_eq!(paths.first(), Some(&home.as_path()), "{paths:?}");
+        assert!(paths.contains(&root), "{paths:?}");
+    } else {
+        assert!(start.current.is_some(), "{start:?}");
+    }
     Ok(())
 }

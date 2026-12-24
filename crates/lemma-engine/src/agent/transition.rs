@@ -3,7 +3,7 @@ mod draft;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use lemma_core::{Failure, FailureReason, ToolCall};
 use lemma_exec::tool::CancelToken;
 use lemma_store::session::Message as StoredMessage;
@@ -30,6 +30,8 @@ pub(crate) struct UserInput<A> {
     pub(crate) turn: Arc<Turn<A>>,
     pub(crate) delivery: InputDelivery,
     pub(crate) branch: BranchTarget,
+    /// Directories the tools of the run this input starts work in.
+    pub(crate) directories: Arc<[String]>,
     /// Token of the run this input starts when the session is idle.
     pub(crate) cancel: CancelToken,
 }
@@ -80,16 +82,17 @@ pub(crate) fn accept<A>(
     tree: &LoadedTree,
     run: Option<&Run<A>>,
     input: UserInput<A>,
-    at: DateTime<Utc>,
+    now: DateTime<FixedOffset>,
     new_id: impl FnMut() -> Uuid,
 ) -> Result<Change<A>, AgentError> {
-    let mut draft = Draft::new(tree, at, new_id);
+    let mut draft = Draft::new(tree, now, new_id);
     let Some(run) = run else {
         draft.leaf_id = tree.resolve_branch_parent(input.branch)?;
         draft.begin_turn(Run {
             turn: input.turn,
             steer: VecDeque::new(),
             follow_up: VecDeque::new(),
+            directories: input.directories,
             cancel: input.cancel,
         });
         return Ok(draft.change);
@@ -105,15 +108,16 @@ pub(crate) fn accept<A>(
     Ok(draft.change)
 }
 
-/// Applies `input` to the active `run`.
+/// Applies `input` to the active `run`; `now` is in the time zone of the host.
 pub(crate) fn settle<A>(
     tree: &LoadedTree,
     run: &Run<A>,
     input: Input,
-    at: DateTime<Utc>,
+    now: DateTime<FixedOffset>,
     new_id: impl FnMut() -> Uuid,
 ) -> Change<A> {
-    let mut draft = Draft::new(tree, at, new_id);
+    let mut draft = Draft::new(tree, now, new_id);
+    let at = now.to_utc();
     let mut next = run.clone();
     match input {
         Input::StepFinished {
@@ -175,11 +179,11 @@ pub(crate) fn settle<A>(
             draft.change.run = Some(next);
         }
         Input::Stopped => {
-            draft.close(tree, Some(&run.turn), StepEnd::Aborted);
+            draft.close(Some(&run.turn), StepEnd::Aborted);
             draft.finish(next, TurnOutcome::Aborted, at);
         }
         Input::Failed(failure) => {
-            draft.close(tree, Some(&run.turn), StepEnd::Failed(failure.clone()));
+            draft.close(Some(&run.turn), StepEnd::Failed(failure.clone()));
             draft.finish(next, TurnOutcome::Error { failure }, at);
         }
     }
@@ -195,9 +199,9 @@ pub(crate) fn close_interrupted(
     if !tree.owes_reply() {
         return Vec::new();
     }
-    let mut draft: Draft<(), _> = Draft::new(tree, at, new_id);
+    let mut draft: Draft<'_, (), _> = Draft::new(tree, at.fixed_offset(), new_id);
     let interrupted = Failure::new(FailureReason::ReplyInterrupted, INTERRUPTED.to_owned());
-    draft.close(tree, None, StepEnd::Failed(interrupted));
+    draft.close(None, StepEnd::Failed(interrupted));
     draft.change.messages
 }
 
@@ -214,6 +218,7 @@ pub(crate) fn tool_call_started(block_index: u32, call: &ToolCall) -> SessionEve
 mod tests {
     use std::error::Error;
 
+    use chrono::TimeDelta;
     use lemma_core::{
         ApiFormat, ContentBlock, Message as CoreMessage, ModelCapabilities, StopReason,
         TextContent, TurnParams, WebSearchMode, resolve_turn_params,
@@ -233,6 +238,8 @@ mod tests {
     struct Session {
         tree: LoadedTree,
         run: Option<Run<()>>,
+        directories: Vec<String>,
+        now: DateTime<FixedOffset>,
         ids: u128,
     }
 
@@ -242,12 +249,14 @@ mod tests {
                 id: Uuid::from_u128(900),
                 title: String::new(),
                 leaf_id: None,
-                directory: None,
+                directories: Vec::new(),
                 updated_at: at(0),
             };
             Self {
                 tree: LoadedTree::from_session(meta, Vec::new()),
                 run: None,
+                directories: vec!["/work".to_owned()],
+                now: at(NOW).fixed_offset(),
                 ids: 9000,
             }
         }
@@ -268,9 +277,10 @@ mod tests {
                 turn: turn(number),
                 delivery,
                 branch,
+                directories: self.directories.clone().into(),
                 cancel: CancelToken::new(),
             };
-            accept(&self.tree, self.run.as_ref(), input, at(NOW), Uuid::nil)
+            accept(&self.tree, self.run.as_ref(), input, self.now, Uuid::nil)
         }
 
         fn send(&mut self, number: u128, delivery: InputDelivery) -> Result<(), AgentError> {
@@ -282,7 +292,7 @@ mod tests {
         fn settle(&mut self, input: Input) -> Result<Change<()>, &'static str> {
             let run = self.run.as_ref().ok_or("no active run")?;
             let ids = &mut self.ids;
-            Ok(settle(&self.tree, run, input, at(NOW), || next_id(ids)))
+            Ok(settle(&self.tree, run, input, self.now, || next_id(ids)))
         }
 
         fn report(&mut self, input: Input) -> Result<(), &'static str> {
@@ -481,6 +491,68 @@ mod tests {
                     .collect(),
             )
         })
+    }
+
+    /// The directories and the date recorded with the user message that ends `change`.
+    fn recorded(change: &Change<()>) -> Option<(&str, &str)> {
+        let values = &change.messages.last()?.context_update.as_ref()?.values;
+        Some((values.get("directories")?, values.get("current_date")?))
+    }
+
+    #[test]
+    fn the_context_is_recorded_at_the_first_turn_and_when_it_has_changed() -> TestResult {
+        let mut session = Session::new();
+
+        let first = session.accept(1, InputDelivery::Start, BranchTarget::ActiveLeaf)?;
+        assert_eq!(recorded(&first), Some(("/work", "1970-01-01")));
+        session.apply(first);
+        session.report(text_step(11))?;
+
+        let same = session.accept(2, InputDelivery::Start, BranchTarget::ActiveLeaf)?;
+        assert_eq!(recorded(&same), None);
+
+        session.now += TimeDelta::days(1);
+        let next_day = session.accept(2, InputDelivery::Start, BranchTarget::ActiveLeaf)?;
+        assert_eq!(recorded(&next_day), Some(("/work", "1970-01-02")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_branch_compares_with_the_context_recorded_before_it() -> TestResult {
+        let mut session = Session::started()?;
+        session.report(text_step(11))?;
+        session.directories = vec!["/other".to_owned()];
+        session.send(2, InputDelivery::Start)?;
+        session.report(text_step(12))?;
+        let first_reply = BranchTarget::Message(Uuid::from_u128(11));
+
+        let at_leaf = session.accept(3, InputDelivery::Start, BranchTarget::ActiveLeaf)?;
+        let at_first_reply = session.accept(3, InputDelivery::Start, first_reply)?;
+        let at_root = session.accept(3, InputDelivery::Start, BranchTarget::Root)?;
+        session.directories = vec!["/work".to_owned()];
+        let bound_back = session.accept(3, InputDelivery::Start, first_reply)?;
+
+        let changed = Some(("/other", "1970-01-01"));
+        assert_eq!(recorded(&at_leaf), None);
+        assert_eq!(recorded(&at_first_reply), changed);
+        assert_eq!(recorded(&at_root), changed);
+        assert_eq!(recorded(&bound_back), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_queued_turn_records_the_directories_of_its_run_and_the_date_it_starts() -> TestResult {
+        let mut session = Session::started()?;
+        session.directories = vec!["/other".to_owned()];
+        session.send(2, InputDelivery::FollowUp)?;
+
+        let same_day = session.settle(text_step(11))?;
+        session.now += TimeDelta::days(1);
+        let next_day = session.settle(text_step(11))?;
+
+        assert_eq!(recorded(&same_day), None);
+        assert_eq!(recorded(&next_day), Some(("/work", "1970-01-02")));
+        Ok(())
     }
 
     fn two_finished_turns() -> Result<Session, Box<dyn Error>> {

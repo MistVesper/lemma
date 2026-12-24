@@ -13,16 +13,18 @@ use axum::Router;
 use futures::{Stream, StreamExt, stream};
 use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
+    Session, SessionListFrame, WatchFrame, WatchRequest,
 };
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
     Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRegistry, ModelRequest,
     ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
 };
-use lemma_engine::Engine;
 use lemma_engine::agent::{
     Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent,
+    SessionListChange,
 };
+use lemma_engine::{Engine, Watch};
 use lemma_exec::adapter::ReqwestTransport;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
@@ -32,6 +34,9 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio::time;
 use uuid::Uuid;
+
+/// Creates a session in its generated workspace.
+pub(crate) const NO_DIRECTORIES: [&str; 0] = [];
 
 pub(crate) async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -59,6 +64,32 @@ pub(crate) async fn open_engine() -> Result<(DataDir, Engine), Box<dyn Error>> {
     let dir = DataDir::new();
     let engine = Engine::open(&dir.0).await?;
     Ok((dir, engine))
+}
+
+/// The next batch of a watch of the session list.
+pub(crate) async fn next_list(watch: &Watch) -> SessionListFrame {
+    match watch.next().await {
+        Some(WatchFrame::WatchSessions(frame)) => frame,
+        other => panic!("not a session list: {other:?}"),
+    }
+}
+
+/// Every listed session, most recently updated first.
+pub(crate) async fn list_sessions(engine: &Engine) -> Vec<Session> {
+    match engine.watch(WatchRequest::WatchSessions) {
+        Ok(watch) => next_list(&watch).await.sessions,
+        Err(failure) => panic!("the watch was rejected: {failure:?}"),
+    }
+}
+
+/// Waits until `changes` reports a session whose latest run has ended.
+pub(crate) async fn until_idle(changes: &mut (impl Stream<Item = SessionListChange> + Unpin)) {
+    while let Some(change) = changes.next().await {
+        let mut rows = change.rows.iter();
+        if rows.any(|row| row.active_message_id.is_none() && row.last_run.is_some()) {
+            return;
+        }
+    }
 }
 
 /// The reply value of a call, whose `Reply` variant has the name of its `Request`.
@@ -344,7 +375,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
     let sessions = SessionService::open(&data_dir.0).await?;
-    let session_id = sessions.create(None).await?.id;
+    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let providers = Arc::new(ProviderService::open(
         &data_dir.0,
         SharedConnector(Arc::new(adapter)),

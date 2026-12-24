@@ -17,6 +17,7 @@ pub(crate) fn settled(
         id,
         parent_id,
         body,
+        context_update: None,
         status: MessageStatus::Done,
         failure: None,
         model: None,
@@ -58,6 +59,7 @@ pub(crate) fn assistant<A>(
 pub(crate) fn user(text: String) -> Message {
     Message::User {
         content: vec![ContentBlock::Text(TextContent { text })],
+        context_update: None,
     }
 }
 

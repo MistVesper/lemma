@@ -91,7 +91,7 @@ impl Run {
             SessionEventKind::WebSearchFinished(search) => {
                 return transcript.finish_search(search, at);
             }
-            SessionEventKind::MessageSettled(message) => transcript.settle(message),
+            SessionEventKind::MessageSettled(message) => transcript.settle(*message),
             SessionEventKind::QueueUpdated(queue) => {
                 self.queued_count = queue.len();
                 return Touched::NOTHING;

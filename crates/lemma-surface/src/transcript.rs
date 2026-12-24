@@ -160,6 +160,12 @@ impl Transcript {
         })
     }
 
+    /// Prompt tokens of the latest settled reply on the active path that reported them.
+    pub(crate) fn context_tokens(&self) -> Option<i64> {
+        self.settled_replies()
+            .find_map(|reply| Some(reply.usage?.input))
+    }
+
     /// Settled replies on the active path, latest first.
     fn settled_replies(&self) -> impl Iterator<Item = &Message> {
         self.tree

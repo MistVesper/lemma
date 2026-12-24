@@ -58,6 +58,10 @@ it.each([
     ["provider_not_found", "This provider no longer exists"],
     ["message_not_found", "This message no longer exists"],
     ["directory_not_found", "This directory doesn't exist, choose another one"],
+    [
+        "data_dir_forbidden",
+        "Lemma's data directory can't be added to a session, choose another directory",
+    ],
     ["model_not_found", "This model can't be found, choose another one"],
     ["session_busy", "Wait for the current reply to finish"],
     ["api_key_required", "Save an API key before enabling this provider"],
@@ -119,6 +123,7 @@ it("reads one line per field violation", () => {
     const failure = invalidFields([
         identifierRequired,
         baseUrlMalformed,
+        { field: "provider_api_format", rule: "out_of_range" },
         modelIdTaken(0),
         contextWindowRequired(0),
         paramOutOfRange(0),
@@ -130,6 +135,7 @@ it("reads one line per field violation", () => {
     expect(failureText(failure, t).split("\n")).toEqual([
         "Provider ID is required",
         "Base URL is not in a valid format",
+        "API format is out of range",
         "Model ID is already taken",
         "Context window is required",
         "Model parameter is out of range",

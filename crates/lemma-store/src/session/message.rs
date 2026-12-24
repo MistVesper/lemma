@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use lemma_core::{ApiFormat, Failure, Message as CoreMessage};
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,8 @@ pub struct Message {
     pub parent_id: Option<Uuid>,
     /// Canonical message payload.
     pub body: CoreMessage,
+    /// Context values that changed at this user message; `None` on other messages.
+    pub context_update: Option<ContextUpdate>,
     /// Settled lifecycle status.
     pub status: MessageStatus,
     /// Failure that ended the message, set when `status` is [`MessageStatus::Error`].
@@ -26,6 +30,15 @@ pub struct Message {
     pub label: Option<String>,
     /// Creation timestamp.
     pub created_at: DateTime<Utc>,
+}
+
+/// Dynamic context recorded with a user message when it differs from the last recorded one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextUpdate {
+    /// Key-value snapshot of dynamic context sources at this user turn.
+    pub values: BTreeMap<String, String>,
+    /// Rendered `<environment_context>...</environment_context>` block sent to models.
+    pub text: String,
 }
 
 /// Settled lifecycle status of a stored message.

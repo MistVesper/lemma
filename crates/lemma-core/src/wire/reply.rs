@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::wire::directory_list::ListDirectoriesReply;
 use crate::wire::message::Message;
 use crate::wire::provider::{Model, Provider};
 use crate::wire::provider_catalog::ListProvidersReply;
@@ -35,16 +36,22 @@ pub enum Reply {
     UpdateWebProvider(WebProvider),
     /// Every web provider with its new ranks.
     SetWebProviderOrder(Vec<WebProvider>),
-    /// Every session.
-    ListSessions(Vec<Session>),
     /// The created session.
     CreateSession(Session),
     /// The renamed session.
     RenameSession(Session),
     /// The message tree.
     ListMessages(ListMessagesReply),
+    /// The session, now under the caller's control.
+    TakeControl(Session),
+    /// The caller does not control the session.
+    ReleaseControl,
     /// The session with its new leaf.
     SetSessionLeaf(Session),
+    /// The session with its new directories.
+    SetSessionDirectories(Session),
+    /// The directories in the requested place.
+    ListDirectories(ListDirectoriesReply),
     /// The message with its new label.
     SetMessageLabel(Message),
     /// The session is gone.

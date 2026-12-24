@@ -1,21 +1,16 @@
 import { useEffect } from "react";
 import { Outlet, useNavigate, useParams } from "react-router";
 
-import { useSessionDirectory } from "@/features/session";
 import { isShortcutIgnored } from "@/ui";
 
 import { paths } from "../route-paths";
 import { ShellFrame } from "../shell/ShellFrame";
 import { SessionSidebar } from "./SessionSidebar";
 
-/**
- * The layout route of home and the sessions, owning session directory selection
- * and the Ctrl/Cmd+N shortcut.
- */
+/** The layout route of home and the sessions, owning the Ctrl/Cmd+N shortcut. */
 export function SessionLayout() {
     const navigate = useNavigate();
     const activeId = useParams().id ?? null;
-    const directoryState = useSessionDirectory(activeId);
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -35,15 +30,8 @@ export function SessionLayout() {
     }, [navigate]);
 
     return (
-        <ShellFrame
-            sidebar={
-                <SessionSidebar
-                    activeId={activeId}
-                    directoryState={directoryState}
-                />
-            }
-        >
-            <Outlet context={directoryState} />
+        <ShellFrame sidebar={<SessionSidebar activeId={activeId} />}>
+            <Outlet />
         </ShellFrame>
     );
 }

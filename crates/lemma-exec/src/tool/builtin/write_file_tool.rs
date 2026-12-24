@@ -14,7 +14,7 @@ struct WriteFileArgs {
     content: String,
 }
 
-/// Tool for creating or overwriting a file in the session directory.
+/// Tool for creating or overwriting a file in a session directory.
 #[derive(Debug)]
 pub struct WriteFileTool;
 
@@ -29,7 +29,7 @@ impl<E: ExecEnv> Tool<E> for WriteFileTool {
                 "properties": {
                     "path": {
                         "type": "string",
-                        "description": "File path, relative to the session directory or absolute inside it."
+                        "description": "Absolute file path inside one of the session directories. A relative path is accepted when the session has one directory."
                     },
                     "content": {
                         "type": "string",

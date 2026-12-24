@@ -5,6 +5,9 @@ use lemma_core::{ContentBlock, Message, ThinkingContent, ToolCall};
 use lemma_store::session::Message as StoredMessage;
 use uuid::Uuid;
 
+/// The messages `entries` contribute to a model request. An assistant message is left out
+/// unless it holds visible text or an answered tool call, so a turn stopped while the model was
+/// still thinking stays in the session log only.
 pub(crate) fn for_model(
     entries: &[Arc<StoredMessage>],
     target_provider_id: Uuid,
@@ -56,7 +59,6 @@ pub(crate) fn for_model(
                                 if replay.is_none() && thinking.thinking.is_empty() {
                                     continue;
                                 }
-                                substantive |= replay.is_some();
                                 replayed.push(ContentBlock::Thinking(ThinkingContent {
                                     thinking: thinking.thinking.clone(),
                                     replay,
@@ -65,7 +67,7 @@ pub(crate) fn for_model(
                                 }));
                             }
                             ContentBlock::Text(text) => {
-                                substantive |= !text.text.is_empty();
+                                substantive |= !text.text.trim().is_empty();
                                 replayed.push(ContentBlock::Text(text.clone()));
                             }
                             ContentBlock::ToolCall(_)
@@ -80,8 +82,122 @@ pub(crate) fn for_model(
                     })
                 }
                 tool @ Message::ToolResult { .. } => tool_calling.then(|| tool.clone()),
-                user @ Message::User { .. } => Some(user.clone()),
+                Message::User { content, .. } => Some(Message::User {
+                    content: content.clone(),
+                    context_update: entry
+                        .context_update
+                        .as_ref()
+                        .map(|update| update.text.clone()),
+                }),
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use chrono::Utc;
+    use lemma_core::{
+        ContentBlock, Message, StopReason, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
+    };
+    use lemma_store::session::{Message as StoredMessage, MessageStatus};
+    use serde_json::json;
+    use uuid::Uuid;
+
+    use super::for_model;
+
+    const PROVIDER: Uuid = Uuid::from_u128(1);
+
+    fn stored(body: Message) -> Arc<StoredMessage> {
+        Arc::new(StoredMessage {
+            id: Uuid::new_v4(),
+            parent_id: None,
+            body,
+            context_update: None,
+            status: MessageStatus::Aborted,
+            failure: None,
+            provider_id: Some(PROVIDER),
+            model: Some("m".to_owned()),
+            api_format: None,
+            label: None,
+            created_at: Utc::now(),
+        })
+    }
+
+    fn user(content: &str) -> Message {
+        Message::User {
+            content: vec![text(content)],
+            context_update: None,
+        }
+    }
+
+    fn assistant(content: Vec<ContentBlock>) -> Message {
+        Message::Assistant {
+            content,
+            stop_reason: StopReason::Aborted,
+            usage: None,
+        }
+    }
+
+    fn tool_result(id: &str) -> Message {
+        Message::ToolResult {
+            tool_call_id: id.to_owned(),
+            tool_name: "bash".to_owned(),
+            content: vec![text("ok")],
+            is_error: false,
+            details: None,
+            started_at: None,
+            finished_at: None,
+        }
+    }
+
+    fn text(text: &str) -> ContentBlock {
+        ContentBlock::Text(TextContent {
+            text: text.to_owned(),
+        })
+    }
+
+    fn signed_thinking() -> ContentBlock {
+        ContentBlock::Thinking(ThinkingContent {
+            thinking: "plan".to_owned(),
+            replay: Some(ThinkingReplay::Anthropic {
+                signature: "sig".to_owned(),
+            }),
+            started_at: None,
+            finished_at: None,
+        })
+    }
+
+    fn call(id: &str) -> ContentBlock {
+        ContentBlock::ToolCall(ToolCall::from_value(id, "bash", json!({}), None))
+    }
+
+    #[test]
+    fn a_reply_without_visible_text_or_an_answered_call_is_not_sent() {
+        for content in [
+            Vec::new(),
+            vec![signed_thinking()],
+            vec![signed_thinking(), text(" \n")],
+            vec![signed_thinking(), call("unanswered")],
+        ] {
+            let entries = [user("first"), assistant(content.clone()), user("second")].map(stored);
+
+            let sent = for_model(&entries, PROVIDER, "m", true, true);
+
+            assert_eq!(sent, [user("first"), user("second")], "{content:?}");
+        }
+    }
+
+    #[test]
+    fn a_reply_with_text_or_an_answered_call_keeps_its_thinking() {
+        let answered = assistant(vec![signed_thinking(), call("a")]);
+        let visible = assistant(vec![signed_thinking(), text("Done.")]);
+        let entries = [answered, tool_result("a"), visible];
+
+        let sent = for_model(&entries.clone().map(stored), PROVIDER, "m", true, true);
+
+        assert_eq!(sent, entries);
+    }
 }

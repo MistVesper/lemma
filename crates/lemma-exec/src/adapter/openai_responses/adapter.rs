@@ -113,8 +113,6 @@ struct PromptCacheOptions<'req> {
 struct ResponsesBody<'req> {
     model: &'req str,
     input: Vec<InputItem<'req>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    instructions: Option<&'req str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     include: Vec<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -178,8 +176,7 @@ fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
     };
     let body = ResponsesBody {
         model: &req.model,
-        input: input::encode(&req.messages),
-        instructions: req.system_prompt.as_deref(),
+        input: input::encode(req),
         include,
         prompt_cache_key,
         tools,

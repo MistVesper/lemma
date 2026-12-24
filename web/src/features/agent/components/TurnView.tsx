@@ -1,12 +1,12 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ReplyView } from "@/gen/surface/ReplyView";
 import type { TurnView as Turn } from "@/gen/surface/TurnView";
 import { FailureLine } from "@/store/failure-notice";
-import { Button, cn, formatClockTime, formatDuration, Markdown } from "@/ui";
+import { Button, cn, formatClockTime, Markdown } from "@/ui";
 
 import { StepTimeline } from "./StepTimeline";
+import { TurnMeta } from "./TurnMeta";
 import { TurnReplyActions } from "./TurnReplyActions";
 
 export interface TurnViewProps {
@@ -101,7 +101,12 @@ export const TurnView = memo(function TurnView({
                 <div className="mt-2">
                     <TurnReplyActions
                         text={replyText}
-                        meta={replyMeta(reply)}
+                        meta={
+                            <TurnMeta
+                                reply={reply}
+                                usage={turn.usage}
+                            />
+                        }
                         onRegenerate={
                             onRegenerate === undefined ||
                             questionId === undefined
@@ -132,12 +137,3 @@ export const TurnView = memo(function TurnView({
         </div>
     );
 });
-
-/** The model of `reply` and how long it took, as far as either is known. */
-function replyMeta({ model, elapsedMs }: ReplyView): string | undefined {
-    const parts = [
-        model,
-        elapsedMs === undefined ? undefined : formatDuration(elapsedMs),
-    ].filter((part) => part !== undefined);
-    return parts.length > 0 ? parts.join(" · ") : undefined;
-}

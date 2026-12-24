@@ -39,6 +39,7 @@ impl Adapter for ToolThenOverWindow {
                     usage: Some(Usage {
                         input: self.input_tokens,
                         output: 0,
+                        ..Usage::default()
                     }),
                 }),
             ]

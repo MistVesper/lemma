@@ -5,10 +5,6 @@ export interface WindowCapabilities {
     toggleMaximize(): void;
 }
 
-export interface DirectoryPicker {
-    pick(): Promise<string | null>;
-}
-
 /** An open connection to the engine, carrying one JSON line per message. */
 export interface EngineChannel {
     send(line: string): void;
@@ -27,7 +23,5 @@ export interface PlatformAdapter {
      */
     openChannel(listener: EngineChannelListener): Promise<EngineChannel>;
     readonly window: WindowCapabilities;
-    /** Native directory picker; `null` in the browser. */
-    readonly directoryPicker: DirectoryPicker | null;
     readonly titlebarHeight: number;
 }

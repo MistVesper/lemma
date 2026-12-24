@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import io.github.mistvesper.lemma.ui.components.LemmaConfirmDialog
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenu
 import io.github.mistvesper.lemma.ui.components.LemmaDropdownMenuItem
-import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
 import lemma.mobile.shared.generated.resources.Res
@@ -20,8 +19,6 @@ import lemma.mobile.shared.generated.resources.common_delete
 import lemma.mobile.shared.generated.resources.icon_ellipsis_vertical
 import lemma.mobile.shared.generated.resources.icon_settings
 import lemma.mobile.shared.generated.resources.icon_trash_2
-import lemma.mobile.shared.generated.resources.provider_api_format
-import lemma.mobile.shared.generated.resources.provider_api_format_desc
 import lemma.mobile.shared.generated.resources.provider_delete_description
 import lemma.mobile.shared.generated.resources.provider_delete_provider
 import lemma.mobile.shared.generated.resources.provider_delete_title
@@ -79,17 +76,7 @@ internal fun ProviderDetailScreen(
         },
     ) {
         ProviderEnabledRow(enabled = provider.enabled, onChange = viewModel::setEnabled)
-        LemmaField(
-            label = stringResource(Res.string.provider_api_format),
-            description = stringResource(Res.string.provider_api_format_desc),
-        ) {
-            ApiFormatPicker(
-                apiFormat = provider.apiFormat,
-                options = listOf(provider.apiFormat),
-                onSelect = {},
-                enabled = false,
-            )
-        }
+        ProviderFormatField(provider = provider, onSwitch = viewModel::switchFormat)
         ProviderConnectionFields(
             apiFormat = provider.apiFormat,
             apiKey = viewModel.apiKey,

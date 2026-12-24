@@ -13,7 +13,7 @@ const OA_VERB: &[&str] = &["low", "medium", "high"];
 const OA_CACHE_MODES: &[&str] = &["implicit", "explicit"];
 const OC_CACHE_TTLS: &[&str] = &["30m"];
 const OA_RETENTION: &[&str] = &["in_memory", "24h"];
-const OA_TOOLS: &[&str] = &["auto", "none", "required", "required_first_step"];
+const OA_TOOLS: &[&str] = &["auto", "none", "required"];
 
 const U_EFFORT: UiSpec = ui(SL, "reasoning_effort");
 const U_THINK: UiSpec = ui(SL, "thinking.type");

@@ -26,6 +26,8 @@ pub(super) struct Candidate {
     pub(super) content: Option<Content>,
     #[serde(rename = "finishReason")]
     pub(super) finish_reason: Option<String>,
+    #[serde(rename = "finishMessage")]
+    pub(super) finish_message: Option<String>,
     #[serde(rename = "groundingMetadata")]
     pub(super) grounding: Option<GroundingMeta>,
     #[serde(rename = "urlContextMetadata")]
@@ -98,26 +100,43 @@ pub(super) struct ServerToolCall {
 #[derive(Deserialize)]
 pub(super) struct UsageMeta {
     #[serde(rename = "promptTokenCount")]
-    pub(super) prompt: Option<i64>,
+    prompt: Option<i64>,
+    #[serde(rename = "toolUsePromptTokenCount")]
+    tool_use_prompt: Option<i64>,
+    #[serde(rename = "cachedContentTokenCount")]
+    cached_content: Option<i64>,
     #[serde(rename = "candidatesTokenCount")]
-    pub(super) completion: Option<i64>,
+    candidates: Option<i64>,
+    #[serde(rename = "thoughtsTokenCount")]
+    thoughts: Option<i64>,
 }
 
 impl From<UsageMeta> for Usage {
     fn from(u: UsageMeta) -> Self {
         Self {
-            input: u.prompt.unwrap_or(0),
-            output: u.completion.unwrap_or(0),
+            input: u.prompt.unwrap_or(0) + u.tool_use_prompt.unwrap_or(0),
+            output: u.candidates.unwrap_or(0) + u.thoughts.unwrap_or(0),
+            cache_read: u.cached_content,
+            cache_write: None,
+            reasoning: u.thoughts,
         }
     }
 }
 
-pub(super) fn map_finish_reason(reason: &str) -> StopReason {
+/// The stop reason of a finished reply, or `None` for a reason that means Gemini gave the
+/// reply up, such as `MALFORMED_FUNCTION_CALL`.
+pub(super) fn map_finish_reason(reason: &str) -> Option<StopReason> {
     match reason {
-        "MAX_TOKENS" => StopReason::Length,
-        "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" | "IMAGE_SAFETY" => {
-            StopReason::ContentFilter
-        }
-        _ => StopReason::Stop,
+        "STOP" => Some(StopReason::Stop),
+        "MAX_TOKENS" => Some(StopReason::Length),
+        "SAFETY"
+        | "RECITATION"
+        | "BLOCKLIST"
+        | "PROHIBITED_CONTENT"
+        | "SPII"
+        | "IMAGE_SAFETY"
+        | "IMAGE_PROHIBITED_CONTENT"
+        | "IMAGE_RECITATION" => Some(StopReason::ContentFilter),
+        _ => None,
     }
 }

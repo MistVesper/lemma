@@ -78,10 +78,7 @@ impl Parser {
     }
 
     fn usage(&mut self) -> Option<Usage> {
-        self.usage.take().map(|u| Usage {
-            input: u.prompt_tokens,
-            output: u.completion_tokens,
-        })
+        self.usage.take().map(Usage::from)
     }
 
     fn end_tool(acc: &mut ToolAcc) -> StreamEvent {
@@ -185,16 +182,15 @@ impl Parser {
         complete_tools: bool,
     ) -> Result<Vec<StreamEvent>, ModelError> {
         let mut events = Vec::new();
-        if let Some(usage) = chunk.usage {
+        self.record_glm_search(chunk.web_search);
+        let (delta, finish_reason, choice_usage) = match chunk.choices.into_iter().next() {
+            Some(choice) => (choice.delta, choice.finish_reason, choice.usage),
+            None => (None, None, None),
+        };
+        if let Some(usage) = chunk.usage.or(choice_usage) {
             self.usage = Some(usage);
         }
-        self.record_glm_search(chunk.web_search);
-        let choice = chunk.choices.into_iter().next();
-        let finish_reason = choice
-            .as_ref()
-            .and_then(|c| c.finish_reason.as_deref())
-            .map(str::to_owned);
-        if let Some(delta) = choice.and_then(|c| c.delta) {
+        if let Some(delta) = delta {
             let reasoning = delta
                 .reasoning_content
                 .or(delta.reasoning)

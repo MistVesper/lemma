@@ -39,6 +39,7 @@ internal fun OpenedCode(turns: List<TurnView>, code: SessionSheet.Code, onDismis
 internal fun OpenedTree(
     session: OpenSession,
     navigable: Boolean,
+    labelable: Boolean,
     onSelect: (TreeRow) -> Unit,
     onSaveLabel: (id: String, label: String) -> Unit,
     onDismiss: () -> Unit,
@@ -52,6 +53,7 @@ internal fun OpenedTree(
             rows = it,
             pathCount = session.status.pathCount,
             navigable = navigable,
+            labelable = labelable,
             onSelect = onSelect,
             onSaveLabel = onSaveLabel,
             onDismiss = onDismiss,

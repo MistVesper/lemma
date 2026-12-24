@@ -18,12 +18,18 @@ failure:
     directoryNotFound:
       en: "This directory doesn't exist, choose another one"
       zh: "该目录不存在，请重新选择"
+    dataDirForbidden:
+      en: "Lemma's data directory can't be added to a session, choose another directory"
+      zh: "不能将 Lemma 的数据目录添加到会话，请选择其他目录"
     modelNotFound:
       en: "This model can't be found, choose another one"
       zh: "找不到该模型，请选择其他模型"
     sessionBusy:
       en: "Wait for the current reply to finish"
       zh: "请等待当前回复结束后再操作"
+    sessionControlledElsewhere:
+      en: "Another window controls this session, take control to make changes"
+      zh: "该会话正由其他窗口控制，请先接管再操作"
     apiKeyRequired:
       en: "Save an API key before enabling this provider"
       zh: "请先保存 API 密钥再启用该服务商"
@@ -74,6 +80,9 @@ failure:
     providerBaseUrl:
       en: "Base URL"
       zh: "接口地址"
+    providerApiFormat:
+      en: "API format"
+      zh: "API 格式"
     modelId:
       en: "Model ID"
       zh: "模型 ID"

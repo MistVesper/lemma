@@ -1,104 +1,83 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { showFailureToast } from "@/store/failure-toast";
+import { useNewSessionDirectories } from "@/features/session";
 import { AnchoredPicker, PickerTrigger } from "@/ui";
 import type { AnchoredPickerItem } from "@/ui";
 
+import { directoriesLabel } from "../directories-label";
 import { lastPathSegment } from "../path-segment";
+import { DirectoryDialog } from "./DirectoryDialog";
 
-/** Workspace directory selection state and callbacks for a new session. */
-export interface SessionDirectoryControl {
-    directory: string | undefined;
-    recentDirectories: string[];
-    canPickDirectory: boolean;
-    onSelectDirectory?: ((dir: string | undefined) => void) | undefined;
-    onPickDirectory?: (() => Promise<string | undefined>) | undefined;
-}
-
-interface SessionDirectoryPickerProps {
-    directoryControl: SessionDirectoryControl;
-}
-
-/** Interactive session directory picker popover for the new-session composer. */
-export function SessionDirectoryPicker({
-    directoryControl,
-}: SessionDirectoryPickerProps) {
+/**
+ * Directories of the new session: a popover that binds and unbinds recent
+ * directories, and a dialog that browses the engine's host for others.
+ */
+export function SessionDirectoryPicker() {
     const { t } = useTranslation();
+    const { directories, recentDirectories, selectDirectories } =
+        useNewSessionDirectories();
     const [open, setOpen] = useState(false);
-    const {
-        directory,
-        recentDirectories,
-        canPickDirectory,
-        onSelectDirectory,
-        onPickDirectory,
-    } = directoryControl;
+    const [browsing, setBrowsing] = useState(false);
 
-    const label =
-        directory === undefined
-            ? t("sidebar.defaultWorkspace")
-            : lastPathSegment(directory);
-
-    const directories =
-        directory !== undefined && !recentDirectories.includes(directory)
-            ? [directory, ...recentDirectories]
-            : recentDirectories;
-
+    const choices = [...new Set([...directories, ...recentDirectories])];
     const items: AnchoredPickerItem[] = [
         {
             id: "__default__",
             label: t("sidebar.defaultWorkspace"),
-            selected: directory === undefined,
-            onSelect: () => {
-                onSelectDirectory?.(undefined);
-            },
+            selected: directories.length === 0,
+            onSelect: () => selectDirectories([]),
         },
-        ...directories.map((dir) => ({
-            id: dir,
-            label: lastPathSegment(dir),
-            sublabel: dir,
-            mono: true,
-            selected: dir === directory,
-            onSelect: () => {
-                onSelectDirectory?.(dir);
-            },
-        })),
+        ...choices.map((directory) => {
+            const selected = directories.includes(directory);
+            return {
+                id: directory,
+                label: lastPathSegment(directory),
+                sublabel: directory,
+                mono: true,
+                selected,
+                onSelect: () =>
+                    selectDirectories(
+                        selected
+                            ? directories.filter((kept) => kept !== directory)
+                            : [...directories, directory],
+                    ),
+            };
+        }),
     ];
 
-    const footerAction =
-        canPickDirectory && onPickDirectory !== undefined
-            ? {
-                  label: t("session.chooseOtherDirectory"),
-                  onSelect: () => {
-                      void (async () => {
-                          try {
-                              const picked = await onPickDirectory();
-                              if (picked !== undefined) {
-                                  onSelectDirectory?.(picked);
-                              }
-                          } catch (error) {
-                              showFailureToast(error, t);
-                          }
-                      })();
-                  },
-              }
-            : undefined;
-
     return (
-        <AnchoredPicker
-            open={open}
-            onOpenChange={setOpen}
-            side="top"
-            searchPlaceholder={t("session.filterDirectories")}
-            emptyText={t("session.noMatchingDirectories")}
-            groups={[{ id: "directories", items }]}
-            footerAction={footerAction}
-            trigger={
-                <PickerTrigger
-                    label={label}
-                    chevron
+        <>
+            <AnchoredPicker
+                open={open}
+                onOpenChange={setOpen}
+                side="top"
+                searchPlaceholder={t("session.filterDirectories")}
+                emptyText={t("session.noMatchingDirectories")}
+                groups={[{ id: "directories", items }]}
+                footerAction={{
+                    label: t("session.chooseOtherDirectory"),
+                    onSelect: () => setBrowsing(true),
+                }}
+                trigger={
+                    <PickerTrigger
+                        label={directoriesLabel(directories, t)}
+                        chevron
+                    />
+                }
+            />
+            {browsing && (
+                <DirectoryDialog
+                    directories={directories}
+                    editable
+                    saving={false}
+                    onSave={(next) => {
+                        selectDirectories(next);
+                        setBrowsing(false);
+                    }}
+                    onClose={() => setBrowsing(false)}
                 />
-            }
-        />
+            )}
+        </>
     );
 }

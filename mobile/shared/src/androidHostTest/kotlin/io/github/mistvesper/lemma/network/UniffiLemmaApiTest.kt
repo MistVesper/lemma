@@ -9,6 +9,7 @@ import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListMessagesReply
@@ -22,11 +23,14 @@ import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionEvent
 import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SetMessageLabelRequest
 import io.github.mistvesper.lemma.core.SetSessionLeafRequest
+import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
@@ -45,6 +49,7 @@ import io.github.mistvesper.lemma.ui.agent.OpenSession
 import io.github.mistvesper.lemma.ui.agent.SessionHost
 import io.github.mistvesper.lemma.uniffi.LemmaEngine
 import java.net.InetAddress
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -54,6 +59,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -112,8 +118,8 @@ class UniffiLemmaApiTest {
     @Test
     fun sessionsListMostRecentlyUpdatedFirst() = runTest {
         val api = api()
-        val first = api.createSession()
-        val second = api.createSession()
+        val first = api.createSession(emptyList())
+        val second = api.createSession(emptyList())
 
         assertEquals(listOf(second.id, first.id), api.listSessions().map { it.id })
     }
@@ -121,7 +127,7 @@ class UniffiLemmaApiTest {
     @Test
     fun draftsAreKeptPerSessionUntilClearedOrTheirSessionIsDeleted() = runTest {
         val api = api()
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
         api.setDraft(session.id, "half a thought")
         api.setDraft(null, "next session")
@@ -145,6 +151,7 @@ class UniffiLemmaApiTest {
             api.updateProvider(
                 UpdateProviderRequest(
                     id = created.id,
+                    apiFormat = null,
                     name = "Renamed",
                     baseUrl = null,
                     apiKey = null,
@@ -161,6 +168,7 @@ class UniffiLemmaApiTest {
         assertEquals("vendor", created.identifier)
         assertEquals("Vendor", created.name)
         assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, created.apiFormat)
+        assertEquals(listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS), created.formats)
         assertEquals(vendorUrl, created.baseUrl)
         assertEquals("", created.apiPath)
         assertEquals("sk-1", created.apiKey)
@@ -178,13 +186,10 @@ class UniffiLemmaApiTest {
     @Test
     fun predefinedProviderUpdatesOnlyItsUserControlledFields() = runTest {
         val api = api()
-        val initial =
-            api.listProviders().providers.first {
-                it.source == ProviderSource.PREDEFINED && it.identifier == "deepseek-anthropic"
-            }
+        val initial = api.deepSeek()
 
-        assertEquals("DeepSeek (Anthropic)", initial.name)
-        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, initial.apiFormat)
+        assertEquals("DeepSeek", initial.name)
+        assertEquals(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, initial.apiFormat)
         assertEquals(
             listOf("deepseek-flash", "deepseek-v4-pro"),
             initial.models.map { it.id },
@@ -192,28 +197,45 @@ class UniffiLemmaApiTest {
         assertTrue(initial.models.all { it.capabilities.tools })
         assertEquals("", initial.apiKey)
         assertFalse(initial.enabled)
-        fun patch(apiKey: String?, enabled: Boolean?) =
-            UpdateProviderRequest(
-                id = initial.id,
-                name = null,
-                baseUrl = null,
-                apiKey = apiKey,
-                enabled = enabled,
-                apiPath = null,
-                modelsPath = null,
-                models = null,
-            )
 
-        val rejected = assertFailsWith<ServiceException> { api.updateProvider(patch(null, true)) }
+        val rejected =
+            assertFailsWith<ServiceException> {
+                api.updateProvider(patch(initial.id, enabled = true))
+            }
         assertEquals(FailureReason.ApiKeyRequired, rejected.answered().reason)
 
-        val keyed = api.updateProvider(patch("sk-deepseek", null))
-        val updated = api.updateProvider(patch(null, true))
+        val keyed = api.updateProvider(patch(initial.id, apiKey = "sk-deepseek"))
+        val updated = api.updateProvider(patch(initial.id, enabled = true))
 
         assertEquals("sk-deepseek", keyed.apiKey)
         assertFalse(keyed.enabled)
         assertEquals("sk-deepseek", updated.apiKey)
         assertTrue(updated.enabled)
+    }
+
+    @Test
+    fun predefinedProviderSwitchesBetweenItsFormatsAndRefusesOthers() = runTest {
+        val api = api()
+        val id = api.deepSeek().id
+        val chat = api.updateProvider(patch(id, apiKey = "sk-deepseek"))
+
+        val messages = api.updateProvider(patch(id, ApiFormat.ANTHROPIC_MESSAGES))
+        val refused =
+            assertFailsWith<ServiceException> {
+                api.updateProvider(patch(id, ApiFormat.GOOGLE_GENERATIVE_AI))
+            }
+        val switchedBack = api.updateProvider(patch(id, ApiFormat.OPEN_AI_CHAT_COMPLETIONS))
+
+        assertEquals(
+            listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS, ApiFormat.ANTHROPIC_MESSAGES),
+            chat.formats,
+        )
+        assertEquals(ApiFormat.ANTHROPIC_MESSAGES, messages.apiFormat)
+        assertEquals("sk-deepseek", messages.apiKey)
+        assertNotEquals(chat.baseUrl, messages.baseUrl)
+        val reason = assertIs<FailureReason.InvalidFields>(refused.answered().reason)
+        assertEquals(listOf(Field.ProviderApiFormat), reason.v1.map { it.field })
+        assertEquals(chat.baseUrl to chat.models, switchedBack.baseUrl to switchedBack.models)
     }
 
     @Test
@@ -295,13 +317,16 @@ class UniffiLemmaApiTest {
     }
 
     @Test
-    fun aTurnStreamsBatchedFramesPersistsMessagesAndReportsStatuses() = runTest {
+    fun aTurnStreamsBatchedFramesPersistsMessagesAndListsItsEnd() = runTest {
         val api = api()
         val provider = api.createProvider(vendorRequest("answer"))
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
         assertTrue(api.listMessages(session.id).messages.isEmpty())
-        val statusDeferred = async(Dispatchers.IO) { api.watchSessionStatuses().first() }
+        val listing =
+            async(Dispatchers.IO) {
+                api.watchSessions().first { frame -> frame.sessions.any { it.lastRun != null } }
+            }
 
         val sent =
             api.sendInput(
@@ -332,15 +357,16 @@ class UniffiLemmaApiTest {
         assertTrue(tree.messages.all { it.createdAt > 0L })
         assertEquals(tree.messages, activePath(tree.messages, tree.leafId))
 
-        val statusBatch = statusDeferred.await()
-        assertTrue(statusBatch.any { it.sessionId == session.id })
+        val listed = listing.await().sessions.single()
+        assertEquals(session.id to TurnOutcome.Done, listed.id to listed.lastRun?.outcome)
+        assertNull(listed.activeMessageId)
     }
 
     @Test
     fun aTurnSentAtTheRootBranchesAndTheLeafAndLabelsMove() = runTest {
         val api = api()
         val provider = api.createProvider(vendorRequest("answer"))
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
         api.sendInput(inputRequest(session.id, provider.id, "answer", "hi", InputDelivery.START))
         val firstEvents = api.watchSession(session.id).toList().flatMap { it.events }
         val branchSent =
@@ -379,7 +405,7 @@ class UniffiLemmaApiTest {
     fun aTurnWithAToolCallStreamsAndStoresOrderedBlocksAndDetails() = runTest {
         val api = api()
         val provider = api.createProvider(vendorRequest("tool"))
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
         api.sendInput(
             inputRequest(session.id, provider.id, "tool", "save a note", InputDelivery.START)
@@ -428,7 +454,7 @@ class UniffiLemmaApiTest {
     fun aRunningTurnReplaysAfterSeqQueuesInputsAndClosesCleanlyOnceAborted() = runTest {
         val api = api()
         val provider = api.createProvider(vendorRequest("hang", "answer"))
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
         suspend fun send(model: String, content: String, delivery: InputDelivery) =
             api.sendInput(inputRequest(session.id, provider.id, model, content, delivery))
 
@@ -491,7 +517,7 @@ class UniffiLemmaApiTest {
     @Test
     fun sessionsAreRenamedAndDeleted() = runTest {
         val api = api()
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
         val renamed = api.renameSession(session.id, "Trip")
         val listed = api.listSessions()
@@ -510,6 +536,36 @@ class UniffiLemmaApiTest {
     }
 
     @Test
+    fun aSessionIsBoundToListedDirectoriesOutsideTheDataDirectory() = runTest {
+        val data = dataDir.newFolder()
+        val host = dataDir.newFolder().toPath()
+        listOf("notes", "Code").forEach { Files.createDirectory(host.resolve(it)) }
+        val api = UniffiLemmaApi(LemmaEngine.open(data.path).also { engines += it })
+
+        val listed = api.listDirectories(host.toString())
+        val (code, notes) = listed.entries.map { it.path }
+        val session = api.createSession(listOf(notes))
+        val both = api.setSessionDirectories(session.id, listOf(notes, code))
+        val refused =
+            assertFailsWith<ServiceException> {
+                api.setSessionDirectories(session.id, listOf(data.path))
+            }
+        val kept = api.listSessions().single().directories
+        val cleared = api.setSessionDirectories(session.id, emptyList())
+        val unlisted = assertFailsWith<ServiceException> { api.listDirectories(data.path) }
+
+        assertEquals(listOf("Code", "notes"), listed.entries.map { it.name })
+        assertNotNull(listed.parent)
+        assertEquals(listOf(notes), session.directories)
+        assertEquals(listOf(code, notes), both.directories)
+        assertEquals(FailureReason.DataDirForbidden, refused.answered().reason)
+        assertEquals(both.directories, kept)
+        assertEquals(emptyList(), cleared.directories)
+        assertEquals(FailureReason.DataDirForbidden, unlisted.answered().reason)
+        assertTrue(api.listDirectories(null).entries.isNotEmpty())
+    }
+
+    @Test
     fun connectionFieldsUpdateAndAnEmptyPatchKeepsTheProvider() = runTest {
         val api = api()
         val created = api.createProvider(vendorRequest("answer"))
@@ -518,6 +574,7 @@ class UniffiLemmaApiTest {
             api.updateProvider(
                 UpdateProviderRequest(
                     id = created.id,
+                    apiFormat = null,
                     name = null,
                     baseUrl = "https://proxy.example.com/v1",
                     apiKey = "sk-2",
@@ -531,6 +588,7 @@ class UniffiLemmaApiTest {
             api.updateProvider(
                 UpdateProviderRequest(
                     id = created.id,
+                    apiFormat = null,
                     name = null,
                     baseUrl = null,
                     apiKey = null,
@@ -551,7 +609,7 @@ class UniffiLemmaApiTest {
     fun aFailingVendorEndsTheTurnWithItsError() = runTest {
         val api = api()
         val provider = api.createProvider(vendorRequest("broken"))
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
         api.sendInput(inputRequest(session.id, provider.id, "broken", "hi", InputDelivery.START))
         val events = api.watchSession(session.id).toList().flatMap { it.events }
@@ -564,7 +622,7 @@ class UniffiLemmaApiTest {
     fun anAbortedTurnEndsAsAborted() = runTest {
         val api = api()
         val provider = api.createProvider(vendorRequest("hang"))
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
         api.sendInput(inputRequest(session.id, provider.id, "hang", "hi", InputDelivery.START))
         var aborted = false
@@ -590,18 +648,29 @@ class UniffiLemmaApiTest {
     @Test
     fun aWatchCancelledWhileItsNextIsPendingCanBeSubscribedAgain() = runTest {
         val api = api()
-        val provider = api.createProvider(vendorRequest("answer"))
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
-        val pending = launch(Dispatchers.IO) { api.watchSessionStatuses().collect {} }
+        val pending = launch(Dispatchers.IO) { api.watchSessions().collect {} }
         withContext(Dispatchers.IO) { delay(500) }
         pending.cancelAndJoin()
 
-        val statuses = async(Dispatchers.IO) { api.watchSessionStatuses().first() }
-        api.sendInput(inputRequest(session.id, provider.id, "answer", "hi", InputDelivery.START))
-        api.watchSession(session.id).toList()
+        assertEquals(listOf(session.id), api.listSessions().map { it.id })
+    }
 
-        assertTrue(statuses.await().any { it.sessionId == session.id })
+    @Test
+    fun controlOfASessionIsGivenUpAndTakenAgain() = runTest {
+        val api = api()
+        val session = api.createSession(emptyList())
+        val created = api.listSessions().single().control
+
+        api.releaseControl(session.id)
+        val released = api.listSessions().single().control
+        val taken = api.takeControl(session.id).control
+
+        assertEquals(
+            listOf(SessionControl.YOURS, SessionControl.FREE, SessionControl.YOURS),
+            listOf(created, released, taken),
+        )
     }
 
     @Test
@@ -615,12 +684,24 @@ class UniffiLemmaApiTest {
 
                 override fun restoreDraft(sessionId: String, text: String) = Unit
 
+                override fun dropUnsavedDraft(sessionId: String) = Unit
+
+                override suspend fun awaitSavedDraft(sessionId: String) = Unit
+
                 override fun notify(failure: ClientFailure) {
                     failures += failure
                 }
             }
         val lane = Dispatchers.Default.limitedParallelism(1)
-        val session = OpenSession(api.createSession().id, api, this, lane, host)
+        val session =
+            OpenSession(
+                id = api.createSession(emptyList()).id,
+                api = api,
+                parent = this,
+                lane = lane,
+                host = host,
+                after = null,
+            )
         val target =
             TurnTarget(
                 ModelChoice(provider.id, "tool"),
@@ -649,7 +730,7 @@ class UniffiLemmaApiTest {
         val directory = dataDir.newFolder().path
         val engine = LemmaEngine.open(directory).also { engines += it }
         val api = UniffiLemmaApi(engine)
-        val session = api.createSession()
+        val session = api.createSession(emptyList())
 
         engine.shutdown()
 
@@ -728,6 +809,31 @@ class UniffiLemmaApiTest {
     }
 }
 
+/** The built-in DeepSeek provider. */
+private suspend fun UniffiLemmaApi.deepSeek(): Provider =
+    listProviders().providers.first {
+        it.source == ProviderSource.PREDEFINED && it.identifier == "deepseek"
+    }
+
+/** A request that changes only the given fields of provider [id]. */
+private fun patch(
+    id: String,
+    apiFormat: ApiFormat? = null,
+    apiKey: String? = null,
+    enabled: Boolean? = null,
+) =
+    UpdateProviderRequest(
+        id = id,
+        apiFormat = apiFormat,
+        name = null,
+        baseUrl = null,
+        apiKey = apiKey,
+        enabled = enabled,
+        apiPath = null,
+        modelsPath = null,
+        models = null,
+    )
+
 private fun List<Provider>.customOnly(): List<Provider> = filterNot {
     it.source == ProviderSource.PREDEFINED
 }
@@ -740,6 +846,9 @@ private inline fun <reified T : SessionEventKind> List<SessionEvent>.kinds(): Li
 private fun Message.text(): String = assertIs<ContentBlock.Text>(blocks.single()).v1
 
 private fun ServiceException.answered(): Failure = assertIs<ClientFailure.Answered>(failure).v1
+
+/** The sessions of the first frame of a new watch. */
+private suspend fun UniffiLemmaApi.listSessions(): List<Session> = watchSessions().first().sessions
 
 private suspend fun UniffiLemmaApi.listMessages(sessionId: String): ListMessagesReply =
     assertIs<Reply.ListMessages>(call(Request.ListMessages(ListMessagesRequest(sessionId)))).v1

@@ -64,7 +64,9 @@ impl Chat {
         );
         let session = call!(
             engine,
-            CreateSession(CreateSessionRequest { directory: None })
+            CreateSession(CreateSessionRequest {
+                directories: Vec::new()
+            })
         );
         Ok(Self {
             engine,
@@ -153,7 +155,7 @@ pub(crate) fn started(watch: Result<Watch, Failure>) -> Watch {
 pub(crate) async fn next_frame(watch: &Watch) -> Option<SessionFrame> {
     match watch.next().await? {
         WatchFrame::WatchSession(frame) => Some(frame),
-        other @ WatchFrame::WatchSessionStatuses(_) => panic!("not a session frame: {other:?}"),
+        other @ WatchFrame::WatchSessions(_) => panic!("not a session frame: {other:?}"),
     }
 }
 

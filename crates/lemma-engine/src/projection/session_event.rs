@@ -1,8 +1,8 @@
 use lemma_core::{WebSearchContent, wire};
 
 use crate::agent::{
-    QueueDelivery, QueuedInput, SessionEvent, SessionEventKind, SessionStatusSnapshot, TurnOutcome,
-    WatchFrame,
+    ConnectionId, EndedRun, QueueDelivery, QueuedInput, SessionEvent, SessionEventKind,
+    SessionListChange, SessionRow, TurnOutcome, WatchFrame,
 };
 use crate::projection::message::{message, web_search};
 
@@ -15,12 +15,50 @@ pub(crate) fn session_frame(frame: WatchFrame) -> wire::SessionFrame {
     }
 }
 
-pub(crate) fn session_status(status: SessionStatusSnapshot) -> wire::SessionStatus {
-    wire::SessionStatus {
-        session_id: status.session_id.to_string(),
-        active_message_id: status.active_message_id.map(|id| id.to_string()),
-        last_outcome: status.last_outcome.map(turn_outcome),
-        updated_at: status.updated_at.timestamp_millis(),
+/// `change` as `viewer` sees it.
+pub(crate) fn session_list_frame(
+    change: SessionListChange,
+    viewer: ConnectionId,
+) -> wire::SessionListFrame {
+    let rows = change.rows.into_iter();
+    wire::SessionListFrame {
+        reset: change.reset,
+        sessions: rows.map(|row| session(row, viewer)).collect(),
+        deleted: change.deleted.iter().map(ToString::to_string).collect(),
+    }
+}
+
+/// `row` as `viewer` sees it.
+pub(crate) fn session(row: SessionRow, viewer: ConnectionId) -> wire::Session {
+    let stored = row.session;
+    wire::Session {
+        id: stored.id.to_string(),
+        title: stored.title,
+        leaf_id: stored.leaf_id.map(|id| id.to_string()),
+        updated_at: stored.updated_at.timestamp_millis(),
+        directories: stored.directories,
+        active_message_id: row.active_message_id.map(|id| id.to_string()),
+        last_run: row.last_run.map(ended_run),
+        control: session_control(row.controller, viewer),
+        draft: row.draft,
+    }
+}
+
+pub(crate) fn session_control(
+    controller: Option<ConnectionId>,
+    viewer: ConnectionId,
+) -> wire::SessionControl {
+    match controller {
+        None => wire::SessionControl::Free,
+        Some(controller) if controller == viewer => wire::SessionControl::Yours,
+        Some(_) => wire::SessionControl::Elsewhere,
+    }
+}
+
+fn ended_run(run: EndedRun) -> wire::EndedRun {
+    wire::EndedRun {
+        outcome: turn_outcome(run.outcome),
+        ended_at: run.ended_at.timestamp_millis(),
     }
 }
 
@@ -93,7 +131,7 @@ fn event_kind(kind: SessionEventKind) -> wire::SessionEventKind {
             output_delta,
         }),
         SessionEventKind::MessageSettled { message: settled } => {
-            wire::SessionEventKind::MessageSettled(message(&settled))
+            wire::SessionEventKind::MessageSettled(Box::new(message(&settled)))
         }
         SessionEventKind::WebSearchStarted {
             block_index,

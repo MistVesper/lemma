@@ -91,7 +91,7 @@ mod tests {
                 id: Uuid::from_u128(900),
                 title: String::new(),
                 leaf_id: messages.last().map(|message| message.id),
-                directory: None,
+                directories: Vec::new(),
                 updated_at: now(),
             };
             Self {
@@ -111,10 +111,12 @@ mod tests {
                 turn: turn(number),
                 delivery,
                 branch,
+                directories: Arc::default(),
                 cancel: CancelToken::new(),
             };
             let run = self.run.as_ref();
-            let change = transition::accept(&self.tree, run, input, now(), Uuid::new_v4)?;
+            let now = now().fixed_offset();
+            let change = transition::accept(&self.tree, run, input, now, Uuid::new_v4)?;
             self.apply(change);
             Ok(())
         }
@@ -126,7 +128,8 @@ mod tests {
         fn report(&mut self, input: Input) -> TestResult {
             let run = self.run.as_ref().ok_or("no active run")?;
             let ids = &mut self.ids;
-            let change = transition::settle(&self.tree, run, input, now(), || next_id(ids));
+            let now = now().fixed_offset();
+            let change = transition::settle(&self.tree, run, input, now, || next_id(ids));
             self.apply(change);
             Ok(())
         }
@@ -324,6 +327,7 @@ mod tests {
             turn: turn(1),
             steer: VecDeque::new(),
             follow_up: VecDeque::new(),
+            directories: Arc::default(),
             cancel: CancelToken::new(),
         });
 

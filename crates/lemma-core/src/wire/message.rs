@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::failure::Failure;
+use crate::usage::Usage;
 use crate::wire::content_block::ContentBlock;
 
 /// One settled message in a session's tree.
@@ -24,6 +25,9 @@ pub struct Message {
     /// Model id that generated an assistant message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Tokens an assistant message consumed and produced, when the provider reported them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
     /// How the message settled.
     pub status: MessageStatus,
     /// When the message was created.

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
@@ -69,10 +70,13 @@ import io.github.mistvesper.lemma.core.QueueDelivery
 import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
+import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.WebSearchSource
 import io.github.mistvesper.lemma.data.SettingsRepository
+import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.StepDetail
 import io.github.mistvesper.lemma.surface.StepLabel
 import io.github.mistvesper.lemma.surface.TurnState
@@ -84,6 +88,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -225,6 +230,8 @@ class SessionStageTest {
                 SessionSheet.None,
                 SessionSheet.ModelPicker,
                 SessionSheet.Tree,
+                SessionSheet.Usage,
+                SessionSheet.Directories,
                 SessionSheet.Step("step-1"),
                 SessionSheet.Code("msg-1", 3),
             )
@@ -313,6 +320,67 @@ class SessionStageTest {
     }
 
     @Test
+    fun theUsageButtonShowsTheContextAndOpensTheTokensOfEveryReply() {
+        api.onListMessages = { usedTree() }
+        openSession(showStage())
+
+        compose.onNodeWithText("20k / 1M context").performClick()
+
+        compose.onNodeWithText("Token usage").assertIsDisplayed()
+        for ((label, tokens) in
+            listOf(
+                "Input" to "32.3k",
+                "Cache read" to "8k",
+                "Output" to "1.3k",
+                "Reasoning" to "500",
+            )) {
+            compose.onNode(hasText(label) and hasText(tokens)).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Cache write").assertDoesNotExist()
+        compose.onAllNodesWithText("20k / 1M context").assertCountEquals(2)
+        Espresso.pressBack()
+        compose.onNodeWithText("Token usage").assertDoesNotExist()
+    }
+
+    @Test
+    fun theUsageButtonShowsTheTotalWhileNoModelTellsItsContextWindow() {
+        api.onListProviders = { emptyList() }
+        api.onListMessages = { usedTree() }
+        openSession(showStage())
+
+        compose.onNodeWithText("32.3k in · 1.3k out").performClick()
+
+        compose.onNodeWithText("Token usage").assertIsDisplayed()
+        compose.onNodeWithText("context", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSessionWithoutReportedTokensHasNoUsageButton() {
+        api.onListMessages = {
+            sampleMessageTree(listOf(userMessage("q1", "Hi"), reply("a1", "q1", "Hello")))
+        }
+        openSession(showStage())
+
+        compose.onNodeWithText("Hello").assertIsDisplayed()
+        compose.onNodeWithText("context", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(" in · ", substring = true).assertDoesNotExist()
+    }
+
+    /** Two turns whose replies reported their tokens, the first one those read from a cache. */
+    private fun usedTree(): ListMessagesReply =
+        sampleMessageTree(
+            listOf(
+                userMessage("q1", "Hi"),
+                reply("a1", "q1", "Hello")
+                    .copy(usage = usageOf(input = 12_345, output = 300, cacheRead = 8_000)),
+                userMessage("q2", "More", parentId = "a1"),
+                reply("a2", "q2", "Sure")
+                    .copy(usage = usageOf(input = 20_000, output = 1_000, reasoning = 500)),
+            )
+        )
+
+    @Test
+    @Config(qualifiers = TALL_SCREEN)
     fun aCodeBlockInAReplyOpensInASheetTitledWithItsLanguage() {
         val answer = "Run:\n\n```kotlin\nval x = 1\n```\n\nThen:\n\n```\nls -la\n```\n\nDone."
         api.onWatchSession = { _, _, _ ->
@@ -1059,5 +1127,33 @@ class SessionStageTest {
         compose.onNodeWithText("Tree · 2 paths").assertIsDisplayed()
         compose.onNodeWithText("Restore branch").assertDoesNotExist()
         assertTrue(api.calls.none { it.name == "setSessionLeaf" })
+    }
+
+    @Test
+    @Config(qualifiers = TALL_SCREEN)
+    fun anObservedSessionShowsTheDraftOfItsWriterUntilATapTakesOver() {
+        api.onWatchSession = { _, _, _ -> flow { awaitCancellation() } }
+        api.onListMessages = {
+            forkedTree(running = true)
+                .copy(control = SessionControl.ELSEWHERE, draft = "typed elsewhere")
+        }
+        val taking = CompletableDeferred<Session>()
+        api.onTakeControl = { taking.await() }
+        val viewModel = showStage()
+        openSession(viewModel)
+
+        waitForText("typed elsewhere")
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("Stop").performClick()
+        compose.waitUntil { api.calls.any { it.name == "abortSession" } }
+
+        compose.onNodeWithText("Read-only here · tap to take over").performClick()
+        waitForText("Taking over…")
+        taking.complete(sampleSession("trip", "Trip").copy(draft = "typed elsewhere"))
+        compose.waitUntil { viewModel.control == ComposerControl.ACTIVE }
+
+        compose.onNodeWithText("Taking over…").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        assertEquals(emptyList(), api.draftWrites)
     }
 }

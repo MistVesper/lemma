@@ -1,11 +1,11 @@
 export { SessionList } from "./components/SessionList";
+export { followSession, listDirectories } from "./store";
 export {
-    type SessionDirectoryState,
-    useSessionDirectory,
-} from "./useSessionDirectory";
+    useNewSessionDirectories,
+    useSessionDirectories,
+} from "./useSessionDirectories";
 export {
     createSession,
-    markSessionSeen,
     refreshSessions,
-    stopSessionStatusWatch,
+    setSessionDirectories,
 } from "./useSessions";

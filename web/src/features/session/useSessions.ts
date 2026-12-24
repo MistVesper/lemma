@@ -1,27 +1,32 @@
 import { createLoadedHook } from "@/store/loaded-hook";
 
-import { stopSessionStatusWatch, useSessionStore } from "./store";
-
-export { stopSessionStatusWatch };
+import { useSessionStore } from "./store";
 
 export function refreshSessions(): Promise<void> {
     return useSessionStore.getState().refresh();
 }
 
 /**
- * Creates an empty session, optionally bound to `directory`, and returns its
- * id.
+ * Creates an empty session bound to `directories`, or with a generated
+ * workspace when there are none, and returns its id.
  */
-export function createSession(directory?: string): Promise<string> {
-    return useSessionStore.getState().create(directory);
+export function createSession(directories: string[]): Promise<string> {
+    return useSessionStore.getState().create(directories);
+}
+
+/**
+ * Binds session `id` to `directories`, or to its generated workspace when there
+ * are none; the engine refuses it during a run.
+ */
+export function setSessionDirectories(
+    id: string,
+    directories: string[],
+): Promise<void> {
+    return useSessionStore.getState().setDirectories(id, directories);
 }
 
 export const useSessions = createLoadedHook(useSessionStore);
 
 export function setViewingSession(id: string | null): void {
     useSessionStore.getState().setViewing(id);
-}
-
-export function markSessionSeen(id: string): void {
-    useSessionStore.getState().markSeen(id);
 }

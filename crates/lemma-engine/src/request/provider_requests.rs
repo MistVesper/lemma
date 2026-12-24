@@ -52,6 +52,7 @@ impl<C: Connector> RequestHandler<C> {
         let id = parse_id(&request.id)?;
         let (models, out_of_range) = request.models.map(model_rows::into_stored).unzip();
         let input = UpdateProviderInput {
+            api_format: request.api_format,
             name: request.name,
             base_url: request.base_url,
             api_key: request.api_key,
@@ -144,7 +145,7 @@ impl<C: Connector> RequestHandler<C> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::error::Error;
     use std::sync::Arc;
     use std::{env, fs};
@@ -152,7 +153,7 @@ mod tests {
     use lemma_core::wire::{NewModelsRequest, Reply, Request};
     use lemma_core::{
         Adapter, ApiFormat, BoxEventStream, Connector, Endpoint, Failure, FailureReason,
-        ModelError, ModelRegistry, ModelRequest, RegistryProvider,
+        ModelError, ModelRegistry, ModelRequest, RegistryModel, RegistryProvider,
     };
     use lemma_exec::adapter::ReqwestTransport;
     use lemma_store::provider::ProviderService;
@@ -160,7 +161,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::RequestHandler;
-    use crate::agent::Agent;
+    use crate::agent::{Agent, ConnectionId};
 
     fn offline() -> ModelError {
         ModelError::new(Failure::new(
@@ -193,10 +194,14 @@ mod tests {
         }
 
         async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
+            let published = RegistryModel {
+                context_window: Some(123_456),
+                ..RegistryModel::default()
+            };
             Ok(ModelRegistry {
                 providers: vec![RegistryProvider {
-                    api_url: "https://api.anthropic.com".to_owned(),
-                    context_windows: HashMap::from([("claude-a".to_owned(), 123_456)]),
+                    api_urls: vec!["https://api.anthropic.com/v1".to_owned()],
+                    models: BTreeMap::from([("claude-a".to_owned(), published)]),
                 }],
             })
         }
@@ -213,7 +218,7 @@ mod tests {
             Arc::clone(&providers),
             ReqwestTransport::new()?,
         ));
-        let handler = RequestHandler::new(providers, agent);
+        let handler = RequestHandler::new(providers, agent, ConnectionId::ENGINE);
 
         let reply = handler
             .call(Request::NewModels(NewModelsRequest {

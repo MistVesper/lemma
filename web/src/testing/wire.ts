@@ -1,4 +1,5 @@
 import type { CapabilityCatalogItem } from "@/gen/wire/CapabilityCatalogItem";
+import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Message } from "@/gen/wire/Message";
 import type { Model } from "@/gen/wire/Model";
 import type { ModelCapabilities } from "@/gen/wire/ModelCapabilities";
@@ -7,6 +8,7 @@ import type { Provider } from "@/gen/wire/Provider";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionEvent } from "@/gen/wire/SessionEvent";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { WebProvider } from "@/gen/wire/WebProvider";
 
 type Init<T, Required extends keyof T> = Partial<T> & Pick<T, Required>;
@@ -28,6 +30,9 @@ export const wireCapabilities = (
     glm_web_search: false,
     google_search: false,
     url_context: false,
+    always_replay_reasoning: false,
+    thinking_block_binding: false,
+    inline_instructions: false,
     ...enabled,
 });
 
@@ -53,7 +58,7 @@ export const wireModel = ({
  */
 export const wireProvider = (init: Init<Provider, "id">): Provider => ({
     source: "custom",
-    vendor: "",
+    formats: [init.apiFormat ?? "openai-chat-completions"],
     identifier: init.id,
     name: init.id,
     enabled: true,
@@ -95,6 +100,25 @@ export const wireCapabilityItem = (
 export const wireSession = (init: Init<Session, "id">): Session => ({
     title: "",
     updatedAt: 0,
+    directories: [],
+    control: "yours",
+    draft: "",
+    ...init,
+});
+
+/** Changed sessions of the list, none of them deleted. */
+export const wireSessionListFrame = (
+    sessions: Session[],
+    init: Partial<SessionListFrame> = {},
+): SessionListFrame => ({ reset: false, sessions, deleted: [], ...init });
+
+/** The messages of a session this client controls, without a draft. */
+export const wireMessages = (
+    init: Partial<ListMessagesReply> = {},
+): ListMessagesReply => ({
+    messages: [],
+    control: "yours",
+    draft: "",
     ...init,
 });
 

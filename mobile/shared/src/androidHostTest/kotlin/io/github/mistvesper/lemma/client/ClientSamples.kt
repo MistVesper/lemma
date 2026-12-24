@@ -3,6 +3,7 @@ package io.github.mistvesper.lemma.client
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BlockDelta
 import io.github.mistvesper.lemma.core.ContentBlock
+import io.github.mistvesper.lemma.core.EndedRun
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.Message
@@ -16,9 +17,11 @@ import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.ProviderSource
 import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionEvent
 import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
+import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.StepStart
 import io.github.mistvesper.lemma.core.ToolCallOutput
 import io.github.mistvesper.lemma.core.ToolCallStart
@@ -55,6 +58,9 @@ fun sampleModel(id: String, tools: Boolean = true): Model =
                 glmWebSearch = false,
                 googleSearch = false,
                 urlContext = false,
+                alwaysReplayReasoning = false,
+                thinkingBlockBinding = false,
+                inlineInstructions = false,
             ),
         params = listOf(ParamSpec("stream", ParamDomain.Bool(defaultValue = true))),
     )
@@ -70,7 +76,7 @@ fun sampleProvider(
     Provider(
         id = id,
         source = ProviderSource.CUSTOM,
-        vendor = "",
+        formats = listOf(ApiFormat.OPEN_AI_CHAT_COMPLETIONS),
         identifier = id,
         name = name,
         enabled = enabled,
@@ -83,21 +89,22 @@ fun sampleProvider(
         presetModified = false,
     )
 
-/** A predefined [Provider] serving the Anthropic Messages format with tool-capable [models]. */
+/** A predefined [Provider] switching between [formats], the first one active, with [models]. */
 fun samplePredefinedProvider(
     id: String,
     vararg models: String,
     enabled: Boolean = false,
     apiKey: String = "",
+    formats: List<ApiFormat> = listOf(ApiFormat.ANTHROPIC_MESSAGES),
 ): Provider =
     Provider(
         id = id,
         source = ProviderSource.PREDEFINED,
-        vendor = "",
+        formats = formats,
         identifier = id,
         name = id,
         enabled = enabled,
-        apiFormat = ApiFormat.ANTHROPIC_MESSAGES,
+        apiFormat = formats.first(),
         baseUrl = "",
         apiPath = "",
         modelsPath = "",
@@ -140,6 +147,7 @@ fun sampleMessage(
         blocks = if (id.isNotEmpty()) listOf(ContentBlock.Text(id)) else emptyList(),
         providerId = providerId,
         model = model,
+        usage = null,
         status = MessageStatus.DONE,
         createdAt = 0L,
         failure = null,
@@ -167,6 +175,7 @@ fun sampleToolMessage(
         blocks = if (content.isNotEmpty()) listOf(ContentBlock.Text(content)) else emptyList(),
         providerId = null,
         model = null,
+        usage = null,
         status = MessageStatus.DONE,
         createdAt = 0L,
         failure = null,
@@ -184,29 +193,56 @@ fun sampleToolMessage(
         contentFiltered = false,
     )
 
-/** Wraps [messages] into a [ListMessagesReply]. */
+/** Wraps [messages] into the [ListMessagesReply] of a session this client controls. */
 fun sampleMessageTree(
     messages: List<Message>,
     leafId: String? = messages.lastOrNull()?.id,
     activeMessageId: String? = null,
+    control: SessionControl = SessionControl.YOURS,
+    draft: String = "",
 ): ListMessagesReply =
-    ListMessagesReply(messages = messages, leafId = leafId, activeMessageId = activeMessageId)
+    ListMessagesReply(
+        messages = messages,
+        leafId = leafId,
+        activeMessageId = activeMessageId,
+        control = control,
+        draft = draft,
+    )
 
-/** A [Session] titled [title], last updated at [updatedAt] epoch milliseconds. */
+/**
+ * A [Session] this client controls in [directories], last updated at [updatedAt] epoch
+ * milliseconds.
+ */
 fun sampleSession(
     id: String,
     title: String = id,
     updatedAt: Long = 0L,
     activeMessageId: String? = null,
+    directories: List<String> = emptyList(),
 ): Session =
     Session(
         id = id,
         title = title,
         leafId = null,
         updatedAt = updatedAt,
-        directory = null,
+        directories = directories,
         activeMessageId = activeMessageId,
+        lastRun = null,
+        control = SessionControl.YOURS,
+        draft = "",
     )
+
+/** This session once its run ended with [outcome] at [endedAt]. */
+fun Session.ended(outcome: TurnOutcome, endedAt: Long): Session =
+    copy(activeMessageId = null, updatedAt = endedAt, lastRun = EndedRun(outcome, endedAt))
+
+/** One frame of the session list with the changed [sessions] and the [deleted] ones. */
+fun sampleSessionListFrame(
+    vararg sessions: Session,
+    reset: Boolean = false,
+    deleted: List<String> = emptyList(),
+): SessionListFrame =
+    SessionListFrame(reset = reset, sessions = sessions.toList(), deleted = deleted)
 
 /**
  * Wraps [events] into one [SessionFrame] frame with optional [epoch], [reset], and [lastOutcome].

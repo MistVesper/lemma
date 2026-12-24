@@ -1,325 +1,309 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
-import type { SessionStatus } from "@/gen/wire/SessionStatus";
-import { idleStatuses } from "@/testing/engine";
-import { wireSession } from "@/testing/wire";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import { frameSource, listing, rpcFailure } from "@/testing/engine";
+import type { FrameSource } from "@/testing/engine";
+import { wireSession, wireSessionListFrame } from "@/testing/wire";
 
-import { stopSessionStatusWatch, useSessionStore } from "./store";
+import {
+    followSession,
+    listDirectories,
+    stopSessionWatch,
+    useSessionStore,
+} from "./store";
 import {
     createSession,
-    markSessionSeen,
     refreshSessions,
+    setSessionDirectories,
     setViewingSession,
 } from "./useSessions";
 
 const rpc = vi.hoisted(() => ({
-    listSessions: vi.fn<(req: object) => Promise<Session[]>>(),
+    watchSessions:
+        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     createSession: vi.fn<(req: object) => Promise<Session>>(),
+    setSessionDirectories: vi.fn<(req: object) => Promise<Session>>(),
+    listDirectories:
+        vi.fn<
+            (req: object, signal: AbortSignal) => Promise<ListDirectoriesReply>
+        >(),
     renameSession:
         vi.fn<(req: { id: string; title: string }) => Promise<Session>>(),
     deleteSession: vi.fn<(req: { id: string }) => Promise<void>>(),
-    watchSessionStatuses:
-        vi.fn<(signal: AbortSignal) => AsyncIterable<SessionStatus[]>>(),
+    releaseControl: vi.fn<(req: { sessionId: string }) => Promise<void>>(),
 }));
 
-vi.mock("@/rpc/clients", () => ({
-    sessionClient: {
-        listSessions: rpc.listSessions,
-        createSession: rpc.createSession,
-        renameSession: rpc.renameSession,
-        deleteSession: rpc.deleteSession,
-    },
-    agentClient: { watchSessionStatuses: rpc.watchSessionStatuses },
-}));
+vi.mock("@/rpc/clients", () => ({ sessionClient: rpc }));
 
-const session = (
-    id: string,
-    title: string,
-    updatedMs?: number,
-    directory?: string,
-    extra?: { activeMessageId?: string },
-) =>
-    wireSession({
-        id,
-        title,
-        ...(updatedMs === undefined ? {} : { updatedAt: updatedMs }),
-        ...(directory === undefined ? {} : { directory }),
-        ...extra,
-    });
-
-const list = () => useSessionStore.getState().list;
-
-const started = (messageId: string, updatedAt: number): SessionStatus => ({
-    sessionId: "c2",
-    activeMessageId: messageId,
-    updatedAt,
+const C1 = wireSession({
+    id: "c1",
+    title: "First",
+    updatedAt: 5000,
+    directories: ["C:\\work\\first"],
+    activeMessageId: "m3",
 });
+const C2 = wireSession({ id: "c2", updatedAt: 4000, control: "free" });
 
-const finished = (sessionId: string, updatedAt: number): SessionStatus => ({
-    sessionId,
-    lastOutcome: { case: "done" },
-    updatedAt,
-});
-
-const connection = async function* (...batches: SessionStatus[][]) {
-    await Promise.resolve();
-    yield* batches;
+const ended = (session: Session, endedAt: number): Session => {
+    const { activeMessageId: _, ...idle } = session;
+    return {
+        ...idle,
+        updatedAt: endedAt,
+        lastRun: { outcome: { case: "done" }, endedAt },
+    };
 };
 
-beforeEach(async () => {
-    stopSessionStatusWatch();
+const state = () => useSessionStore.getState();
+const markers = () =>
+    state().list.map(({ session, marker }) => [session.id, marker]);
+
+const watchNext = (): FrameSource<SessionListFrame> => {
+    const source = frameSource<SessionListFrame>();
+    rpc.watchSessions.mockImplementationOnce(source.watch);
+    return source;
+};
+
+const baseline = (...sessions: Session[]) =>
+    wireSessionListFrame(sessions, { reset: true });
+
+/** Lists `C1` and `C2` and returns the source of further frames. */
+const listBoth = async (): Promise<FrameSource<SessionListFrame>> => {
+    const source = watchNext();
+    source.push(baseline(C1, C2));
+    await refreshSessions();
+    return source;
+};
+
+beforeEach(() => {
+    stopSessionWatch();
     vi.resetAllMocks();
     useSessionStore.setState(useSessionStore.getInitialState());
-    rpc.watchSessionStatuses.mockImplementation(idleStatuses);
-    rpc.listSessions.mockResolvedValue([
-        session("c1", "First", 5000, "C:\\work\\first", {
-            activeMessageId: "m3",
-        }),
-        session("c2", ""),
-    ]);
-    await refreshSessions();
+    rpc.watchSessions.mockImplementation(listing());
+    rpc.releaseControl.mockResolvedValue();
 });
 
 afterEach(() => {
-    stopSessionStatusWatch();
+    stopSessionWatch();
     vi.useRealTimers();
 });
 
-it("loads the listed sessions as the engine returns them", () => {
-    expect(useSessionStore.getState().loadState).toEqual({ status: "ready" });
-    expect(list()).toEqual([
-        session("c1", "First", 5000, "C:\\work\\first", {
-            activeMessageId: "m3",
-        }),
-        session("c2", ""),
-    ]);
-    expect(rpc.watchSessionStatuses).toHaveBeenCalledOnce();
-});
-
-it("puts a created session first", async () => {
-    rpc.createSession.mockResolvedValue(
-        session("c3", "", 9000, "C:\\work\\new"),
-    );
-
-    await expect(createSession("C:\\work\\new")).resolves.toBe("c3");
-    expect(rpc.createSession).toHaveBeenCalledWith({
-        directory: "C:\\work\\new",
-    });
-    expect(list().map((c) => c.id)).toEqual(["c3", "c1", "c2"]);
-    expect(list()[0]?.directory).toBe("C:\\work\\new");
-});
-
-it("replaces a renamed session in place", async () => {
-    rpc.renameSession.mockResolvedValue(session("c2", "Second", 7000));
-
-    await useSessionStore.getState().rename("c2", "Second");
-
-    expect(rpc.renameSession).toHaveBeenCalledWith({
-        id: "c2",
-        title: "Second",
-    });
-    expect(list()[1]).toEqual(session("c2", "Second", 7000));
-});
-
-it("removes a deleted session and clears its markers", async () => {
-    rpc.deleteSession.mockResolvedValue();
-    useSessionStore
-        .getState()
-        .applyStatuses([
-            { sessionId: "c1", lastOutcome: { case: "done" }, updatedAt: 1 },
+describe("list", () => {
+    it("loads the first frame and follows the later ones over one watch", async () => {
+        const source = await listBoth();
+        expect(state().loadState).toEqual({ status: "ready" });
+        expect(state().list).toEqual([
+            { session: C1, marker: "running" },
+            { session: C2 },
         ]);
-    expect(useSessionStore.getState().unseenDoneIds.has("c1")).toBe(true);
 
-    await useSessionStore.getState().delete("c1");
-
-    expect(rpc.deleteSession).toHaveBeenCalledWith({ id: "c1" });
-    expect(list().map((c) => c.id)).toEqual(["c2"]);
-    expect(useSessionStore.getState().unseenDoneIds.has("c1")).toBe(false);
-});
-
-it("clears the markers of a session once it is seen", () => {
-    useSessionStore.getState().applyStatuses([
-        {
-            sessionId: "c1",
-            lastOutcome: {
-                case: "error",
-                value: { reason: "internal", detail: "" },
-            },
-            updatedAt: 1,
-        },
-        { sessionId: "c2", lastOutcome: { case: "done" }, updatedAt: 1 },
-    ]);
-
-    markSessionSeen("c1");
-    markSessionSeen("c2");
-
-    expect(useSessionStore.getState().erroredIds.size).toBe(0);
-    expect(useSessionStore.getState().unseenDoneIds.size).toBe(0);
-});
-
-it("applies live WatchSessionStatuses batches across viewing and background sessions", () => {
-    const store = useSessionStore.getState();
-    store.applyStatuses([]);
-
-    setViewingSession("c1");
-    expect(useSessionStore.getState().viewingId).toBe("c1");
-
-    store.applyStatuses([
-        {
-            sessionId: "unknown",
-            lastOutcome: {
-                case: "error",
-                value: { reason: "internal", detail: "" },
-            },
-            updatedAt: 0,
-        },
-        { sessionId: "c1", updatedAt: 8000, lastOutcome: { case: "done" } },
-        { sessionId: "c2", activeMessageId: "m10", updatedAt: 9000 },
-    ]);
-
-    expect(list()[0]).toEqual(session("c1", "First", 8000, "C:\\work\\first"));
-    expect(useSessionStore.getState().unseenDoneIds.has("c1")).toBe(false);
-    expect(list()[1]).toEqual(
-        session("c2", "", 9000, undefined, { activeMessageId: "m10" }),
-    );
-
-    setViewingSession(null);
-    store.applyStatuses([
-        { sessionId: "c2", lastOutcome: { case: "done" }, updatedAt: 0 },
-    ]);
-    expect(list()[1]?.activeMessageId).toBeUndefined();
-    expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(true);
-
-    setViewingSession("c2");
-    expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(false);
-
-    setViewingSession(null);
-    store.applyStatuses([
-        {
-            sessionId: "c2",
-            lastOutcome: {
-                case: "error",
-                value: { reason: "internal", detail: "" },
-            },
-            updatedAt: 0,
-        },
-    ]);
-    expect(useSessionStore.getState().erroredIds.has("c2")).toBe(true);
-
-    store.applyStatuses([
-        { sessionId: "c2", activeMessageId: "m11", updatedAt: 0 },
-    ]);
-    expect(useSessionStore.getState().erroredIds.has("c2")).toBe(false);
-
-    store.applyStatuses([
-        { sessionId: "c2", lastOutcome: { case: "aborted" }, updatedAt: 0 },
-    ]);
-    expect(list()[1]?.activeMessageId).toBeUndefined();
-    expect(useSessionStore.getState().erroredIds.has("c2")).toBe(false);
-    expect(useSessionStore.getState().unseenDoneIds.has("c2")).toBe(false);
-});
-
-it("reconnects WatchSessionStatuses after transport drops, doubling the wait up to 10 s, and stops cleanly on abort", async () => {
-    stopSessionStatusWatch();
-    rpc.watchSessionStatuses.mockReset();
-    vi.useFakeTimers();
-
-    const dropped = {
-        [Symbol.asyncIterator]: () => ({
-            next: () => Promise.reject(new Error("dropped")),
-        }),
-    };
-    rpc.watchSessionStatuses
-        .mockReturnValueOnce(
-            (async function* () {
-                await Promise.resolve();
-                yield [
-                    { sessionId: "c2", activeMessageId: "m22", updatedAt: 0 },
-                ];
-            })(),
-        )
-        .mockImplementation(() => dropped);
-
-    await refreshSessions();
-    await vi.advanceTimersByTimeAsync(10);
-    expect(list()[1]?.activeMessageId).toBe("m22");
-
-    const advance = async (wait: number, calls: number) => {
-        await vi.advanceTimersByTimeAsync(wait);
-        expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(calls);
-    };
-
-    await advance(500, 2);
-    await advance(1000, 3);
-    await advance(2000, 4);
-    await advance(4000, 5);
-    await advance(8000, 6);
-    await advance(10_000, 7);
-    await advance(10_000, 8);
-
-    stopSessionStatusWatch();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(rpc.watchSessionStatuses).toHaveBeenCalledTimes(8);
-});
-
-it("applies every live batch but only the news of a reconnect snapshot", async () => {
-    stopSessionStatusWatch();
-    rpc.watchSessionStatuses.mockReset();
-    vi.useFakeTimers();
-    rpc.watchSessionStatuses
-        .mockReturnValueOnce(
-            connection(
-                [finished("c1", 6000)],
-                [started("m1", 7000)],
-                [finished("c2", 7000)],
-            ),
-        )
-        .mockReturnValueOnce(
-            connection([finished("c1", 6000), started("m2", 8000)]),
-        )
-        .mockImplementation(idleStatuses);
-
-    await refreshSessions();
-    await vi.advanceTimersByTimeAsync(10);
-    expect(list()[1]?.activeMessageId).toBeUndefined();
-    expect([...useSessionStore.getState().unseenDoneIds].toSorted()).toEqual([
-        "c1",
-        "c2",
-    ]);
-
-    markSessionSeen("c1");
-    await vi.advanceTimersByTimeAsync(500);
-    expect(list()[1]?.activeMessageId).toBe("m2");
-    expect(useSessionStore.getState().unseenDoneIds.size).toBe(0);
-});
-
-it("deduplicates concurrent refresh calls and transitions through error state on failure", async () => {
-    rpc.listSessions.mockClear();
-    const first = Promise.withResolvers<Session[]>();
-    rpc.listSessions.mockReturnValueOnce(first.promise);
-
-    const a = refreshSessions();
-    const b = refreshSessions();
-    expect(a).toBe(b);
-    expect(rpc.listSessions).toHaveBeenCalledTimes(1);
-
-    first.resolve([session("c9", "Fresh", 9000)]);
-    await Promise.all([a, b]);
-    expect(list().map((c) => c.id)).toEqual(["c9"]);
-
-    const failure = new Error("offline");
-    rpc.listSessions.mockRejectedValueOnce(failure);
-    await refreshSessions();
-    expect(useSessionStore.getState().loadState).toEqual({
-        status: "error",
-        error: failure,
+        source.push(
+            wireSessionListFrame([wireSession({ id: "c3", updatedAt: 9000 })], {
+                deleted: ["c1"],
+            }),
+        );
+        await vi.waitFor(() => {
+            expect(state().list.map(({ session }) => session.id)).toEqual([
+                "c3",
+                "c2",
+            ]);
+        });
+        await refreshSessions();
+        expect(rpc.watchSessions).toHaveBeenCalledOnce();
     });
 
-    rpc.listSessions.mockResolvedValueOnce([
-        session("c10", "Recovered", 10_000),
-    ]);
-    await refreshSessions();
-    expect(useSessionStore.getState().loadState).toEqual({ status: "ready" });
-    expect(list().map((c) => c.id)).toEqual(["c10"]);
+    it("marks an ended run until its session is viewed", async () => {
+        const source = await listBoth();
+        setViewingSession("c2");
+
+        source.push(wireSessionListFrame([ended(C1, 6000), ended(C2, 6000)]));
+        await vi.waitFor(() => {
+            expect(markers()).toEqual([
+                ["c2", undefined],
+                ["c1", "finished"],
+            ]);
+        });
+        setViewingSession("c1");
+
+        expect(state().viewingId).toBe("c1");
+        expect(markers()).toEqual([
+            ["c2", undefined],
+            ["c1", undefined],
+        ]);
+    });
+
+    it("keeps the session viewed before the list loaded unmarked", async () => {
+        setViewingSession("c1");
+        const source = await listBoth();
+
+        source.push(wireSessionListFrame([ended(C1, 6000)]));
+
+        await vi.waitFor(() => {
+            expect(markers()).toEqual([
+                ["c1", undefined],
+                ["c2", undefined],
+            ]);
+        });
+    });
+
+    it("reconnects after every break, doubling the wait up to 10 s, and marks what ended meanwhile", async () => {
+        const source = await listBoth();
+        vi.useFakeTimers();
+        rpc.watchSessions.mockImplementation((signal) => {
+            const broken = frameSource<SessionListFrame>();
+            broken.fail(new Error("dropped"));
+            return broken.watch(signal);
+        });
+        source.end();
+        await vi.advanceTimersByTimeAsync(0);
+
+        let calls = 1;
+        for (const wait of [500, 1000, 2000, 4000, 8000, 10_000, 10_000]) {
+            // oxlint-disable-next-line no-await-in-loop -- each wait begins once the one before it ended
+            await vi.advanceTimersByTimeAsync(wait - 1);
+            expect(rpc.watchSessions).toHaveBeenCalledTimes(calls);
+            // oxlint-disable-next-line no-await-in-loop -- each wait begins once the one before it ended
+            await vi.advanceTimersByTimeAsync(1);
+            calls += 1;
+            expect(rpc.watchSessions).toHaveBeenCalledTimes(calls);
+        }
+        expect(state().loadState).toEqual({ status: "ready" });
+
+        watchNext().push(baseline(ended(C1, 7000)));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(markers()).toEqual([["c1", "finished"]]);
+
+        stopSessionWatch();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(rpc.watchSessions).toHaveBeenCalledTimes(calls + 1);
+    });
+
+    it("reports a failed start, starts again at once on refresh, and shares one start", async () => {
+        const failure = new Error("offline");
+        watchNext().fail(failure);
+        await refreshSessions();
+        expect(state().loadState).toEqual({ status: "error", error: failure });
+
+        watchNext().push(baseline(C2));
+        const first = refreshSessions();
+        expect(refreshSessions()).toBe(first);
+        expect(state().loadState).toEqual({ status: "loading" });
+        await first;
+
+        expect(state().loadState).toEqual({ status: "ready" });
+        expect(state().list).toEqual([{ session: C2 }]);
+        expect(rpc.watchSessions).toHaveBeenCalledTimes(2);
+    });
+
+    it("recovers from a failed start on its own", async () => {
+        watchNext().fail(new Error("offline"));
+        await refreshSessions();
+        watchNext().push(baseline(C2));
+
+        await vi.waitFor(() => {
+            expect(state().loadState).toEqual({ status: "ready" });
+        });
+        expect(state().list).toEqual([{ session: C2 }]);
+    });
+});
+
+describe("changes", () => {
+    it("returns the id of a created session", async () => {
+        rpc.createSession.mockResolvedValue(wireSession({ id: "c3" }));
+
+        const bound = ["C:\\work\\docs", "C:\\work\\new"];
+        await expect(createSession(bound)).resolves.toBe("c3");
+        await expect(createSession([])).resolves.toBe("c3");
+
+        expect(rpc.createSession.mock.calls).toEqual([
+            [{ directories: bound }],
+            [{ directories: [] }],
+        ]);
+    });
+
+    it("binds a session to other directories and reports a refusal", async () => {
+        const refused = rpcFailure("session_busy");
+        rpc.setSessionDirectories
+            .mockResolvedValueOnce(C1)
+            .mockRejectedValueOnce(refused);
+
+        await setSessionDirectories("c1", ["/work/a", "/work/b"]);
+        await expect(setSessionDirectories("c1", [])).rejects.toBe(refused);
+
+        expect(rpc.setSessionDirectories.mock.calls).toEqual([
+            [{ sessionId: "c1", directories: ["/work/a", "/work/b"] }],
+            [{ sessionId: "c1", directories: [] }],
+        ]);
+    });
+
+    it("frees a session nobody controlled right behind its rename", async () => {
+        await listBoth();
+        const order: string[] = [];
+        rpc.renameSession.mockImplementation(({ id }) => {
+            order.push(`rename ${id}`);
+            return Promise.resolve(wireSession({ id }));
+        });
+        rpc.releaseControl.mockImplementation(({ sessionId }) => {
+            order.push(`release ${sessionId}`);
+            return Promise.reject(rpcFailure("internal"));
+        });
+
+        await state().rename("c1", "Mine");
+        await state().rename("c2", "Free");
+
+        expect(order).toEqual(["rename c1", "rename c2", "release c2"]);
+    });
+
+    it("reports a refused rename and a refused deletion", async () => {
+        await listBoth();
+        const refused = rpcFailure("session_controlled_elsewhere");
+        rpc.renameSession.mockRejectedValue(refused);
+        rpc.deleteSession.mockRejectedValue(refused);
+
+        await expect(state().rename("c2", "Other")).rejects.toBe(refused);
+        await expect(state().delete("c2")).rejects.toBe(refused);
+    });
+});
+
+describe("listDirectories", () => {
+    it("lists a path, or the start place without one", async () => {
+        const reply = { current: "/work", parent: "/", entries: [] };
+        rpc.listDirectories.mockResolvedValue(reply);
+        const { signal } = new AbortController();
+
+        await expect(listDirectories("/work", signal)).resolves.toBe(reply);
+        await listDirectories(undefined, signal);
+
+        expect(rpc.listDirectories.mock.calls).toEqual([
+            [{ path: "/work" }, signal],
+            [{}, signal],
+        ]);
+    });
+});
+
+describe("followSession", () => {
+    it("delivers the listed row and each new row of one session until unfollowed", async () => {
+        const source = await listBoth();
+        const onRow = vi.fn<(session: Session) => void>();
+        const unfollow = followSession("c2", onRow);
+        expect(onRow).toHaveBeenCalledExactlyOnceWith(C2);
+
+        const typed = { ...C2, draft: "typed elsewhere" };
+        source.push(
+            wireSessionListFrame([{ ...C1, title: "Renamed" }]),
+            wireSessionListFrame([typed]),
+        );
+        await vi.waitFor(() => {
+            expect(onRow).toHaveBeenCalledTimes(2);
+        });
+        expect(onRow).toHaveBeenLastCalledWith(typed);
+
+        unfollow();
+        source.push(wireSessionListFrame([C2]));
+        await vi.waitFor(() => {
+            expect(state().list[1]?.session).toEqual(C2);
+        });
+        expect(onRow).toHaveBeenCalledTimes(2);
+    });
 });

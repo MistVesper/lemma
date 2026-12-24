@@ -1,9 +1,12 @@
 import type { FailureReason } from "@/gen/wire/FailureReason";
 import type { Reply } from "@/gen/wire/Reply";
 import type { Request } from "@/gen/wire/Request";
+import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
-import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import { RpcError } from "@/rpc/errors";
+
+import { wireSessionListFrame } from "./wire";
 
 type Answer = (params: never) => Promise<unknown>;
 
@@ -30,20 +33,20 @@ export const rpcFailure = (reason: FailureReason, detail = ""): RpcError =>
     new RpcError({ case: "answered", value: { reason, detail } });
 
 /** A watch whose frames the test sends one by one. */
-export interface FrameSource {
-    push: (...frames: SessionFrame[]) => void;
+export interface FrameSource<Frame = SessionFrame> {
+    push: (...frames: Frame[]) => void;
     end: () => void;
     fail: (error: Error) => void;
     /** The frames, ending with an `AbortError` once `signal` aborts. */
-    watch: (signal: AbortSignal) => AsyncIterable<SessionFrame>;
+    watch: (signal: AbortSignal) => AsyncIterable<Frame>;
 }
 
-type Step = { frame: SessionFrame } | { error: Error } | { end: true };
+type Step<Frame> = { frame: Frame } | { error: Error } | { end: true };
 
-export const frameSource = (): FrameSource => {
-    const steps: Step[] = [];
+export const frameSource = <Frame = SessionFrame>(): FrameSource<Frame> => {
+    const steps: Step<Frame>[] = [];
     let arrival = Promise.withResolvers<null>();
-    const add = (step: Step) => {
+    const add = (step: Step<Frame>) => {
         steps.push(step);
         arrival.resolve(null);
     };
@@ -79,12 +82,11 @@ export const frameSource = (): FrameSource => {
     };
 };
 
-/** A status watch that delivers nothing until `signal` aborts. */
-export const idleStatuses = async function* idleStatuses(
-    signal: AbortSignal,
-): AsyncGenerator<SessionStatus[]> {
-    const aborted = Promise.withResolvers<undefined>();
-    signal.addEventListener("abort", () => aborted.resolve(undefined));
-    await aborted.promise;
-    yield* [];
-};
+/** A `WatchSessions` that lists `sessions` and stays open. */
+export const listing =
+    (...sessions: Session[]): FrameSource<SessionListFrame>["watch"] =>
+    (signal) => {
+        const source = frameSource<SessionListFrame>();
+        source.push(wireSessionListFrame(sessions, { reset: true }));
+        return source.watch(signal);
+    };

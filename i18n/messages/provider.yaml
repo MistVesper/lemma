@@ -24,6 +24,10 @@ provider:
     platforms: [web, android]
     en: "API format the provider speaks; cannot be changed after creation."
     zh: "服务商使用的 API 格式，创建后无法修改。"
+  apiFormatSwitchDesc:
+    platforms: [web, android]
+    en: "API format requests use; each format keeps its own base URL, paths, and models while sharing the API key."
+    zh: "请求使用的 API 格式；各格式保留各自的接口地址、请求路径与模型，共用同一个 API 密钥。"
   apiFormatAnthropicMessages:
     platforms: [web, android]
     en: "Anthropic Messages"

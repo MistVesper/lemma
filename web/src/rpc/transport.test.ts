@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 
 import type { ServerFrame } from "@/gen/wire/ServerFrame";
-import type { SessionStatus } from "@/gen/wire/SessionStatus";
+import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { EngineChannelListener } from "@/platform/types";
+import { wireSession, wireSessionListFrame } from "@/testing/wire";
 
 import { toFailure } from "./errors";
 import { createTransport } from "./transport";
@@ -21,10 +22,8 @@ const settle = () =>
         setTimeout(resolve);
     });
 
-const status = (sessionId: string): SessionStatus => ({
-    sessionId,
-    updatedAt: 1,
-});
+const rowsOf = (...ids: string[]): SessionListFrame =>
+    wireSessionListFrame(ids.map((id) => wireSession({ id })));
 
 /** A transport whose channels open at once unless `manual`. */
 const setUp = (manual = false) => {
@@ -72,18 +71,21 @@ const failureOf = async (request: Promise<unknown>) => {
 
 it("answers concurrent calls over one channel by their id", async () => {
     const { transport, channels, channel } = setUp();
-    const sessions = transport.call({ method: "listSessions" });
+    const sessions = transport.call({ method: "listWebProviders" });
     const draft = transport.call({ method: "getDraft", params: {} });
     await settle();
 
     channel().answer({ id: 2, result: { case: "getDraft", value: "hello" } });
-    channel().answer({ id: 1, result: { case: "listSessions", value: [] } });
+    channel().answer({
+        id: 1,
+        result: { case: "listWebProviders", value: [] },
+    });
 
     expect(await draft).toBe("hello");
     expect(await sessions).toEqual([]);
     expect(channels).toHaveLength(1);
     expect(channel().sent).toEqual([
-        { id: 1, method: "listSessions" },
+        { id: 1, method: "listWebProviders" },
         { id: 2, method: "getDraft", params: {} },
     ]);
 });
@@ -105,7 +107,7 @@ it("returns the value of a reply from a call and the whole reply from execute", 
 
 it("rejects a call with the failure of the engine", async () => {
     const { transport, channel } = setUp();
-    const listed = failureOf(transport.call({ method: "listSessions" }));
+    const listed = failureOf(transport.call({ method: "listWebProviders" }));
     await settle();
 
     const error = { reason: "internal", detail: "disk" } as const;
@@ -116,7 +118,7 @@ it("rejects a call with the failure of the engine", async () => {
 
 it("sends requests in order once the channel opens", async () => {
     const { transport, channel } = setUp(true);
-    const listed = failureOf(transport.call({ method: "listSessions" }));
+    const listed = failureOf(transport.call({ method: "listWebProviders" }));
     const providers = failureOf(transport.call({ method: "listProviders" }));
     await settle();
     expect(channel().sent).toEqual([]);
@@ -125,7 +127,7 @@ it("sends requests in order once the channel opens", async () => {
     await settle();
 
     expect(channel().sent).toEqual([
-        { id: 1, method: "listSessions" },
+        { id: 1, method: "listWebProviders" },
         { id: 2, method: "listProviders" },
     ]);
     channel().close();
@@ -134,7 +136,7 @@ it("sends requests in order once the channel opens", async () => {
 
 it("fails the requests of a channel that never opened", async () => {
     const { transport, channel } = setUp(true);
-    const listed = failureOf(transport.call({ method: "listSessions" }));
+    const listed = failureOf(transport.call({ method: "listWebProviders" }));
 
     channel().close();
 
@@ -143,22 +145,25 @@ it("fails the requests of a channel that never opened", async () => {
 
 it("fails everything in flight on a closed channel and sends only new requests on the next", async () => {
     const { transport, channel } = setUp();
-    const call = failureOf(transport.call({ method: "listSessions" }));
-    const statuses = transport.watch(
-        { method: "watchSessionStatuses" },
+    const call = failureOf(transport.call({ method: "listWebProviders" }));
+    const frames = transport.watch(
+        { method: "watchSessions" },
         new AbortController().signal,
     );
-    const batch = failureOf(statuses.next());
+    const batch = failureOf(frames.next());
     await settle();
 
     channel().close();
 
     expect(await call).toEqual(DISCONNECTED);
     expect(await batch).toEqual(DISCONNECTED);
-    const retried = transport.call({ method: "listSessions" });
+    const retried = transport.call({ method: "listWebProviders" });
     await settle();
-    expect(channel(1).sent).toEqual([{ id: 3, method: "listSessions" }]);
-    channel(1).answer({ id: 3, result: { case: "listSessions", value: [] } });
+    expect(channel(1).sent).toEqual([{ id: 3, method: "listWebProviders" }]);
+    channel(1).answer({
+        id: 3,
+        result: { case: "listWebProviders", value: [] },
+    });
     expect(await retried).toEqual([]);
 });
 
@@ -166,16 +171,19 @@ it("cancels an aborted call and ignores its late reply", async () => {
     const { transport, channel } = setUp();
     const controller = new AbortController();
     const listed = failureOf(
-        transport.call({ method: "listSessions" }, controller.signal),
+        transport.call({ method: "listWebProviders" }, controller.signal),
     );
     await settle();
 
     controller.abort();
 
     expect(await listed).toBeUndefined();
-    channel().answer({ id: 1, result: { case: "listSessions", value: [] } });
+    channel().answer({
+        id: 1,
+        result: { case: "listWebProviders", value: [] },
+    });
     expect(channel().sent).toEqual([
-        { id: 1, method: "listSessions" },
+        { id: 1, method: "listWebProviders" },
         { id: 1, cancel: true },
     ]);
 });
@@ -184,7 +192,7 @@ it("sends nothing for a signal that has already aborted", async () => {
     const { transport, channels } = setUp();
 
     const listed = transport.call(
-        { method: "listSessions" },
+        { method: "listWebProviders" },
         AbortSignal.abort(),
     );
 
@@ -196,37 +204,40 @@ it("leaves an answered call alone when its signal aborts later", async () => {
     const { transport, channel } = setUp();
     const controller = new AbortController();
     const listed = transport.call(
-        { method: "listSessions" },
+        { method: "listWebProviders" },
         controller.signal,
     );
     await settle();
-    channel().answer({ id: 1, result: { case: "listSessions", value: [] } });
+    channel().answer({
+        id: 1,
+        result: { case: "listWebProviders", value: [] },
+    });
     await listed;
 
     controller.abort();
     await settle();
 
-    expect(channel().sent).toEqual([{ id: 1, method: "listSessions" }]);
+    expect(channel().sent).toEqual([{ id: 1, method: "listWebProviders" }]);
 });
 
 it("pulls a further batch only when the consumer asks for one", async () => {
     const { transport, channel } = setUp();
-    const statuses = transport.watch(
-        { method: "watchSessionStatuses" },
+    const frames = transport.watch(
+        { method: "watchSessions" },
         new AbortController().signal,
     );
-    const first = statuses.next();
+    const first = frames.next();
     await settle();
     channel().answer({
         id: 1,
-        batch: { case: "watchSessionStatuses", value: [status("s1")] },
+        batch: { case: "watchSessions", value: rowsOf("s1") },
     });
 
-    expect(await first).toEqual({ done: false, value: [status("s1")] });
+    expect(await first).toEqual({ done: false, value: rowsOf("s1") });
     await settle();
-    expect(channel().sent).toEqual([{ id: 1, method: "watchSessionStatuses" }]);
+    expect(channel().sent).toEqual([{ id: 1, method: "watchSessions" }]);
 
-    const second = statuses.next();
+    const second = frames.next();
     await settle();
     expect(channel().sent.slice(1)).toEqual([{ id: 1, pull: true }]);
     channel().answer({ id: 1, end: true });
@@ -238,7 +249,7 @@ it("cancels a watch whose consumer leaves the loop", async () => {
     const { transport, channel } = setUp();
     const consumed = (async () => {
         for await (const batch of transport.watch(
-            { method: "watchSessionStatuses" },
+            { method: "watchSessions" },
             new AbortController().signal,
         )) {
             return batch;
@@ -249,10 +260,10 @@ it("cancels a watch whose consumer leaves the loop", async () => {
 
     channel().answer({
         id: 1,
-        batch: { case: "watchSessionStatuses", value: [status("s1")] },
+        batch: { case: "watchSessions", value: rowsOf("s1") },
     });
 
-    expect(await consumed).toEqual([status("s1")]);
+    expect(await consumed).toEqual(rowsOf("s1"));
     await settle();
     expect(channel().sent.slice(1)).toEqual([{ id: 1, cancel: true }]);
 });
@@ -262,18 +273,15 @@ it("ends an aborted watch, whether it waits for a batch or its consumer is busy"
     const waiting = new AbortController();
     const busy = new AbortController();
     const waitingWatch = transport.watch(
-        { method: "watchSessionStatuses" },
+        { method: "watchSessions" },
         waiting.signal,
     );
-    const busyWatch = transport.watch(
-        { method: "watchSessionStatuses" },
-        busy.signal,
-    );
+    const busyWatch = transport.watch({ method: "watchSessions" }, busy.signal);
     const pending = failureOf(waitingWatch.next());
     const first = busyWatch.next();
     await settle();
-    const batch = { case: "watchSessionStatuses", value: [] } as const;
-    channel().answer({ id: 2, batch: { ...batch, value: [] } });
+    const batch = { case: "watchSessions", value: rowsOf() } as const;
+    channel().answer({ id: 2, batch: { ...batch } });
     await first;
 
     waiting.abort();
@@ -281,7 +289,7 @@ it("ends an aborted watch, whether it waits for a batch or its consumer is busy"
 
     expect(await pending).toBeUndefined();
     expect(await failureOf(busyWatch.next())).toBeUndefined();
-    channel().answer({ id: 2, batch: { ...batch, value: [] } });
+    channel().answer({ id: 2, batch: { ...batch } });
     await settle();
     expect(channel().sent.slice(2)).toEqual([
         { id: 1, cancel: true },
@@ -291,40 +299,40 @@ it("ends an aborted watch, whether it waits for a batch or its consumer is busy"
 
 it("reports a channel that closes while the consumer handles a batch", async () => {
     const { transport, channel } = setUp();
-    const statuses = transport.watch(
-        { method: "watchSessionStatuses" },
+    const frames = transport.watch(
+        { method: "watchSessions" },
         new AbortController().signal,
     );
-    const first = statuses.next();
+    const first = frames.next();
     await settle();
     channel().answer({
         id: 1,
-        batch: { case: "watchSessionStatuses", value: [] },
+        batch: { case: "watchSessions", value: rowsOf() },
     });
     await first;
 
     channel().close();
 
-    expect(await failureOf(statuses.next())).toEqual(DISCONNECTED);
+    expect(await failureOf(frames.next())).toEqual(DISCONNECTED);
     expect(channel().sent).toHaveLength(1);
 });
 
 it("delivers a batch before the failure of a channel that closes right after it", async () => {
     const { transport, channel } = setUp();
-    const statuses = transport.watch(
-        { method: "watchSessionStatuses" },
+    const frames = transport.watch(
+        { method: "watchSessions" },
         new AbortController().signal,
     );
-    const first = statuses.next();
+    const first = frames.next();
     await settle();
 
     channel().answer({
         id: 1,
-        batch: { case: "watchSessionStatuses", value: [status("s1")] },
+        batch: { case: "watchSessions", value: rowsOf("s1") },
     });
     channel().close();
 
-    expect(await first).toEqual({ done: false, value: [status("s1")] });
-    expect(await failureOf(statuses.next())).toEqual(DISCONNECTED);
+    expect(await first).toEqual({ done: false, value: rowsOf("s1") });
+    expect(await failureOf(frames.next())).toEqual(DISCONNECTED);
     expect(channel().sent).toHaveLength(1);
 });

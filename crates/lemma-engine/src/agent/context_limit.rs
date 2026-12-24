@@ -60,7 +60,12 @@ fn tokens_of(bytes: usize) -> u64 {
 }
 
 fn message_bytes(message: &Message) -> usize {
-    message.content().iter().map(block_payload_bytes).sum()
+    let content: usize = message.content().iter().map(block_payload_bytes).sum();
+    let context = match message {
+        Message::User { context_update, .. } => context_update.as_ref().map_or(0, String::len),
+        Message::Assistant { .. } | Message::ToolResult { .. } => 0,
+    };
+    content + context
 }
 
 fn tool_bytes(spec: &ToolSpec) -> usize {
@@ -81,6 +86,7 @@ mod tests {
             content: vec![ContentBlock::Text(TextContent {
                 text: text.to_owned(),
             })],
+            context_update: None,
         }
     }
 
@@ -150,6 +156,7 @@ mod tests {
                 Some(Usage {
                     input: 900,
                     output: 100,
+                    ..Usage::default()
                 }),
             ),
             user("second"),
@@ -164,6 +171,21 @@ mod tests {
     }
 
     #[test]
+    fn a_context_update_counts_with_its_message() {
+        let updated = Message::User {
+            content: vec![ContentBlock::Text(TextContent {
+                text: "hello".to_owned(),
+            })],
+            context_update: Some("directories".to_owned()),
+        };
+
+        assert_eq!(
+            estimated_tokens(&request(vec![updated])),
+            tokens_of("hello".len() + "directories".len())
+        );
+    }
+
+    #[test]
     fn the_last_reply_that_reported_usage_wins() {
         let req = request(vec![
             assistant(
@@ -171,6 +193,7 @@ mod tests {
                 Some(Usage {
                     input: 10,
                     output: 10,
+                    ..Usage::default()
                 }),
             ),
             assistant(
@@ -178,6 +201,7 @@ mod tests {
                 Some(Usage {
                     input: 500,
                     output: 20,
+                    ..Usage::default()
                 }),
             ),
             user("next"),
@@ -197,6 +221,7 @@ mod tests {
             Some(Usage {
                 input: 1_000,
                 output: 0,
+                ..Usage::default()
             }),
         )]);
 
@@ -224,6 +249,7 @@ mod tests {
                 Some(Usage {
                     input: 800,
                     output: 50,
+                    ..Usage::default()
                 }),
             ),
             tool_result("tool output"),

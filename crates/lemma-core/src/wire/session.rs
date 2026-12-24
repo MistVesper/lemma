@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::wire::message::Message;
+use crate::wire::watch_frame::TurnOutcome;
 
 /// A session without its messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,12 +18,46 @@ pub struct Session {
     pub leaf_id: Option<String>,
     /// When the session last changed.
     pub updated_at: i64,
-    /// Absolute directory the session's tools run in; absent for a generated workspace.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub directory: Option<String>,
+    /// Absolute directories the session's tools work in, sorted and without duplicates; empty
+    /// for a generated workspace.
+    pub directories: Vec<String>,
     /// User message of the running turn; absent when the session is idle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_message_id: Option<String>,
+    /// Latest run that ended since the engine started; it stays while another one is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_run: Option<EndedRun>,
+    /// Who may change the session, as seen by the connection this is sent to.
+    pub control: SessionControl,
+    /// Unsent composer text; empty when none is stored.
+    pub draft: String,
+}
+
+/// A run that has ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct EndedRun {
+    /// How the run ended.
+    pub outcome: TurnOutcome,
+    /// When the run ended.
+    pub ended_at: i64,
+}
+
+/// Which connection controls a session, as seen by one connection. Only that connection may
+/// change the session, and closing the connection frees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum SessionControl {
+    /// The connection itself.
+    Yours,
+    /// No connection.
+    Free,
+    /// Another connection.
+    Elsewhere,
 }
 
 /// The message tree of a session.
@@ -39,4 +74,8 @@ pub struct ListMessagesReply {
     /// User message of the running turn; absent when the session is idle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_message_id: Option<String>,
+    /// Who may change the session, as seen by the caller.
+    pub control: SessionControl,
+    /// Unsent composer text; empty when none is stored.
+    pub draft: String,
 }

@@ -13,7 +13,7 @@ use crate::provider::preset;
 use crate::provider::provider_error::ProviderError;
 use crate::provider::provider_file::ProviderFile;
 use crate::provider::provider_model;
-use crate::provider::stored_provider::{ProviderSource, StoredProvider};
+use crate::provider::stored_provider::{ProviderSource, StoredFormat, StoredProvider};
 
 use super::create_input::CreateProviderInput;
 use super::input_rules::{valid_base_url, valid_identifier};
@@ -90,16 +90,19 @@ impl<C: Connector> ProviderService<C> {
         let name = if name.is_empty() { identifier } else { name };
         let provider = StoredProvider {
             id: Uuid::new_v4(),
-            api_format: input.api_format,
             source: ProviderSource::Custom,
             identifier: identifier.to_owned(),
             name: name.to_owned(),
-            base_url: base_url.to_owned(),
             api_key: input.api_key,
-            api_path: input.api_path.trim().to_owned(),
-            models_path: input.models_path.trim().to_owned(),
-            models: validated.models,
             enabled: true,
+            active: StoredFormat {
+                api_format: input.api_format,
+                base_url: base_url.to_owned(),
+                api_path: input.api_path.trim().to_owned(),
+                models_path: input.models_path.trim().to_owned(),
+                models: validated.models,
+            },
+            inactive: Vec::new(),
         };
         let created = self
             .settings
@@ -141,25 +144,27 @@ impl<C: Connector> ProviderService<C> {
 }
 
 pub(super) fn view(provider: &StoredProvider) -> Option<ProviderView> {
-    let (vendor, preset_modified) = match provider.source {
-        ProviderSource::Custom => (String::new(), false),
+    let active = &provider.active;
+    let (formats, preset_modified) = match provider.source {
+        ProviderSource::Custom => (vec![active.api_format], false),
         ProviderSource::Predefined => {
             let preset = preset::find(&provider.identifier)?;
-            (preset.vendor.to_owned(), preset.is_modified(provider))
+            let formats = preset.formats().map(|format| format.api_format).collect();
+            (formats, preset.is_modified(provider))
         }
     };
     Some(ProviderView {
         id: provider.id,
         source: provider.source,
-        vendor,
         identifier: provider.identifier.clone(),
         name: provider.name.clone(),
-        api_format: provider.api_format,
-        base_url: provider.base_url.clone(),
-        api_path: provider.api_path.clone(),
-        models_path: provider.models_path.clone(),
+        formats,
+        api_format: active.api_format,
+        base_url: active.base_url.clone(),
+        api_path: active.api_path.clone(),
+        models_path: active.models_path.clone(),
         api_key: provider.api_key.clone(),
-        models: provider.models.clone(),
+        models: active.models.clone(),
         enabled: provider.enabled,
         preset_modified,
     })

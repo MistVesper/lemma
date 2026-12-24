@@ -18,6 +18,7 @@ import io.github.mistvesper.lemma.client.sampleModel
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.sampleQueueUpdated
 import io.github.mistvesper.lemma.client.sampleSession
+import io.github.mistvesper.lemma.client.sampleSessionListFrame
 import io.github.mistvesper.lemma.client.sampleStepStarted
 import io.github.mistvesper.lemma.client.sampleTextDelta
 import io.github.mistvesper.lemma.client.sampleThinkingDelta
@@ -43,6 +44,7 @@ import io.github.mistvesper.lemma.core.QueuedInput
 import io.github.mistvesper.lemma.core.SendInputReply
 import io.github.mistvesper.lemma.core.SendInputRequest
 import io.github.mistvesper.lemma.core.Session
+import io.github.mistvesper.lemma.core.SessionControl
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.core.WebSearchMode
@@ -51,6 +53,7 @@ import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.failureText
+import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.DockView
 import io.github.mistvesper.lemma.surface.ModelChoice
 import io.github.mistvesper.lemma.surface.StepDetail
@@ -80,6 +83,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import lemma.mobile.shared.generated.resources.Res
@@ -749,7 +753,7 @@ class AgentViewModelTest {
 
     @Test
     fun switchingSessionsDropsTheEarlierLoad() = runTest {
-        api.onListSessions = { listOf(trip, work) }
+        api.sessionFrames.trySend(sampleSessionListFrame(trip, work, reset = true))
         val tripTree = CompletableDeferred<ListMessagesReply>()
         api.onListMessages = { sessionId ->
             if (sessionId == "trip") tripTree.await()
@@ -820,7 +824,12 @@ class AgentViewModelTest {
 
     @Test
     fun aRecreatedViewModelReopensTheSessionAndRestoresTheDraftsSavedWhenItStopped() = runTest {
-        api.onListSessions = { listOf(trip, work) }
+        api.onWatchSessions = {
+            flow {
+                emit(sampleSessionListFrame(trip, work, reset = true))
+                awaitCancellation()
+            }
+        }
         api.onListMessages = { sessionId ->
             sampleMessageTree(listOf(sampleMessage("$sessionId-q", USER)))
         }
@@ -901,7 +910,7 @@ class AgentViewModelTest {
         viewModel.labelMessage("q1", "Plan")
         advanceUntilIdle()
 
-        assertEquals(listOf(Call("listSessions"), Call("listProviders")), api.calls)
+        assertEquals(listOf(Call("listProviders")), api.calls)
         assertEquals("draft", viewModel.input)
         assertNull(sessions.currentSession)
         assertFalse(viewModel.turnRunning)
@@ -1053,5 +1062,112 @@ class AgentViewModelTest {
         viewModel.labelMessage("q2", "Plan")
         advanceUntilIdle()
         assertEquals(failureNotice(gone), viewModel.error)
+    }
+
+    private fun TestScope.listElsewhere(draft: String) {
+        val row = trip.copy(control = SessionControl.ELSEWHERE, draft = draft)
+        api.sessionFrames.trySend(sampleSessionListFrame(row))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun theDraftOfAnotherClientIsMirroredWithoutASaveUntilThisOneTakesOver() = runTest {
+        api.onListMessages = {
+            sampleMessageTree(emptyList(), control = SessionControl.ELSEWHERE, draft = "theirs")
+        }
+        val viewModel = viewModel()
+        open(viewModel, trip)
+        assertEquals(ComposerControl.OBSERVING, viewModel.control)
+        assertFalse(viewModel.canEditSession)
+        assertEquals("theirs", viewModel.input)
+        listElsewhere("theirs, longer")
+        assertEquals("theirs, longer", viewModel.input)
+
+        val taking = CompletableDeferred<Session>()
+        api.onTakeControl = { taking.await() }
+        viewModel.takeControl()
+        advanceUntilIdle()
+        assertEquals(ComposerControl.TAKING_CONTROL, viewModel.control)
+        taking.complete(trip.copy(draft = "theirs, done"))
+        advanceUntilIdle()
+        assertEquals(ComposerControl.ACTIVE, viewModel.control)
+        assertEquals("theirs, done", viewModel.input)
+        viewModel.changeInput("mine")
+        advanceUntilIdle()
+
+        assertEquals("trip" to "mine", api.draftWrites.last())
+        assertFalse(("trip" to "theirs") in api.draftWrites)
+    }
+
+    @Test
+    fun anotherClientTakingOverDropsTheUnsavedInputAndHidesTheRefusedSave() = runTest {
+        val viewModel = viewModel()
+        open(viewModel, trip)
+        val refused = CompletableDeferred<Unit>()
+        api.onSetDraft = { _, _ ->
+            refused.await()
+            throw ServiceException(answeredFailure(FailureReason.SessionControlledElsewhere))
+        }
+        viewModel.changeInput("mine")
+        viewModel.flushDrafts()
+        viewModel.changeInput("mine, longer")
+
+        api.sessionFrames.trySend(
+            sampleSessionListFrame(trip.copy(control = SessionControl.ELSEWHERE, draft = "theirs"))
+        )
+        runCurrent()
+        refused.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("theirs", viewModel.input)
+        assertEquals(listOf<Pair<String?, String>>("trip" to "mine"), api.draftWrites)
+        assertNull(viewModel.error)
+    }
+
+    @Test
+    fun aLeftSessionIsFreedBehindItsLastDraftAndLoadsAgainBehindThat() = runTest {
+        val viewModel = viewModel()
+        open(viewModel, trip)
+        val saving = CompletableDeferred<Unit>()
+        api.onSetDraft = { _, _ -> saving.await() }
+        api.calls.clear()
+
+        viewModel.changeInput("last words")
+        open(viewModel, work)
+        open(viewModel, trip)
+        assertEquals(
+            listOf(Call("listMessages", "work"), Call("releaseControl", "work")),
+            api.calls,
+        )
+        saving.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(Call("releaseControl", "trip"), Call("listMessages", "trip")),
+            api.calls.drop(2),
+        )
+        assertEquals("last words", viewModel.input)
+    }
+
+    @Test
+    fun anObserverStopsTheRunAndLeavesTheSessionToItsWriter() = runTest {
+        keepRunning()
+        api.onListMessages = {
+            sampleMessageTree(
+                listOf(sampleMessage("q1", USER)),
+                activeMessageId = "q1",
+                control = SessionControl.ELSEWHERE,
+            )
+        }
+        val viewModel = viewModel()
+        open(viewModel, trip)
+
+        viewModel.stop()
+        advanceUntilIdle()
+        viewModel.newSession()
+        advanceUntilIdle()
+
+        assertEquals(1, api.calls.count { it.name == "abortSession" })
+        assertEquals(0, api.calls.count { it.name == "releaseControl" })
     }
 }

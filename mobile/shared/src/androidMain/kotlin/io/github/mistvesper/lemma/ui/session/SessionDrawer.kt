@@ -51,16 +51,14 @@ import lemma.mobile.shared.generated.resources.sidebar_new_session
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The drawer listing sessions by recency under explicit [state], each with its time or the marker
- * [markerOf] gives it, and the new session and settings buttons; deleting a session asks for
- * confirmation first, and the rename dialog of [renaming] stays open while the engine rejects the
- * title.
+ * The drawer listing sessions by recency under explicit [state], each with its time or its marker,
+ * and the new session and settings buttons; deleting a session asks for confirmation first, and the
+ * rename dialog of [renaming] stays open while the engine rejects the title.
  */
 @Composable
 internal fun SessionDrawer(
     state: SessionListState,
     currentSessionId: String?,
-    markerOf: (Session) -> SessionMarker?,
     renaming: Session?,
     renameTitleError: UiText?,
     renameError: FailureNotice?,
@@ -133,12 +131,11 @@ internal fun SessionDrawer(
                                         Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
                                 )
                             }
-                            items(group.sessions, key = { it.id }) { session ->
-                                val updatedAt = session.updatedAt
+                            items(group.sessions, key = { it.session.id }) { (session, marker) ->
                                 SessionRow(
                                     session = session,
-                                    time = formatSessionTime(updatedAt, today, timeZone),
-                                    marker = markerOf(session),
+                                    time = formatSessionTime(session.updatedAt, today, timeZone),
+                                    marker = marker,
                                     selected = session.id == currentSessionId,
                                     onSelect = { onSelectSession(session) },
                                     onRename = { onOpenRename(session) },

@@ -16,7 +16,7 @@ export interface DirectoryGroupHeaderProps {
     collapsed: boolean;
     highlighted: boolean;
     onToggle: () => void;
-    onNewInDirectory?: ((directory: string | undefined) => void) | undefined;
+    onNewInDirectory?: ((directories: string[]) => void) | undefined;
 }
 
 /**
@@ -55,9 +55,7 @@ export function DirectoryGroupHeader({
                                 })}
                                 onClick={() =>
                                     onNewInDirectory(
-                                        directory === ""
-                                            ? undefined
-                                            : directory,
+                                        directory === "" ? [] : [directory],
                                     )
                                 }
                                 className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-100 ring-brand/60 outline-hidden transition-opacity duration-fast group-focus-within/dir:opacity-100 group-hover/dir:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 md:opacity-0"

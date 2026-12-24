@@ -1,13 +1,13 @@
-use lemma_core::StopReason;
-use serde::Deserialize;
+use lemma_core::{StopReason, Usage};
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
 
 #[derive(Deserialize)]
 pub(super) struct StreamChunk {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) choices: Vec<StreamChoice>,
     pub(super) usage: Option<RawUsage>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) web_search: Vec<RawGlmWebSearch>,
     /// An error object; the failure classification reads its fields from the raw answer.
     pub(super) error: Option<IgnoredAny>,
@@ -18,6 +18,8 @@ pub(super) struct StreamChoice {
     #[serde(alias = "message")]
     pub(super) delta: Option<StreamDelta>,
     pub(super) finish_reason: Option<String>,
+    /// Usage of the generation, which Kimi reports here instead of on the chunk.
+    pub(super) usage: Option<RawUsage>,
 }
 
 #[derive(Deserialize)]
@@ -25,9 +27,9 @@ pub(super) struct StreamDelta {
     pub(super) content: Option<String>,
     pub(super) reasoning_content: Option<String>,
     pub(super) reasoning: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) tool_calls: Vec<RawToolCall>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub(super) annotations: Vec<RawAnnotation>,
 }
 
@@ -70,8 +72,47 @@ pub(super) struct RawFunction {
 
 #[derive(Deserialize)]
 pub(super) struct RawUsage {
-    pub(super) prompt_tokens: i64,
-    pub(super) completion_tokens: i64,
+    prompt_tokens: i64,
+    completion_tokens: i64,
+    prompt_tokens_details: Option<PromptTokensDetails>,
+    completion_tokens_details: Option<CompletionTokensDetails>,
+    /// DeepSeek's name for `prompt_tokens_details.cached_tokens`.
+    prompt_cache_hit_tokens: Option<i64>,
+}
+
+#[derive(Default, Deserialize)]
+struct PromptTokensDetails {
+    cached_tokens: Option<i64>,
+    cache_creation_input_tokens: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct CompletionTokensDetails {
+    reasoning_tokens: Option<i64>,
+}
+
+impl From<RawUsage> for Usage {
+    fn from(raw: RawUsage) -> Self {
+        let prompt = raw.prompt_tokens_details.unwrap_or_default();
+        Self {
+            input: raw.prompt_tokens,
+            output: raw.completion_tokens,
+            cache_read: prompt.cached_tokens.or(raw.prompt_cache_hit_tokens),
+            cache_write: prompt.cache_creation_input_tokens,
+            reasoning: raw
+                .completion_tokens_details
+                .and_then(|details| details.reasoning_tokens),
+        }
+    }
+}
+
+/// Reads an explicit `null` like an absent field, which compatible APIs send for empty lists.
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::deserialize(deserializer)?.unwrap_or_default())
 }
 
 pub(super) fn map_finish_reason(reason: &str) -> StopReason {

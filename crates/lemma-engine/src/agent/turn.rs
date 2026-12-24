@@ -41,7 +41,7 @@ impl<A> Turn<A> {
             messages,
             tools,
             capabilities: self.plan.capabilities,
-            wire: self.plan.step_params.for_step(step),
+            wire: self.plan.wire.clone(),
         }
     }
 }

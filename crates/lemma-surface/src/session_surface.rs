@@ -1,4 +1,5 @@
 mod branching;
+mod controlling;
 mod loading;
 mod output;
 mod sending;
@@ -10,6 +11,7 @@ use lemma_core::wire::Reply;
 
 use crate::activity::Activity;
 use crate::client_failure::ClientFailure;
+use crate::composer_control::ComposerControl;
 use crate::inspection::Inspection;
 use crate::outbox::{Outbox, PendingCall};
 use crate::rewind::Rewind;
@@ -23,12 +25,17 @@ use crate::tree_row::TreeRow;
 use crate::tree_rows;
 use crate::turn_list::TurnList;
 
+use self::controlling::{Follow, ListedState};
+
 /// View state of one open session.
 ///
 /// The client creates one surface per opened session, applies [`SurfaceInput::Load`] first, and
-/// performs the effects of every output in order. The session tree holds only messages the
-/// engine settled: a question on its way, a streaming reply, and a failed watch are shown
-/// without entering it.
+/// performs the effects of every output in order. It also passes on every row of the session
+/// list that describes the session. The session tree holds only messages the engine settled: a
+/// question on its way, a streaming reply, and a failed watch are shown without entering it.
+///
+/// While another client controls the session, the surface observes it: the composer is locked
+/// and shows the draft that client writes, and its turns and edits are loaded as they happen.
 #[derive(Debug)]
 pub struct SessionSurface {
     session_id: String,
@@ -36,6 +43,11 @@ pub struct SessionSurface {
     transcript: Transcript,
     activity: Activity,
     rewind: Option<Rewind>,
+    control: ComposerControl,
+    /// Draft the locked composer shows; `None` until the first one arrives.
+    mirrored: Option<String>,
+    listed_state: Option<ListedState>,
+    follow: Follow,
     /// Messages waiting for a call that decides what they attach to, in the order given.
     held: Vec<HeldInput>,
     turns: TurnList,
@@ -67,6 +79,10 @@ impl SessionSurface {
             transcript: Transcript::default(),
             activity: Activity::Idle,
             rewind: None,
+            control: ComposerControl::Active,
+            mirrored: None,
+            listed_state: None,
+            follow: Follow::Nothing,
             held: Vec::new(),
             turns: TurnList::default(),
             inspection: None,
@@ -79,6 +95,7 @@ impl SessionSurface {
     #[must_use = "the output carries effects the client has to perform"]
     pub fn apply(&mut self, input: SurfaceInput, now_ms: i64) -> SurfaceOutput {
         let touched = self.reduce(input, now_ms);
+        self.follow_listed();
         self.output(touched)
     }
 
@@ -104,6 +121,8 @@ impl SessionSurface {
                 self.inspection = step_id.map(Inspection::new);
                 return Touched::DETAIL;
             }
+            SurfaceInput::Listed(session) => return self.listed(session),
+            SurfaceInput::TakeControl => self.take_control(),
             SurfaceInput::Close => self.close(),
             SurfaceInput::CallReplied(reply) => self.call_replied(reply, now_ms),
             SurfaceInput::CallFailed(failed) => self.call_failed(failed, now_ms),
@@ -134,6 +153,12 @@ impl SessionSurface {
                 let tree = &mut self.transcript.tree;
                 tree.set_label(&message.id, message.label);
             }
+            (PendingCall::TakeControl, Reply::TakeControl(session)) => {
+                self.control_answered(session);
+            }
+            (PendingCall::ReclaimControl, Reply::TakeControl(session)) => {
+                self.control_reclaimed(session);
+            }
             _ => {}
         }
         self.deliver_held(now_ms);
@@ -144,6 +169,7 @@ impl SessionSurface {
         let Some(call) = self.outbox.answered(ticket) else {
             return;
         };
+        let has_lost_control = failure.names_another_controller();
         match call {
             PendingCall::Load => self.load_failed(failure),
             PendingCall::Start(start) => self.start_failed(start, failure),
@@ -155,13 +181,27 @@ impl SessionSurface {
                 self.return_held(None);
                 self.notify(failure);
             }
+            PendingCall::TakeControl => self.control_refused(failure),
             PendingCall::Abort | PendingCall::SetLabel => self.notify(failure),
+            PendingCall::ReclaimControl => {}
+        }
+        if has_lost_control {
+            self.lose_control();
+        }
+        if !self.is_active() {
+            self.drop_rewind();
         }
         self.deliver_held(now_ms);
     }
 
-    /// Whether the session is loaded and idle, and no call decides what the next turn attaches to.
+    /// Whether the user can start a turn or move the leaf: the session is settled and this
+    /// client controls it.
     fn is_free(&self) -> bool {
+        self.is_active() && self.is_settled()
+    }
+
+    /// Whether the session is loaded and idle, and no call decides what the next turn attaches to.
+    fn is_settled(&self) -> bool {
         self.phase == SurfacePhase::Ready
             && matches!(self.activity, Activity::Idle)
             && !self.awaits_call()
@@ -176,7 +216,11 @@ impl SessionSurface {
                 self.phase == SurfacePhase::Loading
                     || self.outbox.awaits(|call| match call {
                         PendingCall::Load | PendingCall::Queue(_) | PendingCall::SelectLeaf => true,
-                        PendingCall::Start(_) | PendingCall::Abort | PendingCall::SetLabel => false,
+                        PendingCall::Start(_)
+                        | PendingCall::Abort
+                        | PendingCall::SetLabel
+                        | PendingCall::TakeControl
+                        | PendingCall::ReclaimControl => false,
                     })
             }
         }

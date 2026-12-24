@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 
 import { forgetSession } from "@/features/agent";
-import { SessionList } from "@/features/session";
-import type { SessionDirectoryState } from "@/features/session";
+import { SessionList, useNewSessionDirectories } from "@/features/session";
 import {
     SettingsIcon,
     SidebarContent,
@@ -25,16 +24,11 @@ import { NewSessionButton } from "./NewSessionButton";
  * The sessions sidebar: brand, collapse toggle, new session, directory-grouped
  * sessions, and settings link.
  */
-export function SessionSidebar({
-    activeId,
-    directoryState,
-}: {
-    activeId: string | null;
-    directoryState: SessionDirectoryState;
-}) {
+export function SessionSidebar({ activeId }: { activeId: string | null }) {
     const { t } = useTranslation();
     const { setOpenMobile } = useSidebar();
     const navigate = useNavigate();
+    const { directories, selectDirectories } = useNewSessionDirectories();
 
     return (
         <>
@@ -60,14 +54,14 @@ export function SessionSidebar({
                     <div className="flex flex-col">
                         <SessionList
                             activeSessionId={activeId ?? undefined}
-                            activeNewDirectory={directoryState.directory}
+                            activeNewDirectory={directories[0]}
                             isNewSessionView={activeId === null}
                             onSelectSession={(id) => {
                                 setOpenMobile(false);
                                 void navigate(paths.session(id));
                             }}
-                            onNewInDirectory={(dir) => {
-                                directoryState.selectDirectory(dir);
+                            onNewInDirectory={(next) => {
+                                selectDirectories(next);
                                 setOpenMobile(false);
                                 void navigate(paths.home);
                             }}

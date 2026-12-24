@@ -7,6 +7,7 @@
 
 mod client_frame;
 mod content_block;
+mod directory_list;
 mod message;
 mod provider;
 mod provider_catalog;
@@ -26,6 +27,7 @@ pub use client_frame::ClientFrame;
 pub use content_block::{
     ContentBlock, ThinkingBlock, ToolCallBlock, WebSearchBlock, WebSearchSource,
 };
+pub use directory_list::{DirectoryEntry, ListDirectoriesReply, ListDirectoriesRequest};
 pub use message::{Message, MessageRole, MessageStatus, ToolResult};
 pub use provider::{Model, Provider, ProviderSource};
 pub use provider_catalog::{CapabilityCatalogItem, ListProvidersReply, ParamCatalogItem};
@@ -40,16 +42,17 @@ pub use send_input::{
     SendInputRequest,
 };
 pub use server_frame::ServerFrame;
-pub use session::{ListMessagesReply, Session};
+pub use session::{EndedRun, ListMessagesReply, Session, SessionControl};
 pub use session_event::{
     BlockDelta, QueueDelivery, QueuedInput, SessionEvent, SessionEventKind, StepStart,
     ToolCallOutput, ToolCallStart, TurnStart, WebSearchStart,
 };
 pub use session_request::{
     CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
-    RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+    ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
+    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
 };
-pub use watch_frame::{SessionFrame, SessionStatus, TurnOutcome, WatchFrame};
+pub use watch_frame::{SessionFrame, SessionListFrame, TurnOutcome, WatchFrame};
 pub use watch_request::{WatchRequest, WatchSessionRequest};
 pub use web_provider::{
     SetWebProviderOrderRequest, UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,

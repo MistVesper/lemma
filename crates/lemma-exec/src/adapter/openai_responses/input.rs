@@ -1,4 +1,6 @@
-use lemma_core::{ContentBlock, Message, ThinkingReplay, ToolCallReplay};
+use std::borrow::Cow;
+
+use lemma_core::{ContentBlock, Message, ModelRequest, ThinkingReplay, ToolCallReplay};
 use serde::Serialize;
 
 use crate::adapter::request;
@@ -6,18 +8,17 @@ use crate::adapter::request;
 #[derive(Serialize)]
 #[serde(untagged)]
 pub(super) enum InputItem<'msg> {
-    User {
+    Message {
         role: &'static str,
-        content: String,
+        content: Cow<'msg, str>,
     },
     Reasoning {
         #[serde(rename = "type")]
         kind: &'static str,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        id: Option<&'msg str>,
+        #[serde(skip_serializing_if = "str::is_empty")]
+        id: &'msg str,
         summary: Vec<SummaryText<'msg>>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        encrypted_content: Option<&'msg str>,
+        encrypted_content: &'msg str,
     },
     AssistantMessage {
         #[serde(rename = "type")]
@@ -56,70 +57,62 @@ pub(super) struct OutputText<'msg> {
     text: &'msg str,
 }
 
-pub(super) fn encode(messages: &[Message]) -> Vec<InputItem<'_>> {
-    let mut items = Vec::with_capacity(messages.len());
-    for m in messages {
-        match m {
-            Message::User { content } => items.push(InputItem::User {
-                role: "user",
-                content: request::text_of(content),
-            }),
-            Message::Assistant { content, .. } => {
-                for block in content {
-                    match block {
-                        ContentBlock::Thinking(t) => {
-                            let Some(ThinkingReplay::OpenAiResponses {
-                                id,
-                                encrypted_content,
-                            }) = &t.replay
-                            else {
-                                continue;
-                            };
-                            let summary = if t.thinking.is_empty() {
-                                Vec::new()
-                            } else {
-                                vec![SummaryText {
-                                    kind: "summary_text",
-                                    text: &t.thinking,
-                                }]
-                            };
-                            items.push(InputItem::Reasoning {
-                                kind: "reasoning",
-                                id: (!id.is_empty()).then_some(id.as_str()),
-                                summary,
-                                encrypted_content: encrypted_content.as_deref(),
-                            });
-                        }
-                        ContentBlock::Text(t) if !t.text.is_empty() => {
-                            items.push(InputItem::AssistantMessage {
-                                kind: "message",
-                                role: "assistant",
-                                content: [OutputText {
-                                    kind: "output_text",
-                                    text: &t.text,
-                                }],
-                            });
-                        }
-                        ContentBlock::Text(_) | ContentBlock::WebSearch(_) => {}
-                        ContentBlock::ToolCall(c) => {
-                            let id = match &c.replay {
-                                Some(ToolCallReplay::OpenAiResponses { item_id })
-                                    if !item_id.is_empty() =>
-                                {
-                                    Some(item_id.as_str())
-                                }
-                                _ => None,
-                            };
-                            items.push(InputItem::FunctionCall {
-                                kind: "function_call",
-                                id,
-                                call_id: &c.id,
-                                name: &c.name,
-                                arguments: request::stringify_args(&c.arguments),
-                            });
-                        }
-                    }
+/// Encodes the system prompt as a leading developer message, followed by the history. A context
+/// update precedes its user message, as a developer message when the model accepts those between
+/// turns.
+pub(super) fn encode(request: &ModelRequest) -> Vec<InputItem<'_>> {
+    let context_role = if request.capabilities.inline_instructions {
+        "developer"
+    } else {
+        "user"
+    };
+    let mut items = Vec::with_capacity(request.messages.len() + 2);
+    if let Some(prompt) = &request.system_prompt {
+        items.push(InputItem::Message {
+            role: "developer",
+            content: Cow::Borrowed(prompt),
+        });
+    }
+    for message in &request.messages {
+        match message {
+            Message::User {
+                content,
+                context_update,
+            } => {
+                if let Some(context) = context_update {
+                    items.push(InputItem::Message {
+                        role: context_role,
+                        content: Cow::Borrowed(context),
+                    });
                 }
+                items.push(InputItem::Message {
+                    role: "user",
+                    content: Cow::Owned(request::text_of(content)),
+                });
+            }
+            Message::Assistant { content, .. } => {
+                let reasons = content.iter().any(|block| reasoning_item(block).is_some());
+                items.extend(content.iter().filter_map(|block| match block {
+                    ContentBlock::Thinking(_) => reasoning_item(block),
+                    ContentBlock::Text(text) => {
+                        (!text.text.is_empty()).then(|| InputItem::AssistantMessage {
+                            kind: "message",
+                            role: "assistant",
+                            content: [OutputText {
+                                kind: "output_text",
+                                text: &text.text,
+                            }],
+                        })
+                    }
+                    ContentBlock::ToolCall(call) => Some(InputItem::FunctionCall {
+                        kind: "function_call",
+                        id: paired_item_id(call.replay.as_ref()).filter(|_| reasons),
+                        call_id: &call.id,
+                        name: &call.name,
+                        arguments: request::stringify_args(&call.arguments),
+                    }),
+                    ContentBlock::WebSearch(_) => None,
+                }));
             }
             Message::ToolResult {
                 tool_call_id,
@@ -133,4 +126,41 @@ pub(super) fn encode(messages: &[Message]) -> Vec<InputItem<'_>> {
         }
     }
     items
+}
+
+/// The reasoning item of a thinking block; `None` without encrypted content, which the API
+/// needs to restore an item it does not store.
+fn reasoning_item(block: &ContentBlock) -> Option<InputItem<'_>> {
+    let ContentBlock::Thinking(thinking) = block else {
+        return None;
+    };
+    let Some(ThinkingReplay::OpenAiResponses {
+        id,
+        encrypted_content: Some(encrypted_content),
+    }) = &thinking.replay
+    else {
+        return None;
+    };
+    if encrypted_content.is_empty() {
+        return None;
+    }
+    let summary = (!thinking.thinking.is_empty()).then_some(SummaryText {
+        kind: "summary_text",
+        text: &thinking.thinking,
+    });
+    Some(InputItem::Reasoning {
+        kind: "reasoning",
+        id,
+        summary: summary.into_iter().collect(),
+        encrypted_content,
+    })
+}
+
+/// The `fc_...` id of a call. The API looks up the reasoning item it was made with, so a call
+/// sent without that item is identified by its `call_id` alone.
+fn paired_item_id(replay: Option<&ToolCallReplay>) -> Option<&str> {
+    match replay {
+        Some(ToolCallReplay::OpenAiResponses { item_id }) if !item_id.is_empty() => Some(item_id),
+        _ => None,
+    }
 }

@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
@@ -9,7 +10,7 @@ import io.github.mistvesper.lemma.core.Reply
 import io.github.mistvesper.lemma.core.Request
 import io.github.mistvesper.lemma.core.Session
 import io.github.mistvesper.lemma.core.SessionFrame
-import io.github.mistvesper.lemma.core.SessionStatus
+import io.github.mistvesper.lemma.core.SessionListFrame
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
@@ -26,15 +27,31 @@ interface LemmaApi {
     /** Answers [request] with the [Reply] variant of the same name. */
     suspend fun call(request: Request): Reply
 
-    /** Lists sessions, most recently updated first. */
-    suspend fun listSessions(): List<Session>
+    /**
+     * Creates a session, which this client controls, whose tools work in [directories], or in a
+     * generated workspace when empty.
+     */
+    suspend fun createSession(directories: List<String>): Session
 
-    suspend fun createSession(): Session
+    /**
+     * Replaces the directories the tools of the idle session [sessionId] work in; empty returns
+     * them to its generated workspace.
+     */
+    suspend fun setSessionDirectories(sessionId: String, directories: List<String>): Session
+
+    /** Lists the directories in [path], or in the start place of the engine's host when null. */
+    suspend fun listDirectories(path: String?): ListDirectoriesReply
 
     suspend fun renameSession(id: String, title: String): Session
 
     /** Deletes a session and all of its messages and its draft. */
     suspend fun deleteSession(id: String)
+
+    /** Takes control of session [id] from whichever client has it. */
+    suspend fun takeControl(id: String): Session
+
+    /** Lets any client change session [id]; does nothing unless this client controls it. */
+    suspend fun releaseControl(id: String)
 
     /**
      * Reads the unsent composer text of [sessionId], or of the session not created yet when null.
@@ -80,6 +97,6 @@ interface LemmaApi {
      */
     fun watchSession(request: WatchSessionRequest): Flow<SessionFrame>
 
-    /** Streams real-time status changes across all sessions. */
-    fun watchSessionStatuses(): Flow<List<SessionStatus>>
+    /** Streams the session list: first all of it, then the sessions that changed or are gone. */
+    fun watchSessions(): Flow<SessionListFrame>
 }

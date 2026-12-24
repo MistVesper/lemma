@@ -36,11 +36,11 @@ Ordering relative to the model call and the fields saved at the end are caller-v
 
 Errors and their preconditions are caller-visible contract facts.
 
-## A missing component is behavior
+## A missing value is behavior
 
-**Over-trimmed:** "`ToolRuntime` is optional."
+**Over-trimmed:** "`workdir` is optional."
 
-**Balanced:** "A loop without a `ToolRuntime` sends no tool definitions, so the model cannot request tool calls."
+**Balanced:** "A `bash` call without `workdir` starts in the session's only directory, and fails with an error listing the directories when the session has several."
 
 What the absence does is the contract; that the field is optional is already in the type.
 

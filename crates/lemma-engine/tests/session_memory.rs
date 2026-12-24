@@ -9,14 +9,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use chrono::Utc;
-use futures::{Stream, StreamExt, stream};
+use futures::{StreamExt, stream};
 use lemma_core::{
     Adapter, BoxEventStream, ContentBlock, Failure, FailureReason, Message, ModelError,
     ModelRequest, StopReason, StreamEvent, TextContent, ToolCall,
 };
 use lemma_engine::agent::{
-    SendInputRequest, SessionEvent, SessionEventKind, SessionStatusSnapshot, TurnOutcome,
-    WatchFrame,
+    SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome, WatchFrame,
 };
 use lemma_store::session::{Message as StoredMessage, MessageStatus};
 use serde_json::json;
@@ -24,7 +23,7 @@ use tokio::sync::Notify;
 use tokio::{task, time};
 use uuid::Uuid;
 
-use crate::common::{TestEnv, append_logged, logged_messages, setup, watch_events};
+use crate::common::{TestEnv, append_logged, logged_messages, setup, until_idle, watch_events};
 
 #[derive(Debug, Default)]
 struct Answers {
@@ -89,6 +88,7 @@ fn message(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
         id: Uuid::new_v4(),
         parent_id,
         body,
+        context_update: None,
         status: MessageStatus::Done,
         failure: None,
         provider_id: None,
@@ -125,14 +125,6 @@ fn is_whole_run(events: &[SessionEvent]) -> bool {
     )
 }
 
-async fn until_idle(statuses: &mut (impl Stream<Item = Vec<SessionStatusSnapshot>> + Unpin)) {
-    while statuses
-        .next()
-        .await
-        .is_some_and(|changed| changed.iter().any(|status| status.last_outcome.is_none()))
-    {}
-}
-
 async fn replay<A: Adapter + 'static>(env: &TestEnv<A>) -> Result<Vec<WatchFrame>, Box<dyn Error>> {
     Ok(env
         .agent
@@ -153,6 +145,7 @@ async fn loading_an_interrupted_turn_closes_it_without_calling_the_model()
         None,
         Message::User {
             content: text("crashed turn"),
+            context_update: None,
         },
     );
     append_logged(&env.sessions, env.session_id, &[&user]).await?;
@@ -192,9 +185,9 @@ async fn loading_an_interrupted_turn_closes_it_without_calling_the_model()
 async fn an_unwatched_run_replays_in_full_to_its_first_watcher_only() -> Result<(), Box<dyn Error>>
 {
     let env = setup(Answers::default(), false).await?;
-    let mut statuses = Box::pin(env.agent.watch_session_statuses());
+    let mut changes = Box::pin(env.agent.watch_sessions());
     env.agent.send_input(env.request()).await?;
-    until_idle(&mut statuses).await;
+    until_idle(&mut changes).await;
 
     let first: Vec<_> = watch_events(&env.agent, env.session_id, 0)?.collect().await;
     let second = replay(&env).await?;
@@ -210,9 +203,9 @@ async fn an_unwatched_run_replays_in_full_to_its_first_watcher_only() -> Result<
 #[tokio::test]
 async fn a_new_run_replaces_an_unwatched_one() -> Result<(), Box<dyn Error>> {
     let env = setup(Answers::default(), false).await?;
-    let mut statuses = Box::pin(env.agent.watch_session_statuses());
+    let mut changes = Box::pin(env.agent.watch_sessions());
     env.agent.send_input(env.request()).await?;
-    until_idle(&mut statuses).await;
+    until_idle(&mut changes).await;
     let second = env
         .agent
         .send_input(SendInputRequest {
@@ -239,14 +232,14 @@ async fn a_new_run_replaces_an_unwatched_one() -> Result<(), Box<dyn Error>> {
 async fn a_run_whose_watcher_left_early_is_freed_when_it_finishes() -> Result<(), Box<dyn Error>> {
     let release = Arc::new(Notify::new());
     let env = setup(AnswersOnceReleased(Arc::clone(&release)), false).await?;
-    let mut statuses = Box::pin(env.agent.watch_session_statuses());
+    let mut changes = Box::pin(env.agent.watch_sessions());
     env.agent.send_input(env.request()).await?;
     let mut watch = Box::pin(watch_events(&env.agent, env.session_id, 0)?);
     assert!(watch.next().await.is_some());
     drop(watch);
 
     release.notify_one();
-    until_idle(&mut statuses).await;
+    until_idle(&mut changes).await;
 
     assert!(is_final_reset(
         &replay(&env).await?,
@@ -313,7 +306,13 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
     let env = setup(Answers::default(), false).await?;
     let user = |parent_id| {
         let content = text("question");
-        message(parent_id, Message::User { content })
+        message(
+            parent_id,
+            Message::User {
+                content,
+                context_update: None,
+            },
+        )
     };
     let first = user(None);
     let step = message(

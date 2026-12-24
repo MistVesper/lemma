@@ -1,23 +1,99 @@
 use std::sync::Arc;
 
-use lemma_core::wire::{Reply, Request};
-use lemma_core::{Connector, Failure};
+use lemma_core::wire::{Reply, Request, SetDraftRequest};
+use lemma_core::{Connector, Failure, FailureReason};
 use lemma_store::provider::ProviderService;
 
-use crate::agent::Agent;
+use crate::agent::{Agent, ConnectionId};
+use crate::request::request_failure::{parse_id, rejected};
 
-/// Answers wire requests with the engine's services, whichever host they arrive through.
+/// Answers the wire requests of one connection with the engine's services, whichever host they
+/// arrive through.
 pub(crate) struct RequestHandler<C: Connector> {
     pub(super) providers: Arc<ProviderService<C>>,
     pub(super) agent: Arc<Agent<C>>,
+    pub(super) caller: ConnectionId,
 }
 
 impl<C: Connector> RequestHandler<C> {
-    pub(crate) fn new(providers: Arc<ProviderService<C>>, agent: Arc<Agent<C>>) -> Self {
-        Self { providers, agent }
+    pub(crate) fn new(
+        providers: Arc<ProviderService<C>>,
+        agent: Arc<Agent<C>>,
+        caller: ConnectionId,
+    ) -> Self {
+        Self {
+            providers,
+            agent,
+            caller,
+        }
     }
 
-    /// The reply of the variant `request` has.
+    /// The handler of `caller` over the same services.
+    pub(crate) fn of(&self, caller: ConnectionId) -> Self {
+        Self::new(Arc::clone(&self.providers), Arc::clone(&self.agent), caller)
+    }
+
+    /// Settles who controls the session `request` names, before [`Self::call`] carries the
+    /// request out. Calling this in the order a connection sends its requests makes them count
+    /// in that order, however long each one runs.
+    ///
+    /// # Errors
+    ///
+    /// [`FailureReason::SessionControlledElsewhere`] for a change of a session another
+    /// connection controls, or [`FailureReason::Internal`] for a malformed session id.
+    pub(crate) fn admit(&self, request: &Request) -> Result<(), Failure> {
+        let (table, caller) = (self.agent.table(), self.caller);
+        let changed_id = match request {
+            Request::ListMessages(request) => {
+                table.claim(parse_id(&request.session_id)?, caller);
+                return Ok(());
+            }
+            Request::TakeControl(request) => {
+                table.take(parse_id(&request.session_id)?, caller);
+                return Ok(());
+            }
+            Request::ReleaseControl(request) => {
+                table.release(parse_id(&request.session_id)?, caller);
+                return Ok(());
+            }
+            Request::SendInput(request) => &request.session_id,
+            Request::SetSessionLeaf(request) => &request.session_id,
+            Request::SetSessionDirectories(request) => &request.session_id,
+            Request::SetMessageLabel(request) => &request.session_id,
+            Request::RenameSession(request) => &request.id,
+            Request::DeleteSession(request) => &request.id,
+            Request::SetDraft(SetDraftRequest {
+                session_id: Some(session_id),
+                ..
+            }) => session_id,
+            Request::SetDraft(SetDraftRequest {
+                session_id: None, ..
+            })
+            | Request::GetDraft(_)
+            | Request::CreateSession(_)
+            | Request::ListDirectories(_)
+            | Request::AbortSession(_)
+            | Request::ListProviders
+            | Request::CreateProvider(_)
+            | Request::UpdateProvider(_)
+            | Request::ResetProvider(_)
+            | Request::DeleteProvider(_)
+            | Request::FetchModels(_)
+            | Request::NewModels(_)
+            | Request::CheckProvider(_)
+            | Request::ListWebProviders
+            | Request::UpdateWebProvider(_)
+            | Request::SetWebProviderOrder(_) => return Ok(()),
+        };
+        if table.claim(parse_id(changed_id)?, caller) {
+            Ok(())
+        } else {
+            Err(rejected(FailureReason::SessionControlledElsewhere))
+        }
+    }
+
+    /// Answers `request`, which [`Self::admit`] has let through, with the [`Reply`] variant of
+    /// the same name.
     ///
     /// # Errors
     ///
@@ -60,7 +136,6 @@ impl<C: Connector> RequestHandler<C> {
                 .set_web_provider_order(&request)
                 .await
                 .map(Reply::SetWebProviderOrder),
-            Request::ListSessions => Ok(Reply::ListSessions(self.list_sessions())),
             Request::CreateSession(request) => self
                 .create_session(&request)
                 .await
@@ -73,10 +148,22 @@ impl<C: Connector> RequestHandler<C> {
                 .list_messages(&request.session_id)
                 .await
                 .map(Reply::ListMessages),
+            Request::TakeControl(request) => self
+                .listed(parse_id(&request.session_id)?)
+                .map(Reply::TakeControl),
+            Request::ReleaseControl(_) => Ok(Reply::ReleaseControl),
             Request::SetSessionLeaf(request) => self
                 .set_session_leaf(&request)
                 .await
                 .map(Reply::SetSessionLeaf),
+            Request::SetSessionDirectories(request) => self
+                .set_session_directories(&request)
+                .await
+                .map(Reply::SetSessionDirectories),
+            Request::ListDirectories(request) => self
+                .list_directories(&request)
+                .await
+                .map(Reply::ListDirectories),
             Request::SetMessageLabel(request) => self
                 .set_message_label(&request)
                 .await

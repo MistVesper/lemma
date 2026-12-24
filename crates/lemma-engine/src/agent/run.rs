@@ -12,6 +12,8 @@ pub(crate) struct Run<A> {
     pub(crate) turn: Arc<Turn<A>>,
     pub(crate) steer: VecDeque<Arc<Turn<A>>>,
     pub(crate) follow_up: VecDeque<Arc<Turn<A>>>,
+    /// Directories the tools of the run work in.
+    pub(crate) directories: Arc<[String]>,
     /// Cancelled once the run is aborted; the work in flight observes the same token.
     pub(crate) cancel: CancelToken,
 }
@@ -22,6 +24,7 @@ impl<A> Clone for Run<A> {
             turn: Arc::clone(&self.turn),
             steer: self.steer.clone(),
             follow_up: self.follow_up.clone(),
+            directories: Arc::clone(&self.directories),
             cancel: self.cancel.clone(),
         }
     }

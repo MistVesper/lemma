@@ -163,13 +163,7 @@ struct ChatBody<'req> {
 }
 
 fn build_body(req: &ModelRequest) -> Result<Bytes, ModelError> {
-    let sys_role = if req.capabilities.developer_role {
-        "developer"
-    } else {
-        "system"
-    };
-    let system_prompt = req.system_prompt.as_deref().map(|p| (sys_role, p));
-    let messages = request::openai_messages(&req.messages, system_prompt);
+    let messages = request::openai_messages(req);
     let opts = &req.wire;
     let tools = encode_tools(&req.tools, opts);
     let tool_choice = (!tools.is_empty())

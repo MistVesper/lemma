@@ -37,6 +37,11 @@ private val VIOLATION_CASES =
             violation(Field.ProviderBaseUrl, FieldRule.MALFORMED),
         ),
         Triple(
+            "failure_rule_malformed",
+            "failure_field_provider_api_format",
+            violation(Field.ProviderApiFormat, FieldRule.MALFORMED),
+        ),
+        Triple(
             "failure_rule_out_of_range",
             "failure_field_model_param",
             violation(Field.ModelParam(0, "temperature"), FieldRule.OUT_OF_RANGE),
@@ -86,6 +91,8 @@ class FailureTextTest {
                     notFoundFailure(FailureReason.MessageNotFound),
                 "failure_reason_directory_not_found" to
                     notFoundFailure(FailureReason.DirectoryNotFound),
+                "failure_reason_data_dir_forbidden" to
+                    invalidArgumentFailure(FailureReason.DataDirForbidden),
                 "failure_reason_model_not_found" to notFoundFailure(FailureReason.ModelNotFound),
                 "failure_reason_session_busy" to
                     failedPreconditionFailure(FailureReason.SessionBusy),
@@ -152,6 +159,7 @@ class FailureTextTest {
                     "failure_reason_provider_not_found",
                     "failure_reason_message_not_found",
                     "failure_reason_directory_not_found",
+                    "failure_reason_data_dir_forbidden",
                     "failure_reason_model_not_found",
                     "failure_reason_session_busy",
                     "failure_reason_api_key_required",
@@ -170,6 +178,7 @@ class FailureTextTest {
                     GENERAL,
                     "failure_field_provider_identifier",
                     "failure_field_provider_base_url",
+                    "failure_field_provider_api_format",
                     "failure_field_model_id",
                     "failure_field_model_param",
                     "failure_field_model_context_window",

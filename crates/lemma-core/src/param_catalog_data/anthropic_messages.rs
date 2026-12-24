@@ -11,7 +11,7 @@ const AN_DISPLAY: &[&str] = &["summarized", "omitted"];
 const AN_CACHE_TTLS: &[&str] = &["5m", "1h"];
 const AN_TIERS: &[&str] = &["auto", "standard_only"];
 const AN_SPEEDS: &[&str] = &["standard", "fast"];
-const AN_TOOLS: &[&str] = &["auto", "none", "any", "any_first_step"];
+const AN_TOOLS: &[&str] = &["auto", "none", "any"];
 
 const U_STREAM: UiSpec = ui(SP, "stream");
 const U_MAX_TOK: UiSpec = ui_step(SP, "max_tokens", 1.0);

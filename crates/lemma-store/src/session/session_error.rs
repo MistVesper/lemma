@@ -20,6 +20,9 @@ pub enum SessionError {
     /// The directory is not an absolute path to an existing directory.
     #[error("directory not found: {0}")]
     DirectoryNotFound(String),
+    /// The directory is the data directory or inside it.
+    #[error("directory inside the data directory: {0}")]
+    DataDirForbidden(String),
     /// Target session or message node is absent from the message tree.
     #[error("not found: {0}")]
     Missing(String),

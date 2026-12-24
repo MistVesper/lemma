@@ -241,6 +241,7 @@ pub(crate) fn assistant(content: Vec<ContentBlock>, stop_reason: StopReason) -> 
 pub(crate) fn user(message: &str) -> Message {
     Message::User {
         content: vec![text(message)],
+        context_update: None,
     }
 }
 

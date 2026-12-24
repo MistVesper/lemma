@@ -4,9 +4,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -30,15 +28,6 @@ internal fun SessionScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(drawerState, sessions) {
-        snapshotFlow { drawerState.currentValue }
-            .collect { value ->
-                if (value == DrawerValue.Open) {
-                    sessions.refreshSessions()
-                }
-            }
-    }
-
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = drawerState.isOpen,
@@ -52,11 +41,10 @@ internal fun SessionScreen(
             SessionDrawer(
                 state = sessions.state,
                 currentSessionId = openSessionId,
-                markerOf = sessions::markerOf,
                 renaming = sessions.renaming,
                 renameTitleError = sessions.renameTitleError,
                 renameError = sessions.renameError,
-                onRetry = sessions::refreshSessions,
+                onRetry = sessions::retry,
                 onNewSession = {
                     scope.launch { drawerState.close() }
                     onNewSession()

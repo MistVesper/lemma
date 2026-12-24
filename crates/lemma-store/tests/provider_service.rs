@@ -1774,6 +1774,38 @@ async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(),
 }
 
 #[tokio::test]
+async fn a_published_output_limit_that_fills_the_window_leaves_room_for_the_prompt()
+-> Result<(), Box<dyn Error>> {
+    for (context_window, max_output_tokens, default_value) in [
+        (Some(200_000), 199_999, 199_999),
+        (Some(200_000), 200_000, 32_768),
+        (Some(128_000), 200_000, 32_768),
+        (Some(8_192), 8_192, 8_192),
+        (None, 1_000_000, 32_768),
+    ] {
+        let published = RegistryModel {
+            context_window,
+            max_output_tokens: Some(max_output_tokens),
+            ..RegistryModel::default()
+        };
+        let url = "https://models.example.com/v1";
+        let (model, _) = new_model(ApiFormat::AnthropicMessages, url, "m", published).await?;
+
+        assert_eq!(
+            domains(&model, &["max_tokens"])?,
+            json!({ "max_tokens": {
+                "kind": "int_range",
+                "min": 1,
+                "max": max_output_tokens,
+                "default_value": default_value
+            } }),
+            "{context_window:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn published_reasoning_budgets_and_levels_follow_the_format() -> Result<(), Box<dyn Error>> {
     let keys = [
         "thinking",

@@ -7,6 +7,8 @@ use crate::provider::provider_model::{DEFAULT_CONTEXT_WINDOW, ProviderModel};
 
 /// Smallest thinking budget the Anthropic Messages API accepts.
 const MIN_THINKING_BUDGET_TOKENS: i64 = 1_024;
+/// Default output limit of a model whose published limit would leave no room for the prompt.
+const DEFAULT_OUTPUT_TOKENS: i64 = 32_768;
 
 /// Builds a model from the metadata models.dev publishes for it and the defaults of
 /// `api_format`; reasoning controls are mounted without a default, so the provider's own
@@ -86,10 +88,16 @@ fn published_domain(entry: &ParamCatalogEntry, published: &RegistryModel) -> Opt
     match entry.key {
         ParamKey::MaxTokens if is_anthropic => {
             let limit = published.max_output_tokens.map(i64::from)?;
+            let context = i64::from(published.context_window.unwrap_or(DEFAULT_CONTEXT_WINDOW));
+            let default_value = if limit < context {
+                limit
+            } else {
+                limit.min(DEFAULT_OUTPUT_TOKENS)
+            };
             Some(ParamDomain::IntRange {
                 min: Some(1),
                 max: Some(limit),
-                default_value: Some(limit),
+                default_value: Some(default_value),
             })
         }
         ParamKey::ReasoningEffort | ParamKey::Effort | ParamKey::ThinkingLevel => {

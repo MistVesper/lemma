@@ -2,6 +2,7 @@ package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
@@ -26,8 +27,20 @@ interface LemmaApi {
     /** Answers [request] with the [Reply] variant of the same name. */
     suspend fun call(request: Request): Reply
 
-    /** Creates a session, which this client controls. */
-    suspend fun createSession(): Session
+    /**
+     * Creates a session, which this client controls, whose tools work in [directories], or in a
+     * generated workspace when empty.
+     */
+    suspend fun createSession(directories: List<String>): Session
+
+    /**
+     * Replaces the directories the tools of the idle session [sessionId] work in; empty returns
+     * them to its generated workspace.
+     */
+    suspend fun setSessionDirectories(sessionId: String, directories: List<String>): Session
+
+    /** Lists the directories in [path], or in the start place of the engine's host when null. */
+    suspend fun listDirectories(path: String?): ListDirectoriesReply
 
     suspend fun renameSession(id: String, title: String): Session
 

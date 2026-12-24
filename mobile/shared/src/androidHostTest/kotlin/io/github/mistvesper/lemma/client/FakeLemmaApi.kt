@@ -4,6 +4,7 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
+import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Message
@@ -38,8 +39,19 @@ class FakeLemmaApi : LemmaApi {
 
     val calls = mutableListOf<Call>()
 
-    var onCreateSession: suspend () -> Session = {
-        sampleSession("session-${calls.count { it.name == "createSession" }}", "")
+    var onCreateSession: suspend (directories: List<String>) -> Session = { directories ->
+        sampleSession(
+            "session-${calls.count { it.name == "createSession" }}",
+            "",
+            directories = directories,
+        )
+    }
+    var onSetSessionDirectories: suspend (sessionId: String, directories: List<String>) -> Session =
+        { sessionId, directories ->
+            sampleSession(sessionId, directories = directories)
+        }
+    var onListDirectories: suspend (path: String?) -> ListDirectoriesReply = {
+        ListDirectoriesReply(current = it, parent = null, entries = emptyList())
     }
     var onRenameSession: suspend (id: String, title: String) -> Session = { id, title ->
         sampleSession(id, title)
@@ -143,9 +155,24 @@ class FakeLemmaApi : LemmaApi {
         }
 
     /** Creates a session and lists it, as the engine does. */
-    override suspend fun createSession(): Session {
-        calls += Call("createSession")
-        return onCreateSession().also { sessionFrames.send(sampleSessionListFrame(it)) }
+    override suspend fun createSession(directories: List<String>): Session {
+        calls += Call("createSession", directories)
+        return onCreateSession(directories).also {
+            sessionFrames.send(sampleSessionListFrame(it))
+        }
+    }
+
+    override suspend fun setSessionDirectories(
+        sessionId: String,
+        directories: List<String>,
+    ): Session {
+        calls += Call("setSessionDirectories", sessionId, directories)
+        return onSetSessionDirectories(sessionId, directories)
+    }
+
+    override suspend fun listDirectories(path: String?): ListDirectoriesReply {
+        calls += Call("listDirectories", path)
+        return onListDirectories(path)
     }
 
     override suspend fun renameSession(id: String, title: String): Session {

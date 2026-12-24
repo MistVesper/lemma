@@ -56,6 +56,7 @@ fn stored(parent_id: Option<Uuid>, body: Message) -> StoredMessage {
         id: Uuid::new_v4(),
         parent_id,
         body,
+        context_update: None,
         status: MessageStatus::Done,
         failure: None,
         provider_id: None,

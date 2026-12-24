@@ -8,7 +8,7 @@ use crate::wire::send_input::{AbortSessionRequest, SendInputRequest};
 use crate::wire::session_request::{
     CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
     ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
-    SetSessionLeafRequest, TakeControlRequest,
+    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
 };
 use crate::wire::web_provider::{SetWebProviderOrderRequest, UpdateWebProviderRequest};
 
@@ -57,6 +57,8 @@ pub enum Request {
     ReleaseControl(ReleaseControlRequest),
     /// Moves the active leaf of an idle session.
     SetSessionLeaf(SetSessionLeafRequest),
+    /// Replaces the directories the tools of an idle session work in.
+    SetSessionDirectories(SetSessionDirectoriesRequest),
     /// Sets or clears the branch label of a message.
     SetMessageLabel(SetMessageLabelRequest),
     /// Deletes a session with all of its messages and its draft.

@@ -47,6 +47,8 @@ pub enum Reply {
     ReleaseControl,
     /// The session with its new leaf.
     SetSessionLeaf(Session),
+    /// The session with its new directories.
+    SetSessionDirectories(Session),
     /// The message with its new label.
     SetMessageLabel(Message),
     /// The session is gone.

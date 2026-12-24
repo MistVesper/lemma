@@ -15,7 +15,7 @@ use lemma_engine::agent::{
 use lemma_store::session::{MessageStatus, SessionError, SessionService};
 use tokio::sync::Notify;
 
-use crate::common::{setup, watch_events};
+use crate::common::{DataDir, setup, watch_events};
 
 #[derive(Debug)]
 struct Answers;
@@ -98,11 +98,12 @@ async fn deleting_a_running_session_stops_its_run_and_keeps_its_bound_directory(
 -> Result<(), Box<dyn Error>> {
     let requested = Arc::new(Notify::new());
     let env = setup(NeverAnswers(Arc::clone(&requested)), true).await?;
-    let bound = env.data_dir().join("project");
-    fs::create_dir(&bound)?;
-    fs::write(bound.join("kept.txt"), "kept")?;
+    let bound = DataDir::new();
+    fs::create_dir(&bound.0)?;
+    fs::write(bound.0.join("kept.txt"), "kept")?;
+    let directories = [bound.0.display().to_string()];
     let creator = ConnectionId::ENGINE;
-    let session = env.agent.create_session(Some(&bound), creator).await?;
+    let session = env.agent.create_session(&directories, creator).await?;
     env.agent
         .send_input(SendInputRequest {
             session_id: session.id,
@@ -117,7 +118,7 @@ async fn deleting_a_running_session_stops_its_run_and_keeps_its_bound_directory(
     let _: Vec<_> = watch.collect().await;
     assert_eq!(env.agent.active_message_id(session.id), None, "no run left");
     assert!(!env.sessions.log_path(session.id).exists(), "log");
-    assert_eq!(fs::read_to_string(bound.join("kept.txt"))?, "kept");
+    assert_eq!(fs::read_to_string(bound.0.join("kept.txt"))?, "kept");
     Ok(())
 }
 

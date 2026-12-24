@@ -130,6 +130,15 @@ impl LoadedTree {
         self.meta.updated_at = updated_at;
     }
 
+    pub(crate) fn apply_directories(
+        &mut self,
+        directories: Vec<String>,
+        updated_at: DateTime<Utc>,
+    ) {
+        self.meta.directories = directories;
+        self.meta.updated_at = updated_at;
+    }
+
     pub(crate) fn active_leaf(&self) -> Option<&StoredMessage> {
         self.find(self.meta.leaf_id?)
     }
@@ -226,7 +235,7 @@ mod tests {
             id: Uuid::new_v4(),
             title: "Original".to_owned(),
             leaf_id,
-            directory: None,
+            directories: Vec::new(),
             updated_at: DateTime::UNIX_EPOCH,
         }
     }
@@ -242,6 +251,7 @@ mod tests {
             id,
             parent_id,
             body,
+            context_update: None,
             status,
             failure: None,
             provider_id: None,

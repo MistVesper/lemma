@@ -35,6 +35,9 @@ use tokio::sync::Semaphore;
 use tokio::time;
 use uuid::Uuid;
 
+/// Creates a session in its generated workspace.
+pub(crate) const NO_DIRECTORIES: [&str; 0] = [];
+
 pub(crate) async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
@@ -372,7 +375,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
 ) -> Result<TestEnv<A>, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
     let sessions = SessionService::open(&data_dir.0).await?;
-    let session_id = sessions.create(None).await?.id;
+    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let providers = Arc::new(ProviderService::open(
         &data_dir.0,
         SharedConnector(Arc::new(adapter)),

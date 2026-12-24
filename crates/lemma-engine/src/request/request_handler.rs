@@ -58,6 +58,7 @@ impl<C: Connector> RequestHandler<C> {
             }
             Request::SendInput(request) => &request.session_id,
             Request::SetSessionLeaf(request) => &request.session_id,
+            Request::SetSessionDirectories(request) => &request.session_id,
             Request::SetMessageLabel(request) => &request.session_id,
             Request::RenameSession(request) => &request.id,
             Request::DeleteSession(request) => &request.id,
@@ -154,6 +155,10 @@ impl<C: Connector> RequestHandler<C> {
                 .set_session_leaf(&request)
                 .await
                 .map(Reply::SetSessionLeaf),
+            Request::SetSessionDirectories(request) => self
+                .set_session_directories(&request)
+                .await
+                .map(Reply::SetSessionDirectories),
             Request::SetMessageLabel(request) => self
                 .set_message_label(&request)
                 .await

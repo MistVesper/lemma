@@ -10,7 +10,7 @@ use common::{DataDir, assert_internal, broken_fields, call, list_sessions, open_
 use lemma_core::wire::{
     CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesReply,
     ListMessagesRequest, RenameSessionRequest, Reply, Request, Session, SessionControl,
-    SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+    SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest,
 };
 use lemma_core::{Failure, FailureReason, Field, FieldRule};
 use lemma_engine::Engine;
@@ -20,7 +20,9 @@ const UNKNOWN: &str = "00000000-0000-4000-8000-000000000000";
 async fn create(engine: &Engine) -> Session {
     call!(
         engine,
-        CreateSession(CreateSessionRequest { directory: None })
+        CreateSession(CreateSessionRequest {
+            directories: Vec::new()
+        })
     )
 }
 
@@ -42,6 +44,21 @@ fn set_leaf(session_id: &str, leaf_id: Option<&str>) -> Request {
         session_id: session_id.to_owned(),
         leaf_id: leaf_id.map(str::to_owned),
     })
+}
+
+fn set_directories(session_id: &str, directories: &[String]) -> Request {
+    Request::SetSessionDirectories(SetSessionDirectoriesRequest {
+        session_id: session_id.to_owned(),
+        directories: directories.to_vec(),
+    })
+}
+
+/// The canonical path of a new directory that lives as long as the returned guard.
+fn new_directory() -> Result<(DataDir, String), Box<dyn Error>> {
+    let dir = DataDir::new();
+    fs::create_dir_all(&dir.0)?;
+    let path = dunce::canonicalize(&dir.0)?.display().to_string();
+    Ok((dir, path))
 }
 
 fn set_label(session_id: &str, message_id: &str) -> Request {
@@ -201,6 +218,7 @@ async fn invalid_requests_carry_their_failures_and_change_nothing() -> Result<()
         set_leaf("x", None),
         set_leaf(id, Some("x")),
         set_leaf(id, Some("")),
+        set_directories("x", &[]),
         set_label("x", UNKNOWN),
         set_label(id, "x"),
         delete("x"),
@@ -220,6 +238,7 @@ async fn invalid_requests_carry_their_failures_and_change_nothing() -> Result<()
         (list_messages(UNKNOWN), no_session()),
         (set_leaf(UNKNOWN, None), no_session()),
         (set_leaf(id, Some(UNKNOWN)), no_message()),
+        (set_directories(UNKNOWN, &[]), no_session()),
         (set_label(id, UNKNOWN), no_message()),
         (set_draft(Some(UNKNOWN), "t"), no_session()),
         (delete(UNKNOWN), no_session()),
@@ -238,7 +257,9 @@ async fn a_storage_failure_is_an_internal_error() -> Result<(), Box<dyn Error>> 
     let (dir, engine) = open_engine().await?;
     fs::write(dir.0.join("sessions"), "not a directory")?;
 
-    let request = CreateSessionRequest { directory: None };
+    let request = CreateSessionRequest {
+        directories: Vec::new(),
+    };
     let created = engine.call(Request::CreateSession(request)).await;
 
     assert_internal(&created, "session store: ");
@@ -247,31 +268,69 @@ async fn a_storage_failure_is_an_internal_error() -> Result<(), Box<dyn Error>> 
 }
 
 #[tokio::test]
-async fn a_session_is_bound_to_an_existing_directory() -> Result<(), Box<dyn Error>> {
-    let (_dir, engine) = open_engine().await?;
-    let bound = DataDir::new();
-    fs::create_dir_all(&bound.0)?;
-    let canonical = dunce::canonicalize(&bound.0)?;
+async fn a_session_is_bound_to_existing_directories_outside_the_data_directory()
+-> Result<(), Box<dyn Error>> {
+    let (data, engine) = open_engine().await?;
+    let (_first, first) = new_directory()?;
+    let (_second, second) = new_directory()?;
+    let mut sorted = vec![first.clone(), second];
+    sorted.sort_unstable();
     let missing = DataDir::new().0.display().to_string();
+    let forbidden = data.0.display().to_string();
 
     let created = call!(
         engine,
         CreateSession(CreateSessionRequest {
-            directory: Some(bound.0.display().to_string()),
+            directories: vec![sorted[1].clone(), sorted[0].clone(), format!("{first}/.")],
         })
     );
-    let rejected = engine
-        .call(Request::CreateSession(CreateSessionRequest {
-            directory: Some(missing.clone()),
-        }))
-        .await;
+    assert_eq!(created.directories, sorted);
+    for (directory, reason) in [
+        (missing, FailureReason::DirectoryNotFound),
+        (forbidden, FailureReason::DataDirForbidden),
+    ] {
+        let refused = Err(Failure::new(reason, directory.clone()));
+        let directories = vec![first.clone(), directory];
+        let change = set_directories(&created.id, &directories);
+        let create = Request::CreateSession(CreateSessionRequest { directories });
+        assert_eq!(engine.call(create).await, refused);
+        assert_eq!(engine.call(change).await, refused);
+    }
 
-    assert_eq!(created.directory, Some(canonical.display().to_string()));
     assert_eq!(list_sessions(&engine).await, [created]);
-    assert_eq!(
-        rejected,
-        Err(Failure::new(FailureReason::DirectoryNotFound, missing))
-    );
     engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_directories_of_a_session_are_replaced_and_a_restart_keeps_them()
+-> Result<(), Box<dyn Error>> {
+    let (data, engine) = open_engine().await?;
+    let (_dir, path) = new_directory()?;
+    let created = create(&engine).await;
+    assert!(created.directories.is_empty(), "{created:?}");
+
+    let changed = call!(
+        engine,
+        SetSessionDirectories(SetSessionDirectoriesRequest {
+            session_id: created.id.clone(),
+            directories: vec![path.clone()],
+        })
+    );
+    assert_eq!(changed.directories, [path.clone()]);
+    assert_eq!(list_sessions(&engine).await, [changed]);
+    engine.close().await;
+
+    let reopened = Engine::open(&data.0).await?;
+    assert_eq!(list_sessions(&reopened).await[0].directories, [path]);
+    let unbound = call!(
+        reopened,
+        SetSessionDirectories(SetSessionDirectoriesRequest {
+            session_id: created.id,
+            directories: Vec::new(),
+        })
+    );
+    assert!(unbound.directories.is_empty(), "{unbound:?}");
+    reopened.close().await;
     Ok(())
 }

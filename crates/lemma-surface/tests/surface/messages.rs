@@ -146,7 +146,7 @@ pub(crate) fn session_at(leaf_id: &str) -> Session {
         title: String::new(),
         leaf_id: Some(leaf_id.to_owned()),
         updated_at: 1,
-        directory: None,
+        directories: Vec::new(),
         active_message_id: None,
         last_run: None,
         control: SessionControl::Yours,

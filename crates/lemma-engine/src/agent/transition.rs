@@ -242,7 +242,7 @@ mod tests {
                 id: Uuid::from_u128(900),
                 title: String::new(),
                 leaf_id: None,
-                directory: None,
+                directories: Vec::new(),
                 updated_at: at(0),
             };
             Self {

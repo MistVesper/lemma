@@ -18,9 +18,9 @@ pub struct Session {
     pub leaf_id: Option<String>,
     /// When the session last changed.
     pub updated_at: i64,
-    /// Absolute directory the session's tools run in; absent for a generated workspace.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub directory: Option<String>,
+    /// Absolute directories the session's tools work in, sorted and without duplicates; empty
+    /// for a generated workspace.
+    pub directories: Vec<String>,
     /// User message of the running turn; absent when the session is idle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_message_id: Option<String>,

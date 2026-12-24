@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use futures::Stream;
@@ -16,20 +15,21 @@ use crate::agent::session_tree::SessionTree;
 use crate::agent::session_watch;
 
 impl<C: Connector> Agent<C> {
-    /// Creates a new session, which `creator` controls.
+    /// Creates a new session bound to `directories`, which `creator` controls; without any, it
+    /// works in a generated workspace.
     ///
     /// # Errors
     ///
-    /// [`SessionError::DirectoryNotFound`] or [`SessionError::Store`] on failure.
+    /// The error of [`SessionService::create`](lemma_store::session::SessionService::create).
     pub async fn create_session(
         &self,
-        directory: Option<&Path>,
+        directories: &[String],
         creator: ConnectionId,
     ) -> Result<Session, SessionError> {
-        let (sessions, directory) = (self.sessions.clone(), directory.map(Path::to_owned));
+        let (sessions, directories) = (self.sessions.clone(), directories.to_vec());
         let table = Arc::clone(&self.open_sessions.table);
         detached(async move {
-            let session = sessions.create(directory.as_deref()).await?;
+            let session = sessions.create(&directories).await?;
             table.insert(&session, creator);
             Ok(session)
         })
@@ -107,6 +107,22 @@ impl<C: Connector> Agent<C> {
     ) -> Result<Session, AgentError> {
         let handle = self.open_sessions.open(session_id)?;
         detached(async move { handle.set_leaf(leaf_id).await }).await
+    }
+
+    /// Replaces the directories `session_id` is bound to while idle; an empty list returns it to
+    /// its generated workspace.
+    ///
+    /// # Errors
+    ///
+    /// [`AgentError::SessionBusy`] when running, or [`AgentError`] mapped from [`SessionError`].
+    pub async fn set_session_directories(
+        &self,
+        session_id: Uuid,
+        directories: &[String],
+    ) -> Result<Session, AgentError> {
+        let handle = self.open_sessions.open(session_id)?;
+        let directories = self.sessions.normalize_directories(directories).await?;
+        detached(async move { handle.set_directories(directories).await }).await
     }
 
     /// Sets or clears a branch label on `message_id`.

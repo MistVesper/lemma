@@ -3,12 +3,26 @@ use serde::{Deserialize, Serialize};
 /// A session to create.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CreateSessionRequest {
-    /// Absolute path of an existing directory the tools run in; absent generates a workspace.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub directory: Option<String>,
+    /// Absolute paths of the existing directories the tools work in; empty generates a
+    /// workspace.
+    #[serde(default)]
+    pub directories: Vec<String>,
+}
+
+/// New directories of a session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct SetSessionDirectoriesRequest {
+    /// Session to change.
+    pub session_id: String,
+    /// Absolute paths of the existing directories the tools work in, replacing the bound ones;
+    /// empty returns to the generated workspace.
+    pub directories: Vec<String>,
 }
 
 /// A new title of a session.

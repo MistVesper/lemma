@@ -316,7 +316,7 @@ mod tests {
                 id: Uuid::new_v4(),
                 title: String::new(),
                 leaf_id: None,
-                directory: None,
+                directories: Vec::new(),
                 updated_at: Utc::now(),
             };
             sessions.record_append(&session);

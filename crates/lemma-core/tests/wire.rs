@@ -189,7 +189,7 @@ fn the_session_list_names_who_controls_each_session() -> Result<(), serde_json::
         title: String::new(),
         leaf_id: None,
         updated_at: 7,
-        directory: None,
+        directories: Vec::new(),
         active_message_id: None,
         last_run: None,
         control,
@@ -206,6 +206,7 @@ fn the_session_list_names_who_controls_each_session() -> Result<(), serde_json::
                             outcome: TurnOutcome::Aborted,
                             ended_at: 5,
                         }),
+                        directories: vec!["/a".to_owned(), "/b".to_owned()],
                         ..controlled("a", SessionControl::Yours)
                     },
                     controlled("b", SessionControl::Free),
@@ -223,16 +224,16 @@ fn the_session_list_names_who_controls_each_session() -> Result<(), serde_json::
                     "sessions": [
                         {
                             "id": "a", "title": "", "updatedAt": 7, "control": "yours",
-                            "draft": "half",
+                            "draft": "half", "directories": ["/a", "/b"],
                             "lastRun": { "outcome": { "case": "aborted" }, "endedAt": 5 }
                         },
                         {
                             "id": "b", "title": "", "updatedAt": 7, "control": "free",
-                            "draft": "half"
+                            "draft": "half", "directories": []
                         },
                         {
                             "id": "c", "title": "", "updatedAt": 7, "control": "elsewhere",
-                            "draft": "half"
+                            "draft": "half", "directories": []
                         }
                     ],
                     "deleted": ["d"]

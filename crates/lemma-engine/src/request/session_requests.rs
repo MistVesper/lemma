@@ -1,8 +1,7 @@
-use std::path::Path;
-
 use lemma_core::wire::{
     CreateSessionRequest, GetDraftRequest, ListMessagesReply, Message, RenameSessionRequest,
-    Session, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+    Session, SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest,
+    SetSessionLeafRequest,
 };
 use lemma_core::{Connector, Failure};
 use lemma_store::session::SessionError;
@@ -18,8 +17,8 @@ impl<C: Connector> RequestHandler<C> {
         &self,
         request: &CreateSessionRequest,
     ) -> Result<Session, Failure> {
-        let directory = request.directory.as_deref().map(Path::new);
-        let created = self.agent.create_session(directory, self.caller).await;
+        let directories = &request.directories;
+        let created = self.agent.create_session(directories, self.caller).await;
         self.listed(created.map_err(from_session)?.id)
     }
 
@@ -58,6 +57,16 @@ impl<C: Connector> RequestHandler<C> {
         let id = parse_id(&request.session_id)?;
         let leaf_id = request.leaf_id.as_deref().map(parse_id).transpose()?;
         let changed = self.agent.set_session_leaf(id, leaf_id).await;
+        self.listed(changed.map_err(from_agent)?.id)
+    }
+
+    pub(super) async fn set_session_directories(
+        &self,
+        request: &SetSessionDirectoriesRequest,
+    ) -> Result<Session, Failure> {
+        let id = parse_id(&request.session_id)?;
+        let directories = &request.directories;
+        let changed = self.agent.set_session_directories(id, directories).await;
         self.listed(changed.map_err(from_agent)?.id)
     }
 

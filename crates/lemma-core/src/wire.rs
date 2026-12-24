@@ -48,7 +48,7 @@ pub use session_event::{
 pub use session_request::{
     CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
     ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
-    SetSessionLeafRequest, TakeControlRequest,
+    SetSessionDirectoriesRequest, SetSessionLeafRequest, TakeControlRequest,
 };
 pub use watch_frame::{SessionFrame, SessionListFrame, TurnOutcome, WatchFrame};
 pub use watch_request::{WatchRequest, WatchSessionRequest};

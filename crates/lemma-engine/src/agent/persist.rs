@@ -17,6 +17,7 @@ pub(crate) fn settled(
         id,
         parent_id,
         body,
+        context_update: None,
         status: MessageStatus::Done,
         failure: None,
         model: None,

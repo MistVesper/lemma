@@ -36,7 +36,7 @@ pub(crate) fn session(row: SessionRow, viewer: ConnectionId) -> wire::Session {
         title: stored.title,
         leaf_id: stored.leaf_id.map(|id| id.to_string()),
         updated_at: stored.updated_at.timestamp_millis(),
-        directory: stored.directory,
+        directories: stored.directories,
         active_message_id: row.active_message_id.map(|id| id.to_string()),
         last_run: row.last_run.map(ended_run),
         control: session_control(row.controller, viewer),

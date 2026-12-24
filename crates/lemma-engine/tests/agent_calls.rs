@@ -18,8 +18,8 @@ use lemma_core::wire::{
     AbortSessionRequest, BranchTarget, ContentBlock, CreateProviderRequest, CreateSessionRequest,
     DeleteSessionRequest, InputDelivery, InputDisposition, Message, MessageRole, MessageStatus,
     Model, Reply, Request, SendInputRequest, SessionEvent, SessionEventKind, SessionFrame,
-    SetMessageLabelRequest, SetSessionLeafRequest, TurnOutcome, UpdateProviderRequest,
-    WatchRequest, WatchSessionRequest,
+    SetMessageLabelRequest, SetSessionDirectoriesRequest, SetSessionLeafRequest, TurnOutcome,
+    UpdateProviderRequest, WatchRequest, WatchSessionRequest,
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, ModelCapabilities, ParamDomain, ParamSpec,
@@ -383,6 +383,36 @@ async fn a_watch_resumes_after_its_cursor_while_inputs_queue_and_the_run_aborts(
 }
 
 #[tokio::test]
+async fn the_directories_of_a_session_change_only_between_runs() -> Result<(), Box<dyn Error>> {
+    let chat = Chat::open().await?;
+    let bound = DataDir::new();
+    fs::create_dir_all(&bound.0)?;
+    let change = Request::SetSessionDirectories(SetSessionDirectoriesRequest {
+        session_id: chat.session_id.clone(),
+        directories: vec![bound.0.display().to_string()],
+    });
+    chat.send(chat.input("hang", "hi")).await;
+    let watch = chat.watch(0, 0);
+
+    let during = chat.engine.call(change.clone()).await;
+    assert_eq!(during, Err(rejected(FailureReason::SessionBusy)));
+    assert!(
+        list_sessions(&chat.engine).await[0].directories.is_empty(),
+        "a refused change leaves the session as it is"
+    );
+
+    chat.engine.call(abort(&chat.session_id)).await.ok();
+    remaining_events(&watch).await;
+    let after = chat.engine.call(change).await;
+    assert!(
+        matches!(&after, Ok(Reply::SetSessionDirectories(session)) if session.directories.len() == 1),
+        "{after:?}"
+    );
+    chat.engine.close().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_cursor_of_another_epoch_resets_the_client() -> Result<(), Box<dyn Error>> {
     let chat = Chat::open().await?;
     chat.send(chat.input("hang", "hi")).await;
@@ -555,7 +585,7 @@ async fn an_input_is_rejected_once_the_bound_directory_is_gone() -> Result<(), B
     let session = call!(
         chat.engine,
         CreateSession(CreateSessionRequest {
-            directory: Some(bound.clone()),
+            directories: vec![bound.clone()],
         })
     );
     drop(dir);
@@ -654,7 +684,9 @@ async fn invalid_watches_carry_their_failures() -> Result<(), Box<dyn Error>> {
     let (_dir, engine) = open_engine().await?;
     let session = call!(
         engine,
-        CreateSession(CreateSessionRequest { directory: None })
+        CreateSession(CreateSessionRequest {
+            directories: Vec::new()
+        })
     );
     let watch = |session_id: &str, after_seq: i64, epoch: i64| {
         engine.watch(WatchRequest::WatchSession(WatchSessionRequest {
@@ -851,7 +883,9 @@ async fn run_with_defaults(
     );
     let session = call!(
         chat.engine,
-        CreateSession(CreateSessionRequest { directory: None })
+        CreateSession(CreateSessionRequest {
+            directories: Vec::new()
+        })
     );
     chat.send(SendInputRequest {
         session_id: session.id.clone(),

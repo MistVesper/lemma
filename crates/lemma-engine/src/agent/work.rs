@@ -91,7 +91,7 @@ mod tests {
                 id: Uuid::from_u128(900),
                 title: String::new(),
                 leaf_id: messages.last().map(|message| message.id),
-                directory: None,
+                directories: Vec::new(),
                 updated_at: now(),
             };
             Self {

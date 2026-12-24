@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::common::{logged_messages, text_block, until_idle, watch_events};
+use crate::common::{NO_DIRECTORIES, logged_messages, text_block, until_idle, watch_events};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -272,7 +272,7 @@ fn read_marker() -> Value {
 async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
-    let session_id = setup.sessions.create(None).await?.id;
+    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = setup.agent()?;
 
     let idle_watch: Vec<_> = agent
@@ -318,7 +318,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 #[tokio::test]
 async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
-    let s1 = setup.sessions.create(None).await?.id;
+    let s1 = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = setup.agent()?;
     let _ = run_and_watch(&agent, setup.request(s1)).await?;
     let mut names: Vec<_> = setup.requests()[0]
@@ -348,7 +348,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    let s2 = setup.sessions.create(None).await?.id;
+    let s2 = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let _ = run_and_watch(&agent, setup.request(s2)).await?;
     let offered = &setup.requests()[0].tools;
     let mut names: Vec<_> = offered.iter().map(|t| t.name.clone()).collect();
@@ -380,7 +380,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    let s3 = setup.sessions.create(None).await?.id;
+    let s3 = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let _ = run_and_watch(&agent, setup.request(s3)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools
@@ -399,8 +399,8 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     let bound = TempDir::new("bound")?;
     fs::write(bound.0.join("marker.txt"), "here")?;
     let setup = Setup::new(read_marker()).await?;
-    let session = setup.sessions.create(Some(&bound.0)).await?;
-    let Some(directory) = session.directory else {
+    let session = setup.sessions.create(&[&bound.0]).await?;
+    let [directory] = &session.directories[..] else {
         return Err("the session stores its directory".into());
     };
     let agent = setup.agent()?;
@@ -409,7 +409,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
         .system_prompt
         .clone()
         .unwrap_or_default();
-    assert!(prompt.contains(&directory) && prompt.contains(env::consts::OS));
+    assert!(prompt.contains(directory) && prompt.contains(env::consts::OS));
     let messages = logged_messages(&setup.sessions, session.id).await?;
     let tool_pair = messages.iter().find_map(|m| match &m.body {
         Message::ToolResult {
@@ -427,7 +427,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     assert!(!setup.sessions.workspace_path(session.id).exists());
 
     let gone = TempDir::new("gone")?;
-    let s2 = setup.sessions.create(Some(&gone.0)).await?;
+    let s2 = setup.sessions.create(&[&gone.0]).await?;
     drop(gone);
     let started = agent.send_input(setup.request(s2.id)).await;
     assert!(matches!(started, Err(AgentError::DirectoryNotFound(_))));
@@ -438,7 +438,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
 async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspaces()
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
-    let session_id = setup.sessions.create(None).await?.id;
+    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = setup.agent()?;
 
     assert!(matches!(
@@ -509,7 +509,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
         })
         .await?
         .id;
-    let session_id = sessions.create(None).await?.id;
+    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
 
     let started = agent
@@ -595,7 +595,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         })
         .await?
         .id;
-    let session_id = sessions.create(None).await?.id;
+    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
 
     agent
@@ -680,7 +680,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         })
         .await?
         .id;
-    let session_id = sessions.create(None).await?.id;
+    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
 
     assert_eq!(agent.active_message_id(session_id), None);
@@ -894,7 +894,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         })
         .await?
         .id;
-    let session_id = sessions.create(None).await?.id;
+    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let workspace = sessions.workspace_path(session_id);
     let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
 
@@ -1024,7 +1024,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
 #[tokio::test]
 async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
-    let session_id = setup.sessions.create(None).await?.id;
+    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = setup.agent()?;
 
     let first_events = run_and_watch(
@@ -1136,7 +1136,7 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
         "i=1; while [ $i -le 24 ]; do printf 'Chunk-%d-\\n' \"$i\"; cat pad.txt; sleep 0.02; i=$((i+1)); done"
     };
     let setup = Setup::new(json!({ "name": "bash", "arguments": { "command": cmd } })).await?;
-    let session_id = setup.sessions.create(None).await?.id;
+    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let session_ws = setup.sessions.workspace_path(session_id);
     fs::create_dir_all(&session_ws)?;
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;

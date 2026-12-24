@@ -44,6 +44,29 @@ impl<A> SessionHandle<A> {
         Ok(session.tree.meta.clone())
     }
 
+    /// Binds the session to `directories`, which are normalized. A run keeps the directories it
+    /// started with, so they change only between runs.
+    pub(crate) async fn set_directories(
+        &self,
+        directories: Vec<String>,
+    ) -> Result<Session, AgentError> {
+        let mut state = self.state.lock().await;
+        let session = self.load(&mut state).await?;
+        if session.run.is_some() {
+            return Err(AgentError::SessionBusy);
+        }
+        let updated_at = Utc::now();
+        let record = SessionEntry::Directories {
+            directories: directories.clone(),
+            updated_at,
+        };
+        self.edit(session, record, |tree| {
+            tree.apply_directories(directories, updated_at);
+        })
+        .await?;
+        Ok(session.tree.meta.clone())
+    }
+
     pub(crate) async fn set_message_label(
         &self,
         message_id: Uuid,

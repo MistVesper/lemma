@@ -98,6 +98,7 @@ mod tests {
         async fn exec_command(
             &self,
             _command: &str,
+            _workdir: Option<&Path>,
             _timeout: Duration,
             on_output: &(dyn Fn(&str) + Send + Sync),
         ) -> Result<ExecCommandResult, ToolError> {
@@ -120,7 +121,7 @@ mod tests {
         let _ = runtime.env.write_file(Path::new("."), "").await;
         let _ = runtime
             .env
-            .exec_command("", Duration::from_secs(1), &noop)
+            .exec_command("", None, Duration::from_secs(1), &noop)
             .await;
 
         let invalid = ToolCall::from_raw_arguments("c1", "read_file", "not-json", None);

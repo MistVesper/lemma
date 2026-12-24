@@ -15,8 +15,8 @@ use lemma_core::wire::{
     AbortSessionRequest, ClientFrame, CreateSessionRequest, DeleteSessionRequest, GetDraftRequest,
     ListMessagesRequest, ReleaseControlRequest, RenameSessionRequest, Reply, Request,
     SendInputRequest, ServerFrame, Session, SessionControl, SessionEventKind, SessionFrame,
-    SessionListFrame, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
-    TakeControlRequest, TurnOutcome, WatchFrame, WatchRequest,
+    SessionListFrame, SetDraftRequest, SetMessageLabelRequest, SetSessionDirectoriesRequest,
+    SetSessionLeafRequest, TakeControlRequest, TurnOutcome, WatchFrame, WatchRequest,
 };
 use lemma_engine::{ClientConnection, Engine};
 use tokio::time;
@@ -383,7 +383,9 @@ impl Client {
 impl Pair {
     async fn open(engine: &Engine) -> Result<Self, Box<dyn Error>> {
         let first = Client::connect(engine);
-        let request = CreateSessionRequest { directory: None };
+        let request = CreateSessionRequest {
+            directories: Vec::new(),
+        };
         let Ok(Reply::CreateSession(created)) =
             first.answer(Request::CreateSession(request)).await?
         else {
@@ -434,6 +436,10 @@ impl Pair {
             Request::SetSessionLeaf(SetSessionLeafRequest {
                 session_id: session_id(),
                 leaf_id: None,
+            }),
+            Request::SetSessionDirectories(SetSessionDirectoriesRequest {
+                session_id: session_id(),
+                directories: Vec::new(),
             }),
             Request::SetMessageLabel(SetMessageLabelRequest {
                 session_id: session_id(),

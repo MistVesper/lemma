@@ -1,6 +1,6 @@
 use std::env;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lemma_core::Connector;
@@ -115,7 +115,7 @@ impl<C: Connector> Agent<C> {
             if disposition == InputDisposition::Started {
                 let run = SessionRun {
                     handle,
-                    system_prompt: system_prompt(tools.env.root()),
+                    system_prompt: system_prompt(tools.env.roots()),
                     tools,
                     cancel,
                     shutdown: open_sessions.shutdown.clone(),
@@ -138,14 +138,7 @@ async fn session_tools(
     web_backends: PreparedWebBackends,
     web_http: &ReqwestTransport,
 ) -> Result<ToolRuntime<LocalExecEnv>, AgentError> {
-    let env = match &session.directory {
-        Some(directory) => LocalExecEnv::open(Path::new(directory), cancel.clone())
-            .await
-            .map_err(|_| AgentError::DirectoryNotFound(directory.clone()))?,
-        None => open_workspace(&sessions.workspace_path(session.id), cancel)
-            .await
-            .map_err(|e| AgentError::Workspace(e.to_string()))?,
-    };
+    let env = open_env(sessions, session, cancel).await?;
     let mut registry = ToolRegistry::new();
     registry.register(ReadFileTool);
     registry.register(WriteFileTool);
@@ -154,16 +147,43 @@ async fn session_tools(
     Ok(ToolRuntime::new(registry, env))
 }
 
-async fn open_workspace(workspace: &Path, cancel: &CancelToken) -> io::Result<LocalExecEnv> {
-    fs::create_dir_all(workspace).await?;
-    LocalExecEnv::open(workspace, cancel.clone()).await
+/// The environment of the directories `session` is bound to, or of its generated workspace.
+/// Bound directories are resolved again, which names the one that has gone missing.
+async fn open_env(
+    sessions: &SessionService,
+    session: &Session,
+    cancel: &CancelToken,
+) -> Result<LocalExecEnv, AgentError> {
+    if session.directories.is_empty() {
+        let workspace = sessions.workspace_path(session.id);
+        return open_workspace(&workspace, sessions.data_dir(), cancel)
+            .await
+            .map_err(|e| AgentError::Workspace(e.to_string()));
+    }
+    let directories = sessions.normalize_directories(&session.directories).await?;
+    LocalExecEnv::open(&directories, Some(sessions.data_dir()), cancel.clone())
+        .await
+        .map_err(|e| AgentError::DirectoryNotFound(e.to_string()))
 }
 
-fn system_prompt(directory: &Path) -> String {
+async fn open_workspace(
+    workspace: &Path,
+    data_dir: &Path,
+    cancel: &CancelToken,
+) -> io::Result<LocalExecEnv> {
+    fs::create_dir_all(workspace).await?;
+    LocalExecEnv::open(&[workspace], Some(data_dir), cancel.clone()).await
+}
+
+fn system_prompt(directories: &[PathBuf]) -> String {
+    let directories: Vec<_> = directories
+        .iter()
+        .map(|directory| directory.display().to_string())
+        .collect();
     format!(
-        "Your working directory is {}. The operating system is {}. The bash tool runs \
+        "Your working directories are {}. The operating system is {}. The bash tool runs \
          commands in {}, starting in the working directory.",
-        directory.display(),
+        directories.join(", "),
         env::consts::OS,
         LocalExecEnv::SHELL,
     )

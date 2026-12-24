@@ -300,7 +300,7 @@ mod tests {
             id: Uuid::from_u128(number),
             title: String::new(),
             leaf_id: None,
-            directory: None,
+            directories: Vec::new(),
             updated_at: at(number),
         }
     }

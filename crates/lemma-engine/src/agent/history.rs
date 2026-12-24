@@ -109,6 +109,7 @@ mod tests {
             id: Uuid::new_v4(),
             parent_id: None,
             body,
+            context_update: None,
             status: MessageStatus::Aborted,
             failure: None,
             provider_id: Some(PROVIDER),

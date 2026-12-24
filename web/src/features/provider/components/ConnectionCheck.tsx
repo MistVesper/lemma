@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import { toFailure } from "@/rpc/errors";
-import type { ClientFailure } from "@/rpc/errors";
 import { FailureLine } from "@/store/failure-notice";
 import {
     Button,

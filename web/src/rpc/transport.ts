@@ -1,4 +1,6 @@
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import type { ClientFrame } from "@/gen/wire/ClientFrame";
+import type { Failure } from "@/gen/wire/Failure";
 import type { Reply } from "@/gen/wire/Reply";
 import type { Request } from "@/gen/wire/Request";
 import type { ServerFrame } from "@/gen/wire/ServerFrame";
@@ -7,7 +9,6 @@ import type { WatchRequest } from "@/gen/wire/WatchRequest";
 import type { PlatformAdapter } from "@/platform/types";
 
 import { ENGINE_DISCONNECTED, RpcError } from "./errors";
-import type { ClientFailure } from "./errors";
 
 /** The value of the `Reply` or `WatchFrame` variant called `Name`. */
 type ValueOf<Union, Name> =
@@ -15,7 +16,7 @@ type ValueOf<Union, Name> =
         ? Value
         : undefined;
 
-type Answer = ServerFrame | { error: ClientFailure };
+type Answer = ServerFrame | { failure: ClientFailure };
 
 interface Connection {
     receivers: Map<number, (answer: Answer) => void>;
@@ -25,7 +26,7 @@ interface Connection {
 /** One call or watch in flight. */
 interface Exchange {
     /** The next answer; rejects with its failure or the reason of an abort. */
-    next: () => Promise<ServerFrame>;
+    next: () => Promise<Exclude<ServerFrame, { error: Failure }>>;
     /** Asks for another batch of a watch that has not ended. */
     pull: () => void;
     /** Cancels the call or watch in the engine unless it has ended. */
@@ -34,7 +35,12 @@ interface Exchange {
 
 /** The calls and watches of one client over one engine channel at a time. */
 export interface Transport {
-    /** Sends `request` once; aborting `signal` cancels it in the engine. */
+    /**
+     * Sends `request` once and returns the engine's reply; aborting `signal`
+     * cancels it in the engine.
+     */
+    execute: (request: Request, signal?: AbortSignal) => Promise<Reply>;
+    /** The value of the reply {@link Transport.execute} returns. */
     call: <Method extends Request["method"]>(
         request: Extract<Request, { method: Method }>,
         signal?: AbortSignal,
@@ -78,7 +84,7 @@ export function createTransport(
                 const pending = [...receivers.values()];
                 receivers.clear();
                 for (const receive of pending) {
-                    receive({ error: ENGINE_DISCONNECTED });
+                    receive({ failure: ENGINE_DISCONNECTED });
                 }
             },
         });
@@ -132,8 +138,14 @@ export function createTransport(
                     answer = await arrival.promise;
                 }
                 signal?.throwIfAborted();
+                if ("failure" in answer) {
+                    throw new RpcError(answer.failure);
+                }
                 if ("error" in answer) {
-                    throw new RpcError(answer.error);
+                    throw new RpcError({
+                        case: "answered",
+                        value: answer.error,
+                    });
                 }
                 return answer;
             },
@@ -149,21 +161,25 @@ export function createTransport(
         };
     };
 
+    const execute: Transport["execute"] = async (request, signal) => {
+        const exchange = start(request, signal);
+        try {
+            const answer = await exchange.next();
+            if (!("result" in answer)) {
+                throw new TypeError(`${request.method} got no reply`);
+            }
+            return answer.result;
+        } finally {
+            exchange.close();
+        }
+    };
+
     return {
+        execute,
         call: async <Method extends Request["method"]>(
             request: Extract<Request, { method: Method }>,
             signal?: AbortSignal,
-        ) => {
-            const exchange = start(request, signal);
-            try {
-                const answer = await exchange.next();
-                return valueOf<Reply, Method>(
-                    "result" in answer ? answer.result : undefined,
-                );
-            } finally {
-                exchange.close();
-            }
-        },
+        ) => valueOf<Reply, Method>(await execute(request, signal)),
         watch: async function* watch<Method extends WatchRequest["method"]>(
             request: Extract<WatchRequest, { method: Method }>,
             signal: AbortSignal,
@@ -187,11 +203,8 @@ export function createTransport(
 }
 
 function valueOf<Union extends { case: string }, Name>(
-    variant: Union | undefined,
+    variant: Union,
 ): ValueOf<Union, Name> {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the engine answers each method with the variant of its name
-    return (variant as { value?: unknown } | undefined)?.value as ValueOf<
-        Union,
-        Name
-    >;
+    return (variant as { value?: unknown }).value as ValueOf<Union, Name>;
 }

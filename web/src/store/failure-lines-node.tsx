@@ -1,7 +1,8 @@
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 
-import type { ClientFailure } from "@/rpc/errors";
+import type { ClientFailure } from "@/gen/surface/ClientFailure";
+import { failureDetail } from "@/i18n/failure-text";
 
 import { FailureLines } from "./failure-notice";
 
@@ -20,7 +21,7 @@ export function failureLinesNode(
     return (
         <FailureLines
             lines={lines}
-            detail={failure.detail}
+            detail={failureDetail(failure)}
             t={t}
         />
     );

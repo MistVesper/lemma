@@ -4,6 +4,7 @@ import { beforeEach, expect, it } from "vitest";
 
 import { i18n } from "@/i18n";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
+import { rpcFailure } from "@/testing/engine";
 import { Toaster, toast } from "@/ui";
 
 import { showFailureTextToast, showFailureToast } from "./failure-toast";
@@ -18,10 +19,7 @@ it("shows a failed request with an action that copies its detail", async () => {
     const user = userEvent.setup();
     render(<Toaster />);
 
-    showFailureToast(
-        new RpcError({ reason: "internal", detail: "db: closed" }),
-        t,
-    );
+    showFailureToast(rpcFailure("internal", "db: closed"), t);
 
     expect(await screen.findByText("Internal error")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Copy details" }));
@@ -63,7 +61,7 @@ it("shows composed text without an action when the failure carries no detail", a
     render(<Toaster />);
 
     showFailureTextToast(
-        { reason: "internal", detail: "" },
+        { case: "answered", value: { reason: "internal", detail: "" } },
         "Draft not saved: Internal error",
         t,
     );

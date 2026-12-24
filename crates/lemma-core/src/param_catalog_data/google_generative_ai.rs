@@ -7,7 +7,7 @@ use crate::param_key::ParamKey as K;
 
 const GE_LEVELS: &[&str] = &["MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"];
 const GE_TIERS: &[&str] = &["standard", "flex", "priority"];
-const GE_TOOLS: &[&str] = &["AUTO", "NONE", "ANY", "VALIDATED", "ANY_FIRST_STEP"];
+const GE_TOOLS: &[&str] = &["AUTO", "NONE", "ANY", "VALIDATED"];
 const GE_MEDIA: &[&str] = &[
     "MEDIA_RESOLUTION_LOW",
     "MEDIA_RESOLUTION_MEDIUM",

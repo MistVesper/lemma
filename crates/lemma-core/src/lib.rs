@@ -51,7 +51,7 @@ pub use param_controls::{param_controls, turn_params};
 pub use param_key::ParamKey;
 pub use param_resolve::{
     BuiltinWebSearchWire, CacheControlWire, PromptCacheWire, ResolvedTurnPlan, ResolvedWireParams,
-    StepParams, resolve_turn_params,
+    resolve_turn_params,
 };
 pub use param_state::ParamState;
 pub use stream_event::StreamEvent;

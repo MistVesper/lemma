@@ -58,7 +58,7 @@ impl<C: Connector> ProviderService<C> {
             }],
             tools: Vec::new(),
             capabilities: plan.capabilities,
-            wire: plan.step_params.for_step(0),
+            wire: plan.wire,
         };
         let adapter = self.connector.connect(endpoint);
         time::timeout(CHECK_TIMEOUT, first_answer(&adapter, request))

@@ -729,8 +729,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     assert!(bound.plan.capabilities.stream_include_usage);
     assert!(bound.plan.capabilities.prompt_cache_key);
     assert_eq!(
-        bound.plan.step_params.for_step(0).reasoning_effort,
-        None,
+        bound.plan.wire.reasoning_effort, None,
         "unsupported max effort stripped for gpt-5.4"
     );
 
@@ -754,7 +753,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     );
     assert!(resp_default.plan.capabilities.encrypted_reasoning);
     assert!(resp_default.plan.capabilities.prompt_cache_key);
-    let resp_wire = resp_default.plan.step_params.for_step(0);
+    let resp_wire = resp_default.plan.wire;
     assert_eq!(resp_wire.stream, Some(true));
     assert_eq!(resp_wire.store, Some(false));
     assert!(matches!(
@@ -792,7 +791,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
         anth_default.plan.local_web_fetch,
         "Claude web_search_20250305 has no built-in fetch"
     );
-    let anth_wire = anth_default.plan.step_params.for_step(0);
+    let anth_wire = anth_default.plan.wire;
     assert_eq!(anth_wire.stream, Some(true));
     assert_eq!(anth_wire.max_tokens, Some(128_000));
     assert!(matches!(
@@ -827,7 +826,7 @@ async fn bind_intersects_turn_params_and_handles_all_formats() -> Result<(), Box
     assert!(gem_default.plan.thinking_enabled);
     assert!(!gem_default.plan.local_web_search);
     assert!(!gem_default.plan.local_web_fetch);
-    let gem_wire = gem_default.plan.step_params.for_step(0);
+    let gem_wire = gem_default.plan.wire;
     assert_eq!(gem_wire.stream, Some(true));
     assert_eq!(gem_wire.store, Some(false));
     assert_eq!(

@@ -1808,7 +1808,7 @@ async fn openai_responses_serializes_all_mounted_wire_fields_web_search_and_non_
     assert_eq!(
         json_body.get("tool_choice"),
         None,
-        "RequiredFirstStep omitted on step 1"
+        "unset tool choice omitted"
     );
     assert_eq!(
         json_events,
@@ -2422,7 +2422,7 @@ async fn gemini_encodes_wire_options_grounding_and_non_streaming_json() -> Resul
             .ok_or("missing body")?
             .get("toolConfig")
             .is_none(),
-        "AnyFirstStep omitted on step 1"
+        "unset function calling mode omitted"
     );
     assert_eq!(
         json_events,

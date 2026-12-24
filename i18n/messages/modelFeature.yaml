@@ -429,8 +429,8 @@ modelFeature:
       zh: "工具选择策略"
     desc:
       platforms: [web]
-      en: "Controls whether tool invocation is automatic, required, first-step only, or disabled."
-      zh: "控制工具调用为自动、强制、仅首步强制或禁用。"
+      en: "Controls whether tool invocation is automatic, required, or disabled."
+      zh: "控制工具调用为自动、强制或禁用。"
   tools:
     label:
       platforms: [web]

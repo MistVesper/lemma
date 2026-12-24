@@ -7,7 +7,6 @@ use crate::model_param::{
 use crate::param_key::ParamKey;
 use crate::param_resolve::{
     BuiltinWebSearchWire, CacheControlWire, PromptCacheWire, ResolvedTurnPlan, ResolvedWireParams,
-    StepParams,
 };
 
 pub(crate) fn derive_turn_plan(
@@ -22,8 +21,6 @@ pub(crate) fn derive_turn_plan(
         .filter_map(|s| ParamKey::parse(&s.key))
         .collect();
     let mut wire = ResolvedWireParams::default();
-    let mut raw_tool_choice = None;
-    let mut raw_function_calling_mode = None;
     let mut prompt_cache_on = false;
     let mut prompt_cache_mode = None;
     let mut prompt_cache_ttl = None;
@@ -56,8 +53,8 @@ pub(crate) fn derive_turn_plan(
             ParamKey::MaxTokens => wire.max_tokens = val.as_pos_int(),
             ParamKey::MaxOutputTokens => wire.max_output_tokens = val.as_pos_int(),
             ParamKey::MaxToolCalls => wire.max_tool_calls = val.as_pos_int(),
-            ParamKey::ToolChoice => raw_tool_choice = val.as_str(),
-            ParamKey::FunctionCallingMode => raw_function_calling_mode = val.as_str(),
+            ParamKey::ToolChoice => wire.tool_choice = val.as_str(),
+            ParamKey::FunctionCallingMode => wire.function_calling_mode = val.as_str(),
             ParamKey::ParallelToolCalls => wire.parallel_tool_calls = val.as_bool(),
             ParamKey::DisableParallelToolUse => wire.disable_parallel_tool_use = val.as_bool(),
             ParamKey::PromptCache => prompt_cache_on = val.as_bool() == Some(true),
@@ -99,6 +96,9 @@ pub(crate) fn derive_turn_plan(
         if wire.thinking.as_deref() != Some("enabled") {
             wire.thinking_budget_tokens = None;
         }
+        if wire.tool_choice.as_deref() == Some("any") && sends_anthropic_thinking(&wire) {
+            wire.tool_choice = Some("auto".to_owned());
+        }
     }
     if api_format == ApiFormat::GoogleGenerativeAi && wire.thinking_level.is_some() {
         wire.thinking_budget = None;
@@ -136,12 +136,7 @@ pub(crate) fn derive_turn_plan(
         local_web_search: allow_local_search && !builtin_search,
         local_web_fetch: allow_local_fetch && !builtin_fetch,
         capabilities,
-        step_params: StepParams {
-            api_format: Some(api_format),
-            base: wire,
-            raw_tool_choice,
-            raw_function_calling_mode,
-        },
+        wire,
     }
 }
 
@@ -230,6 +225,14 @@ fn derive_thinking_enabled(
             let disabled = wire.thinking_level.is_none() && wire.thinking_budget == Some(0);
             mounts_reasoning && !disabled
         }
+    }
+}
+
+/// Whether an Anthropic request turns thinking on, which rules out a forced tool call.
+fn sends_anthropic_thinking(wire: &ResolvedWireParams) -> bool {
+    match wire.thinking.as_deref() {
+        Some(kind) => matches!(kind, "enabled" | "adaptive"),
+        None => wire.thinking_display.is_some(),
     }
 }
 

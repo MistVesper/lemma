@@ -204,12 +204,8 @@ fn derive_handles_anthropic_thinking_tool_choice_downgrade_and_composite_caches(
         ParamSpec {
             key: "tool_choice".to_owned(),
             domain: ParamDomain::Enum {
-                values: vec![
-                    "auto".to_owned(),
-                    "any".to_owned(),
-                    "any_first_step".to_owned(),
-                ],
-                default_value: Some("any_first_step".to_owned()),
+                values: vec!["auto".to_owned(), "any".to_owned()],
+                default_value: Some("any".to_owned()),
             },
         },
         ParamSpec {
@@ -244,28 +240,23 @@ fn derive_handles_anthropic_thinking_tool_choice_downgrade_and_composite_caches(
         !plan.local_web_fetch,
         "deepseek builtin disables local fetch"
     );
-    let step0 = plan.step_params.for_step(0);
+    let wire = plan.wire;
     assert_eq!(
-        step0.tool_choice.as_deref(),
+        wire.tool_choice.as_deref(),
         Some("auto"),
         "Anthropic thinking downgrades forced any to auto"
     );
     assert_eq!(
-        step0.cache_control,
+        wire.cache_control,
         Some(CacheControlWire {
             ttl: Some("1h".to_owned())
         }),
         "composite cache_control assembled"
     );
     assert_eq!(
-        step0.builtin_web_search,
+        wire.builtin_web_search,
         Some(BuiltinWebSearchWire::DeepSeek),
         "deepseek builtin fallback"
-    );
-    assert_eq!(
-        plan.step_params.for_step(1).tool_choice,
-        None,
-        "first_step omitted on step > 0"
     );
 }
 
@@ -300,7 +291,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
         ParamSpec {
             key: "tool_choice".to_owned(),
             domain: ParamDomain::Enum {
-                values: vec!["required_first_step".to_owned()],
+                values: vec!["required".to_owned()],
                 default_value: None,
             },
         },
@@ -323,7 +314,7 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
     );
     explicit.insert(
         "tool_choice".to_owned(),
-        ParamValue::Str("required_first_step".to_owned()),
+        ParamValue::Str("required".to_owned()),
     );
 
     let plan = resolve_turn_params(
@@ -333,19 +324,18 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
         &TurnParams::Explicit(explicit),
         WebSearchMode::Tool,
     );
-    let step0 = plan.step_params.for_step(0);
-    assert_eq!(step0.temperature, Some(2.0), "clamped to max");
-    assert_eq!(step0.stop, vec!["A", "B"], "empty filtered and capped to 2");
+    let wire = plan.wire;
+    assert_eq!(wire.temperature, Some(2.0), "clamped to max");
+    assert_eq!(wire.stop, vec!["A", "B"], "empty filtered and capped to 2");
     assert_eq!(
-        step0.prompt_cache,
+        wire.prompt_cache,
         Some(PromptCacheWire {
             mode: Some("explicit".to_owned()),
             ttl: None,
         }),
         "prompt_cache derived"
     );
-    assert_eq!(step0.tool_choice.as_deref(), Some("required"), "step 0");
-    assert_eq!(plan.step_params.for_step(1).tool_choice, None, "step 1");
+    assert_eq!(wire.tool_choice.as_deref(), Some("required"));
 
     let gemini_specs = vec![
         ParamSpec {
@@ -366,12 +356,12 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
         ParamSpec {
             key: "function_calling_mode".to_owned(),
             domain: ParamDomain::Enum {
-                values: vec!["ANY_FIRST_STEP".to_owned()],
-                default_value: Some("ANY_FIRST_STEP".to_owned()),
+                values: vec!["ANY".to_owned()],
+                default_value: Some("ANY".to_owned()),
             },
         },
     ];
-    let gplan = resolve_turn_params(
+    let gemini_plan = resolve_turn_params(
         ApiFormat::GoogleGenerativeAi,
         ModelCapabilities {
             tools: true,
@@ -383,15 +373,13 @@ fn derive_handles_openai_and_gemini_precedence_and_explicit_clamping() {
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
     );
-    let g0 = gplan.step_params.for_step(0);
-    assert_eq!(g0.thinking_level.as_deref(), Some("HIGH"), "level kept");
-    assert_eq!(g0.thinking_budget, None, "budget suppressed when level set");
-    assert_eq!(g0.function_calling_mode.as_deref(), Some("ANY"), "step 0");
+    let gemini = gemini_plan.wire;
+    assert_eq!(gemini.thinking_level.as_deref(), Some("HIGH"), "level kept");
     assert_eq!(
-        gplan.step_params.for_step(1).function_calling_mode,
-        None,
-        "step 1"
+        gemini.thinking_budget, None,
+        "budget suppressed when level set"
     );
+    assert_eq!(gemini.function_calling_mode.as_deref(), Some("ANY"));
 
     for fmt in [
         ApiFormat::OpenAiChatCompletions,
@@ -583,7 +571,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
     );
-    let d0 = defaults_plan.step_params.for_step(0);
+    let d0 = defaults_plan.wire;
     assert_eq!(d0.reasoning_context.as_deref(), Some("full"));
     assert_eq!(d0.reasoning_mode.as_deref(), Some("auto"));
     assert_eq!(d0.speed.as_deref(), Some("fast"));
@@ -621,7 +609,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         &TurnParams::Explicit(explicit),
         WebSearchMode::Builtin,
     );
-    let e0 = explicit_plan.step_params.for_step(0);
+    let e0 = explicit_plan.wire;
     assert_eq!(e0.temperature, Some(1.0), "int coerced into float range");
     assert_eq!(e0.top_p, None, "mismatched param value ignored");
     assert_eq!(e0.stop_sequences, vec!["END"]);
@@ -641,7 +629,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         WebSearchMode::Builtin,
     );
     assert_eq!(
-        oc_deepseek.step_params.for_step(0).builtin_web_search,
+        oc_deepseek.wire.builtin_web_search,
         Some(BuiltinWebSearchWire::DeepSeek)
     );
     let oc_glm = resolve_turn_params(
@@ -655,7 +643,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         WebSearchMode::Builtin,
     );
     assert_eq!(
-        oc_glm.step_params.for_step(0).builtin_web_search,
+        oc_glm.wire.builtin_web_search,
         Some(BuiltinWebSearchWire::Glm)
     );
     let oc_none = resolve_turn_params(
@@ -665,7 +653,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
     );
-    assert_eq!(oc_none.step_params.for_step(0).builtin_web_search, None);
+    assert_eq!(oc_none.wire.builtin_web_search, None);
     let an_none = resolve_turn_params(
         ApiFormat::AnthropicMessages,
         ModelCapabilities::default(),
@@ -673,7 +661,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
     );
-    assert_eq!(an_none.step_params.for_step(0).builtin_web_search, None);
+    assert_eq!(an_none.wire.builtin_web_search, None);
 
     let mismatched_specs = vec![
         ParamSpec {
@@ -736,7 +724,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         &TurnParams::ModelDefaults,
         WebSearchMode::Builtin,
     );
-    let b0 = bad_oc.step_params.for_step(0);
+    let b0 = bad_oc.wire;
     assert_eq!(b0.stream, None);
     assert_eq!(b0.seed, None);
     assert_eq!(b0.temperature, None);
@@ -755,7 +743,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         WebSearchMode::Builtin,
     );
     assert_eq!(
-        bad_an.step_params.for_step(0).builtin_web_search,
+        bad_an.wire.builtin_web_search,
         Some(BuiltinWebSearchWire::Anthropic { max_uses: None })
     );
 
@@ -784,7 +772,7 @@ fn derive_covers_remaining_keys_builtin_fallbacks_and_domain_mismatches() {
         WebSearchMode::Off,
     );
     assert_eq!(
-        enabled_plan.step_params.for_step(0).thinking_budget_tokens,
+        enabled_plan.wire.thinking_budget_tokens,
         Some(2048),
         "enabled thinking keeps budget tokens"
     );

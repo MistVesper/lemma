@@ -50,7 +50,7 @@ pub enum BuiltinWebSearchWire {
     },
 }
 
-/// Concrete wire parameters emitted by an adapter on one step.
+/// Concrete wire parameters emitted by an adapter on every step of a turn.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResolvedWireParams {
     /// `stream` flag.
@@ -97,9 +97,9 @@ pub struct ResolvedWireParams {
     pub max_output_tokens: Option<i64>,
     /// OpenAI Responses `max_tool_calls`.
     pub max_tool_calls: Option<i64>,
-    /// Step-resolved OpenAI / Anthropic `tool_choice`.
+    /// OpenAI / Anthropic `tool_choice`; thinking turns Anthropic's `any` into `auto`.
     pub tool_choice: Option<String>,
-    /// Step-resolved Gemini `functionCallingConfig.mode`.
+    /// Gemini `functionCallingConfig.mode`.
     pub function_calling_mode: Option<String>,
     /// OpenAI `parallel_tool_calls`.
     pub parallel_tool_calls: Option<bool>,
@@ -133,32 +133,6 @@ pub struct ResolvedWireParams {
     pub stop_sequences: Vec<String>,
 }
 
-/// Step-parameter factory holding turn-invariant resolved parameters before per-step `tool_choice` projection.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct StepParams {
-    pub(crate) api_format: Option<ApiFormat>,
-    pub(crate) base: ResolvedWireParams,
-    pub(crate) raw_tool_choice: Option<String>,
-    pub(crate) raw_function_calling_mode: Option<String>,
-}
-
-impl StepParams {
-    /// Projects wire parameters for zero-based `step` within a user turn.
-    #[must_use]
-    pub fn for_step(&self, step: u32) -> ResolvedWireParams {
-        let mut out = self.base.clone();
-        out.tool_choice =
-            resolve_step_tool_choice(self.api_format, self.raw_tool_choice.as_deref(), &out, step);
-        out.function_calling_mode = match (self.raw_function_calling_mode.as_deref(), step) {
-            (Some("ANY_FIRST_STEP"), 0) => Some("ANY".to_owned()),
-            (Some("ANY_FIRST_STEP"), _) => None,
-            (Some(mode), _) => Some(mode.to_owned()),
-            (None, _) => None,
-        };
-        out
-    }
-}
-
 /// Complete turn execution plan produced by intersecting model declarations with turn inputs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedTurnPlan {
@@ -172,8 +146,8 @@ pub struct ResolvedTurnPlan {
     pub local_web_fetch: bool,
     /// Static model capabilities forwarded to [`crate::ModelRequest`].
     pub capabilities: ModelCapabilities,
-    /// Per-step wire parameter factory.
-    pub step_params: StepParams,
+    /// Wire parameters shared by every step of the turn.
+    pub wire: ResolvedWireParams,
 }
 
 /// Intersects mounted `capabilities` and `specs` with per-turn `turn_params` and `web_search_mode`.
@@ -265,25 +239,4 @@ pub(crate) fn coerce_param_value(raw: &ParamValue, domain: &ParamDomain) -> Opti
         }
         _ => None,
     }
-}
-
-fn resolve_step_tool_choice(
-    api_format: Option<ApiFormat>,
-    raw: Option<&str>,
-    wire: &ResolvedWireParams,
-    step: u32,
-) -> Option<String> {
-    let projected = match (raw?, step) {
-        ("required_first_step", 0) => "required",
-        ("any_first_step", 0) => "any",
-        ("required_first_step" | "any_first_step", _) => return None,
-        (other, _) => other,
-    };
-    let anthropic_thinking = matches!(wire.thinking.as_deref(), Some("enabled" | "adaptive"))
-        || (wire.thinking.is_none() && wire.thinking_display.is_some());
-    if api_format == Some(ApiFormat::AnthropicMessages) && projected == "any" && anthropic_thinking
-    {
-        return Some("auto".to_owned());
-    }
-    Some(projected.to_owned())
 }

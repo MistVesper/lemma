@@ -6,6 +6,7 @@ mod common;
 use std::error::Error;
 use std::fs;
 use std::path::Path;
+use std::slice;
 
 use common::{DataDir, assert_internal, broken_fields, call, list_sessions, open_engine, rejected};
 use lemma_core::wire::{
@@ -319,7 +320,7 @@ async fn the_directories_of_a_session_are_replaced_and_a_restart_keeps_them()
             directories: vec![path.clone()],
         })
     );
-    assert_eq!(changed.directories, [path.clone()]);
+    assert_eq!(changed.directories, slice::from_ref(&path));
     assert_eq!(list_sessions(&engine).await, [changed]);
     engine.close().await;
 

@@ -1,10 +1,5 @@
 export { ProviderPanel } from "./components/ProviderPanel";
 export { WireValueSelect } from "./components/WireValueSelect";
-export { modelCapabilities } from "./model-capabilities";
-export { BOOL_CHOICES } from "./model-features";
-export { buildRequestParams, requestParams } from "./request-params";
-export type { ParamState, RequestParam } from "./request-params";
-export type { ParamCatalogItem } from "./store";
-export { useModelOptions } from "./useModelOptions";
-export type { ModelProviderGroup } from "./useModelOptions";
+export { BOOL_CHOICES, isModelFeatureKey } from "./model-features";
+export type { ModelFeatureKey } from "./model-features";
 export { useProviders } from "./useProviders";

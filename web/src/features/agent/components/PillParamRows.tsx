@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import type { ParamState } from "@/features/provider";
+import type { ParamState } from "@/gen/surface/ParamState";
 
 import type { ChoiceParam } from "../param-surfaces";
 import { ParamChoiceSelect } from "./ParamChoiceSelect";

@@ -4,103 +4,34 @@ import type { UserEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
-import { requestParams } from "@/features/provider";
-import type { ParamState } from "@/features/provider";
-import type { Model } from "@/gen/wire/Model";
-import type { ParamCatalogItem } from "@/gen/wire/ParamCatalogItem";
-import { wireModel, wireParamItem } from "@/testing/wire";
+import type { ParamState } from "@/gen/surface/ParamState";
+import type { ParamSpec } from "@/gen/wire/ParamSpec";
+import { paramControls } from "@/surface/surface";
 import { TooltipProvider } from "@/ui";
 
-import { paneParams } from "../param-surfaces";
+import { isRequestParam, paneParams } from "../param-surfaces";
 import { RequestParamsPane } from "./RequestParamsPane";
 
-const CATALOG: ParamCatalogItem[] = [
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "store",
-        surface: "params",
-        template: { key: "store", domain: { kind: "bool" } },
-    }),
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "tool_choice",
-        surface: "params",
-        template: {
-            key: "tool_choice",
-            domain: { kind: "enum", values: ["auto", "required", "none"] },
-        },
-    }),
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "temperature",
-        surface: "params",
-        step: 0.1,
-        template: {
-            key: "temperature",
-            domain: { kind: "float_range", min: 0, max: 2 },
-        },
-    }),
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "max_completion_tokens",
-        surface: "params",
-        step: 1,
-        template: {
-            key: "max_completion_tokens",
-            domain: { kind: "int_range", min: 1, max: 16384 },
-        },
-    }),
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "seed",
-        surface: "params",
-        step: 1,
-        template: { key: "seed", domain: { kind: "int_range" } },
-    }),
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "stop",
-        surface: "params",
-        template: {
-            key: "stop",
-            domain: { kind: "string_list", max_items: 2 },
-        },
-    }),
-    wireParamItem({
-        apiFormat: "openai",
-        wire: "web_search_options.search_context_size",
-        surface: "web",
-        template: {
-            key: "web_search_context_size",
-            domain: { kind: "enum", values: ["high"] },
-        },
-    }),
+const CHAT_PARAMS: ParamSpec[] = [
+    { key: "store", domain: { kind: "bool" } },
+    {
+        key: "tool_choice",
+        domain: { kind: "enum", values: ["auto", "required", "none"] },
+    },
+    { key: "temperature", domain: { kind: "float_range", min: 0, max: 2 } },
+    {
+        key: "max_completion_tokens",
+        domain: { kind: "int_range", min: 1, max: 16384 },
+    },
+    { key: "seed", domain: { kind: "int_range" } },
+    { key: "stop", domain: { kind: "string_list", max_items: 2 } },
+    {
+        key: "web_search_context_size",
+        domain: { kind: "enum", values: ["high"] },
+    },
 ];
 
-const chatModel: Model = wireModel({
-    id: "m1",
-    name: "m1",
-    params: [
-        { key: "store", domain: { kind: "bool" } },
-        {
-            key: "tool_choice",
-            domain: { kind: "enum", values: ["auto", "required", "none"] },
-        },
-        { key: "temperature", domain: { kind: "float_range", min: 0, max: 2 } },
-        {
-            key: "max_completion_tokens",
-            domain: { kind: "int_range", min: 1, max: 16384 },
-        },
-        { key: "seed", domain: { kind: "int_range" } },
-        { key: "stop", domain: { kind: "string_list", max_items: 2 } },
-        {
-            key: "web_search_context_size",
-            domain: { kind: "enum", values: ["high"] },
-        },
-    ],
-});
-
-function renderPane(model: Model = chatModel) {
+function renderPane() {
     const onChange = vi.fn<(name: string, state: ParamState) => void>();
 
     function Harness() {
@@ -109,7 +40,9 @@ function renderPane(model: Model = chatModel) {
             <TooltipProvider>
                 <RequestParamsPane
                     params={paneParams(
-                        requestParams(model, "openai", CATALOG, stored),
+                        paramControls("openai", CHAT_PARAMS, stored).filter(
+                            isRequestParam,
+                        ),
                         "builtin",
                     )}
                     onChange={(name, state) => {

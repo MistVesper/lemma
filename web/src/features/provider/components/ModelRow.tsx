@@ -2,6 +2,7 @@ import type { ParseKeys } from "i18next";
 import type { ComponentType, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { FailureLines } from "@/store/failure-notice";
 import {
     ClapperboardIcon,
@@ -52,6 +53,7 @@ const CAPABILITY_LABELS: Record<ModelCapability, ParseKeys> = {
 
 interface ModelRowProps {
     model: Model;
+    apiFormat: ApiFormat;
     paramCatalog: readonly ParamCatalogItem[];
     lines: readonly string[];
     detail: string;
@@ -68,6 +70,7 @@ interface ModelRowProps {
  */
 export function ModelRow({
     model,
+    apiFormat,
     paramCatalog,
     lines,
     detail,
@@ -97,14 +100,16 @@ export function ModelRow({
                                 </code>
                             </span>
                             <span className="flex items-center gap-1.5 font-normal text-muted-foreground empty:hidden">
-                                {modelCapabilities(model, paramCatalog).map(
-                                    (capability) => (
-                                        <CapabilityIcon
-                                            key={capability}
-                                            capability={capability}
-                                        />
-                                    ),
-                                )}
+                                {modelCapabilities(
+                                    model,
+                                    apiFormat,
+                                    paramCatalog,
+                                ).map((capability) => (
+                                    <CapabilityIcon
+                                        key={capability}
+                                        capability={capability}
+                                    />
+                                ))}
                                 {model.contextWindow > 0 && (
                                     <span
                                         aria-label={t("provider.contextWindow")}

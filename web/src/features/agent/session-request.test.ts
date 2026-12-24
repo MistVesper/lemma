@@ -1,29 +1,15 @@
 import { afterEach, expect, it } from "vitest";
 
-import type { ParamSpec } from "@/gen/wire/ParamSpec";
-import { wireCapabilities, wireModel, wireParamItem } from "@/testing/wire";
-
 import {
     adoptDraftRequest,
     forgetSessionRequest,
     pinModelRequest,
     SESSION_REQUEST_CODEC,
     sessionRequestKey,
-    webSearchModeFor,
 } from "./session-request";
 import type { SessionRequest } from "./session-request";
 
 const EMPTY: SessionRequest = { webSearchMode: undefined, params: {} };
-
-const modelWith = (tools: boolean, deepseekWebSearch = false) =>
-    wireModel({
-        id: "m1",
-        name: "m1",
-        capabilities: wireCapabilities({
-            tools,
-            deepseek_web_search: deepseekWebSearch,
-        }),
-    });
 
 afterEach(() => {
     localStorage.clear();
@@ -32,32 +18,6 @@ afterEach(() => {
 it("keys the home draft apart from sessions", () => {
     expect(sessionRequestKey("")).toBe("lemma.request");
     expect(sessionRequestKey("s1")).toBe("lemma.request.s1");
-});
-
-it("keeps the chosen web search mode while the model supports it", () => {
-    const webParam: ParamSpec = {
-        key: "web_search_max_uses",
-        domain: { kind: "bool" },
-    };
-    const webCatalog = [wireParamItem({ template: webParam, surface: "web" })];
-    expect(webSearchModeFor("off", modelWith(true), [])).toBe("off");
-    expect(webSearchModeFor("builtin", modelWith(false, true), [])).toBe(
-        "builtin",
-    );
-    expect(
-        webSearchModeFor(
-            "builtin",
-            wireModel({ params: [webParam] }),
-            webCatalog,
-        ),
-    ).toBe("builtin");
-});
-
-it("falls back to local web tools only for models that call tools", () => {
-    expect(webSearchModeFor(undefined, modelWith(true), [])).toBe("tool");
-    expect(webSearchModeFor(undefined, modelWith(false), [])).toBe("off");
-    expect(webSearchModeFor("builtin", modelWith(false), [])).toBe("off");
-    expect(webSearchModeFor("builtin", undefined, [])).toBe("tool");
 });
 
 it("round-trips stored choices of every parameter kind", () => {
@@ -99,10 +59,13 @@ it("drops malformed parameter states and keeps the valid ones", () => {
                 badBool: { kind: "bool", on: true, value: "yes" },
                 badChoice: { kind: "choice", on: true, value: 123 },
                 badInt: { kind: "int", on: true, value: "7" },
+                noInt: { kind: "int", on: true, value: null },
                 badFloat: { kind: "float", on: true, value: "0.5" },
                 badList: { kind: "list", on: true, value: "END" },
                 unknown: { kind: "color", on: true },
                 roundInt: { kind: "int", on: true, value: 7.4 },
+                hugeInt: { kind: "int", on: true, value: 1e300 },
+                lowInt: { kind: "int", on: true, value: -1e19 },
                 looseList: { kind: "list", on: false, value: ["a", 1] },
             },
             "p2/m2": "not states",
@@ -114,6 +77,16 @@ it("drops malformed parameter states and keeps the valid ones", () => {
         params: {
             "p1/m1": {
                 roundInt: { kind: "int", on: true, value: 7 },
+                hugeInt: {
+                    kind: "int",
+                    on: true,
+                    value: Number.MAX_SAFE_INTEGER,
+                },
+                lowInt: {
+                    kind: "int",
+                    on: true,
+                    value: Number.MIN_SAFE_INTEGER,
+                },
                 looseList: { kind: "list", on: false, value: ["a"] },
             },
             "p2/m2": {},
@@ -130,15 +103,7 @@ it("pins a model's effective states next to the other models", () => {
     const pinned = pinModelRequest(
         request,
         "p1/m1",
-        [
-            {
-                name: "stream",
-                meta: { surface: "params", wire: "stream", group: "" },
-                kind: "bool",
-                defaultValue: true,
-                state: { kind: "bool", on: true, value: true },
-            },
-        ],
+        [{ name: "stream", state: { kind: "bool", on: true, value: true } }],
         "off",
     );
 

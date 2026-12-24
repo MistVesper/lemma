@@ -1,56 +1,65 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
-import { useModelSelection } from "./useModelSelection";
-import type { ModelSelection } from "./useModelSelection";
+import type { ModelChoice } from "@/gen/surface/ModelChoice";
+import { wireModel, wireProvider } from "@/testing/wire";
 
-const options: ModelSelection[] = [
-    { providerId: "p1", model: "m1" },
-    { providerId: "p2", model: "m2" },
+import { useModelSelection } from "./useModelSelection";
+
+const M1: ModelChoice = { providerId: "p1", model: "m1" };
+const M2: ModelChoice = { providerId: "p2", model: "m2" };
+const M3: ModelChoice = { providerId: "p2", model: "m3" };
+
+const PROVIDERS = [
+    wireProvider({ id: "p0", models: [wireModel({ enabled: false })] }),
+    wireProvider({ id: "p1", models: [wireModel({ id: "m1" })] }),
+    wireProvider({
+        id: "p2",
+        models: [wireModel({ id: "m2" }), wireModel({ id: "m3" })],
+    }),
 ];
+
+const store = (value: unknown) =>
+    localStorage.setItem("lemma.model", JSON.stringify(value));
+
+const modelOver = (lastModel: ModelChoice | undefined) =>
+    renderHook(() => useModelSelection(PROVIDERS, lastModel)).result.current
+        .model;
 
 afterEach(() => {
     localStorage.clear();
 });
 
-it("offers the first model when nothing is stored", () => {
-    const { result } = renderHook(() => useModelSelection(options));
-
-    expect(result.current.model).toEqual({ providerId: "p1", model: "m1" });
+it("prefers the latest reply model, then the stored one, then the first offered one", () => {
+    expect(modelOver(undefined)).toEqual(M1);
+    store(M2);
+    expect(modelOver(undefined)).toEqual(M2);
+    expect(modelOver(M3)).toEqual(M3);
+    expect(modelOver({ providerId: "p9", model: "gone" })).toEqual(M2);
 });
 
-it("offers no model without options", () => {
-    const { result } = renderHook(() => useModelSelection([]));
+it("offers no model without providers", () => {
+    const { result } = renderHook(() => useModelSelection([], M1));
 
     expect(result.current.model).toBeNull();
 });
 
-it("keeps a choice across mounts while the options offer it", () => {
-    const first = renderHook(() => useModelSelection(options));
-    act(() => {
-        first.result.current.selectModel({ providerId: "p2", model: "m2" });
-    });
-    expect(first.result.current.model).toEqual({
-        providerId: "p2",
-        model: "m2",
-    });
-
-    const second = renderHook(() => useModelSelection(options));
-    expect(second.result.current.model).toEqual({
-        providerId: "p2",
-        model: "m2",
-    });
-});
-
-it("falls back to the first option when the stored model is gone", () => {
-    localStorage.setItem(
-        "lemma.model",
-        JSON.stringify({ providerId: "p3", model: "m3" }),
+it("keeps a picked model over an equal latest reply model until another one replies", () => {
+    const { result, rerender } = renderHook(
+        ({ lastModel }) => useModelSelection(PROVIDERS, lastModel),
+        { initialProps: { lastModel: M1 } },
     );
 
-    const { result } = renderHook(() => useModelSelection(options));
+    act(() => {
+        result.current.selectModel(M2);
+    });
+    expect(result.current.model).toEqual(M2);
+    rerender({ lastModel: { ...M1 } });
+    expect(result.current.model).toEqual(M2);
+    rerender({ lastModel: M3 });
+    expect(result.current.model).toEqual(M3);
 
-    expect(result.current.model).toEqual({ providerId: "p1", model: "m1" });
+    expect(modelOver(undefined)).toEqual(M2);
 });
 
 it.each([
@@ -59,10 +68,9 @@ it.each([
     ["an empty model", JSON.stringify({ providerId: "p2", model: "" })],
     ["an empty provider", JSON.stringify({ providerId: "", model: "m2" })],
     ["a missing model", JSON.stringify({ providerId: "p2" })],
+    ["a model no longer offered", JSON.stringify({ ...M2, model: "gone" })],
 ])("ignores a stored choice with %s", (_case, raw) => {
     localStorage.setItem("lemma.model", raw);
 
-    const { result } = renderHook(() => useModelSelection(options));
-
-    expect(result.current.model).toEqual({ providerId: "p1", model: "m1" });
+    expect(modelOver(undefined)).toEqual(M1);
 });

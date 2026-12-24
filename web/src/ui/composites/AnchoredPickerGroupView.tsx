@@ -5,7 +5,7 @@ import { cn } from "@/ui/lib/cn";
 export interface AnchoredPickerItem {
     id: string;
     label: string;
-    sublabel?: string;
+    sublabel?: string | undefined;
     mono?: boolean;
     selected?: boolean;
     onSelect: () => void;

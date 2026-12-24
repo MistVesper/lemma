@@ -35,14 +35,16 @@ pub enum Reply {
     UpdateWebProvider(WebProvider),
     /// Every web provider with its new ranks.
     SetWebProviderOrder(Vec<WebProvider>),
-    /// Every session.
-    ListSessions(Vec<Session>),
     /// The created session.
     CreateSession(Session),
     /// The renamed session.
     RenameSession(Session),
     /// The message tree.
     ListMessages(ListMessagesReply),
+    /// The session, now under the caller's control.
+    TakeControl(Session),
+    /// The caller does not control the session.
+    ReleaseControl,
     /// The session with its new leaf.
     SetSessionLeaf(Session),
     /// The message with its new label.

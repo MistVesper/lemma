@@ -37,6 +37,8 @@ pub enum FailureReason {
     ModelNotFound,
     /// The session already has a running turn.
     SessionBusy,
+    /// Another connection controls the session.
+    SessionControlledElsewhere,
     /// Enabling the provider requires a saved API key.
     ApiKeyRequired,
     /// The provider's answer does not match its API format.

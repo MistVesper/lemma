@@ -40,16 +40,17 @@ pub use send_input::{
     SendInputRequest,
 };
 pub use server_frame::ServerFrame;
-pub use session::{ListMessagesReply, Session};
+pub use session::{EndedRun, ListMessagesReply, Session, SessionControl};
 pub use session_event::{
     BlockDelta, QueueDelivery, QueuedInput, SessionEvent, SessionEventKind, StepStart,
     ToolCallOutput, ToolCallStart, TurnStart, WebSearchStart,
 };
 pub use session_request::{
     CreateSessionRequest, DeleteSessionRequest, GetDraftRequest, ListMessagesRequest,
-    RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest, SetSessionLeafRequest,
+    ReleaseControlRequest, RenameSessionRequest, SetDraftRequest, SetMessageLabelRequest,
+    SetSessionLeafRequest, TakeControlRequest,
 };
-pub use watch_frame::{SessionFrame, SessionStatus, TurnOutcome, WatchFrame};
+pub use watch_frame::{SessionFrame, SessionListFrame, TurnOutcome, WatchFrame};
 pub use watch_request::{WatchRequest, WatchSessionRequest};
 pub use web_provider::{
     SetWebProviderOrderRequest, UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,

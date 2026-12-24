@@ -24,6 +24,9 @@ failure:
     sessionBusy:
       en: "Wait for the current reply to finish"
       zh: "请等待当前回复结束后再操作"
+    sessionControlledElsewhere:
+      en: "Another window controls this session, take control to make changes"
+      zh: "该会话正由其他窗口控制，请先接管再操作"
     apiKeyRequired:
       en: "Save an API key before enabling this provider"
       zh: "请先保存 API 密钥再启用该服务商"

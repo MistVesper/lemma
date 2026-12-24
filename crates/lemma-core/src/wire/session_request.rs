@@ -70,6 +70,26 @@ pub struct DeleteSessionRequest {
     pub id: String,
 }
 
+/// A session to take control of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct TakeControlRequest {
+    /// Session to control.
+    pub session_id: String,
+}
+
+/// A session to stop controlling.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ReleaseControlRequest {
+    /// Session to free.
+    pub session_id: String,
+}
+
 /// A draft to read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

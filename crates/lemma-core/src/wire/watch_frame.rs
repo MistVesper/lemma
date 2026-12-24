@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::failure::Failure;
+use crate::wire::session::Session;
 use crate::wire::session_event::SessionEvent;
 
 /// One batch a watch delivers for the [`WatchRequest`](crate::wire::WatchRequest) variant of the
@@ -12,8 +13,8 @@ use crate::wire::session_event::SessionEvent;
 pub enum WatchFrame {
     /// New events of the watched session.
     WatchSession(SessionFrame),
-    /// Sessions whose status changed.
-    WatchSessionStatuses(Vec<SessionStatus>),
+    /// Changes of the session list.
+    WatchSessions(SessionListFrame),
 }
 
 /// Events of one session, merged since the previous frame.
@@ -37,26 +38,22 @@ pub struct SessionFrame {
     pub last_outcome: Option<TurnOutcome>,
 }
 
-/// Running state and latest outcome of one session.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Sessions that changed since the previous frame, merged per session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct SessionStatus {
-    /// Session the status belongs to.
-    pub session_id: String,
-    /// User message of the running turn; absent when the session is idle.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_message_id: Option<String>,
-    /// Outcome of the latest run; absent while one is active or when none has ended.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_outcome: Option<TurnOutcome>,
-    /// When the status changed.
-    pub updated_at: i64,
+pub struct SessionListFrame {
+    /// True in the first frame of a watch, whose `sessions` are the complete list.
+    pub reset: bool,
+    /// Created and changed sessions, most recently updated first.
+    pub sessions: Vec<Session>,
+    /// Ids of the sessions deleted since the previous frame.
+    pub deleted: Vec<String>,
 }
 
 /// How a run ended.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "case", content = "value", rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]

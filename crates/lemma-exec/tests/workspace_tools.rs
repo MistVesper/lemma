@@ -102,6 +102,41 @@ fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
     }
 }
 
+/// Runs `action` while the content of `dir` cannot be listed but can still be reached.
+#[cfg(unix)]
+async fn while_unlistable<T>(dir: &Path, action: impl Future<Output = T>) -> io::Result<T> {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::set_permissions(dir, Permissions::from_mode(0o311))?;
+    let output = action.await;
+    fs::set_permissions(dir, Permissions::from_mode(0o755))?;
+    Ok(output)
+}
+
+#[cfg(windows)]
+async fn while_unlistable<T>(dir: &Path, action: impl Future<Output = T>) -> io::Result<T> {
+    use std::process::{Command, Stdio};
+
+    const EVERYONE: &str = "*S-1-1-0";
+    let icacls = |args: [&str; 2]| {
+        let status = Command::new("icacls")
+            .arg(dir)
+            .args(args)
+            .stdout(Stdio::null())
+            .status()?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("icacls exited with {status}")))
+        }
+    };
+    icacls(["/deny", &format!("{EVERYONE}:(RD)")])?;
+    let output = action.await;
+    icacls(["/remove:d", EVERYONE])?;
+    Ok(output)
+}
+
 #[tokio::test]
 async fn paths_that_leave_the_root_are_rejected() -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
@@ -1070,6 +1105,31 @@ async fn listing_a_host_directory_returns_the_directories_in_it() -> Result<(), 
 
     let unfiltered = list_host_directories(Some(&workspace.0), None).await?;
     assert_eq!(unfiltered.entries.len(), 5, "{unfiltered:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unreadable_directory_is_not_offered_as_the_parent() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let locked = workspace.0.join("locked");
+    let open = locked.join("open");
+    fs::create_dir_all(open.join("inner"))?;
+    let canonical = dunce::canonicalize(&open)?;
+
+    let (above, list) = while_unlistable(&locked, async {
+        (
+            list_host_directories(Some(&locked), None).await,
+            list_host_directories(Some(&open), None).await,
+        )
+    })
+    .await?;
+
+    assert!(matches!(above, Err(HostDirectoryError::Io(_))), "{above:?}");
+    let list = list?;
+    assert_eq!(list.current.as_deref(), canonical.to_str());
+    assert_eq!(list.parent, None);
+    let names: Vec<&str> = list.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["inner"]);
     Ok(())
 }
 

@@ -10,9 +10,11 @@ use crate::tool::host_directory_error::HostDirectoryError;
 /// Directories a user can open from one place of the host file system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostDirectoryList {
-    /// Canonical path of the listed directory; `None` for the Windows start list.
+    /// Canonical path of the listed directory; `None` for the Windows start list and for
+    /// the empty start list of a host whose start places cannot be read.
     pub current: Option<String>,
-    /// Path of the directory above `current`; `None` at a file system root.
+    /// Path of the directory above `current`; `None` at a file system root and when that
+    /// directory cannot be read.
     pub parent: Option<String>,
     /// Directories in `current`, sorted by name regardless of case. The Windows start
     /// list holds the home directory followed by the drive roots.
@@ -31,7 +33,7 @@ pub struct HostDirectoryEntry {
 
 /// Lists the directories in `path`, or in the start place when `path` is `None`: on
 /// Windows the home directory and the drive roots, elsewhere the content of the home
-/// directory or of `/`.
+/// directory or of `/`, which is empty when neither may be read.
 ///
 /// Links to directories are listed. Entries that lead to `forbidden_dir`, cannot be
 /// read, or have a name that is not Unicode are left out.
@@ -89,7 +91,10 @@ fn list_children(
             format!("path is not Unicode: {}", canonical.display()),
         )
     })?;
-    let parent = canonical.parent().and_then(simplified_text);
+    let parent = canonical
+        .parent()
+        .filter(|dir| fs::read_dir(dir).is_ok())
+        .and_then(simplified_text);
     Ok(HostDirectoryList {
         current: Some(current),
         parent,
@@ -119,12 +124,30 @@ fn list_start(_forbidden_dir: Option<&Path>) -> Result<HostDirectoryList, HostDi
 
 #[cfg(not(windows))]
 fn list_start(forbidden_dir: Option<&Path>) -> Result<HostDirectoryList, HostDirectoryError> {
-    if let Some(home) = env::home_dir()
-        && let Ok(list) = list_children(&home, forbidden_dir)
+    list_home_or_root(env::home_dir().as_deref(), Path::new("/"), forbidden_dir)
+}
+
+#[cfg(not(windows))]
+fn list_home_or_root(
+    home: Option<&Path>,
+    root: &Path,
+    forbidden_dir: Option<&Path>,
+) -> Result<HostDirectoryList, HostDirectoryError> {
+    if let Some(home) = home
+        && let Ok(list) = list_children(home, forbidden_dir)
     {
         return Ok(list);
     }
-    list_children(Path::new("/"), forbidden_dir)
+    match list_children(root, forbidden_dir) {
+        Err(HostDirectoryError::Io(error)) if error.kind() == io::ErrorKind::PermissionDenied => {
+            Ok(HostDirectoryList {
+                current: None,
+                parent: None,
+                entries: Vec::new(),
+            })
+        }
+        listed => listed,
+    }
 }
 
 /// The canonical path of the directory that `entry` is or links to, given that
@@ -144,4 +167,40 @@ fn directory_target(entry: &DirEntry) -> Option<PathBuf> {
 
 fn simplified_text(path: &Path) -> Option<String> {
     dunce::simplified(path).to_str().map(str::to_owned)
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use std::error::Error;
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[test]
+    fn unreadable_start_places_give_an_empty_list() -> Result<(), Box<dyn Error>> {
+        let locked = env::temp_dir().join(format!("lemma-start-test-{}", Uuid::new_v4()));
+        fs::create_dir(&locked)?;
+        fs::set_permissions(&locked, Permissions::from_mode(0o311))?;
+
+        let without_home = list_home_or_root(None, &locked, None);
+        let with_unreadable_home = list_home_or_root(Some(&locked), &locked, None);
+        fs::remove_dir(&locked)?;
+        let missing = list_home_or_root(None, &locked, None);
+
+        let empty = HostDirectoryList {
+            current: None,
+            parent: None,
+            entries: Vec::new(),
+        };
+        assert_eq!(without_home?, empty);
+        assert_eq!(with_unreadable_home?, empty);
+        assert!(
+            matches!(missing, Err(HostDirectoryError::Io(_))),
+            "{missing:?}"
+        );
+        Ok(())
+    }
 }

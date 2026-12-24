@@ -18,10 +18,12 @@ pub struct ListDirectoriesRequest {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ListDirectoriesReply {
-    /// Path of the listed directory; absent for the list of drives.
+    /// Path of the listed directory; absent for the list of drives and when the host lets no
+    /// start place be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current: Option<String>,
-    /// Path of the directory above `current`; absent at a file system root.
+    /// Path of the directory above `current`; absent at a file system root and when that
+    /// directory cannot be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     /// Directories in `current`, sorted by name regardless of case.

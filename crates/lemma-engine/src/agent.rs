@@ -22,6 +22,7 @@ mod session_handle;
 mod session_ops;
 mod session_run;
 mod session_table;
+mod session_title;
 mod session_tree;
 mod session_watch;
 mod stream;

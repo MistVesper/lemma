@@ -36,6 +36,8 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.agent.AgentViewModel
 import io.github.mistvesper.lemma.ui.agent.SessionStage
 import io.github.mistvesper.lemma.ui.components.LemmaButton
+import io.github.mistvesper.lemma.ui.environment.EnvironmentScreen
+import io.github.mistvesper.lemma.ui.environment.EnvironmentViewModel
 import io.github.mistvesper.lemma.ui.preferences.AppearanceScreen
 import io.github.mistvesper.lemma.ui.provider.ProviderDetailRoute
 import io.github.mistvesper.lemma.ui.provider.ProviderGraph
@@ -127,6 +129,7 @@ private fun NavGraphBuilder.appRoutes(
             onAppearance = { navController.navigate(AppearanceRoute) },
             onProviders = { navController.navigate(ProviderGraph) },
             onWebProviders = { navController.navigate(WebProviderRoute) },
+            onEnvironment = { navController.navigate(EnvironmentRoute) },
             onBack = { navController.navigateUp() },
         )
     }
@@ -134,6 +137,13 @@ private fun NavGraphBuilder.appRoutes(
         val ready = appViewModel.state as? AppState.Ready ?: return@composable
         WebProviderScreen(
             viewModel = viewModel { WebProviderViewModel(ready.api) },
+            onBack = { navController.navigateUp() },
+        )
+    }
+    composable<EnvironmentRoute> {
+        val ready = appViewModel.state as? AppState.Ready ?: return@composable
+        EnvironmentScreen(
+            viewModel = viewModel { EnvironmentViewModel(ready.api) },
             onBack = { navController.navigateUp() },
         )
     }

@@ -2,6 +2,8 @@ package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.EnvVar
+import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.ListDirectoriesReply
 import io.github.mistvesper.lemma.core.ListProvidersReply
 import io.github.mistvesper.lemma.core.Model
@@ -16,6 +18,7 @@ import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.Workspace
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -29,18 +32,36 @@ interface LemmaApi {
 
     /**
      * Creates a session, which this client controls, whose tools work in [directories], or in a
-     * generated workspace when empty.
+     * scratch directory of its own when empty.
      */
     suspend fun createSession(directories: List<String>): Session
 
     /**
      * Replaces the directories the tools of the idle session [sessionId] work in; empty returns
-     * them to its generated workspace.
+     * them to the scratch directory of the session.
      */
     suspend fun setSessionDirectories(sessionId: String, directories: List<String>): Session
 
     /** Lists the directories in [path], or in the start place of the engine's host when null. */
     suspend fun listDirectories(path: String?): ListDirectoriesReply
+
+    /** Lists the workspaces a session can be bound to, sorted by name. */
+    suspend fun listWorkspaces(): List<Workspace>
+
+    /** Creates the empty workspace [name]. */
+    suspend fun createWorkspace(name: String): Workspace
+
+    /** Deletes the workspace [name] and every file in it, unless a session is bound to it. */
+    suspend fun deleteWorkspace(name: String)
+
+    /** Reads the environment of the commands the tools run. */
+    suspend fun getEnvironment(): Environment
+
+    /**
+     * Replaces the environment of the commands the tools run, from the next turn on, and returns it
+     * as stored.
+     */
+    suspend fun updateEnvironment(extraPath: List<String>, variables: List<EnvVar>): Environment
 
     suspend fun renameSession(id: String, title: String): Session
 

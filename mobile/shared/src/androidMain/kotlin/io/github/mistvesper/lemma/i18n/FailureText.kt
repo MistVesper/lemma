@@ -68,6 +68,10 @@ private fun fieldName(field: Field): String =
         Field.SessionTitle -> "failure_field_session_title"
         Field.MessageContent -> "failure_field_message_content"
         Field.Model -> "failure_field_model"
+        Field.WorkspaceName -> "failure_field_workspace_name"
+        is Field.EnvironmentPath -> "failure_field_environment_path"
+        is Field.EnvironmentVariableKey -> "failure_field_environment_variable_key"
+        is Field.EnvironmentVariableValue -> "failure_field_environment_variable_value"
     }
 
 private fun reasonText(failure: ClientFailure): UiText =
@@ -90,6 +94,8 @@ private fun reasonName(reason: FailureReason): String =
         FailureReason.MessageNotFound -> "failure_reason_message_not_found"
         FailureReason.DirectoryNotFound -> "failure_reason_directory_not_found"
         FailureReason.DataDirForbidden -> "failure_reason_data_dir_forbidden"
+        FailureReason.WorkspaceNotFound -> "failure_reason_workspace_not_found"
+        FailureReason.WorkspaceInUse -> "failure_reason_workspace_in_use"
         FailureReason.ModelNotFound -> "failure_reason_model_not_found"
         FailureReason.SessionBusy -> "failure_reason_session_busy"
         FailureReason.SessionControlledElsewhere -> "failure_reason_session_controlled_elsewhere"

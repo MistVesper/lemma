@@ -6,8 +6,12 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CheckProviderRequest
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.CreateSessionRequest
+import io.github.mistvesper.lemma.core.CreateWorkspaceRequest
 import io.github.mistvesper.lemma.core.DeleteProviderRequest
 import io.github.mistvesper.lemma.core.DeleteSessionRequest
+import io.github.mistvesper.lemma.core.DeleteWorkspaceRequest
+import io.github.mistvesper.lemma.core.EnvVar
+import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.FetchModelsRequest
@@ -29,11 +33,13 @@ import io.github.mistvesper.lemma.core.SetDraftRequest
 import io.github.mistvesper.lemma.core.SetSessionDirectoriesRequest
 import io.github.mistvesper.lemma.core.SetWebProviderOrderRequest
 import io.github.mistvesper.lemma.core.TakeControlRequest
+import io.github.mistvesper.lemma.core.UpdateEnvironmentRequest
 import io.github.mistvesper.lemma.core.UpdateProviderRequest
 import io.github.mistvesper.lemma.core.UpdateWebProviderRequest
 import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
+import io.github.mistvesper.lemma.core.Workspace
 import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.uniffi.EngineException
 import io.github.mistvesper.lemma.uniffi.LemmaEngine
@@ -88,6 +94,29 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
     override suspend fun listDirectories(path: String?): ListDirectoriesReply =
         call(Request.ListDirectories(ListDirectoriesRequest(path)))
             .expect<Reply.ListDirectories>()
+            .v1
+
+    override suspend fun listWorkspaces(): List<Workspace> =
+        call(Request.ListWorkspaces).expect<Reply.ListWorkspaces>().v1
+
+    override suspend fun createWorkspace(name: String): Workspace =
+        call(Request.CreateWorkspace(CreateWorkspaceRequest(name)))
+            .expect<Reply.CreateWorkspace>()
+            .v1
+
+    override suspend fun deleteWorkspace(name: String) {
+        call(Request.DeleteWorkspace(DeleteWorkspaceRequest(name)))
+    }
+
+    override suspend fun getEnvironment(): Environment =
+        call(Request.GetEnvironment).expect<Reply.GetEnvironment>().v1
+
+    override suspend fun updateEnvironment(
+        extraPath: List<String>,
+        variables: List<EnvVar>,
+    ): Environment =
+        call(Request.UpdateEnvironment(UpdateEnvironmentRequest(extraPath, variables)))
+            .expect<Reply.UpdateEnvironment>()
             .v1
 
     override suspend fun renameSession(id: String, title: String): Session =

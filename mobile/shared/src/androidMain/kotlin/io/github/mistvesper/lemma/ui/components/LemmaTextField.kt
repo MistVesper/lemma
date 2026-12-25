@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.DISABLED_ALPHA
 import io.github.mistvesper.lemma.theme.LemmaTheme
@@ -50,6 +51,7 @@ fun LemmaTextField(
     singleLine: Boolean = true,
     leadingIcon: DrawableResource? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    textStyle: TextStyle = LemmaTheme.typography.body,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
@@ -67,7 +69,7 @@ fun LemmaTextField(
             lineLimits =
                 if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
             keyboardOptions = keyboardOptions,
-            textStyle = LemmaTheme.typography.body.copy(color = LemmaTheme.colors.foreground),
+            textStyle = textStyle.copy(color = LemmaTheme.colors.foreground),
             cursorBrush = SolidColor(LemmaTheme.colors.brand),
             modifier = Modifier.fillMaxWidth(),
         )

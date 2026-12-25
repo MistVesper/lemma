@@ -8,7 +8,7 @@ session:
     en: "Add current directory"
     zh: "添加当前目录"
   addDirectory:
-    platforms: [web, android]
+    platforms: [web]
     en: "Add directory"
     zh: "添加目录"
   chooseOtherDirectory:

@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mistvesper.lemma.client.LemmaApi
 import io.github.mistvesper.lemma.client.ServiceException
+import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Model
 import io.github.mistvesper.lemma.core.Provider
 import io.github.mistvesper.lemma.core.Session
@@ -16,6 +17,7 @@ import io.github.mistvesper.lemma.core.TurnParams
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.surface.ClientFailure
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.LabelInput
 import io.github.mistvesper.lemma.surface.ModelChoice
@@ -35,7 +37,8 @@ private const val KEY_OPEN_SESSION = "open_session"
 
 /**
  * Runs the open session and its selected model, persisting session identity across process death
- * via [savedState] and each session's composer draft in the engine.
+ * via [savedState], across app launches via [settings], and each session's composer draft in the
+ * engine.
  */
 @Suppress("InjectDispatcher")
 internal class AgentViewModel(
@@ -98,8 +101,8 @@ internal class AgentViewModel(
         get() = !turnRunning && control == ComposerControl.ACTIVE
 
     init {
-        val restored = savedState.get<String>(KEY_OPEN_SESSION)
-        if (restored == null) draft.open(null) else open(restored)
+        val restoredId = savedState.get<String>(KEY_OPEN_SESSION) ?: settings.getOpenSessionId()
+        if (restoredId == null) draft.open(null) else restore(restoredId)
     }
 
     fun loadProviders() {
@@ -115,6 +118,7 @@ internal class AgentViewModel(
     fun newSession() {
         leave()
         savedState.remove<String>(KEY_OPEN_SESSION)
+        settings.setOpenSessionId(null)
         draft.open(null)
     }
 
@@ -231,9 +235,15 @@ internal class AgentViewModel(
         leave()
     }
 
+    /** Opens the session [sessionId] of an earlier launch, or a new one when it is gone. */
+    private fun restore(sessionId: String) {
+        open(sessionId).onLoadFailed = { if (it.isSessionNotFound) closeSession(sessionId) }
+    }
+
     private fun open(sessionId: String): OpenSession {
         leave()
         savedState[KEY_OPEN_SESSION] = sessionId
+        settings.setOpenSessionId(sessionId)
         val session =
             OpenSession(
                 id = sessionId,
@@ -281,3 +291,7 @@ internal class AgentViewModel(
         return provider to provider.models.first { it.id == choice.model }
     }
 }
+
+/** Whether the engine has no session with the requested ID. */
+private val ClientFailure.isSessionNotFound: Boolean
+    get() = this is ClientFailure.Answered && v1.reason == FailureReason.SessionNotFound

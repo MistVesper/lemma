@@ -10,12 +10,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.theme.LemmaTheme
 
-/** A compact text button inside a composer section, filled when [primary]. */
+/**
+ * A compact text button inside a composer section, filled when [primary]; a [text] wider than the
+ * button ends in an ellipsis.
+ */
 @Composable
-internal fun ComposerAction(text: String, primary: Boolean, onClick: () -> Unit) {
+internal fun ComposerAction(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text = text,
         style =
@@ -26,8 +35,10 @@ internal fun ComposerAction(text: String, primary: Boolean, onClick: () -> Unit)
             },
         color = if (primary) LemmaTheme.colors.primaryForeground else LemmaTheme.colors.foreground,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier =
-            Modifier.minimumInteractiveComponentSize()
+            modifier
+                .minimumInteractiveComponentSize()
                 .clip(LemmaTheme.shapes.sm)
                 .then(if (primary) Modifier.background(LemmaTheme.colors.primary) else Modifier)
                 .clickable(role = Role.Button, onClick = onClick)

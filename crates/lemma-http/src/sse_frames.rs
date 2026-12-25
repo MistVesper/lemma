@@ -1,11 +1,12 @@
+use std::fmt::{self, Debug, Formatter};
 use std::mem;
 
 use futures::StreamExt;
-use lemma_core::ModelError;
+use lemma_core::Failure;
 use serde::de::IgnoredAny;
 
-use crate::adapter::error;
-use crate::adapter::http_transport::ByteStream;
+use crate::byte_stream::ByteStream;
+use crate::failure;
 
 /// Bytes one pending line plus the event payload may buffer before the stream fails; the
 /// largest legitimate events, OpenAI Responses completions carrying base64 images, stay far
@@ -17,7 +18,7 @@ const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
 /// Splits an SSE byte stream into `data` payloads per the WHATWG event-stream format: lines
 /// end at CRLF, LF, or a lone CR, a leading UTF-8 BOM is dropped, and `data:` lines join with
 /// `\n` until a blank line dispatches them.
-pub(crate) struct SseFrames {
+pub struct SseFrames {
     bytes: ByteStream,
     buf: Vec<u8>,
     cursor: usize,
@@ -28,8 +29,16 @@ pub(crate) struct SseFrames {
     eof: bool,
 }
 
+impl Debug for SseFrames {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SseFrames").finish_non_exhaustive()
+    }
+}
+
 impl SseFrames {
-    pub(crate) fn new(bytes: ByteStream) -> Self {
+    /// Splits `bytes`, which must start at the beginning of the event stream.
+    #[must_use]
+    pub fn new(bytes: ByteStream) -> Self {
         Self {
             bytes,
             buf: Vec::new(),
@@ -47,9 +56,10 @@ impl SseFrames {
     ///
     /// # Errors
     ///
-    /// Fails with the transport's error, or when the pending line plus the event payload
-    /// exceeds [`MAX_EVENT_BYTES`].
-    pub(crate) async fn next_frame(&mut self) -> Result<Option<String>, ModelError> {
+    /// The [`Failure`] of the transport, or
+    /// [`FailureReason::Internal`](lemma_core::FailureReason::Internal) when the pending line
+    /// plus the event payload exceeds 64 MiB.
+    pub async fn next_frame(&mut self) -> Result<Option<String>, Failure> {
         loop {
             while let Some((start, end)) = self.next_line() {
                 if let Some(frame) = self.accept_line(start, end) {
@@ -62,7 +72,7 @@ impl SseFrames {
                 return Ok(self.dispatch());
             }
             if self.buf.len() + self.data.len() > MAX_EVENT_BYTES {
-                return Err(error::internal(format!(
+                return Err(failure::internal(format!(
                     "sse event exceeds {} MiB",
                     MAX_EVENT_BYTES >> 20
                 )));
@@ -147,7 +157,7 @@ mod tests {
 
     use super::*;
 
-    async fn frames(chunks: Vec<Vec<u8>>) -> Result<Vec<String>, ModelError> {
+    async fn frames(chunks: Vec<Vec<u8>>) -> Result<Vec<String>, Failure> {
         let bytes: ByteStream = Box::pin(stream::iter(
             chunks.into_iter().map(|chunk| Ok(Bytes::from(chunk))),
         ));
@@ -160,7 +170,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn lines_end_at_crlf_lf_or_a_lone_cr_after_a_leading_bom() -> Result<(), ModelError> {
+    async fn lines_end_at_crlf_lf_or_a_lone_cr_after_a_leading_bom() -> Result<(), Failure> {
         let chunks = vec![
             b"\xEF\xBB\xBFdata: a\r".to_vec(),
             b"\ndata: b\r\rdata: c\n\n".to_vec(),
@@ -171,7 +181,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn invalid_utf8_in_a_payload_becomes_replacement_characters() -> Result<(), ModelError> {
+    async fn invalid_utf8_in_a_payload_becomes_replacement_characters() -> Result<(), Failure> {
         let chunks = vec![b"data: \xFFok\n\n".to_vec()];
 
         assert_eq!(frames(chunks).await?, ["\u{FFFD}ok"], "frames");
@@ -186,7 +196,7 @@ mod tests {
         let result = frames(vec![line]).await;
 
         assert_eq!(
-            result.err().map(|err| err.failure.detail),
+            result.err().map(|failure| failure.detail),
             Some("sse event exceeds 64 MiB".to_owned()),
             "error"
         );

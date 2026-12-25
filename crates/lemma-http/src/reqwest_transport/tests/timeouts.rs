@@ -11,7 +11,7 @@ use futures::{StreamExt, stream};
 use lemma_core::FailureReason;
 use tokio::net::TcpListener;
 
-use super::{HttpTransport, ReqwestTransport, TransportError};
+use super::{ReqwestTransport, TransportError};
 
 const SHORT: Duration = Duration::from_millis(80);
 const LONG: Duration = Duration::from_secs(10);
@@ -41,15 +41,16 @@ async fn a_stalled_post_stream_fails_after_the_idle_timeout() -> Result<(), Box<
             Bytes::from_static(b"{}"),
         )
         .await?;
-    let first = stream.next().await.ok_or("missing first chunk")??;
+    let first = stream.next().await.ok_or("missing first chunk")?;
+    let first = first.map_err(|failure| failure.detail)?;
     assert_eq!(&first[..], b"first");
     let second = stream.next().await.ok_or("missing timeout error")?;
 
     assert!(
         matches!(
             &second,
-            Err(error) if error.failure.reason == FailureReason::ProviderTimeout
-                && error.failure.detail.contains("stream idle timeout")
+            Err(failure) if failure.reason == FailureReason::ProviderTimeout
+                && failure.detail.contains("stream idle timeout")
         ),
         "{second:?}"
     );
@@ -73,9 +74,9 @@ async fn a_post_whose_response_headers_never_arrive_fails_after_the_idle_timeout
     assert!(
         matches!(
             &failed,
-            Some(TransportError::Classified(error))
-                if error.failure.reason == FailureReason::ProviderTimeout
-                    && error.failure.detail.contains("stream idle timeout")
+            Some(TransportError::Classified(failure))
+                if failure.reason == FailureReason::ProviderTimeout
+                    && failure.detail.contains("stream idle timeout")
         ),
         "{failed:?}"
     );
@@ -94,8 +95,8 @@ async fn a_get_whose_answer_never_arrives_fails_as_a_provider_timeout() -> Resul
     assert!(
         matches!(
             &answer,
-            Err(TransportError::Classified(error))
-                if error.failure.reason == FailureReason::ProviderTimeout
+            Err(TransportError::Classified(failure))
+                if failure.reason == FailureReason::ProviderTimeout
         ),
         "{answer:?}"
     );

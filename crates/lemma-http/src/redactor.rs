@@ -1,4 +1,4 @@
-use lemma_core::ModelError;
+use lemma_core::Failure;
 
 const MASK: &str = "***";
 const MAX_MESSAGE_BYTES: usize = 8192;
@@ -7,26 +7,31 @@ const MAX_MESSAGE_BYTES: usize = 8192;
 /// every diagnostic the request produces, and keeps each diagnostic within
 /// 8192 bytes at a UTF-8 character boundary.
 #[derive(Debug, Clone)]
-pub(crate) struct Redactor {
+pub struct Redactor {
     api_key: String,
     userinfo: Option<String>,
 }
 
 impl Redactor {
-    pub(crate) fn new(url: &str, api_key: &str) -> Self {
+    /// Creates a redactor for a request to `url` with `api_key`, which may be empty.
+    #[must_use]
+    pub fn new(url: &str, api_key: &str) -> Self {
         Self {
             api_key: api_key.to_owned(),
             userinfo: url_userinfo(url).map(ToOwned::to_owned),
         }
     }
 
-    pub(crate) fn apply(&self, error: &ModelError) -> ModelError {
-        let mut failure = error.failure.clone();
-        failure.detail = self.apply_text(&failure.detail);
-        ModelError::new(failure)
+    /// `failure` with a safe diagnostic.
+    #[must_use]
+    pub fn apply(&self, failure: Failure) -> Failure {
+        let detail = self.apply_text(&failure.detail);
+        Failure { detail, ..failure }
     }
 
-    pub(crate) fn apply_text(&self, message: &str) -> String {
+    /// `message` without the secrets of the request, cut to the length limit.
+    #[must_use]
+    pub fn apply_text(&self, message: &str) -> String {
         truncate(&self.mask(message))
     }
 
@@ -60,7 +65,7 @@ fn truncate(message: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use lemma_core::{Failure, FailureReason, ModelError};
+    use lemma_core::{Failure, FailureReason};
 
     use super::{MAX_MESSAGE_BYTES, Redactor, truncate, url_userinfo};
 
@@ -104,13 +109,10 @@ mod tests {
         let redactor = Redactor::new("https://user:secret@api.example.com/v1", "sk-live-1");
         let message = "transport: error sending request for url (https://user:secret@api.example.com/v1): key sk-live-1 rejected";
 
-        let error = redactor.apply(&ModelError::new(Failure::new(
-            FailureReason::Internal,
-            message.to_owned(),
-        )));
+        let failure = redactor.apply(Failure::new(FailureReason::Internal, message.to_owned()));
 
         assert_eq!(
-            error.failure.detail,
+            failure.detail,
             "transport: error sending request for url (https://***@api.example.com/v1): key *** rejected",
             "masked message"
         );
@@ -120,14 +122,11 @@ mod tests {
     fn apply_keeps_a_message_without_secrets_unchanged() {
         let redactor = Redactor::new("https://api.example.com/v1", "");
 
-        let error = redactor.apply(&ModelError::new(Failure::new(
+        let failure = redactor.apply(Failure::new(
             FailureReason::Internal,
             "upstream 500: boom".to_owned(),
-        )));
+        ));
 
-        assert_eq!(
-            error.failure.detail, "upstream 500: boom",
-            "unmasked message"
-        );
+        assert_eq!(failure.detail, "upstream 500: boom", "unmasked message");
     }
 }

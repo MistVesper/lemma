@@ -1,4 +1,4 @@
-//! `ReqwestTransport` against a real HTTP server on the loopback interface.
+//! `HttpTransport` against a real HTTP server on the loopback interface.
 
 use std::convert::Infallible;
 use std::error::Error;
@@ -9,8 +9,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use bytes::Bytes;
 use futures::{StreamExt, stream};
-use lemma_core::{FailureReason, ModelError};
-use lemma_exec::adapter::{HttpTransport, ReqwestTransport, TransportError};
+use lemma_core::{Failure, FailureReason};
+use lemma_http::{HttpTransport, TransportError};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -23,9 +23,9 @@ async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
 }
 
 /// The failure a transport classified itself, or the status it left to the API format.
-fn classified(error: TransportError) -> Result<ModelError, Box<dyn Error>> {
+fn classified(error: TransportError) -> Result<Failure, Box<dyn Error>> {
     match error {
-        TransportError::Classified(error) => Ok(error),
+        TransportError::Classified(failure) => Ok(failure),
         TransportError::Status { status, body } => {
             Err(format!("unexpected status {status}: {body}").into())
         }
@@ -47,7 +47,7 @@ fn key() -> Vec<(String, String)> {
 async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
 
-    let mut stream = ReqwestTransport::new()?
+    let mut stream = HttpTransport::new()?
         .post_stream(
             format!("{base}/stream"),
             key(),
@@ -56,7 +56,7 @@ async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn E
         .await?;
     let mut body = Vec::new();
     while let Some(chunk) = stream.next().await {
-        body.extend_from_slice(&chunk?);
+        body.extend_from_slice(&chunk.map_err(|failure| failure.detail)?);
     }
 
     assert_eq!(
@@ -71,7 +71,7 @@ async fn a_post_streams_the_response_body_of_a_success() -> Result<(), Box<dyn E
 async fn an_error_status_fails_with_the_status_and_body() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/stream", post(echo_stream))).await?;
 
-    let result = ReqwestTransport::new()?
+    let result = HttpTransport::new()?
         .post_stream(
             format!("{base}/stream"),
             Vec::new(),
@@ -107,7 +107,7 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
         socket.shutdown().await
     });
 
-    let result = ReqwestTransport::new()?
+    let result = HttpTransport::new()?
         .post_stream(
             format!("http://{address}/stream"),
             Vec::new(),
@@ -120,14 +120,14 @@ async fn an_error_body_cut_off_midway_fails_as_a_transport_error() -> Result<(),
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.reason,
+        error.reason,
         FailureReason::ReplyInterrupted,
         "interrupted body classification"
     );
     assert!(
-        error.failure.detail.starts_with("read response body: "),
+        error.detail.starts_with("read response body: "),
         "{}",
-        error.failure.detail
+        error.detail
     );
     server.await??;
     Ok(())
@@ -141,7 +141,7 @@ async fn an_error_body_is_read_up_to_64_kib() -> Result<(), Box<dyn Error>> {
     ))
     .await?;
 
-    let result = ReqwestTransport::new()?
+    let result = HttpTransport::new()?
         .post_stream(
             format!("{base}/stream"),
             Vec::new(),
@@ -175,7 +175,7 @@ async fn a_get_returns_the_json_body() -> Result<(), Box<dyn Error>> {
     );
     let base = serve(router).await?;
 
-    let body: Value = ReqwestTransport::new()?
+    let body: Value = HttpTransport::new()?
         .get_json(format!("{base}/models"), key())
         .await?;
 
@@ -199,12 +199,12 @@ async fn a_get_bytes_returns_bounded_bodies_and_rejects_oversized_responses()
     );
     let base = serve(router).await?;
 
-    let body = ReqwestTransport::new()?
+    let body = HttpTransport::new()?
         .get_bytes(format!("{base}/page"), key(), 1024)
         .await?;
     assert_eq!(&body[..], b"<p>key</p>");
 
-    let too_large = ReqwestTransport::new()?
+    let too_large = HttpTransport::new()?
         .get_bytes(format!("{base}/page"), key(), 4)
         .await;
     let Err(err) = too_large else {
@@ -212,9 +212,9 @@ async fn a_get_bytes_returns_bounded_bodies_and_rejects_oversized_responses()
     };
     let err = classified(err)?;
     assert!(
-        err.failure.detail.contains("exceeds 4-byte limit"),
+        err.detail.contains("exceeds 4-byte limit"),
         "{}",
-        err.failure.detail
+        err.detail
     );
     Ok(())
 }
@@ -223,7 +223,7 @@ async fn a_get_bytes_returns_bounded_bodies_and_rejects_oversized_responses()
 async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> {
     let base = serve(Router::new().route("/models", get(|| async { "<html>" }))).await?;
 
-    let result = ReqwestTransport::new()?
+    let result = HttpTransport::new()?
         .get_json(format!("{base}/models"), Vec::new())
         .await;
 
@@ -232,15 +232,11 @@ async fn a_get_of_a_body_that_is_not_json_fails() -> Result<(), Box<dyn Error>> 
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.reason,
+        error.reason,
         FailureReason::EndpointMismatch,
         "unparsable body classification"
     );
-    assert!(
-        error.failure.detail.starts_with("bad json: "),
-        "{}",
-        error.failure.detail
-    );
+    assert!(error.detail.starts_with("bad json: "), "{}", error.detail);
     Ok(())
 }
 
@@ -266,7 +262,7 @@ async fn a_get_whose_json_body_is_cut_off_fails_as_an_interrupted_reply()
         socket.shutdown().await
     });
 
-    let result = ReqwestTransport::new()?
+    let result = HttpTransport::new()?
         .get_json(format!("http://{address}/models"), Vec::new())
         .await;
 
@@ -275,14 +271,14 @@ async fn a_get_whose_json_body_is_cut_off_fails_as_an_interrupted_reply()
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.reason,
+        error.reason,
         FailureReason::ReplyInterrupted,
         "cut-off GET body classification"
     );
     assert!(
-        error.failure.detail.starts_with("read response body: "),
+        error.detail.starts_with("read response body: "),
         "{}",
-        error.failure.detail
+        error.detail
     );
     server.await??;
     Ok(())
@@ -294,7 +290,7 @@ async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dy
     let address = listener.local_addr()?;
     drop(listener);
 
-    let result = ReqwestTransport::new()?
+    let result = HttpTransport::new()?
         .post_stream(
             format!("http://{address}/stream"),
             Vec::new(),
@@ -307,15 +303,11 @@ async fn an_unreachable_server_fails_as_a_transport_error() -> Result<(), Box<dy
     };
     let error = classified(error)?;
     assert_eq!(
-        error.failure.reason,
+        error.reason,
         FailureReason::ProviderUnreachable,
         "unreachable classification"
     );
-    assert!(
-        error.failure.detail.starts_with("transport: "),
-        "{}",
-        error.failure.detail
-    );
+    assert!(error.detail.starts_with("transport: "), "{}", error.detail);
     Ok(())
 }
 
@@ -333,7 +325,7 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
                 .await;
         }
     });
-    let mut stream = ReqwestTransport::new()?
+    let mut stream = HttpTransport::new()?
         .post_stream(
             format!("http://{addr}/cut"),
             Vec::new(),
@@ -348,8 +340,8 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
         }
     }
     assert!(
-        saw_err.is_some_and(|e| e.failure.reason == FailureReason::ReplyInterrupted
-            && e.failure.detail.starts_with("read response body: ")),
+        saw_err.is_some_and(|e| e.reason == FailureReason::ReplyInterrupted
+            && e.detail.starts_with("read response body: ")),
         "truncated stream reported as an interrupted reply"
     );
 
@@ -363,14 +355,14 @@ async fn truncated_post_stream_and_oversized_chunked_get_bytes_fail() -> Result<
         }),
     );
     let base = serve(chunked_router).await?;
-    let oversized = ReqwestTransport::new()?
+    let oversized = HttpTransport::new()?
         .get_bytes(format!("{base}/chunked"), Vec::new(), 5)
         .await;
     assert!(
         oversized
             .err()
             .and_then(|e| classified(e).ok())
-            .is_some_and(|e| e.failure.detail.contains("exceeds 5-byte limit")),
+            .is_some_and(|e| e.detail.contains("exceeds 5-byte limit")),
         "chunked body past max_bytes rejected"
     );
     Ok(())

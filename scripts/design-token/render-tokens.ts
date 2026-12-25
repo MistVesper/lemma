@@ -8,6 +8,12 @@ const NOTICE =
 
 const ROOT_FONT_PIXELS = 16;
 
+function camelCase(name: string): string {
+    return name.replaceAll(/-(\w)/gu, (_, letter: string) =>
+        letter.toUpperCase(),
+    );
+}
+
 function cssBlock(
     selector: string,
     variables: Iterable<[string, string]>,
@@ -77,7 +83,7 @@ ${cssBlock('.dark, [data-theme-preview="dark"]', themes.dark)}`;
 export function generateDesktopTs(themes: Record<ThemeName, Theme>): string {
     const entry = (themeName: ThemeName): string => {
         const colors = WINDOW_ROLES.map(
-            (role) => `${role}: "${themes[themeName].get(role)}"`,
+            (role) => `${camelCase(role)}: "${themes[themeName].get(role)}"`,
         );
         return `    ${themeName}: { ${colors.join(", ")} },`;
     };
@@ -89,12 +95,6 @@ ${THEMES.map(entry).join("\n")}
 `;
 }
 
-function kotlinName(name: string): string {
-    return name.replaceAll(/-(\w)/gu, (_, letter: string) =>
-        letter.toUpperCase(),
-    );
-}
-
 function kotlinColor(hex: string): string {
     const digits = hex.slice(1).toUpperCase();
     const alpha = digits.length === 8 ? digits.slice(6) : "FF";
@@ -103,7 +103,7 @@ function kotlinColor(hex: string): string {
 
 function kotlinScheme(themeName: ThemeName, theme: Theme): string {
     const roles = [...theme].map(
-        ([role, hex]) => `        ${kotlinName(role)} = ${kotlinColor(hex)},`,
+        ([role, hex]) => `        ${camelCase(role)} = ${kotlinColor(hex)},`,
     );
     return `val ${themeName === "light" ? "Light" : "Dark"}LemmaColorScheme =
     LemmaColorScheme(
@@ -130,15 +130,15 @@ export function generateAndroidKt(
     radii: Map<string, number>,
 ): string {
     const roles = [...themes.light.keys()].map(
-        (role) => `    val ${kotlinName(role)}: Color,`,
+        (role) => `    val ${camelCase(role)}: Color,`,
     );
     const styles = [...typography].map(
         ([name, style]) =>
-            `    val ${kotlinName(name)}: TextStyle = ${kotlinTextStyle(style)},`,
+            `    val ${camelCase(name)}: TextStyle = ${kotlinTextStyle(style)},`,
     );
     const shapes = [...radii].map(
         ([name, pixels]) =>
-            `    val ${kotlinName(name)}: RoundedCornerShape = RoundedCornerShape(${pixels}.dp),`,
+            `    val ${camelCase(name)}: RoundedCornerShape = RoundedCornerShape(${pixels}.dp),`,
     );
     const usesWeight = [...typography.values()].some(
         (style) => style.fontWeight !== undefined,

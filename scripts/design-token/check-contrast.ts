@@ -2,82 +2,47 @@ import { THEMES } from "./read-theme.ts";
 import type { Theme, ThemeName } from "./read-theme.ts";
 
 const MIN_CONTRAST = 4.5;
-const MIN_SUBTLE_INTERACTIVE_CONTRAST = 3.5;
+const MIN_TERTIARY_INTERACTIVE_CONTRAST = 3.8;
 
-const BASE_SURFACES = ["background", "surface"] as const;
-
-const SURFACE_ROLES = [
-    "background",
-    "sidebar",
+/** From the page canvas up; relative luminance rises along it in dark mode. */
+const SURFACE_LADDER = [
+    "canvas",
+    "surface-low",
     "surface",
-    "muted",
-    "accent",
+    "surface-high",
+    "fill",
+    "hover",
     "selected",
 ] as const;
 
+const INTERACTIVE_SURFACES: ReadonlySet<string> = new Set([
+    "hover",
+    "selected",
+]);
+
 const TEXT_ROLES = [
-    "foreground",
-    "muted-foreground",
+    "text",
+    "text-secondary",
     "primary",
     "brand",
-    "destructive",
+    "danger",
     "success",
     "warning",
 ] as const;
 
 /**
- * Verifies primary/secondary text and status roles reach 4.5:1 across all
- * surfaces, `subtle-foreground` reaches 4.5:1 on base canvases and 3.5:1 on
- * interactive surfaces, and `primary-foreground` reaches 4.5:1 on `primary`.
+ * Verifies that text and status roles reach 4.5:1 on every surface,
+ * `text-tertiary` 4.5:1 on static surfaces and 3.8:1 on `hover` and `selected`,
+ * and `on-primary` 4.5:1 on `primary`; that dark surfaces get lighter from
+ * `canvas` to `selected`; and that `outline` stands out from `surface` more
+ * than `border` does. Throws an error listing every violation.
  */
 export function checkThemeContrast(themes: Record<ThemeName, Theme>): void {
-    const failures: string[] = [];
-    for (const themeName of THEMES) {
-        const theme = themes[themeName];
-        for (const textRole of TEXT_ROLES) {
-            const fg = requireOpaqueColor(theme, themeName, textRole);
-            for (const surfaceRole of SURFACE_ROLES) {
-                const bg = requireOpaqueColor(theme, themeName, surfaceRole);
-                const ratio = contrastRatio(fg, bg);
-                if (ratio < MIN_CONTRAST) {
-                    failures.push(
-                        `${themeName}: ${textRole} (${fg}) on ${surfaceRole} (${bg}) is ${ratio.toFixed(2)}:1 (< ${MIN_CONTRAST}:1)`,
-                    );
-                }
-            }
-        }
-        const subtleFg = requireOpaqueColor(
-            theme,
-            themeName,
-            "subtle-foreground",
-        );
-        for (const surfaceRole of SURFACE_ROLES) {
-            const bg = requireOpaqueColor(theme, themeName, surfaceRole);
-            const min = (BASE_SURFACES as readonly string[]).includes(
-                surfaceRole,
-            )
-                ? MIN_CONTRAST
-                : MIN_SUBTLE_INTERACTIVE_CONTRAST;
-            const ratio = contrastRatio(subtleFg, bg);
-            if (ratio < min) {
-                failures.push(
-                    `${themeName}: subtle-foreground (${subtleFg}) on ${surfaceRole} (${bg}) is ${ratio.toFixed(2)}:1 (< ${min}:1)`,
-                );
-            }
-        }
-        const primaryFg = requireOpaqueColor(
-            theme,
-            themeName,
-            "primary-foreground",
-        );
-        const primaryBg = requireOpaqueColor(theme, themeName, "primary");
-        const primaryRatio = contrastRatio(primaryFg, primaryBg);
-        if (primaryRatio < MIN_CONTRAST) {
-            failures.push(
-                `${themeName}: primary-foreground (${primaryFg}) on primary (${primaryBg}) is ${primaryRatio.toFixed(2)}:1 (< ${MIN_CONTRAST}:1)`,
-            );
-        }
-    }
+    const failures = [
+        ...THEMES.flatMap((name) => textFailures(themes[name], name)),
+        ...THEMES.flatMap((name) => outlineFailures(themes[name], name)),
+        ...ladderFailures(themes.dark),
+    ];
     if (failures.length > 0) {
         throw new Error(
             `Theme contrast check failed:\n  ${failures.join("\n  ")}`,
@@ -90,6 +55,60 @@ export function contrastRatio(hexA: string, hexB: string): number {
     const lumA = relativeLuminance(hexA);
     const lumB = relativeLuminance(hexB);
     return (Math.max(lumA, lumB) + 0.05) / (Math.min(lumA, lumB) + 0.05);
+}
+
+function textFailures(theme: Theme, themeName: ThemeName): string[] {
+    const pairs = [
+        ...TEXT_ROLES.flatMap((role) =>
+            SURFACE_LADDER.map((surface) => ({
+                role,
+                surface,
+                min: MIN_CONTRAST,
+            })),
+        ),
+        ...SURFACE_LADDER.map((surface) => ({
+            role: "text-tertiary",
+            surface,
+            min: INTERACTIVE_SURFACES.has(surface)
+                ? MIN_TERTIARY_INTERACTIVE_CONTRAST
+                : MIN_CONTRAST,
+        })),
+        { role: "on-primary", surface: "primary", min: MIN_CONTRAST },
+    ];
+    return pairs.flatMap(({ role, surface, min }) => {
+        const fg = requireOpaqueColor(theme, themeName, role);
+        const bg = requireOpaqueColor(theme, themeName, surface);
+        const ratio = contrastRatio(fg, bg);
+        return ratio < min
+            ? [
+                  `${themeName}: ${role} (${fg}) on ${surface} (${bg}) is ${ratio.toFixed(2)}:1 (< ${min}:1)`,
+              ]
+            : [];
+    });
+}
+
+function outlineFailures(theme: Theme, themeName: ThemeName): string[] {
+    const surface = requireOpaqueColor(theme, themeName, "surface");
+    const outline = requireOpaqueColor(theme, themeName, "outline");
+    const border = requireOpaqueColor(theme, themeName, "border");
+    return contrastRatio(outline, surface) > contrastRatio(border, surface)
+        ? []
+        : [
+              `${themeName}: outline (${outline}) must contrast with surface (${surface}) more than border (${border})`,
+          ];
+}
+
+function ladderFailures(dark: Theme): string[] {
+    return SURFACE_LADDER.slice(1).flatMap((role, index) => {
+        const below = SURFACE_LADDER[index] ?? role;
+        const lower = requireOpaqueColor(dark, "dark", below);
+        const upper = requireOpaqueColor(dark, "dark", role);
+        return relativeLuminance(lower) < relativeLuminance(upper)
+            ? []
+            : [
+                  `dark: ${role} (${upper}) must be lighter than ${below} (${lower})`,
+              ];
+    });
 }
 
 function requireOpaqueColor(

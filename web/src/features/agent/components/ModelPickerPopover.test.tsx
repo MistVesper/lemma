@@ -224,3 +224,39 @@ it("switches the selected model's levels above the search and names the first on
         value: false,
     });
 });
+
+it("lists providers with enabled models before the others", async () => {
+    render(
+        <ModelPickerPopover
+            open
+            onOpenChange={vi.fn<PickerProps["onOpenChange"]>()}
+            model={null}
+            providers={[
+                wireProvider({ id: "p1", name: "DisabledA", enabled: false }),
+                wireProvider({
+                    id: "p2",
+                    name: "UsableA",
+                    models: [wireModel()],
+                }),
+                wireProvider({ id: "p3", name: "DisabledB", enabled: false }),
+                wireProvider({
+                    id: "p4",
+                    name: "UsableB",
+                    models: [wireModel()],
+                }),
+            ]}
+            params={[]}
+            onSelectModel={vi.fn<PickerProps["onSelectModel"]>()}
+            onChangeParam={vi.fn<PickerProps["onChangeParam"]>()}
+            onOpenProviders={vi.fn<() => void>()}
+        />,
+    );
+
+    const labels = await screen.findAllByText(/^(?:Usable|Disabled)[AB]$/u);
+    expect(labels.map((label) => label.textContent)).toEqual([
+        "UsableA",
+        "UsableB",
+        "DisabledA",
+        "DisabledB",
+    ]);
+});

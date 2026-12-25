@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 /**
  * The session list of [sessions] in a drawer beside [content], which shows the open session and
  * receives the action that opens the drawer; [sessions] opens the session a row selects. A back
- * press closes the open drawer, and calls [onBackAtRoot] while the drawer is closed.
+ * press closes the open or opening drawer, and calls [onBackAtRoot] otherwise.
  */
 @Composable
 internal fun SessionScreen(
@@ -32,7 +32,8 @@ internal fun SessionScreen(
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         onBackCompleted = {
-            if (drawerState.isOpen) scope.launch { drawerState.close() } else onBackAtRoot()
+            if (drawerState.targetValue == DrawerValue.Open) scope.launch { drawerState.close() }
+            else onBackAtRoot()
         },
     )
 

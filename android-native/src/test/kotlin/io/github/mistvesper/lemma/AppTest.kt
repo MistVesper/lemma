@@ -124,6 +124,27 @@ class AppTest {
     }
 
     @Test
+    fun backWhileTheDrawerStillClosesLeavesTheOpenedPage() {
+        var backsAtRoot = 0
+        compose.setContent {
+            App(settings, FakeEngineOpener(client), onBackAtRoot = { backsAtRoot++ })
+        }
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        compose.onNodeWithText("App settings").assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("App settings").performClick()
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        compose.onNodeWithText("Appearance").assertExists()
+        Espresso.pressBack()
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithText("Appearance").assertDoesNotExist()
+        compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+        assertEquals(0, backsAtRoot)
+    }
+
+    @Test
     fun aFailedEngineStartShowsRetryAndRecovers() {
         var fail = true
         val engineOpener =

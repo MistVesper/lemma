@@ -201,6 +201,21 @@ class SessionScreenTest {
     }
 
     @Test
+    fun backClosesTheDrawerWhileItStillOpens() {
+        var backsAtRoot = 0
+        showSession(onBackAtRoot = { backsAtRoot++ })
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Show sessions").performClick()
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        Espresso.pressBack()
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithText("Today").assertIsNotDisplayed()
+        assertEquals(0, backsAtRoot)
+    }
+
+    @Test
     fun backClosesTheModelSheet() {
         var backsAtRoot = 0
         showSession(onBackAtRoot = { backsAtRoot++ })

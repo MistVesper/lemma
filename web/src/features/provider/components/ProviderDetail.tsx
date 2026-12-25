@@ -7,7 +7,7 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
-import { Input, SettingsField, SettingsSectionCompact } from "@/ui";
+import { Input, SaveBar, SettingsField, SettingsSectionCompact } from "@/ui";
 
 import { connectionPatch } from "../connection";
 import type { ConnectionValues } from "../connection";
@@ -24,7 +24,6 @@ import { ConnectionFields } from "./ConnectionFields";
 import { ModelList } from "./ModelList";
 import { ProviderFormatField } from "./ProviderFormatField";
 import { ProviderHeader } from "./ProviderHeader";
-import { SaveBar } from "./SaveBar";
 
 interface ProviderDetailProps {
     index: ReactNode;
@@ -165,6 +164,8 @@ export function ProviderDetail({
                     dirty && (
                         <SaveBar
                             message={t("provider.unsavedChanges")}
+                            saveLabel={t("common.save")}
+                            cancelLabel={t("common.cancel")}
                             busy={busy}
                             onSave={() => void save(patch)}
                             onCancel={() => {

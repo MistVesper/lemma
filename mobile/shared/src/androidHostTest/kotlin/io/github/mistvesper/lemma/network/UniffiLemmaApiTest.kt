@@ -7,9 +7,13 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.EnvVar
+import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.FieldViolation
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListMessagesReply
@@ -563,6 +567,63 @@ class UniffiLemmaApiTest {
         assertEquals(emptyList(), cleared.directories)
         assertEquals(FailureReason.DataDirForbidden, unlisted.answered().reason)
         assertTrue(api.listDirectories(null).entries.isNotEmpty())
+    }
+
+    @Test
+    fun aWorkspaceIsCreatedBoundAndDeletedOnceNoSessionUsesIt() = runTest {
+        val api = api()
+        assertEquals(emptyList(), api.listWorkspaces())
+
+        val notes = api.createWorkspace(" notes ")
+        val drafts = api.createWorkspace("Drafts")
+        val taken = assertFailsWith<ServiceException> { api.createWorkspace("notes") }
+        val session = api.createSession(listOf(notes.path))
+        val used = assertFailsWith<ServiceException> { api.deleteWorkspace("notes") }
+        val listed = api.listWorkspaces()
+        api.setSessionDirectories(session.id, emptyList())
+        api.deleteWorkspace("notes")
+        val missing = assertFailsWith<ServiceException> { api.deleteWorkspace("notes") }
+
+        assertEquals("notes", notes.name)
+        assertEquals(
+            FailureReason.InvalidFields(
+                listOf(FieldViolation(Field.WorkspaceName, FieldRule.TAKEN))
+            ),
+            taken.answered().reason,
+        )
+        assertEquals(listOf(notes.path), session.directories)
+        assertEquals(FailureReason.WorkspaceInUse, used.answered().reason)
+        assertEquals(listOf(drafts, notes), listed)
+        assertEquals(listOf(drafts), api.listWorkspaces())
+        assertEquals(FailureReason.WorkspaceNotFound, missing.answered().reason)
+    }
+
+    @Test
+    fun theEnvironmentIsStoredAsAWholeAndARefusedOneNamesItsRows() = runTest {
+        val api = api()
+        assertEquals(Environment(emptyList(), emptyList()), api.getEnvironment())
+
+        val stored = api.updateEnvironment(listOf(" /opt/bin "), listOf(EnvVar(" TOKEN ", " a b ")))
+        val refused =
+            assertFailsWith<ServiceException> {
+                api.updateEnvironment(
+                    listOf("/opt/bin", ""),
+                    listOf(EnvVar("1ST", "a"), EnvVar("NEXT", "a\u0000b")),
+                )
+            }
+
+        assertEquals(Environment(listOf("/opt/bin"), listOf(EnvVar("TOKEN", " a b "))), stored)
+        assertEquals(
+            FailureReason.InvalidFields(
+                listOf(
+                    FieldViolation(Field.EnvironmentPath(1), FieldRule.REQUIRED),
+                    FieldViolation(Field.EnvironmentVariableKey(0), FieldRule.MALFORMED),
+                    FieldViolation(Field.EnvironmentVariableValue(1), FieldRule.MALFORMED),
+                )
+            ),
+            refused.answered().reason,
+        )
+        assertEquals(stored, api.getEnvironment())
     }
 
     @Test

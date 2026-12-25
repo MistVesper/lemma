@@ -2,6 +2,8 @@ package io.github.mistvesper.lemma.client
 
 import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.CreateProviderRequest
+import io.github.mistvesper.lemma.core.EnvVar
+import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.InputDelivery
 import io.github.mistvesper.lemma.core.InputDisposition
 import io.github.mistvesper.lemma.core.ListDirectoriesReply
@@ -24,6 +26,7 @@ import io.github.mistvesper.lemma.core.WatchSessionRequest
 import io.github.mistvesper.lemma.core.WebFunction
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
+import io.github.mistvesper.lemma.core.Workspace
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -53,6 +56,11 @@ class FakeLemmaApi : LemmaApi {
     var onListDirectories: suspend (path: String?) -> ListDirectoriesReply = {
         ListDirectoriesReply(current = it, parent = null, entries = emptyList())
     }
+    var onListWorkspaces: suspend () -> List<Workspace> = { emptyList() }
+    var onCreateWorkspace: suspend (name: String) -> Workspace = { sampleWorkspace(it) }
+    var onDeleteWorkspace: suspend (name: String) -> Unit = {}
+    var onGetEnvironment: suspend () -> Environment = { Environment(emptyList(), emptyList()) }
+    var onUpdateEnvironment: suspend (List<String>, List<EnvVar>) -> Environment = ::Environment
     var onRenameSession: suspend (id: String, title: String) -> Session = { id, title ->
         sampleSession(id, title)
     }
@@ -118,41 +126,7 @@ class FakeLemmaApi : LemmaApi {
     var onGetDraft: suspend (sessionId: String?) -> String = { drafts[it].orEmpty() }
     var onSetDraft: suspend (sessionId: String?, text: String) -> Unit = { _, _ -> }
 
-    /** Answers the requests of an open session, recorded under the name of their request. */
-    override suspend fun call(request: Request): Reply =
-        when (request) {
-            is Request.ListMessages -> {
-                val sessionId = request.v1.sessionId
-                calls += Call("listMessages", sessionId)
-                Reply.ListMessages(onListMessages(sessionId))
-            }
-            is Request.SetSessionLeaf -> {
-                val (sessionId, leafId) = request.v1
-                calls += Call("setSessionLeaf", sessionId, leafId)
-                onSetSessionLeaf(sessionId, leafId)
-                Reply.SetSessionLeaf(sampleSession(sessionId).copy(leafId = leafId))
-            }
-            is Request.SetMessageLabel -> {
-                val (sessionId, messageId, label) = request.v1
-                calls += Call("setMessageLabel", sessionId, messageId, label)
-                Reply.SetMessageLabel(onSetMessageLabel(sessionId, messageId, label))
-            }
-            is Request.SendInput -> {
-                calls += Call("sendInput", request.v1)
-                Reply.SendInput(onSendInput(request.v1))
-            }
-            is Request.AbortSession -> {
-                calls += Call("abortSession", request.v1.sessionId)
-                onAbortSession(request.v1.sessionId)
-                Reply.AbortSession
-            }
-            is Request.TakeControl -> Reply.TakeControl(takeControl(request.v1.sessionId))
-            is Request.ReleaseControl -> {
-                releaseControl(request.v1.sessionId)
-                Reply.ReleaseControl
-            }
-            else -> error("an open session never sends $request")
-        }
+    override suspend fun call(request: Request): Reply = answerOpenSession(request)
 
     /** Creates a session and lists it, as the engine does. */
     override suspend fun createSession(directories: List<String>): Session {
@@ -173,6 +147,34 @@ class FakeLemmaApi : LemmaApi {
     override suspend fun listDirectories(path: String?): ListDirectoriesReply {
         calls += Call("listDirectories", path)
         return onListDirectories(path)
+    }
+
+    override suspend fun listWorkspaces(): List<Workspace> {
+        calls += Call("listWorkspaces")
+        return onListWorkspaces()
+    }
+
+    override suspend fun createWorkspace(name: String): Workspace {
+        calls += Call("createWorkspace", name)
+        return onCreateWorkspace(name)
+    }
+
+    override suspend fun deleteWorkspace(name: String) {
+        calls += Call("deleteWorkspace", name)
+        onDeleteWorkspace(name)
+    }
+
+    override suspend fun getEnvironment(): Environment {
+        calls += Call("getEnvironment")
+        return onGetEnvironment()
+    }
+
+    override suspend fun updateEnvironment(
+        extraPath: List<String>,
+        variables: List<EnvVar>,
+    ): Environment {
+        calls += Call("updateEnvironment", extraPath, variables)
+        return onUpdateEnvironment(extraPath, variables)
     }
 
     override suspend fun renameSession(id: String, title: String): Session {

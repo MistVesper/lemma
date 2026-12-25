@@ -135,7 +135,10 @@ class DirectorySheetTest {
 
         inSheet("Add current directory").performClick()
 
-        inSheet("Lemma's data directory can't be added to a session, choose another directory")
+        inSheet(
+                "Lemma's internal data outside workspaces can't be added to a session, " +
+                    "choose another directory"
+            )
             .assertIsDisplayed()
         compose.onNodeWithContentDescription("Remove code").assertIsEnabled()
     }

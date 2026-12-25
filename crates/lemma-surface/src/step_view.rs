@@ -26,7 +26,8 @@ pub struct StepView {
     /// Web backend that answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
-    /// Whether the tool reported a failure.
+    /// Whether the tool reported a failure, or the `bash` command exited with a non-zero code or
+    /// was stopped.
     pub is_error: bool,
     /// Whether a later tool call of the turn succeeded after this one failed.
     pub self_healed: bool,

@@ -57,11 +57,12 @@ it("expands into its steps, marks the inspected one, and selects a step", async 
     );
 
     const toggle = screen.getByRole("button", {
-        name: "Thought 1.2s · read index.ts · grep · searched the web 5 steps",
+        name: "Thought 1.2s · read index.ts · grep · searched the web Failed 5 steps",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     await user.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.textContent).not.toContain("Failed");
 
     expect(screen.getByRole("button", { name: /Thinking…/u })).toBeDefined();
     const read = screen.getByRole("button", { name: /src\/index\.ts/u });
@@ -73,4 +74,22 @@ it("expands into its steps, marks the inspected one, and selects a step", async 
 
     await user.click(grep);
     expect(onSelectStep).toHaveBeenCalledExactlyOnceWith("a1:2");
+});
+
+it("names no failure while collapsed once a later call fixed it", () => {
+    render(
+        <StepTimeline
+            steps={[
+                surfaceStep({ id: "a1:0", isError: true, selfHealed: true }),
+                surfaceStep({ id: "a1:1" }),
+            ]}
+            summary={{ actions: [{ case: "searchedWeb" }] }}
+            activeStepId={undefined}
+            onSelectStep={vi.fn<(stepId: string) => void>()}
+        />,
+    );
+
+    expect(
+        screen.getByRole("button", { name: "searched the web 2 steps" }),
+    ).toBeDefined();
 });

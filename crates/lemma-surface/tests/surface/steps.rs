@@ -148,6 +148,38 @@ fn a_reused_call_id_pairs_with_the_result_of_its_own_reply() {
 }
 
 #[test]
+fn a_command_that_exits_non_zero_or_is_stopped_fails_until_a_later_call_succeeds() {
+    let bash = |id: &str, parent_id: &str, call_id: &str, details: &str| {
+        let mut answered = result(id, parent_id, call_id, "output");
+        if let Some(result) = &mut answered.tool_result {
+            result.details = Some(details.to_owned());
+        }
+        answered
+    };
+    let calls = || {
+        let blocks = ["c1", "c2", "c3", "c4"].map(|id| call(id, "bash", PWD));
+        assistant("a1", "u1", blocks.to_vec())
+    };
+    let host = turn_of(vec![
+        calls(),
+        bash("r1", "a1", "c1", r#"{"exit_code":1}"#),
+        bash("r2", "r1", "c2", r#"{"stopped":"aborted"}"#),
+        bash("r3", "r2", "c3", r#"{"exit_code":0}"#),
+        bash("r4", "r3", "c4", r#"{"exit_code":2}"#),
+    ]);
+    let other_tool = turn_of(vec![
+        assistant("a1", "u1", vec![call("c1", "custom", "{}")]),
+        bash("r1", "a1", "c1", r#"{"exit_code":1}"#),
+    ]);
+
+    assert_eq!(
+        healing(&host),
+        [(true, true), (true, true), (false, false), (true, false)]
+    );
+    assert_eq!(healing(&other_tool), [(false, false)]);
+}
+
+#[test]
 fn calls_run_until_their_result_settles_and_never_after_the_turn_closed() {
     let mut host = Host::running(vec![user("u1", None, "q1")], "u1");
     let (ticket, _) = host.watch();

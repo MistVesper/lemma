@@ -44,7 +44,7 @@
 | --- | --- | --- | --- |
 | **会话目录** | session directory | 会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（宿主机目录或命名工作区 `workspaces/<name>`，各目录地位相同），未绑定目录时为自动生成的 `scratch/<session id>` 目录。数据目录及其中 `workspaces/<name>` 以外的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`bash` 要求显式传入 `workdir`。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
 | **工作区** | workspace | 用户在本地数据目录下创建的命名目录 `workspaces/<name>`，可由一个或多个会话绑定。客户端通过 `ListWorkspaces`、`CreateWorkspace` 与 `DeleteWorkspace` 管理工作区；仍有会话绑定该工作区时，`DeleteWorkspace` 以 `WorkspaceInUse` 拒绝删除。 | `crates/lemma-store/src/session/session_service/sessions.rs`, `crates/lemma-engine/src/agent/service.rs` |
-| **执行环境** | execution environment | 经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的 `PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `bash` 子进程，宿主机缺少 `HOME` 或 `TMPDIR` 时一并提供回退值（数据目录下的 `tmp/`）；模型请求与 `<environment_context>` 均不包含这些设置。 | `crates/lemma-exec/src/tool/local_exec_env.rs` |
+| **执行环境** | execution environment | 经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的 `PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `bash` 子进程，模型请求与 `<environment_context>` 均不包含这些设置。宿主机缺少 `HOME` 时，命令以会话的唯一根目录为回退值，绑定多个根目录时则以数据目录下的 `workspaces/` 为回退值；宿主机缺少 `TMPDIR` 时，以数据目录下的 `tmp/` 为回退值。 | `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-store/src/environment.rs` |
 | **网页搜索与抓取后端** | web backend | `lemma-exec` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。 | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
 
 ## 运行时与错误

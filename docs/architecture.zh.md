@@ -53,7 +53,7 @@
 - **绑定目录**：一个会话可绑定零个、一个或多个目录，各目录地位相同，每个目录可以是宿主机目录或命名工作区。`CreateSession` 与 `SetSessionDirectories` 存储其规范路径（经排序与去重），并以 `DataDirForbidden` 拒绝数据目录及其中 `workspaces/<name>` 以外的任何目录；会话运行期间，`SetSessionDirectories` 还会以 `SessionBusy` 失败。会话日志在头部保存最初的目录列表，每次替换追加一条 `SessionEntry::Directories` 记录。`ListDirectories` 为客户端的目录选择器列举宿主机目录，结果不含数据目录。
 - **命名工作区**：工作区是用户创建的目录 `workspaces/<name>`，可由一个或多个会话绑定。`ListWorkspaces` 列出工作区，`CreateWorkspace` 创建工作区，`DeleteWorkspace` 删除工作区；仍有会话绑定该工作区时，删除以 `WorkspaceInUse` 失败，工作区不存在时以 `WorkspaceNotFound` 失败。
 - **工具路径限制**：文件路径与 `bash` 命令的起始目录必须位于某个绑定目录内；会话的 `directories` 列表为空时，必须位于自动生成的 `scratch/<session id>` 内。只有一个根目录时，相对路径与省略的 `workdir` 以该目录为基准解析；有多个根目录时，文件工具要求绝对路径，`bash` 要求以绝对路径传入 `workdir`。即使某个绑定目录包含数据目录，数据目录的其余部分仍会被拒绝访问。命令启动后不受该限制约束。
-- **执行环境**：`environment.json` 存储目录列表（`extra_path`）与环境变量（`variables`），客户端以 `GetEnvironment` 读取、以 `UpdateEnvironment` 修改。`lemma-exec` 仅对 `bash` 子进程将 `extra_path` 前置到 `PATH` 并设置 `variables`；宿主机缺少 `HOME` 或 `TMPDIR` 时，提供位于 `<data_dir>/tmp` 下的回退值。模型请求（包括 `<environment_context>`）不包含 `environment.json` 的内容。
+- **执行环境**：`environment.json` 存储目录列表（`extra_path`）与环境变量（`variables`），客户端以 `GetEnvironment` 读取、以 `UpdateEnvironment` 修改。`lemma-exec` 仅对 `bash` 子进程将 `extra_path` 前置到 `PATH` 并设置 `variables`。宿主机缺少 `HOME` 时，回退值为会话的唯一根目录，绑定多个根目录时为 `<data_dir>/workspaces`；宿主机缺少 `TMPDIR` 时，回退值为 `<data_dir>/tmp`。模型请求（包括 `<environment_context>`）不包含 `environment.json` 的内容。
 - **上下文更新**：系统提示词是静态的。每轮开始时，引擎将可能变化的环境值（目录、操作系统、终端、日期与时区）与上下文路径上最近一次记录的值比较，仅在尚无记录或某个值不同时，才在用户消息上存储 `ContextUpdate`。该更新独立于用户文本，且不包含在 `wire` 消息中。对具备 `inline_instructions` 的模型，适配器将其 `<environment_context>` 块作为 developer 或 system 指令发送；对其他模型，则作为用户消息中独立的文本块发送。
 
 ## 持久化

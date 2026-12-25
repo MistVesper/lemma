@@ -195,9 +195,10 @@ sections:
         zh: 执行环境
         anchors:
           - crates/lemma-exec/src/tool/local_exec_env.rs
+          - crates/lemma-store/src/environment.rs
         def:
-          en: "The `PATH` directory list (`extra_path`) and environment variables (`variables`) stored in `environment.json` through `GetEnvironment` and `UpdateEnvironment`. They apply to `bash` child processes, together with a fallback `HOME` and `TMPDIR` (`tmp/` under the data directory) when the host lacks them, and are omitted from model requests and `<environment_context>`."
-          zh: "经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的 `PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `bash` 子进程，宿主机缺少 `HOME` 或 `TMPDIR` 时一并提供回退值（数据目录下的 `tmp/`）；模型请求与 `<environment_context>` 均不包含这些设置。"
+          en: "The `PATH` directory list (`extra_path`) and environment variables (`variables`) stored in `environment.json` through `GetEnvironment` and `UpdateEnvironment`. They apply to `bash` child processes and are omitted from model requests and `<environment_context>`. When the host lacks `HOME`, commands get the single root directory of the session as a fallback, or `workspaces/` under the data directory when several roots are bound; when the host lacks `TMPDIR`, they get `tmp/` under the data directory."
+          zh: "经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的 `PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `bash` 子进程，模型请求与 `<environment_context>` 均不包含这些设置。宿主机缺少 `HOME` 时，命令以会话的唯一根目录为回退值，绑定多个根目录时则以数据目录下的 `workspaces/` 为回退值；宿主机缺少 `TMPDIR` 时，以数据目录下的 `tmp/` 为回退值。"
       - en: web backend
         zh: 网页搜索与抓取后端
         forbid_zh: ["Web 后端", "Web 工具"]

@@ -8,7 +8,7 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and any number of bound directories, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft and log. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **session** | 会话 | An append-only JSONL event log (`sessions/<session id>.jsonl`) forming a tree of settled messages with a title, an active leaf, and any number of bound directories, persisted by `lemma-store`, and written only through `lemma-engine`. Deleting a session removes its draft, its generated `scratch/<session id>` directory when present, and its log, and keeps bound directories and named workspaces. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
 | **draft** | 草稿 | The unsent composer text of one session, or of the session not created yet, stored in `drafts.json` through the `wire` request `SetDraft`; clients save it after a typing pause and when they switch sessions or stop. The session list stream carries the draft of each session to every client. | `crates/lemma-store/src/session/session_service/drafts.rs` |
 | **leaf** | 叶子 | The active node `leaf_id` points at; the next user message appends under it, and every append in a turn moves it. | `crates/lemma-store/src/session/item.rs` |
 | **branch** | 分支 | A message appended under an earlier turn boundary (or root) instead of the leaf; branches never rewrite existing nodes. | `crates/lemma-engine/src/agent/branch_target.rs` |
@@ -42,15 +42,16 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session directory** | 会话目录 | A root directory of a session's file and shell tools: one of the canonical directories bound to the session, all of equal rank, or its workspace when none is bound. The data directory and everything in it cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
-| **workspace** | 工作区 | The generated `workspaces/<session id>` directory under the local data directory, used only by a session without bound directories. | `crates/lemma-engine/src/agent/service.rs` |
+| **session directory** | 会话目录 | A root directory of a session's file and shell tools: one of the canonical directories bound to the session (a host directory or a named workspace `workspaces/<name>`), all of equal rank, or its generated `scratch/<session id>` directory when none is bound. The data directory and everything in it outside `workspaces/<name>` cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
+| **workspace** | 工作区 | A user-created named directory `workspaces/<name>` under the local data directory, which one or more sessions can bind. Clients manage workspaces through `ListWorkspaces`, `CreateWorkspace`, and `DeleteWorkspace`, which is refused with `WorkspaceInUse` while any session binds the workspace. | `crates/lemma-store/src/session/session_service/sessions.rs`, `crates/lemma-engine/src/agent/service.rs` |
+| **execution environment** | 执行环境 | The `PATH` directory list (`extra_path`) and environment variables (`variables`) stored in `environment.json` through `GetEnvironment` and `UpdateEnvironment`. They apply to `bash` child processes, together with a fallback `HOME` and `TMPDIR` (`tmp/` under the data directory) when the host lacks them, and are omitted from model requests and `<environment_context>`. | `crates/lemma-exec/src/tool/local_exec_env.rs` |
 | **web backend** | 网页搜索与抓取后端 | One web provider's HTTP client in `lemma-exec`; web tools try enabled backends in configured order and fall back on any error. | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
 
 ## Runtimes and errors
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **engine** | 引擎 | `Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `drafts.json`, `workspaces/`, `logs/`). | `crates/lemma-engine/src/engine.rs` |
+| **engine** | 引擎 | `Engine` in `lemma-engine`: answers `wire` requests and event stream subscriptions over one exclusively locked data directory (`lemma.lock`, `sessions/`, `providers.json`, `environment.json`, `drafts.json`, `workspaces/`, `scratch/`, `logs/`). | `crates/lemma-engine/src/engine.rs` |
 | **session surface** | 会话视图状态 | `SessionSurface` in `lemma-surface`: the state machine shared by the web, desktop, and Android clients that holds the view state of one open session and, without I/O, reduces user actions, engine replies, and event stream batches into turn list changes, step details, the session tree, and effects whose results the client reports by ticket. | `crates/lemma-surface/src/session_surface.rs` |
 | **session list stream** | 会话列表流 | The frames of a `WatchSessions` watch: the complete session list first, then the sessions changed or deleted since the previous frame. The engine publishes them from `SessionTable`, and each client reduces them with `SessionList`. | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/session_list.rs` |
 | **session control** | 会话控制权 | The right of one client connection to change a session, which each connection sees as `Yours`, `Free`, or `Elsewhere`. `TakeControl` takes it from any other connection, and `ReleaseControl` or closing the connection frees it. Other clients show the live draft in a locked composer and can still stop the run with `AbortSession`. | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/composer_control.rs` |
@@ -89,7 +90,7 @@ Bilingual translation and UI wording rules shared across documentation and clien
 | shim | shim | 垫片 | |
 | steer | steer | | |
 | trait | trait | Rust 特征、特质 | |
-| workspace | workspace | | Keep Cargo/npm `workspace` in English; translate `workspaces/<session id>` as 工作区 |
+| workspace | workspace | | Keep Cargo/npm `workspace` in English; translate `workspaces/<name>` as 工作区 |
 | worktree | worktree | 工作树 | |
 | wrapper | wrapper | 包装器、封装器 | |
 

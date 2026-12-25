@@ -95,6 +95,7 @@ const loadWhenReady = async (window: BrowserWindow): Promise<void> => {
 
 const openWindow = () => {
     const window = createWindow({
+        dropsEdits: () => engineStopping || engineFailure !== null,
         onRestart: () => {
             app.relaunch();
             app.quit();

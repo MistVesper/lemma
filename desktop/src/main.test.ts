@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { EngineFailure } from "./main-window";
 
 interface WindowOptions {
+    dropsEdits: () => boolean;
     onRestart: () => void;
 }
 
@@ -165,6 +166,8 @@ it("replaces the app with the fatal page when the running engine exits", async (
     await vi.waitFor(() => {
         expect(mocks.loadApp).toHaveBeenCalled();
     });
+    const options = mocks.createWindow.mock.lastCall?.[0];
+    expect(options?.dropsEdits()).toBe(false);
 
     mocks.engine.onExit.mock.lastCall?.[0]("the engine exited with code 9");
 
@@ -172,6 +175,7 @@ it("replaces the app with the fatal page when the running engine exits", async (
         phase: "run",
         detail: "the engine exited with code 9",
     });
+    expect(options?.dropsEdits()).toBe(true);
 });
 
 it("relaunches the app on restart", async () => {

@@ -183,3 +183,16 @@ it("dims the title bar as much as the scrim tokens dim the page", async () => {
     expect(scrims).toEqual([SCRIM_OPACITY.light, SCRIM_OPACITY.dark]);
 });
 
+it("asks before closing over unsaved edits unless the page is lost anyway", async () => {
+    await open();
+
+    mocks.showMessageBoxSync.mockReturnValue(1);
+    expect(fire("will-prevent-unload")).toBe(false);
+    mocks.showMessageBoxSync.mockReturnValue(0);
+    expect(fire("will-prevent-unload")).toBe(true);
+    expect(mocks.showMessageBoxSync).toHaveBeenCalledTimes(2);
+
+    dropsEdits.mockReturnValue(true);
+    expect(fire("will-prevent-unload")).toBe(true);
+    expect(mocks.showMessageBoxSync).toHaveBeenCalledTimes(2);
+});

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BrowserWindow, nativeTheme, shell } from "electron";
+import { BrowserWindow, dialog, nativeTheme, shell } from "electron";
 
 import { APP_ORIGIN } from "./app-origin";
 import { isAppUrl } from "./app-protocol";
@@ -17,6 +17,8 @@ export interface EngineFailure {
 }
 
 interface WindowOptions {
+    /** Whether the window may drop unsaved edits of its page unasked. */
+    dropsEdits: () => boolean;
     /** Called when the user picks restart on the fatal page. */
     onRestart: () => void;
 }
@@ -86,7 +88,7 @@ export const isTitleBarTheme = (value: unknown): value is TitleBarTheme =>
     value === "light-dimmed" ||
     value === "dark-dimmed";
 
-export const createWindow = ({ onRestart }: WindowOptions) => {
+export const createWindow = ({ dropsEdits, onRestart }: WindowOptions) => {
     const theme = systemTheme();
     const window = new BrowserWindow({
         width: 1280,
@@ -116,6 +118,11 @@ export const createWindow = ({ onRestart }: WindowOptions) => {
         } else if (!isAppUrl(url)) {
             event.preventDefault();
             openExternalLink(url);
+        }
+    });
+    window.webContents.on("will-prevent-unload", (event) => {
+        if (dropsEdits() || confirmDiscard(window)) {
+            event.preventDefault();
         }
     });
 
@@ -164,6 +171,21 @@ const underScrim = (color: string, opacity: number): string =>
                 .padStart(2, "0"),
         )
         .join("")}`;
+
+/** Asks whether to close the page over its unsaved edits, as browsers do. */
+const confirmDiscard = (window: BrowserWindow): boolean => {
+    const { provider } = systemMessages();
+    const discard = dialog.showMessageBoxSync(window, {
+        type: "question",
+        message: provider.discardTitle,
+        detail: provider.discardDesc,
+        buttons: [provider.discard, provider.keepEditing],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+    });
+    return discard === 0;
+};
 
 const openExternalLink = (url: string) => {
     const target = URL.parse(url);

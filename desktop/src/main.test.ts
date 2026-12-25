@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { EngineFailure } from "./main-window";
+
+interface WindowOptions {
+    onRestart: () => void;
+}
+
 interface AppEvent {
     preventDefault: () => void;
 }
@@ -32,6 +38,7 @@ const mocks = vi.hoisted(() => {
                 handlers.set(name, handler);
             },
             quit: vi.fn<() => void>(),
+            relaunch: vi.fn<() => void>(),
             requestSingleInstanceLock: vi.fn<() => boolean>(() => true),
             commandLine: {
                 appendSwitch: vi.fn<(name: string, value?: string) => void>(),
@@ -53,10 +60,12 @@ const mocks = vi.hoisted(() => {
             start: vi.fn<() => Promise<void>>(),
             stop: vi.fn<() => Promise<void>>(),
         },
-        createWindow: vi.fn<() => FakeWindow>(),
+        createWindow: vi.fn<(options: WindowOptions) => FakeWindow>(),
         loadApp: vi.fn<(window: FakeWindow) => void>(),
         loadFatalPage:
-            vi.fn<(window: FakeWindow | null, detail: string) => void>(),
+            vi.fn<
+                (window: FakeWindow | null, failure: EngineFailure) => void
+            >(),
         registerAppScheme: vi.fn<() => void>(),
         serveApp: vi.fn<() => void>(),
     };
@@ -142,12 +151,36 @@ it("loads the fatal page when the engine fails to start", async () => {
     opening.reject(new Error("open providers: locked"));
 
     await vi.waitFor(() => {
-        expect(mocks.loadFatalPage).toHaveBeenCalledWith(
-            window,
-            "open providers: locked",
-        );
+        expect(mocks.loadFatalPage).toHaveBeenCalledWith(window, {
+            phase: "start",
+            detail: "open providers: locked",
+        });
     });
     expect(mocks.loadApp).not.toHaveBeenCalled();
+});
+
+it("replaces the app with the fatal page when the running engine exits", async () => {
+    await boot();
+    opening.resolve(undefined);
+    await vi.waitFor(() => {
+        expect(mocks.loadApp).toHaveBeenCalled();
+    });
+
+    mocks.engine.onExit.mock.lastCall?.[0]("the engine exited with code 9");
+
+    expect(mocks.loadFatalPage).toHaveBeenCalledWith(window, {
+        phase: "run",
+        detail: "the engine exited with code 9",
+    });
+});
+
+it("relaunches the app on restart", async () => {
+    await boot();
+
+    mocks.createWindow.mock.lastCall?.[0].onRestart();
+
+    expect(mocks.app.relaunch).toHaveBeenCalledOnce();
+    expect(mocks.app.quit).toHaveBeenCalledOnce();
 });
 
 it("loads no page when quitting while the engine is still starting", async () => {

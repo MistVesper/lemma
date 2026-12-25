@@ -3,6 +3,8 @@ import path from "node:path";
 import type { BrowserWindowConstructorOptions } from "electron";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import type { EngineFailure } from "./main-window";
+
 type Handler = (event: { preventDefault: () => void }, url: string) => void;
 
 const mocks = vi.hoisted(() => ({
@@ -65,6 +67,12 @@ const fire = (name: string, url = ""): boolean => {
 const loadedPage = (): string =>
     decodeURIComponent(mocks.loadURL.mock.lastCall?.[0] ?? "");
 
+const fatalPage = async (failure: EngineFailure): Promise<string> => {
+    const { loadFatalPage, window } = await open();
+    loadFatalPage(window, failure);
+    return loadedPage();
+};
+
 beforeEach(() => {
     vi.resetAllMocks();
     mocks.contents.clear();
@@ -115,6 +123,49 @@ it.each([
     expect(fire("will-navigate", url)).toBe(true);
 
     expect(mocks.openExternal).not.toHaveBeenCalled();
+});
+
+it("restarts from the fatal page only", async () => {
+    await open();
+    const restartUrl = "app://lemma/restart";
+
+    expect(fire("will-navigate", restartUrl)).toBe(false);
+    expect(onRestart).not.toHaveBeenCalled();
+
+    mocks.getURL.mockReturnValue("data:text/html,fatal");
+    expect(fire("will-navigate", restartUrl)).toBe(true);
+    expect(onRestart).toHaveBeenCalledOnce();
+});
+
+it("tells a failed start from an engine that stopped, with the log directory", async () => {
+    const started = await fatalPage({ phase: "start", detail: "db: locked" });
+    expect(started).toContain("Cannot start the engine");
+    expect(started).toContain("db: locked");
+    expect(started).toContain(path.join("/user-data", "logs"));
+
+    mocks.getLocale.mockReturnValue("zh-CN");
+    const stopped = await fatalPage({ phase: "run", detail: "code 9" });
+    expect(stopped).toContain("引擎意外停止");
+    expect(stopped).toContain("重新启动");
+});
+
+it("paints the fatal page and its title bar in the last theme of the app", async () => {
+    const { loadFatalPage, paintTitleBar, window } = await open();
+
+    paintTitleBar(window, "dark-dimmed");
+    expect(mocks.setTitleBarOverlay).toHaveBeenLastCalledWith({
+        color: "#0d0d0c",
+        symbolColor: "#777776",
+        height: 40,
+    });
+    loadFatalPage(window, { phase: "run", detail: "code 9" });
+
+    expect(mocks.setTitleBarOverlay).toHaveBeenLastCalledWith({
+        color: "#191918",
+        symbolColor: "#eeeeec",
+        height: 40,
+    });
+    expect(loadedPage()).toContain("background:#191918;color:#eeeeec");
 });
 
 it("dims the title bar as much as the scrim tokens dim the page", async () => {

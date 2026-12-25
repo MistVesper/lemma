@@ -3,10 +3,23 @@ import { BrowserWindow, nativeTheme, shell } from "electron";
 
 import { APP_ORIGIN } from "./app-origin";
 import { isAppUrl } from "./app-protocol";
-import { fatalPageDataUrl } from "./fatal-page";
+import { logDirectory } from "./desktop-log";
+import { fatalPageDataUrl, RESTART_URL } from "./fatal-page";
 import { themeColors } from "./gen/theme-colors";
+import { systemMessages } from "./messages";
 import { TITLEBAR_HEIGHT } from "./titlebar";
 import type { PageTheme, TitleBarTheme } from "./titlebar";
+
+/** Why the engine is not running. */
+export interface EngineFailure {
+    readonly phase: "start" | "run";
+    readonly detail: string;
+}
+
+interface WindowOptions {
+    /** Called when the user picks restart on the fatal page. */
+    onRestart: () => void;
+}
 
 /** Opacity of the black scrim over each theme, `scrim` in design/tokens.json. */
 export const SCRIM_OPACITY: Record<PageTheme, number> = {
@@ -16,13 +29,34 @@ export const SCRIM_OPACITY: Record<PageTheme, number> = {
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-export const loadFatalPage = (window: BrowserWindow | null, detail: string) => {
+let pageTheme: PageTheme | null = null;
+
+export const loadFatalPage = (
+    window: BrowserWindow | null,
+    { phase, detail }: EngineFailure,
+) => {
     if (window === null || window.isDestroyed()) {
         return;
     }
-    const colors =
-        themeColors[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
-    window.loadURL(fatalPageDataUrl(detail, colors)).catch((err: unknown) => {
+    const { language, common } = systemMessages();
+    const theme = pageTheme ?? systemTheme();
+    const url = fatalPageDataUrl(
+        {
+            language,
+            title:
+                phase === "start"
+                    ? common.engineStartFailed
+                    : common.engineStopped,
+            hint: common.engineFailureHint,
+            detail,
+            logLabel: common.logDirectory,
+            logDirectory: logDirectory(),
+            restartLabel: common.restart,
+        },
+        themeColors[theme],
+    );
+    paintTitleBar(window, theme);
+    window.loadURL(url).catch((err: unknown) => {
         console.error("fatal page failed to load:", err);
     });
 };
@@ -36,8 +70,9 @@ export const loadApp = (window: BrowserWindow | null) => {
     });
 };
 
-/** Colors the window controls for the page. */
+/** Colors the window controls for the page and remembers the page's theme. */
 export const paintTitleBar = (window: BrowserWindow, theme: TitleBarTheme) => {
+    pageTheme = pageThemeOf(theme);
     try {
         window.setTitleBarOverlay(titleBarOverlay(theme));
     } catch (err) {
@@ -51,8 +86,8 @@ export const isTitleBarTheme = (value: unknown): value is TitleBarTheme =>
     value === "light-dimmed" ||
     value === "dark-dimmed";
 
-export const createWindow = () => {
-    const theme = nativeTheme.shouldUseDarkColors ? "dark" : "light";
+export const createWindow = ({ onRestart }: WindowOptions) => {
+    const theme = systemTheme();
     const window = new BrowserWindow({
         width: 1280,
         height: 800,
@@ -72,7 +107,13 @@ export const createWindow = () => {
         return { action: "deny" };
     });
     window.webContents.on("will-navigate", (event, url) => {
-        if (!isAppUrl(url)) {
+        if (
+            url === RESTART_URL &&
+            window.webContents.getURL().startsWith("data:")
+        ) {
+            event.preventDefault();
+            onRestart();
+        } else if (!isAppUrl(url)) {
             event.preventDefault();
             openExternalLink(url);
         }
@@ -93,6 +134,9 @@ export const createWindow = () => {
     });
     return window;
 };
+
+const systemTheme = (): PageTheme =>
+    nativeTheme.shouldUseDarkColors ? "dark" : "light";
 
 const pageThemeOf = (theme: TitleBarTheme): PageTheme =>
     theme === "dark" || theme === "dark-dimmed" ? "dark" : "light";

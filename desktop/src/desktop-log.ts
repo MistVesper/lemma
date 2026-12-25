@@ -9,6 +9,10 @@ const LOG_SUFFIX = ".log";
 let retained = false;
 let failureReported = false;
 
+/** Directory of the desktop logs, under the user data directory. */
+export const logDirectory = (): string =>
+    path.join(app.getPath("userData"), "logs");
+
 /**
  * Appends a timestamped line to today's `desktop.<date>.log` under the user
  * data directory, creating the directory and dropping all but the newest 7
@@ -21,7 +25,7 @@ export const appendDesktopLog = (message: string): void => {
         const year = now.getFullYear();
         const month = String(now.getMonth() + 1).padStart(2, "0");
         const day = String(now.getDate()).padStart(2, "0");
-        const directory = path.join(app.getPath("userData"), "logs");
+        const directory = logDirectory();
         fs.mkdirSync(directory, { recursive: true });
         fs.appendFileSync(
             path.join(

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::tool::host_shell::{CommandForm, HostShell};
+use crate::host_shell::{CommandForm, HostShell};
 
 use super::ShellSearch;
 
@@ -22,7 +22,7 @@ const WSL_LAUNCHER_DIRECTORIES: [(&str, &str); 3] = [
 ];
 
 /// The shells found on the host, the preferred one first and the default one last.
-pub(in crate::tool) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> {
+pub(crate) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> {
     let pwsh = search.on_path("pwsh.exe").into_iter().chain(below(
         search,
         "ProgramFiles",
@@ -65,7 +65,7 @@ pub(in crate::tool) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> 
 }
 
 /// The Command Prompt, started by name when neither of its variables leads to it.
-pub(in crate::tool) fn default_shell(search: &ShellSearch) -> HostShell {
+pub(crate) fn default_shell(search: &ShellSearch) -> HostShell {
     let candidates = (search.variable)("ComSpec")
         .map(PathBuf::from)
         .into_iter()

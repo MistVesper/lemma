@@ -1,20 +1,18 @@
 //! The environment of commands that `LocalExecEnv` runs in a real shell.
 
-use std::env;
 use std::error::Error;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use std::{env, fs, io};
 
-use lemma_exec::tool::{CancelToken, ExecEnv, ExecEnvironment, HostShell, LocalExecEnv, ToolError};
+use lemma_workspace::{CancelToken, ExecEnv, ExecEnvironment, ExecError, HostShell, LocalExecEnv};
 use uuid::Uuid;
 
 struct Workspace(PathBuf);
 
 impl Workspace {
     fn new() -> Result<Self, Box<dyn Error>> {
-        let root = env::temp_dir().join(format!("lemma-exec-env-{}", Uuid::new_v4()));
+        let root = env::temp_dir().join(format!("lemma-command-env-{}", Uuid::new_v4()));
         fs::create_dir_all(&root)?;
         Ok(Self(dunce::canonicalize(root)?))
     }
@@ -246,7 +244,7 @@ async fn an_environment_that_cannot_be_built_fails_the_command() -> Result<(), B
             .exec_command("echo x", None, Duration::from_secs(30), &|_| {})
             .await;
         assert!(
-            matches!(&ran, Err(ToolError::Execution(message)) if message.starts_with(detail)),
+            matches!(&ran, Err(ExecError::Execution(message)) if message.starts_with(detail)),
             "{detail}: {ran:?}"
         );
     }

@@ -1,12 +1,13 @@
-use std::env;
 use std::ffi::OsString;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{env, io};
 
 use lemma_core::wire::Environment;
-use lemma_exec::tool::{ExecEnvironment, HostShell};
-use lemma_store::session::SessionService;
 use tokio::fs;
+
+use crate::exec_environment::ExecEnvironment;
+use crate::host_shell::HostShell;
+use crate::workspace_service::WorkspaceService;
 
 const HOME_VARIABLES: &[&str] = if cfg!(windows) {
     &["HOME", "USERPROFILE"]
@@ -21,13 +22,15 @@ const TMPDIR_VARIABLES: &[&str] = if cfg!(windows) {
 
 /// The places that commands can already find on the host, which Android names none of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct HostPlaces {
+pub struct HostPlaces {
     has_home: bool,
     has_tmpdir: bool,
 }
 
 impl HostPlaces {
-    pub(super) fn detect() -> Self {
+    /// Reads the variables of the engine process and looks for `/tmp`.
+    #[must_use]
+    pub fn detect() -> Self {
         Self::find(|name| env::var_os(name), Path::new("/tmp").is_dir())
     }
 
@@ -50,17 +53,17 @@ impl HostPlaces {
 /// # Errors
 ///
 /// The [`io::Error`] when the home of a session with several roots cannot be created.
-pub(super) async fn command_environment(
+pub async fn command_environment(
     configured: Environment,
     roots: &[PathBuf],
-    sessions: &SessionService,
+    workspaces: &WorkspaceService,
     host: HostPlaces,
 ) -> io::Result<ExecEnvironment> {
     let fallback_home = match roots {
         _ if host.has_home => None,
         [root] => Some(root.clone()),
         _ => {
-            let home = sessions.workspaces_dir().to_path_buf();
+            let home = workspaces.workspaces_dir().to_path_buf();
             fs::create_dir_all(&home).await?;
             Some(home)
         }
@@ -77,7 +80,7 @@ pub(super) async fn command_environment(
             .map(|variable| (variable.key, variable.value))
             .collect(),
         fallback_home,
-        fallback_tmpdir: (!host.has_tmpdir).then(|| sessions.data_dir().join("tmp")),
+        fallback_tmpdir: (!host.has_tmpdir).then(|| workspaces.data_dir().join("tmp")),
     })
 }
 
@@ -124,7 +127,7 @@ mod tests {
     #[tokio::test]
     async fn only_a_host_without_a_home_or_tmpdir_gets_fallbacks() -> Result<(), Box<dyn Error>> {
         let data = env::temp_dir().join(format!("lemma-command-env-{}", Uuid::new_v4()));
-        let sessions = SessionService::open(&data).await?;
+        let workspaces = WorkspaceService::open(&data).await?;
         let configured = Environment {
             resolved_shell: HostShell::default().id().to_owned(),
             extra_path: vec!["/opt/bin".to_owned()],
@@ -136,11 +139,11 @@ mod tests {
         };
         let (one, two) = ([PathBuf::from("/a")], ["/a", "/b"].map(PathBuf::from));
 
-        let complete = command_environment(configured.clone(), &two, &sessions, COMPLETE).await?;
-        assert!(!sessions.workspaces_dir().exists(), "nothing is created");
-        let single = command_environment(configured.clone(), &one, &sessions, BARE).await?;
-        let several = command_environment(configured, &two, &sessions, BARE).await?;
-        let home_exists = sessions.workspaces_dir().is_dir();
+        let complete = command_environment(configured.clone(), &two, &workspaces, COMPLETE).await?;
+        assert!(!workspaces.workspaces_dir().exists(), "nothing is created");
+        let single = command_environment(configured.clone(), &one, &workspaces, BARE).await?;
+        let several = command_environment(configured, &two, &workspaces, BARE).await?;
+        let home_exists = workspaces.workspaces_dir().is_dir();
         fs::remove_dir_all(&data)?;
 
         let expected = ExecEnvironment {
@@ -151,7 +154,7 @@ mod tests {
             fallback_tmpdir: None,
         };
         assert_eq!(complete, expected);
-        let fallback_tmpdir = Some(sessions.data_dir().join("tmp"));
+        let fallback_tmpdir = Some(workspaces.data_dir().join("tmp"));
         assert_eq!(
             single,
             ExecEnvironment {
@@ -163,7 +166,7 @@ mod tests {
         assert_eq!(
             several,
             ExecEnvironment {
-                fallback_home: Some(sessions.workspaces_dir().to_path_buf()),
+                fallback_home: Some(workspaces.workspaces_dir().to_path_buf()),
                 fallback_tmpdir,
                 ..expected
             }

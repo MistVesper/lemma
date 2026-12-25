@@ -2,7 +2,7 @@ use std::fmt::{self, Display};
 use std::path::Path;
 use std::time::Duration;
 
-use crate::tool::tool_error::ToolError;
+use crate::exec_error::ExecError;
 
 /// Why a command was stopped before it exited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,21 +41,21 @@ pub trait ExecEnv: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`ToolError::Validation`] for a path outside the roots and
-    /// [`ToolError::Execution`] when reading fails.
-    fn read_file(&self, path: &Path) -> impl Future<Output = Result<String, ToolError>> + Send;
+    /// [`ExecError::Validation`] for a path outside the roots and
+    /// [`ExecError::Execution`] when reading fails.
+    fn read_file(&self, path: &Path) -> impl Future<Output = Result<String, ExecError>> + Send;
 
     /// Writes a file inside a root directory, creating missing directories.
     ///
     /// # Errors
     ///
-    /// [`ToolError::Validation`] for a path outside the roots and
-    /// [`ToolError::Execution`] when writing fails.
+    /// [`ExecError::Validation`] for a path outside the roots and
+    /// [`ExecError::Execution`] when writing fails.
     fn write_file(
         &self,
         path: &Path,
         content: &str,
-    ) -> impl Future<Output = Result<(), ToolError>> + Send;
+    ) -> impl Future<Output = Result<(), ExecError>> + Send;
 
     /// Executes a shell command in `workdir`, or in the only root directory when it
     /// is `None`, streaming incremental output to `on_output` and stopping the
@@ -63,8 +63,8 @@ pub trait ExecEnv: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`ToolError::Validation`] when `workdir` is not a directory inside a root or
-    /// is missing while there are several roots, and [`ToolError::Execution`] when
+    /// [`ExecError::Validation`] when `workdir` is not a directory inside a root or
+    /// is missing while there are several roots, and [`ExecError::Execution`] when
     /// the process cannot start.
     fn exec_command(
         &self,
@@ -72,5 +72,5 @@ pub trait ExecEnv: Send + Sync {
         workdir: Option<&Path>,
         timeout: Duration,
         on_output: &(dyn Fn(&str) + Send + Sync),
-    ) -> impl Future<Output = Result<ExecCommandResult, ToolError>> + Send;
+    ) -> impl Future<Output = Result<ExecCommandResult, ExecError>> + Send;
 }

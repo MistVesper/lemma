@@ -1,13 +1,13 @@
 use std::path::PathBuf;
 
-use crate::tool::host_shell::{CommandForm, HostShell};
+use crate::host_shell::{CommandForm, HostShell};
 
 use super::ShellSearch;
 
 const ARGS: &[&str] = &["-c"];
 
 /// The shells found on the host, the preferred one first and the default one last.
-pub(in crate::tool) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> {
+pub(crate) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> {
     let find = |id: &'static str, label: &'static str| {
         let usual = ["/bin", "/usr/bin"].map(|dir| PathBuf::from(dir).join(id));
         let program = search.first_file(search.on_path(id).into_iter().chain(usual))?;
@@ -28,7 +28,7 @@ pub(in crate::tool) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> 
 }
 
 /// The POSIX shell, started by name when it is in neither of its usual places.
-pub(in crate::tool) fn default_shell(search: &ShellSearch) -> HostShell {
+pub(crate) fn default_shell(search: &ShellSearch) -> HostShell {
     let candidates = ["/bin/sh", "/system/bin/sh"].map(PathBuf::from);
     HostShell {
         id: "sh",

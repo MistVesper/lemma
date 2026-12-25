@@ -1,11 +1,10 @@
-use std::env;
 use std::fs::{self, DirEntry};
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{env, io};
 
 use tokio::task;
 
-use crate::tool::host_directory_error::HostDirectoryError;
+use crate::host_directory_error::HostDirectoryError;
 
 /// Directories a user can open from one place of the host file system.
 #[derive(Debug, Clone, PartialEq, Eq)]

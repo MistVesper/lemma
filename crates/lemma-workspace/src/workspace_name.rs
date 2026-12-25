@@ -11,7 +11,7 @@ const RESERVED_STEMS: [&str; 22] = [
 
 /// The trimmed name, which is a valid directory name on every supported system, or the rule
 /// it broke.
-pub(super) fn validate_workspace_name(raw: &str) -> Result<String, FieldRule> {
+pub(crate) fn validate_workspace_name(raw: &str) -> Result<String, FieldRule> {
     let name = raw.trim();
     if name.is_empty() {
         return Err(FieldRule::Required);

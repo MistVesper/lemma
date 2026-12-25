@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 use tokio::process::Command;
 
 #[cfg(windows)]
-use crate::tool::powershell_script;
-use crate::tool::shell_detection::{self, ShellSearch};
+use crate::powershell_script;
+use crate::shell_detection::{self, ShellSearch};
 
 static INSTALLED: LazyLock<Vec<HostShell>> =
     LazyLock::new(|| shell_detection::installed_shells(&host_search()));
@@ -15,17 +15,17 @@ static INSTALLED: LazyLock<Vec<HostShell>> =
 /// Prompt on Windows, `sh` elsewhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostShell {
-    pub(super) id: &'static str,
-    pub(super) label: &'static str,
-    pub(super) program: PathBuf,
+    pub(crate) id: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) program: PathBuf,
     /// Arguments before the command.
-    pub(super) args: &'static [&'static str],
-    pub(super) command_form: CommandForm,
+    pub(crate) args: &'static [&'static str],
+    pub(crate) command_form: CommandForm,
 }
 
 /// How a shell takes the command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CommandForm {
+pub(crate) enum CommandForm {
     /// One argument with the command as it is.
     Argument,
     /// One argument with a script that keeps the exit code of the command.
@@ -64,7 +64,7 @@ impl HostShell {
         self.label
     }
 
-    pub(super) fn command(&self, command: &str) -> Command {
+    pub(crate) fn command(&self, command: &str) -> Command {
         let mut process = Command::new(&self.program);
         process.args(self.args);
         match self.command_form {

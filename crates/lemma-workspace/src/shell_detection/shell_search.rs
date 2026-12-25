@@ -3,9 +3,9 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Looks for programs through the variables and files of a host.
-pub(in crate::tool) struct ShellSearch {
-    pub(in crate::tool) variable: fn(&str) -> Option<OsString>,
-    pub(in crate::tool) is_file: fn(&Path) -> bool,
+pub(crate) struct ShellSearch {
+    pub(crate) variable: fn(&str) -> Option<OsString>,
+    pub(crate) is_file: fn(&Path) -> bool,
 }
 
 impl ShellSearch {

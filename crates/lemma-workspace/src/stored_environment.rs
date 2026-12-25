@@ -3,10 +3,10 @@ use serde::{Deserialize, Serialize};
 
 /// The content of `environment.json`, normalized and valid.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(super) struct StoredEnvironment {
+pub(crate) struct StoredEnvironment {
     /// Id of the chosen shell; `None` picks the preferred one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) shell: Option<String>,
-    pub(super) extra_path: Vec<String>,
-    pub(super) variables: Vec<EnvVar>,
+    pub(crate) shell: Option<String>,
+    pub(crate) extra_path: Vec<String>,
+    pub(crate) variables: Vec<EnvVar>,
 }

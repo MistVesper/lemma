@@ -6,7 +6,7 @@ use lemma_core::{Field, FieldRule, FieldViolation};
 
 /// The trimmed id of the chosen shell, or `None` when `raw` is blank. Appends a violation to
 /// `violations` when the shell is not one of `available`.
-pub(super) fn valid_shell(
+pub(crate) fn valid_shell(
     raw: Option<&str>,
     available: &[ShellOption],
     violations: &mut Vec<FieldViolation>,
@@ -21,7 +21,7 @@ pub(super) fn valid_shell(
 
 /// The trimmed directories in search order. Appends the violation of each invalid row to
 /// `violations`.
-pub(super) fn valid_extra_path(
+pub(crate) fn valid_extra_path(
     raw: &[String],
     violations: &mut Vec<FieldViolation>,
 ) -> Vec<String> {
@@ -40,7 +40,7 @@ pub(super) fn valid_extra_path(
 
 /// The variables with trimmed names and untouched values. Appends the violations of each
 /// invalid row to `violations`.
-pub(super) fn valid_variables(raw: &[EnvVar], violations: &mut Vec<FieldViolation>) -> Vec<EnvVar> {
+pub(crate) fn valid_variables(raw: &[EnvVar], violations: &mut Vec<FieldViolation>) -> Vec<EnvVar> {
     let mut seen = HashSet::with_capacity(raw.len());
     let mut variables = Vec::with_capacity(raw.len());
     for (variable, index) in raw.iter().zip(0..) {

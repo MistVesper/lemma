@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use tokio::{fs, time};
 
-use crate::tool::cancel_token::CancelToken;
-use crate::tool::exec_env::{CommandStop, ExecCommandResult, ExecEnv};
-use crate::tool::exec_environment::ExecEnvironment;
-use crate::tool::host_shell::HostShell;
-use crate::tool::output_capture::OutputCapture;
-use crate::tool::process_tree::{self, ProcessTree};
-use crate::tool::tool_error::ToolError;
+use crate::cancel_token::CancelToken;
+use crate::exec_env::{CommandStop, ExecCommandResult, ExecEnv};
+use crate::exec_environment::ExecEnvironment;
+use crate::exec_error::ExecError;
+use crate::host_shell::HostShell;
+use crate::output_capture::OutputCapture;
+use crate::process_tree::{self, ProcessTree};
 
 const MAX_READ_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const PIPE_DRAIN_GRACE: Duration = Duration::from_millis(200);
@@ -88,7 +88,7 @@ impl LocalExecEnv {
         &self.environment.shell
     }
 
-    async fn resolve(&self, path: &Path) -> Result<PathBuf, ToolError> {
+    async fn resolve(&self, path: &Path) -> Result<PathBuf, ExecError> {
         if path.components().any(|part| part == Component::ParentDir) {
             return Err(self.outside(path));
         }
@@ -96,7 +96,7 @@ impl LocalExecEnv {
             _ if path.is_absolute() => path.to_path_buf(),
             [root] => root.join(path),
             _ => {
-                return Err(ToolError::Validation(format!(
+                return Err(ExecError::Validation(format!(
                     "relative path with several session directories: {}; pass an absolute path \
                      inside one of: {}",
                     path.display(),
@@ -112,13 +112,13 @@ impl LocalExecEnv {
         }
         let mut resolved = canonical(existing)
             .await
-            .map_err(|e| ToolError::Validation(format!("resolve {}: {e}", path.display())))?;
+            .map_err(|e| ExecError::Validation(format!("resolve {}: {e}", path.display())))?;
         resolved.extend(target.strip_prefix(existing).unwrap_or(Path::new("")));
         self.check_access(path, &resolved)?;
         Ok(resolved)
     }
 
-    fn check_access(&self, path: &Path, resolved: &Path) -> Result<(), ToolError> {
+    fn check_access(&self, path: &Path, resolved: &Path) -> Result<(), ExecError> {
         let is_forbidden = |dir: &Path| {
             self.forbidden_dir
                 .as_ref()
@@ -133,7 +133,7 @@ impl LocalExecEnv {
             return Err(self.outside(path));
         }
         if is_forbidden(resolved) && !containing.any(|root| is_forbidden(root)) {
-            return Err(ToolError::Validation(format!(
+            return Err(ExecError::Validation(format!(
                 "path inside engine data directory is forbidden: {}",
                 path.display()
             )));
@@ -141,11 +141,11 @@ impl LocalExecEnv {
         Ok(())
     }
 
-    async fn resolve_workdir(&self, workdir: Option<&Path>) -> Result<PathBuf, ToolError> {
+    async fn resolve_workdir(&self, workdir: Option<&Path>) -> Result<PathBuf, ExecError> {
         let Some(dir) = workdir else {
             return match self.roots.as_slice() {
                 [root] => Ok(root.clone()),
-                _ => Err(ToolError::Validation(format!(
+                _ => Err(ExecError::Validation(format!(
                     "workdir is required with several session directories; pass an absolute path \
                      inside one of: {}",
                     self.roots_text()
@@ -159,15 +159,15 @@ impl LocalExecEnv {
         if is_dir {
             Ok(resolved)
         } else {
-            Err(ToolError::Validation(format!(
+            Err(ExecError::Validation(format!(
                 "workdir is not an existing directory: {}",
                 dir.display()
             )))
         }
     }
 
-    fn outside(&self, path: &Path) -> ToolError {
-        ToolError::Validation(format!(
+    fn outside(&self, path: &Path) -> ExecError {
+        ExecError::Validation(format!(
             "path outside session directories: {}; pass a path inside one of: {}",
             path.display(),
             self.roots_text()
@@ -185,13 +185,13 @@ impl LocalExecEnv {
 }
 
 impl ExecEnv for LocalExecEnv {
-    async fn read_file(&self, path: &Path) -> Result<String, ToolError> {
+    async fn read_file(&self, path: &Path) -> Result<String, ExecError> {
         let resolved = self.resolve(path).await?;
         let meta = fs::metadata(&resolved)
             .await
-            .map_err(|e| ToolError::Execution(format!("read {}: {e}", path.display())))?;
+            .map_err(|e| ExecError::Execution(format!("read {}: {e}", path.display())))?;
         if meta.len() > MAX_READ_FILE_BYTES {
-            return Err(ToolError::Validation(format!(
+            return Err(ExecError::Validation(format!(
                 "{} is {} bytes, exceeding the 2 MB read_file limit; inspect ranges with the shell tool instead",
                 path.display(),
                 meta.len()
@@ -199,19 +199,19 @@ impl ExecEnv for LocalExecEnv {
         }
         fs::read_to_string(&resolved)
             .await
-            .map_err(|e| ToolError::Execution(format!("read {}: {e}", path.display())))
+            .map_err(|e| ExecError::Execution(format!("read {}: {e}", path.display())))
     }
 
-    async fn write_file(&self, path: &Path, content: &str) -> Result<(), ToolError> {
+    async fn write_file(&self, path: &Path, content: &str) -> Result<(), ExecError> {
         let resolved = self.resolve(path).await?;
         if let Some(parent) = resolved.parent() {
             fs::create_dir_all(parent).await.map_err(|e| {
-                ToolError::Execution(format!("create dirs for {}: {e}", path.display()))
+                ExecError::Execution(format!("create dirs for {}: {e}", path.display()))
             })?;
         }
         fs::write(&resolved, content)
             .await
-            .map_err(|e| ToolError::Execution(format!("write {}: {e}", path.display())))
+            .map_err(|e| ExecError::Execution(format!("write {}: {e}", path.display())))
     }
 
     async fn exec_command(
@@ -220,7 +220,7 @@ impl ExecEnv for LocalExecEnv {
         workdir: Option<&Path>,
         timeout: Duration,
         on_output: &(dyn Fn(&str) + Send + Sync),
-    ) -> Result<ExecCommandResult, ToolError> {
+    ) -> Result<ExecCommandResult, ExecError> {
         let workdir = self.resolve_workdir(workdir).await?;
         let mut shell = self.environment.shell.command(command);
         shell
@@ -230,7 +230,7 @@ impl ExecEnv for LocalExecEnv {
             .stderr(Stdio::piped());
         self.environment.apply(&mut shell).await?;
         let (mut child, tree) = ProcessTree::spawn(&mut shell)
-            .map_err(|e| ToolError::Execution(format!("spawn command: {e}")))?;
+            .map_err(|e| ExecError::Execution(format!("spawn command: {e}")))?;
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         let mut stdout_cap = OutputCapture::default();

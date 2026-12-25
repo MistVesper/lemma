@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use tokio::fs;
 use tokio::process::Command;
 
-use crate::tool::host_shell::HostShell;
-use crate::tool::tool_error::ToolError;
+use crate::exec_error::ExecError;
+use crate::host_shell::HostShell;
 
 /// The shell of a command and the changes to the environment that it inherits from the engine
 /// process.
@@ -29,9 +29,9 @@ impl ExecEnvironment {
     ///
     /// # Errors
     ///
-    /// [`ToolError::Execution`] when the fallback `TMPDIR` cannot be created or a directory
+    /// [`ExecError::Execution`] when the fallback `TMPDIR` cannot be created or a directory
     /// cannot be part of `PATH`.
-    pub(crate) async fn apply(&self, command: &mut Command) -> Result<(), ToolError> {
+    pub(crate) async fn apply(&self, command: &mut Command) -> Result<(), ExecError> {
         if let Some(home) = &self.fallback_home
             && !self.sets("HOME")
         {
@@ -41,7 +41,7 @@ impl ExecEnvironment {
             && !self.sets("TMPDIR")
         {
             fs::create_dir_all(tmpdir).await.map_err(|e| {
-                ToolError::Execution(format!("create TMPDIR {}: {e}", tmpdir.display()))
+                ExecError::Execution(format!("create TMPDIR {}: {e}", tmpdir.display()))
             })?;
             command.env("TMPDIR", tmpdir);
         }
@@ -63,7 +63,7 @@ impl ExecEnvironment {
     }
 
     /// The `PATH` to set, or `None` to inherit the one of the host unchanged.
-    fn path(&self) -> Result<Option<OsString>, ToolError> {
+    fn path(&self) -> Result<Option<OsString>, ExecError> {
         let own = self
             .variables
             .iter()
@@ -76,7 +76,7 @@ impl ExecEnvironment {
         let base = base.iter().flat_map(env::split_paths);
         env::join_paths(self.extra_path.iter().cloned().chain(base))
             .map(Some)
-            .map_err(|e| ToolError::Execution(format!("compose PATH: {e}")))
+            .map_err(|e| ExecError::Execution(format!("compose PATH: {e}")))
     }
 }
 

@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
-use lemma_store::session::Message as StoredMessage;
 use uuid::Uuid;
+
+use crate::message::Message as StoredMessage;
 
 /// Complete message tree snapshot for one session.
 #[derive(Debug, Clone, PartialEq)]

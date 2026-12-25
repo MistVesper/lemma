@@ -6,9 +6,9 @@ use chrono::Utc;
 use tokio::fs;
 use uuid::Uuid;
 
-use crate::session::item::Session;
-use crate::session::session_entry;
-use crate::session::session_error::SessionError;
+use crate::session::Session;
+use crate::session_entry;
+use crate::session_error::SessionError;
 
 /// Reads the session of every `<id>.jsonl` in `sessions_dir`, repairing or renaming
 /// aside logs that are not intact.

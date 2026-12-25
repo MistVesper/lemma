@@ -1,0 +1,19 @@
+[package]
+name = "lemma-session"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+chrono.workspace = true
+dunce.workspace = true
+lemma-core.workspace = true
+lemma-fs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

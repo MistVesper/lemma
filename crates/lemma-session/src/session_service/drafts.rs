@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::session::session_error::SessionError;
+use crate::session_error::SessionError;
 
 use super::sessions::SessionService;
 

@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 
 use tokio::fs;
 
-use crate::session::item::Session;
-use crate::session::message::Message;
-use crate::session::session_entry::{self, SessionEntry};
-use crate::session::session_error::SessionError;
+use crate::message::Message;
+use crate::session::Session;
+use crate::session_entry::{self, SessionEntry};
+use crate::session_error::SessionError;
 
 /// Appends records to one session log and knows the length of its last good record.
 #[derive(Debug)]

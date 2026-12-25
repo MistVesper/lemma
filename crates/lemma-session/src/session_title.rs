@@ -2,14 +2,17 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{ContentBlock, Message as CoreMessage};
-use lemma_store::session::{Message as StoredMessage, Session};
+
+use crate::message::Message as StoredMessage;
+use crate::session::Session;
 
 /// Characters a derived title keeps of the line it comes from.
 const MAX_CHARS: usize = 28;
 
 /// The title an untitled `session` takes from the first user message among `messages`, with the
 /// creation time of that message; `None` when the session is titled or no such message has text.
-pub(crate) fn initial_title(
+#[must_use]
+pub fn initial_title(
     session: &Session,
     messages: &[Arc<StoredMessage>],
 ) -> Option<(String, DateTime<Utc>)> {
@@ -45,11 +48,12 @@ fn title_of(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use lemma_core::StopReason;
+    use lemma_core::{StopReason, TextContent};
     use uuid::Uuid;
 
+    use crate::message::MessageStatus;
+
     use super::*;
-    use crate::agent::persist;
 
     fn session(title: &str) -> Session {
         Session {
@@ -61,9 +65,30 @@ mod tests {
         }
     }
 
+    fn user(text: &str) -> CoreMessage {
+        CoreMessage::User {
+            content: vec![ContentBlock::Text(TextContent {
+                text: text.to_owned(),
+            })],
+            context_update: None,
+        }
+    }
+
     fn message(body: CoreMessage, nanos: i64) -> Arc<StoredMessage> {
         let at = DateTime::from_timestamp_nanos(nanos);
-        Arc::new(persist::settled(Uuid::from_u128(2), None, body, at))
+        Arc::new(StoredMessage {
+            id: Uuid::from_u128(2),
+            parent_id: None,
+            body,
+            context_update: None,
+            status: MessageStatus::Done,
+            failure: None,
+            provider_id: None,
+            model: None,
+            api_format: None,
+            label: None,
+            created_at: at,
+        })
     }
 
     #[test]
@@ -91,14 +116,14 @@ mod tests {
     #[test]
     fn only_an_untitled_session_takes_the_title_of_its_first_user_message() {
         let answer = CoreMessage::Assistant {
-            content: persist::user("answer".to_owned()).content().to_vec(),
+            content: user("answer").content().to_vec(),
             stop_reason: StopReason::Stop,
             usage: None,
         };
         let messages = [
             message(answer, 1),
-            message(persist::user("first".to_owned()), 2),
-            message(persist::user("second".to_owned()), 3),
+            message(user("first"), 2),
+            message(user("second"), 3),
         ];
 
         assert_eq!(

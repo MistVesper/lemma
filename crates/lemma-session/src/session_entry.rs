@@ -5,9 +5,9 @@ use lemma_core::{ApiFormat, Failure, Message as CoreMessage};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::session::item::Session;
-use crate::session::message::{ContextUpdate, Message, MessageStatus};
-use crate::session::session_error::SessionError;
+use crate::message::{ContextUpdate, Message, MessageStatus};
+use crate::session::Session;
+use crate::session_error::SessionError;
 
 /// One append-only JSONL record stored in `<data_dir>/sessions/<session_id>.jsonl`.
 #[derive(Debug, Serialize, Deserialize)]

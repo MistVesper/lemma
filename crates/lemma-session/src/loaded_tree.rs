@@ -4,23 +4,26 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, ToolCall};
-use lemma_store::session::{
-    ContextUpdate, Message as StoredMessage, MessageStatus, Session, SessionError,
-};
 use uuid::Uuid;
 
-use crate::agent::branch_target::BranchTarget;
+use crate::branch_target::BranchTarget;
+use crate::message::{ContextUpdate, Message as StoredMessage, MessageStatus};
+use crate::session::Session;
+use crate::session_error::SessionError;
 
+/// The message tree of one session in memory, with the metadata its records describe.
 #[derive(Debug)]
-pub(crate) struct LoadedTree {
-    pub(crate) meta: Session,
-    pub(crate) messages: Vec<Arc<StoredMessage>>,
-    pub(crate) index_by_id: HashMap<Uuid, usize>,
-    pub(crate) children: HashMap<Option<Uuid>, Vec<usize>>,
+pub struct LoadedTree {
+    meta: Session,
+    messages: Vec<Arc<StoredMessage>>,
+    index_by_id: HashMap<Uuid, usize>,
+    children: HashMap<Option<Uuid>, Vec<usize>>,
 }
 
 impl LoadedTree {
-    pub(crate) fn from_session(meta: Session, raw: Vec<StoredMessage>) -> Self {
+    /// Builds the tree of `raw`, the messages of the session `meta` in append order.
+    #[must_use]
+    pub fn from_session(meta: Session, raw: Vec<StoredMessage>) -> Self {
         let mut messages = Vec::with_capacity(raw.len());
         let mut index_by_id = HashMap::with_capacity(raw.len());
         let mut children: HashMap<Option<Uuid>, Vec<usize>> = HashMap::new();
@@ -37,10 +40,30 @@ impl LoadedTree {
         }
     }
 
-    pub(crate) fn context_entries(
-        &self,
-        leaf_id: Uuid,
-    ) -> Result<Vec<Arc<StoredMessage>>, SessionError> {
+    /// The metadata of the session.
+    #[must_use]
+    pub fn meta(&self) -> &Session {
+        &self.meta
+    }
+
+    /// Every message in append order.
+    #[must_use]
+    pub fn messages(&self) -> &[Arc<StoredMessage>] {
+        &self.messages
+    }
+
+    /// The position of the message `id` in append order.
+    #[must_use]
+    pub fn index_of(&self, id: Uuid) -> Option<usize> {
+        self.index_by_id.get(&id).copied()
+    }
+
+    /// The messages from the root to `leaf_id`.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Missing`] when a message on the way is absent.
+    pub fn context_entries(&self, leaf_id: Uuid) -> Result<Vec<Arc<StoredMessage>>, SessionError> {
         let mut path = Vec::new();
         let mut current = Some(leaf_id);
         while let Some(id) = current {
@@ -56,13 +79,20 @@ impl LoadedTree {
     }
 
     /// The last context recorded on the way from the root to `leaf_id`.
-    pub(crate) fn nearest_context_update(&self, leaf_id: Option<Uuid>) -> Option<&ContextUpdate> {
+    #[must_use]
+    pub fn nearest_context_update(&self, leaf_id: Option<Uuid>) -> Option<&ContextUpdate> {
         let parent = |id: Option<Uuid>| id.and_then(|id| self.find(id));
         iter::successors(parent(leaf_id), |message| parent(message.parent_id))
             .find_map(|message| message.context_update.as_ref())
     }
 
-    pub(crate) fn resolve_branch_parent(
+    /// The message a user message sent to `target` follows, or `None` for a new root.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Missing`] when the active leaf is absent, and the error of
+    /// [`validate_turn_boundary`](Self::validate_turn_boundary).
+    pub fn resolve_branch_parent(
         &self,
         target: BranchTarget,
     ) -> Result<Option<Uuid>, SessionError> {
@@ -84,7 +114,13 @@ impl LoadedTree {
         }
     }
 
-    pub(crate) fn validate_turn_boundary(&self, target_id: Uuid) -> Result<(), SessionError> {
+    /// Checks that a turn can end at `target_id`, so that a user message can follow it.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::MessageNotFound`] when the message is absent, and
+    /// [`SessionError::InvalidBranchPoint`] for a user message or a step with an open tool call.
+    pub fn validate_turn_boundary(&self, target_id: Uuid) -> Result<(), SessionError> {
         let Some(&idx) = self.index_by_id.get(&target_id) else {
             return Err(SessionError::MessageNotFound);
         };
@@ -106,7 +142,8 @@ impl LoadedTree {
         Ok(())
     }
 
-    pub(crate) fn push(&mut self, message: Arc<StoredMessage>) {
+    /// Adds `message` and makes it the active leaf.
+    pub fn push(&mut self, message: Arc<StoredMessage>) {
         self.meta.leaf_id = Some(message.id);
         self.meta.updated_at = message.created_at;
         let idx = self.messages.len();
@@ -118,47 +155,51 @@ impl LoadedTree {
         self.messages.push(message);
     }
 
-    pub(crate) fn apply_label(
-        &mut self,
-        index: usize,
-        label: Option<String>,
-    ) -> Arc<StoredMessage> {
+    /// Sets the label of the message at `index` in append order and returns the message.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `index` is not one [`index_of`](Self::index_of) returned.
+    pub fn apply_label(&mut self, index: usize, label: Option<String>) -> Arc<StoredMessage> {
         let message = Arc::make_mut(&mut self.messages[index]);
         message.label = label;
         Arc::clone(&self.messages[index])
     }
 
-    pub(crate) fn apply_leaf(&mut self, leaf_id: Option<Uuid>, updated_at: DateTime<Utc>) {
+    /// Makes `leaf_id` the active leaf.
+    pub fn apply_leaf(&mut self, leaf_id: Option<Uuid>, updated_at: DateTime<Utc>) {
         self.meta.leaf_id = leaf_id;
         self.meta.updated_at = updated_at;
     }
 
-    pub(crate) fn apply_rename(&mut self, title: String) {
+    /// Renames the session.
+    pub fn apply_rename(&mut self, title: String) {
         self.meta.title = title;
     }
 
-    pub(crate) fn apply_directories(
-        &mut self,
-        directories: Vec<String>,
-        updated_at: DateTime<Utc>,
-    ) {
+    /// Binds the session to `directories`.
+    pub fn apply_directories(&mut self, directories: Vec<String>, updated_at: DateTime<Utc>) {
         self.meta.directories = directories;
         self.meta.updated_at = updated_at;
     }
 
-    pub(crate) fn active_leaf(&self) -> Option<&StoredMessage> {
+    /// The message at the active leaf.
+    #[must_use]
+    pub fn active_leaf(&self) -> Option<&StoredMessage> {
         self.find(self.meta.leaf_id?)
     }
 
     /// Calls without a result of the step the active leaf belongs to.
-    pub(crate) fn active_calls(&self) -> Vec<(u32, &ToolCall)> {
+    #[must_use]
+    pub fn active_calls(&self) -> Vec<(u32, &ToolCall)> {
         self.active_leaf()
             .map_or_else(Vec::new, |leaf| self.open_calls(leaf))
     }
 
     /// Calls without a result of the step `leaf` belongs to, in call order, each with its
     /// index among the visible blocks of the step.
-    pub(crate) fn open_calls(&self, leaf: &StoredMessage) -> Vec<(u32, &ToolCall)> {
+    #[must_use]
+    pub fn open_calls(&self, leaf: &StoredMessage) -> Vec<(u32, &ToolCall)> {
         let (step, answered) = self.step_of(leaf);
         let mut calls = Vec::new();
         let mut visible_index = 0;
@@ -178,7 +219,8 @@ impl LoadedTree {
 
     /// Whether the turn at the active leaf still owes the reply that ends it. A leaf that
     /// something already follows was selected as a branch point and owes nothing.
-    pub(crate) fn owes_reply(&self) -> bool {
+    #[must_use]
+    pub fn owes_reply(&self) -> bool {
         let Some(leaf) = self.active_leaf() else {
             return false;
         };
@@ -231,9 +273,11 @@ mod tests {
 
     use chrono::DateTime;
     use lemma_core::{ContentBlock, Message as CoreMessage, StopReason, TextContent, ToolCall};
-    use lemma_store::session::{Message as StoredMessage, MessageStatus, Session};
     use serde_json::json;
     use uuid::Uuid;
+
+    use crate::message::{Message as StoredMessage, MessageStatus};
+    use crate::session::Session;
 
     use super::{BranchTarget, LoadedTree, SessionError};
 

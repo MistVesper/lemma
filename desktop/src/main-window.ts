@@ -42,6 +42,8 @@ export const createWindow = () => {
     const window = new BrowserWindow({
         width: 1280,
         height: 800,
+        minWidth: 640,
+        minHeight: 480,
         backgroundColor: themeColors[theme].background,
         titleBarStyle: "hidden",
         titleBarOverlay: titleBarOverlay(theme),

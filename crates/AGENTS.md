@@ -1,6 +1,6 @@
 # AGENTS.md — Rust workspace
 
-Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced with `-D warnings` by `just rust-lint-check`, and `just source-check` enforce doc sections, `SAFETY` comments, `unwrap`/`dbg!`/`println!` bans, `mod.rs` bans, and crate layer boundaries).
+Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced with `-D warnings` by `just rust-lint-check`, and `just source-check` enforce doc sections, `SAFETY` comments, `unwrap`/`dbg!`/`println!` bans, `mod.rs` bans, and crate dependency boundaries).
 
 ## Code
 
@@ -15,11 +15,12 @@ Supplements [AGENTS.md](../AGENTS.md) (`Cargo.toml` workspace lints, enforced wi
 
 [docs/architecture.md](../docs/architecture.md) describes these designs; keep these invariants when changing them:
 
+- **Crate dependencies:** change a dependency between workspace crates together with its `CRATE_DAG` entry in [architecture-rules.ts](../scripts/repo-check/architecture-rules.ts), and reach network, HTML parsing, and host process APIs only through the crates `EXTERNAL_OWNERS` names there.
 - **Session list and control:** publish every change of a listed session through `SessionTable` (`lemma-engine`), take no other lock while it is locked, and reduce its `WatchSessions` frames only in `SessionList` (`lemma-surface`). Classify each new `Request` in `RequestHandler::admit`, so that a request changing a session is refused while another connection controls it.
-- **Session directories:** treat `directories` as a flat list of equal peers without a primary one, and normalize every list to bind with `SessionService::normalize_directories`, which refuses the data directory except directories inside `workspaces/`. Only a session with an empty `directories` list uses `scratch/<session id>`.
+- **Session directories:** treat `directories` as a flat list of equal peers without a primary one, and normalize every list to bind with `WorkspaceService::normalize_directories`, which refuses the data directory except directories inside `workspaces/`. Only a session with an empty `directories` list uses `scratch/<session id>`.
 - **Execution environment:** apply `environment.json` (`shell`, `extra_path`, and `variables`) only to `shell` child processes in `LocalExecEnv`; name only the resolved shell id in `<environment_context>`, and keep `extra_path` and `variables` out of it and of `wire` messages; clients read and change it only through `GetEnvironment` and `UpdateEnvironment`.
 - **Context updates:** keep the system prompt static, record values that can change during a session in the `ContextUpdate` of a user message, and leave it out of `wire` messages.
-- **Provider presets:** keep one file per vendor in `crates/lemma-store/presets/`, listing its API formats with the default one first. `NewModels` prefers an exact preset match, then `ModelRegistry` metadata, then the defaults of the API format.
+- **Provider presets:** keep one file per vendor in `crates/lemma-provider/presets/`, listing its API formats with the default one first. `NewModels` prefers an exact preset match, then `ModelRegistry` metadata, then the defaults of the API format.
 
 ## Doc comments
 

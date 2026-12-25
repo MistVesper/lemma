@@ -8,12 +8,12 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与任意数量的绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿、自动生成的 `scratch/<session id>` 目录（如有）与日志，并保留绑定目录与命名工作区。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
-| **草稿** | draft | 某个会话（或尚未创建的会话）中未发送的输入框文本，经 `wire` 请求 `SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。会话列表流将每个会话的草稿推送给所有客户端。 | `crates/lemma-store/src/session/session_service/drafts.rs` |
-| **叶子** | leaf | `leaf_id` 指向的活动节点；下一条用户消息追加在其下，每一轮中的每次追加都会移动它。 | `crates/lemma-store/src/session/item.rs` |
-| **分支** | branch | 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。 | `crates/lemma-engine/src/agent/branch_target.rs` |
-| **上下文路径** | context path | 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断的轮中未获回应的工具调用。 | `crates/lemma-engine/src/agent/loaded_tree.rs` |
-| **消息状态** | message status | `done`、`aborted` 或 `error`。 | `crates/lemma-store/src/session/message.rs` |
+| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与任意数量的绑定目录，由 `lemma-session` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿、自动生成的 `scratch/<session id>` 目录（如有）与日志，并保留绑定目录与命名工作区。 | `crates/lemma-session/src/session.rs`, `crates/lemma-session/src/session_entry.rs` |
+| **草稿** | draft | 某个会话（或尚未创建的会话）中未发送的输入框文本，经 `wire` 请求 `SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。会话列表流将每个会话的草稿推送给所有客户端。 | `crates/lemma-session/src/session_service/drafts.rs` |
+| **叶子** | leaf | `leaf_id` 指向的活动节点；下一条用户消息追加在其下，每一轮中的每次追加都会移动它。 | `crates/lemma-session/src/session.rs` |
+| **分支** | branch | 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。 | `crates/lemma-session/src/branch_target.rs` |
+| **上下文路径** | context path | 发送给模型请求的从根到叶子的消息序列，不含兄弟分支及更早中断的轮中未获回应的工具调用。 | `crates/lemma-session/src/loaded_tree.rs` |
+| **消息状态** | message status | `done`、`aborted` 或 `error`。 | `crates/lemma-session/src/message.rs` |
 
 ## 智能体循环
 
@@ -24,28 +24,28 @@
 | **steer** | steer | 在运行中会话上排队的输入：待当前工具调用结束后立即打断，跳过该步骤剩余未执行的工具调用并接入新用户消息继续执行。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
 | **follow-up** | follow-up | 在运行中会话上排队的输入：待当前轮完成后自动接续启动下一轮。 | `crates/lemma-engine/src/agent/send_input.rs`, `crates/lemma-engine/src/agent/transition.rs` |
 | **停止原因** | stop reason | 生成结束的原因（`stop`、`length`、`tool_use` 或 `aborted`）；仅当为 `tool_use` 且存在至少一次工具调用时才进入下一步骤。 | `crates/lemma-core/src/message.rs` |
-| **上下文更新** | context update | 会话目录、日期等动态环境值与上下文路径上最近一次记录不同时，存于用户消息且独立于用户文本的 `ContextUpdate`。模型具备 `inline_instructions` 时，其 `<environment_context>` 块作为指令消息发送给模型，否则作为用户消息中独立的文本块发送；发送给客户端的消息不含该内容。 | `crates/lemma-store/src/session/message.rs` |
+| **上下文更新** | context update | 会话目录、日期等动态环境值与上下文路径上最近一次记录不同时，存于用户消息且独立于用户文本的 `ContextUpdate`。模型具备 `inline_instructions` 时，其 `<environment_context>` 块作为指令消息发送给模型，否则作为用户消息中独立的文本块发送；发送给客户端的消息不含该内容。 | `crates/lemma-session/src/message.rs` |
 
 ## 服务商与适配器
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **预置服务商** | predefined provider | 由 `lemma-store` 内置预置自动补齐的厂商：一个或多个 API 格式共用一个 API 密钥，每个格式各自保存接口地址与模型列表。请求使用当前启用的格式；其存储的设置支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-store/src/provider/preset.rs`, `crates/lemma-store/src/provider/stored_provider.rs` |
-| **自定义服务商** | custom provider | 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。 | `crates/lemma-store/src/provider/stored_provider.rs` |
-| **网页搜索与抓取服务商** | web provider | 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的 API 密钥以及在搜索与抓取回退链中的顺序。 | `crates/lemma-store/src/provider/web_provider_kind.rs` |
-| **API 格式** | API format | 模型请求的线上协议（`openai-chat-completions`、`openai-responses`、`anthropic-messages` 或 `google-generative-ai`），由 `lemma_core::ApiFormat` 定义。 | `crates/lemma-core/src/endpoint.rs` |
-| **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。 | `crates/lemma-store/src/provider/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
-| **模型注册表** | model registry | `lemma-core` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。 | `crates/lemma-core/src/model_registry.rs`, `crates/lemma-exec/src/adapter/models_dev.rs`, `crates/lemma-store/src/provider/published_model.rs` |
-| **适配器** | adapter | `lemma-exec` 中的 `lemma_core::Adapter` 实现，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/lemma-exec/src/adapter/model_adapter.rs` |
+| **预置服务商** | predefined provider | 由 `lemma-provider` 内置预置自动补齐的厂商：一个或多个 API 格式共用一个 API 密钥，每个格式各自保存接口地址与模型列表。请求使用当前启用的格式；其存储的设置支持自定义编辑，也可重置回预置默认值。 | `crates/lemma-provider/src/preset.rs`, `crates/lemma-provider/src/stored_provider.rs` |
+| **自定义服务商** | custom provider | 用户自建的服务商行，自行保存标识符、显示名称、单一 API 格式、接口地址、API 密钥、路径覆盖与模型记录。 | `crates/lemma-provider/src/stored_provider.rs` |
+| **网页搜索与抓取服务商** | web provider | 网页搜索与抓取的后端配置（`native`、`exa` 或 `deepseek`），包含启用状态、可选的 API 密钥以及在搜索与抓取回退链中的顺序。 | `crates/lemma-provider/src/web_provider_kind.rs` |
+| **API 格式** | API format | 模型请求的线上协议（`openai-chat-completions`、`openai-responses`、`anthropic-messages` 或 `google-generative-ai`），由 `lemma_core::ApiFormat` 定义。 | `crates/lemma-core/src/api_format.rs` |
+| **模型特性** | model feature | 在模型上按 API 格式声明并与每轮请求参数共同解析的线上参数规格（`ParamSpec`）或静态布尔开关（`ModelCapabilities`）。 | `crates/lemma-provider/src/provider_model.rs`, `crates/lemma-core/src/model_param.rs` |
+| **模型注册表** | model registry | `lemma-provider` 中的 `ModelRegistry`：models.dev v2 API 发布的模型元数据。`NewModels` 对与预置精确匹配的模型直接复制预置，对注册表收录的其他模型按该元数据构建，其余模型采用 API 格式的默认值。 | `crates/lemma-provider/src/model_registry.rs`, `crates/lemma-provider/src/models_dev.rs`, `crates/lemma-provider/src/published_model.rs` |
+| **适配器** | adapter | `lemma-ai` 中 `ModelAdapter` 的一个变体，负责规范请求/事件与特定厂商线上格式之间的转换。 | `crates/lemma-ai/src/model_adapter.rs` |
 
 ## 工具
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **会话目录** | session directory | 会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（宿主机目录或命名工作区 `workspaces/<name>`，各目录地位相同），未绑定目录时为自动生成的 `scratch/<session id>` 目录。数据目录及其中 `workspaces/<name>` 以外的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`shell` 要求显式传入 `workdir`。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
-| **工作区** | workspace | 用户在本地数据目录下创建的命名目录 `workspaces/<name>`，可由一个或多个会话绑定。客户端通过 `ListWorkspaces`、`CreateWorkspace` 与 `DeleteWorkspace` 管理工作区；仍有会话绑定该工作区时，`DeleteWorkspace` 以 `WorkspaceInUse` 拒绝删除。 | `crates/lemma-store/src/session/session_service/sessions.rs`, `crates/lemma-engine/src/agent/service.rs` |
-| **执行环境** | execution environment | 经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的所选终端（`shell`）、`PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `shell` 子进程；`<environment_context>` 写明执行命令的终端，模型请求不包含目录列表与环境变量。宿主机缺少 `HOME` 时，命令以会话的唯一根目录为回退值，绑定多个根目录时则以数据目录下的 `workspaces/` 为回退值；宿主机缺少 `TMPDIR` 时，以数据目录下的 `tmp/` 为回退值。 | `crates/lemma-exec/src/tool/host_shell.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-store/src/environment.rs` |
-| **网页搜索与抓取后端** | web backend | `lemma-exec` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。 | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
+| **会话目录** | session directory | 会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（宿主机目录或命名工作区 `workspaces/<name>`，各目录地位相同），未绑定目录时为自动生成的 `scratch/<session id>` 目录。数据目录及其中 `workspaces/<name>` 以外的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`shell` 要求显式传入 `workdir`。 | `crates/lemma-session/src/session.rs`, `crates/lemma-workspace/src/local_exec_env.rs`, `crates/lemma-workspace/src/host_directory_list.rs` |
+| **工作区** | workspace | 用户在本地数据目录下创建的命名目录 `workspaces/<name>`，可由一个或多个会话绑定。客户端通过 `ListWorkspaces`、`CreateWorkspace` 与 `DeleteWorkspace` 管理工作区；仍有会话绑定该工作区时，`DeleteWorkspace` 以 `WorkspaceInUse` 拒绝删除。 | `crates/lemma-workspace/src/workspace_service.rs`, `crates/lemma-engine/src/agent/service.rs` |
+| **执行环境** | execution environment | 经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的所选终端（`shell`）、`PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `shell` 子进程；`<environment_context>` 写明执行命令的终端，模型请求不包含目录列表与环境变量。宿主机缺少 `HOME` 时，命令以会话的唯一根目录为回退值，绑定多个根目录时则以数据目录下的 `workspaces/` 为回退值；宿主机缺少 `TMPDIR` 时，以数据目录下的 `tmp/` 为回退值。 | `crates/lemma-workspace/src/host_shell.rs`, `crates/lemma-workspace/src/local_exec_env.rs`, `crates/lemma-workspace/src/environment_service.rs` |
+| **网页搜索与抓取后端** | web backend | `lemma-tool` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。 | `crates/lemma-tool/src/web/web_search_backend.rs`, `crates/lemma-tool/src/web/web_fetch_backend.rs` |
 
 ## 运行时与错误
 

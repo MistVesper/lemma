@@ -144,7 +144,7 @@ mod tests {
     fn tool_result(id: &str) -> Message {
         Message::ToolResult {
             tool_call_id: id.to_owned(),
-            tool_name: "bash".to_owned(),
+            tool_name: "shell".to_owned(),
             content: vec![text("ok")],
             is_error: false,
             details: None,
@@ -171,7 +171,7 @@ mod tests {
     }
 
     fn call(id: &str) -> ContentBlock {
-        ContentBlock::ToolCall(ToolCall::from_value(id, "bash", json!({}), None))
+        ContentBlock::ToolCall(ToolCall::from_value(id, "shell", json!({}), None))
     }
 
     #[test]

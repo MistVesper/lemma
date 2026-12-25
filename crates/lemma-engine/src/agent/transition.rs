@@ -365,7 +365,7 @@ mod tests {
     }
 
     fn call(id: &str) -> ToolCall {
-        ToolCall::from_value(id, "bash", json!({}), None)
+        ToolCall::from_value(id, "shell", json!({}), None)
     }
 
     fn step(

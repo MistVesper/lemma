@@ -10,7 +10,7 @@
 //!   both rejected. With several roots, every path must be absolute. The engine
 //!   data directory is out of reach below a root that contains it; only a root
 //!   inside it gives access to that root.
-//! - [`BashTool`] runs commands in `workdir`, by default the only root, in the
+//! - [`ShellTool`] runs commands in `workdir`, by default the only root, in the
 //!   [`HostShell`] of [`ExecEnvironment`], with a 1–3600 s timeout (default 300 s) and
 //!   retains the first and last 16 KB of each output stream. After the command
 //!   exits, output from processes it left running is read for up to 200 ms, then its whole
@@ -42,7 +42,7 @@ mod tool_error;
 mod tool_registry;
 mod web;
 
-pub use builtin::{BashTool, ReadFileTool, WriteFileTool};
+pub use builtin::{ReadFileTool, ShellTool, WriteFileTool};
 pub use cancel_token::CancelToken;
 pub use definition::{BoxToolFuture, Tool, ToolOutput, ToolProgress};
 pub use exec_env::{CommandStop, ExecCommandResult, ExecEnv};

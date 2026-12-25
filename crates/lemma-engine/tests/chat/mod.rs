@@ -273,7 +273,7 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
         ])
         .into_response(),
         "wait" => sse(&[
-            tool_call(0, "w1", "bash", &json!({ "command": WAIT_FOR_GO })),
+            tool_call(0, "w1", "shell", &json!({ "command": WAIT_FOR_GO })),
             tool_call(
                 1,
                 "w2",
@@ -284,7 +284,7 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
         ])
         .into_response(),
         "flood" => sse(&[
-            tool_call(0, "f1", "bash", &json!({ "command": FLOOD_AFTER_GO })),
+            tool_call(0, "f1", "shell", &json!({ "command": FLOOD_AFTER_GO })),
             finish("tool_calls"),
         ])
         .into_response(),

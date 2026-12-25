@@ -68,7 +68,7 @@ fn steps_are_identified_by_message_and_block_in_block_order() {
         shown,
         [
             ("a1:0", &StepLabel::Thinking, "First thought"),
-            ("a1:1", &StepLabel::Bash, "pwd"),
+            ("a1:1", &StepLabel::Shell, "pwd"),
             ("a1:3", &StepLabel::Read, "src/a.ts"),
             ("a2:0", &StepLabel::Search, "lemma"),
         ]
@@ -102,7 +102,7 @@ fn a_call_without_an_argument_shows_the_name_of_its_tool() {
 #[test]
 fn a_failed_call_heals_only_through_a_later_call_that_succeeded() {
     let calls = || {
-        let blocks = ["c1", "c2", "c3"].map(|id| call(id, "bash", PWD));
+        let blocks = ["c1", "c2", "c3"].map(|id| call(id, "shell", PWD));
         assistant("a1", "u1", blocks.to_vec())
     };
     let healed = turn_of(vec![
@@ -114,7 +114,7 @@ fn a_failed_call_heals_only_through_a_later_call_that_succeeded() {
     ]);
     let unanswered = turn_of(vec![calls(), failed_result("r1", "a1", "c1")]);
     let searched = turn_of(vec![
-        assistant("a1", "u1", vec![call("c1", "bash", PWD)]),
+        assistant("a1", "u1", vec![call("c1", "shell", PWD)]),
         failed_result("r1", "a1", "c1"),
         assistant(
             "a2",
@@ -138,9 +138,9 @@ fn a_failed_call_heals_only_through_a_later_call_that_succeeded() {
 #[test]
 fn a_reused_call_id_pairs_with_the_result_of_its_own_reply() {
     let host = turn_of(vec![
-        assistant("a1", "u1", vec![call("call_0", "bash", PWD)]),
+        assistant("a1", "u1", vec![call("call_0", "shell", PWD)]),
         failed_result("r1", "a1", "call_0"),
-        assistant("a2", "r1", vec![call("call_0", "bash", PWD)]),
+        assistant("a2", "r1", vec![call("call_0", "shell", PWD)]),
         result("r2", "a2", "call_0", "ok"),
     ]);
 
@@ -149,7 +149,7 @@ fn a_reused_call_id_pairs_with_the_result_of_its_own_reply() {
 
 #[test]
 fn a_command_that_exits_non_zero_or_is_stopped_fails_until_a_later_call_succeeds() {
-    let bash = |id: &str, parent_id: &str, call_id: &str, details: &str| {
+    let ran = |id: &str, parent_id: &str, call_id: &str, details: &str| {
         let mut answered = result(id, parent_id, call_id, "output");
         if let Some(result) = &mut answered.tool_result {
             result.details = Some(details.to_owned());
@@ -157,19 +157,19 @@ fn a_command_that_exits_non_zero_or_is_stopped_fails_until_a_later_call_succeeds
         answered
     };
     let calls = || {
-        let blocks = ["c1", "c2", "c3", "c4"].map(|id| call(id, "bash", PWD));
+        let blocks = ["c1", "c2", "c3", "c4"].map(|id| call(id, "shell", PWD));
         assistant("a1", "u1", blocks.to_vec())
     };
     let host = turn_of(vec![
         calls(),
-        bash("r1", "a1", "c1", r#"{"exit_code":1}"#),
-        bash("r2", "r1", "c2", r#"{"stopped":"aborted"}"#),
-        bash("r3", "r2", "c3", r#"{"exit_code":0}"#),
-        bash("r4", "r3", "c4", r#"{"exit_code":2}"#),
+        ran("r1", "a1", "c1", r#"{"exit_code":1}"#),
+        ran("r2", "r1", "c2", r#"{"stopped":"aborted"}"#),
+        ran("r3", "r2", "c3", r#"{"exit_code":0}"#),
+        ran("r4", "r3", "c4", r#"{"exit_code":2}"#),
     ]);
     let other_tool = turn_of(vec![
         assistant("a1", "u1", vec![call("c1", "custom", "{}")]),
-        bash("r1", "a1", "c1", r#"{"exit_code":1}"#),
+        ran("r1", "a1", "c1", r#"{"exit_code":1}"#),
     ]);
 
     assert_eq!(
@@ -183,7 +183,7 @@ fn a_command_that_exits_non_zero_or_is_stopped_fails_until_a_later_call_succeeds
 fn calls_run_until_their_result_settles_and_never_after_the_turn_closed() {
     let mut host = Host::running(vec![user("u1", None, "q1")], "u1");
     let (ticket, _) = host.watch();
-    let calls = vec![call("c1", "bash", PWD), call("c2", "bash", PWD)];
+    let calls = vec![call("c1", "shell", PWD), call("c2", "shell", PWD)];
 
     host.frame(
         ticket,
@@ -200,7 +200,7 @@ fn calls_run_until_their_result_settles_and_never_after_the_turn_closed() {
         .run
         .as_ref()
         .and_then(|run| run.running_tool.as_deref());
-    assert_eq!(tool, Some("bash"));
+    assert_eq!(tool, Some("shell"));
     host.frame(ticket, vec![settled(result("r1", "a1", "c1", "ok"))]);
     assert_eq!(states(&host), [("a1:0", Done), ("a1:1", Running)]);
 
@@ -249,7 +249,7 @@ fn a_run_replies_while_text_follows_its_latest_step() {
     let blocks = vec![
         thinking("Plan", Some(1_000), Some(1_500)),
         text("Checking."),
-        call("c1", "bash", PWD),
+        call("c1", "shell", PWD),
     ];
     host.frame(
         ticket,
@@ -258,7 +258,7 @@ fn a_run_replies_while_text_follows_its_latest_step() {
             tool_started(2, "c1", PWD),
         ],
     );
-    assert_eq!(activity(&host), (Some("bash".to_owned()), false));
+    assert_eq!(activity(&host), (Some("shell".to_owned()), false));
     host.frame(ticket, vec![settled(result("r1", "a1", "c1", "ok"))]);
     assert_eq!(activity(&host), thinks, "the text precedes the call");
     host.frame(

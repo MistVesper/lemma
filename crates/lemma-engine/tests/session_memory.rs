@@ -320,7 +320,7 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
         Message::Assistant {
             content: vec![ContentBlock::ToolCall(ToolCall::from_value(
                 "c1",
-                "bash",
+                "shell",
                 json!({}),
                 None,
             ))],
@@ -332,7 +332,7 @@ async fn a_tool_result_selected_as_a_branch_point_is_not_closed_on_load()
         Some(step.id),
         Message::ToolResult {
             tool_call_id: "c1".to_owned(),
-            tool_name: "bash".to_owned(),
+            tool_name: "shell".to_owned(),
             content: text("ok"),
             is_error: false,
             details: None,

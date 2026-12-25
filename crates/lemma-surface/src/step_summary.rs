@@ -89,7 +89,7 @@ fn tool_action(step: &StepView) -> Option<ToolAction> {
         StepLabel::Thinking => None,
         StepLabel::Read => Some(ToolAction::Read(file_name())),
         StepLabel::Write => Some(ToolAction::Wrote(file_name())),
-        StepLabel::Bash => Some(ToolAction::Ran(step.argument.clone())),
+        StepLabel::Shell => Some(ToolAction::Ran(step.argument.clone())),
         StepLabel::Search => Some(ToolAction::SearchedWeb),
         StepLabel::Fetch => Some(ToolAction::FetchedWeb),
         StepLabel::Tool(name) => Some(ToolAction::Used(name.clone())),

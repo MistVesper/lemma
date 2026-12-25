@@ -18,7 +18,7 @@ class StepLabelsTest {
                 UiText.Resource(R.string.agent_thinking),
                 UiText.Resource(R.string.agent_verb_read),
                 UiText.Resource(R.string.agent_verb_write),
-                UiText.Resource(R.string.agent_verb_bash),
+                UiText.Resource(R.string.agent_verb_shell),
                 UiText.Resource(R.string.agent_verb_search),
                 UiText.Resource(R.string.agent_verb_fetch),
                 UiText.Raw("custom"),
@@ -27,7 +27,7 @@ class StepLabelsTest {
                     StepLabel.Thinking,
                     StepLabel.Read,
                     StepLabel.Write,
-                    StepLabel.Bash,
+                    StepLabel.Shell,
                     StepLabel.Search,
                     StepLabel.Fetch,
                     StepLabel.Tool("custom"),
@@ -40,14 +40,14 @@ class StepLabelsTest {
     fun aStepWithoutArgumentShowsThatItThinks() {
         assertEquals(
             listOf(UiText.Raw("ls"), UiText.Resource(R.string.agent_thinking_in_progress)),
-            listOf(stepViewOf(StepLabel.Bash, "ls"), stepViewOf(StepLabel.Thinking))
+            listOf(stepViewOf(StepLabel.Shell, "ls"), stepViewOf(StepLabel.Thinking))
                 .map(::stepArgument),
         )
     }
 
     @Test
     fun aFailureReadsCalmOnceLaterStepsFixedIt() {
-        val done = stepViewOf(StepLabel.Bash)
+        val done = stepViewOf(StepLabel.Shell)
         val failed = done.copy(isError = true)
 
         assertEquals(

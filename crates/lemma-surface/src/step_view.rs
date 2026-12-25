@@ -26,7 +26,7 @@ pub struct StepView {
     /// Web backend that answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
-    /// Whether the tool reported a failure, or the `bash` command exited with a non-zero code or
+    /// Whether the tool reported a failure, or the `shell` command exited with a non-zero code or
     /// was stopped.
     pub is_error: bool,
     /// Whether a later tool call of the turn succeeded after this one failed.
@@ -45,8 +45,8 @@ pub enum StepLabel {
     Read,
     /// `write_file` writes a file.
     Write,
-    /// `bash` runs a command.
-    Bash,
+    /// `shell`, named `bash` in older sessions, runs a command.
+    Shell,
     /// `web_search` or the provider searches the web.
     Search,
     /// `web_fetch` reads a web page.
@@ -72,7 +72,7 @@ impl StepLabel {
         match name {
             "read_file" => Self::Read,
             "write_file" => Self::Write,
-            "bash" => Self::Bash,
+            "shell" | "bash" => Self::Shell,
             "web_search" => Self::Search,
             "web_fetch" => Self::Fetch,
             _ => Self::Tool(name.to_owned()),
@@ -84,7 +84,7 @@ impl StepLabel {
             Self::Thinking => None,
             Self::Read => Some("read_file"),
             Self::Write => Some("write_file"),
-            Self::Bash => Some("bash"),
+            Self::Shell => Some("shell"),
             Self::Search => Some("web_search"),
             Self::Fetch => Some("web_fetch"),
             Self::Tool(name) => Some(name),
@@ -107,13 +107,14 @@ mod tests {
         for name in [
             "read_file",
             "write_file",
-            "bash",
+            "shell",
             "web_search",
             "web_fetch",
             "custom",
         ] {
             assert_eq!(StepLabel::of_tool(name).tool_name(), Some(name));
         }
+        assert_eq!(StepLabel::of_tool("bash"), StepLabel::Shell);
         assert_eq!(StepLabel::Thinking.tool_name(), None);
     }
 }

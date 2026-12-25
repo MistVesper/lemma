@@ -14,7 +14,7 @@ internal fun stepVerb(label: StepLabel): UiText =
         StepLabel.Thinking -> UiText.Resource(R.string.agent_thinking)
         StepLabel.Read -> UiText.Resource(R.string.agent_verb_read)
         StepLabel.Write -> UiText.Resource(R.string.agent_verb_write)
-        StepLabel.Bash -> UiText.Resource(R.string.agent_verb_bash)
+        StepLabel.Shell -> UiText.Resource(R.string.agent_verb_shell)
         StepLabel.Search -> UiText.Resource(R.string.agent_verb_search)
         StepLabel.Fetch -> UiText.Resource(R.string.agent_verb_fetch)
         is StepLabel.Tool -> UiText.Raw(label.v1)

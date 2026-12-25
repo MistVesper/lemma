@@ -85,7 +85,7 @@ it("shows the model and duration of a settled reply, regenerates it, and inspect
             name: /wrote out\.ts · ran pwd · fetched page\s*3 steps/u,
         }),
     );
-    await user.click(screen.getByRole("button", { name: /^bash\s*pwd$/u }));
+    await user.click(screen.getByRole("button", { name: /^shell\s*pwd$/u }));
     expect(onInspectStep).toHaveBeenCalledExactlyOnceWith("a1:1");
 });
 

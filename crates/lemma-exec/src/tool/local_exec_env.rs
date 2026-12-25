@@ -192,7 +192,7 @@ impl ExecEnv for LocalExecEnv {
             .map_err(|e| ToolError::Execution(format!("read {}: {e}", path.display())))?;
         if meta.len() > MAX_READ_FILE_BYTES {
             return Err(ToolError::Validation(format!(
-                "{} is {} bytes, exceeding the 2 MB read_file limit; inspect ranges with bash instead",
+                "{} is {} bytes, exceeding the 2 MB read_file limit; inspect ranges with the shell tool instead",
                 path.display(),
                 meta.len()
             )));

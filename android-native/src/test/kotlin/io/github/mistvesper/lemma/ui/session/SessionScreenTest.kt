@@ -308,7 +308,7 @@ class SessionScreenTest {
                             MessageRole.ASSISTANT,
                             parentId = "$sessionId-q",
                         )
-                        .copy(blocks = listOf(callOf("c1", "bash", "{}"))),
+                        .copy(blocks = listOf(callOf("c1", "shell", "{}"))),
                 ),
                 leafId = "$sessionId-a",
             )

@@ -264,7 +264,7 @@ class SessionStageTest {
                 "a1",
                 "q1",
                 thinkingOf("Need the date\n\nCheck the clock"),
-                callOf("c1", "bash", """{"cmd":"date"}"""),
+                callOf("c1", "shell", """{"cmd":"date"}"""),
             )
         val failed = reply("a2", "t1").copy(status = MessageStatus.ERROR, failure = interrupted)
         api.onWatchSession = { _, _, _ ->
@@ -413,8 +413,8 @@ class SessionStageTest {
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),
                 sampleMessageSettled(2, askOf("q1", text = "Hello")),
-                sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "bash", "{}"))),
-                sampleToolCallStarted(4, 0, "c1", "bash", "{}"),
+                sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "shell", "{}"))),
+                sampleToolCallStarted(4, 0, "c1", "shell", "{}"),
             )
         )
         compose.onNodeWithText("ran {}").assertIsDisplayed()
@@ -683,12 +683,12 @@ class SessionStageTest {
             sampleWatchFrame(
                 sampleTurnStarted(1, "q1", content = "Hello"),
                 sampleMessageSettled(2, askOf("q1", text = "Hello")),
-                sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "bash", "{}"))),
-                sampleToolCallStarted(4, 0, "c1", "bash", "{}"),
+                sampleMessageSettled(3, stepOf("a1", "q1", callOf("c1", "shell", "{}"))),
+                sampleToolCallStarted(4, 0, "c1", "shell", "{}"),
                 sampleQueueUpdated(5, queued),
             )
         )
-        compose.onNodeWithText("Running bash…").assertIsDisplayed()
+        compose.onNodeWithText("Running shell…").assertIsDisplayed()
         compose.onNodeWithText("2 queued").assertIsDisplayed()
 
         compose.onNodeWithText("Stop").performClick()
@@ -870,10 +870,10 @@ class SessionStageTest {
         showStage()
         val start = System.currentTimeMillis() - 5_000
         val arguments = (1..40).joinToString(",", "{", "}") { "\"key$it\":$it" }
-        val failedBash =
+        val failedShell =
             sampleToolMessage("t1", "a1", "c1", content = "denied") {
                 copy(
-                    toolName = "bash",
+                    toolName = "shell",
                     isError = true,
                     startedAt = start,
                     finishedAt = start + 1_200,
@@ -891,14 +891,14 @@ class SessionStageTest {
                 sampleMessageSettled(2, askOf("q1", text = "Read the files")),
                 sampleMessageSettled(
                     3,
-                    stepOf("a1", "q1", callOf("c1", "bash", ""), callOf("c2", "read", arguments)),
+                    stepOf("a1", "q1", callOf("c1", "shell", ""), callOf("c2", "read", arguments)),
                 ),
-                sampleToolCallStarted(3, 0, "c1", "bash", "").at(start),
-                sampleMessageSettled(4, failedBash, at = start + 1_200),
+                sampleToolCallStarted(3, 0, "c1", "shell", "").at(start),
+                sampleMessageSettled(4, failedShell, at = start + 1_200),
                 sampleToolCallStarted(5, 1, "c2", "read", arguments).at(start + 1_300),
             )
         )
-        compose.onNodeWithText("ran bash · read").performClick()
+        compose.onNodeWithText("ran shell · read").performClick()
         compose.onNodeWithText("Failed").performClick()
         compose.onNodeWithText("denied").assertIsDisplayed()
 

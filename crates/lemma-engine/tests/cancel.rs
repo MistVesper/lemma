@@ -33,11 +33,11 @@ impl Adapter for StalledAdapter {
 }
 
 #[derive(Debug)]
-struct SlowBashWithSiblingAdapter {
+struct SlowShellWithSiblingAdapter {
     steps: AtomicUsize,
 }
 
-impl Adapter for SlowBashWithSiblingAdapter {
+impl Adapter for SlowShellWithSiblingAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let step = self.steps.fetch_add(1, Ordering::SeqCst);
         if step > 0 {
@@ -58,7 +58,7 @@ impl Adapter for SlowBashWithSiblingAdapter {
         };
         Ok(Box::pin(stream::iter([
             Ok(StreamEvent::ToolCallEnd {
-                call: ToolCall::from_value("call-1", "bash", json!({ "command": command }), None),
+                call: ToolCall::from_value("call-1", "shell", json!({ "command": command }), None),
             }),
             Ok(StreamEvent::ToolCallEnd {
                 call: ToolCall::from_value(
@@ -149,7 +149,7 @@ async fn cancel_mid_stream_clears_queued_follow_up_and_settles_as_aborted()
 async fn abort_during_tool_call_closes_remaining_sibling_tools_so_next_turn_succeeds()
 -> Result<(), Box<dyn Error>> {
     let env = setup(
-        SlowBashWithSiblingAdapter {
+        SlowShellWithSiblingAdapter {
             steps: AtomicUsize::new(0),
         },
         true,

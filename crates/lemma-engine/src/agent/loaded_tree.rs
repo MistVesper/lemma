@@ -337,7 +337,7 @@ mod tests {
         let aborted = push_with_status(
             &mut tree,
             Some(second),
-            calls(&[("c3", "bash")]),
+            calls(&[("c3", "shell")]),
             MessageStatus::Aborted,
         );
         assert!(
@@ -389,7 +389,7 @@ mod tests {
             Err(SessionError::InvalidBranchPoint)
         ));
 
-        let step = push(&mut tree, Some(prompt), calls(&[("c1", "bash")]));
+        let step = push(&mut tree, Some(prompt), calls(&[("c1", "shell")]));
         assert!(matches!(
             tree.validate_turn_boundary(step),
             Err(SessionError::InvalidBranchPoint)
@@ -419,11 +419,11 @@ mod tests {
         tree.apply_leaf(Some(prompt), DateTime::UNIX_EPOCH);
         assert!(!tree.owes_reply(), "an answered input owes nothing");
 
-        let tool_under_user = push(&mut tree, Some(prompt), tool_result("c1", "bash"));
+        let tool_under_user = push(&mut tree, Some(prompt), tool_result("c1", "shell"));
         assert!(!tree.owes_reply(), "a result without a step owes nothing");
         assert!(tree.validate_turn_boundary(tool_under_user).is_ok());
 
-        let orphan_tool = push(&mut tree, None, tool_result("c2", "bash"));
+        let orphan_tool = push(&mut tree, None, tool_result("c2", "shell"));
         assert!(tree.validate_turn_boundary(orphan_tool).is_ok());
     }
 }

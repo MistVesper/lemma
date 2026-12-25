@@ -1,10 +1,10 @@
 import type { StepView } from "@/gen/surface/StepView";
 import type { TurnView } from "@/gen/surface/TurnView";
 
-/** A finished `bash` step. */
+/** A finished `shell` step. */
 export const surfaceStep = (init: Partial<StepView> = {}): StepView => ({
     id: "a1:0",
-    label: { case: "bash" },
+    label: { case: "shell" },
     argument: "ls",
     plainArgument: false,
     state: "done",

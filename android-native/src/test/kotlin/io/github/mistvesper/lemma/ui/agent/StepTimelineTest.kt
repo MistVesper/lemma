@@ -24,7 +24,7 @@ class StepTimelineTest {
     @get:Rule val compose = createComposeRule()
 
     private val passed = stepViewOf(StepLabel.Read, "main.rs")
-    private val failed = stepViewOf(StepLabel.Bash, "date").copy(id = "a1:1", isError = true)
+    private val failed = stepViewOf(StepLabel.Shell, "date").copy(id = "a1:1", isError = true)
 
     private fun show(vararg steps: StepView) {
         val summary = StepSummary(thinking = null, actions = listOf(ToolAction.Ran("date")))

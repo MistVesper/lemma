@@ -48,14 +48,14 @@ pub(crate) fn read_tool_output(
         "write_file" => write_file(call, output),
         "web_search" => web_output::read_web_search(details, output),
         "web_fetch" => web_output::read_web_fetch(details, output),
-        "bash" => bash(details, output),
+        "shell" | "bash" => shell(details, output),
         _ => ToolOutput::plain(output),
     }
 }
 
 /// Whether the command behind `details` exited with a non-zero code or was stopped. The engine
 /// reports both as an answered call, because the command itself ran.
-pub(crate) fn bash_failed(details: Option<&str>) -> bool {
+pub(crate) fn command_failed(details: Option<&str>) -> bool {
     details.and_then(parse_object).is_some_and(|run| {
         failed_exit_code(&run).is_some() || non_empty_text(&run, "stopped").is_some()
     })
@@ -79,7 +79,7 @@ fn write_file(call: &ToolCallBlock, output: String) -> ToolOutput {
     ToolOutput::code(content, &path)
 }
 
-fn bash(details: &str, output: String) -> ToolOutput {
+fn shell(details: &str, output: String) -> ToolOutput {
     let Some(run) = parse_object(details) else {
         return ToolOutput::plain(output);
     };
@@ -172,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn bash_joins_its_streams_and_names_a_failed_exit() {
+    fn a_command_joins_its_streams_and_names_a_failed_exit() {
         let stopped = r#"{"stdout":"out","stderr":"err","stopped":"timeout"}"#;
         let killed = r#"{"stdout":"out","stopped":"timeout","exit_code":137}"#;
         for (output, details, expected) in [
@@ -188,12 +188,14 @@ mod tests {
             ("", Some(r#"{"exit_code":0}"#), ""),
             (r#"{"name":"lemma"}"#, None, r#"{"name":"lemma"}"#),
         ] {
-            assert_eq!(read("bash", "{}", output, details), plain(expected));
+            for name in ["shell", "bash"] {
+                assert_eq!(read(name, "{}", output, details), plain(expected), "{name}");
+            }
         }
     }
 
     #[test]
-    fn bash_fails_on_a_non_zero_exit_or_a_stop() {
+    fn a_command_fails_on_a_non_zero_exit_or_a_stop() {
         for (details, expected) in [
             (Some(r#"{"exit_code":1}"#), true),
             (Some(r#"{"exit_code":-1}"#), true),
@@ -206,7 +208,7 @@ mod tests {
             (Some("exit_code: 1"), false),
             (None, false),
         ] {
-            assert_eq!(bash_failed(details), expected, "{details:?}");
+            assert_eq!(command_failed(details), expected, "{details:?}");
         }
     }
 

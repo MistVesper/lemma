@@ -103,7 +103,7 @@ mod tests {
     fn tool_result(text: &str) -> Message {
         Message::ToolResult {
             tool_call_id: "c1".to_owned(),
-            tool_name: "bash".to_owned(),
+            tool_name: "shell".to_owned(),
             content: vec![ContentBlock::Text(TextContent {
                 text: text.to_owned(),
             })],
@@ -126,7 +126,7 @@ mod tests {
         let mut req = request(vec![user("hello"), assistant("hi", None)]);
         req.system_prompt = Some("be brief".to_owned());
         req.tools = vec![ToolSpec {
-            name: "bash".to_owned(),
+            name: "shell".to_owned(),
             description: "runs a command".to_owned(),
             parameters: serde_json::json!({ "command": { "type": "string" } }),
         }];
@@ -135,7 +135,7 @@ mod tests {
             estimated_tokens(&req),
             tokens_of(
                 "be brief".len()
-                    + "bash".len()
+                    + "shell".len()
                     + "runs a command".len()
                     + "command".len()
                     + "type".len()

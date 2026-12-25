@@ -203,7 +203,7 @@ mod tests {
     }
 
     fn call(id: &str) -> ContentBlock {
-        ContentBlock::ToolCall(ToolCall::from_value(id, "bash", json!({}), None))
+        ContentBlock::ToolCall(ToolCall::from_value(id, "shell", json!({}), None))
     }
 
     fn step(number: u128, stop_reason: StopReason, blocks: Vec<ContentBlock>) -> Input {
@@ -226,7 +226,7 @@ mod tests {
 
     fn tool_finished(call_id: &str) -> Input {
         Input::ToolFinished {
-            call: ToolCall::from_value(call_id, "bash", json!({}), None),
+            call: ToolCall::from_value(call_id, "shell", json!({}), None),
             started_at: now(),
             outcome: ToolOutcome {
                 content: "ok".to_owned(),

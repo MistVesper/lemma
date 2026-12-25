@@ -89,7 +89,7 @@ function NavItem({
             >
                 <span className="truncate">{label}</span>
                 {count !== undefined && (
-                    <span className="text-caption text-subtle-foreground tabular-nums">
+                    <span className="text-caption text-text-tertiary tabular-nums">
                         {count}
                     </span>
                 )}

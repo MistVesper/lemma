@@ -39,19 +39,19 @@ export function SearchInput({
                 "flex items-center gap-2 transition-colors duration-fast",
                 variant === "flush"
                     ? "border-b border-border px-3 py-2"
-                    : "h-8 rounded-md border border-input bg-surface px-2.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/25",
+                    : "h-8 rounded-md border border-outline bg-surface-high px-2.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/25",
             )}
         >
             <SearchIcon
                 aria-hidden="true"
-                className="size-3.5 shrink-0 text-subtle-foreground"
+                className="size-3.5 shrink-0 text-text-tertiary"
             />
             <input
                 ref={inputRef}
                 type="search"
                 placeholder={placeholder}
                 aria-label={ariaLabel ?? placeholder}
-                className="min-w-0 flex-1 bg-transparent text-body text-foreground outline-none placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-w-0 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-50"
                 {...props}
             />
         </div>

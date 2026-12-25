@@ -58,7 +58,7 @@ export function NewSessionStage({
               };
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-background px-4 pb-12 md:px-6">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-canvas px-4 pb-12 md:px-6">
             <div className="flex w-full max-w-170 flex-col items-center gap-7">
                 <Wordmark
                     size="lg"

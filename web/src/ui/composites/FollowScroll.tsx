@@ -126,7 +126,7 @@ function FollowScrollContent({
                     data-slot="follow-scroll-shade"
                     data-stuck={stuck ? "" : undefined}
                     className={cn(
-                        "pointer-events-none sticky top-0 z-20 -mb-8 h-8 bg-linear-to-b from-background to-transparent transition-opacity duration-fast",
+                        "pointer-events-none sticky top-0 z-20 -mb-8 h-8 bg-linear-to-b from-canvas to-transparent transition-opacity duration-fast",
                         stuck ? "opacity-100" : "opacity-0",
                     )}
                 />
@@ -144,7 +144,7 @@ function FollowScrollContent({
                                 onClick={() => {
                                     void scrollToEnd();
                                 }}
-                                className="absolute bottom-4 left-1/2 z-20 size-8 -translate-x-1/2 animate-in rounded-full border bg-surface shadow-overlay duration-fast ease-enter fade-in-0 zoom-in-95 hover:bg-accent"
+                                className="absolute bottom-4 left-1/2 z-20 size-8 -translate-x-1/2 animate-in rounded-full border bg-surface-high shadow-overlay duration-fast ease-enter fade-in-0 zoom-in-95 hover:bg-hover"
                             />
                         }
                     >

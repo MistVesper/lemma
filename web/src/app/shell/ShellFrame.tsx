@@ -28,7 +28,7 @@ export function ShellFrame({
             <SidebarInset className="overflow-hidden">
                 <div className="@container/shell relative flex min-h-0 flex-1 flex-col">
                     {collapsed && (
-                        <div className="absolute top-3 left-3 z-20 rounded-md border border-border bg-surface p-0.5 shadow-raised">
+                        <div className="absolute top-3 left-3 z-20 rounded-md border border-outline bg-surface-high p-0.5 shadow-raised">
                             <SidebarToggleButton />
                         </div>
                     )}

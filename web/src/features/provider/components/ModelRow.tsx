@@ -95,11 +95,11 @@ export function ModelRow({
                         <span className="flex min-w-0 flex-col gap-1">
                             <span className="flex min-w-0 items-center gap-2">
                                 <span className="truncate">{model.name}</span>
-                                <code className="truncate rounded-sm bg-muted px-1.5 py-0.5 font-mono text-caption font-normal text-muted-foreground">
+                                <code className="truncate rounded-sm bg-fill px-1.5 py-0.5 font-mono text-caption font-normal text-text-secondary">
                                     {model.id}
                                 </code>
                             </span>
-                            <span className="flex items-center gap-1.5 font-normal text-muted-foreground empty:hidden">
+                            <span className="flex items-center gap-1.5 font-normal text-text-secondary empty:hidden">
                                 {modelCapabilities(
                                     model,
                                     apiFormat,
@@ -113,7 +113,7 @@ export function ModelRow({
                                 {model.contextWindow !== undefined && (
                                     <span
                                         aria-label={t("provider.contextWindow")}
-                                        className="rounded-sm bg-muted px-1.5 font-mono text-caption tabular-nums"
+                                        className="rounded-sm bg-fill px-1.5 font-mono text-caption tabular-nums"
                                     >
                                         {formatContextWindow(
                                             model.contextWindow,
@@ -196,7 +196,7 @@ function RowAction({
                         aria-label={label}
                         disabled={disabled}
                         onClick={onClick}
-                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-subtle-foreground transition-colors duration-fast outline-none group-focus-within/settings-row:text-foreground group-hover/settings-row:text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60"
+                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-fast outline-none group-focus-within/settings-row:text-text group-hover/settings-row:text-text hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/60"
                     />
                 }
             >

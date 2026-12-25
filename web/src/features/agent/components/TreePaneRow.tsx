@@ -50,7 +50,7 @@ function TreeRowRail({ row }: { row: TreeRow }) {
                     <span
                         className={cn(
                             "relative z-10 size-1.5 rounded-full",
-                            row.onPath ? "bg-brand" : "bg-subtle-foreground",
+                            row.onPath ? "bg-brand" : "bg-text-tertiary",
                         )}
                     />
                 )}
@@ -116,7 +116,7 @@ export function TreePaneRow({
                     onTreeKeyDown(event);
                 }
             }}
-            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-fast outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-accent"
+            className="group flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-fast outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-hover"
         >
             <TreeRowRail row={row} />
             <button
@@ -129,18 +129,18 @@ export function TreePaneRow({
                     className={cn(
                         "min-w-0 flex-1 truncate text-small",
                         row.onPath
-                            ? "font-medium text-foreground"
-                            : "text-muted-foreground",
+                            ? "font-medium text-text"
+                            : "text-text-secondary",
                     )}
                 >
                     {title}
                 </span>
                 {!isEditing && hasLabel && (
-                    <span className="shrink-0 rounded-sm bg-selected px-1.5 py-0.5 text-caption text-foreground">
+                    <span className="shrink-0 rounded-sm bg-fill px-1.5 py-0.5 text-caption text-text">
                         {row.label}
                     </span>
                 )}
-                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
                     {(row.kind === "answer" ? row.model : undefined) ??
                         formatClockTime(row.createdAt)}
                 </span>
@@ -166,14 +166,14 @@ export function TreePaneRow({
                     }}
                     placeholder={t("session.treeLabelPlaceholder")}
                     aria-label={t("session.treeLabelPlaceholder")}
-                    className="w-28 shrink-0 rounded-sm border border-input bg-surface px-1.5 py-0.5 text-caption text-foreground outline-none focus:border-brand"
+                    className="w-28 shrink-0 rounded-sm border border-outline bg-surface-high px-1.5 py-0.5 text-caption text-text outline-none focus:border-brand"
                 />
             )}
             {!isEditing && onStartEdit !== undefined && (
                 <button
                     type="button"
                     onClick={onStartEdit}
-                    className="shrink-0 cursor-pointer rounded-sm px-1 text-caption text-subtle-foreground opacity-0 transition-opacity duration-fast outline-none group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60"
+                    className="shrink-0 cursor-pointer rounded-sm px-1 text-caption text-text-tertiary opacity-0 transition-opacity duration-fast outline-none group-focus-within:opacity-100 group-hover:opacity-100 hover:text-text focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60"
                 >
                     {hasLabel
                         ? t("session.treeEditLabel")

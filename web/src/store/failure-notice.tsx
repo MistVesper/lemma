@@ -33,7 +33,7 @@ export function FailureLines({
         <pre
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be focusable so keyboard users can scroll the detail
             tabIndex={0}
-            className="mt-1 max-h-40 overflow-auto rounded-sm bg-muted p-2 font-mono text-caption wrap-break-word whitespace-pre-wrap text-muted-foreground"
+            className="mt-1 max-h-40 overflow-auto rounded-sm bg-fill p-2 font-mono text-caption wrap-break-word whitespace-pre-wrap text-text-secondary"
         >
             {detail}
         </pre>

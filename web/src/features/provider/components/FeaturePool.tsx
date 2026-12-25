@@ -46,7 +46,7 @@ export function FeaturePool({ entries, onMount }: FeaturePoolProps) {
                             <VendorBadges vendors={entry.vendors} />
                         </TooltipTrigger>
                         <TooltipContent className="flex-col items-start">
-                            <code className="rounded-sm bg-background/15 px-1 font-mono">
+                            <code className="rounded-sm bg-fill px-1 font-mono">
                                 {entry.wire}
                             </code>
                             <span>{t(`modelFeature.${entry.key}.desc`)}</span>

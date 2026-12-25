@@ -52,7 +52,7 @@ export function AnchoredPickerGroupView({
                     {group.label !== undefined && (
                         <span
                             id={labelId}
-                            className="text-caption font-medium text-subtle-foreground"
+                            className="text-caption font-medium text-text-tertiary"
                         >
                             {group.label}
                         </span>
@@ -61,7 +61,7 @@ export function AnchoredPickerGroupView({
                         <button
                             type="button"
                             onClick={group.onAction}
-                            className="cursor-pointer rounded-sm px-1 text-caption text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
+                            className="cursor-pointer rounded-sm px-1 text-caption text-text-secondary transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
                         >
                             {group.actionLabel}
                         </button>
@@ -81,7 +81,7 @@ export function AnchoredPickerGroupView({
                         data-active={active ? "" : undefined}
                         onMouseEnter={() => onHoverIndex(itemIndex)}
                         onClick={() => onSelectItem(item)}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-accent"
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-hover"
                     >
                         <span className="min-w-0 flex-1">
                             <span
@@ -97,7 +97,7 @@ export function AnchoredPickerGroupView({
                             {item.sublabel !== undefined && (
                                 <span
                                     className={cn(
-                                        "block truncate text-caption text-subtle-foreground",
+                                        "block truncate text-caption text-text-tertiary",
                                         item.mono === true && "font-mono",
                                     )}
                                 >
@@ -108,7 +108,7 @@ export function AnchoredPickerGroupView({
                         {item.selected === true && (
                             <CheckIcon
                                 aria-hidden="true"
-                                className="size-4 shrink-0 text-foreground"
+                                className="size-4 shrink-0 text-text"
                             />
                         )}
                     </button>

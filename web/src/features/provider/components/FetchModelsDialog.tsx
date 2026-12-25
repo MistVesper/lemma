@@ -127,7 +127,7 @@ function RemoteModelPicker({
                 aria-label={t("provider.modelSearchPlaceholder")}
                 placeholder={t("provider.modelSearchPlaceholder")}
             />
-            <label className="flex items-center gap-2 px-2 text-small text-muted-foreground">
+            <label className="flex items-center gap-2 px-2 text-small text-text-secondary">
                 <Checkbox
                     checked={allPicked}
                     indeterminate={somePicked && !allPicked}
@@ -143,7 +143,7 @@ function RemoteModelPicker({
                         return (
                             <label
                                 key={model}
-                                className="flex h-8 items-center gap-2 rounded-md px-2 text-small hover:bg-accent has-disabled:hover:bg-transparent"
+                                className="flex h-8 items-center gap-2 rounded-md px-2 text-small hover:bg-hover has-disabled:hover:bg-transparent"
                             >
                                 <Checkbox
                                     checked={isAdded || picked.has(model)}
@@ -154,7 +154,7 @@ function RemoteModelPicker({
                                     {model}
                                 </span>
                                 {isAdded && (
-                                    <span className="text-caption text-subtle-foreground">
+                                    <span className="text-caption text-text-tertiary">
                                         {t("provider.modelAdded")}
                                     </span>
                                 )}
@@ -162,13 +162,13 @@ function RemoteModelPicker({
                         );
                     })
                 ) : (
-                    <p className="px-3 py-6 text-center text-small text-muted-foreground">
+                    <p className="px-3 py-6 text-center text-small text-text-secondary">
                         {t("provider.noModels")}
                     </p>
                 )}
             </div>
             {pending && (
-                <output className="text-small text-muted-foreground">
+                <output className="text-small text-text-secondary">
                     {t("provider.loadingModelMetadata")}
                 </output>
             )}

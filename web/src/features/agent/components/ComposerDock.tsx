@@ -37,7 +37,7 @@ export function ComposerDock({
                 <Tooltip>
                     <TooltipTrigger
                         render={
-                            <span className="min-w-0 truncate text-muted-foreground" />
+                            <span className="min-w-0 truncate text-text-secondary" />
                         }
                     >
                         {banner}

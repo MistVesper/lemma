@@ -52,7 +52,7 @@ export function CodeBlock({
                                 size="icon-sm"
                                 aria-label={wrapLabel}
                                 aria-pressed={wrapped}
-                                className="aria-pressed:text-foreground"
+                                className="aria-pressed:text-text"
                                 onClick={() => setWrapped(!wrapped)}
                             />
                         }

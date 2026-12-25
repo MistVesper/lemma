@@ -6,7 +6,7 @@ import { cn } from "@/ui/lib/cn";
 const skeletonVariants = cva("motion-safe:animate-pulse", {
     variants: {
         shape: { block: "rounded-md", circle: "rounded-full" },
-        surface: { default: "bg-muted", sidebar: "bg-selected" },
+        surface: { default: "bg-fill", sidebar: "bg-hover" },
     },
     defaultVariants: { shape: "block", surface: "default" },
 });

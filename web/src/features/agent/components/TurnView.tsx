@@ -69,12 +69,12 @@ export const TurnView = memo(function TurnView({
         >
             <div
                 data-follow-sticky=""
-                className="sticky top-2.5 z-10 mb-3.5 flex items-baseline gap-4 rounded-lg bg-selected px-3.5 py-2.5 text-reading font-normal text-foreground sm:-mx-3.5"
+                className="sticky top-2.5 z-10 mb-3.5 flex items-baseline gap-4 rounded-lg bg-selected px-3.5 py-2.5 text-reading font-normal text-text sm:-mx-3.5"
             >
                 <div className="min-w-0 flex-1 wrap-break-word">
                     {turn.question}
                 </div>
-                <time className="shrink-0 text-caption text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
+                <time className="shrink-0 text-caption text-text-tertiary tabular-nums opacity-0 transition-opacity duration-fast group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
                     {formatClockTime(turn.askedAt)}
                 </time>
             </div>
@@ -116,7 +116,7 @@ export const TurnView = memo(function TurnView({
                 </div>
             )}
             {state.case === "failed" && (
-                <div className="mt-1.5 text-small text-destructive">
+                <div className="mt-1.5 text-small text-danger">
                     <FailureLine
                         failure={state.value}
                         t={t}
@@ -124,13 +124,13 @@ export const TurnView = memo(function TurnView({
                 </div>
             )}
             {reply?.contentFiltered === true && (
-                <p className="mt-1.5 text-small text-subtle-foreground">
+                <p className="mt-1.5 text-small text-text-tertiary">
                     {t("session.contentFiltered")}
                 </p>
             )}
             {state.case === "aborted" && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p className="text-small text-subtle-foreground">
+                    <p className="text-small text-text-tertiary">
                         {t("agent.abortedNotice")}
                     </p>
                     <TurnReplyActions

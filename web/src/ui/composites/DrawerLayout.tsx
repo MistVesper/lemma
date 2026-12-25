@@ -60,7 +60,7 @@ export function DrawerLayout({
     }, [open, onClose]);
 
     return (
-        <div className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+        <div className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
             <div
                 className={cn(
                     "flex min-h-0 flex-1 flex-col transition-[padding] duration-slow ease-enter motion-reduce:transition-none",
@@ -83,7 +83,7 @@ export function DrawerLayout({
                             ref={drawerRef}
                             tabIndex={-1}
                             aria-labelledby={headingId}
-                            className="absolute inset-y-0 right-0 z-30 flex w-full animate-in flex-col border-l border-border bg-background shadow-overlay duration-slow ease-enter fade-in-0 outline-none slide-in-from-right motion-reduce:animate-none @5xl:w-120"
+                            className="absolute inset-y-0 right-0 z-30 flex w-full animate-in flex-col border-l border-border bg-surface shadow-overlay duration-slow ease-enter fade-in-0 outline-none slide-in-from-right motion-reduce:animate-none @5xl:w-120"
                         >
                             {drawer}
                         </aside>
@@ -118,12 +118,12 @@ export function DrawerHeader({
 
     return (
         <header className="flex h-13 shrink-0 items-center gap-3 border-b border-border px-4">
-            <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-caption font-medium text-muted-foreground">
+            <span className="shrink-0 rounded-sm bg-fill px-1.5 py-0.5 text-caption font-medium text-text-secondary">
                 {verb}
             </span>
             <h2
                 id={headingId}
-                className="min-w-0 truncate text-body font-medium text-foreground"
+                className="min-w-0 truncate text-body font-medium text-text"
             >
                 {title}
             </h2>

@@ -74,7 +74,7 @@ export function AddModelField({
                 </InputGroupAddon>
             </InputGroup>
             {pending && (
-                <output className="text-small text-muted-foreground">
+                <output className="text-small text-text-secondary">
                     {t("provider.loadingModelMetadata")}
                 </output>
             )}

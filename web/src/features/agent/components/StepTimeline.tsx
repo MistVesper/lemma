@@ -32,19 +32,19 @@ function StepRow({
             type="button"
             data-active={active ? "" : undefined}
             onClick={onSelect}
-            className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-fast outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-selected"
+            className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-fast outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/60 data-active:bg-selected"
         >
             <span
                 className={cn(
                     "w-16 shrink-0 truncate text-caption font-medium",
-                    step.isError ? "text-warning" : "text-muted-foreground",
+                    step.isError ? "text-warning" : "text-text-secondary",
                 )}
             >
                 {stepVerb(step.label, t)}
             </span>
             <span
                 className={cn(
-                    "min-w-0 flex-1 truncate text-foreground",
+                    "min-w-0 flex-1 truncate text-text",
                     step.plainArgument
                         ? "text-small"
                         : "font-mono text-caption",
@@ -55,12 +55,12 @@ function StepRow({
                     : step.argument}
             </span>
             {step.via !== undefined && (
-                <span className="shrink-0 text-caption text-subtle-foreground">
+                <span className="shrink-0 text-caption text-text-tertiary">
                     {step.via}
                 </span>
             )}
             {failure !== undefined && (
-                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
                     {failure}
                 </span>
             )}
@@ -96,7 +96,7 @@ export function StepTimeline({
                 aria-expanded={open}
                 aria-controls={listId}
                 onClick={() => setOpen(!open)}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-muted-foreground transition-colors duration-fast outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/60"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-small text-text-secondary transition-colors duration-fast outline-none hover:bg-hover hover:text-text focus-visible:ring-2 focus-visible:ring-brand/60"
             >
                 <span
                     className={cn(
@@ -117,7 +117,7 @@ export function StepTimeline({
                         {t("agent.toolCall.failed")}
                     </span>
                 )}
-                <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
                     {t("agent.stepCount", { count: steps.length })}
                 </span>
             </button>

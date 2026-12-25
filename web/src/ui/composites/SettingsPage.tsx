@@ -54,7 +54,7 @@ export function SettingsPage({
                             </h1>
                         )}
                         {badge !== undefined && (
-                            <span className="shrink-0 text-small text-subtle-foreground">
+                            <span className="shrink-0 text-small text-text-tertiary">
                                 {badge}
                             </span>
                         )}
@@ -65,7 +65,7 @@ export function SettingsPage({
                         )}
                     </div>
                     {description !== undefined && (
-                        <p className="text-small text-muted-foreground">
+                        <p className="text-small text-text-secondary">
                             {description}
                         </p>
                     )}

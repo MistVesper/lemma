@@ -3,16 +3,16 @@
         gap: 0;
         border-color: var(--border);
         border-radius: var(--radius-md);
-        background: var(--muted);
+        background: var(--surface);
         padding: 0;
     }
 
     & [data-streamdown="code-block-header"] {
         height: 2rem;
         border-bottom: 1px solid var(--border);
-        background: var(--sidebar);
+        background: var(--surface-low);
         padding-inline: 0.75rem;
-        color: var(--subtle-foreground);
+        color: var(--text-tertiary);
         font-size: var(--text-caption);
         line-height: var(--text-caption--line-height);
     }
@@ -24,6 +24,10 @@
         padding: 0.75rem;
         font-size: var(--text-small);
         line-height: var(--text-small--line-height);
+
+        & code > span::before {
+            color: var(--text-tertiary);
+        }
     }
 
     &
@@ -39,6 +43,14 @@
         background: transparent;
         padding-block: 0;
         backdrop-filter: none;
+    }
+
+    & [data-streamdown="code-block-copy-button"] {
+        color: var(--text-secondary);
+
+        &:hover {
+            color: var(--text);
+        }
     }
 }
 

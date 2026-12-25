@@ -86,7 +86,7 @@ export function WebProviderDetail({
                 label={
                     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span id={nameId}>{provider.name}</span>
-                        <span className="text-caption font-normal text-muted-foreground">
+                        <span className="text-caption font-normal text-text-secondary">
                             {host === undefined ? (
                                 t("provider.webCapFetchOnly")
                             ) : (

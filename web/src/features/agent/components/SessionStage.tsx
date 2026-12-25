@@ -42,7 +42,7 @@ function TurnOutline({ turns }: { turns: StageTurn[] }) {
                             />
                         }
                     >
-                        <span className="h-0.5 w-3 rounded-full bg-input transition-all duration-fast group-hover:w-5 group-hover:bg-foreground group-focus-visible:w-5 group-focus-visible:bg-foreground" />
+                        <span className="h-0.5 w-3 rounded-full bg-outline transition-all duration-fast group-hover:w-5 group-hover:bg-text group-focus-visible:w-5 group-focus-visible:bg-text" />
                     </TooltipTrigger>
                     <TooltipContent side="left">{turn.label}</TooltipContent>
                 </Tooltip>
@@ -60,9 +60,9 @@ function StageComposer({ children }: { children: ReactNode }) {
 }
 
 /**
- * Centered 680px reading stage that follows new turns, with right-edge ticks
- * that jump to each turn, the composer at the bottom, and `drawer` sliding in
- * from the right while set.
+ * Centered 680px reading stage that follows new turns, with
+ * right-edge ticks that jump to each turn, the composer at the bottom, and
+ * `drawer` sliding in from the right while set.
  */
 export function SessionStage({
     turns,

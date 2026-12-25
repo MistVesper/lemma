@@ -33,7 +33,7 @@ export function ProviderHeader({
             actions={
                 <>
                     {resetAction}
-                    <span className="text-small text-muted-foreground">
+                    <span className="text-small text-text-secondary">
                         {enabled
                             ? t("provider.statusEnabled")
                             : t("provider.statusDisabled")}

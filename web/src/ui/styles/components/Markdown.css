@@ -7,9 +7,9 @@
     }
 
     & [data-streamdown="blockquote"] {
-        border-left: 2px solid var(--input);
+        border-left: 2px solid var(--outline);
         padding: 2px 0 2px 14px;
-        color: var(--muted-foreground);
+        color: var(--text-secondary);
         font-style: normal;
     }
 
@@ -40,12 +40,12 @@
     }
 
     & [data-streamdown="heading-6"] {
-        color: var(--muted-foreground);
+        color: var(--text-secondary);
     }
 
     & [data-streamdown="inline-code"] {
         border-radius: var(--radius-sm);
-        background: var(--muted);
+        background: var(--fill);
         padding-inline: 0.3125rem;
         padding-block: 0.0625rem;
         font-family: var(--font-mono);
@@ -72,14 +72,83 @@
 
     & [data-streamdown="table-header"],
     & [data-streamdown="table-header-cell"] {
-        background: var(--muted);
-        color: var(--muted-foreground);
+        background: var(--fill);
+        color: var(--text-secondary);
         font-weight: 600;
     }
 
     & [data-streamdown="link"] {
         color: var(--brand);
         text-underline-offset: 3px;
+    }
+
+    & [data-streamdown="table-wrapper"] button {
+        color: var(--text-secondary);
+
+        &:hover {
+            color: var(--text);
+        }
+    }
+
+    & [data-streamdown="image-placeholder"] {
+        background: var(--fill);
+    }
+
+    & [data-streamdown="image-fallback"] {
+        color: var(--text-secondary);
+    }
+
+    & [data-streamdown="image-wrapper"] > button {
+        border-color: var(--outline);
+        background: var(--surface-high);
+        color: var(--text);
+
+        &:hover {
+            background: var(--hover);
+        }
+    }
+}
+
+[data-streamdown="link-safety-modal"] {
+    background: var(--scrim);
+
+    & > div {
+        border-color: var(--outline);
+        border-radius: var(--radius-lg);
+        background: var(--surface-high);
+        color: var(--text);
+    }
+
+    & p {
+        color: var(--text-secondary);
+    }
+
+    & > div > button {
+        color: var(--text-secondary);
+
+        &:hover {
+            background: var(--hover);
+            color: var(--text);
+        }
+    }
+
+    & > div > div:nth-child(3) {
+        background: var(--fill);
+    }
+
+    & > div > div:last-child > button {
+        &:first-child {
+            border-color: var(--outline);
+            background: var(--surface-high);
+
+            &:hover {
+                background: var(--hover);
+            }
+        }
+
+        &:last-child {
+            color: var(--on-primary);
+        }
     }
 }
 
@@ -90,7 +159,7 @@
     height: 8px;
     margin-left: 4px;
     border-radius: 50%;
-    background: var(--foreground);
+    background: var(--text);
     vertical-align: 0.05em;
     content: "";
     animation: ui-pulse 1s ease-in-out infinite;

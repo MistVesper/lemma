@@ -25,7 +25,7 @@ export function PillParamRows({ params, onChange }: PillParamRowsProps) {
                         key={param.name}
                         className="flex items-center justify-between gap-3 pl-2"
                     >
-                        <span className="min-w-0 truncate text-small text-muted-foreground">
+                        <span className="min-w-0 truncate text-small text-text-secondary">
                             {label}
                         </span>
                         <ParamChoiceSelect

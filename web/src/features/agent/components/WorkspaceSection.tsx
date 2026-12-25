@@ -61,7 +61,7 @@ export function WorkspaceSection({
                 </output>
             )}
             {loadState.status === "error" && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-small text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-small text-text-secondary">
                     <FailureNotice
                         cause={loadState.error}
                         t={t}
@@ -82,7 +82,7 @@ export function WorkspaceSection({
                         onCreated={(created) => onAdd(created.path)}
                     />
                     {workspaces.length === 0 ? (
-                        <p className="text-small text-muted-foreground">
+                        <p className="text-small text-text-secondary">
                             {t("session.noWorkspaces")}
                         </p>
                     ) : (
@@ -90,7 +90,7 @@ export function WorkspaceSection({
                             {workspaces.map((workspace) => (
                                 <li
                                     key={workspace.name}
-                                    className="flex items-center gap-1 rounded-md pr-1 hover:bg-accent"
+                                    className="flex items-center gap-1 rounded-md pr-1 hover:bg-hover"
                                 >
                                     <label className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2 text-small">
                                         <Checkbox

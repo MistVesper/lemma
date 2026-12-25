@@ -54,13 +54,13 @@ function TurnOutline({ turns }: { turns: StageTurn[] }) {
 function StageComposer({ children }: { children: ReactNode }) {
     return (
         <div className="shrink-0 px-4 pb-4 md:px-6">
-            <div className="mx-auto w-full max-w-170">{children}</div>
+            <div className="mx-auto w-full max-w-192">{children}</div>
         </div>
     );
 }
 
 /**
- * Centered 680px reading stage that follows new turns, with
+ * Centered reading stage with a 720px text column that follows new turns, with
  * right-edge ticks that jump to each turn, the composer at the bottom, and
  * `drawer` sliding in from the right while set.
  */
@@ -98,7 +98,7 @@ export function SessionStage({
                     ) : undefined
                 }
             >
-                <div className="mx-auto w-full max-w-170 px-4 pt-6 pb-8 md:px-6">
+                <div className="mx-auto w-full max-w-192 px-4 pt-6 pb-8 md:px-6">
                     {children}
                 </div>
             </FollowScroll>

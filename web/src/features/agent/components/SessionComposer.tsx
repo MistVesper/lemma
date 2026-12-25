@@ -24,7 +24,7 @@ interface SessionComposerProps {
 }
 
 /**
- * 680px composer with an optional top dock, a collapsible `runBar`, an
+ * 768px composer with an optional top dock, a collapsible `runBar`, an
  * auto-growing input, the `footerStart` controls, and the `modelControl` beside
  * send; it owns the per-session draft subscription so typing never re-renders
  * the turn stage, loads the engine-stored draft of `sessionKey`, and saves
@@ -101,7 +101,7 @@ export function SessionComposer({
     };
 
     return (
-        <div className="w-full max-w-170 overflow-hidden rounded-lg border border-outline bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
+        <div className="w-full max-w-192 overflow-hidden rounded-lg border border-outline bg-surface shadow-raised transition-colors duration-fast focus-within:border-brand/70">
             <div
                 className="grid-collapse"
                 data-open={dock !== undefined}

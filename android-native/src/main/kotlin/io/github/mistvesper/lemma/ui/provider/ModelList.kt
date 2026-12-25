@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,7 @@ internal fun ModelList(
     var query by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
     var newModel by rememberSaveable { mutableStateOf("") }
+    val newModelFocus = remember { FocusRequester() }
     val visible = models.filter { it.id.contains(query.trim(), ignoreCase = true) }
     val closeAdding = {
         adding = false
@@ -85,6 +89,7 @@ internal fun ModelList(
             )
         }
         if (adding) {
+            SideEffect(Unit) { newModelFocus.requestFocus() }
             Spacer(modifier = Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LemmaTextField(
@@ -92,6 +97,7 @@ internal fun ModelList(
                     onValueChange = { newModel = it },
                     placeholder = stringResource(R.string.provider_model_placeholder),
                     modifier = Modifier.weight(1f),
+                    focusRequester = newModelFocus,
                 )
                 LemmaIconButton(
                     icon = R.drawable.icon_check,

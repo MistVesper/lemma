@@ -1,18 +1,23 @@
-import { useTranslation } from "react-i18next";
-
-import { Button } from "@/ui";
+import { Button } from "@/ui/primitives/button";
 
 interface SaveBarProps {
     message: string;
+    saveLabel: string;
+    cancelLabel: string;
     busy: boolean;
     onSave: () => void;
     onCancel: () => void;
 }
 
 /** Bar under a form with pending changes, holding its cancel and save actions. */
-export function SaveBar({ message, busy, onSave, onCancel }: SaveBarProps) {
-    const { t } = useTranslation();
-
+export function SaveBar({
+    message,
+    saveLabel,
+    cancelLabel,
+    busy,
+    onSave,
+    onCancel,
+}: SaveBarProps) {
     return (
         <div className="flex animate-in items-center justify-between gap-3 rounded-lg border bg-muted py-2 pr-2 pl-4 text-small text-muted-foreground duration-fast ease-enter fade-in slide-in-from-top-1">
             <span>{message}</span>
@@ -23,14 +28,14 @@ export function SaveBar({ message, busy, onSave, onCancel }: SaveBarProps) {
                     disabled={busy}
                     onClick={onCancel}
                 >
-                    {t("common.cancel")}
+                    {cancelLabel}
                 </Button>
                 <Button
                     type="button"
                     disabled={busy}
                     onClick={onSave}
                 >
-                    {t("common.save")}
+                    {saveLabel}
                 </Button>
             </div>
         </div>

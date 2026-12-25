@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::{StreamExt, stream};
+use lemma_core::wire::EnvVar;
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
     Message, ModelCapabilities, ModelError, ModelRegistry, ModelRequest, ParamDomain, ParamSpec,
@@ -21,6 +22,7 @@ use lemma_engine::agent::{
     SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome,
 };
 use lemma_exec::adapter::ReqwestTransport;
+use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::{
     CreateProviderInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
 };
@@ -155,6 +157,7 @@ struct Setup {
     provider_id: Uuid,
     sessions: SessionService,
     providers: Arc<ProviderService<RecordingConnector>>,
+    environment: Arc<EnvironmentService>,
     requests: Requests,
     _data: TempDir,
 }
@@ -205,6 +208,7 @@ impl Setup {
             provider_id,
             sessions: SessionService::open(&data.0).await?,
             providers: Arc::new(providers),
+            environment: Arc::new(EnvironmentService::open(&data.0)?),
             requests,
             _data: data,
         })
@@ -214,6 +218,7 @@ impl Setup {
         Ok(Agent::new(
             self.sessions.clone(),
             Arc::clone(&self.providers),
+            Arc::clone(&self.environment),
             ReqwestTransport::new()?,
         ))
     }
@@ -266,6 +271,46 @@ impl Drop for TempDir {
 
 fn read_marker() -> Value {
     json!({ "name": "read_file", "arguments": { "path": "marker.txt" } })
+}
+
+#[tokio::test]
+async fn commands_get_the_configured_environment_and_the_context_leaves_it_out()
+-> Result<(), Box<dyn Error>> {
+    let print = if cfg!(windows) {
+        "echo %LEMMA_TEST_KEY%/%PATH%"
+    } else {
+        "echo \"$LEMMA_TEST_KEY/$PATH\""
+    };
+    let setup = Setup::new(json!({ "name": "bash", "arguments": { "command": print } })).await?;
+    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let agent = setup.agent()?;
+    let variable = EnvVar {
+        key: "LEMMA_TEST_KEY".to_owned(),
+        value: "secret-value".to_owned(),
+    };
+    setup
+        .environment
+        .update(&["/lemma-extra-bin".to_owned()], &[variable])
+        .await?;
+
+    run_and_watch(&agent, setup.request(session_id)).await?;
+
+    let messages = logged_messages(&setup.sessions, session_id).await?;
+    let output = messages.iter().find_map(|message| match &message.body {
+        Message::ToolResult { details, .. } => details.as_ref()?["stdout"].as_str(),
+        _ => None,
+    });
+    assert!(
+        output.is_some_and(|text| text.starts_with("secret-value//lemma-extra-bin")),
+        "{output:?}"
+    );
+    let context = messages[0].context_update.as_ref().ok_or("no context")?;
+    let sent = format!("{context:?} {:?}", setup.requests()[0]);
+    assert!(sent.contains("<environment_context>"), "{sent}");
+    for hidden in ["LEMMA_TEST_KEY", "secret-value", "lemma-extra-bin"] {
+        assert!(!sent.contains(hidden), "{hidden} in {sent}");
+    }
+    Ok(())
 }
 
 #[tokio::test]
@@ -431,7 +476,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
         tool_pair,
         Some(("here".to_owned(), Some(json!({ "path": "marker.txt" }))))
     );
-    assert!(!setup.sessions.workspace_path(session.id).exists());
+    assert!(!setup.sessions.scratch_path(session.id).exists());
 
     let gone = TempDir::new("gone")?;
     let s2 = setup.sessions.create(&[&gone.0]).await?;
@@ -442,7 +487,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
 }
 
 #[tokio::test]
-async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspaces()
+async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_scratch_directories()
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
     let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
@@ -485,14 +530,14 @@ async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_workspace
         watch_events(&agent, unowned, 0),
         Err(AgentError::SessionNotFound)
     ));
-    assert!(!setup.sessions.workspace_path(unowned).exists());
+    assert!(!setup.sessions.scratch_path(unowned).exists());
 
-    let workspace = setup.sessions.workspace_path(session_id);
-    fs::create_dir_all(workspace.parent().ok_or("no parent")?)?;
-    fs::write(&workspace, "x")?;
+    let scratch = setup.sessions.scratch_path(session_id);
+    fs::create_dir_all(scratch.parent().ok_or("no parent")?)?;
+    fs::write(&scratch, "x")?;
     assert!(matches!(
         agent.send_input(setup.request(session_id)).await,
-        Err(AgentError::Workspace(_))
+        Err(AgentError::GeneratedDirectory(_))
     ));
     Ok(())
 }
@@ -517,7 +562,8 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
+    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
 
     let started = agent
         .send_input(SendInputRequest {
@@ -603,7 +649,13 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
+    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let agent = Agent::new(
+        sessions.clone(),
+        providers,
+        environment,
+        ReqwestTransport::new()?,
+    );
 
     agent
         .send_input(SendInputRequest {
@@ -688,7 +740,8 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let agent = Agent::new(sessions, providers, ReqwestTransport::new()?);
+    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
 
     assert_eq!(agent.active_message_id(session_id), None);
 
@@ -902,8 +955,14 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let workspace = sessions.workspace_path(session_id);
-    let agent = Agent::new(sessions.clone(), providers, ReqwestTransport::new()?);
+    let scratch = sessions.scratch_path(session_id);
+    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let agent = Agent::new(
+        sessions.clone(),
+        providers,
+        environment,
+        ReqwestTransport::new()?,
+    );
 
     agent
         .send_input(SendInputRequest {
@@ -954,7 +1013,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
                 .await?;
             assert_eq!(follow.disposition, InputDisposition::QueuedFollowUp);
             assert_eq!(steer.disposition, InputDisposition::QueuedSteer);
-            fs::write(workspace.join("go"), "")?;
+            fs::write(scratch.join("go"), "")?;
         }
         if !steered_mid_text
             && matches!(&ev.kind, SessionEventKind::TextDelta { content, .. } if content == "steered reply")
@@ -977,7 +1036,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         events.push(ev);
     }
 
-    assert!(!workspace.join("skipped.txt").exists());
+    assert!(!scratch.join("skipped.txt").exists());
     assert!(events.iter().any(|ev| matches!(
         &ev.kind,
         SessionEventKind::QueueUpdated { items }
@@ -1144,7 +1203,7 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
     };
     let setup = Setup::new(json!({ "name": "bash", "arguments": { "command": cmd } })).await?;
     let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
-    let session_ws = setup.sessions.workspace_path(session_id);
+    let session_ws = setup.sessions.scratch_path(session_id);
     fs::create_dir_all(&session_ws)?;
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;
     let agent = setup.agent()?;

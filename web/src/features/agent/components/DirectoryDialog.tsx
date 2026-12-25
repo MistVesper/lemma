@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useWorkspaces } from "@/features/session";
 import {
     Button,
     Dialog,
@@ -9,11 +10,12 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    XIcon,
+    Skeleton,
 } from "@/ui";
 
-import { lastPathSegment } from "../path-segment";
+import { BoundDirectories } from "./BoundDirectories";
 import { DirectoryBrowser } from "./DirectoryBrowser";
+import { WorkspaceSection } from "./WorkspaceSection";
 
 interface DirectoryDialogProps {
     /** The bound directories; the dialog edits a copy until it is saved. */
@@ -26,8 +28,9 @@ interface DirectoryDialogProps {
 }
 
 /**
- * The directories bound to a session, with their removal and a browser of the
- * engine's host that adds more; none bound means the default workspace.
+ * The directories bound to a session, with their removal, the workspaces of the
+ * engine, and a browser of its host to add more. Creating or deleting a
+ * workspace applies at once; the bound directories change on save.
  */
 export function DirectoryDialog({
     directories,
@@ -38,10 +41,23 @@ export function DirectoryDialog({
 }: DirectoryDialogProps) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState(directories);
+    const { workspaces, loadState, refresh } = useWorkspaces();
+    const loading = loadState.status === "loading";
     const shown = editable ? draft : directories;
     const changed =
         draft.length !== directories.length ||
         draft.some((directory) => !directories.includes(directory));
+
+    useEffect(() => {
+        void refresh();
+    }, [refresh]);
+
+    const add = (directory: string) =>
+        setDraft((current) =>
+            current.includes(directory) ? current : [...current, directory],
+        );
+    const remove = (directory: string) =>
+        setDraft((current) => current.filter((kept) => kept !== directory));
 
     return (
         <Dialog
@@ -49,87 +65,66 @@ export function DirectoryDialog({
             onOpenChange={onClose}
         >
             <DialogContent
-                size="lg"
+                size={editable ? "xl" : "lg"}
                 closeLabel={t("common.close")}
             >
                 <DialogHeader>
                     <DialogTitle>{t("session.directories")}</DialogTitle>
                 </DialogHeader>
-                {shown.length === 0 ? (
-                    <p className="text-small text-muted-foreground">
-                        {t("sidebar.defaultWorkspace")}
-                    </p>
-                ) : (
-                    <ul className="flex max-h-40 min-w-0 flex-col gap-1 overflow-y-auto">
-                        {shown.map((directory) => (
-                            <li
-                                key={directory}
-                                className="flex min-h-8 items-center gap-2 rounded-md bg-muted py-1 pr-1 pl-2.5"
-                            >
-                                <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere">
-                                    {directory}
-                                </span>
-                                {editable && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        aria-label={t(
-                                            "session.removeDirectory",
-                                            {
-                                                name: lastPathSegment(
-                                                    directory,
-                                                ),
-                                            },
-                                        )}
-                                        onClick={() =>
-                                            setDraft(
-                                                draft.filter(
-                                                    (kept) =>
-                                                        kept !== directory,
-                                                ),
-                                            )
-                                        }
-                                    >
-                                        <XIcon />
-                                    </Button>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                {editable && (
-                    <>
-                        <DirectoryBrowser
-                            selected={draft}
-                            onAdd={(directory) =>
-                                setDraft([...draft, directory])
-                            }
+                <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4">
+                    {loading && shown.length > 0 ? (
+                        <output aria-label={t("common.loading")}>
+                            <Skeleton className="h-8 w-full" />
+                        </output>
+                    ) : (
+                        <BoundDirectories
+                            directories={shown}
+                            workspaces={workspaces}
+                            editable={editable}
+                            onRemove={remove}
                         />
-                        <DialogFooter>
-                            {draft.length > 0 && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    className="sm:mr-auto"
-                                    onClick={() => setDraft([])}
-                                >
-                                    {t("session.clearDirectories")}
-                                </Button>
-                            )}
-                            <DialogClose render={<Button variant="outline" />}>
-                                {t("common.cancel")}
-                            </DialogClose>
+                    )}
+                    {editable && (
+                        <>
+                            <WorkspaceSection
+                                workspaces={workspaces}
+                                loadState={loadState}
+                                selected={draft}
+                                onRetry={() => void refresh()}
+                                onAdd={add}
+                                onRemove={remove}
+                            />
+                            <DirectoryBrowser
+                                selected={draft}
+                                onAdd={add}
+                            />
+                        </>
+                    )}
+                </div>
+                {editable && (
+                    <DialogFooter>
+                        {draft.length > 0 && (
                             <Button
                                 type="button"
-                                loading={saving}
-                                disabled={!changed}
-                                onClick={() => onSave(draft)}
+                                variant="ghost"
+                                className="sm:mr-auto"
+                                onClick={() => setDraft([])}
                             >
-                                {t("common.save")}
+                                {t("session.clearDirectories")}
                             </Button>
-                        </DialogFooter>
-                    </>
+                        )}
+                        <DialogClose render={<Button variant="outline" />}>
+                            {t("common.cancel")}
+                        </DialogClose>
+                        <Button
+                            type="button"
+                            loading={saving}
+                            disabled={!changed}
+                            onClick={() => onSave(draft)}
+                        >
+                            {t("common.save")}
+                        </Button>
+                    </DialogFooter>
                 )}
             </DialogContent>
         </Dialog>

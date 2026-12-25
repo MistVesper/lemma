@@ -11,6 +11,10 @@ settings:
     platforms: [web]
     en: "Choose the light or dark appearance and interface language."
     zh: "选择界面的浅深色与显示语言。"
+  environment:
+    platforms: [web, android]
+    en: "Environment"
+    zh: "执行环境"
   groupAgent:
     platforms: [web, android]
     en: "Agent"

@@ -1,0 +1,87 @@
+import { useTranslation } from "react-i18next";
+
+import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
+import { Button, ChevronUpIcon, FolderIcon } from "@/ui";
+
+interface DirectoryListingProps {
+    listing: ListDirectoriesReply;
+    /** Whether no place lies above the listed one. */
+    atTop: boolean;
+    loading: boolean;
+    selected: readonly string[];
+    onOpen: (path: string | undefined) => void;
+    onAdd: (directory: string) => void;
+}
+
+/** One place of the engine's host: its path, the way up, and its directories. */
+export function DirectoryListing({
+    listing: { current, parent, entries },
+    atTop,
+    loading,
+    selected,
+    onOpen,
+    onAdd,
+}: DirectoryListingProps) {
+    const { t } = useTranslation();
+    return (
+        <section
+            aria-label={t("session.addDirectory")}
+            aria-busy={loading}
+            className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border"
+        >
+            <div className="flex items-center gap-2 border-b border-border p-1.5">
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("session.parentDirectory")}
+                    disabled={atTop}
+                    onClick={() => onOpen(parent)}
+                >
+                    <ChevronUpIcon />
+                </Button>
+                <span className="min-w-0 flex-1 font-mono text-caption wrap-anywhere text-muted-foreground">
+                    {current}
+                </span>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                        current === undefined || selected.includes(current)
+                    }
+                    onClick={() => {
+                        if (current !== undefined) {
+                            onAdd(current);
+                        }
+                    }}
+                >
+                    {t("session.addCurrentDirectory")}
+                </Button>
+            </div>
+            <div
+                key={current}
+                className="h-56 overflow-y-auto p-1"
+            >
+                {entries.map(({ name, path }) => (
+                    <Button
+                        key={path}
+                        type="button"
+                        variant="row"
+                        onClick={() => onOpen(path)}
+                    >
+                        <span className="shrink-0 text-subtle-foreground">
+                            <FolderIcon />
+                        </span>
+                        <span className="min-w-0 truncate">{name}</span>
+                    </Button>
+                ))}
+                {entries.length === 0 && (
+                    <p className="px-2 py-6 text-center text-small text-muted-foreground">
+                        {t("session.noSubdirectories")}
+                    </p>
+                )}
+            </div>
+        </section>
+    );
+}

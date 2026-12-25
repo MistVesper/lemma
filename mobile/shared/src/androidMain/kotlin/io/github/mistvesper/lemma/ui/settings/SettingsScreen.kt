@@ -20,8 +20,10 @@ import lemma.mobile.shared.generated.resources.common_settings
 import lemma.mobile.shared.generated.resources.icon_bot
 import lemma.mobile.shared.generated.resources.icon_palette
 import lemma.mobile.shared.generated.resources.icon_search
+import lemma.mobile.shared.generated.resources.icon_terminal
 import lemma.mobile.shared.generated.resources.settings_ai_providers
 import lemma.mobile.shared.generated.resources.settings_appearance
+import lemma.mobile.shared.generated.resources.settings_environment
 import lemma.mobile.shared.generated.resources.settings_group_agent
 import lemma.mobile.shared.generated.resources.settings_group_general
 import lemma.mobile.shared.generated.resources.settings_web
@@ -32,6 +34,7 @@ internal fun SettingsScreen(
     onAppearance: () -> Unit,
     onProviders: () -> Unit,
     onWebProviders: () -> Unit,
+    onEnvironment: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -61,6 +64,11 @@ internal fun SettingsScreen(
                     icon = Res.drawable.icon_search,
                     title = stringResource(Res.string.settings_web),
                     onClick = onWebProviders,
+                )
+                LemmaSettingsRow(
+                    icon = Res.drawable.icon_terminal,
+                    title = stringResource(Res.string.settings_environment),
+                    onClick = onEnvironment,
                 )
             }
         }

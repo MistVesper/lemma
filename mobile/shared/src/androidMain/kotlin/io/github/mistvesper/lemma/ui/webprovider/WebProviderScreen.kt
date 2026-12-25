@@ -21,15 +21,14 @@ import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
-import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaField
 import io.github.mistvesper.lemma.ui.components.LemmaPasswordField
 import io.github.mistvesper.lemma.ui.components.LemmaSettingsGroup
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
+import io.github.mistvesper.lemma.ui.components.LoadFailure
 import io.github.mistvesper.lemma.ui.components.ProviderEnabledRow
 import io.github.mistvesper.lemma.ui.components.SaveBar
 import lemma.mobile.shared.generated.resources.Res
-import lemma.mobile.shared.generated.resources.common_retry
 import lemma.mobile.shared.generated.resources.provider_api_key
 import lemma.mobile.shared.generated.resources.provider_api_key_desc
 import lemma.mobile.shared.generated.resources.provider_api_key_placeholder
@@ -60,21 +59,11 @@ internal fun WebProviderScreen(
         )
         when (val state = viewModel.state) {
             is WebProviderState.Error ->
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FailureNoticeText(state.notice)
-                        LemmaButton(
-                            text = stringResource(Res.string.common_retry),
-                            onClick = viewModel::retry,
-                        )
-                    }
-                }
+                LoadFailure(
+                    notice = state.notice,
+                    onRetry = viewModel::retry,
+                    modifier = Modifier.weight(1f).padding(24.dp),
+                )
             is WebProviderState.Ready ->
                 Column(
                     modifier =

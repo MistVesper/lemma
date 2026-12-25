@@ -7,6 +7,7 @@ use lemma_core::wire::{Reply, Request, WatchRequest};
 use lemma_core::{Failure, FailureReason};
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
 use lemma_exec::tool::CancelToken;
+use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::{ProviderError, ProviderService};
 use lemma_store::session::SessionService;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
@@ -24,8 +25,8 @@ type HostConnector = HttpConnector<ReqwestTransport>;
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
 /// Handle to the engine over one exclusively locked data directory (`lemma.lock`,
-/// `providers.json`, `drafts.json`, `sessions/*.jsonl`, and `workspaces/`). Clones share
-/// one engine.
+/// `providers.json`, `environment.json`, `drafts.json`, `sessions/*.jsonl`, `workspaces/`,
+/// and `scratch/`). Clones share one engine.
 #[derive(Clone)]
 pub struct Engine {
     inner: Arc<EngineInner>,
@@ -42,8 +43,8 @@ struct EngineInner {
 impl Engine {
     /// Opens the engine over `data_dir`: acquires an exclusive non-blocking OS lock
     /// on `<data_dir>/lemma.lock`, attaches the log file under `<data_dir>/logs`,
-    /// opens `providers.json` and seeds missing built-in providers, opens `drafts.json`,
-    /// and lists the sessions of `sessions/*.jsonl`.
+    /// opens `providers.json` and seeds missing built-in providers, opens `environment.json`
+    /// and `drafts.json`, and lists the sessions of `sessions/*.jsonl`.
     ///
     /// # Errors
     ///
@@ -56,11 +57,24 @@ impl Engine {
             .await
             .map(Arc::new)
             .map_err(EngineOpenError::Providers)?;
+        let environment = EnvironmentService::open(data_dir)
+            .map(Arc::new)
+            .map_err(EngineOpenError::Environment)?;
         let sessions = SessionService::open(data_dir)
             .await
             .map_err(EngineOpenError::Sessions)?;
-        let agent = Arc::new(Agent::new(sessions, Arc::clone(&providers), transport));
-        let handler = RequestHandler::new(providers, Arc::clone(&agent), ConnectionId::ENGINE);
+        let agent = Arc::new(Agent::new(
+            sessions,
+            Arc::clone(&providers),
+            Arc::clone(&environment),
+            transport,
+        ));
+        let handler = RequestHandler::new(
+            providers,
+            environment,
+            Arc::clone(&agent),
+            ConnectionId::ENGINE,
+        );
         Ok(Self {
             inner: Arc::new(EngineInner {
                 handler,

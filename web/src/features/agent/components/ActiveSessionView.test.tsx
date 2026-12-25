@@ -19,6 +19,7 @@ import type { SendInputRequest } from "@/gen/wire/SendInputRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionFrame } from "@/gen/wire/SessionFrame";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import type { FrameSource } from "@/testing/engine";
@@ -61,6 +62,7 @@ const rpc = vi.hoisted(() => ({
     takeControl: vi.fn<(req: object) => Promise<Session>>(),
     releaseControl: vi.fn<(req: object) => Promise<void>>(),
     listDirectories: vi.fn<(req: object) => Promise<ListDirectoriesReply>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     setSessionDirectories: vi.fn<(req: object) => Promise<Session>>(),
     watchSession:
         vi.fn<
@@ -79,6 +81,7 @@ vi.mock("@/rpc/clients", async () => {
         getDraft,
         setDraft,
         listDirectories,
+        listWorkspaces,
         setSessionDirectories,
         ...answers
     } = rpc;
@@ -89,6 +92,7 @@ vi.mock("@/rpc/clients", async () => {
             getDraft,
             setDraft,
             listDirectories,
+            listWorkspaces,
             setSessionDirectories,
         },
     };
@@ -243,6 +247,7 @@ beforeEach(() => {
     rpc.getDraft.mockResolvedValue("");
     rpc.setDraft.mockResolvedValue();
     rpc.listDirectories.mockResolvedValue({ current: "/", entries: [] });
+    rpc.listWorkspaces.mockResolvedValue([]);
     rpc.setSessionDirectories.mockResolvedValue(wireSession({ id: "c1" }));
 });
 

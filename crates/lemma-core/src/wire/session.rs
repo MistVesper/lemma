@@ -19,7 +19,7 @@ pub struct Session {
     /// When the session last changed.
     pub updated_at: i64,
     /// Absolute directories the session's tools work in, sorted and without duplicates; empty
-    /// for a generated workspace.
+    /// for the scratch directory of the session.
     pub directories: Vec<String>,
     /// User message of the running turn; absent when the session is idle.
     #[serde(default, skip_serializing_if = "Option::is_none")]

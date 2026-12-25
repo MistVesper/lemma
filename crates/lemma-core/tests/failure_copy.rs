@@ -100,6 +100,8 @@ fn expected_keys() -> BTreeSet<&'static str> {
         FailureReason::MessageNotFound => Some("failure.reason.messageNotFound"),
         FailureReason::DirectoryNotFound => Some("failure.reason.directoryNotFound"),
         FailureReason::DataDirForbidden => Some("failure.reason.dataDirForbidden"),
+        FailureReason::WorkspaceNotFound => Some("failure.reason.workspaceNotFound"),
+        FailureReason::WorkspaceInUse => Some("failure.reason.workspaceInUse"),
         FailureReason::ModelNotFound => Some("failure.reason.modelNotFound"),
         FailureReason::SessionBusy => Some("failure.reason.sessionBusy"),
         FailureReason::SessionControlledElsewhere =>
@@ -127,6 +129,10 @@ fn expected_keys() -> BTreeSet<&'static str> {
         Field::SessionTitle => Some("failure.field.sessionTitle"),
         Field::MessageContent => Some("failure.field.messageContent"),
         Field::Model => Some("failure.field.model"),
+        Field::WorkspaceName => Some("failure.field.workspaceName"),
+        Field::EnvironmentPath { .. } => Some("failure.field.environmentPath"),
+        Field::EnvironmentVariableKey { .. } => Some("failure.field.environmentVariableKey"),
+        Field::EnvironmentVariableValue { .. } => Some("failure.field.environmentVariableValue"),
     });
     let rules = variant_keys!(FieldRule {
         FieldRule::Required => Some("failure.rule.required"),

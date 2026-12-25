@@ -8,6 +8,7 @@
 mod client_frame;
 mod content_block;
 mod directory_list;
+mod environment;
 mod message;
 mod provider;
 mod provider_catalog;
@@ -22,12 +23,14 @@ mod session_request;
 mod watch_frame;
 mod watch_request;
 mod web_provider;
+mod workspace;
 
 pub use client_frame::ClientFrame;
 pub use content_block::{
     ContentBlock, ThinkingBlock, ToolCallBlock, WebSearchBlock, WebSearchSource,
 };
 pub use directory_list::{DirectoryEntry, ListDirectoriesReply, ListDirectoriesRequest};
+pub use environment::{EnvVar, Environment, UpdateEnvironmentRequest};
 pub use message::{Message, MessageRole, MessageStatus, ToolResult};
 pub use provider::{Model, Provider, ProviderSource};
 pub use provider_catalog::{CapabilityCatalogItem, ListProvidersReply, ParamCatalogItem};
@@ -57,3 +60,4 @@ pub use watch_request::{WatchRequest, WatchSessionRequest};
 pub use web_provider::{
     SetWebProviderOrderRequest, UpdateWebProviderRequest, WebFunction, WebProvider, WebProviderKind,
 };
+pub use workspace::{CreateWorkspaceRequest, DeleteWorkspaceRequest, Workspace};

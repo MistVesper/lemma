@@ -2,6 +2,7 @@
 
 use lemma_core::{Failure, FailureReason, Field, FieldRule, FieldViolation};
 use lemma_exec::tool::HostDirectoryError;
+use lemma_store::environment::EnvironmentError;
 use lemma_store::provider::ProviderError;
 use lemma_store::session::SessionError;
 use uuid::Uuid;
@@ -38,6 +39,13 @@ pub(super) fn from_provider(error: ProviderError) -> Failure {
     }
 }
 
+pub(super) fn from_environment(error: EnvironmentError) -> Failure {
+    match error {
+        EnvironmentError::Invalid(violations) => rejected(FailureReason::InvalidFields(violations)),
+        EnvironmentError::Store(_) => internal(error.to_string()),
+    }
+}
+
 pub(super) fn from_session(error: SessionError) -> Failure {
     match error {
         SessionError::TitleRequired => broken_field(Field::SessionTitle, FieldRule::Required),
@@ -49,6 +57,9 @@ pub(super) fn from_session(error: SessionError) -> Failure {
         SessionError::DataDirForbidden(directory) => {
             Failure::new(FailureReason::DataDirForbidden, directory)
         }
+        SessionError::InvalidWorkspaceName(rule) => broken_field(Field::WorkspaceName, rule),
+        SessionError::WorkspaceNotFound => rejected(FailureReason::WorkspaceNotFound),
+        SessionError::WorkspaceInUse => rejected(FailureReason::WorkspaceInUse),
         SessionError::InvalidBranchPoint | SessionError::Missing(_) | SessionError::Store(_) => {
             internal(error.to_string())
         }
@@ -83,9 +94,9 @@ pub(super) fn from_agent(error: AgentError) -> Failure {
         AgentError::DataDirForbidden(directory) => {
             Failure::new(FailureReason::DataDirForbidden, directory)
         }
-        AgentError::InvalidBranchPoint | AgentError::Store(_) | AgentError::Workspace(_) => {
-            internal(error.to_string())
-        }
+        AgentError::InvalidBranchPoint
+        | AgentError::Store(_)
+        | AgentError::GeneratedDirectory(_) => internal(error.to_string()),
     }
 }
 

@@ -44,8 +44,8 @@ async fn a_failed_deletion_keeps_the_session_usable_until_it_is_repeated()
 -> Result<(), Box<dyn Error>> {
     let env = setup(Answers, true).await?;
     env.run(env.request()).await?;
-    let workspace = env.sessions.workspace_path(env.session_id);
-    assert!(workspace.is_dir(), "the turn generated the workspace");
+    let scratch = env.sessions.scratch_path(env.session_id);
+    assert!(scratch.is_dir(), "the turn generated the scratch directory");
     env.agent.set_draft(Some(env.session_id), "unsent").await?;
     let obstacle = env.data_dir().join("drafts.json.tmp");
     fs::create_dir(&obstacle)?;
@@ -72,7 +72,7 @@ async fn a_failed_deletion_keeps_the_session_usable_until_it_is_repeated()
     let unlisted = changes.next().await.map(|change| change.deleted);
     assert_eq!(unlisted, Some(vec![env.session_id]));
 
-    assert!(workspace.is_dir(), "the workspace is kept");
+    assert!(!scratch.exists(), "scratch directory");
     assert!(!env.session_log().exists(), "log");
     assert_eq!(env.agent.draft(Some(env.session_id)).await, "", "draft");
     assert!(env.sessions.list_sessions().is_empty(), "session list");

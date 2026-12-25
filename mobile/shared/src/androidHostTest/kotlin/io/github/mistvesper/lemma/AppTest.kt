@@ -71,6 +71,9 @@ class AppTest {
         compose.onNodeWithText("Web Search & Fetch").performClick()
         compose.onNodeWithText("Backends").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Environment").performScrollTo().performClick()
+        compose.onNodeWithText("Extra PATH directories").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
     }

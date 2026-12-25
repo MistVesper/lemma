@@ -1,18 +1,14 @@
 package io.github.mistvesper.lemma.ui.agent
 
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import io.github.mistvesper.lemma.i18n.FailureNotice
-import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.plainTextClipEntry
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.common_copy_details
@@ -45,18 +41,5 @@ internal fun FailureSnackbar(
             clipboard.setClipEntry(plainTextClipEntry(current.first.detail))
         }
         dismiss()
-    }
-}
-
-/** Where the failures of [snackbar] appear; a sheet covering the stage needs its own. */
-@Composable
-internal fun FailureSnackbarHost(snackbar: SnackbarHostState, modifier: Modifier = Modifier) {
-    SnackbarHost(hostState = snackbar, modifier = modifier) {
-        Snackbar(
-            snackbarData = it,
-            shape = LemmaTheme.shapes.md,
-            containerColor = LemmaTheme.colors.surface,
-            contentColor = LemmaTheme.colors.destructive,
-        )
     }
 }

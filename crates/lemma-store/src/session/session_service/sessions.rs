@@ -18,8 +18,9 @@ use crate::session::session_log_writer;
 use super::drafts::Drafts;
 use super::startup_scan;
 
-/// Session domain service over the logs in `<data_dir>/sessions/`, the generated
-/// workspaces in `<data_dir>/workspaces/`, and `<data_dir>/drafts.json`.
+/// Session domain service over the logs in `<data_dir>/sessions/`, the named workspaces
+/// in `<data_dir>/workspaces/`, the generated directories in `<data_dir>/scratch/`, and
+/// `<data_dir>/drafts.json`.
 ///
 /// Clones share one in-memory session list. Appends to an existing log go through
 /// the engine's session handle, the single writer per session, which then lists the
@@ -28,7 +29,9 @@ use super::startup_scan;
 pub struct SessionService {
     data_dir: PathBuf,
     sessions_dir: PathBuf,
-    workspaces_dir: PathBuf,
+    /// Canonical, as the paths compared with it are.
+    pub(super) workspaces_dir: PathBuf,
+    scratch_dir: PathBuf,
     listed: Arc<Mutex<HashMap<Uuid, Session>>>,
     pub(super) drafts: JsonFile<Drafts>,
 }
@@ -50,19 +53,21 @@ impl SessionService {
     pub async fn open(data_dir: &Path) -> Result<Self, SessionError> {
         fs::create_dir_all(data_dir).await?;
         let canonical_data_dir = fs::canonicalize(data_dir).await?;
+        let simplified_data_dir = dunce::simplified(&canonical_data_dir);
         let drafts = JsonFile::open(data_dir.join("drafts.json"))?;
-        let sessions_dir = data_dir.join("sessions");
+        let sessions_dir = simplified_data_dir.join("sessions");
         let listed = startup_scan::scan(&sessions_dir).await?;
         Ok(Self {
-            data_dir: canonical_data_dir,
             sessions_dir,
-            workspaces_dir: data_dir.join("workspaces"),
+            workspaces_dir: canonical_data_dir.join("workspaces"),
+            scratch_dir: simplified_data_dir.join("scratch"),
+            data_dir: canonical_data_dir,
             listed: Arc::new(Mutex::new(listed)),
             drafts,
         })
     }
 
-    /// The canonical data directory, which no session can bind.
+    /// The canonical data directory, in which sessions can bind only workspaces.
     #[must_use]
     pub fn data_dir(&self) -> &Path {
         dunce::simplified(&self.data_dir)
@@ -74,11 +79,17 @@ impl SessionService {
         self.sessions_dir.join(format!("{id}.jsonl"))
     }
 
-    /// Path to `<data_dir>/workspaces/<id>`, the workspace generated for a session
-    /// without a bound directory.
+    /// Path to `<data_dir>/scratch/<id>`, the directory generated for a session without a
+    /// bound directory.
     #[must_use]
-    pub fn workspace_path(&self, id: Uuid) -> PathBuf {
-        self.workspaces_dir.join(id.to_string())
+    pub fn scratch_path(&self, id: Uuid) -> PathBuf {
+        self.scratch_dir.join(id.to_string())
+    }
+
+    /// Path to `<data_dir>/workspaces`, which holds the named workspaces.
+    #[must_use]
+    pub fn workspaces_dir(&self) -> &Path {
+        dunce::simplified(&self.workspaces_dir)
     }
 
     /// Lists every session, most recently updated first.
@@ -101,7 +112,7 @@ impl SessionService {
     ///
     /// [`SessionError::DirectoryNotFound`] when a path is not an absolute path to
     /// an existing directory, and [`SessionError::DataDirForbidden`] when it leads
-    /// to the data directory or inside it.
+    /// to the data directory or inside it, except inside `workspaces/<name>`.
     pub async fn normalize_directories(
         &self,
         paths: &[impl AsRef<Path>],
@@ -148,9 +159,9 @@ impl SessionService {
         self.listed().insert(session.id, session.clone());
     }
 
-    /// Permanently deletes a session's draft, then its log, and keeps the directories
-    /// it worked in. A failed step leaves the session listed, and deleting it again
-    /// finishes the job.
+    /// Permanently deletes a session's draft, then its scratch directory, then its log,
+    /// and keeps the directories it was bound to. A failed step leaves the session listed,
+    /// and deleting it again finishes the job.
     ///
     /// # Errors
     ///
@@ -159,11 +170,8 @@ impl SessionService {
     pub async fn delete(&self, id: Uuid) -> Result<(), SessionError> {
         self.find(id).ok_or(SessionError::NotFound)?;
         self.set_draft(Some(id), "").await?;
-        match fs::remove_file(self.log_path(id)).await {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(SessionError::from(e)),
-        }
+        ignore_missing(fs::remove_dir_all(self.scratch_path(id)).await)?;
+        ignore_missing(fs::remove_file(self.log_path(id)).await)?;
         self.listed().remove(&id);
         Ok(())
     }
@@ -180,7 +188,9 @@ impl SessionService {
         if !is_dir {
             return Err(not_found());
         }
-        if canonical.starts_with(&self.data_dir) {
+        let in_workspace =
+            canonical.starts_with(&self.workspaces_dir) && canonical != self.workspaces_dir;
+        if canonical.starts_with(&self.data_dir) && !in_workspace {
             return Err(SessionError::DataDirForbidden(path.display().to_string()));
         }
         dunce::simplified(&canonical)
@@ -189,7 +199,14 @@ impl SessionService {
             .ok_or_else(not_found)
     }
 
-    fn listed(&self) -> MutexGuard<'_, HashMap<Uuid, Session>> {
+    pub(super) fn listed(&self) -> MutexGuard<'_, HashMap<Uuid, Session>> {
         self.listed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn ignore_missing(removed: io::Result<()>) -> io::Result<()> {
+    match removed {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
     }
 }

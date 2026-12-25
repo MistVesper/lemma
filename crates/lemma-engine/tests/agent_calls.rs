@@ -242,10 +242,7 @@ async fn tool_calls_store_ordered_blocks_and_tool_messages() -> Result<(), Box<d
             "turnDone",
         ]
     );
-    assert_eq!(
-        fs::read_to_string(chat.workspace().join("notes.txt"))?,
-        "hi"
-    );
+    assert_eq!(fs::read_to_string(chat.scratch().join("notes.txt"))?, "hi");
     let tree = chat.tree().await;
     let tools = by_role(&tree.messages, MessageRole::Tool);
     let results: Vec<_> = tools
@@ -457,7 +454,7 @@ async fn a_steer_skips_the_remaining_tools_and_a_follow_up_runs_after_the_turn()
     ] {
         assert!(has_label(&rest, wanted), "{wanted} in {:?}", labels(&rest));
     }
-    assert!(!chat.workspace().join("skipped.txt").exists());
+    assert!(!chat.scratch().join("skipped.txt").exists());
     chat.engine.close().await;
     Ok(())
 }
@@ -670,11 +667,11 @@ async fn invalid_inputs_carry_their_failures() -> Result<(), Box<dyn Error>> {
         "nothing runs on an unknown session"
     );
 
-    let workspaces = chat.dir.0.join("workspaces");
-    fs::remove_dir_all(&workspaces)?;
-    fs::write(&workspaces, "not a directory")?;
+    let scratch = chat.dir.0.join("scratch");
+    fs::remove_dir_all(&scratch)?;
+    fs::write(&scratch, "not a directory")?;
     let answer = chat.engine.call(Request::SendInput(input())).await;
-    assert_internal(&answer, "create workspace");
+    assert_internal(&answer, "create session directory");
     chat.engine.close().await;
     Ok(())
 }

@@ -47,6 +47,8 @@ pub(crate) fn failure_actions(failure: &ClientFailure) -> Vec<FailureAction> {
         | FailureReason::MessageNotFound
         | FailureReason::DirectoryNotFound
         | FailureReason::DataDirForbidden
+        | FailureReason::WorkspaceNotFound
+        | FailureReason::WorkspaceInUse
         | FailureReason::SessionBusy
         | FailureReason::SessionControlledElsewhere
         | FailureReason::ApiKeyRequired
@@ -88,6 +90,8 @@ mod tests {
             ),
             (FailureReason::ProviderFailure, vec![Retry, SwitchModel]),
             (FailureReason::SessionNotFound, Vec::new()),
+            (FailureReason::WorkspaceNotFound, Vec::new()),
+            (FailureReason::WorkspaceInUse, Vec::new()),
             (FailureReason::Internal, Vec::new()),
         ] {
             assert_eq!(actions(reason.clone()), expected, "{reason:?}");

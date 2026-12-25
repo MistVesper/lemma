@@ -5,6 +5,7 @@ import type { FailureReason } from "@/gen/wire/FailureReason";
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
 
 import {
+    environmentRowViolationTexts,
     failureDetail,
     failureText,
     fieldViolationTexts,
@@ -47,6 +48,18 @@ const paramOutOfRange = (model_index: number): FieldViolation => ({
     field: { model_param: { model_index, param_key: "temperature" } },
     rule: "out_of_range",
 });
+const pathMalformed = (index: number): FieldViolation => ({
+    field: { environment_path: { index } },
+    rule: "malformed",
+});
+const variableKeyTaken = (index: number): FieldViolation => ({
+    field: { environment_variable_key: { index } },
+    rule: "taken",
+});
+const variableValueMalformed = (index: number): FieldViolation => ({
+    field: { environment_variable_value: { index } },
+    rule: "malformed",
+});
 
 it.each([
     [
@@ -60,7 +73,12 @@ it.each([
     ["directory_not_found", "This directory doesn't exist, choose another one"],
     [
         "data_dir_forbidden",
-        "Lemma's data directory can't be added to a session, choose another directory",
+        "Lemma's internal data outside workspaces can't be added to a session, choose another directory",
+    ],
+    ["workspace_not_found", "This workspace no longer exists"],
+    [
+        "workspace_in_use",
+        "A session uses this workspace, remove it from the session's directories or delete the session first",
     ],
     ["model_not_found", "This model can't be found, choose another one"],
     ["session_busy", "Wait for the current reply to finish"],
@@ -130,6 +148,10 @@ it("reads one line per field violation", () => {
         { field: "session_title", rule: "required" },
         { field: "message_content", rule: "required" },
         { field: "model", rule: "required" },
+        { field: "workspace_name", rule: "taken" },
+        pathMalformed(0),
+        variableKeyTaken(0),
+        variableValueMalformed(0),
     ]);
 
     expect(failureText(failure, t).split("\n")).toEqual([
@@ -142,6 +164,10 @@ it("reads one line per field violation", () => {
         "Title is required",
         "Message is required",
         "Model is required",
+        "Workspace name is already taken",
+        "PATH directory is not in a valid format",
+        "Variable name is already taken",
+        "Variable value is not in a valid format",
     ]);
 });
 
@@ -192,6 +218,43 @@ it("lists the violations that name one model row", () => {
     ]);
     expect(modelRowViolationTexts(failure, 2, t)).toEqual([]);
     expect(modelRowViolationTexts(sessionGone, 0, t)).toEqual([]);
+});
+
+it("lists the violations that name one field of one environment row", () => {
+    const failure = invalidFields([
+        pathMalformed(0),
+        variableKeyTaken(1),
+        variableValueMalformed(1),
+        modelIdTaken(1),
+        baseUrlMalformed,
+    ]);
+
+    expect(
+        environmentRowViolationTexts(failure, "environment_path", 0, t),
+    ).toEqual(["PATH directory is not in a valid format"]);
+    expect(
+        environmentRowViolationTexts(failure, "environment_path", 1, t),
+    ).toEqual([]);
+    expect(
+        environmentRowViolationTexts(failure, "environment_variable_key", 1, t),
+    ).toEqual(["Variable name is already taken"]);
+    expect(
+        environmentRowViolationTexts(
+            failure,
+            "environment_variable_value",
+            1,
+            t,
+        ),
+    ).toEqual(["Variable value is not in a valid format"]);
+    expect(
+        environmentRowViolationTexts(failure, "environment_variable_key", 0, t),
+    ).toEqual([]);
+    expect(
+        environmentRowViolationTexts(sessionGone, "environment_path", 0, t),
+    ).toEqual([]);
+    expect(modelRowViolationTexts(failure, 1, t)).toEqual([
+        "Model ID is already taken",
+    ]);
 });
 
 it("lists the lines a surface shows beside the controls it draws", () => {

@@ -5,6 +5,7 @@
 
 mod agent_error;
 mod branch_target;
+mod command_environment;
 mod context_limit;
 mod context_source;
 mod detached;
@@ -30,6 +31,7 @@ mod transition;
 mod turn;
 mod web_tools;
 mod work;
+mod workspace_ops;
 
 pub use agent_error::AgentError;
 pub use branch_target::BranchTarget;

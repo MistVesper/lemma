@@ -30,6 +30,7 @@ import io.github.mistvesper.lemma.core.TurnOutcome
 import io.github.mistvesper.lemma.core.TurnStart
 import io.github.mistvesper.lemma.core.WebProvider
 import io.github.mistvesper.lemma.core.WebProviderKind
+import io.github.mistvesper.lemma.core.Workspace
 
 /**
  * An enabled OpenAI Chat Completions [Model] named and identified by [id], with a context window,
@@ -231,6 +232,10 @@ fun sampleSession(
         control = SessionControl.YOURS,
         draft = "",
     )
+
+/** The [Workspace] called [name] in the data directory of the app. */
+fun sampleWorkspace(name: String): Workspace =
+    Workspace(name = name, path = "/data/user/0/lemma/files/workspaces/$name")
 
 /** This session once its run ended with [outcome] at [endedAt]. */
 fun Session.ended(outcome: TurnOutcome, endedAt: Long): Session =

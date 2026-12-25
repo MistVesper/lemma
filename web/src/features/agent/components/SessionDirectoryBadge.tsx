@@ -4,11 +4,13 @@ import { useTranslation } from "react-i18next";
 import {
     setSessionDirectories,
     useSessionDirectories,
+    useShownPath,
 } from "@/features/session";
 import { showFailureToast } from "@/store/failure-toast";
 import { PickerTrigger, Tooltip, TooltipContent, TooltipTrigger } from "@/ui";
 
 import { directoriesLabel } from "../directories-label";
+import { lastPathSegment } from "../path-segment";
 import { DirectoryDialog } from "./DirectoryDialog";
 
 interface SessionDirectoryBadgeProps {
@@ -18,8 +20,9 @@ interface SessionDirectoryBadgeProps {
 }
 
 /**
- * Names the directories bound to an open session, once it is listed; it shows
- * their paths on hover and opens the dialog that lists and changes them.
+ * Names the directories bound to an open session, once it is listed; it lists
+ * them on hover, a host directory by its path and a workspace by its name, and
+ * opens the dialog that lists and changes them.
  */
 export function SessionDirectoryBadge({
     sessionId,
@@ -27,6 +30,7 @@ export function SessionDirectoryBadge({
 }: SessionDirectoryBadgeProps) {
     const { t } = useTranslation();
     const directories = useSessionDirectories(sessionId);
+    const shownPath = useShownPath();
     const [open, setOpen] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -65,7 +69,8 @@ export function SessionDirectoryBadge({
                                 key={directory}
                                 className="font-mono wrap-anywhere"
                             >
-                                {directory}
+                                {shownPath(directory) ??
+                                    lastPathSegment(directory)}
                             </span>
                         ))}
                     </div>

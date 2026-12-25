@@ -1,8 +1,10 @@
 import type { CheckProviderRequest } from "@/gen/wire/CheckProviderRequest";
 import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { CreateSessionRequest } from "@/gen/wire/CreateSessionRequest";
+import type { CreateWorkspaceRequest } from "@/gen/wire/CreateWorkspaceRequest";
 import type { DeleteProviderRequest } from "@/gen/wire/DeleteProviderRequest";
 import type { DeleteSessionRequest } from "@/gen/wire/DeleteSessionRequest";
+import type { DeleteWorkspaceRequest } from "@/gen/wire/DeleteWorkspaceRequest";
 import type { FetchModelsRequest } from "@/gen/wire/FetchModelsRequest";
 import type { GetDraftRequest } from "@/gen/wire/GetDraftRequest";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
@@ -13,6 +15,7 @@ import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
 import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
 import type { SetWebProviderOrderRequest } from "@/gen/wire/SetWebProviderOrderRequest";
+import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
 import type { UpdateProviderRequest } from "@/gen/wire/UpdateProviderRequest";
 import type { UpdateWebProviderRequest } from "@/gen/wire/UpdateWebProviderRequest";
 import type { WatchSessionRequest } from "@/gen/wire/WatchSessionRequest";
@@ -42,6 +45,11 @@ export const sessionClient = {
         call({ method: "setSessionDirectories", params }),
     listDirectories: (params: ListDirectoriesRequest, signal: AbortSignal) =>
         call({ method: "listDirectories", params }, signal),
+    listWorkspaces: () => call({ method: "listWorkspaces" }),
+    createWorkspace: (params: CreateWorkspaceRequest) =>
+        call({ method: "createWorkspace", params }),
+    deleteWorkspace: (params: DeleteWorkspaceRequest) =>
+        call({ method: "deleteWorkspace", params }),
     renameSession: (params: RenameSessionRequest) =>
         call({ method: "renameSession", params }),
     deleteSession: (params: DeleteSessionRequest) =>
@@ -73,6 +81,12 @@ export const providerClient = {
         call({ method: "updateWebProvider", params }),
     setWebProviderOrder: (params: SetWebProviderOrderRequest) =>
         call({ method: "setWebProviderOrder", params }),
+};
+
+export const environmentClient = {
+    getEnvironment: () => call({ method: "getEnvironment" }),
+    updateEnvironment: (params: UpdateEnvironmentRequest) =>
+        call({ method: "updateEnvironment", params }),
 };
 
 function providerDeadline(): AbortSignal {

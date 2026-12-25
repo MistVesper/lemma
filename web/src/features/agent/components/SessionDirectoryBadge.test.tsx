@@ -1,14 +1,21 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+    act,
+    render,
+    renderHook,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { refreshSessions } from "@/features/session";
+import { refreshSessions, useWorkspaces } from "@/features/session";
 import type { FailureReason } from "@/gen/wire/FailureReason";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import { listHostDirectories } from "@/testing/host-directories";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
@@ -21,6 +28,7 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     listDirectories:
         vi.fn<(req: ListDirectoriesRequest) => Promise<ListDirectoriesReply>>(),
+    listWorkspaces: vi.fn<() => Promise<Workspace[]>>(),
     setSessionDirectories:
         vi.fn<(req: SetSessionDirectoriesRequest) => Promise<Session>>(),
 }));
@@ -62,6 +70,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     toast.dismiss();
     rpc.listDirectories.mockImplementation(listHostDirectories);
+    rpc.listWorkspaces.mockResolvedValue([]);
     rpc.setSessionDirectories.mockImplementation(({ sessionId, directories }) =>
         Promise.resolve(wireSession({ id: sessionId, directories })),
     );
@@ -82,6 +91,22 @@ it.each([
     for (const path of paths) {
         expect(screen.getByText(path)).toBeDefined();
     }
+});
+
+it("lists a workspace by its name instead of its path", async () => {
+    const user = userEvent.setup();
+    const notes = { name: "notes", path: "C:\\lemma-data\\workspaces\\notes" };
+    rpc.listWorkspaces.mockResolvedValue([notes]);
+    const { result: known } = renderHook(() => useWorkspaces());
+    await act(() => known.current.refresh());
+    await bind(ALPHA, notes.path);
+    render(badge("c1", true));
+
+    await user.hover(await button("alpha +1"));
+
+    expect(await screen.findByText(ALPHA)).toBeDefined();
+    expect(screen.getByText("notes")).toBeDefined();
+    expect(screen.queryByText(notes.path)).toBeNull();
 });
 
 it("shows nothing for a session that is not listed", () => {
@@ -126,7 +151,7 @@ it("rebinds an idle session and names the directories the engine lists", async (
 it.each([
     [
         "data_dir_forbidden",
-        "Lemma's data directory can't be added to a session, choose another directory",
+        "Lemma's internal data outside workspaces can't be added to a session, choose another directory",
     ],
     ["session_busy", "Wait for the current reply to finish"],
 ] satisfies [FailureReason, string][])(

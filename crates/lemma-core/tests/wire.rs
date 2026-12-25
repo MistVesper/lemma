@@ -4,12 +4,13 @@ use std::collections::HashMap;
 use std::fmt::Debug;
 
 use lemma_core::wire::{
-    BranchTarget, ClientFrame, ContentBlock, DirectoryEntry, EndedRun, InputDelivery,
-    ListDirectoriesReply, ListDirectoriesRequest, Message, MessageRole, MessageStatus, Provider,
-    ProviderSource, Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl,
-    SessionEvent, SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest,
-    TakeControlRequest, ToolResult, TurnOutcome, UpdateProviderRequest, WatchFrame, WatchRequest,
-    WatchSessionRequest,
+    BranchTarget, ClientFrame, ContentBlock, CreateWorkspaceRequest, DeleteWorkspaceRequest,
+    DirectoryEntry, EndedRun, EnvVar, Environment, InputDelivery, ListDirectoriesReply,
+    ListDirectoriesRequest, Message, MessageRole, MessageStatus, Provider, ProviderSource, Reply,
+    Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEvent,
+    SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest,
+    TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest, UpdateProviderRequest,
+    WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
 };
 use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams,
@@ -283,6 +284,107 @@ fn directories_are_listed_from_a_place_and_replaced_as_a_set() -> Result<(), ser
             "params": { "sessionId": "s", "directories": ["/home/me"] }
         }),
     )
+}
+
+#[test]
+fn workspaces_are_listed_created_and_deleted_by_name() -> Result<(), serde_json::Error> {
+    let workspace = Workspace {
+        name: "笔记".to_owned(),
+        path: "/data/workspaces/笔记".to_owned(),
+    };
+    let value = json!({ "name": "笔记", "path": "/data/workspaces/笔记" });
+    assert_line(
+        &Request::ListWorkspaces,
+        &json!({ "method": "listWorkspaces" }),
+    )?;
+    assert_line(
+        &Reply::ListWorkspaces(vec![workspace.clone()]),
+        &json!({ "case": "listWorkspaces", "value": [value] }),
+    )?;
+    assert_line(
+        &Request::CreateWorkspace(CreateWorkspaceRequest {
+            name: "笔记".to_owned(),
+        }),
+        &json!({ "method": "createWorkspace", "params": { "name": "笔记" } }),
+    )?;
+    assert_line(
+        &Reply::CreateWorkspace(workspace),
+        &json!({ "case": "createWorkspace", "value": value }),
+    )?;
+    assert_line(
+        &Request::DeleteWorkspace(DeleteWorkspaceRequest {
+            name: "笔记".to_owned(),
+        }),
+        &json!({ "method": "deleteWorkspace", "params": { "name": "笔记" } }),
+    )?;
+    assert_line(
+        &Reply::DeleteWorkspace,
+        &json!({ "case": "deleteWorkspace" }),
+    )
+}
+
+#[test]
+fn the_environment_is_read_and_replaced_as_a_whole() -> Result<(), serde_json::Error> {
+    let extra_path = vec!["/opt/bin".to_owned()];
+    let variables = vec![EnvVar {
+        key: "FOO".to_owned(),
+        value: " bar ".to_owned(),
+    }];
+    let value = json!({
+        "extraPath": ["/opt/bin"],
+        "variables": [{ "key": "FOO", "value": " bar " }]
+    });
+    let environment = Environment {
+        extra_path: extra_path.clone(),
+        variables: variables.clone(),
+    };
+    assert_line(
+        &Request::GetEnvironment,
+        &json!({ "method": "getEnvironment" }),
+    )?;
+    assert_line(
+        &Reply::GetEnvironment(environment.clone()),
+        &json!({ "case": "getEnvironment", "value": value }),
+    )?;
+    assert_line(
+        &Request::UpdateEnvironment(UpdateEnvironmentRequest {
+            extra_path,
+            variables,
+        }),
+        &json!({ "method": "updateEnvironment", "params": value }),
+    )?;
+    assert_line(
+        &Reply::UpdateEnvironment(environment),
+        &json!({ "case": "updateEnvironment", "value": value }),
+    )
+}
+
+#[test]
+fn workspace_and_environment_failures_name_their_reason_and_row() -> Result<(), serde_json::Error> {
+    for (reason, name) in [
+        (FailureReason::WorkspaceNotFound, "workspace_not_found"),
+        (FailureReason::WorkspaceInUse, "workspace_in_use"),
+    ] {
+        assert_line(&reason, &json!(name))?;
+    }
+    for (field, line) in [
+        (Field::WorkspaceName, json!("workspace_name")),
+        (
+            Field::EnvironmentPath { index: 1 },
+            json!({ "environment_path": { "index": 1 } }),
+        ),
+        (
+            Field::EnvironmentVariableKey { index: 2 },
+            json!({ "environment_variable_key": { "index": 2 } }),
+        ),
+        (
+            Field::EnvironmentVariableValue { index: 3 },
+            json!({ "environment_variable_value": { "index": 3 } }),
+        ),
+    ] {
+        assert_line(&field, &line)?;
+    }
+    Ok(())
 }
 
 #[test]

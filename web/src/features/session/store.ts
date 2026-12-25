@@ -4,6 +4,7 @@ import type { ListedSession } from "@/gen/surface/ListedSession";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
@@ -32,6 +33,21 @@ export interface SessionState {
     rename: (id: string, title: string) => Promise<void>;
     delete: (id: string) => Promise<void>;
     setViewing: (id: string | null) => void;
+}
+
+export interface WorkspaceState {
+    /** The workspaces as last listed, sorted by name regardless of case. */
+    workspaces: Workspace[];
+    loadState: LoadState;
+    /** Lists the workspaces again; the listed ones stay available meanwhile. */
+    refresh: () => Promise<void>;
+    /** Creates an empty workspace; the engine trims and checks its name. */
+    create: (name: string) => Promise<Workspace>;
+    /**
+     * Deletes a workspace with every file in it; the engine refuses it while a
+     * session is bound to it.
+     */
+    delete: (name: string) => Promise<void>;
 }
 
 interface SessionWatch {
@@ -125,6 +141,38 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     },
 }));
 
+export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
+    workspaces: [],
+    loadState: LOADING_STATE,
+
+    refresh: singleFlight(async () => {
+        if (get().loadState.status === "error") {
+            set({ loadState: LOADING_STATE });
+        }
+        try {
+            const workspaces = await sessionClient.listWorkspaces();
+            set({ workspaces, loadState: READY_STATE });
+        } catch (error) {
+            set({ loadState: { status: "error", error } });
+        }
+    }),
+
+    create: async (name) => {
+        const created = await sessionClient.createWorkspace({ name });
+        set(({ workspaces }) => ({
+            workspaces: withWorkspace(workspaces, created),
+        }));
+        return created;
+    },
+
+    delete: async (name) => {
+        await sessionClient.deleteWorkspace({ name });
+        set(({ workspaces }) => ({
+            workspaces: workspaces.filter((kept) => kept.name !== name),
+        }));
+    },
+}));
+
 /**
  * Calls `onRow` with the listed session `sessionId` and then with each new row
  * of it, until the returned function is called.
@@ -157,6 +205,18 @@ export function listDirectories(
         path === undefined ? {} : { path },
         signal,
     );
+}
+
+/** `workspaces` with `created` at its place in the engine's order. */
+function withWorkspace(
+    workspaces: readonly Workspace[],
+    created: Workspace,
+): Workspace[] {
+    const key = created.name.toLowerCase();
+    const index = workspaces.findIndex(({ name }) => name.toLowerCase() > key);
+    return index === -1
+        ? [...workspaces, created]
+        : workspaces.toSpliced(index, 0, created);
 }
 
 /**

@@ -8,7 +8,7 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与任意数量的绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿与日志。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
+| **会话** | session | 由追加写入的 JSONL 事件日志（`sessions/<session id>.jsonl`）构成的已落定消息树，带标题、当前叶子与任意数量的绑定目录，由 `lemma-store` 持久化、仅经 `lemma-engine` 写入。删除会话会一并删除其草稿、自动生成的 `scratch/<session id>` 目录（如有）与日志，并保留绑定目录与命名工作区。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-store/src/session/session_entry.rs` |
 | **草稿** | draft | 某个会话（或尚未创建的会话）中未发送的输入框文本，经 `wire` 请求 `SetDraft` 存于 `drafts.json`；客户端在输入停顿、切换会话或停止时保存草稿。会话列表流将每个会话的草稿推送给所有客户端。 | `crates/lemma-store/src/session/session_service/drafts.rs` |
 | **叶子** | leaf | `leaf_id` 指向的活动节点；下一条用户消息追加在其下，每一轮中的每次追加都会移动它。 | `crates/lemma-store/src/session/item.rs` |
 | **分支** | branch | 追加在更早一轮边界（或根节点）而非当前叶子下的消息；分支永不改写已有节点。 | `crates/lemma-engine/src/agent/branch_target.rs` |
@@ -42,15 +42,16 @@
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **会话目录** | session directory | 会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（各目录地位相同），未绑定目录时为其工作区。数据目录及其中的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`bash` 要求显式传入 `workdir`。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
-| **工作区** | workspace | 在本地数据目录下生成的 `workspaces/<session id>` 目录，仅供未绑定目录的会话使用。 | `crates/lemma-engine/src/agent/service.rs` |
+| **会话目录** | session directory | 会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（宿主机目录或命名工作区 `workspaces/<name>`，各目录地位相同），未绑定目录时为自动生成的 `scratch/<session id>` 目录。数据目录及其中 `workspaces/<name>` 以外的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`bash` 要求显式传入 `workdir`。 | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
+| **工作区** | workspace | 用户在本地数据目录下创建的命名目录 `workspaces/<name>`，可由一个或多个会话绑定。客户端通过 `ListWorkspaces`、`CreateWorkspace` 与 `DeleteWorkspace` 管理工作区；仍有会话绑定该工作区时，`DeleteWorkspace` 以 `WorkspaceInUse` 拒绝删除。 | `crates/lemma-store/src/session/session_service/sessions.rs`, `crates/lemma-engine/src/agent/service.rs` |
+| **执行环境** | execution environment | 经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的 `PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `bash` 子进程，模型请求与 `<environment_context>` 均不包含这些设置。宿主机缺少 `HOME` 时，命令以会话的唯一根目录为回退值，绑定多个根目录时则以数据目录下的 `workspaces/` 为回退值；宿主机缺少 `TMPDIR` 时，以数据目录下的 `tmp/` 为回退值。 | `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-store/src/environment.rs` |
 | **网页搜索与抓取后端** | web backend | `lemma-exec` 中单个网页搜索与抓取服务商的 HTTP 客户端；网页搜索与抓取工具按配置顺序依次尝试已启用的后端，出错即回退。 | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
 
 ## 运行时与错误
 
 | 术语 | 英文 | 定义 | 代码锚点 |
 | --- | --- | --- | --- |
-| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`drafts.json`、`workspaces/`、`logs/`）应答 `wire` 请求与事件流订阅。 | `crates/lemma-engine/src/engine.rs` |
+| **引擎** | engine | `lemma-engine` 中的 `Engine`：基于单个独占加锁数据目录（`lemma.lock`、`sessions/`、`providers.json`、`environment.json`、`drafts.json`、`workspaces/`、`scratch/`、`logs/`）应答 `wire` 请求与事件流订阅。 | `crates/lemma-engine/src/engine.rs` |
 | **会话视图状态** | session surface | `lemma-surface` 中的 `SessionSurface`：网页端、桌面端与 Android 共用的状态机，保存单个已打开会话的视图状态，以零 I/O 方式将用户操作、引擎应答与事件流批次归约为轮次增量、步骤详情、会话树与副作用；副作用由客户端执行，其结果按票据回报。 | `crates/lemma-surface/src/session_surface.rs` |
 | **会话列表流** | session list stream | `WatchSessions` 订阅推送的帧：首帧为完整会话列表，后续各帧为自上一帧以来变更或删除的会话。引擎由 `SessionTable` 发布这些帧，各客户端以 `SessionList` 归约。 | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/session_list.rs` |
 | **会话控制权** | session control | 单个客户端连接变更会话的权利，各连接看到的取值为 `Yours`、`Free` 或 `Elsewhere`。`TakeControl` 可从任何其他连接取得控制权，`ReleaseControl` 或关闭连接会释放控制权。其他客户端在锁定的输入框面板中显示实时草稿，仍可用 `AbortSession` 停止运行。 | `crates/lemma-engine/src/agent/session_table.rs`, `crates/lemma-surface/src/composer_control.rs` |
@@ -89,7 +90,7 @@
 | shim | shim | 垫片 | |
 | steer | steer | | |
 | trait | trait | Rust 特征、特质 | |
-| workspace | workspace | | Cargo/npm workspace 保留英文；`workspaces/<session id>` 目录译作"工作区" |
+| workspace | workspace | | Cargo/npm workspace 保留英文；`workspaces/<name>` 目录译作"工作区" |
 | worktree | worktree | 工作树 | |
 | wrapper | wrapper | 包装器、封装器 | |
 

@@ -11,6 +11,7 @@ export { Markdown } from "./composites/Markdown";
 export { ModelBrandIcon, type ModelBrand } from "./composites/ModelBrandIcon";
 export { PasswordInput } from "./composites/PasswordInput";
 export { PickerTrigger } from "./composites/PickerTrigger";
+export { SaveBar } from "./composites/SaveBar";
 export { SearchInput } from "./composites/SearchInput";
 export { SettingsField, SettingsRow } from "./composites/SettingsField";
 export { SettingsPage } from "./composites/SettingsPage";

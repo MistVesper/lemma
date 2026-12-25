@@ -24,55 +24,6 @@ import org.jetbrains.compose.resources.StringResource
 
 private const val GENERAL = "failure_reason_internal"
 
-private val VIOLATION_CASES =
-    listOf(
-        Triple(
-            "failure_rule_required",
-            "failure_field_provider_identifier",
-            violation(Field.ProviderIdentifier, FieldRule.REQUIRED),
-        ),
-        Triple(
-            "failure_rule_malformed",
-            "failure_field_provider_base_url",
-            violation(Field.ProviderBaseUrl, FieldRule.MALFORMED),
-        ),
-        Triple(
-            "failure_rule_malformed",
-            "failure_field_provider_api_format",
-            violation(Field.ProviderApiFormat, FieldRule.MALFORMED),
-        ),
-        Triple(
-            "failure_rule_out_of_range",
-            "failure_field_model_param",
-            violation(Field.ModelParam(0, "temperature"), FieldRule.OUT_OF_RANGE),
-        ),
-        Triple(
-            "failure_rule_taken",
-            "failure_field_model_id",
-            violation(Field.ModelId(0), FieldRule.TAKEN),
-        ),
-        Triple(
-            "failure_rule_required",
-            "failure_field_model_context_window",
-            violation(Field.ModelContextWindow(0), FieldRule.REQUIRED),
-        ),
-        Triple(
-            "failure_rule_required",
-            "failure_field_session_title",
-            violation(Field.SessionTitle, FieldRule.REQUIRED),
-        ),
-        Triple(
-            "failure_rule_required",
-            "failure_field_message_content",
-            violation(Field.MessageContent, FieldRule.REQUIRED),
-        ),
-        Triple(
-            "failure_rule_required",
-            "failure_field_model",
-            violation(Field.Model, FieldRule.REQUIRED),
-        ),
-    )
-
 class FailureTextTest {
 
     @Test
@@ -93,6 +44,10 @@ class FailureTextTest {
                     notFoundFailure(FailureReason.DirectoryNotFound),
                 "failure_reason_data_dir_forbidden" to
                     invalidArgumentFailure(FailureReason.DataDirForbidden),
+                "failure_reason_workspace_not_found" to
+                    notFoundFailure(FailureReason.WorkspaceNotFound),
+                "failure_reason_workspace_in_use" to
+                    failedPreconditionFailure(FailureReason.WorkspaceInUse),
                 "failure_reason_model_not_found" to notFoundFailure(FailureReason.ModelNotFound),
                 "failure_reason_session_busy" to
                     failedPreconditionFailure(FailureReason.SessionBusy),
@@ -160,6 +115,8 @@ class FailureTextTest {
                     "failure_reason_message_not_found",
                     "failure_reason_directory_not_found",
                     "failure_reason_data_dir_forbidden",
+                    "failure_reason_workspace_not_found",
+                    "failure_reason_workspace_in_use",
                     "failure_reason_model_not_found",
                     "failure_reason_session_busy",
                     "failure_reason_api_key_required",
@@ -185,6 +142,10 @@ class FailureTextTest {
                     "failure_field_session_title",
                     "failure_field_message_content",
                     "failure_field_model",
+                    "failure_field_workspace_name",
+                    "failure_field_environment_path",
+                    "failure_field_environment_variable_key",
+                    "failure_field_environment_variable_value",
                     "failure_rule_required",
                     "failure_rule_malformed",
                     "failure_rule_out_of_range",
@@ -269,6 +230,38 @@ class FailureTextTest {
         assertEquals(
             UiText.Resource(resource(GENERAL)),
             otherNotice(generalFailure(), inline)?.text,
+        )
+    }
+
+    @Test
+    fun aFieldTextTellsTheRowsOfAListApart() {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(Field.EnvironmentPath(1), FieldRule.REQUIRED),
+                    violation(Field.EnvironmentVariableKey(0), FieldRule.MALFORMED),
+                )
+            )
+        val pathRequired =
+            UiText.Lines(
+                listOf(
+                    UiText.Resource(
+                        resource("failure_rule_required"),
+                        listOf(UiText.Resource(resource("failure_field_environment_path"))),
+                    )
+                )
+            )
+
+        assertEquals(null, fieldText(failure, Field.EnvironmentPath(0)))
+        assertEquals(pathRequired, fieldText(failure, Field.EnvironmentPath(1)))
+        assertEquals(null, fieldText(failure, Field.EnvironmentVariableValue(0)))
+        assertEquals(
+            pathRequired,
+            otherNotice(
+                    failure,
+                    setOf(Field.EnvironmentPath(0), Field.EnvironmentVariableKey(0)),
+                )
+                ?.text,
         )
     }
 }

@@ -9,3 +9,9 @@ export {
     refreshSessions,
     setSessionDirectories,
 } from "./useSessions";
+export {
+    createWorkspace,
+    deleteWorkspace,
+    useShownPath,
+    useWorkspaces,
+} from "./useWorkspaces";

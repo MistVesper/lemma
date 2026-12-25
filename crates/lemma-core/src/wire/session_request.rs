@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CreateSessionRequest {
-    /// Absolute paths of the existing directories the tools work in; empty generates a
-    /// workspace.
+    /// Absolute paths of the existing directories the tools work in; empty gives the session a
+    /// scratch directory of its own.
     #[serde(default)]
     pub directories: Vec<String>,
 }
@@ -21,7 +21,7 @@ pub struct SetSessionDirectoriesRequest {
     /// Session to change.
     pub session_id: String,
     /// Absolute paths of the existing directories the tools work in, replacing the bound ones;
-    /// empty returns to the generated workspace.
+    /// empty returns to the scratch directory of the session.
     pub directories: Vec<String>,
 }
 

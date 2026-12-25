@@ -17,7 +17,7 @@ use crate::agent::session_watch;
 
 impl<C: Connector> Agent<C> {
     /// Creates a new session bound to `directories`, which `creator` controls; without any, it
-    /// works in a generated workspace.
+    /// works in a scratch directory of its own.
     ///
     /// # Errors
     ///
@@ -124,7 +124,7 @@ impl<C: Connector> Agent<C> {
     }
 
     /// Replaces the directories `session_id` is bound to while idle; an empty list returns it to
-    /// its generated workspace.
+    /// its scratch directory.
     ///
     /// # Errors
     ///

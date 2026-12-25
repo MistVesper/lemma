@@ -156,6 +156,7 @@ mod tests {
         ModelError, ModelRegistry, ModelRequest, RegistryModel, RegistryProvider,
     };
     use lemma_exec::adapter::ReqwestTransport;
+    use lemma_store::environment::EnvironmentService;
     use lemma_store::provider::ProviderService;
     use lemma_store::session::SessionService;
     use uuid::Uuid;
@@ -212,13 +213,15 @@ mod tests {
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-new-models-{}", Uuid::new_v4()));
         let providers = Arc::new(ProviderService::open(&dir, OneListedModel)?);
+        let environment = Arc::new(EnvironmentService::open(&dir)?);
         let sessions = SessionService::open(&dir).await?;
         let agent = Arc::new(Agent::new(
             sessions,
             Arc::clone(&providers),
+            Arc::clone(&environment),
             ReqwestTransport::new()?,
         ));
-        let handler = RequestHandler::new(providers, agent, ConnectionId::ENGINE);
+        let handler = RequestHandler::new(providers, environment, agent, ConnectionId::ENGINE);
 
         let reply = handler
             .call(Request::NewModels(NewModelsRequest {

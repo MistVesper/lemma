@@ -1,4 +1,4 @@
-//! Session flows against `.jsonl` logs, workspaces, and `drafts.json` in a temporary data directory.
+//! Session flows against `.jsonl` logs, scratch directories, and `drafts.json` in a temporary data directory.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -217,7 +217,9 @@ async fn a_session_stores_its_directories_canonical_sorted_and_without_duplicate
     assert!(unbound.directories.is_empty(), "no directory");
     assert_eq!(
         sessions.log_path(bound.id),
-        data.0.join("sessions").join(format!("{}.jsonl", bound.id))
+        dunce::canonicalize(&data.0)?
+            .join("sessions")
+            .join(format!("{}.jsonl", bound.id))
     );
     assert_eq!(
         reopened.find(bound.id).as_ref(),
@@ -229,17 +231,23 @@ async fn a_session_stores_its_directories_canonical_sorted_and_without_duplicate
 }
 
 #[tokio::test]
-async fn the_data_directory_and_its_descendants_cannot_be_bound() -> Result<(), Box<dyn Error>> {
+async fn the_data_directory_and_its_protected_paths_cannot_be_bound() -> Result<(), Box<dyn Error>>
+{
     let home = TempDir::new()?;
     let data = home.0.join("data");
     let sibling = home.0.join("data-sibling");
     fs::create_dir(&sibling)?;
     let sessions = SessionService::open(&data).await?;
-    let nested = data.join("workspaces").join("nested");
-    fs::create_dir_all(&nested)?;
+    let workspaces = data.join("workspaces");
+    let logs = data.join("logs");
+    let scratch = sessions.scratch_path(Uuid::new_v4());
+    for dir in [&workspaces, &logs, &scratch] {
+        fs::create_dir_all(dir)?;
+    }
     let spelled = sibling.join("..").join("data");
+    let escaping = workspaces.join("..").join("logs");
 
-    for path in [&data, &nested, &spelled] {
+    for path in [&data, &workspaces, &logs, &scratch, &spelled, &escaping] {
         let created = sessions.create(&[&sibling, path]).await;
         assert!(
             matches!(&created, Err(SessionError::DataDirForbidden(named)) if *named == path.display().to_string()),
@@ -378,19 +386,19 @@ fn non_unicode_name() -> OsString {
 }
 
 #[tokio::test]
-async fn deleting_removes_the_draft_then_the_log_keeps_the_workspace_and_can_be_retried()
+async fn deleting_removes_the_draft_the_scratch_directory_then_the_log_and_can_be_retried()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     let sessions = SessionService::open(&data.0).await?;
     let kept = sessions.create(&NO_DIRECTORIES).await?;
     append_chain(&sessions, kept.id, 2).await?;
     let doomed = sessions.create(&NO_DIRECTORIES).await?;
-    let workspace = sessions.workspace_path(doomed.id);
+    let scratch = sessions.scratch_path(doomed.id);
     let log_path = sessions.log_path(doomed.id);
     let staged_drafts = data.0.join("drafts.json.tmp");
     sessions.set_draft(Some(doomed.id), "unsent").await?;
-    fs::create_dir_all(&workspace)?;
-    fs::write(workspace.join("kept.txt"), "kept")?;
+    fs::create_dir_all(scratch.join("nested"))?;
+    fs::write(scratch.join("nested").join("note.txt"), "x")?;
 
     fs::create_dir(&staged_drafts)?;
     let blocked_draft = sessions.delete(doomed.id).await;
@@ -400,9 +408,22 @@ async fn deleting_removes_the_draft_then_the_log_keeps_the_workspace_and_can_be_
     );
     assert!(sessions.find(doomed.id).is_some(), "listed");
     assert_eq!(sessions.draft(Some(doomed.id)).await, "unsent");
+    assert!(scratch.exists(), "the scratch directory outlives the draft");
     assert!(log_path.exists(), "the log outlives the draft");
 
     fs::remove_dir(&staged_drafts)?;
+    fs::remove_dir_all(&scratch)?;
+    fs::write(&scratch, "not a directory")?;
+    let blocked_scratch = sessions.delete(doomed.id).await;
+    assert!(
+        matches!(blocked_scratch, Err(SessionError::Store(_))),
+        "{blocked_scratch:?}"
+    );
+    assert!(sessions.find(doomed.id).is_some(), "listed");
+    assert!(log_path.exists(), "the log outlives the scratch directory");
+
+    fs::remove_file(&scratch)?;
+    fs::create_dir(&scratch)?;
     fs::remove_file(&log_path)?;
     fs::create_dir(&log_path)?;
     let blocked_log = sessions.delete(doomed.id).await;
@@ -420,7 +441,7 @@ async fn deleting_removes_the_draft_then_the_log_keeps_the_workspace_and_can_be_
     assert!(matches!(again, Err(SessionError::NotFound)), "{again:?}");
     let listed: Vec<Uuid> = sessions.list_sessions().iter().map(|s| s.id).collect();
     assert_eq!(listed, [kept.id], "only the deleted session is gone");
-    assert_eq!(fs::read_to_string(workspace.join("kept.txt"))?, "kept");
+    assert!(!scratch.exists(), "the scratch directory is gone");
     assert_eq!(logged_messages(&sessions, kept.id).await?.len(), 2);
     let reopened = SessionService::open(&data.0).await?;
     assert_eq!(reopened.list_sessions().len(), 1, "after a restart");

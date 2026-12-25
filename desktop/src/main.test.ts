@@ -88,7 +88,7 @@ vi.mock("./main-window", () => ({
     isTitleBarTheme: () => true,
     loadApp: mocks.loadApp,
     loadFatalPage: mocks.loadFatalPage,
-    titleBarOverlay: vi.fn<() => Record<string, unknown>>(),
+    paintTitleBar: vi.fn<() => void>(),
 }));
 
 const fakeFrame = (url: string): FakeFrame => ({

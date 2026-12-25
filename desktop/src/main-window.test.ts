@@ -117,3 +117,18 @@ it.each([
     expect(mocks.openExternal).not.toHaveBeenCalled();
 });
 
+it("dims the title bar as much as the scrim tokens dim the page", async () => {
+    const { SCRIM_OPACITY } = await open();
+    const tokens = fs.readFileSync(
+        path.join(__dirname, "../../design/tokens.json"),
+        "utf8",
+    );
+
+    const scrims = [
+        ...tokens.matchAll(
+            /"scrim": \{ "\$value": "\{palette\.black-alpha\.(\d+)\}"/gu,
+        ),
+    ].map(([, percent]) => Number(percent) / 100);
+    expect(scrims).toEqual([SCRIM_OPACITY.light, SCRIM_OPACITY.dark]);
+});
+

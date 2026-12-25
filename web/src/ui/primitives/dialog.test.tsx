@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it } from "vitest";
 
+import { useScrimOpen } from "@/ui/hooks/useScrimOpen";
+
 import { Button } from "./button";
 import {
     Dialog,
@@ -37,6 +39,10 @@ function RenameDialog(props: { closeLabel?: string; size?: "default" | "lg" }) {
             </Dialog>
         </>
     );
+}
+
+function ScrimState() {
+    return <p>{useScrimOpen() ? "covered" : "clear"}</p>;
 }
 
 const closed = () =>
@@ -80,4 +86,35 @@ it("closes from its labeled close button", async () => {
 
     await closed();
     expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("reports its scrim while it is open", async () => {
+    const user = userEvent.setup();
+    render(
+        <>
+            <ScrimState />
+            <RenameDialog />
+        </>,
+    );
+    expect(screen.getByText("clear")).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText("covered")).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("clear")).toBeDefined();
+});
+
+it("stays below the desktop titlebar", async () => {
+    const user = userEvent.setup();
+    render(<RenameDialog />);
+    await user.click(screen.getByRole("button", { name: "Rename" }));
+
+    const { className } = await screen.findByRole("dialog");
+    expect(className).toContain(
+        "top-[calc(50%+var(--titlebar-safe-top,0px)/2)]",
+    );
+    expect(className).toContain(
+        "max-h-[calc(100dvh-var(--titlebar-safe-top,0px)-2rem)]",
+    );
 });

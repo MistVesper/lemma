@@ -6,7 +6,13 @@ import { isAppUrl } from "./app-protocol";
 import { fatalPageDataUrl } from "./fatal-page";
 import { themeColors } from "./gen/theme-colors";
 import { TITLEBAR_HEIGHT } from "./titlebar";
-import type { TitleBarTheme } from "./titlebar";
+import type { PageTheme, TitleBarTheme } from "./titlebar";
+
+/** Opacity of the black scrim over each theme, `scrim` in design/tokens.json. */
+export const SCRIM_OPACITY: Record<PageTheme, number> = {
+    light: 0.32,
+    dark: 0.5,
+};
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -30,14 +36,20 @@ export const loadApp = (window: BrowserWindow | null) => {
     });
 };
 
-export const titleBarOverlay = (theme: TitleBarTheme) => ({
-    color: themeColors[theme].background,
-    symbolColor: themeColors[theme].foreground,
-    height: TITLEBAR_HEIGHT,
-});
+/** Colors the window controls for the page. */
+export const paintTitleBar = (window: BrowserWindow, theme: TitleBarTheme) => {
+    try {
+        window.setTitleBarOverlay(titleBarOverlay(theme));
+    } catch (err) {
+        console.error("titlebar overlay rejected:", theme, err);
+    }
+};
 
 export const isTitleBarTheme = (value: unknown): value is TitleBarTheme =>
-    value === "light" || value === "dark";
+    value === "light" ||
+    value === "dark" ||
+    value === "light-dimmed" ||
+    value === "dark-dimmed";
 
 export const createWindow = () => {
     const theme = nativeTheme.shouldUseDarkColors ? "dark" : "light";
@@ -81,6 +93,33 @@ export const createWindow = () => {
     });
     return window;
 };
+
+const pageThemeOf = (theme: TitleBarTheme): PageTheme =>
+    theme === "dark" || theme === "dark-dimmed" ? "dark" : "light";
+
+const titleBarOverlay = (theme: TitleBarTheme) => {
+    const page = pageThemeOf(theme);
+    const { background, foreground } = themeColors[page];
+    const opacity = theme === page ? 0 : SCRIM_OPACITY[page];
+    return {
+        color: underScrim(background, opacity),
+        symbolColor: underScrim(foreground, opacity),
+        height: TITLEBAR_HEIGHT,
+    };
+};
+
+/** The `#rrggbb` color under a black scrim of `opacity`. */
+const underScrim = (color: string, opacity: number): string =>
+    `#${[1, 3, 5]
+        .map((start) =>
+            Math.round(
+                Number.parseInt(color.slice(start, start + 2), 16) *
+                    (1 - opacity),
+            )
+                .toString(16)
+                .padStart(2, "0"),
+        )
+        .join("")}`;
 
 const openExternalLink = (url: string) => {
     const target = URL.parse(url);

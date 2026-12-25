@@ -1,6 +1,7 @@
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import * as React from "react";
 
+import { trackScrim } from "@/ui/hooks/useScrimOpen";
 import { cn } from "@/ui/lib/cn";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -24,6 +25,7 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
 function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
     return (
         <SheetPrimitive.Backdrop
+            ref={trackScrim}
             data-slot="sheet-overlay"
             className={cn(
                 "fixed inset-0 z-50 bg-scrim transition-opacity duration-slow ease-enter data-ending-style:opacity-0 data-ending-style:duration-base data-ending-style:ease-exit data-starting-style:opacity-0",

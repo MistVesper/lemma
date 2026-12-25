@@ -138,6 +138,7 @@ export {
     TooltipProvider,
     TooltipTrigger,
 } from "./primitives/tooltip";
+export { useScrimOpen } from "./hooks/useScrimOpen";
 export { useSidebar } from "./hooks/useSidebar";
 export { cn } from "./lib/cn";
 export { formatClockTime, formatDuration } from "./lib/format-duration";

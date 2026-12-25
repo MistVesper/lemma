@@ -15,7 +15,7 @@ import {
     isTitleBarTheme,
     loadApp,
     loadFatalPage,
-    titleBarOverlay,
+    paintTitleBar,
 } from "./main-window";
 
 if (started) {
@@ -42,13 +42,8 @@ ipcMain.on("set-titlebar", (_event, theme: unknown) => {
         return;
     }
     const window = activeWindow();
-    if (window === null) {
-        return;
-    }
-    try {
-        window.setTitleBarOverlay(titleBarOverlay(theme));
-    } catch (err) {
-        console.error("titlebar overlay rejected:", theme, err);
+    if (window !== null) {
+        paintTitleBar(window, theme);
     }
 });
 

@@ -54,10 +54,10 @@ class NewProviderViewModelTest {
         api.onCreateProvider = { stored }
         val viewModel = viewModel()
         viewModel.apiFormat = ApiFormat.ANTHROPIC_MESSAGES
-        viewModel.identifier = " my proxy "
+        viewModel.changeIdentifier(" my proxy ")
         viewModel.name = "  "
         viewModel.apiKey = " sk-1 "
-        viewModel.baseUrl = " https://api.example.com "
+        viewModel.changeBaseUrl(" https://api.example.com ")
         viewModel.apiPath = " /v1/messages "
 
         viewModel.save()
@@ -82,9 +82,9 @@ class NewProviderViewModelTest {
     @Test
     fun aNamedProviderKeepsItsNameAndSavesOnce() = runTest {
         val viewModel = viewModel()
-        viewModel.identifier = "proxy"
+        viewModel.changeIdentifier("proxy")
         viewModel.name = " Proxy "
-        viewModel.baseUrl = "https://api.example.com"
+        viewModel.changeBaseUrl("https://api.example.com")
 
         viewModel.save()
         viewModel.save()
@@ -109,8 +109,8 @@ class NewProviderViewModelTest {
         val failure = fieldFailure(listOf(violation(Field.ProviderIdentifier, FieldRule.TAKEN)))
         api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
-        viewModel.identifier = "openai"
-        viewModel.baseUrl = "https://api.example.com/v1"
+        viewModel.changeIdentifier("openai")
+        viewModel.changeBaseUrl("https://api.example.com/v1")
 
         viewModel.save()
         advanceUntilIdle()
@@ -127,8 +127,8 @@ class NewProviderViewModelTest {
         val failure = fieldFailure(listOf(violation(Field.ProviderBaseUrl, FieldRule.MALFORMED)))
         api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
-        viewModel.identifier = "openai"
-        viewModel.baseUrl = "ftp://files.example.com"
+        viewModel.changeIdentifier("openai")
+        viewModel.changeBaseUrl("ftp://files.example.com")
 
         viewModel.save()
         advanceUntilIdle()
@@ -150,8 +150,8 @@ class NewProviderViewModelTest {
             )
         api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
-        viewModel.identifier = "openai"
-        viewModel.baseUrl = "https://api.example.com/v1"
+        viewModel.changeIdentifier("openai")
+        viewModel.changeBaseUrl("https://api.example.com/v1")
 
         viewModel.save()
         advanceUntilIdle()
@@ -176,8 +176,8 @@ class NewProviderViewModelTest {
         val failure = generalFailure("store is locked")
         api.onCreateProvider = { throw ServiceException(failure) }
         val viewModel = viewModel()
-        viewModel.identifier = "openai"
-        viewModel.baseUrl = "https://api.example.com/v1"
+        viewModel.changeIdentifier("openai")
+        viewModel.changeBaseUrl("https://api.example.com/v1")
 
         viewModel.save()
         advanceUntilIdle()
@@ -195,17 +195,41 @@ class NewProviderViewModelTest {
             if (failing) throw ServiceException(failure) else sampleProvider("openai")
         }
         val viewModel = viewModel()
-        viewModel.identifier = "openai"
+        viewModel.changeIdentifier("openai")
 
         viewModel.save()
         advanceUntilIdle()
         failing = false
-        viewModel.baseUrl = "https://api.example.com/v1"
+        viewModel.changeBaseUrl("https://api.example.com/v1")
         viewModel.save()
         advanceUntilIdle()
 
         assertNull(viewModel.baseUrlError)
         assertNull(viewModel.error)
         assertEquals("openai", viewModel.created?.id)
+    }
+
+    @Test
+    fun editingAFieldClearsItsViolationAndKeepsTheOther() = runTest {
+        val failure =
+            fieldFailure(
+                listOf(
+                    violation(Field.ProviderIdentifier, FieldRule.REQUIRED),
+                    violation(Field.ProviderBaseUrl, FieldRule.REQUIRED),
+                )
+            )
+        api.onCreateProvider = { throw ServiceException(failure) }
+        val viewModel = viewModel()
+        viewModel.save()
+        advanceUntilIdle()
+
+        viewModel.changeIdentifier("o")
+        assertEquals("o", viewModel.identifier)
+        assertNull(viewModel.identifierError)
+        assertEquals(fieldText(failure, Field.ProviderBaseUrl), viewModel.baseUrlError)
+
+        viewModel.changeBaseUrl("h")
+        assertEquals("h", viewModel.baseUrl)
+        assertNull(viewModel.baseUrlError)
     }
 }

@@ -95,6 +95,24 @@ it("adds code actions beside the copy button of fenced code blocks", async () =>
     ]);
 });
 
+it("starts all new words of a fast stream at once and briefly", () => {
+    const row = `| ${"cell ".repeat(40)}| ${"值".repeat(40)} |\n`;
+    const { container } = render(
+        <Markdown streaming>
+            {`| a | b |\n| --- | --- |\n${row.repeat(10)}`}
+        </Markdown>,
+    );
+
+    const words = [
+        ...container.querySelectorAll<HTMLElement>("td [data-sd-animate]"),
+    ];
+    expect(words.length).toBeGreaterThan(500);
+    for (const word of words) {
+        expect(word.style.getPropertyValue("--sd-delay")).toBe("");
+        expect(word.style.getPropertyValue("--sd-duration")).toBe("120ms");
+    }
+});
+
 it("shows long code blocks without a height cap", async () => {
     const { container } = render(
         <Markdown>{`\`\`\`ts\n${"x;\n".repeat(200)}\`\`\``}</Markdown>,

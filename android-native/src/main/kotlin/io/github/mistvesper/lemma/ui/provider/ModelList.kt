@@ -75,13 +75,15 @@ internal fun ModelList(
             color = LemmaTheme.colors.subtleForeground,
             modifier = Modifier.padding(top = 4.dp),
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        LemmaTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = stringResource(R.string.provider_model_search_placeholder),
-            leadingIcon = R.drawable.icon_search,
-        )
+        if (models.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            LemmaTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = stringResource(R.string.provider_model_search_placeholder),
+                leadingIcon = R.drawable.icon_search,
+            )
+        }
         if (adding) {
             Spacer(modifier = Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +111,11 @@ internal fun ModelList(
         Spacer(modifier = Modifier.height(12.dp))
         if (visible.isEmpty()) {
             Text(
-                text = stringResource(R.string.provider_no_models),
+                text =
+                    stringResource(
+                        if (models.isEmpty()) R.string.provider_empty_models
+                        else R.string.provider_no_models
+                    ),
                 style = LemmaTheme.typography.body,
                 color = LemmaTheme.colors.mutedForeground,
                 modifier = Modifier.padding(vertical = 8.dp),

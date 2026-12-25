@@ -71,3 +71,7 @@ common:
     platforms: [web, android]
     en: "Settings"
     zh: "设置"
+  wrapLines:
+    platforms: [web]
+    en: "Wrap lines"
+    zh: "自动换行"

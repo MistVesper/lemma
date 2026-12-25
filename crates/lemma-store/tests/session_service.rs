@@ -532,11 +532,6 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     let m3 = tool_result_entry(Some(m1.id), "c1", "bash", at(25));
     append_messages(&sessions, session.id, &[&m0, &m1, &m2, &m3]).await?;
     for record in [
-        SessionEntry::Label {
-            target_id: m0.id,
-            label: Some("root".to_owned()),
-            created_at: at(30),
-        },
         SessionEntry::Leaf {
             leaf_id: Some(m2.id),
             updated_at: at(40),
@@ -544,6 +539,11 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
         SessionEntry::SessionInfo {
             title: "Plans".to_owned(),
             updated_at: at(50),
+        },
+        SessionEntry::Label {
+            target_id: m0.id,
+            label: Some("root".to_owned()),
+            created_at: at(60),
         },
     ] {
         append(&sessions, session.id, &[record]).await?;
@@ -554,7 +554,11 @@ async fn a_parsed_log_replays_messages_labels_title_and_the_active_leaf()
     assert_eq!(ids, [m0.id, m1.id, m2.id, m3.id], "append order");
     assert_eq!(replayed.leaf_id, Some(m2.id), "active leaf");
     assert_eq!(replayed.title, "Plans");
-    assert_eq!(replayed.updated_at, at(50), "latest entry timestamp");
+    assert_eq!(
+        replayed.updated_at,
+        at(40),
+        "a rename and a label leave the time of the leaf"
+    );
     assert_eq!(
         messages[0].label.as_deref(),
         Some("root"),

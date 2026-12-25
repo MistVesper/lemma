@@ -113,7 +113,6 @@ fn the_locked_composer_follows_the_draft_as_it_is_written() {
 
     assert_eq!(list(&mut host, listed("a1", "h")), [replaces("h")]);
     assert_eq!(list(&mut host, listed("a1", "hello")), [replaces("hello")]);
-    assert_eq!(list(&mut host, listed("a1", "hello")), [], "it is shown");
     let other = Session {
         id: "s2".to_owned(),
         ..listed("x9", "other")
@@ -191,17 +190,17 @@ fn another_leaf_or_a_label_of_the_other_client_is_loaded_once() {
     assert_eq!(host.questions(), ["q1"]);
     assert_eq!(host.effects(), []);
 
-    let labeled = Session {
-        updated_at: 2,
-        ..listed("a1", "")
-    };
-    assert!(is_load(&list(&mut host, labeled.clone())));
+    assert!(is_load(&list(&mut host, listed("a1", ""))), "a label");
     host.reply(3, Reply::ListMessages(moved));
-    let typed = Session {
-        draft: "typing".to_owned(),
-        ..labeled
+    assert_eq!(
+        list(&mut host, listed("a1", "typing")),
+        [replaces("typing")]
+    );
+    let renamed = Session {
+        title: "Plans".to_owned(),
+        ..listed("a1", "typing")
     };
-    assert_eq!(list(&mut host, typed), [replaces("typing")]);
+    assert_eq!(list(&mut host, renamed), []);
 }
 
 #[test]

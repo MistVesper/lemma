@@ -12,6 +12,6 @@ pub struct Session {
     pub leaf_id: Option<Uuid>,
     /// Canonical paths of the bound directories, sorted and without duplicates.
     pub directories: Vec<String>,
-    /// Last modification timestamp.
+    /// When the messages, the active leaf, or the directories last changed.
     pub updated_at: DateTime<Utc>,
 }

@@ -16,7 +16,8 @@ pub struct Session {
     /// Active leaf message; absent when the session has no active path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leaf_id: Option<String>,
-    /// When the session last changed.
+    /// When the messages, the active leaf, or the directories last changed; renames and labels
+    /// leave it alone.
     pub updated_at: i64,
     /// Absolute directories the session's tools work in, sorted and without duplicates; empty
     /// for the scratch directory of the session.

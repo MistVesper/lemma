@@ -14,15 +14,7 @@ use crate::touched::Touched;
 
 use super::SessionSurface;
 
-/// Where the session list says the session stands.
-#[derive(Debug)]
-pub(super) struct ListedState {
-    active_message_id: Option<String>,
-    leaf_id: Option<String>,
-    updated_at: i64,
-}
-
-/// What the last [`ListedState`] asks of the loaded messages.
+/// What the last row of the session list asks of the loaded messages.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Follow {
     /// They are up to date.
@@ -30,7 +22,8 @@ pub(super) enum Follow {
     Nothing,
     /// They may lack a turn or another leaf.
     Compare,
-    /// One of them changed in place, as a label does.
+    /// One of them changed in place, as a label does: while this client only observes, the engine
+    /// sent the row of the idle session again unchanged.
     Reload,
 }
 
@@ -61,7 +54,7 @@ impl SessionSurface {
         }
         let follow = mem::take(&mut self.follow);
         let tree = &self.transcript.tree;
-        let is_behind = self.listed_state.as_ref().is_some_and(|listed| {
+        let is_behind = self.last_row.as_ref().is_some_and(|listed| {
             follow == Follow::Reload
                 || match &listed.active_message_id {
                     Some(message_id) => tree.find(message_id).is_none(),
@@ -182,7 +175,7 @@ impl SessionSurface {
             self.outbox.send(Request::ReleaseControl(request));
         }
         self.control = ComposerControl::Active;
-        self.listed_state = None;
+        self.last_row = None;
         self.follow = Follow::Nothing;
     }
 
@@ -213,17 +206,10 @@ impl SessionSurface {
     }
 
     fn remember(&mut self, session: &Session) {
-        let state = ListedState {
-            active_message_id: session.active_message_id.clone(),
-            leaf_id: session.leaf_id.clone(),
-            updated_at: session.updated_at,
-        };
-        let is_edited = self.listed_state.replace(state).is_some_and(|before| {
-            before.active_message_id.is_none()
-                && session.active_message_id.is_none()
-                && before.leaf_id == session.leaf_id
-                && before.updated_at != session.updated_at
-        });
+        let is_edited = !self.is_active()
+            && session.active_message_id.is_none()
+            && self.last_row.as_ref() == Some(session);
+        self.last_row = Some(session.clone());
         let follow = if is_edited {
             Follow::Reload
         } else {

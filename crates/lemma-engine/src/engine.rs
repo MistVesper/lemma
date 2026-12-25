@@ -3,10 +3,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lemma_core::wire::{Reply, Request, WatchRequest};
+use lemma_core::wire::{Reply, Request, ShellOption, WatchRequest};
 use lemma_core::{Failure, FailureReason};
 use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
-use lemma_exec::tool::CancelToken;
+use lemma_exec::tool::{CancelToken, HostShell};
 use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::{ProviderError, ProviderService};
 use lemma_store::session::SessionService;
@@ -57,7 +57,7 @@ impl Engine {
             .await
             .map(Arc::new)
             .map_err(EngineOpenError::Providers)?;
-        let environment = EnvironmentService::open(data_dir)
+        let environment = EnvironmentService::open(data_dir, available_shells())
             .map(Arc::new)
             .map_err(EngineOpenError::Environment)?;
         let sessions = SessionService::open(data_dir)
@@ -228,6 +228,16 @@ impl EngineInner {
         let _idle = self.local_calls.write().await;
         self.agent.wait_all_idle().await;
     }
+}
+
+fn available_shells() -> Vec<ShellOption> {
+    HostShell::installed()
+        .iter()
+        .map(|shell| ShellOption {
+            id: shell.id().to_owned(),
+            label: shell.label().to_owned(),
+        })
+        .collect()
 }
 
 async fn open_providers(

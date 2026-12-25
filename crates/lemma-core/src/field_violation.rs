@@ -49,6 +49,8 @@ pub enum Field {
     Model,
     /// Name of a workspace.
     WorkspaceName,
+    /// Shell that runs commands.
+    EnvironmentShell,
     /// Directory added to `PATH`.
     EnvironmentPath {
         /// Row in the list of directories.

@@ -9,6 +9,7 @@ use tokio::{fs, time};
 use crate::tool::cancel_token::CancelToken;
 use crate::tool::exec_env::{CommandStop, ExecCommandResult, ExecEnv};
 use crate::tool::exec_environment::ExecEnvironment;
+use crate::tool::host_shell::HostShell;
 use crate::tool::output_capture::OutputCapture;
 use crate::tool::process_tree::{self, ProcessTree};
 use crate::tool::tool_error::ToolError;
@@ -33,9 +34,6 @@ pub struct LocalExecEnv {
 }
 
 impl LocalExecEnv {
-    /// The shell commands run in.
-    pub const SHELL: &str = process_tree::SHELL;
-
     /// Opens an environment confined to the canonical forms of `roots`, whose
     /// commands run with `environment` and stop when `cancel` fires. A `forbidden_dir`
     /// that does not exist is kept as given.
@@ -82,6 +80,12 @@ impl LocalExecEnv {
     #[must_use]
     pub fn roots(&self) -> &[PathBuf] {
         &self.roots
+    }
+
+    /// The shell that runs commands.
+    #[must_use]
+    pub fn shell(&self) -> &HostShell {
+        &self.environment.shell
     }
 
     async fn resolve(&self, path: &Path) -> Result<PathBuf, ToolError> {
@@ -218,7 +222,7 @@ impl ExecEnv for LocalExecEnv {
         on_output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ExecCommandResult, ToolError> {
         let workdir = self.resolve_workdir(workdir).await?;
-        let mut shell = process_tree::shell_command(command);
+        let mut shell = self.environment.shell.command(command);
         shell
             .current_dir(workdir)
             .stdin(Stdio::null())

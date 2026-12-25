@@ -114,6 +114,7 @@ impl<C: Connector> Agent<C> {
             delivery: req.delivery,
             branch: req.branch,
             directories: directory_names(tools.env.roots()),
+            shell: tools.env.shell().id(),
             cancel: cancel.clone(),
         };
         let open_sessions = Arc::clone(&self.open_sessions);

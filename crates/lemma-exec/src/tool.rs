@@ -10,8 +10,8 @@
 //!   both rejected. With several roots, every path must be absolute. The engine
 //!   data directory is out of reach below a root that contains it; only a root
 //!   inside it gives access to that root.
-//! - [`BashTool`] runs commands in `workdir`, by default the only root (`cmd /C`
-//!   on Windows, `sh -c` elsewhere), with a 1–3600 s timeout (default 300 s) and
+//! - [`BashTool`] runs commands in `workdir`, by default the only root, in the
+//!   [`HostShell`] of [`ExecEnvironment`], with a 1–3600 s timeout (default 300 s) and
 //!   retains the first and last 16 KB of each output stream. After the command
 //!   exits, output from processes it left running is read for up to 200 ms, then its whole
 //!   process tree is terminated. On timeout or cancellation the tree gets
@@ -33,9 +33,11 @@ mod exec_env;
 mod exec_environment;
 mod host_directory_error;
 mod host_directory_list;
+mod host_shell;
 mod local_exec_env;
 mod output_capture;
 mod process_tree;
+mod shell_detection;
 mod tool_error;
 mod tool_registry;
 mod web;
@@ -47,6 +49,7 @@ pub use exec_env::{CommandStop, ExecCommandResult, ExecEnv};
 pub use exec_environment::ExecEnvironment;
 pub use host_directory_error::HostDirectoryError;
 pub use host_directory_list::{HostDirectoryEntry, HostDirectoryList, list_host_directories};
+pub use host_shell::HostShell;
 pub use local_exec_env::LocalExecEnv;
 pub use tool_error::ToolError;
 pub use tool_registry::ToolRegistry;

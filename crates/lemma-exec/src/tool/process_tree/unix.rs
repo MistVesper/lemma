@@ -5,19 +5,12 @@ use std::time::Duration;
 use tokio::process::{Child, Command};
 use tokio::time;
 
-pub(crate) const SHELL: &str = "sh";
 const STOP_GRACE: Duration = Duration::from_secs(2);
 const GROUP_EXIT_POLL: Duration = Duration::from_millis(50);
 const REAP_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) struct ProcessTree {
     pid: u32,
-}
-
-pub(crate) fn shell_command(command: &str) -> Command {
-    let mut cmd = Command::new(SHELL);
-    cmd.arg("-c").arg(command);
-    cmd
 }
 
 impl ProcessTree {

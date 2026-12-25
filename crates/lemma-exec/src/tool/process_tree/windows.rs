@@ -20,17 +20,10 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::core::BOOL;
 
-pub(crate) const SHELL: &str = "cmd";
 const REAP_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) struct ProcessTree {
     job: OwnedHandle,
-}
-
-pub(crate) fn shell_command(command: &str) -> Command {
-    let mut cmd = Command::new(SHELL);
-    cmd.arg("/C").arg(command);
-    cmd
 }
 
 impl ProcessTree {

@@ -14,7 +14,12 @@ type NameOf<Variant> = Variant extends string
 export type FieldName = NameOf<Field>;
 
 /** Name of a field in the rows of the environment form. */
-export type EnvironmentRowField = Extract<FieldName, `environment_${string}`>;
+export type EnvironmentRowField = Extract<
+    FieldName,
+    | "environment_path"
+    | "environment_variable_key"
+    | "environment_variable_value"
+>;
 
 type PlainReason = Extract<FailureReason, string>;
 
@@ -68,6 +73,7 @@ const FIELD_KEYS = {
     message_content: "failure.field.messageContent",
     model: "failure.field.model",
     workspace_name: "failure.field.workspaceName",
+    environment_shell: "failure.field.environmentShell",
     environment_path: "failure.field.environmentPath",
     environment_variable_key: "failure.field.environmentVariableKey",
     environment_variable_value: "failure.field.environmentVariableValue",

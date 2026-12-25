@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::{StreamExt, stream};
-use lemma_core::wire::EnvVar;
+use lemma_core::wire::{EnvVar, UpdateEnvironmentRequest};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
     Message, ModelCapabilities, ModelError, ModelRegistry, ModelRequest, ParamDomain, ParamSpec,
@@ -31,7 +31,9 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::common::{NO_DIRECTORIES, logged_messages, text_block, until_idle, watch_events};
+use crate::common::{
+    NO_DIRECTORIES, default_shell, logged_messages, text_block, until_idle, watch_events,
+};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -208,7 +210,7 @@ impl Setup {
             provider_id,
             sessions: SessionService::open(&data.0).await?,
             providers: Arc::new(providers),
-            environment: Arc::new(EnvironmentService::open(&data.0)?),
+            environment: Arc::new(EnvironmentService::open(&data.0, default_shell())?),
             requests,
             _data: data,
         })
@@ -290,7 +292,11 @@ async fn commands_get_the_configured_environment_and_the_context_leaves_it_out()
     };
     setup
         .environment
-        .update(&["/lemma-extra-bin".to_owned()], &[variable])
+        .update(&UpdateEnvironmentRequest {
+            shell: None,
+            extra_path: vec!["/lemma-extra-bin".to_owned()],
+            variables: vec![variable],
+        })
         .await?;
 
     run_and_watch(&agent, setup.request(session_id)).await?;
@@ -562,7 +568,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
 
     let started = agent
@@ -649,7 +655,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(
         sessions.clone(),
         providers,
@@ -740,7 +746,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
 
     assert_eq!(agent.active_message_id(session_id), None);
@@ -956,7 +962,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let scratch = sessions.scratch_path(session_id);
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(
         sessions.clone(),
         providers,

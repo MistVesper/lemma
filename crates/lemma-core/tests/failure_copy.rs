@@ -130,6 +130,7 @@ fn expected_keys() -> BTreeSet<&'static str> {
         Field::MessageContent => Some("failure.field.messageContent"),
         Field::Model => Some("failure.field.model"),
         Field::WorkspaceName => Some("failure.field.workspaceName"),
+        Field::EnvironmentShell => Some("failure.field.environmentShell"),
         Field::EnvironmentPath { .. } => Some("failure.field.environmentPath"),
         Field::EnvironmentVariableKey { .. } => Some("failure.field.environmentVariableKey"),
         Field::EnvironmentVariableValue { .. } => Some("failure.field.environmentVariableValue"),

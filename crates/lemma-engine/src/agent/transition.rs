@@ -32,6 +32,8 @@ pub(crate) struct UserInput<A> {
     pub(crate) branch: BranchTarget,
     /// Directories the tools of the run this input starts work in.
     pub(crate) directories: Arc<[String]>,
+    /// Id of the shell that runs the commands of the run this input starts.
+    pub(crate) shell: &'static str,
     /// Token of the run this input starts when the session is idle.
     pub(crate) cancel: CancelToken,
 }
@@ -93,6 +95,7 @@ pub(crate) fn accept<A>(
             steer: VecDeque::new(),
             follow_up: VecDeque::new(),
             directories: input.directories,
+            shell: input.shell,
             cancel: input.cancel,
         });
         return Ok(draft.change);
@@ -239,6 +242,7 @@ mod tests {
         tree: LoadedTree,
         run: Option<Run<()>>,
         directories: Vec<String>,
+        shell: &'static str,
         now: DateTime<FixedOffset>,
         ids: u128,
     }
@@ -256,6 +260,7 @@ mod tests {
                 tree: LoadedTree::from_session(meta, Vec::new()),
                 run: None,
                 directories: vec!["/work".to_owned()],
+                shell: "bash",
                 now: at(NOW).fixed_offset(),
                 ids: 9000,
             }
@@ -278,6 +283,7 @@ mod tests {
                 delivery,
                 branch,
                 directories: self.directories.clone().into(),
+                shell: self.shell,
                 cancel: CancelToken::new(),
             };
             accept(&self.tree, self.run.as_ref(), input, self.now, Uuid::nil)
@@ -514,6 +520,13 @@ mod tests {
         session.now += TimeDelta::days(1);
         let next_day = session.accept(2, InputDelivery::Start, BranchTarget::ActiveLeaf)?;
         assert_eq!(recorded(&next_day), Some(("/work", "1970-01-02")));
+        session.apply(next_day);
+        session.report(text_step(12))?;
+
+        session.shell = "zsh";
+        let other_shell = session.accept(3, InputDelivery::Start, BranchTarget::ActiveLeaf)?;
+        let update = other_shell.messages[0].context_update.as_ref();
+        assert_eq!(update.ok_or("no context")?.values["shell"], "zsh");
         Ok(())
     }
 

@@ -67,6 +67,7 @@ private fun fieldId(field: Field): Int =
         Field.MessageContent -> R.string.failure_field_message_content
         Field.Model -> R.string.failure_field_model
         Field.WorkspaceName -> R.string.failure_field_workspace_name
+        Field.EnvironmentShell -> R.string.failure_field_environment_shell
         is Field.EnvironmentPath -> R.string.failure_field_environment_path
         is Field.EnvironmentVariableKey -> R.string.failure_field_environment_variable_key
         is Field.EnvironmentVariableValue -> R.string.failure_field_environment_variable_value

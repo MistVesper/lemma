@@ -14,10 +14,7 @@ impl<C: Connector> RequestHandler<C> {
         &self,
         request: &UpdateEnvironmentRequest,
     ) -> Result<Environment, Failure> {
-        let updated = self
-            .environment
-            .update(&request.extra_path, &request.variables)
-            .await;
+        let updated = self.environment.update(request).await;
         updated.map_err(from_environment)
     }
 }

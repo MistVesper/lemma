@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use lemma_core::wire::Environment;
-use lemma_exec::tool::ExecEnvironment;
+use lemma_exec::tool::{ExecEnvironment, HostShell};
 use lemma_store::session::SessionService;
 use tokio::fs;
 
@@ -44,8 +44,8 @@ impl HostPlaces {
     }
 }
 
-/// The environment of commands that run in `roots`: the one the user configured, with a home
-/// and a temporary directory where `host` has none.
+/// The shell and environment of commands that run in `roots`: those the user configured, with a
+/// home and a temporary directory where `host` has none.
 ///
 /// # Errors
 ///
@@ -67,6 +67,7 @@ pub(super) async fn command_environment(
     };
     let variables = configured.variables.into_iter();
     Ok(ExecEnvironment {
+        shell: HostShell::resolve(&configured.resolved_shell),
         extra_path: configured
             .extra_path
             .into_iter()
@@ -125,11 +126,13 @@ mod tests {
         let data = env::temp_dir().join(format!("lemma-command-env-{}", Uuid::new_v4()));
         let sessions = SessionService::open(&data).await?;
         let configured = Environment {
+            resolved_shell: HostShell::default().id().to_owned(),
             extra_path: vec!["/opt/bin".to_owned()],
             variables: vec![EnvVar {
                 key: "FOO".to_owned(),
                 value: "bar".to_owned(),
             }],
+            ..Environment::default()
         };
         let (one, two) = ([PathBuf::from("/a")], ["/a", "/b"].map(PathBuf::from));
 
@@ -141,6 +144,7 @@ mod tests {
         fs::remove_dir_all(&data)?;
 
         let expected = ExecEnvironment {
+            shell: HostShell::default(),
             extra_path: vec![PathBuf::from("/opt/bin")],
             variables: vec![("FOO".to_owned(), "bar".to_owned())],
             fallback_home: None,

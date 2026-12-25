@@ -112,6 +112,7 @@ mod tests {
                 delivery,
                 branch,
                 directories: Arc::default(),
+                shell: "sh",
                 cancel: CancelToken::new(),
             };
             let run = self.run.as_ref();
@@ -328,6 +329,7 @@ mod tests {
             steer: VecDeque::new(),
             follow_up: VecDeque::new(),
             directories: Arc::default(),
+            shell: "sh",
             cancel: CancelToken::new(),
         });
 

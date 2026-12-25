@@ -4,6 +4,6 @@ mod unix;
 mod windows;
 
 #[cfg(not(windows))]
-pub(crate) use unix::{ProcessTree, SHELL, shell_command, terminate_tree};
+pub(crate) use unix::{ProcessTree, terminate_tree};
 #[cfg(windows)]
-pub(crate) use windows::{ProcessTree, SHELL, shell_command, terminate_tree};
+pub(crate) use windows::{ProcessTree, terminate_tree};

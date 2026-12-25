@@ -16,15 +16,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mistvesper.lemma.R
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import io.github.mistvesper.lemma.ui.components.FailureNoticeText
+import io.github.mistvesper.lemma.ui.components.LemmaConfirmDialog
 import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 import io.github.mistvesper.lemma.ui.components.LemmaTopBar
 import io.github.mistvesper.lemma.ui.components.LoadFailure
@@ -32,6 +39,7 @@ import io.github.mistvesper.lemma.ui.components.SaveBar
 
 /**
  * The page of the environment of the commands the tools run, with a save bar while it is edited.
+ * Leaving the page with unsaved edits asks to discard them first.
  */
 @Composable
 internal fun EnvironmentScreen(
@@ -40,10 +48,20 @@ internal fun EnvironmentScreen(
     modifier: Modifier = Modifier,
 ) {
     val snackbar = remember { SnackbarHostState() }
+    var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
     SavedSnackbar(viewModel.justSaved, snackbar, viewModel::dismissSaved)
 
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = viewModel.dirty,
+        onBackCompleted = { confirmingDiscard = true },
+    )
+
     Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
-        LemmaTopBar(title = stringResource(R.string.settings_environment), onBack = onBack)
+        LemmaTopBar(
+            title = stringResource(R.string.settings_environment),
+            onBack = { if (viewModel.dirty) confirmingDiscard = true else onBack() },
+        )
         FailureNoticeText(
             viewModel.actionError,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -105,6 +123,22 @@ internal fun EnvironmentScreen(
                 onCancel = viewModel::discardEdits,
             )
         }
+    }
+
+    if (confirmingDiscard) {
+        LemmaConfirmDialog(
+            title = stringResource(R.string.provider_discard_title),
+            description = stringResource(R.string.environment_discard_description),
+            confirmLabel = stringResource(R.string.provider_discard),
+            dismissLabel = stringResource(R.string.provider_keep_editing),
+            destructive = true,
+            onConfirm = {
+                confirmingDiscard = false
+                viewModel.discardEdits()
+                onBack()
+            },
+            onDismiss = { confirmingDiscard = false },
+        )
     }
 }
 

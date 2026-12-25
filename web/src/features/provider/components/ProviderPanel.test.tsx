@@ -727,6 +727,45 @@ it("switches a predefined provider to another format with its own endpoint and m
     });
 });
 
+it("keeps an unsaved API key and name when a predefined provider switches format", async () => {
+    const user = userEvent.setup();
+    const saved = multiFormatProvider();
+    rpc.listProviders.mockResolvedValue({
+        providers: [saved],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    rpc.updateProvider.mockResolvedValue({
+        ...saved,
+        apiFormat: "openai-chat-completions",
+        baseUrl: "https://api.deepseek.com",
+    });
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+
+    await user.type(screen.getByLabelText("API key"), "-new");
+    await user.type(screen.getByLabelText("Provider name"), " work");
+    await user.type(screen.getByLabelText("Base URL"), "/unsaved");
+    await pickFormat("OpenAI Chat Completions");
+
+    await vi.waitFor(() => {
+        expect(screen.getByLabelText("Base URL")).toHaveProperty(
+            "value",
+            "https://api.deepseek.com",
+        );
+    });
+    expect(screen.getByLabelText("API key")).toHaveProperty(
+        "value",
+        "sk-ds-new",
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
+        id: "deepseek-id",
+        apiKey: "sk-ds-new",
+        name: "DeepSeek work",
+    });
+});
+
 it("keeps the format and unsaved edits when switching is refused", async () => {
     const user = userEvent.setup();
     rpc.listProviders.mockResolvedValue({

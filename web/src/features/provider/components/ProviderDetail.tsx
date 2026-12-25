@@ -44,10 +44,10 @@ interface ProviderDetailProps {
     onDelete: () => Promise<void>;
 }
 
-/** Unsaved connection settings of the API format they were typed for. */
-interface ConnectionDraft {
+/** Unsaved endpoint settings of the API format they were typed for. */
+interface EndpointDraft {
     apiFormat: ApiFormat;
-    values: ConnectionValues;
+    values: Pick<ConnectionValues, "baseUrl" | "apiPath" | "modelsPath">;
 }
 
 const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
@@ -55,8 +55,9 @@ const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
 /**
  * Settings canvas of one predefined or custom provider: API format, connection
  * fields, model list, diagnostics, preset reset while modified, and custom
- * deletion. Switching the format applies at once and discards unsaved edits,
- * because each format has its own endpoint and models.
+ * deletion. Switching the format applies at once and discards unsaved endpoint
+ * edits, because each format has its own endpoint and models; edits of the name
+ * and the API key, which the formats share, stay.
  */
 export function ProviderDetail({
     index,
@@ -81,15 +82,23 @@ export function ProviderDetail({
         apiPath: provider.apiPath,
         modelsPath: provider.modelsPath,
     };
-    const [draft, setDraft] = useState<ConnectionDraft | null>(null);
+    const [apiKeyDraft, setApiKeyDraft] = useState<string | null>(null);
+    const [endpointDraft, setEndpointDraft] = useState<EndpointDraft | null>(
+        null,
+    );
     const [nameDraft, setNameDraft] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<ClientFailure | undefined>(
         undefined,
     );
 
-    const values =
-        draft?.apiFormat === provider.apiFormat ? draft.values : saved;
+    const values: ConnectionValues = {
+        ...saved,
+        ...(endpointDraft?.apiFormat === provider.apiFormat
+            ? endpointDraft.values
+            : {}),
+        apiKey: apiKeyDraft ?? provider.apiKey,
+    };
     const name = nameDraft ?? provider.name;
     const nextName = name.trim() === "" ? provider.identifier : name.trim();
     const connPatch = connectionPatch(values, saved);
@@ -101,23 +110,24 @@ export function ProviderDetail({
     const missingKey = predefined && provider.apiKey === "";
 
     const discardDrafts = () => {
-        setDraft(null);
+        setApiKeyDraft(null);
+        setEndpointDraft(null);
         setNameDraft(null);
     };
 
-    const run = async (action: () => Promise<void>) => {
+    const run = async (action: () => Promise<void>, onSuccess: () => void) => {
         setFailure(undefined);
         try {
             await action();
-            discardDrafts();
+            onSuccess();
         } catch (e) {
             setFailure(toFailure(e));
         }
     };
 
-    const save = async (changes: ProviderPatch) => {
+    const save = async (changes: ProviderPatch, onSuccess: () => void) => {
         setBusy(true);
-        await run(() => onSave(changes));
+        await run(() => onSave(changes), onSuccess);
         setBusy(false);
     };
 
@@ -153,7 +163,7 @@ export function ProviderDetail({
                     <ConfirmButton
                         label={t("provider.resetPreset")}
                         confirmLabel={t("provider.resetConfirmInline")}
-                        onConfirm={() => void run(onReset)}
+                        onConfirm={() => void run(onReset, discardDrafts)}
                     />
                 )
             }
@@ -167,7 +177,7 @@ export function ProviderDetail({
                             saveLabel={t("common.save")}
                             cancelLabel={t("common.cancel")}
                             busy={busy}
-                            onSave={() => void save(patch)}
+                            onSave={() => void save(patch, discardDrafts)}
                             onCancel={() => {
                                 discardDrafts();
                                 setFailure(undefined);
@@ -179,7 +189,9 @@ export function ProviderDetail({
                 <ProviderFormatField
                     provider={provider}
                     error={fieldError("provider_api_format")}
-                    onChange={(apiFormat) => void save({ apiFormat })}
+                    onChange={(apiFormat) =>
+                        void save({ apiFormat }, () => setEndpointDraft(null))
+                    }
                 />
                 <SettingsField
                     label={t("provider.name")}
@@ -201,12 +213,13 @@ export function ProviderDetail({
                         missingKey ? t("provider.enableNeedsKey") : undefined
                     }
                     baseUrlError={fieldError("provider_base_url")}
-                    onChange={(edited) =>
-                        setDraft({
+                    onChange={({ apiKey, ...endpoint }) => {
+                        setApiKeyDraft(apiKey);
+                        setEndpointDraft({
                             apiFormat: provider.apiFormat,
-                            values: edited,
-                        })
-                    }
+                            values: endpoint,
+                        });
+                    }}
                 />
             </SettingsSectionCompact>
             <ModelList
@@ -240,7 +253,7 @@ export function ProviderDetail({
                     <ConfirmButton
                         label={t("provider.deleteProvider")}
                         confirmLabel={t("provider.deleteConfirmInline")}
-                        onConfirm={() => void run(onDelete)}
+                        onConfirm={() => void run(onDelete, discardDrafts)}
                     />
                 </div>
             )}

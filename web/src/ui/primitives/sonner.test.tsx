@@ -27,3 +27,17 @@ it("keeps the line breaks of a title that lists several failures", async () => {
 
     expect(title.className).toContain("whitespace-pre-line");
 });
+
+it("lets a long message shrink and wrap inside the toast", async () => {
+    render(<Toaster />);
+
+    act(() => {
+        toast.error("无法保存服务商：接口地址格式无效；请检查后重试");
+    });
+
+    const title = await screen.findByText(/无法保存服务商/u);
+    const content = title.closest("[data-content]");
+
+    expect(content?.className).toContain("wrap-break-word");
+    expect(content?.className).not.toContain("flex-none");
+});

@@ -82,7 +82,8 @@ const COMPONENTS = { code: MarkdownCode };
 
 /**
  * Markdown in the reading type role with highlighted code and CJK-aware
- * emphasis. While `streaming`, new text fades in behind a pulsing caret.
+ * emphasis; code blocks show at their full height. While `streaming`, new text
+ * fades in behind a pulsing caret.
  * `endMark` follows the last paragraph on its line, and `renderCodeActions`
  * adds controls beside the copy button of each fenced code block.
  */
@@ -107,6 +108,7 @@ export const Markdown = memo(function Markdown({
             )}
             animated={streaming ? STREAMING_ANIMATION : false}
             caret="circle"
+            codeBlockMaxHeight={0}
             controls={CONTROLS}
             isAnimating={streaming}
             plugins={PLUGINS}

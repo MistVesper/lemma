@@ -88,3 +88,16 @@ it("adds code actions beside the copy button of fenced code blocks", async () =>
         ["", "txt"],
     ]);
 });
+
+it("shows long code blocks without a height cap", async () => {
+    const { container } = render(
+        <Markdown>{`\`\`\`ts\n${"x;\n".repeat(200)}\`\`\``}</Markdown>,
+    );
+    await screen.findByRole("button", { name: "Copy code" });
+
+    const body = container.querySelector<HTMLElement>(
+        '[data-streamdown="code-block-body"]',
+    );
+    expect(body?.style.maxHeight).toBe("");
+    expect(body?.className).not.toContain("overflow-y-auto");
+});

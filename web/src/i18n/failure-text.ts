@@ -10,8 +10,11 @@ type NameOf<Variant> = Variant extends string
     ? Variant
     : Extract<keyof Variant, string>;
 
-/** Name of a request field, without the model row it may belong to. */
+/** Name of a request field, without the row it may belong to. */
 export type FieldName = NameOf<Field>;
+
+/** Name of a field in the rows of the environment form. */
+export type EnvironmentRowField = Extract<FieldName, `environment_${string}`>;
 
 type PlainReason = Extract<FailureReason, string>;
 
@@ -30,6 +33,8 @@ const REASON_KEYS = {
     message_not_found: "failure.reason.messageNotFound",
     directory_not_found: "failure.reason.directoryNotFound",
     data_dir_forbidden: "failure.reason.dataDirForbidden",
+    workspace_not_found: "failure.reason.workspaceNotFound",
+    workspace_in_use: "failure.reason.workspaceInUse",
     model_not_found: "failure.reason.modelNotFound",
     session_busy: "failure.reason.sessionBusy",
     session_controlled_elsewhere: "failure.reason.sessionControlledElsewhere",
@@ -62,6 +67,10 @@ const FIELD_KEYS = {
     session_title: "failure.field.sessionTitle",
     message_content: "failure.field.messageContent",
     model: "failure.field.model",
+    workspace_name: "failure.field.workspaceName",
+    environment_path: "failure.field.environmentPath",
+    environment_variable_key: "failure.field.environmentVariableKey",
+    environment_variable_value: "failure.field.environmentVariableValue",
 } as const satisfies Record<FieldName, FailureKey<"field">>;
 
 const RULE_KEYS = {
@@ -155,6 +164,25 @@ export function modelRowViolationTexts(
         .map((violation) => violationText(violation, t));
 }
 
+/**
+ * Localized lines of the violations of `failure` that name `field` of row
+ * `index` in the environment form.
+ */
+export function environmentRowViolationTexts(
+    failure: ClientFailure,
+    field: EnvironmentRowField,
+    index: number,
+    t: TFunction,
+): string[] {
+    return fieldViolations(failure)
+        .filter(
+            (violation) =>
+                violatedEnvironmentIndex(violation) === index &&
+                fieldName(violation.field) === field,
+        )
+        .map((violation) => violationText(violation, t));
+}
+
 /** The model row `violation` names, if its field belongs to one. */
 export function violatedModelIndex({
     field,
@@ -165,9 +193,27 @@ export function violatedModelIndex({
     if ("model_id" in field) {
         return field.model_id.model_index;
     }
-    return "model_param" in field
-        ? field.model_param.model_index
-        : field.model_context_window.model_index;
+    if ("model_context_window" in field) {
+        return field.model_context_window.model_index;
+    }
+    return "model_param" in field ? field.model_param.model_index : undefined;
+}
+
+function violatedEnvironmentIndex({
+    field,
+}: FieldViolation): number | undefined {
+    if (typeof field === "string") {
+        return undefined;
+    }
+    if ("environment_path" in field) {
+        return field.environment_path.index;
+    }
+    if ("environment_variable_key" in field) {
+        return field.environment_variable_key.index;
+    }
+    return "environment_variable_value" in field
+        ? field.environment_variable_value.index
+        : undefined;
 }
 
 function fieldViolations(failure: ClientFailure): readonly FieldViolation[] {
@@ -189,5 +235,16 @@ function fieldName(field: Field): FieldName {
     if ("model_id" in field) {
         return "model_id";
     }
-    return "model_param" in field ? "model_param" : "model_context_window";
+    if ("model_context_window" in field) {
+        return "model_context_window";
+    }
+    if ("model_param" in field) {
+        return "model_param";
+    }
+    if ("environment_path" in field) {
+        return "environment_path";
+    }
+    return "environment_variable_key" in field
+        ? "environment_variable_key"
+        : "environment_variable_value";
 }

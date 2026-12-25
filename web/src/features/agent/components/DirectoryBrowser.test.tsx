@@ -111,7 +111,7 @@ it("reports a refused directory and stays where it was", async () => {
 
     expect(
         await screen.findByText(
-            "Lemma's data directory can't be added to a session, choose another directory",
+            "Lemma's internal data outside workspaces can't be added to a session, choose another directory",
         ),
     ).toBeDefined();
     expect(await button("work")).toBeDefined();

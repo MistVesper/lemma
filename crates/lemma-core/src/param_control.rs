@@ -136,8 +136,9 @@ mod tests {
 
     use ts_rs::{Config, ExportError, TS};
 
-    use super::ParamControl;
     use crate::param_state::ParamState;
+
+    use super::ParamControl;
 
     /// The TypeScript module of `T` without comments and layout.
     fn exported<T: TS + 'static>() -> Result<String, ExportError> {

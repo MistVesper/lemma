@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::endpoint::ApiFormat;
+use crate::api_format::ApiFormat;
 use crate::model_param::{
     ModelCapabilities, ParamDomain, ParamSpec, ParamValidationError, ParamViolation,
 };

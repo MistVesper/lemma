@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::endpoint::ApiFormat;
+use crate::api_format::ApiFormat;
 use crate::model_param::{ParamDomain, ParamSpec, ParamSurface, TurnParams, WebSearchMode};
 use crate::param_catalog_data::PARAM_CATALOG;
 use crate::param_control::{ParamControl, ParamControlMeta, ParamControlVariant};

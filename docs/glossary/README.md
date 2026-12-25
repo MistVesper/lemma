@@ -42,9 +42,9 @@ Generated from [glossary.yaml](glossary.yaml) (`just glossary-gen`). Cross-crate
 
 | Term | Chinese | Definition | Anchors |
 | --- | --- | --- | --- |
-| **session directory** | 会话目录 | A root directory of a session's file and shell tools: one of the canonical directories bound to the session (a host directory or a named workspace `workspaces/<name>`), all of equal rank, or its generated `scratch/<session id>` directory when none is bound. The data directory and everything in it outside `workspaces/<name>` cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
+| **session directory** | 会话目录 | A root directory of a session's file and shell tools: one of the canonical directories bound to the session (a host directory or a named workspace `workspaces/<name>`), all of equal rank, or its generated `scratch/<session id>` directory when none is bound. The data directory and everything in it outside `workspaces/<name>` cannot be bound. With several bound directories, file tools require absolute paths and `shell` requires an explicit `workdir`. | `crates/lemma-store/src/session/item.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-exec/src/tool/host_directory_list.rs` |
 | **workspace** | 工作区 | A user-created named directory `workspaces/<name>` under the local data directory, which one or more sessions can bind. Clients manage workspaces through `ListWorkspaces`, `CreateWorkspace`, and `DeleteWorkspace`, which is refused with `WorkspaceInUse` while any session binds the workspace. | `crates/lemma-store/src/session/session_service/sessions.rs`, `crates/lemma-engine/src/agent/service.rs` |
-| **execution environment** | 执行环境 | The `PATH` directory list (`extra_path`) and environment variables (`variables`) stored in `environment.json` through `GetEnvironment` and `UpdateEnvironment`. They apply to `bash` child processes and are omitted from model requests and `<environment_context>`. When the host lacks `HOME`, commands get the single root directory of the session as a fallback, or `workspaces/` under the data directory when several roots are bound; when the host lacks `TMPDIR`, they get `tmp/` under the data directory. | `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-store/src/environment.rs` |
+| **execution environment** | 执行环境 | The chosen shell (`shell`), `PATH` directory list (`extra_path`), and environment variables (`variables`) stored in `environment.json` and accessed through `GetEnvironment` and `UpdateEnvironment`. They apply to `shell` child processes; `<environment_context>` names the shell that runs commands, and model requests omit the directories and variables. When the host lacks `HOME`, commands get the single root directory of the session as a fallback, or `workspaces/` under the data directory when several roots are bound; when the host lacks `TMPDIR`, they get `tmp/` under the data directory. | `crates/lemma-exec/src/tool/host_shell.rs`, `crates/lemma-exec/src/tool/local_exec_env.rs`, `crates/lemma-store/src/environment.rs` |
 | **web backend** | 网页搜索与抓取后端 | One web provider's HTTP client in `lemma-exec`; web tools try enabled backends in configured order and fall back on any error. | `crates/lemma-exec/src/adapter/web.rs`, `crates/lemma-exec/src/tool/web.rs` |
 
 ## Runtimes and errors
@@ -122,7 +122,7 @@ Bilingual translation and UI wording rules shared across documentation and clien
 | proxy | 代理服务器 | | Network proxy between Lemma and a provider |
 | session | 会话 | 对话 | |
 | session list stream | 会话列表流 | 会话目录流 | |
-| shell | 终端 | | Shell execution tool (currently named `bash` in code) |
+| shell | 终端 | | The `shell` tool, and the host program that runs its commands, such as `pwsh` or `bash` |
 | skill | 技能 | | |
 | step | 步骤 | | |
 | toast | 提示消息 | 吐司 | `sonner` `toast` |

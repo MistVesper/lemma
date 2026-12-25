@@ -8,7 +8,7 @@ use lemma_core::wire::{
     DirectoryEntry, EndedRun, EnvVar, Environment, InputDelivery, ListDirectoriesReply,
     ListDirectoriesRequest, Message, MessageRole, MessageStatus, Model, Provider, ProviderSource,
     Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEvent,
-    SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest,
+    SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest, ShellOption,
     TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest, UpdateProviderRequest,
     WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
 };
@@ -352,14 +352,40 @@ fn the_environment_is_read_and_replaced_as_a_whole() -> Result<(), serde_json::E
         key: "FOO".to_owned(),
         value: " bar ".to_owned(),
     }];
+    let settings = json!({
+        "shell": "zsh",
+        "extraPath": ["/opt/bin"],
+        "variables": [{ "key": "FOO", "value": " bar " }]
+    });
     let value = json!({
+        "shell": "zsh",
+        "resolvedShell": "zsh",
+        "availableShells": [{ "id": "zsh", "label": "Zsh" }],
         "extraPath": ["/opt/bin"],
         "variables": [{ "key": "FOO", "value": " bar " }]
     });
     let environment = Environment {
+        shell: Some("zsh".to_owned()),
+        resolved_shell: "zsh".to_owned(),
+        available_shells: vec![ShellOption {
+            id: "zsh".to_owned(),
+            label: "Zsh".to_owned(),
+        }],
         extra_path: extra_path.clone(),
         variables: variables.clone(),
     };
+    assert_line(
+        &Environment {
+            shell: None,
+            ..environment.clone()
+        },
+        &json!({
+            "resolvedShell": "zsh",
+            "availableShells": [{ "id": "zsh", "label": "Zsh" }],
+            "extraPath": ["/opt/bin"],
+            "variables": [{ "key": "FOO", "value": " bar " }]
+        }),
+    )?;
     assert_line(
         &Request::GetEnvironment,
         &json!({ "method": "getEnvironment" }),
@@ -370,10 +396,11 @@ fn the_environment_is_read_and_replaced_as_a_whole() -> Result<(), serde_json::E
     )?;
     assert_line(
         &Request::UpdateEnvironment(UpdateEnvironmentRequest {
+            shell: Some("zsh".to_owned()),
             extra_path,
             variables,
         }),
-        &json!({ "method": "updateEnvironment", "params": value }),
+        &json!({ "method": "updateEnvironment", "params": settings }),
     )?;
     assert_line(
         &Reply::UpdateEnvironment(environment),
@@ -391,6 +418,7 @@ fn workspace_and_environment_failures_name_their_reason_and_row() -> Result<(), 
     }
     for (field, line) in [
         (Field::WorkspaceName, json!("workspace_name")),
+        (Field::EnvironmentShell, json!("environment_shell")),
         (
             Field::EnvironmentPath { index: 1 },
             json!({ "environment_path": { "index": 1 } }),

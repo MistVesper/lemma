@@ -47,7 +47,7 @@ impl<E> Default for ToolRegistry<E> {
 
 #[cfg(test)]
 mod tests {
-    use crate::tool::{BashTool, LocalExecEnv, ReadFileTool, WriteFileTool};
+    use crate::tool::{LocalExecEnv, ReadFileTool, ShellTool, WriteFileTool};
 
     use super::ToolRegistry;
 
@@ -55,11 +55,11 @@ mod tests {
     fn specs_are_ordered_by_name_whatever_the_registration_order() {
         let mut registry = ToolRegistry::<LocalExecEnv>::new();
         registry.register(WriteFileTool);
-        registry.register(BashTool);
+        registry.register(ShellTool);
         registry.register(ReadFileTool);
 
         let names: Vec<_> = registry.specs().into_iter().map(|spec| spec.name).collect();
 
-        assert_eq!(names, ["bash", "read_file", "write_file"]);
+        assert_eq!(names, ["read_file", "shell", "write_file"]);
     }
 }

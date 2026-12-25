@@ -112,10 +112,11 @@ class UniffiLemmaApi(private val engine: LemmaEngine) : LemmaApi {
         call(Request.GetEnvironment).expect<Reply.GetEnvironment>().v1
 
     override suspend fun updateEnvironment(
+        shell: String?,
         extraPath: List<String>,
         variables: List<EnvVar>,
     ): Environment =
-        call(Request.UpdateEnvironment(UpdateEnvironmentRequest(extraPath, variables)))
+        call(Request.UpdateEnvironment(UpdateEnvironmentRequest(shell, extraPath, variables)))
             .expect<Reply.UpdateEnvironment>()
             .v1
 

@@ -25,7 +25,7 @@ fun thinkingOf(text: String, startedAt: Long? = null, finishedAt: Long? = null):
     )
 
 /** A call [id] of tool [name] with [arguments]. */
-fun callOf(id: String, name: String = "bash", arguments: String = "{}"): ContentBlock =
+fun callOf(id: String, name: String = "shell", arguments: String = "{}"): ContentBlock =
     ContentBlock.ToolCall(ToolCallBlock(id = id, name = name, arguments = arguments))
 
 /** A user message [id] under [parentId] asking [text]. */

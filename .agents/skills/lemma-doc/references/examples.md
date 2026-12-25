@@ -40,7 +40,7 @@ Errors and their preconditions are caller-visible contract facts.
 
 **Over-trimmed:** "`workdir` is optional."
 
-**Balanced:** "A `bash` call without `workdir` starts in the session's only directory, and fails with an error listing the directories when the session has several."
+**Balanced:** "A `shell` call without `workdir` starts in the session's only directory, and fails with an error listing the directories when the session has several."
 
 What the absence does is the contract; that the field is optional is already in the type.
 

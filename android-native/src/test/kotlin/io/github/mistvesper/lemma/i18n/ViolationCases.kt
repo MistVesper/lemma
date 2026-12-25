@@ -60,6 +60,11 @@ internal val VIOLATION_CASES =
         ),
         Triple(
             R.string.failure_rule_malformed,
+            R.string.failure_field_environment_shell,
+            violation(Field.EnvironmentShell, FieldRule.MALFORMED),
+        ),
+        Triple(
+            R.string.failure_rule_malformed,
             R.string.failure_field_environment_path,
             violation(Field.EnvironmentPath(0), FieldRule.MALFORMED),
         ),

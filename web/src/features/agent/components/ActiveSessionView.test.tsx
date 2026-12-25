@@ -407,7 +407,7 @@ it("keeps an IME composition and skips composer renders while a reply streams", 
             },
         ),
     );
-    await screen.findByText("Running bash…");
+    await screen.findByText("Running shell…");
     renders.mockClear();
     for (const [index, outputDelta] of ["a\n", "b\n", "c\n"].entries()) {
         // oxlint-disable-next-line no-await-in-loop -- each frame renders before the next one arrives
@@ -521,9 +521,13 @@ it("inspects ordered timeline steps and markdown code blocks in the right pane",
     expect(
         await screen.findByRole("heading", { level: 2, name: "src/app.ts" }),
     ).toBeDefined();
-    expect(screen.getByText("const x = 1;")).toBeDefined();
+    expect(
+        document.querySelector(
+            '[data-slot="code-block"] [data-streamdown="code-block-body"]',
+        )?.textContent,
+    ).toBe("const x = 1;");
 
-    await user.click(button(/^bash\s*npm test/u));
+    await user.click(button(/^shell\s*npm test/u));
     expect(screen.getAllByText("Failed · fixed later")).toHaveLength(2);
     expect(screen.getByText(/boom/u)).toBeDefined();
 

@@ -1,4 +1,4 @@
-import type { Environment, EnvVar } from "./store";
+import type { Environment, EnvironmentSettings, EnvVar } from "./store";
 
 /** One edited directory; `id` stays with the row while others come and go. */
 export interface PathRow {
@@ -13,8 +13,10 @@ export interface VariableRow {
     value: string;
 }
 
-/** The rows of the environment form. */
+/** The content of the environment form. */
 export interface EnvironmentDraft {
+    /** Id of the chosen shell; empty lets the engine pick one. */
+    shell: string;
     paths: PathRow[];
     variables: VariableRow[];
 }
@@ -31,34 +33,39 @@ export function newVariableRow({ key, value }: EnvVar): VariableRow {
     return { id: lastRowId, key, value };
 }
 
-/** The rows that edit `environment`. */
+/** The draft that edits `environment`. */
 export function draftOf({
+    shell = "",
     extraPath,
     variables,
 }: Environment): EnvironmentDraft {
     return {
+        shell,
         paths: extraPath.map(newPathRow),
         variables: variables.map(newVariableRow),
     };
 }
 
-/** The environment that `draft` describes, with its rows in order. */
-export function environmentOf({
+/** The settings that `draft` describes, with its rows in order. */
+export function settingsOf({
+    shell,
     paths,
     variables,
-}: EnvironmentDraft): Environment {
+}: EnvironmentDraft): EnvironmentSettings {
     return {
+        ...(shell !== "" && { shell }),
         extraPath: paths.map(({ path }) => path),
         variables: variables.map(({ key, value }) => ({ key, value })),
     };
 }
 
-/** Whether `draft` describes another environment than `stored`. */
+/** Whether the draft describes other settings than `stored`. */
 export function isChanged(
-    { paths, variables }: EnvironmentDraft,
+    { shell, paths, variables }: EnvironmentDraft,
     stored: Environment,
 ): boolean {
     return (
+        shell !== (stored.shell ?? "") ||
         paths.length !== stored.extraPath.length ||
         variables.length !== stored.variables.length ||
         paths.some(({ path }, index) => path !== stored.extraPath[index]) ||

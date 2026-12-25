@@ -2,6 +2,7 @@ import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { createContext, memo, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
     CodeBlockCopyButton,
     defaultComponents,
@@ -17,9 +18,10 @@ type CodeActions = (block: { code: string; language: string }) => ReactNode;
 
 const PLUGINS = { code, cjk };
 const STREAMING_ANIMATION = {
-    animation: "answerBlurIn",
-    duration: 400,
+    animation: "answerFadeIn",
+    duration: 120,
     easing: "var(--motion-easing-enter)",
+    stagger: 0,
 } as const;
 const CONTROLS = { table: false, code: { copy: true, download: false } };
 const LANGUAGE_RE = /language-([^\s]+)/u;
@@ -82,9 +84,11 @@ const COMPONENTS = { code: MarkdownCode };
 
 /**
  * Markdown in the reading type role with highlighted code and CJK-aware
- * emphasis. While `streaming`, new text fades in behind a pulsing caret.
- * `endMark` follows the last paragraph on its line, and `renderCodeActions`
- * adds controls beside the copy button of each fenced code block.
+ * emphasis; code blocks show at their full height. While `streaming`, new text
+ * fades in from half opacity all at once behind a pulsing caret, so a fast
+ * stream stays readable. `endMark` follows the last paragraph on its line, and
+ * `renderCodeActions` adds controls beside the copy button of each fenced code
+ * block.
  */
 export const Markdown = memo(function Markdown({
     children,
@@ -97,6 +101,7 @@ export const Markdown = memo(function Markdown({
     endMark?: ReactNode;
     renderCodeActions?: CodeActions | undefined;
 }) {
+    const { t } = useTranslation();
     const body = (
         <Streamdown
             className={cn(
@@ -107,10 +112,22 @@ export const Markdown = memo(function Markdown({
             )}
             animated={streaming ? STREAMING_ANIMATION : false}
             caret="circle"
+            codeBlockMaxHeight={0}
             controls={CONTROLS}
             isAnimating={streaming}
             plugins={PLUGINS}
             components={COMPONENTS}
+            translations={{
+                close: t("common.close"),
+                copied: t("common.copied"),
+                copyCode: t("common.copyCode"),
+                copyLink: t("common.copyLink"),
+                downloadImage: t("common.downloadImage"),
+                externalLinkWarning: t("common.externalLinkWarning"),
+                imageNotAvailable: t("common.imageNotAvailable"),
+                openExternalLink: t("common.openExternalLink"),
+                openLink: t("common.openLink"),
+            }}
         >
             {children}
         </Streamdown>

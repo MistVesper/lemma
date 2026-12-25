@@ -10,9 +10,9 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use lemma_exec::tool::{
-    BashTool, CancelToken, CommandStop, ExecCommandResult, ExecEnv, ExecEnvironment,
-    HostDirectoryError, LocalExecEnv, ReadFileTool, ToolError, ToolOutput, ToolRegistry,
-    WriteFileTool, list_host_directories,
+    CancelToken, CommandStop, ExecCommandResult, ExecEnv, ExecEnvironment, HostDirectoryError,
+    LocalExecEnv, ReadFileTool, ShellTool, ToolError, ToolOutput, ToolRegistry, WriteFileTool,
+    list_host_directories,
 };
 use serde_json::{Value, json};
 use tokio::time;
@@ -52,7 +52,7 @@ impl Drop for Workspace {
 
 fn registry() -> ToolRegistry<LocalExecEnv> {
     let mut registry = ToolRegistry::new();
-    registry.register(BashTool);
+    registry.register(ShellTool);
     registry.register(ReadFileTool);
     registry.register(WriteFileTool);
     registry
@@ -414,7 +414,7 @@ async fn a_forbidden_directory_missing_at_open_is_still_forbidden() -> Result<()
 }
 
 #[tokio::test]
-async fn bash_starts_in_its_workdir() -> Result<(), Box<dyn Error>> {
+async fn a_command_starts_in_its_workdir() -> Result<(), Box<dyn Error>> {
     let parent = Workspace::new()?;
     let (first, second) = (parent.0.join("a"), parent.0.join("b"));
     fs::create_dir_all(first.join("nested"))?;
@@ -451,11 +451,11 @@ async fn bash_starts_in_its_workdir() -> Result<(), Box<dyn Error>> {
         let ran = run(
             &registry,
             env,
-            "bash",
+            "shell",
             json!({ "command": print, "workdir": workdir }),
         )
         .await?;
-        let details = ran.details.ok_or("missing bash details")?;
+        let details = ran.details.ok_or("missing shell details")?;
         assert_eq!(details["stdout"], expected, "{workdir:?}: {details}");
     }
 
@@ -472,7 +472,7 @@ async fn bash_starts_in_its_workdir() -> Result<(), Box<dyn Error>> {
         let refused = run(
             &registry,
             env,
-            "bash",
+            "shell",
             json!({ "command": print, "workdir": workdir }),
         )
         .await;
@@ -482,7 +482,7 @@ async fn bash_starts_in_its_workdir() -> Result<(), Box<dyn Error>> {
         );
     }
 
-    let omitted = run(&registry, &several, "bash", json!({ "command": print })).await;
+    let omitted = run(&registry, &several, "shell", json!({ "command": print })).await;
     let Err(ToolError::Validation(message)) = omitted else {
         return Err(format!("an omitted workdir was accepted: {omitted:?}").into());
     };
@@ -562,7 +562,7 @@ async fn a_command_past_its_timeout_is_stopped_with_its_output_so_far() -> Resul
     let ran = run(
         &registry(),
         &env,
-        "bash",
+        "shell",
         json!({ "command": STARTED_THEN_WAITS, "timeout": 1 }),
     )
     .await?;
@@ -576,7 +576,7 @@ async fn a_command_past_its_timeout_is_stopped_with_its_output_so_far() -> Resul
         "model content reports timeout: {}",
         ran.content
     );
-    let details = ran.details.ok_or("missing bash details")?;
+    let details = ran.details.ok_or("missing shell details")?;
     assert_eq!(details["stopped"], "timed out after 1 s", "{details}");
     assert_eq!(
         details["stdout"].as_str().map(str::trim),
@@ -833,7 +833,7 @@ async fn a_timeout_outside_its_range_fails_validation() -> Result<(), Box<dyn Er
         let result = run(
             &registry(),
             &env,
-            "bash",
+            "shell",
             json!({ "command": "echo x", "timeout": timeout }),
         )
         .await;
@@ -854,7 +854,7 @@ async fn the_registry_offers_each_builtin_tool_under_its_spec_name() -> Result<(
     assert_eq!(
         names,
         BTreeSet::from([
-            "bash".to_owned(),
+            "shell".to_owned(),
             "read_file".to_owned(),
             "write_file".to_owned()
         ]),
@@ -893,7 +893,7 @@ async fn the_tools_write_read_and_run_in_the_root() -> Result<(), Box<dyn Error>
     let ran = run(
         &registry,
         &env,
-        "bash",
+        "shell",
         json!({ "command": "echo ran&& echo warn 1>&2" }),
     )
     .await?;
@@ -918,10 +918,10 @@ async fn the_tools_write_read_and_run_in_the_root() -> Result<(), Box<dyn Error>
         ran.content.contains("ran")
             && ran.content.contains("stderr:\nwarn")
             && ran.content.contains("exit_code: 0"),
-        "bash plain-text content: {}",
+        "shell plain-text content: {}",
         ran.content
     );
-    let ran_details = ran.details.ok_or("missing bash details")?;
+    let ran_details = ran.details.ok_or("missing shell details")?;
     assert_eq!(
         ran_details,
         json!({
@@ -929,12 +929,12 @@ async fn the_tools_write_read_and_run_in_the_root() -> Result<(), Box<dyn Error>
             "stdout": ran_details["stdout"],
             "stderr": ran_details["stderr"],
         }),
-        "bash details without a stop"
+        "shell details without a stop"
     );
     assert_eq!(
         ran_details["stdout"].as_str().map(str::trim),
         Some("ran"),
-        "bash stdout"
+        "shell stdout"
     );
     Ok(())
 }
@@ -946,7 +946,7 @@ async fn arguments_that_miss_a_parameter_fail_validation() -> Result<(), Box<dyn
     let registry = registry();
 
     for (name, args) in [
-        ("bash", json!({})),
+        ("shell", json!({})),
         ("read_file", json!({ "file": "a.txt" })),
         ("write_file", json!({ "path": "a.txt" })),
     ] {
@@ -997,7 +997,7 @@ async fn an_execution_error_tells_the_model_what_failed() -> Result<(), Box<dyn 
             run(
                 &registry,
                 &without_root,
-                "bash",
+                "shell",
                 json!({ "command": "echo out" }),
             )
             .await,
@@ -1046,7 +1046,7 @@ async fn signal_termination_without_output_or_exit_code_formats_stop_reason()
 -> Result<(), Box<dyn Error>> {
     use lemma_exec::tool::Tool;
 
-    let out = BashTool
+    let out = ShellTool
         .execute(json!({ "command": "noop" }), &AbortedEmptyEnv, &|_| {})
         .await?;
     assert_eq!(

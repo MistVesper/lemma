@@ -167,7 +167,12 @@ beforeEach(() => {
         paramCatalog: [],
     });
     rpc.listWebProviders.mockResolvedValue([]);
-    rpc.getEnvironment.mockResolvedValue({ extraPath: [], variables: [] });
+    rpc.getEnvironment.mockResolvedValue({
+        resolvedShell: "bash",
+        availableShells: [{ id: "bash", label: "Bash" }],
+        extraPath: [],
+        variables: [],
+    });
 });
 
 afterEach(() => {
@@ -281,6 +286,7 @@ it("remembers a collapsed sidebar and reopens it from the floating trigger", asy
     const view = await start("/sessions/c1");
 
     await sessionRows();
+    expect(document.querySelector("main .pt-13")).toBeNull();
     await user.click(
         within(sidebar()).getByRole("button", { name: "Collapse sidebar" }),
     );
@@ -289,6 +295,7 @@ it("remembers a collapsed sidebar and reopens it from the floating trigger", asy
     expect(
         mainArea().getByRole("button", { name: "Expand sidebar" }),
     ).toBeDefined();
+    expect(document.querySelector("main .pt-13")).not.toBeNull();
     view.unmount();
 
     await start("/");
@@ -563,6 +570,27 @@ it("paints the desktop title bar with the light theme by default", async () => {
     await start("/");
 
     await sessionRows();
+    await waitFor(() => {
+        expect(bridge.setTitleBar).toHaveBeenLastCalledWith("light");
+    });
+});
+
+it("dims the desktop title bar while a modal covers the page", async () => {
+    const user = userEvent.setup();
+    const bridge = desktopBridge();
+    window.lemmaDesktop = bridge;
+    setViewportWidth(500);
+    await start("/");
+
+    await user.click(
+        await screen.findByRole("button", { name: "Expand sidebar" }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: "Sidebar" });
+    expect(bridge.setTitleBar).toHaveBeenLastCalledWith("light-dimmed");
+
+    await user.click(
+        within(sheet).getByRole("button", { name: "Collapse sidebar" }),
+    );
     await waitFor(() => {
         expect(bridge.setTitleBar).toHaveBeenLastCalledWith("light");
     });

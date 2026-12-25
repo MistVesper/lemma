@@ -19,6 +19,7 @@ export {
     SettingsSection,
     SettingsSectionCompact,
 } from "./composites/SettingsSection";
+export { UnsavedChangesGuard } from "./composites/UnsavedChangesGuard";
 export { Wordmark } from "./composites/Wordmark";
 export { copyText, useCopyText } from "./composites/useCopyText";
 export { useFollowScroll } from "./composites/useFollowScroll";
@@ -138,7 +139,13 @@ export {
     TooltipProvider,
     TooltipTrigger,
 } from "./primitives/tooltip";
+export { useScrimOpen } from "./hooks/useScrimOpen";
 export { useSidebar } from "./hooks/useSidebar";
+export {
+    useUnsavedGuard,
+    type GuardLeave,
+    type UnsavedGuard,
+} from "./hooks/useUnsavedGuard";
 export { cn } from "./lib/cn";
 export { formatClockTime, formatDuration } from "./lib/format-duration";
 export {

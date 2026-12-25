@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn a_reply_shows_its_blocks_without_what_only_the_provider_reads() {
-        let mut call = ToolCall::from_value("c1", "bash", json!({}), None);
+        let mut call = ToolCall::from_value("c1", "shell", json!({}), None);
         call.invalid_arguments = Some("expected a JSON object, got 1".to_owned());
         let text = ContentBlock::Text(TextContent {
             text: "answer".to_owned(),
@@ -189,7 +189,7 @@ mod tests {
                     wire::ContentBlock::Text("answer".to_owned()),
                     wire::ContentBlock::ToolCall(wire::ToolCallBlock {
                         id: "c1".to_owned(),
-                        name: "bash".to_owned(),
+                        name: "shell".to_owned(),
                         arguments: "{}".to_owned(),
                     }),
                 ],
@@ -265,7 +265,7 @@ mod tests {
         ] {
             let shown = message(&stored(Message::ToolResult {
                 tool_call_id: "c1".to_owned(),
-                tool_name: "bash".to_owned(),
+                tool_name: "shell".to_owned(),
                 content: Vec::new(),
                 is_error: true,
                 details,
@@ -278,7 +278,7 @@ mod tests {
                 shown.tool_result,
                 Some(wire::ToolResult {
                     tool_call_id: "c1".to_owned(),
-                    tool_name: "bash".to_owned(),
+                    tool_name: "shell".to_owned(),
                     is_error: true,
                     details: expected,
                     started_at: Some(1),

@@ -206,7 +206,7 @@ mod tests {
     -> Result<(), Box<dyn Error>> {
         let dir = env::temp_dir().join(format!("lemma-new-models-{}", Uuid::new_v4()));
         let providers = Arc::new(ProviderService::open(&dir, OneListedModel)?);
-        let environment = Arc::new(EnvironmentService::open(&dir)?);
+        let environment = Arc::new(EnvironmentService::open(&dir, Vec::new())?);
         let sessions = SessionService::open(&dir).await?;
         let agent = Arc::new(Agent::new(
             sessions,

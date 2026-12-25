@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FailureNotice } from "@/store/failure-notice";
@@ -11,10 +12,12 @@ import {
     SettingsPage,
     SettingsSection,
     Skeleton,
+    UnsavedChangesGuard,
 } from "@/ui";
 
 import { isWebProviderActive } from "../store";
 import type { WebFunction, WebProvider } from "../store";
+import { isUnsavedKey } from "../unsaved-key";
 import { useWebProviders } from "../useWebProviders";
 import { WebProviderDetail } from "./WebProviderDetail";
 import { WebProviderOrder } from "./WebProviderOrder";
@@ -23,6 +26,11 @@ import { WebProviderOrder } from "./WebProviderOrder";
 export function WebProviderPanel() {
     const { t } = useTranslation();
     const store = useWebProviders();
+    const [draftKeys, setDraftKeys] = useState<
+        Readonly<Record<string, string | null>>
+    >({});
+    const draftKeyOf = (provider: WebProvider) =>
+        draftKeys[provider.id] ?? provider.apiKey;
     const searchProviders = store.list
         .filter((provider) => provider.kind !== "native")
         .toSorted((a, b) => a.searchRank - b.searchRank);
@@ -79,6 +87,13 @@ export function WebProviderPanel() {
                             <WebProviderDetail
                                 key={provider.id}
                                 provider={provider}
+                                draftKey={draftKeyOf(provider)}
+                                onDraftChange={(draft) =>
+                                    setDraftKeys((drafts) => ({
+                                        ...drafts,
+                                        [provider.id]: draft,
+                                    }))
+                                }
                                 onUpdate={(patch) =>
                                     store.update(provider.id, patch)
                                 }
@@ -109,6 +124,12 @@ export function WebProviderPanel() {
                     </SettingsSection>
                 </>
             )}
+            <UnsavedChangesGuard
+                unsaved={store.list.some((provider) =>
+                    isUnsavedKey(draftKeyOf(provider), provider),
+                )}
+                description={t("provider.discardDesc")}
+            />
         </SettingsPage>
     );
 }

@@ -85,7 +85,7 @@ it("shows the model and duration of a settled reply, regenerates it, and inspect
             name: /wrote out\.ts · ran pwd · fetched page\s*3 steps/u,
         }),
     );
-    await user.click(screen.getByRole("button", { name: /^bash\s*pwd$/u }));
+    await user.click(screen.getByRole("button", { name: /^shell\s*pwd$/u }));
     expect(onInspectStep).toHaveBeenCalledExactlyOnceWith("a1:1");
 });
 
@@ -169,6 +169,31 @@ it("notes a stopped turn at the time of its question", () => {
     expect(screen.getByText("14:05")).toBeDefined();
     expect(screen.getByText("Generation stopped.")).toBeDefined();
     expect(screen.getByRole("button", { name: /Thinking…/u })).toBeDefined();
+});
+
+it("copies and regenerates a stopped reply", async () => {
+    const user = userEvent.setup();
+    const onRegenerate = vi.fn<(questionId: string) => void>();
+    renderTurn(
+        {
+            questionId: "u7",
+            state: { case: "aborted" },
+            reply: reply({ text: "Partial" }),
+        },
+        { onRegenerate },
+    );
+
+    expect(screen.getByText("Generation stopped.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Regenerate" }));
+    expect(onRegenerate).toHaveBeenCalledExactlyOnceWith("u7");
+});
+
+it("offers a turn stopped before any text only regeneration", () => {
+    renderTurn({ questionId: "u7", state: { case: "aborted" } });
+
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Regenerate" })).toBeDefined();
 });
 
 it("shows a failure line with its detail under a failed reply", async () => {

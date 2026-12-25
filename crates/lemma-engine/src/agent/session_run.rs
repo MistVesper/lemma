@@ -21,9 +21,9 @@ use crate::agent::work::Work;
 const SYSTEM_PROMPT: &str = "Your tools work in the directories of the session. An \
     <environment_context> block accompanies a user message whenever its content has changed: \
     the directories one per line, the operating system, the shell that runs the commands of \
-    the bash tool, and the current date and time zone. The latest block applies. With one \
+    the shell tool, and the current date and time zone. The latest block applies. With one \
     directory, relative paths and commands start there. With several, pass absolute paths to \
-    the file tools and an absolute workdir to the bash tool.";
+    the file tools and an absolute workdir to the shell tool.";
 
 /// Performs the work of one session run outside the session lock and reports each result
 /// back. Every turn of the run shares its tools.

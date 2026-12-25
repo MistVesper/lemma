@@ -3,6 +3,8 @@ package io.github.mistvesper.lemma.ui.environment
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,11 +19,13 @@ import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.sampleEnvironment
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.core.EnvVar
 import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.Field
 import io.github.mistvesper.lemma.core.FieldRule
+import io.github.mistvesper.lemma.core.ShellOption
 import io.github.mistvesper.lemma.theme.LemmaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,7 +42,7 @@ class EnvironmentScreenTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private val empty = Environment(emptyList(), emptyList())
+    private val empty = sampleEnvironment()
     private val api = FakeLemmaApi()
 
     private fun showScreen(onBack: () -> Unit = {}) {
@@ -75,7 +79,7 @@ class EnvironmentScreenTest {
     @Test
     fun addedRowsAreSavedAndShownAsStored() {
         val answer = CompletableDeferred<Environment>()
-        api.onUpdateEnvironment = { _, _ -> answer.await() }
+        api.onUpdateEnvironment = { _, _, _ -> answer.await() }
         showScreen()
         compose.onNodeWithText("Save").assertDoesNotExist()
 
@@ -89,13 +93,18 @@ class EnvironmentScreenTest {
 
         compose.onNodeWithText(" /opt/bin ").assertIsNotEnabled()
         compose.onNodeWithText("Saving…").assertIsNotEnabled()
-        answer.complete(Environment(listOf("/opt/bin"), listOf(EnvVar("TOKEN", "secret"))))
+        answer.complete(sampleEnvironment(listOf("/opt/bin"), listOf(EnvVar("TOKEN", "secret"))))
         compose.onNodeWithText("Environment saved").assertIsDisplayed()
         compose.onNodeWithText("/opt/bin").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("secret").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("You have unsaved changes.").assertDoesNotExist()
         assertEquals(
-            Call("updateEnvironment", listOf(" /opt/bin "), listOf(EnvVar("TOKEN", "secret"))),
+            Call(
+                "updateEnvironment",
+                null,
+                listOf(" /opt/bin "),
+                listOf(EnvVar("TOKEN", "secret")),
+            ),
             api.calls.last(),
         )
     }
@@ -103,7 +112,7 @@ class EnvironmentScreenTest {
     @Test
     fun removedRowsLeaveTheOthersInPlaceAndCancelRestoresThem() {
         api.onGetEnvironment = {
-            Environment(listOf("/a", "/b"), listOf(EnvVar("ONE", "1"), EnvVar("TWO", "2")))
+            sampleEnvironment(listOf("/a", "/b"), listOf(EnvVar("ONE", "1"), EnvVar("TWO", "2")))
         }
         showScreen()
 
@@ -121,7 +130,7 @@ class EnvironmentScreenTest {
 
     @Test
     fun leavingWithUnsavedEditsAsksToDiscardThem() {
-        api.onGetEnvironment = { Environment(listOf("/a"), emptyList()) }
+        api.onGetEnvironment = { sampleEnvironment(listOf("/a"), emptyList()) }
         var backs = 0
         showScreen(onBack = { backs++ })
         val question = "The environment changes on this page will be lost."
@@ -148,8 +157,8 @@ class EnvironmentScreenTest {
 
     @Test
     fun aRefusedSaveMarksItsRowsAndKeepsTheEdits() {
-        api.onGetEnvironment = { Environment(listOf("/a"), listOf(EnvVar("ONE", "1"))) }
-        api.onUpdateEnvironment = { _, _ ->
+        api.onGetEnvironment = { sampleEnvironment(listOf("/a"), listOf(EnvVar("ONE", "1"))) }
+        api.onUpdateEnvironment = { _, _, _ ->
             throw ServiceException(
                 fieldFailure(
                     listOf(
@@ -177,5 +186,35 @@ class EnvironmentScreenTest {
         field(1).performTextInput("/b")
         compose.onNodeWithText("PATH directory is required").assertDoesNotExist()
         compose.onNodeWithText("Variable name is not in a valid format").assertExists()
+    }
+
+    @Test
+    fun anInstalledShellIsChosenAndSaved() {
+        showScreen()
+        compose.onNodeWithText("Auto (Bash)").assertIsSelected()
+
+        click("POSIX sh")
+        compose.onNodeWithText("Save").performClick()
+
+        compose.onNodeWithText("POSIX sh").assertIsSelected()
+        compose.onNodeWithText("Auto (Bash)").assertIsNotSelected()
+        assertEquals(
+            Call("updateEnvironment", "sh", emptyList<String>(), emptyList<EnvVar>()),
+            api.calls.last(),
+        )
+    }
+
+    @Test
+    fun theOnlyShellOfAHostIsReadOnly() {
+        api.onGetEnvironment = {
+            empty.copy(
+                resolvedShell = "sh",
+                availableShells = listOf(ShellOption("sh", "POSIX sh")),
+            )
+        }
+        showScreen()
+
+        compose.onNodeWithText("Auto (POSIX sh)").assertIsSelected().assertIsNotEnabled()
+        compose.onNodeWithText("POSIX sh").assertDoesNotExist()
     }
 }

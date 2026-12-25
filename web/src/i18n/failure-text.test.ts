@@ -282,3 +282,22 @@ it("lists the lines a surface shows beside the controls it draws", () => {
         "Internal error",
     ]);
 });
+
+it("separates a Latin field name from the Chinese rule after it", () => {
+    const chinese = i18n.getFixedT("zh");
+    const violations: FieldViolation[] = [
+        identifierRequired,
+        modelIdTaken(0),
+        baseUrlMalformed,
+        { field: "environment_shell", rule: "malformed" },
+    ];
+
+    expect(failureText(invalidFields(violations), chinese)).toBe(
+        [
+            "服务商 ID 不能为空",
+            "模型 ID 已被占用",
+            "接口地址格式不正确",
+            "终端格式不正确",
+        ].join("\n"),
+    );
+});

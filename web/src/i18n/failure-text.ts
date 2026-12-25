@@ -14,7 +14,12 @@ type NameOf<Variant> = Variant extends string
 export type FieldName = NameOf<Field>;
 
 /** Name of a field in the rows of the environment form. */
-export type EnvironmentRowField = Extract<FieldName, `environment_${string}`>;
+export type EnvironmentRowField = Extract<
+    FieldName,
+    | "environment_path"
+    | "environment_variable_key"
+    | "environment_variable_value"
+>;
 
 type PlainReason = Extract<FailureReason, string>;
 
@@ -68,6 +73,7 @@ const FIELD_KEYS = {
     message_content: "failure.field.messageContent",
     model: "failure.field.model",
     workspace_name: "failure.field.workspaceName",
+    environment_shell: "failure.field.environmentShell",
     environment_path: "failure.field.environmentPath",
     environment_variable_key: "failure.field.environmentVariableKey",
     environment_variable_value: "failure.field.environmentVariableValue",
@@ -79,6 +85,9 @@ const RULE_KEYS = {
     out_of_range: "failure.rule.outOfRange",
     taken: "failure.rule.taken",
 } as const satisfies Record<FieldRule, FailureKey<"rule">>;
+
+/** A Latin letter or digit that a Chinese character follows without a space. */
+const LATIN_BEFORE_HAN = /[A-Za-z0-9](?=\p{Script=Han})/gu;
 
 /**
  * Localized text of `failure`: one line per field violation, or the text of its
@@ -225,7 +234,8 @@ function fieldViolations(failure: ClientFailure): readonly FieldViolation[] {
 }
 
 function violationText({ field, rule }: FieldViolation, t: TFunction): string {
-    return t(RULE_KEYS[rule], { field: t(FIELD_KEYS[fieldName(field)]) });
+    const text = t(RULE_KEYS[rule], { field: t(FIELD_KEYS[fieldName(field)]) });
+    return text.replaceAll(LATIN_BEFORE_HAN, "$& ");
 }
 
 function fieldName(field: Field): FieldName {

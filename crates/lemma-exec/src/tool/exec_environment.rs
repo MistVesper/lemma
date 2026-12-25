@@ -5,11 +5,15 @@ use std::path::PathBuf;
 use tokio::fs;
 use tokio::process::Command;
 
+use crate::tool::host_shell::HostShell;
 use crate::tool::tool_error::ToolError;
 
-/// Changes to the environment that a command inherits from the engine process.
+/// The shell of a command and the changes to the environment that it inherits from the engine
+/// process.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExecEnvironment {
+    /// Shell that runs commands.
+    pub shell: HostShell,
     /// Directories searched for executables before those in `PATH`, in search order.
     pub extra_path: Vec<PathBuf>,
     /// Names and values to set; a `PATH` here replaces the one of the host.
@@ -21,7 +25,7 @@ pub struct ExecEnvironment {
 }
 
 impl ExecEnvironment {
-    /// Applies the changes to `command`.
+    /// Applies the changes to the environment to `command`.
     ///
     /// # Errors
     ///

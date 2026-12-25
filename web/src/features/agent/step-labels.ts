@@ -16,8 +16,8 @@ export function stepVerb(label: StepLabel, t: TFunction): string {
             return t("agent.verbRead");
         case "write":
             return t("agent.verbWrite");
-        case "bash":
-            return t("agent.verbBash");
+        case "shell":
+            return t("agent.verbShell");
         case "search":
             return t("agent.verbSearch");
         case "fetch":

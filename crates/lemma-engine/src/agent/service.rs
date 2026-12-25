@@ -6,7 +6,7 @@ use lemma_core::Connector;
 use lemma_core::wire::Environment;
 use lemma_exec::adapter::ReqwestTransport;
 use lemma_exec::tool::{
-    BashTool, CancelToken, LocalExecEnv, ReadFileTool, ToolRegistry, WriteFileTool,
+    CancelToken, LocalExecEnv, ReadFileTool, ShellTool, ToolRegistry, WriteFileTool,
 };
 use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::ProviderService;
@@ -114,6 +114,7 @@ impl<C: Connector> Agent<C> {
             delivery: req.delivery,
             branch: req.branch,
             directories: directory_names(tools.env.roots()),
+            shell: tools.env.shell().id(),
             cancel: cancel.clone(),
         };
         let open_sessions = Arc::clone(&self.open_sessions);
@@ -150,7 +151,7 @@ async fn session_tools(
     let mut registry = ToolRegistry::new();
     registry.register(ReadFileTool);
     registry.register(WriteFileTool);
-    registry.register(BashTool);
+    registry.register(ShellTool);
     web_tools::mount_web_tools(&mut registry, web_backends, web_http, cancel);
     Ok(ToolRuntime::new(registry, env))
 }

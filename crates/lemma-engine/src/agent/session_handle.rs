@@ -364,6 +364,7 @@ mod tests {
                 delivery: InputDelivery::FollowUp,
                 branch: BranchTarget::ActiveLeaf,
                 directories: Arc::default(),
+                shell: "sh",
                 cancel: CancelToken::new(),
             };
             self.handle.send(input, &self.open_sessions).await

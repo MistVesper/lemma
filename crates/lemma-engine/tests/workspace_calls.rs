@@ -9,8 +9,8 @@ use std::slice;
 
 use common::{assert_internal, broken_fields, call, open_engine, rejected};
 use lemma_core::wire::{
-    CreateSessionRequest, CreateWorkspaceRequest, DeleteWorkspaceRequest, EnvVar, Environment,
-    Reply, Request, SetSessionDirectoriesRequest, UpdateEnvironmentRequest,
+    CreateSessionRequest, CreateWorkspaceRequest, DeleteWorkspaceRequest, EnvVar, Reply, Request,
+    SetSessionDirectoriesRequest, UpdateEnvironmentRequest,
 };
 use lemma_core::{Failure, FailureReason, Field, FieldRule};
 use lemma_engine::Engine;
@@ -100,11 +100,16 @@ async fn a_refused_workspace_name_or_directory_names_its_cause() -> Result<(), B
 #[tokio::test]
 async fn the_environment_is_stored_and_a_restart_keeps_it() -> Result<(), Box<dyn Error>> {
     let (data, engine) = open_engine().await?;
-    assert_eq!(call!(engine, GetEnvironment), Environment::default());
+    let initial = call!(engine, GetEnvironment);
+    let shells = &initial.available_shells;
+    assert_eq!(initial.shell, None);
+    assert_eq!(initial.resolved_shell, shells[0].id, "the preferred one");
+    let last = shells.last().ok_or("no shell")?.id.clone();
 
     let updated = call!(
         engine,
         UpdateEnvironment(UpdateEnvironmentRequest {
+            shell: Some(last.clone()),
             extra_path: vec![" /opt/bin ".to_owned()],
             variables: vec![EnvVar {
                 key: "FOO".to_owned(),
@@ -113,6 +118,8 @@ async fn the_environment_is_stored_and_a_restart_keeps_it() -> Result<(), Box<dy
         })
     );
     assert_eq!(updated.extra_path, ["/opt/bin"]);
+    assert_eq!(updated.shell.as_ref(), Some(&last));
+    assert_eq!(updated.resolved_shell, last);
     assert_eq!(call!(engine, GetEnvironment), updated);
     engine.close().await;
 
@@ -129,6 +136,7 @@ async fn a_refused_environment_names_its_rows_and_a_failed_write_is_internal()
 
     let refused = engine
         .call(Request::UpdateEnvironment(UpdateEnvironmentRequest {
+            shell: Some("fish".to_owned()),
             extra_path: vec!["/ok".to_owned(), String::new()],
             variables: vec![EnvVar {
                 key: "A B".to_owned(),
@@ -139,12 +147,14 @@ async fn a_refused_environment_names_its_rows_and_a_failed_write_is_internal()
     fs::create_dir(data.0.join("environment.json.tmp"))?;
     let unwritten = engine
         .call(Request::UpdateEnvironment(UpdateEnvironmentRequest {
+            shell: None,
             extra_path: Vec::new(),
             variables: Vec::new(),
         }))
         .await;
 
     let expected = broken_fields(vec![
+        (Field::EnvironmentShell, FieldRule::Malformed),
         (Field::EnvironmentPath { index: 1 }, FieldRule::Required),
         (
             Field::EnvironmentVariableKey { index: 0 },

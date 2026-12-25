@@ -30,7 +30,7 @@ pub use content_block::{
     ContentBlock, ThinkingBlock, ToolCallBlock, WebSearchBlock, WebSearchSource,
 };
 pub use directory_list::{DirectoryEntry, ListDirectoriesReply, ListDirectoriesRequest};
-pub use environment::{EnvVar, Environment, UpdateEnvironmentRequest};
+pub use environment::{EnvVar, Environment, ShellOption, UpdateEnvironmentRequest};
 pub use message::{Message, MessageRole, MessageStatus, ToolResult};
 pub use provider::{Model, Provider, ProviderSource};
 pub use provider_catalog::{CapabilityCatalogItem, ListProvidersReply, ParamCatalogItem};

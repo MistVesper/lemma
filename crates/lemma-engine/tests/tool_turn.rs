@@ -168,10 +168,10 @@ async fn malformed_tool_arguments_return_an_in_step_error_result_and_replay_vali
                 Ok(Box::pin(stream::iter([
                     Ok(StreamEvent::ToolCallStart {
                         id: "bad-1".into(),
-                        name: "bash".into(),
+                        name: "shell".into(),
                     }),
                     Ok(StreamEvent::ToolCallEnd {
-                        call: ToolCall::from_raw_arguments("bad-1", "bash", "{broken json", None),
+                        call: ToolCall::from_raw_arguments("bad-1", "shell", "{broken json", None),
                     }),
                     Ok(StreamEvent::Done {
                         stop_reason: StopReason::ToolUse,

@@ -42,7 +42,7 @@ pub(crate) fn non_empty_text<'object>(
 fn argument_key(name: &str) -> Option<&'static str> {
     match name {
         "read_file" | "write_file" => Some("path"),
-        "bash" => Some("command"),
+        "shell" | "bash" => Some("command"),
         "web_search" => Some("query"),
         "web_fetch" => Some("url"),
         _ => None,
@@ -62,6 +62,7 @@ mod tests {
                 r#"{"path":"notes.txt","content":"hi"}"#,
                 "notes.txt",
             ),
+            ("shell", r#"{"command":"git status"}"#, "git status"),
             ("bash", r#"{"command":"git status"}"#, "git status"),
             ("web_search", r#"{"query":"lemma"}"#, "lemma"),
             (
@@ -71,7 +72,7 @@ mod tests {
             ),
             ("custom_tool", r#"{"x":1}"#, r#"{"x":1}"#),
             ("read_file", r#"{"path":""}"#, r#"{"path":""}"#),
-            ("bash", r#"{"command":42}"#, r#"{"command":42}"#),
+            ("shell", r#"{"command":42}"#, r#"{"command":42}"#),
             ("read_file", "not-json", "not-json"),
             ("read_file", "[1,2]", "[1,2]"),
         ] {

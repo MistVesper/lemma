@@ -1,8 +1,14 @@
 /** Height in CSS pixels of the window's titlebar overlay. */
 export const TITLEBAR_HEIGHT = 40;
 
-/** Theme that the window's titlebar overlay follows. */
-export type TitleBarTheme = "light" | "dark";
+/** Color theme of the page under the window's titlebar overlay. */
+export type PageTheme = "light" | "dark";
+
+/**
+ * Look of the window's titlebar overlay: the theme of the page, dimmed while
+ * the scrim of a modal covers the page.
+ */
+export type TitleBarTheme = PageTheme | `${PageTheme}-dimmed`;
 
 /**
  * Data of the window message that hands the page the engine port it asked for

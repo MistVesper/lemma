@@ -6,6 +6,7 @@ import { showFailureToast } from "@/store/failure-toast";
 import { Button, PasswordInput, SettingsField, Switch } from "@/ui";
 
 import type { WebProvider, WebProviderPatch } from "../store";
+import { isUnsavedKey } from "../unsaved-key";
 
 const HOSTS: Partial<Record<WebProviderKind, string>> = {
     exa: "api.exa.ai",
@@ -14,6 +15,10 @@ const HOSTS: Partial<Record<WebProviderKind, string>> = {
 
 interface WebProviderDetailProps {
     provider: WebProvider;
+    /** The API key as typed. */
+    draftKey: string;
+    /** Changes the typed API key, or drops it for the stored one when null. */
+    onDraftChange: (draft: string | null) => void;
     onUpdate: (patch: WebProviderPatch) => Promise<void>;
 }
 
@@ -23,10 +28,11 @@ interface WebProviderDetailProps {
  */
 export function WebProviderDetail({
     provider,
+    draftKey,
+    onDraftChange,
     onUpdate,
 }: WebProviderDetailProps) {
     const { t } = useTranslation();
-    const [draftKey, setDraftKey] = useState(provider.apiKey);
     const [pending, setPending] = useState<"save" | "clear" | "toggle" | null>(
         null,
     );
@@ -34,7 +40,7 @@ export function WebProviderDetail({
     const inputId = useId();
     const trimmedKey = draftKey.trim();
     const busy = pending !== null;
-    const canSave = trimmedKey !== provider.apiKey && trimmedKey !== "";
+    const canSave = isUnsavedKey(draftKey, provider);
     const switchDisabled =
         busy ||
         (provider.kind !== "native" &&
@@ -45,13 +51,13 @@ export function WebProviderDetail({
     const runUpdate = async (
         action: "save" | "clear" | "toggle",
         patch: WebProviderPatch,
-        nextDraft?: string,
+        storesKey: boolean,
     ) => {
         setPending(action);
         try {
             await onUpdate(patch);
-            if (nextDraft !== undefined) {
-                setDraftKey(nextDraft);
+            if (storesKey) {
+                onDraftChange(null);
             }
         } catch (e) {
             showFailureToast(e, t);
@@ -66,7 +72,7 @@ export function WebProviderDetail({
         const patch: WebProviderPatch = includeDraft
             ? { apiKey: trimmedKey, enabled }
             : { enabled };
-        void runUpdate("toggle", patch, includeDraft ? trimmedKey : undefined);
+        void runUpdate("toggle", patch, includeDraft);
     };
 
     return (
@@ -124,7 +130,7 @@ export function WebProviderDetail({
                             aria-label={t("provider.apiKey")}
                             value={draftKey}
                             onChange={(event) =>
-                                setDraftKey(event.target.value)
+                                onDraftChange(event.target.value)
                             }
                             placeholder={t("provider.apiKeyPlaceholder")}
                             autoComplete="off"
@@ -136,11 +142,7 @@ export function WebProviderDetail({
                         loading={pending === "save"}
                         disabled={busy || !canSave}
                         onClick={() =>
-                            void runUpdate(
-                                "save",
-                                { apiKey: trimmedKey },
-                                trimmedKey,
-                            )
+                            void runUpdate("save", { apiKey: trimmedKey }, true)
                         }
                     >
                         {t("common.save")}
@@ -153,7 +155,7 @@ export function WebProviderDetail({
                             loading={pending === "clear"}
                             disabled={busy}
                             onClick={() =>
-                                void runUpdate("clear", { apiKey: "" }, "")
+                                void runUpdate("clear", { apiKey: "" }, true)
                             }
                         >
                             {t("provider.clearKey")}

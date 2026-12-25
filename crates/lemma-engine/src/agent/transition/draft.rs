@@ -122,7 +122,12 @@ impl<'tree, A, I: FnMut() -> Uuid> Draft<'tree, A, I> {
         let recorded = self.tree.nearest_context_update(saved_leaf_id);
         let body = persist::user(turn.content.clone());
         self.message(StoredMessage {
-            context_update: context_source::changed_context(recorded, &run.directories, self.now),
+            context_update: context_source::changed_context(
+                recorded,
+                &run.directories,
+                run.shell,
+                self.now,
+            ),
             ..persist::settled(turn.message_id, self.leaf_id, body, at)
         });
         self.change.run = Some(run);

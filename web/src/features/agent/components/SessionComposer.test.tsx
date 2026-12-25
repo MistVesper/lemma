@@ -178,6 +178,19 @@ it("disables the input without a model", () => {
     );
 });
 
+it("keeps the lock notice at the top, clear of the footer", async () => {
+    const user = userEvent.setup();
+    const onTakeControl = vi.fn<() => void>();
+    renderComposer({ lock: { takingControl: false, onTakeControl } });
+
+    const lock = screen.getByRole("button", {
+        name: "Read-only here · click to take over",
+    });
+    expect(lock.classList.contains("items-start")).toBe(true);
+    await user.click(lock);
+    expect(onTakeControl).toHaveBeenCalledOnce();
+});
+
 it("shows the stored draft of each session and saves the typed draft when the session changes or the composer closes", async () => {
     const user = userEvent.setup();
     rpc.getDraft.mockResolvedValueOnce("half");

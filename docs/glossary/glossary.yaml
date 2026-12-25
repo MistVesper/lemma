@@ -181,8 +181,8 @@ sections:
           - crates/lemma-exec/src/tool/local_exec_env.rs
           - crates/lemma-exec/src/tool/host_directory_list.rs
         def:
-          en: "A root directory of a session's file and shell tools: one of the canonical directories bound to the session (a host directory or a named workspace `workspaces/<name>`), all of equal rank, or its generated `scratch/<session id>` directory when none is bound. The data directory and everything in it outside `workspaces/<name>` cannot be bound. With several bound directories, file tools require absolute paths and `bash` requires an explicit `workdir`."
-          zh: "会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（宿主机目录或命名工作区 `workspaces/<name>`，各目录地位相同），未绑定目录时为自动生成的 `scratch/<session id>` 目录。数据目录及其中 `workspaces/<name>` 以外的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`bash` 要求显式传入 `workdir`。"
+          en: "A root directory of a session's file and shell tools: one of the canonical directories bound to the session (a host directory or a named workspace `workspaces/<name>`), all of equal rank, or its generated `scratch/<session id>` directory when none is bound. The data directory and everything in it outside `workspaces/<name>` cannot be bound. With several bound directories, file tools require absolute paths and `shell` requires an explicit `workdir`."
+          zh: "会话中文件与终端工具的根目录：会话绑定的任一规范路径目录（宿主机目录或命名工作区 `workspaces/<name>`，各目录地位相同），未绑定目录时为自动生成的 `scratch/<session id>` 目录。数据目录及其中 `workspaces/<name>` 以外的任何目录都不能绑定。绑定多个目录时，文件工具要求绝对路径，`shell` 要求显式传入 `workdir`。"
       - en: workspace
         zh: 工作区
         anchors:
@@ -194,11 +194,12 @@ sections:
       - en: execution environment
         zh: 执行环境
         anchors:
+          - crates/lemma-exec/src/tool/host_shell.rs
           - crates/lemma-exec/src/tool/local_exec_env.rs
           - crates/lemma-store/src/environment.rs
         def:
-          en: "The `PATH` directory list (`extra_path`) and environment variables (`variables`) stored in `environment.json` through `GetEnvironment` and `UpdateEnvironment`. They apply to `bash` child processes and are omitted from model requests and `<environment_context>`. When the host lacks `HOME`, commands get the single root directory of the session as a fallback, or `workspaces/` under the data directory when several roots are bound; when the host lacks `TMPDIR`, they get `tmp/` under the data directory."
-          zh: "经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的 `PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `bash` 子进程，模型请求与 `<environment_context>` 均不包含这些设置。宿主机缺少 `HOME` 时，命令以会话的唯一根目录为回退值，绑定多个根目录时则以数据目录下的 `workspaces/` 为回退值；宿主机缺少 `TMPDIR` 时，以数据目录下的 `tmp/` 为回退值。"
+          en: "The chosen shell (`shell`), `PATH` directory list (`extra_path`), and environment variables (`variables`) stored in `environment.json` and accessed through `GetEnvironment` and `UpdateEnvironment`. They apply to `shell` child processes; `<environment_context>` names the shell that runs commands, and model requests omit the directories and variables. When the host lacks `HOME`, commands get the single root directory of the session as a fallback, or `workspaces/` under the data directory when several roots are bound; when the host lacks `TMPDIR`, they get `tmp/` under the data directory."
+          zh: "经 `GetEnvironment` 与 `UpdateEnvironment` 读写、存于 `environment.json` 的所选终端（`shell`）、`PATH` 目录列表（`extra_path`）与环境变量（`variables`）。它们应用于 `shell` 子进程；`<environment_context>` 写明执行命令的终端，模型请求不包含目录列表与环境变量。宿主机缺少 `HOME` 时，命令以会话的唯一根目录为回退值，绑定多个根目录时则以数据目录下的 `workspaces/` 为回退值；宿主机缺少 `TMPDIR` 时，以数据目录下的 `tmp/` 为回退值。"
       - en: web backend
         zh: 网页搜索与抓取后端
         forbid_zh: ["Web 后端", "Web 工具"]
@@ -397,8 +398,8 @@ terminology:
       - en: shell
         zh: 终端
         note:
-          en: "Shell execution tool (currently named `bash` in code)"
-          zh: "命令执行工具（当前代码工具名为 `bash`）"
+          en: "The `shell` tool, and the host program that runs its commands, such as `pwsh` or `bash`"
+          zh: "命令执行工具 `shell`，以及执行其命令的宿主机程序，如 `pwsh` 或 `bash`"
       - en: skill
         zh: 技能
       - en: toast

@@ -2,12 +2,12 @@ use std::collections::BTreeMap;
 use std::env;
 
 use chrono::{DateTime, FixedOffset};
-use lemma_exec::tool::LocalExecEnv;
 use lemma_store::session::ContextUpdate;
 
 /// What the context sources read.
 struct ContextInputs<'run> {
     directories: &'run [String],
+    shell: &'run str,
     /// Now, in the time zone of the host.
     now: DateTime<FixedOffset>,
 }
@@ -31,7 +31,7 @@ const SOURCES: [ContextSource; 5] = [
     },
     ContextSource {
         key: "shell",
-        collect: |_| LocalExecEnv::SHELL.to_owned(),
+        collect: |inputs| inputs.shell.to_owned(),
     },
     ContextSource {
         key: "current_date",
@@ -43,14 +43,19 @@ const SOURCES: [ContextSource; 5] = [
     },
 ];
 
-/// The whole context of a turn that starts `now`, or `None` when `recorded`, the last update
+/// The whole context of a turn that starts `now` and runs commands in `shell`, or `None` when `recorded`, the last update
 /// on its branch, still holds.
 pub(crate) fn changed_context(
     recorded: Option<&ContextUpdate>,
     directories: &[String],
+    shell: &str,
     now: DateTime<FixedOffset>,
 ) -> Option<ContextUpdate> {
-    let inputs = ContextInputs { directories, now };
+    let inputs = ContextInputs {
+        directories,
+        shell,
+        now,
+    };
     let current = SOURCES.map(|source| (source.key, (source.collect)(&inputs)));
     let elements: String = current
         .iter()
@@ -73,7 +78,6 @@ mod tests {
     use std::error::Error;
 
     use chrono::{DateTime, FixedOffset};
-    use lemma_exec::tool::LocalExecEnv;
 
     use super::changed_context;
 
@@ -86,7 +90,7 @@ mod tests {
         let now = DateTime::parse_from_rfc3339("2026-03-01T02:30:00+08:00")?;
 
         let context =
-            changed_context(None, &directories(&["/a", "/b"]), now).ok_or("no context")?;
+            changed_context(None, &directories(&["/a", "/b"]), "pwsh", now).ok_or("no context")?;
 
         assert_eq!(
             context.text,
@@ -94,12 +98,11 @@ mod tests {
                 "<environment_context>\n\
                  <directories>/a\n/b</directories>\n\
                  <os>{}</os>\n\
-                 <shell>{}</shell>\n\
+                 <shell>pwsh</shell>\n\
                  <current_date>2026-03-01</current_date>\n\
                  <timezone>UTC+08:00</timezone>\n\
                  </environment_context>",
                 env::consts::OS,
-                LocalExecEnv::SHELL,
             )
         );
         assert_eq!(context.values["current_date"], "2026-03-01");
@@ -114,8 +117,8 @@ mod tests {
         let next_day = DateTime::parse_from_rfc3339("2026-03-02T00:00:00+08:00")?;
         let moved = morning.with_timezone(&FixedOffset::east_opt(9 * 3600).ok_or("no offset")?);
         let bound = directories(&["/a"]);
-        let recorded = changed_context(None, &bound, morning).ok_or("no context")?;
-        let changed = |paths: &[String], now| changed_context(Some(&recorded), paths, now);
+        let recorded = changed_context(None, &bound, "bash", morning).ok_or("no context")?;
+        let changed = |paths: &[String], now| changed_context(Some(&recorded), paths, "bash", now);
 
         assert_eq!(changed(&bound, evening), None);
         assert!(changed(&bound, next_day).is_some(), "another date");
@@ -123,6 +126,10 @@ mod tests {
         assert!(
             changed(&directories(&["/a", "/b"]), evening).is_some(),
             "another directory"
+        );
+        assert!(
+            changed_context(Some(&recorded), &bound, "zsh", evening).is_some(),
+            "another shell"
         );
         Ok(())
     }

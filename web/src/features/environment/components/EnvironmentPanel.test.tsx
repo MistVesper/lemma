@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { Environment } from "@/gen/wire/Environment";
@@ -19,14 +20,25 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", () => ({ environmentClient: rpc }));
 
+const SHELLS = [
+    { id: "pwsh", label: "PowerShell 7 (pwsh)" },
+    { id: "git-bash", label: "Git Bash" },
+];
 const STORED: Environment = {
+    resolvedShell: "pwsh",
+    availableShells: SHELLS,
     extraPath: ["/opt/tools", "/opt/node/bin"],
     variables: [
         { key: "HTTP_PROXY", value: "http://proxy:8080" },
         { key: "TOKEN", value: "secret" },
     ],
 };
-const EMPTY: Environment = { extraPath: [], variables: [] };
+const EMPTY: Environment = {
+    resolvedShell: "pwsh",
+    availableShells: SHELLS,
+    extraPath: [],
+    variables: [],
+};
 
 const renderPanel = () => {
     render(
@@ -52,6 +64,7 @@ const errorBeside = (input: HTMLInputElement) => {
         .queryAllByRole("alert")
         .map(({ textContent }) => textContent);
 };
+const shell = () => screen.getByRole("combobox", { name: "Shell" });
 const unsaved = () => screen.queryByText("You have unsaved changes.");
 
 beforeEach(() => {
@@ -93,6 +106,7 @@ it("loads again after a failure and notes empty lists", async () => {
 
 it("saves added, edited, and removed rows and shows them as stored", async () => {
     const normalized: Environment = {
+        ...EMPTY,
         extraPath: ["/opt/node/current", "/opt/go/bin"],
         variables: [
             { key: "TOKEN", value: " new " },
@@ -135,6 +149,17 @@ it("saves added, edited, and removed rows and shows them as stored", async () =>
     expect(unsaved()).toBeNull();
 });
 
+it("focuses the row that was added", async () => {
+    const user = renderPanel();
+    await user.click(await button("Add directory"));
+    expect(document.activeElement).toBe(pathInput(2));
+    await user.keyboard("/opt/go/bin");
+    expect(paths()).toEqual([...STORED.extraPath, "/opt/go/bin"]);
+
+    await user.click(await button("Add variable"));
+    expect(document.activeElement).toBe(keyInput(2));
+});
+
 it("offers to save only while the draft differs, and cancels it", async () => {
     const user = renderPanel();
     await button("Add directory");
@@ -154,7 +179,7 @@ it("offers to save only while the draft differs, and cancels it", async () => {
     expect(rpc.updateEnvironment).not.toHaveBeenCalled();
 });
 
-it("marks the refused rows, also after another row is removed", async () => {
+it("marks the refused rows until they are edited, also after another row is removed", async () => {
     rpc.updateEnvironment
         .mockRejectedValueOnce(
             rpcFailure({
@@ -198,6 +223,15 @@ it("marks the refused rows, also after another row is removed", async () => {
     expect(errorBeside(pathInput(0))).toEqual([]);
     expect(errorBeside(pathInput(1))).toEqual(["PATH directory is required"]);
 
+    await user.type(pathInput(1), "/");
+    expect(errorBeside(pathInput(1))).toEqual([]);
+    expect(pathInput(1).getAttribute("aria-invalid")).toBe("false");
+    await user.type(valueInput(0), "/");
+    expect(errorBeside(valueInput(0))).toEqual([]);
+    expect(errorBeside(keyInput(1))).toEqual([
+        "Variable name is already taken",
+    ]);
+
     await user.click(await button("Save"));
     await waitFor(() => {
         expect(screen.queryAllByRole("alert")).toEqual([]);
@@ -221,4 +255,129 @@ it("keeps the draft and names the failure when saving fails", async () => {
     await user.click(await button("Cancel"));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(values("Name")).toEqual(["HTTP_PROXY", "TOKEN"]);
+});
+
+it("offers the installed shells and saves the chosen one", async () => {
+    rpc.updateEnvironment
+        .mockResolvedValueOnce({
+            ...STORED,
+            shell: "git-bash",
+            resolvedShell: "git-bash",
+        })
+        .mockResolvedValueOnce(STORED);
+    const user = renderPanel();
+    await button("Add directory");
+    expect(shell().textContent).toBe("Auto (PowerShell 7 (pwsh))");
+
+    await user.click(shell());
+    await user.click(await screen.findByRole("option", { name: "Git Bash" }));
+    await user.click(await button("Save"));
+
+    const settings = {
+        extraPath: STORED.extraPath,
+        variables: STORED.variables,
+    };
+    expect(rpc.updateEnvironment).toHaveBeenLastCalledWith({
+        shell: "git-bash",
+        ...settings,
+    });
+    await waitFor(() => {
+        expect(unsaved()).toBeNull();
+    });
+    expect(shell().textContent).toBe("Git Bash");
+
+    await user.click(shell());
+    await user.click(
+        await screen.findByRole("option", {
+            name: "Auto (PowerShell 7 (pwsh))",
+        }),
+    );
+    await user.click(await button("Save"));
+    expect(rpc.updateEnvironment.mock.lastCall).toStrictEqual([settings]);
+});
+
+it("fixes the shell of a host that has only one", async () => {
+    rpc.getEnvironment.mockResolvedValue({
+        ...EMPTY,
+        resolvedShell: "sh",
+        availableShells: [{ id: "sh", label: "POSIX sh" }],
+    });
+    renderPanel();
+    await button("Add directory");
+
+    expect(shell().textContent).toBe("Auto (POSIX sh)");
+    expect(shell().hasAttribute("disabled")).toBe(true);
+});
+
+it("marks a refused shell until another one is chosen", async () => {
+    rpc.updateEnvironment.mockRejectedValueOnce(
+        rpcFailure({
+            invalid_fields: [{ field: "environment_shell", rule: "malformed" }],
+        }),
+    );
+    const user = renderPanel();
+    await button("Add directory");
+    await user.click(shell());
+    await user.click(await screen.findByRole("option", { name: "Git Bash" }));
+    await user.click(await button("Save"));
+
+    expect(
+        await screen.findAllByText("Shell is not in a valid format"),
+    ).toHaveLength(1);
+    expect(shell().getAttribute("aria-invalid")).toBe("true");
+
+    await user.click(shell());
+    await user.click(await screen.findByRole("option", { name: /^Auto/u }));
+    expect(screen.queryByText("Shell is not in a valid format")).toBeNull();
+});
+
+it("asks before leaving with unsaved changes until they are saved", async () => {
+    const router = createMemoryRouter([
+        {
+            path: "/",
+            element: (
+                <TooltipProvider>
+                    <Toaster />
+                    <Link to="/other">Leave</Link>
+                    <EnvironmentPanel />
+                </TooltipProvider>
+            ),
+        },
+        { path: "/other", element: <p>Another page</p> },
+    ]);
+    render(<RouterProvider router={router} />);
+    const user = userEvent.setup();
+    await user.click(await button("Remove /opt/tools"));
+
+    await user.click(screen.getByRole("link", { name: "Leave" }));
+    expect(
+        await screen.findByText(
+            "The environment changes on this page will be lost.",
+        ),
+    ).toBeDefined();
+    await user.click(await button("Keep editing"));
+    await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(paths()).toEqual(["/opt/node/bin"]);
+
+    const saving = Promise.withResolvers<Environment>();
+    rpc.updateEnvironment.mockReturnValueOnce(saving.promise);
+    await user.click(await button("Save"));
+    await user.click(screen.getByRole("link", { name: "Leave" }));
+    await user.click(await button("Keep editing"));
+    saving.reject(new RpcError(ENGINE_DISCONNECTED));
+    await waitFor(async () => {
+        expect(await button("Save")).toHaveProperty("disabled", false);
+    });
+    expect(paths()).toEqual(["/opt/node/bin"]);
+
+    rpc.updateEnvironment.mockResolvedValue({
+        ...STORED,
+        extraPath: ["/opt/node/bin"],
+    });
+    await user.click(await button("Save"));
+    await screen.findByText("Environment saved");
+    await user.click(screen.getByRole("link", { name: "Leave" }));
+    expect(await screen.findByText("Another page")).toBeDefined();
 });

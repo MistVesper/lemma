@@ -142,13 +142,15 @@ fn answered_step(
         }
         _ => None,
     };
-    let command_failed = call.name == "bash" && tool_output::bash_failed(result.details.as_deref());
+    let step = call_step(id, call, false);
+    let command_failed =
+        step.label == StepLabel::Shell && tool_output::command_failed(result.details.as_deref());
     StepView {
         started_at: result.started_at,
         finished_at: result.finished_at,
         via,
         is_error: result.is_error || command_failed,
-        ..call_step(id, call, false)
+        ..step
     }
 }
 

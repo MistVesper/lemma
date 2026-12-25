@@ -15,8 +15,9 @@ import {
     isTitleBarTheme,
     loadApp,
     loadFatalPage,
-    titleBarOverlay,
+    paintTitleBar,
 } from "./main-window";
+import type { EngineFailure } from "./main-window";
 
 if (started) {
     app.quit();
@@ -32,6 +33,8 @@ registerAppScheme();
 const engine = createEngineProcess();
 let mainWindow: BrowserWindow | null = null;
 let engineStopping = false;
+let engineFailure: EngineFailure | null = null;
+let engineStart: Promise<void> = Promise.resolve();
 
 const activeWindow = (): BrowserWindow | null =>
     mainWindow !== null && !mainWindow.isDestroyed() ? mainWindow : null;
@@ -42,13 +45,8 @@ ipcMain.on("set-titlebar", (_event, theme: unknown) => {
         return;
     }
     const window = activeWindow();
-    if (window === null) {
-        return;
-    }
-    try {
-        window.setTitleBarOverlay(titleBarOverlay(theme));
-    } catch (err) {
-        console.error("titlebar overlay rejected:", theme, err);
+    if (window !== null) {
+        paintTitleBar(window, theme);
     }
 });
 
@@ -67,8 +65,8 @@ ipcMain.on("connect-engine", ({ senderFrame }) => {
 });
 
 engine.onExit((detail) => {
-    fatalDetail = detail;
-    loadFatalPage(activeWindow(), detail);
+    engineFailure = { phase: "run", detail };
+    loadFatalPage(activeWindow(), engineFailure);
 });
 
 ipcMain.on("toggle-maximize", () => {
@@ -83,23 +81,26 @@ ipcMain.on("toggle-maximize", () => {
     }
 });
 
-let fatalDetail: string | null = null;
-let engineStart: Promise<void> = Promise.resolve();
-
 const loadWhenReady = async (window: BrowserWindow): Promise<void> => {
     await engineStart;
     if (engineStopping) {
         return;
     }
-    if (fatalDetail === null) {
+    if (engineFailure === null) {
         loadApp(window);
     } else {
-        loadFatalPage(window, fatalDetail);
+        loadFatalPage(window, engineFailure);
     }
 };
 
 const openWindow = () => {
-    const window = createWindow();
+    const window = createWindow({
+        dropsEdits: () => engineStopping || engineFailure !== null,
+        onRestart: () => {
+            app.relaunch();
+            app.quit();
+        },
+    });
     mainWindow = window;
     window.on("closed", () => {
         if (mainWindow === window) {
@@ -113,8 +114,9 @@ const startEngine = async (): Promise<void> => {
     try {
         await engine.start();
     } catch (err) {
-        fatalDetail = err instanceof Error ? err.message : String(err);
-        appendDesktopLog(`engine start failed: ${fatalDetail}`);
+        const detail = err instanceof Error ? err.message : String(err);
+        engineFailure = { phase: "start", detail };
+        appendDesktopLog(`engine start failed: ${detail}`);
     }
 };
 
@@ -147,7 +149,7 @@ if (gotTheLock) {
         boot();
     });
 
-    app.on("before-quit", (event) => {
+    app.on("will-quit", (event) => {
         if (engineStopping) {
             return;
         }

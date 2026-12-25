@@ -103,10 +103,6 @@ agent:
       platforms: [android]
       en: "Waiting for result…"
       zh: "等待结果…"
-  verbBash:
-    platforms: [web, android]
-    en: "bash"
-    zh: "终端"
   verbCode:
     platforms: [web]
     en: "code"
@@ -123,6 +119,10 @@ agent:
     platforms: [web, android]
     en: "search"
     zh: "搜索"
+  verbShell:
+    platforms: [web, android]
+    en: "shell"
+    zh: "终端"
   verbWrite:
     platforms: [web, android]
     en: "write"

@@ -13,7 +13,7 @@ use axum::Router;
 use futures::{Stream, StreamExt, stream};
 use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
-    Session, SessionListFrame, WatchFrame, WatchRequest,
+    Session, SessionListFrame, ShellOption, WatchFrame, WatchRequest,
 };
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
@@ -26,6 +26,7 @@ use lemma_engine::agent::{
 };
 use lemma_engine::{Engine, Watch};
 use lemma_exec::adapter::ReqwestTransport;
+use lemma_exec::tool::HostShell;
 use lemma_store::environment::EnvironmentService;
 use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
 use lemma_store::session::{
@@ -65,6 +66,15 @@ pub(crate) async fn open_engine() -> Result<(DataDir, Engine), Box<dyn Error>> {
     let dir = DataDir::new();
     let engine = Engine::open(&dir.0).await?;
     Ok((dir, engine))
+}
+
+/// Only the shell every host has, whose syntax the scripted commands use.
+pub(crate) fn default_shell() -> Vec<ShellOption> {
+    let shell = HostShell::default();
+    vec![ShellOption {
+        id: shell.id().to_owned(),
+        label: shell.label().to_owned(),
+    }]
 }
 
 /// The next batch of a watch of the session list.
@@ -412,7 +422,7 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
         })
         .await?
         .id;
-    let environment = Arc::new(EnvironmentService::open(&data_dir.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data_dir.0, default_shell())?);
     let agent = Agent::new(
         sessions.clone(),
         providers,

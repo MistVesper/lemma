@@ -13,7 +13,7 @@ const DEFAULT_TIMEOUT_SECS: u64 = 300;
 const MAX_TIMEOUT_SECS: u64 = 3600;
 
 #[derive(Deserialize)]
-struct BashArgs {
+struct ShellArgs {
     command: String,
     workdir: Option<PathBuf>,
     #[serde(default = "default_timeout")]
@@ -26,14 +26,14 @@ fn default_timeout() -> u64 {
 
 /// Tool that runs a shell command in a session directory.
 #[derive(Debug)]
-pub struct BashTool;
+pub struct ShellTool;
 
-impl<E: ExecEnv> Tool<E> for BashTool {
+impl<E: ExecEnv> Tool<E> for ShellTool {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
-            name: "bash".to_string(),
-            description: "Runs a shell command, starting in `workdir`. Output keeps the first \
-                          and last 16 KB of each stream."
+            name: "shell".to_string(),
+            description: "Runs a command in the shell named in <environment_context>, starting in \
+                          `workdir`. Output keeps the first and last 16 KB of each stream."
                 .to_string(),
             parameters: json!({
                 "type": "object",
@@ -70,7 +70,7 @@ impl<E: ExecEnv> Tool<E> for BashTool {
         on_update: ToolProgress<'exec>,
     ) -> BoxToolFuture<'exec> {
         Box::pin(async move {
-            let parsed: BashArgs =
+            let parsed: ShellArgs =
                 serde_json::from_value(args).map_err(|e| ToolError::Validation(e.to_string()))?;
             if !(1..=MAX_TIMEOUT_SECS).contains(&parsed.timeout) {
                 return Err(ToolError::Validation(format!(

@@ -15,10 +15,11 @@ use futures::{StreamExt, stream};
 use lemma_core::wire::{
     BranchTarget, CreateProviderRequest, CreateSessionRequest, InputDelivery, ListMessagesReply,
     ListMessagesRequest, Model, Reply, Request, SendInputReply, SendInputRequest, SessionEvent,
-    SessionFrame, WatchFrame, WatchRequest, WatchSessionRequest,
+    SessionFrame, UpdateEnvironmentRequest, WatchFrame, WatchRequest, WatchSessionRequest,
 };
 use lemma_core::{ApiFormat, Failure, ModelCapabilities, TurnParams, WebSearchMode};
 use lemma_engine::{Engine, Watch};
+use lemma_exec::tool::HostShell;
 use serde_json::{Value, json};
 
 use crate::common::{DataDir, call, flag, model, open_engine, param, serve};
@@ -38,6 +39,14 @@ pub(crate) struct Chat {
 impl Chat {
     pub(crate) async fn open() -> Result<Self, Box<dyn Error>> {
         let (dir, engine) = open_engine().await?;
+        call!(
+            engine,
+            UpdateEnvironment(UpdateEnvironmentRequest {
+                shell: Some(HostShell::default().id().to_owned()),
+                extra_path: Vec::new(),
+                variables: Vec::new(),
+            })
+        );
         let vendor = serve(
             Router::new()
                 .route("/v1/chat/completions", post(completions))
@@ -264,7 +273,7 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
         ])
         .into_response(),
         "wait" => sse(&[
-            tool_call(0, "w1", "bash", &json!({ "command": WAIT_FOR_GO })),
+            tool_call(0, "w1", "shell", &json!({ "command": WAIT_FOR_GO })),
             tool_call(
                 1,
                 "w2",
@@ -275,7 +284,7 @@ async fn completions(axum::Json(request): axum::Json<Value>) -> Response {
         ])
         .into_response(),
         "flood" => sse(&[
-            tool_call(0, "f1", "bash", &json!({ "command": FLOOD_AFTER_GO })),
+            tool_call(0, "f1", "shell", &json!({ "command": FLOOD_AFTER_GO })),
             finish("tool_calls"),
         ])
         .into_response(),

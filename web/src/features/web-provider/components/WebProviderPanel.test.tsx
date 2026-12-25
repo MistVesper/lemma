@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { WebFunction } from "@/gen/wire/WebFunction";
@@ -399,4 +400,52 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
     });
     fireEvent.drop(orderRow("Fetch backend order", "Exa"));
     expect(rpc.setWebProviderOrder).toHaveBeenCalledTimes(3);
+});
+
+it("asks before leaving with an unsaved key in any backend", async () => {
+    const user = userEvent.setup();
+    const router = createMemoryRouter([
+        {
+            path: "/",
+            element: (
+                <TooltipProvider>
+                    <Link to="/other">Leave</Link>
+                    <WebProviderPanel />
+                </TooltipProvider>
+            ),
+        },
+        { path: "/other", element: <p>Other page</p> },
+    ]);
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("group", { name: "Exa" });
+    const leave = () => user.click(screen.getByRole("link", { name: "Leave" }));
+    const keepEditing = async () => {
+        expect(
+            await screen.findByText(
+                "The connection changes on this page will be lost.",
+            ),
+        ).toBeDefined();
+        await user.click(screen.getByRole("button", { name: "Keep editing" }));
+        await vi.waitFor(() => {
+            expect(screen.queryByRole("alertdialog")).toBeNull();
+        });
+    };
+
+    const exaKey = backend("Exa").getByLabelText("API key");
+    await user.type(exaKey, "-2");
+    await user.type(backend("DeepSeek").getByLabelText("API key"), "sk-ds");
+    await leave();
+    await keepEditing();
+    expect(exaKey).toHaveProperty("value", "sk-exa-2");
+
+    await user.click(backend("DeepSeek").getByRole("button", { name: "Save" }));
+    await leave();
+    await keepEditing();
+
+    await user.click(backend("Exa").getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => {
+        expect(rpc.updateWebProvider).toHaveBeenCalledTimes(2);
+    });
+    await leave();
+    expect(await screen.findByText("Other page")).toBeDefined();
 });

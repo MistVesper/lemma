@@ -1,8 +1,23 @@
 use std::collections::HashSet;
 use std::env;
 
-use lemma_core::wire::EnvVar;
+use lemma_core::wire::{EnvVar, ShellOption};
 use lemma_core::{Field, FieldRule, FieldViolation};
+
+/// The trimmed id of the chosen shell, or `None` when `raw` is blank. Appends a violation to
+/// `violations` when the shell is not one of `available`.
+pub(super) fn valid_shell(
+    raw: Option<&str>,
+    available: &[ShellOption],
+    violations: &mut Vec<FieldViolation>,
+) -> Option<String> {
+    let id = raw.map(str::trim).filter(|id| !id.is_empty())?;
+    if !available.iter().any(|shell| shell.id == id) {
+        let violation = FieldViolation::new(Field::EnvironmentShell, FieldRule::Malformed);
+        violations.push(violation);
+    }
+    Some(id.to_owned())
+}
 
 /// The trimmed directories in search order. Appends the violation of each invalid row to
 /// `violations`.

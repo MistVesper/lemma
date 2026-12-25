@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use lemma_core::wire::{EnvVar, Environment};
+use lemma_core::wire::{EnvVar, Environment, ShellOption, UpdateEnvironmentRequest};
 use lemma_core::{Field, FieldRule, FieldViolation};
 use lemma_store::environment::{EnvironmentError, EnvironmentService};
 use uuid::Uuid;
@@ -38,6 +38,38 @@ fn variable(key: &str, value: &str) -> EnvVar {
     }
 }
 
+fn shells(ids: &[&str]) -> Vec<ShellOption> {
+    ids.iter()
+        .map(|&id| ShellOption {
+            id: id.to_owned(),
+            label: id.to_uppercase(),
+        })
+        .collect()
+}
+
+/// The environment before any update on a host with `bash` and `sh`.
+fn empty() -> Environment {
+    Environment {
+        shell: None,
+        resolved_shell: "bash".to_owned(),
+        available_shells: shells(&["bash", "sh"]),
+        extra_path: Vec::new(),
+        variables: Vec::new(),
+    }
+}
+
+fn request(
+    shell: Option<&str>,
+    extra_path: &[&str],
+    variables: &[EnvVar],
+) -> UpdateEnvironmentRequest {
+    UpdateEnvironmentRequest {
+        shell: shell.map(str::to_owned),
+        extra_path: paths(extra_path),
+        variables: variables.to_vec(),
+    }
+}
+
 fn paths(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|&path| path.to_owned()).collect()
 }
@@ -45,36 +77,40 @@ fn paths(paths: &[&str]) -> Vec<String> {
 #[tokio::test]
 async fn an_update_is_normalized_and_survives_a_restart() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
-    let service = EnvironmentService::open(&data.0)?;
-    assert_eq!(service.get().await, Environment::default());
+    let service = EnvironmentService::open(&data.0, shells(&["bash", "sh"]))?;
+    assert_eq!(service.get().await, empty());
     assert!(!data.file().exists(), "opening creates no file");
 
     let updated = service
-        .update(
-            &paths(&[" /opt/b ", "/opt/a"]),
+        .update(&request(
+            Some(" sh "),
+            &[" /opt/b ", "/opt/a"],
             &[
                 variable(" http_proxy ", " spaced \n"),
                 variable("HTTP_PROXY", ""),
                 variable("_X1", "1"),
             ],
-        )
+        ))
         .await?;
 
     let expected = Environment {
+        shell: Some("sh".to_owned()),
+        resolved_shell: "sh".to_owned(),
         extra_path: paths(&["/opt/b", "/opt/a"]),
         variables: vec![
             variable("http_proxy", " spaced \n"),
             variable("HTTP_PROXY", ""),
             variable("_X1", "1"),
         ],
+        ..empty()
     };
     assert_eq!(updated, expected);
     assert_eq!(service.get().await, expected);
-    let reopened = EnvironmentService::open(&data.0)?;
+    let reopened = EnvironmentService::open(&data.0, shells(&["bash", "sh"]))?;
     assert_eq!(reopened.get().await, expected, "after a restart");
 
-    reopened.update(&[], &[]).await?;
-    assert_eq!(reopened.get().await, Environment::default(), "cleared");
+    reopened.update(&request(Some("  "), &[], &[])).await?;
+    assert_eq!(reopened.get().await, empty(), "cleared");
     Ok(())
 }
 
@@ -82,12 +118,13 @@ async fn an_update_is_normalized_and_survives_a_restart() -> Result<(), Box<dyn 
 async fn every_broken_row_is_reported_in_form_order_and_nothing_is_stored()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
-    let service = EnvironmentService::open(&data.0)?;
+    let service = EnvironmentService::open(&data.0, shells(&["bash", "sh"]))?;
     let separator = if cfg!(windows) { "/a\"b" } else { "/a:/b" };
 
     let updated = service
-        .update(
-            &paths(&["/ok", "  ", "/a\0b", "/a\nb", "/a\rb", separator, " /ok "]),
+        .update(&request(
+            Some("cmd"),
+            &["/ok", "  ", "/a\0b", "/a\nb", "/a\rb", separator, " /ok "],
             &[
                 variable("FOO", "1"),
                 variable(" ", "2"),
@@ -97,13 +134,14 @@ async fn every_broken_row_is_reported_in_form_order_and_nothing_is_stored()
                 variable(" FOO ", "a\0b"),
                 variable("foo", "a\0b"),
             ],
-        )
+        ))
         .await;
 
     let path = |index| Field::EnvironmentPath { index };
     let key = |index| Field::EnvironmentVariableKey { index };
     let value = |index| Field::EnvironmentVariableValue { index };
     let expected: Vec<_> = [
+        (Field::EnvironmentShell, FieldRule::Malformed),
         (path(1), FieldRule::Required),
         (path(2), FieldRule::Malformed),
         (path(3), FieldRule::Malformed),
@@ -125,26 +163,45 @@ async fn every_broken_row_is_reported_in_form_order_and_nothing_is_stored()
         Err(EnvironmentError::Invalid(violations)) => assert_eq!(violations, expected),
         other => panic!("not rejected: {other:?}"),
     }
-    assert_eq!(service.get().await, Environment::default());
+    assert_eq!(service.get().await, empty());
     assert!(!data.file().exists(), "nothing is written");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stored_shell_that_was_removed_reads_as_none() -> Result<(), Box<dyn Error>> {
+    let data = TempDir::new()?;
+    fs::write(data.file(), r#"{"extra_path":[],"variables":[]}"#)?;
+    let service = EnvironmentService::open(&data.0, shells(&["bash", "sh"]))?;
+    assert_eq!(service.get().await, empty(), "a file without a shell");
+    service.update(&request(Some("bash"), &[], &[])).await?;
+
+    let without_bash = EnvironmentService::open(&data.0, shells(&["zsh", "sh"]))?;
+    let read = without_bash.get().await;
+
+    assert_eq!((read.shell, read.resolved_shell), (None, "zsh".to_owned()));
     Ok(())
 }
 
 #[tokio::test]
 async fn a_failed_write_keeps_the_stored_environment() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
-    let service = EnvironmentService::open(&data.0)?;
-    let stored = service.update(&[], &[variable("FOO", "1")]).await?;
+    let service = EnvironmentService::open(&data.0, shells(&["bash", "sh"]))?;
+    let stored = service
+        .update(&request(None, &[], &[variable("FOO", "1")]))
+        .await?;
     fs::create_dir(data.0.join("environment.json.tmp"))?;
 
-    let failed = service.update(&[], &[variable("FOO", "2")]).await;
+    let failed = service
+        .update(&request(None, &[], &[variable("FOO", "2")]))
+        .await;
 
     assert!(
         matches!(&failed, Err(EnvironmentError::Store(detail)) if detail.contains("environment.json")),
         "{failed:?}"
     );
     assert_eq!(service.get().await, stored);
-    let reopened = EnvironmentService::open(&data.0)?;
+    let reopened = EnvironmentService::open(&data.0, shells(&["bash", "sh"]))?;
     assert_eq!(reopened.get().await, stored);
     Ok(())
 }
@@ -154,7 +211,7 @@ fn a_corrupt_file_fails_to_open_and_is_kept() -> Result<(), Box<dyn Error>> {
     let data = TempDir::new()?;
     fs::write(data.file(), "{ not json")?;
 
-    let opened = EnvironmentService::open(&data.0);
+    let opened = EnvironmentService::open(&data.0, shells(&["bash", "sh"]));
 
     let path = data.file().display().to_string();
     assert!(

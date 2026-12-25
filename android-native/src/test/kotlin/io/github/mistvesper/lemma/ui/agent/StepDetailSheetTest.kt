@@ -25,7 +25,7 @@ class StepDetailSheetTest {
         compose.setContent {
             LemmaTheme {
                 StepDetailSheet(
-                    step = stepViewOf(StepLabel.Bash, "ls"),
+                    step = stepViewOf(StepLabel.Shell, "ls"),
                     detail = StepDetail.Output(output),
                     onDismiss = {},
                 )

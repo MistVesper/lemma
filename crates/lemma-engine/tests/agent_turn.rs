@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::{StreamExt, stream};
-use lemma_core::wire::EnvVar;
+use lemma_core::wire::{EnvVar, UpdateEnvironmentRequest};
 use lemma_core::{
     Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
     Message, ModelCapabilities, ModelError, ModelRegistry, ModelRequest, ParamDomain, ParamSpec,
@@ -31,7 +31,9 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::common::{NO_DIRECTORIES, logged_messages, text_block, until_idle, watch_events};
+use crate::common::{
+    NO_DIRECTORIES, default_shell, logged_messages, text_block, until_idle, watch_events,
+};
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
 
@@ -208,7 +210,7 @@ impl Setup {
             provider_id,
             sessions: SessionService::open(&data.0).await?,
             providers: Arc::new(providers),
-            environment: Arc::new(EnvironmentService::open(&data.0)?),
+            environment: Arc::new(EnvironmentService::open(&data.0, default_shell())?),
             requests,
             _data: data,
         })
@@ -281,7 +283,7 @@ async fn commands_get_the_configured_environment_and_the_context_leaves_it_out()
     } else {
         "echo \"$LEMMA_TEST_KEY/$PATH\""
     };
-    let setup = Setup::new(json!({ "name": "bash", "arguments": { "command": print } })).await?;
+    let setup = Setup::new(json!({ "name": "shell", "arguments": { "command": print } })).await?;
     let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let agent = setup.agent()?;
     let variable = EnvVar {
@@ -290,7 +292,11 @@ async fn commands_get_the_configured_environment_and_the_context_leaves_it_out()
     };
     setup
         .environment
-        .update(&["/lemma-extra-bin".to_owned()], &[variable])
+        .update(&UpdateEnvironmentRequest {
+            shell: None,
+            extra_path: vec!["/lemma-extra-bin".to_owned()],
+            variables: vec![variable],
+        })
         .await?;
 
     run_and_watch(&agent, setup.request(session_id)).await?;
@@ -372,7 +378,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
         .map(|t| t.name.clone())
         .collect();
     names.sort();
-    assert_eq!(names, ["bash", "read_file", "web_fetch", "write_file"]);
+    assert_eq!(names, ["read_file", "shell", "web_fetch", "write_file"]);
 
     for provider in setup.providers.list_web().await {
         if provider.kind != WebProviderKind::Native {
@@ -400,7 +406,13 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
     names.sort();
     assert_eq!(
         names,
-        ["bash", "read_file", "web_fetch", "web_search", "write_file"]
+        [
+            "read_file",
+            "shell",
+            "web_fetch",
+            "web_search",
+            "write_file"
+        ]
     );
     let search = offered
         .iter()
@@ -433,7 +445,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
         .map(|t| t.name.clone())
         .collect();
     names.sort();
-    assert_eq!(names, ["bash", "read_file", "write_file"]);
+    assert_eq!(names, ["read_file", "shell", "write_file"]);
 
     Ok(())
 }
@@ -562,7 +574,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
 
     let started = agent
@@ -649,7 +661,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(
         sessions.clone(),
         providers,
@@ -740,7 +752,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         .await?
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
 
     assert_eq!(agent.active_message_id(session_id), None);
@@ -843,7 +855,7 @@ impl Adapter for SteerAndFollowUpAdapter {
                 };
                 Ok(Box::pin(stream::iter([
                     Ok(StreamEvent::ToolCallEnd {
-                        call: ToolCall::from_value("t1", "bash", json!({ "command": cmd }), None),
+                        call: ToolCall::from_value("t1", "shell", json!({ "command": cmd }), None),
                     }),
                     Ok(StreamEvent::ToolCallEnd {
                         call: ToolCall::from_value(
@@ -956,7 +968,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         .id;
     let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
     let scratch = sessions.scratch_path(session_id);
-    let environment = Arc::new(EnvironmentService::open(&data.0)?);
+    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
     let agent = Agent::new(
         sessions.clone(),
         providers,
@@ -1201,7 +1213,7 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
     } else {
         "i=1; while [ $i -le 24 ]; do printf 'Chunk-%d-\\n' \"$i\"; cat pad.txt; sleep 0.02; i=$((i+1)); done"
     };
-    let setup = Setup::new(json!({ "name": "bash", "arguments": { "command": cmd } })).await?;
+    let setup = Setup::new(json!({ "name": "shell", "arguments": { "command": cmd } })).await?;
     let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
     let session_ws = setup.sessions.scratch_path(session_id);
     fs::create_dir_all(&session_ws)?;

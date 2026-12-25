@@ -12,12 +12,15 @@ import {
     EmptyTitle,
     SettingsPage,
 } from "@/ui";
+import type { GuardLeave } from "@/ui";
 
 import type { NewProvider } from "../store";
 import { useProviders } from "../useProviders";
 import { NewProviderForm } from "./NewProviderForm";
 import { ProviderDetail } from "./ProviderDetail";
 import { ProviderListPane } from "./ProviderListPane";
+
+const leaveNow: GuardLeave = (leave) => leave();
 
 /**
  * Provider settings with `initialSelectedId` open first, or the first provider
@@ -58,27 +61,37 @@ export function ProviderPanel({
         }
     };
 
-    const listPane = (
+    const renderListPane = (guardLeave: GuardLeave) => (
         <ProviderListPane
             providers={store.list}
             loadState={store.loadState}
             creating={creating}
             selectedId={creating ? null : effectiveSelectedId}
             onSelect={(id) => {
-                setCreating(false);
-                setSelectedId(id);
+                if (creating || id !== effectiveSelectedId) {
+                    guardLeave(() => {
+                        setCreating(false);
+                        setSelectedId(id);
+                    });
+                }
             }}
-            onCreate={() => setCreating(true)}
+            onCreate={() => {
+                if (!creating) {
+                    guardLeave(() => setCreating(true));
+                }
+            }}
         />
     );
 
     if (store.loadState.status === "loading") {
-        return <SettingsPage index={listPane}>{null}</SettingsPage>;
+        return (
+            <SettingsPage index={renderListPane(leaveNow)}>{null}</SettingsPage>
+        );
     }
 
     if (store.loadState.status === "error") {
         return (
-            <SettingsPage index={listPane}>
+            <SettingsPage index={renderListPane(leaveNow)}>
                 <Empty>
                     <EmptyDescription>
                         <FailureNotice
@@ -103,7 +116,7 @@ export function ProviderPanel({
     if (creating) {
         return (
             <NewProviderForm
-                index={listPane}
+                renderIndex={renderListPane}
                 onSave={handleSaveNew}
                 onCancel={() => setCreating(false)}
             />
@@ -112,7 +125,7 @@ export function ProviderPanel({
 
     if (selected === null) {
         return (
-            <SettingsPage index={listPane}>
+            <SettingsPage index={renderListPane(leaveNow)}>
                 <Empty>
                     <EmptyHeader>
                         <EmptyTitle>{t("provider.emptyList")}</EmptyTitle>
@@ -136,7 +149,7 @@ export function ProviderPanel({
     return (
         <ProviderDetail
             key={selected.id}
-            index={listPane}
+            renderIndex={renderListPane}
             provider={selected}
             capabilityCatalog={store.capabilityCatalog}
             paramCatalog={store.paramCatalog}

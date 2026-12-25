@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { i18n } from "@/i18n";
 
 import { Markdown } from "./Markdown";
+
+afterEach(async () => {
+    await i18n.changeLanguage("en");
+});
 
 it("renders emphasis, inline code, and plain code blocks", async () => {
     const { container } = render(
@@ -87,4 +93,53 @@ it("adds code actions beside the copy button of fenced code blocks", async () =>
         ["plain\n", ""],
         ["", "txt"],
     ]);
+});
+
+it("starts all new words of a fast stream at once and briefly", () => {
+    const row = `| ${"cell ".repeat(40)}| ${"值".repeat(40)} |\n`;
+    const { container } = render(
+        <Markdown streaming>
+            {`| a | b |\n| --- | --- |\n${row.repeat(10)}`}
+        </Markdown>,
+    );
+
+    const words = [
+        ...container.querySelectorAll<HTMLElement>("td [data-sd-animate]"),
+    ];
+    expect(words.length).toBeGreaterThan(500);
+    for (const word of words) {
+        expect(word.style.getPropertyValue("--sd-delay")).toBe("");
+        expect(word.style.getPropertyValue("--sd-duration")).toBe("120ms");
+    }
+});
+
+it("shows long code blocks without a height cap", async () => {
+    const { container } = render(
+        <Markdown>{`\`\`\`ts\n${"x;\n".repeat(200)}\`\`\``}</Markdown>,
+    );
+    await screen.findByRole("button", { name: "Copy code" });
+
+    const body = container.querySelector<HTMLElement>(
+        '[data-streamdown="code-block-body"]',
+    );
+    expect(body?.style.maxHeight).toBe("");
+    expect(body?.className).not.toContain("overflow-y-auto");
+});
+
+it("names the copy button and the external link prompt in the active language", async () => {
+    await i18n.changeLanguage("zh");
+    render(
+        <Markdown>
+            {"[docs](https://example.com)\n\n```ts\nconst a = 1;\n```"}
+        </Markdown>,
+    );
+
+    expect(
+        await screen.findByRole("button", { name: "复制代码" }),
+    ).toBeDefined();
+    fireEvent.click(screen.getByText("docs"));
+    expect(await screen.findByText("打开外部链接？")).toBeDefined();
+    expect(screen.getByText("即将访问外部网站。")).toBeDefined();
+    expect(screen.getByText("打开链接")).toBeDefined();
+    expect(screen.getByText("复制链接")).toBeDefined();
 });

@@ -5,6 +5,7 @@ import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.engineDisconnectedFailure
 import io.github.mistvesper.lemma.client.fieldFailure
+import io.github.mistvesper.lemma.client.sampleEnvironment
 import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.core.EnvVar
 import io.github.mistvesper.lemma.core.Environment
@@ -32,7 +33,8 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalCoroutinesApi::class)
 class EnvironmentViewModelTest {
 
-    private val stored = Environment(listOf("/opt/bin", "/usr/games"), listOf(EnvVar("TOKEN", "a")))
+    private val stored =
+        sampleEnvironment(listOf("/opt/bin", "/usr/games"), listOf(EnvVar("TOKEN", "a")))
     private val api = FakeLemmaApi().apply { onGetEnvironment = { stored } }
 
     @BeforeTest
@@ -75,8 +77,9 @@ class EnvironmentViewModelTest {
 
     @Test
     fun savingSendsEveryRowInOrderAndShowsTheStoredValues() = runTest {
-        val normalized = Environment(listOf("/usr/games", "/new"), listOf(EnvVar("HOST", " b ")))
-        api.onUpdateEnvironment = { _, _ -> normalized }
+        val normalized =
+            sampleEnvironment(listOf("/usr/games", "/new"), listOf(EnvVar("HOST", " b ")))
+        api.onUpdateEnvironment = { _, _, _ -> normalized }
         val viewModel = loaded()
 
         viewModel.removePath(viewModel.paths.first().id)
@@ -94,6 +97,7 @@ class EnvironmentViewModelTest {
             listOf(
                 Call(
                     "updateEnvironment",
+                    null,
                     listOf("/usr/games", " /new "),
                     listOf(EnvVar(" HOST ", " b ")),
                 )
@@ -112,7 +116,7 @@ class EnvironmentViewModelTest {
     @Test
     fun unchangedRowsAndASaveInProgressSendNothing() = runTest {
         val answer = CompletableDeferred<Environment>()
-        api.onUpdateEnvironment = { _, _ -> answer.await() }
+        api.onUpdateEnvironment = { _, _, _ -> answer.await() }
         val viewModel = loaded()
 
         viewModel.addPath()
@@ -140,7 +144,7 @@ class EnvironmentViewModelTest {
         val value = violation(Field.EnvironmentVariableValue(1), FieldRule.MALFORMED)
         val unknown = violation(Field.EnvironmentPath(9), FieldRule.REQUIRED)
         val refused = fieldFailure(listOf(path, key, value, unknown), "4 rows")
-        api.onUpdateEnvironment = { _, _ -> throw ServiceException(refused) }
+        api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(refused) }
         val viewModel = loaded()
         viewModel.addVariable()
         viewModel.changeVariableKey(viewModel.variables.last().id, "TOKEN")
@@ -180,7 +184,7 @@ class EnvironmentViewModelTest {
 
     @Test
     fun aFailedSaveKeepsTheEditsUntilTheyAreDiscarded() = runTest {
-        api.onUpdateEnvironment = { _, _ -> throw ServiceException(engineDisconnectedFailure()) }
+        api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(engineDisconnectedFailure()) }
         val viewModel = loaded()
         viewModel.changePath(viewModel.paths.first().id, "/changed")
 
@@ -192,6 +196,30 @@ class EnvironmentViewModelTest {
         viewModel.discardEdits()
         assertNull(viewModel.actionError)
         assertEquals(stored.extraPath, viewModel.paths.map { it.path })
+        assertFalse(viewModel.dirty)
+    }
+
+    @Test
+    fun aRefusedShellShowsItsReasonUntilAnotherOneIsChosen() = runTest {
+        val shell = violation(Field.EnvironmentShell, FieldRule.MALFORMED)
+        val refused = fieldFailure(listOf(shell))
+        api.onUpdateEnvironment = { _, _, _ -> throw ServiceException(refused) }
+        val viewModel = loaded()
+
+        viewModel.selectShell("sh")
+        assertTrue(viewModel.dirty)
+        viewModel.save()
+        advanceUntilIdle()
+
+        assertEquals(
+            Call("updateEnvironment", "sh", stored.extraPath, stored.variables),
+            updates().single(),
+        )
+        assertEquals(failureText(refused), viewModel.shellError)
+        assertNull(viewModel.actionError)
+
+        viewModel.selectShell(null)
+        assertNull(viewModel.shellError)
         assertFalse(viewModel.dirty)
     }
 }

@@ -381,7 +381,7 @@ class AgentViewModelTest {
         frames.send(
             sampleWatchFrame(
                 sampleMessageSettled(6, step),
-                sampleToolCallStarted(7, 1, "c1", "bash", "{}"),
+                sampleToolCallStarted(7, 1, "c1", "shell", "{}"),
             )
         )
         session.apply(SurfaceInput.Inspect("a1:1"))
@@ -389,7 +389,7 @@ class AgentViewModelTest {
         frames.send(sampleWatchFrame(sampleToolCallUpdated(9, "c1", "i")))
         advanceUntilIdle()
         assertEquals(StepDetail.Output("Fri"), session.detail)
-        assertEquals("bash", session.status.run?.runningTool)
+        assertEquals("shell", session.status.run?.runningTool)
 
         val result = sampleToolMessage("t1", "a1", "c1", content = "Friday")
         frames.send(sampleWatchFrame(sampleMessageSettled(10, result)))

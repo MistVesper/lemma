@@ -8,7 +8,6 @@ import io.github.mistvesper.lemma.core.BranchTarget
 import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.CreateProviderRequest
 import io.github.mistvesper.lemma.core.EnvVar
-import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.FailureReason
 import io.github.mistvesper.lemma.core.Field
@@ -601,21 +600,39 @@ class UniffiLemmaApiTest {
     @Test
     fun theEnvironmentIsStoredAsAWholeAndARefusedOneNamesItsRows() = runTest {
         val api = api()
-        assertEquals(Environment(emptyList(), emptyList()), api.getEnvironment())
+        val initial = api.getEnvironment()
+        assertEquals(null, initial.shell)
+        assertEquals(initial.availableShells.first().id, initial.resolvedShell)
+        val shell = initial.availableShells.last().id
 
-        val stored = api.updateEnvironment(listOf(" /opt/bin "), listOf(EnvVar(" TOKEN ", " a b ")))
+        val stored =
+            api.updateEnvironment(
+                shell,
+                listOf(" /opt/bin "),
+                listOf(EnvVar(" TOKEN ", " a b ")),
+            )
         val refused =
             assertFailsWith<ServiceException> {
                 api.updateEnvironment(
+                    "missing",
                     listOf("/opt/bin", ""),
                     listOf(EnvVar("1ST", "a"), EnvVar("NEXT", "a\u0000b")),
                 )
             }
 
-        assertEquals(Environment(listOf("/opt/bin"), listOf(EnvVar("TOKEN", " a b "))), stored)
+        assertEquals(
+            initial.copy(
+                shell = shell,
+                resolvedShell = shell,
+                extraPath = listOf("/opt/bin"),
+                variables = listOf(EnvVar("TOKEN", " a b ")),
+            ),
+            stored,
+        )
         assertEquals(
             FailureReason.InvalidFields(
                 listOf(
+                    FieldViolation(Field.EnvironmentShell, FieldRule.MALFORMED),
                     FieldViolation(Field.EnvironmentPath(1), FieldRule.REQUIRED),
                     FieldViolation(Field.EnvironmentVariableKey(0), FieldRule.MALFORMED),
                     FieldViolation(Field.EnvironmentVariableValue(1), FieldRule.MALFORMED),

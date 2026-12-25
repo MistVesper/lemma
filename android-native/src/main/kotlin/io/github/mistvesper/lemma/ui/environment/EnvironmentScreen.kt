@@ -92,6 +92,13 @@ internal fun EnvironmentScreen(
                             style = LemmaTheme.typography.body,
                             color = LemmaTheme.colors.mutedForeground,
                         )
+                        ShellSection(
+                            available = state.saved.availableShells,
+                            shell = viewModel.shell,
+                            error = viewModel.shellError,
+                            enabled = !viewModel.saving,
+                            onSelect = viewModel::selectShell,
+                        )
                         PathSection(
                             paths = viewModel.paths,
                             enabled = !viewModel.saving,

@@ -69,6 +69,24 @@ impl<'turn> TurnSource<'turn> {
         }
     }
 
+    /// Whether the last content of the turn is reply text. Every other block is a step.
+    pub(crate) fn ends_with_text(&self) -> bool {
+        let streaming = self.step().into_iter().flat_map(StreamingStep::blocks);
+        let settled = self
+            .answers
+            .iter()
+            .rev()
+            .map(|&position| self.tree.message(position))
+            .filter(|message| message.role == MessageRole::Assistant)
+            .flat_map(|reply| reply.blocks.iter().rev());
+        streaming
+            .rev()
+            .map(|block| &block.content)
+            .chain(settled)
+            .find(|block| !matches!(block, ContentBlock::Text(text) if text.is_empty()))
+            .is_some_and(|block| matches!(block, ContentBlock::Text(_)))
+    }
+
     fn state(&self, settled: Option<&Message>) -> TurnState {
         if self.open {
             return TurnState::Open;

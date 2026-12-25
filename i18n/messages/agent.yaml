@@ -20,6 +20,10 @@ agent:
     platforms: [web, android]
     en: "Reconnecting…"
     zh: "连接中断，正在重新连接…"
+  replyingInProgress:
+    platforms: [web, android]
+    en: "Replying…"
+    zh: "正在回复…"
   runningTool:
     platforms: [web, android]
     params: { name: string }

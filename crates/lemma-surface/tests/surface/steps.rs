@@ -226,6 +226,56 @@ fn thinking_runs_until_other_content_follows() {
 }
 
 #[test]
+fn a_run_replies_while_text_follows_its_latest_step() {
+    let mut host = Host::running(vec![user("u1", None, "q1")], "u1");
+    let (ticket, _) = host.watch();
+    let activity = |host: &Host| match &host.status().run {
+        Some(run) => (run.running_tool.clone(), run.replying),
+        None => panic!("no run is active"),
+    };
+    let (thinks, replies) = ((None, false), (None, true));
+    assert_eq!(activity(&host), thinks);
+
+    host.frame(
+        ticket,
+        vec![step_started("a1", "u1"), thinking_delta(0, "Plan")],
+    );
+    assert_eq!(activity(&host), thinks);
+    host.frame(ticket, vec![text_delta(1, "")]);
+    assert_eq!(activity(&host), thinks, "no text has arrived");
+    host.frame(ticket, vec![text_delta(1, "Checking.")]);
+    assert_eq!(activity(&host), replies);
+
+    let blocks = vec![
+        thinking("Plan", Some(1_000), Some(1_500)),
+        text("Checking."),
+        call("c1", "bash", PWD),
+    ];
+    host.frame(
+        ticket,
+        vec![
+            settled(assistant("a1", "u1", blocks)),
+            tool_started(2, "c1", PWD),
+        ],
+    );
+    assert_eq!(activity(&host), (Some("bash".to_owned()), false));
+    host.frame(ticket, vec![settled(result("r1", "a1", "c1", "ok"))]);
+    assert_eq!(activity(&host), thinks, "the text precedes the call");
+    host.frame(
+        ticket,
+        vec![step_started("a2", "r1"), thinking_delta(0, "Sum up")],
+    );
+    assert_eq!(activity(&host), thinks);
+    host.frame(ticket, vec![text_delta(1, "Done.")]);
+    assert_eq!(activity(&host), replies);
+    host.frame(ticket, vec![settled(answer("a2", "r1", "Done."))]);
+    assert_eq!(activity(&host), replies, "the text has settled");
+
+    host.frame(ticket, vec![SessionEventKind::TurnDone]);
+    assert_eq!(host.status().run, None);
+}
+
+#[test]
 fn a_provider_search_is_a_step_that_runs_until_it_finished_or_settled() {
     let start = |query: &str| {
         SessionEventKind::WebSearchStarted(WebSearchStart {

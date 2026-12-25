@@ -65,6 +65,9 @@ pub struct RunView {
     /// Name of the first running tool; absent while the model works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running_tool: Option<String>,
+    /// Whether the model writes its reply: text follows the latest step of the open turn, and no
+    /// step runs.
+    pub replying: bool,
     /// Number of messages waiting for the open turn.
     pub queued_count: i32,
     /// Whether the watch broke and no frame has arrived since.

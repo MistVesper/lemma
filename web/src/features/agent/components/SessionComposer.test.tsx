@@ -114,6 +114,7 @@ it("focuses the input when the focus trigger changes and shows the dock, and the
             <RunBar
                 run={{
                     startedAt: Date.now() - 1500,
+                    replying: false,
                     queuedCount: 2,
                     reconnecting: false,
                 }}
@@ -135,6 +136,7 @@ it("focuses the input when the focus trigger changes and shows the dock, and the
             <RunBar
                 run={{
                     runningTool: "bash",
+                    replying: false,
                     queuedCount: 0,
                     reconnecting: true,
                 }}
@@ -145,6 +147,21 @@ it("focuses the input when the focus trigger changes and shows the dock, and the
     expect(screen.getByText("Reconnecting…")).toBeDefined();
     expect(screen.queryByText(/queued/u)).toBeNull();
     expect(screen.queryByText(/^\d+\.\ds$/u)).toBeNull();
+});
+
+it.each([
+    { runningTool: "bash", replying: false, label: "Running bash…" },
+    { replying: true, label: "Replying…" },
+    { replying: false, label: "Thinking…" },
+])("shows $label for what the run does", ({ label, ...activity }) => {
+    render(
+        <RunBar
+            run={{ ...activity, queuedCount: 0, reconnecting: false }}
+            onStop={vi.fn<() => void>()}
+        />,
+    );
+
+    expect(screen.getByText(label)).toBeDefined();
 });
 
 it("disables the input without a model", () => {

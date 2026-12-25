@@ -355,19 +355,26 @@ it("keeps an IME composition and skips composer renders while a reply streams", 
     fireEvent.change(textarea, { target: { value: "ni hao" } });
     expect(renders).toHaveBeenCalled();
     renders.mockClear();
-    const frames = [
+    const pushWhileComposing = async (...frames: SessionFrame[]) => {
+        for (const frame of frames) {
+            // oxlint-disable-next-line no-await-in-loop -- each frame renders before the next one arrives
+            await push(source, frame);
+            expect(composer()).toBe(textarea);
+            expect(textarea.value).toBe("ni hao");
+        }
+    };
+    await pushWhileComposing(
         eventFrame(4, thinkingDelta(" more")),
         eventFrame(5, thinkingDelta("\nsecond line")),
-        eventFrame(6, textDelta("Hel", 1)),
+    );
+    expect(renders).not.toHaveBeenCalled();
+    await pushWhileComposing(eventFrame(6, textDelta("Hel", 1)));
+    await screen.findByText("Replying…");
+    renders.mockClear();
+    await pushWhileComposing(
         eventFrame(7, textDelta("lo ", 1)),
         eventFrame(8, textDelta("world", 1)),
-    ];
-    for (const frame of frames) {
-        // oxlint-disable-next-line no-await-in-loop -- each frame renders before the next one arrives
-        await push(source, frame);
-        expect(composer()).toBe(textarea);
-        expect(textarea.value).toBe("ni hao");
-    }
+    );
     await waitFor(() => {
         expect(document.body.textContent).toContain("Hello world");
     });

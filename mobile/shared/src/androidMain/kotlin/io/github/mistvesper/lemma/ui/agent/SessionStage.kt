@@ -1,7 +1,6 @@
 package io.github.mistvesper.lemma.ui.agent
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,18 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import io.github.mistvesper.lemma.core.Session
-import io.github.mistvesper.lemma.i18n.FailureNotice
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.surface.ComposerControl
 import io.github.mistvesper.lemma.surface.SurfacePhase
 import io.github.mistvesper.lemma.surface.TreeRowKind
 import io.github.mistvesper.lemma.theme.LemmaTheme
-import io.github.mistvesper.lemma.ui.components.FailureNoticeText
-import io.github.mistvesper.lemma.ui.components.LemmaButton
+import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
+import io.github.mistvesper.lemma.ui.components.LoadFailure
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.agent_reconnecting
 import lemma.mobile.shared.generated.resources.common_app_name
-import lemma.mobile.shared.generated.resources.common_retry
 import lemma.mobile.shared.generated.resources.session_select_model
 import lemma.mobile.shared.generated.resources.sidebar_new_session
 import org.jetbrains.compose.resources.stringResource
@@ -79,7 +76,11 @@ internal fun SessionStage(
             when (val phase = status?.phase) {
                 SurfacePhase.Loading -> Unit
                 is SurfacePhase.LoadFailed ->
-                    LoadFailure(failureNotice(phase.v1), onRetry = viewModel::reload)
+                    LoadFailure(
+                        notice = failureNotice(phase.v1),
+                        onRetry = viewModel::reload,
+                        modifier = Modifier.padding(16.dp),
+                    )
                 SurfacePhase.Ready,
                 null ->
                     key(session?.id) {
@@ -97,7 +98,11 @@ internal fun SessionStage(
                     }
             }
             if (sheet != SessionSheet.Directories) {
-                FailureSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                LemmaSnackbarHost(
+                    snackbar = snackbar,
+                    contentColor = LemmaTheme.colors.destructive,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
         if (status?.run?.reconnecting == true) {
@@ -207,17 +212,3 @@ private fun stageTitle(isOpen: Boolean, sessionTitle: String?): String =
         sessionTitle.isNullOrBlank() -> stringResource(Res.string.sidebar_new_session)
         else -> sessionTitle
     }
-
-/** Why the messages could not be loaded, with a button that tries again. */
-@Composable
-private fun LoadFailure(notice: FailureNotice, onRetry: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FailureNoticeText(notice)
-            LemmaButton(text = stringResource(Res.string.common_retry), onClick = onRetry)
-        }
-    }
-}

@@ -30,6 +30,7 @@ import io.github.mistvesper.lemma.ui.components.LemmaBottomSheet
 import io.github.mistvesper.lemma.ui.components.LemmaButton
 import io.github.mistvesper.lemma.ui.components.LemmaButtonVariant
 import io.github.mistvesper.lemma.ui.components.LemmaIconButton
+import io.github.mistvesper.lemma.ui.components.LemmaSnackbarHost
 import lemma.mobile.shared.generated.resources.Res
 import lemma.mobile.shared.generated.resources.icon_arrow_up
 import lemma.mobile.shared.generated.resources.icon_chevron_right
@@ -78,7 +79,7 @@ internal fun DirectorySheet(
                 enabled = enabled && current !in bound,
             )
         }
-        FailureSnackbarHost(snackbar)
+        LemmaSnackbarHost(snackbar, contentColor = LemmaTheme.colors.destructive)
     }
 }
 

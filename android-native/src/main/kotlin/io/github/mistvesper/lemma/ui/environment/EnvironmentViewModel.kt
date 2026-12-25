@@ -10,7 +10,9 @@ import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.core.EnvVar
 import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.UpdateEnvironmentRequest
 import io.github.mistvesper.lemma.i18n.FailureNotice
+import io.github.mistvesper.lemma.i18n.UiText
 import io.github.mistvesper.lemma.i18n.failureNotice
 import io.github.mistvesper.lemma.i18n.fieldText
 import io.github.mistvesper.lemma.i18n.otherNotice
@@ -33,6 +35,14 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     var state by mutableStateOf<EnvironmentState>(EnvironmentState.Loading)
         private set
 
+    /** Id of the chosen shell; null lets the engine pick one. */
+    var shell by mutableStateOf<String?>(null)
+        private set
+
+    /** What the last save reported for the shell. */
+    var shellError by mutableStateOf<UiText?>(null)
+        private set
+
     var paths by mutableStateOf<List<PathRow>>(emptyList())
         private set
 
@@ -51,7 +61,7 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
         private set
 
     val dirty: Boolean
-        get() = (state as? EnvironmentState.Ready)?.let { it.saved != draft() } == true
+        get() = (state as? EnvironmentState.Ready)?.let { settingsOf(it.saved) != draft() } == true
 
     init {
         load()
@@ -61,6 +71,11 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     fun retry() {
         if (state !is EnvironmentState.Error) return
         load()
+    }
+
+    fun selectShell(id: String?) {
+        shell = id
+        shellError = null
     }
 
     fun addPath() {
@@ -98,10 +113,10 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
         saving = true
         justSaved = false
         actionError = null
-        val (extraPath, variables) = draft()
+        val (shell, extraPath, variables) = draft()
         viewModelScope.launch {
             try {
-                show(api.updateEnvironment(extraPath, variables))
+                show(api.updateEnvironment(shell, extraPath, variables))
                 justSaved = true
             } catch (e: ServiceException) {
                 showViolations(e.failure)
@@ -133,20 +148,24 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
     }
 
     private fun show(environment: Environment) {
+        selectShell(environment.shell)
         paths = environment.extraPath.map(::pathRow)
         variables = environment.variables.map(::variableRow)
         state = EnvironmentState.Ready(environment)
     }
 
     /**
-     * Shows each violation of [failure] at the row it names by its position, and the rest apart.
+     * Shows each violation of [failure] at the shell or at the row it names by its position, and
+     * the rest apart.
      */
     private fun showViolations(failure: ClientFailure) {
-        val rowFields =
-            paths.indices.map { Field.EnvironmentPath(it) } +
+        val shownFields =
+            listOf(Field.EnvironmentShell) +
+                paths.indices.map { Field.EnvironmentPath(it) } +
                 variables.indices.flatMap {
                     listOf(Field.EnvironmentVariableKey(it), Field.EnvironmentVariableValue(it))
                 }
+        shellError = fieldText(failure, Field.EnvironmentShell)
         paths = paths.mapIndexed { index, row ->
             row.copy(error = fieldText(failure, Field.EnvironmentPath(index)))
         }
@@ -156,11 +175,19 @@ internal class EnvironmentViewModel(private val api: LemmaApi) : ViewModel() {
                 valueError = fieldText(failure, Field.EnvironmentVariableValue(index)),
             )
         }
-        actionError = otherNotice(failure, rowFields.toSet())
+        actionError = otherNotice(failure, shownFields.toSet())
     }
 
-    private fun draft(): Environment =
-        Environment(
+    private fun settingsOf(environment: Environment) =
+        UpdateEnvironmentRequest(
+            shell = environment.shell,
+            extraPath = environment.extraPath,
+            variables = environment.variables,
+        )
+
+    private fun draft() =
+        UpdateEnvironmentRequest(
+            shell = shell,
             extraPath = paths.map { it.path },
             variables = variables.map { EnvVar(key = it.key, value = it.value) },
         )

@@ -58,10 +58,14 @@ interface LemmaApi {
     suspend fun getEnvironment(): Environment
 
     /**
-     * Replaces the environment of the commands the tools run, from the next turn on, and returns it
-     * as stored.
+     * Replaces the settings of the environment of the commands the tools run, from the next turn
+     * on, and returns it as stored. A null [shell] lets the engine pick one.
      */
-    suspend fun updateEnvironment(extraPath: List<String>, variables: List<EnvVar>): Environment
+    suspend fun updateEnvironment(
+        shell: String?,
+        extraPath: List<String>,
+        variables: List<EnvVar>,
+    ): Environment
 
     suspend fun renameSession(id: String, title: String): Session
 

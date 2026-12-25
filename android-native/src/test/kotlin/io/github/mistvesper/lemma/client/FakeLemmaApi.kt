@@ -59,8 +59,11 @@ class FakeLemmaApi : LemmaApi {
     var onListWorkspaces: suspend () -> List<Workspace> = { emptyList() }
     var onCreateWorkspace: suspend (name: String) -> Workspace = { sampleWorkspace(it) }
     var onDeleteWorkspace: suspend (name: String) -> Unit = {}
-    var onGetEnvironment: suspend () -> Environment = { Environment(emptyList(), emptyList()) }
-    var onUpdateEnvironment: suspend (List<String>, List<EnvVar>) -> Environment = ::Environment
+    var onGetEnvironment: suspend () -> Environment = { sampleEnvironment() }
+    var onUpdateEnvironment: suspend (String?, List<String>, List<EnvVar>) -> Environment =
+        { shell, extraPath, variables ->
+            sampleEnvironment(extraPath, variables, shell)
+        }
     var onRenameSession: suspend (id: String, title: String) -> Session = { id, title ->
         sampleSession(id, title)
     }
@@ -170,11 +173,12 @@ class FakeLemmaApi : LemmaApi {
     }
 
     override suspend fun updateEnvironment(
+        shell: String?,
         extraPath: List<String>,
         variables: List<EnvVar>,
     ): Environment {
-        calls += Call("updateEnvironment", extraPath, variables)
-        return onUpdateEnvironment(extraPath, variables)
+        calls += Call("updateEnvironment", shell, extraPath, variables)
+        return onUpdateEnvironment(shell, extraPath, variables)
     }
 
     override suspend fun renameSession(id: String, title: String): Session {

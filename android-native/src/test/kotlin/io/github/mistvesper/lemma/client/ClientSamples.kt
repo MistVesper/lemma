@@ -4,6 +4,8 @@ import io.github.mistvesper.lemma.core.ApiFormat
 import io.github.mistvesper.lemma.core.BlockDelta
 import io.github.mistvesper.lemma.core.ContentBlock
 import io.github.mistvesper.lemma.core.EndedRun
+import io.github.mistvesper.lemma.core.EnvVar
+import io.github.mistvesper.lemma.core.Environment
 import io.github.mistvesper.lemma.core.Failure
 import io.github.mistvesper.lemma.core.ListMessagesReply
 import io.github.mistvesper.lemma.core.Message
@@ -22,6 +24,7 @@ import io.github.mistvesper.lemma.core.SessionEvent
 import io.github.mistvesper.lemma.core.SessionEventKind
 import io.github.mistvesper.lemma.core.SessionFrame
 import io.github.mistvesper.lemma.core.SessionListFrame
+import io.github.mistvesper.lemma.core.ShellOption
 import io.github.mistvesper.lemma.core.StepStart
 import io.github.mistvesper.lemma.core.ToolCallOutput
 import io.github.mistvesper.lemma.core.ToolCallStart
@@ -234,6 +237,20 @@ fun sampleSession(
     )
 
 /** The [Workspace] called [name] in the data directory of the app. */
+/** The environment of a host with `bash` and `sh`, where [shell] is the chosen one, if any. */
+fun sampleEnvironment(
+    extraPath: List<String> = emptyList(),
+    variables: List<EnvVar> = emptyList(),
+    shell: String? = null,
+): Environment =
+    Environment(
+        shell = shell,
+        resolvedShell = shell ?: "bash",
+        availableShells = listOf(ShellOption("bash", "Bash"), ShellOption("sh", "POSIX sh")),
+        extraPath = extraPath,
+        variables = variables,
+    )
+
 fun sampleWorkspace(name: String): Workspace =
     Workspace(name = name, path = "/data/user/0/lemma/files/workspaces/$name")
 

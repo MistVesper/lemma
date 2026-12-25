@@ -287,3 +287,67 @@ async fn every_installed_shell_runs_commands_and_reports_their_exit_code()
     assert_eq!(HostShell::resolve("missing"), HostShell::default());
     Ok(())
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn powershell_keeps_exit_codes_and_table_output() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    let shells = HostShell::installed()
+        .iter()
+        .filter(|shell| matches!(shell.id(), "pwsh" | "powershell"));
+
+    for shell in shells {
+        let env = workspace
+            .env(ExecEnvironment {
+                shell: shell.clone(),
+                ..ExecEnvironment::default()
+            })
+            .await?;
+        for (command, exit_code, stdout) in [
+            ("cmd /c exit 7", 7, ""),
+            ("Get-Item missing", 1, ""),
+            ("cmd /c exit 0; Get-Item missing", 1, ""),
+            ("cmd /c exit 7; Write-Output ok", 0, "ok"),
+            ("Write-Output 'a \"b\"' # note", 0, "a \"b\""),
+            ("begin { 'x' } end { 'y' }", 0, "x\r\ny"),
+            ("[pscustomobject]@{ a = 5 }", 0, "a\r\n-\r\n5"),
+            (
+                "[pscustomobject]@{ a = 5 }; cmd /c exit 7",
+                7,
+                "a\r\n-\r\n5",
+            ),
+        ] {
+            let ran = env
+                .exec_command(command, None, Duration::from_secs(60), &|_| {})
+                .await?;
+            assert_eq!(
+                (ran.exit_code, ran.stdout.trim()),
+                (Some(exit_code), stdout),
+                "{} {command}: {ran:?}",
+                shell.id()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn cmd_takes_quotes_as_they_are() -> Result<(), Box<dyn Error>> {
+    let workspace = Workspace::new()?;
+    fs::create_dir(workspace.0.join("a b"))?;
+    fs::write(workspace.0.join(r"a b\say.cmd"), "@echo %~1")?;
+
+    for (command, stdout) in [
+        (r#"echo "a b""#, r#""a b""#),
+        (r#""a b\say.cmd" "c d""#, "c d"),
+        (r#"echo "a"& echo b"#, "\"a\"\r\nb"),
+    ] {
+        let environment = ExecEnvironment {
+            shell: HostShell::resolve("cmd"),
+            ..ExecEnvironment::default()
+        };
+        assert_eq!(workspace.output(environment, command).await?, stdout);
+    }
+    Ok(())
+}

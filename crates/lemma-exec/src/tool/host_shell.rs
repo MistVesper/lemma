@@ -4,6 +4,8 @@ use std::sync::LazyLock;
 
 use tokio::process::Command;
 
+#[cfg(windows)]
+use crate::tool::powershell_script;
 use crate::tool::shell_detection::{self, ShellSearch};
 
 static INSTALLED: LazyLock<Vec<HostShell>> =
@@ -18,6 +20,20 @@ pub struct HostShell {
     pub(super) program: PathBuf,
     /// Arguments before the command.
     pub(super) args: &'static [&'static str],
+    pub(super) command_form: CommandForm,
+}
+
+/// How a shell takes the command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CommandForm {
+    /// One argument with the command as it is.
+    Argument,
+    /// One argument with a script that keeps the exit code of the command.
+    #[cfg(windows)]
+    PowerShell,
+    /// The rest of the command line, in quotes that `cmd /S` removes.
+    #[cfg(windows)]
+    CommandPrompt,
 }
 
 impl HostShell {
@@ -50,7 +66,16 @@ impl HostShell {
 
     pub(super) fn command(&self, command: &str) -> Command {
         let mut process = Command::new(&self.program);
-        process.args(self.args).arg(command);
+        process.args(self.args);
+        match self.command_form {
+            CommandForm::Argument => process.arg(command),
+            #[cfg(windows)]
+            CommandForm::PowerShell => {
+                process.arg(powershell_script::keeping_exit_code(command).as_ref())
+            }
+            #[cfg(windows)]
+            CommandForm::CommandPrompt => process.raw_arg(format!("\"{command}\"")),
+        };
         process
     }
 }

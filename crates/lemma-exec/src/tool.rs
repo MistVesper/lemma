@@ -36,6 +36,8 @@ mod host_directory_list;
 mod host_shell;
 mod local_exec_env;
 mod output_capture;
+#[cfg(windows)]
+mod powershell_script;
 mod process_tree;
 mod shell_detection;
 mod tool_error;

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::tool::host_shell::HostShell;
+use crate::tool::host_shell::{CommandForm, HostShell};
 
 use super::ShellSearch;
 
@@ -16,6 +16,7 @@ pub(in crate::tool) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> 
             label,
             program,
             args: ARGS,
+            command_form: CommandForm::Argument,
         })
     };
     let found = [
@@ -36,6 +37,7 @@ pub(in crate::tool) fn default_shell(search: &ShellSearch) -> HostShell {
             .first_file(candidates)
             .unwrap_or_else(|| PathBuf::from("sh")),
         args: ARGS,
+        command_form: CommandForm::Argument,
     }
 }
 

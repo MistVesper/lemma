@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::tool::host_shell::HostShell;
+use crate::tool::host_shell::{CommandForm, HostShell};
 
 use super::ShellSearch;
 
@@ -41,6 +41,7 @@ pub(in crate::tool) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> 
             label: "PowerShell 7 (pwsh)",
             program,
             args: POWERSHELL_ARGS,
+            command_form: CommandForm::PowerShell,
         }),
         search
             .first_file(git_bash_candidates(search))
@@ -49,12 +50,14 @@ pub(in crate::tool) fn installed_shells(search: &ShellSearch) -> Vec<HostShell> 
                 label: "Git Bash",
                 program,
                 args: &["-c"],
+                command_form: CommandForm::Argument,
             }),
         search.first_file(powershell).map(|program| HostShell {
             id: "powershell",
             label: "Windows PowerShell",
             program,
             args: POWERSHELL_ARGS,
+            command_form: CommandForm::PowerShell,
         }),
         Some(default_shell(search)),
     ];
@@ -73,7 +76,8 @@ pub(in crate::tool) fn default_shell(search: &ShellSearch) -> HostShell {
         program: search
             .first_file(candidates)
             .unwrap_or_else(|| PathBuf::from("cmd.exe")),
-        args: &["/C"],
+        args: &["/D", "/S", "/C"],
+        command_form: CommandForm::CommandPrompt,
     }
 }
 

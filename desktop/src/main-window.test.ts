@@ -154,18 +154,18 @@ it("paints the fatal page and its title bar in the last theme of the app", async
 
     paintTitleBar(window, "dark-dimmed");
     expect(mocks.setTitleBarOverlay).toHaveBeenLastCalledWith({
-        color: "#0d0d0c",
-        symbolColor: "#777776",
+        color: "#090909",
+        symbolColor: "#777777",
         height: 40,
     });
     loadFatalPage(window, { phase: "run", detail: "code 9" });
 
     expect(mocks.setTitleBarOverlay).toHaveBeenLastCalledWith({
-        color: "#191918",
-        symbolColor: "#eeeeec",
+        color: "#121212",
+        symbolColor: "#ededed",
         height: 40,
     });
-    expect(loadedPage()).toContain("background:#191918;color:#eeeeec");
+    expect(loadedPage()).toContain("background:#121212;color:#ededed");
 });
 
 it("dims the title bar as much as the scrim tokens dim the page", async () => {

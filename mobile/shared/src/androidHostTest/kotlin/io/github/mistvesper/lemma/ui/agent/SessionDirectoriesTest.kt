@@ -6,13 +6,20 @@ import io.github.mistvesper.lemma.client.FakeLemmaApi
 import io.github.mistvesper.lemma.client.FakeLemmaApi.Call
 import io.github.mistvesper.lemma.client.ServiceException
 import io.github.mistvesper.lemma.client.answeredFailure
+import io.github.mistvesper.lemma.client.fieldFailure
 import io.github.mistvesper.lemma.client.sampleProvider
 import io.github.mistvesper.lemma.client.sampleSession
+import io.github.mistvesper.lemma.client.sampleWorkspace
+import io.github.mistvesper.lemma.client.violation
 import io.github.mistvesper.lemma.core.DirectoryEntry
 import io.github.mistvesper.lemma.core.FailureReason
+import io.github.mistvesper.lemma.core.Field
+import io.github.mistvesper.lemma.core.FieldRule
 import io.github.mistvesper.lemma.core.ListDirectoriesReply
+import io.github.mistvesper.lemma.core.Workspace
 import io.github.mistvesper.lemma.data.SettingsRepository
 import io.github.mistvesper.lemma.i18n.failureNotice
+import io.github.mistvesper.lemma.i18n.fieldText
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -188,6 +195,80 @@ class SessionDirectoriesTest {
         advanceUntilIdle()
         assertEquals(home, directories.listing)
         assertEquals(failureNotice(forbidden), viewModel.error)
+    }
+
+    @Test
+    fun aCreatedWorkspaceIsListedAndAddedToTheOpenSession() = runTest {
+        val stored = mutableListOf(sampleWorkspace("a"))
+        api.onListWorkspaces = { stored.toList() }
+        api.onCreateWorkspace = { sampleWorkspace(it).also(stored::add) }
+        val viewModel = viewModel()
+        viewModel.selectSession(trip)
+        viewModel.directories.load()
+        advanceUntilIdle()
+        assertEquals(listOf(sampleWorkspace("a")), viewModel.directories.workspaces)
+
+        viewModel.directories.newWorkspaceName = "b"
+        viewModel.directories.createWorkspace()
+        viewModel.directories.createWorkspace()
+        advanceUntilIdle()
+
+        assertEquals(1, api.calls.count { it == Call("createWorkspace", "b") })
+        assertEquals(stored.toList(), viewModel.directories.workspaces)
+        assertEquals("", viewModel.directories.newWorkspaceName)
+        assertEquals(
+            listOf("/a", "/b", sampleWorkspace("b").path),
+            viewModel.directories.bound,
+        )
+    }
+
+    @Test
+    fun aRefusedWorkspaceKeepsItsNameAndTellsNameViolationsApart() = runTest {
+        val taken = fieldFailure(listOf(violation(Field.WorkspaceName, FieldRule.TAKEN)))
+        val broken = answeredFailure(FailureReason.Internal, "disk full")
+        val viewModel = viewModel()
+        val directories = viewModel.directories
+        directories.newWorkspaceName = "b"
+
+        api.onCreateWorkspace = { throw ServiceException(taken) }
+        directories.createWorkspace()
+        advanceUntilIdle()
+        assertEquals(fieldText(taken, Field.WorkspaceName), directories.newWorkspaceError)
+        assertNull(viewModel.error)
+
+        api.onCreateWorkspace = { throw ServiceException(broken) }
+        directories.createWorkspace()
+        advanceUntilIdle()
+        assertNull(directories.newWorkspaceError)
+        assertEquals(failureNotice(broken), viewModel.error)
+        assertEquals("b", directories.newWorkspaceName)
+        assertEquals(emptyList(), directories.bound)
+    }
+
+    @Test
+    fun onlyADeletedWorkspaceLeavesThePickedDirectories() = runTest {
+        val inUse = answeredFailure(FailureReason.WorkspaceInUse)
+        val workspace: Workspace = sampleWorkspace("a")
+        val viewModel = viewModel()
+        val directories = viewModel.directories
+        directories.add("/home")
+        directories.add(workspace.path)
+
+        api.onListWorkspaces = { listOf(workspace) }
+        api.onDeleteWorkspace = { throw ServiceException(inUse) }
+        directories.deleteWorkspace(workspace)
+        advanceUntilIdle()
+        assertEquals(failureNotice(inUse), viewModel.error)
+        assertEquals(listOf(workspace), directories.workspaces)
+        assertEquals(listOf("/home", workspace.path), directories.bound)
+
+        api.onListWorkspaces = { emptyList() }
+        api.onDeleteWorkspace = {}
+        directories.deleteWorkspace(workspace)
+        advanceUntilIdle()
+        assertEquals(Call("deleteWorkspace", "a"), api.calls.last { it.name == "deleteWorkspace" })
+        assertEquals(emptyList(), directories.workspaces)
+        assertEquals(listOf("/home"), directories.bound)
     }
 
     @Test

@@ -812,6 +812,28 @@ class SessionStageTest {
     }
 
     @Test
+    fun theRunningStatusTurnsFromThinkingToReplyingOnceReplyTextStreams() {
+        val frames = Channel<SessionFrame>(Channel.UNLIMITED)
+        api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }
+        showStage()
+
+        send("Plan a trip")
+        frames.trySend(
+            sampleWatchFrame(
+                sampleTurnStarted(1, "q1", content = "Plan a trip"),
+                sampleMessageSettled(2, askOf("q1", text = "Plan a trip")),
+                sampleStepStarted(3, "a1", "q1"),
+            )
+        )
+        compose.onNodeWithText("Thinking…").assertIsDisplayed()
+        compose.onNodeWithText("Replying…").assertDoesNotExist()
+
+        frames.trySend(sampleWatchFrame(sampleTextDelta(4, 0, "Pack light")))
+        compose.onNodeWithText("Replying…").assertIsDisplayed()
+        compose.onNodeWithText("Thinking…").assertDoesNotExist()
+    }
+
+    @Test
     fun aThinkingStepCountsItsTimeInTheTimeline() {
         val frames = Channel<SessionFrame>(Channel.UNLIMITED)
         api.onWatchSession = { _, _, _ -> frames.consumeAsFlow() }

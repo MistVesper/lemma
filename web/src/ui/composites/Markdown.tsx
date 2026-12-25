@@ -2,6 +2,7 @@ import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { createContext, memo, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
     CodeBlockCopyButton,
     defaultComponents,
@@ -98,6 +99,7 @@ export const Markdown = memo(function Markdown({
     endMark?: ReactNode;
     renderCodeActions?: CodeActions | undefined;
 }) {
+    const { t } = useTranslation();
     const body = (
         <Streamdown
             className={cn(
@@ -113,6 +115,17 @@ export const Markdown = memo(function Markdown({
             isAnimating={streaming}
             plugins={PLUGINS}
             components={COMPONENTS}
+            translations={{
+                close: t("common.close"),
+                copied: t("common.copied"),
+                copyCode: t("common.copyCode"),
+                copyLink: t("common.copyLink"),
+                downloadImage: t("common.downloadImage"),
+                externalLinkWarning: t("common.externalLinkWarning"),
+                imageNotAvailable: t("common.imageNotAvailable"),
+                openExternalLink: t("common.openExternalLink"),
+                openLink: t("common.openLink"),
+            }}
         >
             {children}
         </Streamdown>

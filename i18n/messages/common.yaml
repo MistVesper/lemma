@@ -35,6 +35,18 @@ common:
     platforms: [web]
     en: "Copy failed"
     zh: "复制失败"
+  copyLink:
+    platforms: [web]
+    en: "Copy link"
+    zh: "复制链接"
+  downloadImage:
+    platforms: [web]
+    en: "Download image"
+    zh: "下载图片"
+  externalLinkWarning:
+    platforms: [web]
+    en: "You're about to visit an external website."
+    zh: "即将访问外部网站。"
   hideDetails:
     platforms: [web, android]
     en: "Hide details"
@@ -43,6 +55,10 @@ common:
     platforms: [android]
     en: "Delete"
     zh: "删除"
+  imageNotAvailable:
+    platforms: [web]
+    en: "Image not available"
+    zh: "图片无法显示"
   loading:
     platforms: [web]
     en: "Loading…"
@@ -51,6 +67,14 @@ common:
     platforms: [android]
     en: "Open"
     zh: "打开"
+  openExternalLink:
+    platforms: [web]
+    en: "Open external link?"
+    zh: "打开外部链接？"
+  openLink:
+    platforms: [web]
+    en: "Open link"
+    zh: "打开链接"
   retry:
     platforms: [web, android]
     en: "Retry"

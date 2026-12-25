@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { i18n } from "@/i18n";
 
 import { Markdown } from "./Markdown";
+
+afterEach(async () => {
+    await i18n.changeLanguage("en");
+});
 
 it("renders emphasis, inline code, and plain code blocks", async () => {
     const { container } = render(
@@ -100,4 +106,22 @@ it("shows long code blocks without a height cap", async () => {
     );
     expect(body?.style.maxHeight).toBe("");
     expect(body?.className).not.toContain("overflow-y-auto");
+});
+
+it("names the copy button and the external link prompt in the active language", async () => {
+    await i18n.changeLanguage("zh");
+    render(
+        <Markdown>
+            {"[docs](https://example.com)\n\n```ts\nconst a = 1;\n```"}
+        </Markdown>,
+    );
+
+    expect(
+        await screen.findByRole("button", { name: "复制代码" }),
+    ).toBeDefined();
+    fireEvent.click(screen.getByText("docs"));
+    expect(await screen.findByText("打开外部链接？")).toBeDefined();
+    expect(screen.getByText("即将访问外部网站。")).toBeDefined();
+    expect(screen.getByText("打开链接")).toBeDefined();
+    expect(screen.getByText("复制链接")).toBeDefined();
 });

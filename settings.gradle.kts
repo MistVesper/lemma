@@ -70,6 +70,4 @@ gradle.lifecycle.beforeProject {
     }
 }
 
-include(":mobile:androidApp")
-
-include(":mobile:shared")
+include(":android-native")

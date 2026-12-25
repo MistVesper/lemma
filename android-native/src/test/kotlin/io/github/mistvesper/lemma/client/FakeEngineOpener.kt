@@ -1,12 +1,9 @@
 package io.github.mistvesper.lemma.client
 
-/** An [EngineOpener] that counts open and shutdown calls and answers with [onOpen]. */
+/** An [EngineOpener] that counts open calls and answers with [onOpen]. */
 class FakeEngineOpener(api: LemmaApi) : EngineOpener {
 
     var openCalls = 0
-        private set
-
-    var shutdownCalls = 0
         private set
 
     var onOpen: suspend () -> LemmaApi = { api }
@@ -14,9 +11,5 @@ class FakeEngineOpener(api: LemmaApi) : EngineOpener {
     override suspend fun open(): LemmaApi {
         openCalls++
         return onOpen()
-    }
-
-    override fun shutdown() {
-        shutdownCalls++
     }
 }

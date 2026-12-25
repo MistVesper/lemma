@@ -9,26 +9,22 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class AndroidEngineOpenerTest {
 
     @get:Rule val dataDir = TemporaryFolder()
 
     @Test
-    fun theEngineOpensOnceForEveryClientAndShutsDownCleanly() = runTest {
+    fun theEngineOpensOnceForEveryClient() = runTest {
         var installs = 0
         val engineOpener =
             AndroidEngineOpener(
                 dataDir.newFolder().path,
                 installPlatformVerifier = { installs++ },
-                shutdownScope = this,
             )
 
         val first = engineOpener.open()
@@ -37,19 +33,12 @@ class AndroidEngineOpenerTest {
         assertEquals(2, installs)
         assertEquals(emptyList(), first.watchSessions().first().sessions)
         assertEquals(emptyList(), second.watchSessions().first().sessions)
-        engineOpener.shutdown()
-        advanceUntilIdle()
         engineOpener.close()
     }
 
     @Test
     fun anEngineThatCannotOpenFailsWithAnInternalFailure() = runTest {
-        val engineOpener =
-            AndroidEngineOpener(
-                dataDir.newFile().path,
-                installPlatformVerifier = {},
-                shutdownScope = this,
-            )
+        val engineOpener = AndroidEngineOpener(dataDir.newFile().path, installPlatformVerifier = {})
 
         val failure = assertFailsWith<ServiceException> { engineOpener.open() }
 
@@ -64,23 +53,18 @@ class AndroidEngineOpenerTest {
             AndroidEngineOpener(
                 dataDir.newFolder().path,
                 installPlatformVerifier = { throw UnsatisfiedLinkError("lemma_uniffi") },
-                shutdownScope = this,
             )
 
         assertFailsWith<UnsatisfiedLinkError> { engineOpener.open() }
     }
 
     @Test
-    fun openWaitsForAnInFlightShutdownBeforeReopeningTheEngine() = runTest {
+    fun openingAfterCloseStartsANewEngineOverTheSameDataDirectory() = runTest {
         val engineOpener =
-            AndroidEngineOpener(
-                dataDir.newFolder().path,
-                installPlatformVerifier = {},
-                shutdownScope = this,
-            )
+            AndroidEngineOpener(dataDir.newFolder().path, installPlatformVerifier = {})
 
         val before = engineOpener.open()
-        engineOpener.shutdown()
+        engineOpener.close()
         val after = engineOpener.open()
 
         assertEquals(emptyList(), after.watchSessions().first().sessions)

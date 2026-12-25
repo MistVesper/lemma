@@ -54,7 +54,7 @@ class AppViewModelTest {
     }
 
     @Test
-    fun opensTheEngineOnStartIgnoresRetryUnlessFailedAndLeavesItRunningOnClear() = runTest {
+    fun opensTheEngineOnStartIgnoresRetryUnlessFailedAndOpensAgainForANewActivity() = runTest {
         val opening = CompletableDeferred<Unit>()
         engineOpener.onOpen = {
             opening.await()
@@ -77,12 +77,12 @@ class AppViewModelTest {
         assertEquals(1, engineOpener.openCalls)
 
         store.clear()
-        assertEquals(0, engineOpener.shutdownCalls)
+        assertEquals(1, engineOpener.openCalls)
 
         val recreated = viewModelIn(ViewModelStore())
         advanceUntilIdle()
         assertEquals(AppState.Ready(api), recreated.state)
-        assertEquals(0, engineOpener.shutdownCalls)
+        assertEquals(2, engineOpener.openCalls)
     }
 
     @Test
@@ -133,6 +133,5 @@ class AppViewModelTest {
         advanceUntilIdle()
 
         assertEquals(AppState.Opening, viewModel.state)
-        assertEquals(0, engineOpener.shutdownCalls)
     }
 }

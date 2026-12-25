@@ -7,6 +7,8 @@ const XML_ESCAPES: Record<string, string> = {
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
+    "'": "\\'",
+    '"': '\\"',
 };
 
 export function renderAndroid(entries: MessageEntry[]): AndroidResources {
@@ -62,8 +64,10 @@ function resourceLines(entry: MessageEntry, language: Language): string[] {
 }
 
 function androidText(text: string, entry: MessageEntry): string {
-    return toAndroidText(text, entry.params).replaceAll(
-        /[&<>]/gu,
-        (character) => XML_ESCAPES[character] ?? character,
-    );
+    return toAndroidText(text, entry.params)
+        .replaceAll(
+            /[&<>'"]/gu,
+            (character) => XML_ESCAPES[character] ?? character,
+        )
+        .replace(/^[@?]/u, String.raw`\$&`);
 }

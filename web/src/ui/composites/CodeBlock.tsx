@@ -1,9 +1,9 @@
-import { code as codePlugin } from "@streamdown/code";
 import { WrapTextIcon } from "lucide-react";
 import { createContext, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Streamdown, CodeBlock as StreamdownCodeBlock } from "streamdown";
 
+import { codeHighlighter } from "@/ui/lib/code-highlighter";
 import { Button } from "@/ui/primitives/button";
 import {
     Tooltip,
@@ -11,7 +11,7 @@ import {
     TooltipTrigger,
 } from "@/ui/primitives/tooltip";
 
-const PLUGINS = { code: codePlugin };
+const PLUGINS = { code: codeHighlighter };
 const COMPONENTS = { code: HostedBlock };
 const EMPTY_FENCE = "```\n```";
 

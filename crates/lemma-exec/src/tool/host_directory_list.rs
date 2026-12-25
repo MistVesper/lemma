@@ -36,7 +36,8 @@ pub struct HostDirectoryEntry {
 /// directory or of `/`, which is empty when neither may be read.
 ///
 /// Links to directories are listed. Entries that lead to `forbidden_dir`, cannot be
-/// read, or have a name that is not Unicode are left out.
+/// read, have a name that is not Unicode, or on Windows have the hidden or system
+/// attribute are left out.
 ///
 /// # Errors
 ///
@@ -71,6 +72,9 @@ fn list_children(
     }
     let mut entries = Vec::new();
     for entry in fs::read_dir(&canonical)?.flatten() {
+        if is_hidden(&entry) {
+            continue;
+        }
         let Some(target) = directory_target(&entry) else {
             continue;
         };
@@ -150,6 +154,23 @@ fn list_home_or_root(
     }
 }
 
+/// Whether `entry` itself, not the target of a link, has the hidden or system attribute.
+#[cfg(windows)]
+fn is_hidden(entry: &DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt;
+
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+    const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+    entry.metadata().is_ok_and(|metadata| {
+        metadata.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0
+    })
+}
+
+#[cfg(not(windows))]
+fn is_hidden(_entry: &DirEntry) -> bool {
+    false
+}
+
 /// The canonical path of the directory that `entry` is or links to, given that
 /// `entry` was read from a canonical path.
 fn directory_target(entry: &DirEntry) -> Option<PathBuf> {
@@ -201,6 +222,42 @@ mod tests {
             matches!(missing, Err(HostDirectoryError::Io(_))),
             "{missing:?}"
         );
+        Ok(())
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use std::error::Error;
+    use std::process::Command;
+
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[test]
+    fn hidden_and_system_directories_are_left_out() -> Result<(), Box<dyn Error>> {
+        let root = env::temp_dir().join(format!("lemma-hidden-test-{}", Uuid::new_v4()));
+        for (name, attribute) in [
+            ("visible", None),
+            ("hidden", Some("+h")),
+            ("system", Some("+s")),
+        ] {
+            let dir = root.join(name);
+            fs::create_dir_all(&dir)?;
+            if let Some(attribute) = attribute {
+                let status = Command::new("attrib").arg(attribute).arg(&dir).status()?;
+                assert!(status.success(), "attrib {attribute}: {status}");
+            }
+        }
+
+        let listed = list_children(&root, None);
+        let hidden_itself = list_children(&root.join("hidden"), None);
+        fs::remove_dir_all(&root)?;
+
+        let names: Vec<_> = listed?.entries.into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["visible"]);
+        assert!(hidden_itself.is_ok(), "a hidden directory can be opened");
         Ok(())
     }
 }

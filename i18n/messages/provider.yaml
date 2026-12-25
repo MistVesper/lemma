@@ -216,7 +216,7 @@ provider:
     platforms: [web, android]
     params: { name: string }
     en: "Enable {name}"
-    zh: "启用{name}"
+    zh: "启用 {name}"
   webBackends:
     platforms: [web, android]
     en: "Backends"
@@ -237,12 +237,12 @@ provider:
     platforms: [web, android]
     params: { name: string }
     en: "Move {name} down"
-    zh: "下移{name}"
+    zh: "下移 {name}"
   webMoveUp:
     platforms: [web, android]
     params: { name: string }
     en: "Move {name} up"
-    zh: "上移{name}"
+    zh: "上移 {name}"
   webNativeDesc:
     platforms: [web, android]
     en: "Fetches pages directly on this device and extracts their text. No API key required."

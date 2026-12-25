@@ -177,15 +177,15 @@ provider:
     en: "Diagnostics"
     zh: "诊断"
   discard:
-    platforms: [android]
+    platforms: [web, android]
     en: "Discard"
     zh: "放弃"
   discardDesc:
-    platforms: [android]
+    platforms: [web, android]
     en: "The connection changes on this page will be lost."
     zh: "本页对连接设置的修改将会丢失。"
   discardTitle:
-    platforms: [android]
+    platforms: [web, android]
     en: "Discard unsaved changes?"
     zh: "放弃未保存的更改？"
   editModel:
@@ -320,9 +320,13 @@ provider:
     en: "e.g. open-ai"
     zh: "例如 open-ai"
   keepEditing:
-    platforms: [android]
+    platforms: [web, android]
     en: "Keep editing"
     zh: "继续编辑"
+  loadingModelMetadata:
+    platforms: [web]
+    en: "Loading model details…"
+    zh: "正在获取模型信息…"
   maxSequences:
     platforms: [web]
     en: "Max sequences"

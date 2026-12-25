@@ -43,6 +43,7 @@ const DetailBody = memo(function DetailBody({
                             failedLabel={t("common.copyFailed")}
                         />
                     }
+                    wrapLabel={t("common.wrapLines")}
                 />
             );
         case "web": {

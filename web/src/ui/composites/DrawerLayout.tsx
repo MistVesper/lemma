@@ -9,9 +9,10 @@ const DrawerHeadingContext = createContext<string | undefined>(undefined);
 
 /**
  * A main column with a 480px drawer that slides in from the right while
- * `drawer` is set. From `lg` up the column pads to stay beside the drawer;
- * below it a scrim covers the column. The open drawer takes focus and returns
- * it on close; Escape or a scrim click calls `onClose`.
+ * `drawer` is set. A layout at least 64rem wide pads the column to stay beside
+ * the drawer; in a narrower one the drawer covers the column over a scrim. The
+ * open drawer takes focus and returns it on close; Escape or a scrim click
+ * calls `onClose`.
  */
 export function DrawerLayout({
     drawer,
@@ -59,11 +60,11 @@ export function DrawerLayout({
     }, [open, onClose]);
 
     return (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+        <div className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
             <div
                 className={cn(
                     "flex min-h-0 flex-1 flex-col transition-[padding] duration-slow ease-enter motion-reduce:transition-none",
-                    open && "lg:pr-120",
+                    open && "@5xl:pr-120",
                 )}
             >
                 {children}
@@ -74,7 +75,7 @@ export function DrawerLayout({
                         aria-hidden="true"
                         data-slot="drawer-scrim"
                         onClick={onClose}
-                        className="absolute inset-0 z-20 animate-in bg-scrim duration-fast fade-in-0 motion-reduce:animate-none lg:hidden"
+                        className="absolute inset-0 z-20 animate-in bg-scrim duration-fast fade-in-0 motion-reduce:animate-none @5xl:hidden"
                     />
                     <DrawerHeadingContext value={headingId}>
                         <aside
@@ -82,7 +83,7 @@ export function DrawerLayout({
                             ref={drawerRef}
                             tabIndex={-1}
                             aria-labelledby={headingId}
-                            className="absolute inset-y-0 right-0 z-30 flex w-full animate-in flex-col border-l border-border bg-background pt-(--titlebar-safe-top,0px) shadow-overlay duration-slow ease-enter fade-in-0 outline-none slide-in-from-right motion-reduce:animate-none lg:w-120"
+                            className="absolute inset-y-0 right-0 z-30 flex w-full animate-in flex-col border-l border-border bg-background shadow-overlay duration-slow ease-enter fade-in-0 outline-none slide-in-from-right motion-reduce:animate-none @5xl:w-120"
                         >
                             {drawer}
                         </aside>

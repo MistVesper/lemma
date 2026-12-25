@@ -77,9 +77,10 @@ export function ComposerDock({
                     type="button"
                     size="xs"
                     variant={action === "retry" ? "default" : "ghost"}
+                    className="max-w-full min-w-0"
                     onClick={handlers[action]}
                 >
-                    {labels[action]}
+                    <span className="truncate">{labels[action]}</span>
                 </Button>
             ))}
         </div>

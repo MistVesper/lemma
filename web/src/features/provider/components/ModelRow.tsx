@@ -65,8 +65,8 @@ interface ModelRowProps {
 
 /**
  * One model of a provider: brand mark, name and id, capability badges, context
- * window, edit and removal on hover, and its enabled switch; `lines` are the
- * violations a failed save names for this row, `disabled` locks its controls.
+ * window, edit and removal, and its enabled switch; `lines` are the violations
+ * a failed save names for this row, `disabled` locks its controls.
  */
 export function ModelRow({
     model,
@@ -196,7 +196,7 @@ function RowAction({
                         aria-label={label}
                         disabled={disabled}
                         onClick={onClick}
-                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-subtle-foreground opacity-100 transition-opacity duration-fast outline-none hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/60 pointer-fine:opacity-0 pointer-fine:group-hover/settings-row:opacity-100"
+                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-subtle-foreground transition-colors duration-fast outline-none group-focus-within/settings-row:text-foreground group-hover/settings-row:text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/60"
                     />
                 }
             >

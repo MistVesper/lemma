@@ -504,6 +504,11 @@ it("shows a base URL violation under the field when saving fails", async () => {
     ).toBeDefined();
     expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByText("You have unsaved changes.")).toBeDefined();
+
+    await user.type(screen.getByLabelText("API key"), "x");
+    expect(screen.getByText("Base URL is not in a valid format")).toBeDefined();
+    await user.type(baseUrl, "/v1");
+    expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("shows nothing when saving the connection was canceled", async () => {
@@ -724,6 +729,45 @@ it("switches a predefined provider to another format with its own endpoint and m
     expect(rpc.updateProvider.mock.lastCall?.[0]).toMatchObject({
         apiFormat: "openai-chat-completions",
         models: [chatModel("deepseek-chat", false)],
+    });
+});
+
+it("keeps an unsaved API key and name when a predefined provider switches format", async () => {
+    const user = userEvent.setup();
+    const saved = multiFormatProvider();
+    rpc.listProviders.mockResolvedValue({
+        providers: [saved],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    rpc.updateProvider.mockResolvedValue({
+        ...saved,
+        apiFormat: "openai-chat-completions",
+        baseUrl: "https://api.deepseek.com",
+    });
+    renderPanel();
+    await screen.findByRole("heading", { name: "DeepSeek" });
+
+    await user.type(screen.getByLabelText("API key"), "-new");
+    await user.type(screen.getByLabelText("Provider name"), " work");
+    await user.type(screen.getByLabelText("Base URL"), "/unsaved");
+    await pickFormat("OpenAI Chat Completions");
+
+    await vi.waitFor(() => {
+        expect(screen.getByLabelText("Base URL")).toHaveProperty(
+            "value",
+            "https://api.deepseek.com",
+        );
+    });
+    expect(screen.getByLabelText("API key")).toHaveProperty(
+        "value",
+        "sk-ds-new",
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(rpc.updateProvider.mock.lastCall?.[0]).toEqual({
+        id: "deepseek-id",
+        apiKey: "sk-ds-new",
+        name: "DeepSeek work",
     });
 });
 

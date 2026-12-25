@@ -2,13 +2,14 @@ import { ViewTransition } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Sidebar, SidebarInset, useSidebar } from "@/ui";
+import { cn, Sidebar, SidebarInset, useSidebar } from "@/ui";
 
 import { SidebarToggleButton } from "./SidebarToggleButton";
 
 /**
  * A shell layout: the fixed-width `sidebar` beside the page content, with a
- * floating reopen trigger when collapsed or on mobile.
+ * floating reopen trigger when collapsed or on mobile. Content starts below the
+ * trigger, except in a frame wide enough for its centered column to clear it.
  */
 export function ShellFrame({
     sidebar,
@@ -18,36 +19,35 @@ export function ShellFrame({
     children: ReactNode;
 }) {
     const { t } = useTranslation();
+    const { isMobile, open } = useSidebar();
+    const collapsed = isMobile || !open;
 
     return (
         <>
             <Sidebar label={t("sidebar.title")}>{sidebar}</Sidebar>
             <SidebarInset className="overflow-hidden">
-                <div className="relative flex min-h-0 flex-1 flex-col">
-                    <CollapsedSidebarTrigger />
+                <div className="@container/shell relative flex min-h-0 flex-1 flex-col">
+                    {collapsed && (
+                        <div className="absolute top-3 left-3 z-20 rounded-md border border-border bg-surface p-0.5 shadow-raised">
+                            <SidebarToggleButton />
+                        </div>
+                    )}
                     <ViewTransition
                         name="shell-main"
                         share="ui-rise"
                         default="none"
                     >
-                        <div className="flex min-h-0 flex-1 flex-col">
+                        <div
+                            className={cn(
+                                "flex min-h-0 flex-1 flex-col",
+                                collapsed && "pt-13 @4xl/shell:pt-0",
+                            )}
+                        >
                             {children}
                         </div>
                     </ViewTransition>
                 </div>
             </SidebarInset>
         </>
-    );
-}
-
-function CollapsedSidebarTrigger() {
-    const { isMobile, open } = useSidebar();
-    if (!isMobile && open) {
-        return null;
-    }
-    return (
-        <div className="absolute top-3 left-3 z-20 rounded-md border border-border bg-surface p-0.5 shadow-raised">
-            <SidebarToggleButton />
-        </div>
     );
 }

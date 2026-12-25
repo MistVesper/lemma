@@ -9,6 +9,7 @@ import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { Input, SaveBar, SettingsField, SettingsSectionCompact } from "@/ui";
 
+import { clearFieldViolations } from "../clear-field-violations";
 import { connectionPatch } from "../connection";
 import type { ConnectionValues } from "../connection";
 import type {
@@ -18,15 +19,19 @@ import type {
     Provider,
     ProviderPatch,
 } from "../store";
+import { useUnsavedGuard } from "../useUnsavedGuard";
+import type { GuardLeave } from "../useUnsavedGuard";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
 import { ModelList } from "./ModelList";
 import { ProviderFormatField } from "./ProviderFormatField";
 import { ProviderHeader } from "./ProviderHeader";
+import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 interface ProviderDetailProps {
-    index: ReactNode;
+    /** Draws the directory, whose controls leave this page by `guardLeave`. */
+    renderIndex: (guardLeave: GuardLeave) => ReactNode;
     provider: Provider;
     capabilityCatalog: readonly CapabilityCatalogItem[];
     paramCatalog: readonly ParamCatalogItem[];
@@ -44,10 +49,10 @@ interface ProviderDetailProps {
     onDelete: () => Promise<void>;
 }
 
-/** Unsaved connection settings of the API format they were typed for. */
-interface ConnectionDraft {
+/** Unsaved endpoint settings of the API format they were typed for. */
+interface EndpointDraft {
     apiFormat: ApiFormat;
-    values: ConnectionValues;
+    values: Pick<ConnectionValues, "baseUrl" | "apiPath" | "modelsPath">;
 }
 
 const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
@@ -55,11 +60,12 @@ const ON_SCREEN_FIELDS = ["provider_api_format", "provider_base_url"] as const;
 /**
  * Settings canvas of one predefined or custom provider: API format, connection
  * fields, model list, diagnostics, preset reset while modified, and custom
- * deletion. Switching the format applies at once and discards unsaved edits,
- * because each format has its own endpoint and models.
+ * deletion. Switching the format applies at once and discards unsaved endpoint
+ * edits, because each format has its own endpoint and models; edits of the name
+ * and the API key, which the formats share, stay.
  */
 export function ProviderDetail({
-    index,
+    renderIndex,
     provider,
     capabilityCatalog,
     paramCatalog,
@@ -81,15 +87,23 @@ export function ProviderDetail({
         apiPath: provider.apiPath,
         modelsPath: provider.modelsPath,
     };
-    const [draft, setDraft] = useState<ConnectionDraft | null>(null);
+    const [apiKeyDraft, setApiKeyDraft] = useState<string | null>(null);
+    const [endpointDraft, setEndpointDraft] = useState<EndpointDraft | null>(
+        null,
+    );
     const [nameDraft, setNameDraft] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<ClientFailure | undefined>(
         undefined,
     );
 
-    const values =
-        draft?.apiFormat === provider.apiFormat ? draft.values : saved;
+    const values: ConnectionValues = {
+        ...saved,
+        ...(endpointDraft?.apiFormat === provider.apiFormat
+            ? endpointDraft.values
+            : {}),
+        apiKey: apiKeyDraft ?? provider.apiKey,
+    };
     const name = nameDraft ?? provider.name;
     const nextName = name.trim() === "" ? provider.identifier : name.trim();
     const connPatch = connectionPatch(values, saved);
@@ -99,25 +113,27 @@ export function ProviderDetail({
             : { ...connPatch, name: nextName };
     const dirty = Object.keys(patch).length > 0;
     const missingKey = predefined && provider.apiKey === "";
+    const { guardLeave, guard } = useUnsavedGuard(dirty && !busy);
 
     const discardDrafts = () => {
-        setDraft(null);
+        setApiKeyDraft(null);
+        setEndpointDraft(null);
         setNameDraft(null);
     };
 
-    const run = async (action: () => Promise<void>) => {
+    const run = async (action: () => Promise<void>, onSuccess: () => void) => {
         setFailure(undefined);
         try {
             await action();
-            discardDrafts();
+            onSuccess();
         } catch (e) {
             setFailure(toFailure(e));
         }
     };
 
-    const save = async (changes: ProviderPatch) => {
+    const save = async (changes: ProviderPatch, onSuccess: () => void) => {
         setBusy(true);
-        await run(() => onSave(changes));
+        await run(() => onSave(changes), onSuccess);
         setBusy(false);
     };
 
@@ -136,7 +152,7 @@ export function ProviderDetail({
 
     return (
         <ProviderHeader
-            index={index}
+            index={renderIndex(guardLeave)}
             name={provider.name}
             badge={
                 predefined
@@ -153,7 +169,7 @@ export function ProviderDetail({
                     <ConfirmButton
                         label={t("provider.resetPreset")}
                         confirmLabel={t("provider.resetConfirmInline")}
-                        onConfirm={() => void run(onReset)}
+                        onConfirm={() => void run(onReset, discardDrafts)}
                     />
                 )
             }
@@ -167,7 +183,7 @@ export function ProviderDetail({
                             saveLabel={t("common.save")}
                             cancelLabel={t("common.cancel")}
                             busy={busy}
-                            onSave={() => void save(patch)}
+                            onSave={() => void save(patch, discardDrafts)}
                             onCancel={() => {
                                 discardDrafts();
                                 setFailure(undefined);
@@ -179,7 +195,9 @@ export function ProviderDetail({
                 <ProviderFormatField
                     provider={provider}
                     error={fieldError("provider_api_format")}
-                    onChange={(apiFormat) => void save({ apiFormat })}
+                    onChange={(apiFormat) =>
+                        void save({ apiFormat }, () => setEndpointDraft(null))
+                    }
                 />
                 <SettingsField
                     label={t("provider.name")}
@@ -201,12 +219,21 @@ export function ProviderDetail({
                         missingKey ? t("provider.enableNeedsKey") : undefined
                     }
                     baseUrlError={fieldError("provider_base_url")}
-                    onChange={(edited) =>
-                        setDraft({
+                    onChange={({ apiKey, ...endpoint }) => {
+                        setApiKeyDraft(apiKey);
+                        setEndpointDraft({
                             apiFormat: provider.apiFormat,
-                            values: edited,
-                        })
-                    }
+                            values: endpoint,
+                        });
+                        if (endpoint.baseUrl !== values.baseUrl) {
+                            setFailure(
+                                clearFieldViolations(
+                                    failure,
+                                    "provider_base_url",
+                                ),
+                            );
+                        }
+                    }}
                 />
             </SettingsSectionCompact>
             <ModelList
@@ -240,10 +267,11 @@ export function ProviderDetail({
                     <ConfirmButton
                         label={t("provider.deleteProvider")}
                         confirmLabel={t("provider.deleteConfirmInline")}
-                        onConfirm={() => void run(onDelete)}
+                        onConfirm={() => void run(onDelete, discardDrafts)}
                     />
                 </div>
             )}
+            <UnsavedChangesGuard {...guard} />
         </ProviderHeader>
     );
 }

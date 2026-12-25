@@ -21,11 +21,14 @@ interface ModelPickerPopoverProps {
     onOpenProviders: () => void;
 }
 
+const hasUsableModel = ({ enabled, models }: Provider): boolean =>
+    enabled && models.some((model) => model.enabled);
+
 /**
  * The composer's model capsule: a searchable model picker grouped by provider,
- * including disabled provider links, with the selected model's thinking and
- * service levels above the search; the trigger names the model and its first
- * switched-on level.
+ * those with enabled models first, then links to disabled ones, with the
+ * selected model's thinking and service levels above the search; the trigger
+ * names the model and its first switched-on level.
  */
 export function ModelPickerPopover({
     open,
@@ -46,7 +49,11 @@ export function ModelPickerPopover({
             ?.models.find((entry) => entry.id === model?.model)?.name ??
         t("session.selectModel");
 
-    const groups: AnchoredPickerGroup[] = providers.flatMap((provider) => {
+    const ordered = [
+        ...providers.filter((provider) => hasUsableModel(provider)),
+        ...providers.filter((provider) => !hasUsableModel(provider)),
+    ];
+    const groups: AnchoredPickerGroup[] = ordered.flatMap((provider) => {
         if (!provider.enabled) {
             return [
                 {
@@ -88,9 +95,8 @@ export function ModelPickerPopover({
         ];
     });
 
-    const hasEnabledModels = providers.some(
-        (provider) =>
-            provider.enabled && provider.models.some(({ enabled }) => enabled),
+    const hasEnabledModels = providers.some((provider) =>
+        hasUsableModel(provider),
     );
 
     const footerAction = hasEnabledModels

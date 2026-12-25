@@ -167,6 +167,11 @@ function RemoteModelPicker({
                     </p>
                 )}
             </div>
+            {pending && (
+                <output className="text-small text-muted-foreground">
+                    {t("provider.loadingModelMetadata")}
+                </output>
+            )}
             <DialogFooter>
                 <DialogClose render={<Button variant="outline" />}>
                     {t("common.cancel")}

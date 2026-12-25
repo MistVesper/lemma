@@ -57,6 +57,10 @@ export const TurnView = memo(function TurnView({
     const { questionId, reply, state, steps } = turn;
     const replyText = reply?.text ?? "";
     const showReply = replyText !== "";
+    const regenerate =
+        onRegenerate === undefined || questionId === undefined
+            ? undefined
+            : () => onRegenerate(questionId);
 
     return (
         <div
@@ -107,12 +111,7 @@ export const TurnView = memo(function TurnView({
                                 usage={turn.usage}
                             />
                         }
-                        onRegenerate={
-                            onRegenerate === undefined ||
-                            questionId === undefined
-                                ? undefined
-                                : () => onRegenerate(questionId)
-                        }
+                        onRegenerate={regenerate}
                     />
                 </div>
             )}
@@ -130,9 +129,16 @@ export const TurnView = memo(function TurnView({
                 </p>
             )}
             {state.case === "aborted" && (
-                <p className="mt-1.5 text-small text-subtle-foreground">
-                    {t("agent.abortedNotice")}
-                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-small text-subtle-foreground">
+                        {t("agent.abortedNotice")}
+                    </p>
+                    <TurnReplyActions
+                        text={replyText}
+                        meta={undefined}
+                        onRegenerate={regenerate}
+                    />
+                </div>
             )}
         </div>
     );

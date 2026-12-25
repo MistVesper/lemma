@@ -135,3 +135,29 @@ it("skips focus restoration when the previous focus is gone", () => {
     );
     expect(document.activeElement).toBe(document.body);
 });
+
+it("sizes the drawer by the width of the layout and leaves the titlebar inset to the shell", () => {
+    const { container } = render(
+        <DrawerLayout
+            drawer={<div>Drawer</div>}
+            drawerId="drawer-1"
+            onClose={vi.fn<() => void>()}
+        >
+            <div>Body</div>
+        </DrawerLayout>,
+    );
+
+    const aside = container.querySelector("aside");
+    const layout = aside?.parentElement;
+    expect(layout?.classList.contains("@container")).toBe(true);
+    expect(aside?.classList.contains("@5xl:w-120")).toBe(true);
+    expect(requireScrim(container).classList.contains("@5xl:hidden")).toBe(
+        true,
+    );
+    expect(
+        screen
+            .getByText("Body")
+            .parentElement?.classList.contains("@5xl:pr-120"),
+    ).toBe(true);
+    expect(aside?.className).not.toContain("--titlebar-safe-top");
+});

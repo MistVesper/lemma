@@ -16,13 +16,18 @@ import {
 } from "@/ui";
 
 import { API_FORMATS } from "../api-format";
+import { clearFieldViolations } from "../clear-field-violations";
 import type { ConnectionValues } from "../connection";
 import type { NewProvider } from "../store";
+import { useUnsavedGuard } from "../useUnsavedGuard";
+import type { GuardLeave } from "../useUnsavedGuard";
 import { ApiFormatSelect } from "./ApiFormatSelect";
 import { ConnectionFields } from "./ConnectionFields";
+import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 interface NewProviderFormProps {
-    index?: ReactNode;
+    /** Draws the directory, whose controls leave this page by `guardLeave`. */
+    renderIndex: (guardLeave: GuardLeave) => ReactNode;
     onSave: (data: NewProvider) => Promise<void>;
     onCancel: () => void;
 }
@@ -31,7 +36,7 @@ const ON_SCREEN_FIELDS = ["provider_identifier", "provider_base_url"] as const;
 
 /** Blank custom provider page; saving creates the provider. */
 export function NewProviderForm({
-    index,
+    renderIndex,
     onSave,
     onCancel,
 }: NewProviderFormProps) {
@@ -55,6 +60,15 @@ export function NewProviderForm({
         undefined,
     );
     const title = name.trim() === "" ? identifier.trim() : name.trim();
+    const filled = [
+        identifier,
+        name,
+        connection.apiKey,
+        connection.baseUrl,
+        connection.apiPath,
+        connection.modelsPath,
+    ].some((value) => value.trim() !== "");
+    const { guardLeave, guard } = useUnsavedGuard(filled && !busy);
 
     const handleSave = async () => {
         const trimmedIdentifier = identifier.trim();
@@ -92,7 +106,7 @@ export function NewProviderForm({
 
     return (
         <SettingsPage
-            index={index}
+            index={renderIndex(guardLeave)}
             title={title === "" ? t("provider.newProvider") : title}
             badge={t("provider.newProviderHint")}
         >
@@ -139,7 +153,15 @@ export function NewProviderForm({
                     <Input
                         id={identifierId}
                         value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
+                        onChange={(e) => {
+                            setIdentifier(e.target.value);
+                            setFailure(
+                                clearFieldViolations(
+                                    failure,
+                                    "provider_identifier",
+                                ),
+                            );
+                        }}
                         placeholder={t("provider.identifierPlaceholder")}
                         aria-invalid={identifierLines.length > 0}
                     />
@@ -161,9 +183,20 @@ export function NewProviderForm({
                     values={connection}
                     apiKeyDescription={undefined}
                     baseUrlError={failureLinesNode(failure, baseUrlLines, t)}
-                    onChange={setConnection}
+                    onChange={(edited) => {
+                        setConnection(edited);
+                        if (edited.baseUrl !== connection.baseUrl) {
+                            setFailure(
+                                clearFieldViolations(
+                                    failure,
+                                    "provider_base_url",
+                                ),
+                            );
+                        }
+                    }}
                 />
             </SettingsSectionCompact>
+            <UnsavedChangesGuard {...guard} />
         </SettingsPage>
     );
 }

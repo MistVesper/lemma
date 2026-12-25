@@ -370,6 +370,9 @@ it("adds the models the engine builds for the picked upstream IDs", async () => 
     expect(
         within(dialog).getByRole("button", { name: "Add 1 model" }),
     ).toHaveProperty("disabled", true);
+    expect(within(dialog).getByRole("status").textContent).toBe(
+        "Loading model details…",
+    );
 
     created.resolve([engineModel("o3")]);
 
@@ -399,6 +402,9 @@ it("disables the add controls while the engine builds the models", async () => {
     expect(addButton(0)).toHaveProperty("disabled", true);
     expect(addButton(1)).toHaveProperty("disabled", true);
     expect(listed()).toEqual(["gpt-4o"]);
+    expect(screen.getByRole("status").textContent).toBe(
+        "Loading model details…",
+    );
 
     created.resolve([engineModel("o3")]);
 
@@ -848,4 +854,24 @@ it("disables fetching models when fetchDisabled is true", () => {
     expect(
         screen.getByRole("button", { name: "Fetch model list" }),
     ).toHaveProperty("disabled", true);
+});
+
+it("moves focus into the model ID input as the add field opens", async () => {
+    const user = userEvent.setup();
+    renderList({ initial: [model("gpt-4o")] });
+
+    await user.click(screen.getByRole("button", { name: "Add model" }));
+
+    expect(document.activeElement).toBe(addField());
+    expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("keeps the row actions visible without hovering the row", () => {
+    renderList({ initial: [model("gpt-4o")] });
+
+    for (const name of ["Edit model", "Remove model"]) {
+        expect(screen.getByRole("button", { name }).className).not.toContain(
+            "opacity-0",
+        );
+    }
 });

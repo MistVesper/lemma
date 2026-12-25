@@ -2,18 +2,22 @@ import { useTheme } from "next-themes";
 import { useEffect } from "react";
 
 import { getPlatform } from "@/platform/platform";
+import { useScrimOpen } from "@/ui";
 
 /**
  * Transparent desktop drag strip; syncs Electron's native window control
- * overlay to the active theme's canvas background.
+ * overlay to the active theme's canvas background, dimmed under the scrim of an
+ * open modal.
  */
 export function TitleBar() {
     const { titlebarHeight, window: windowCaps } = getPlatform();
     const { resolvedTheme } = useTheme();
+    const scrimOpen = useScrimOpen();
 
     useEffect(() => {
-        windowCaps.setTitleBar(resolvedTheme === "dark" ? "dark" : "light");
-    }, [windowCaps, resolvedTheme]);
+        const theme = resolvedTheme === "dark" ? "dark" : "light";
+        windowCaps.setTitleBar(scrimOpen ? `${theme}-dimmed` : theme);
+    }, [windowCaps, resolvedTheme, scrimOpen]);
 
     return titlebarHeight > 0 ? (
         <div

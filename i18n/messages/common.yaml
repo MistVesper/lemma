@@ -35,6 +35,30 @@ common:
     platforms: [web]
     en: "Copy failed"
     zh: "复制失败"
+  copyLink:
+    platforms: [web]
+    en: "Copy link"
+    zh: "复制链接"
+  downloadImage:
+    platforms: [web]
+    en: "Download image"
+    zh: "下载图片"
+  engineFailureHint:
+    platforms: [web]
+    en: "Restart Lemma to try again. If this keeps happening, check the logs."
+    zh: "请重新启动 Lemma。若问题反复出现，请查看日志。"
+  engineStartFailed:
+    platforms: [web]
+    en: "Cannot start the engine"
+    zh: "无法启动引擎"
+  engineStopped:
+    platforms: [web]
+    en: "The engine stopped unexpectedly"
+    zh: "引擎意外停止"
+  externalLinkWarning:
+    platforms: [web]
+    en: "You're about to visit an external website."
+    zh: "即将访问外部网站。"
   hideDetails:
     platforms: [web, android]
     en: "Hide details"
@@ -43,14 +67,34 @@ common:
     platforms: [android]
     en: "Delete"
     zh: "删除"
+  imageNotAvailable:
+    platforms: [web]
+    en: "Image not available"
+    zh: "图片无法显示"
   loading:
     platforms: [web]
     en: "Loading…"
     zh: "加载中…"
+  logDirectory:
+    platforms: [web]
+    en: "Log directory"
+    zh: "日志目录"
   open:
     platforms: [android]
     en: "Open"
     zh: "打开"
+  openExternalLink:
+    platforms: [web]
+    en: "Open external link?"
+    zh: "打开外部链接？"
+  openLink:
+    platforms: [web]
+    en: "Open link"
+    zh: "打开链接"
+  restart:
+    platforms: [web]
+    en: "Restart"
+    zh: "重新启动"
   retry:
     platforms: [web, android]
     en: "Retry"
@@ -71,3 +115,7 @@ common:
     platforms: [web, android]
     en: "Settings"
     zh: "设置"
+  wrapLines:
+    platforms: [web]
+    en: "Wrap lines"
+    zh: "自动换行"

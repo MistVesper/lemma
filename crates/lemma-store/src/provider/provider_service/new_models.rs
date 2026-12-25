@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use lemma_core::{ApiFormat, Connector, ModelRegistry};
 
 use crate::provider::preset;
-use crate::provider::provider_model::{DEFAULT_CONTEXT_WINDOW, ProviderModel};
+use crate::provider::provider_model::ProviderModel;
 use crate::provider::published_model;
 
 use super::providers::ProviderService;
@@ -17,7 +17,7 @@ impl<C: Connector> ProviderService<C> {
     /// An id a vendor preset lists for `api_format` on the host of `base_url` is a copy of
     /// the preset model. Any other id gets the metadata models.dev publishes for it, and one
     /// models.dev does not list, or every one while the registry is unavailable, gets the
-    /// defaults of `api_format` and a window of 1,000,000 tokens.
+    /// defaults of `api_format` and no context window.
     #[must_use]
     pub async fn new_models(
         &self,
@@ -45,7 +45,7 @@ impl<C: Connector> ProviderService<C> {
                     Some(published) => {
                         published_model::build(id, api_format, published, &vendor_models)
                     }
-                    None => ProviderModel::new(id, api_format, DEFAULT_CONTEXT_WINDOW),
+                    None => ProviderModel::new(id, api_format, None),
                 }
             })
             .collect()

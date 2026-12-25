@@ -10,9 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::provider::provider_error::ProviderError;
 
-/// Context window of a model whose own window is unknown.
-pub(crate) const DEFAULT_CONTEXT_WINDOW: u32 = 1_000_000;
-
 /// One model entry configured on a provider.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProviderModel {
@@ -22,8 +19,9 @@ pub struct ProviderModel {
     pub name: String,
     /// Whether this model is active in model pickers.
     pub enabled: bool,
-    /// Maximum context window in tokens.
-    pub context_window: u32,
+    /// Maximum context window in tokens, at least 1; `None` when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u32>,
     /// Vendor brand identifier for icon rendering, when declared.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub vendor: String,
@@ -40,8 +38,8 @@ pub struct ProviderModel {
 
 impl ProviderModel {
     /// Builds an enabled model with the default capabilities and parameter specs of
-    /// `api_format` and a context window of `context_window` tokens.
-    pub(crate) fn new(id: &str, api_format: ApiFormat, context_window: u32) -> Self {
+    /// `api_format` and the context window `context_window`.
+    pub(crate) fn new(id: &str, api_format: ApiFormat, context_window: Option<u32>) -> Self {
         let (capabilities, params) = new_model_defaults(api_format);
         Self {
             id: id.to_owned(),
@@ -76,8 +74,8 @@ pub(crate) struct ValidatedModels {
     /// Every input model in order with trimmed fields; parameters are in catalog
     /// order, and empty on a row whose parameters are out of range.
     pub(crate) models: Vec<ProviderModel>,
-    /// One violation per blank or repeated model ID, per missing context window,
-    /// and per out-of-range parameter.
+    /// One violation per blank or repeated model ID, per context window of 0, and per
+    /// out-of-range parameter.
     pub(crate) violations: Vec<FieldViolation>,
 }
 
@@ -109,10 +107,10 @@ pub(crate) fn validate_models(
                 FieldRule::Taken,
             ));
         }
-        if model.context_window < 1 {
+        if model.context_window == Some(0) {
             violations.push(FieldViolation::new(
                 Field::ModelContextWindow { model_index },
-                FieldRule::Required,
+                FieldRule::OutOfRange,
             ));
         }
         match validate_and_normalize_params(api_format, mem::take(&mut model.params)) {

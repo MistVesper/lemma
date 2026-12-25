@@ -23,6 +23,12 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
     const vendorField = useId();
     const dateField = useId();
     const patch = (fields: Partial<Model>) => onChange({ ...model, ...fields });
+    const setContextWindow = (contextWindow: number | undefined) => {
+        const { contextWindow: _, ...rest } = model;
+        onChange(
+            contextWindow === undefined ? rest : { ...rest, contextWindow },
+        );
+    };
     return (
         <>
             <div className="grid gap-x-4 sm:grid-cols-2">
@@ -74,7 +80,7 @@ export function ModelBasicFields({ model, onChange }: ModelBasicFieldsProps) {
             </div>
             <ContextWindowField
                 value={model.contextWindow}
-                onChange={(contextWindow) => patch({ contextWindow })}
+                onChange={setContextWindow}
             />
         </>
     );

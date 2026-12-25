@@ -53,7 +53,7 @@ pub enum ProviderSource {
 /// One model configured on a [`Provider`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Model {
     /// Model id sent to the upstream API.
@@ -62,8 +62,9 @@ pub struct Model {
     pub name: String,
     /// Whether the model appears in model pickers.
     pub enabled: bool,
-    /// Maximum tokens the model accepts, at least 1.
-    pub context_window: i64,
+    /// Maximum tokens the model accepts, at least 1; absent when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<i64>,
     /// Vendor brand for icon rendering; empty when undeclared.
     pub vendor: String,
     /// Release date (`YYYY-MM-DD`); empty when undeclared.

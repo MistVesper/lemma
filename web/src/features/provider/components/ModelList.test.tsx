@@ -7,7 +7,11 @@ import { expect, it, vi } from "vitest";
 import type { FieldViolation } from "@/gen/wire/FieldViolation";
 import { ENGINE_DISCONNECTED, RpcError } from "@/rpc/errors";
 import { rpcFailure } from "@/testing/engine";
-import { wireCapabilities, wireModel } from "@/testing/wire";
+import {
+    wireCapabilities,
+    wireModel,
+    wireModelWithoutWindow,
+} from "@/testing/wire";
 
 import type { Model } from "../store";
 import { ModelList } from "./ModelList";
@@ -135,6 +139,15 @@ it("adds the model the engine builds for a typed ID and ignores blanks and dupli
     ).toBe("true");
     expect(contextWindows()).toEqual(["200K", "1M"]);
     expect(screen.getByLabelText("Tool calling")).toBeDefined();
+});
+
+it("shows no context window for a model whose window is unknown", () => {
+    renderList({
+        initial: [model("gpt-4o"), wireModelWithoutWindow({ id: "o3" })],
+    });
+
+    expect(listed()).toEqual(["gpt-4o", "o3"]);
+    expect(contextWindows()).toEqual(["200K"]);
 });
 
 it("keeps the add field open while an input method composes", async () => {
@@ -507,28 +520,27 @@ it("shows the violations a failed save names under their row", async () => {
     renderList({
         initial: [
             model("gpt-4o"),
-            wireModel({ ...model("o3"), contextWindow: 0 }),
+            wireModel({ ...model("o3"), contextWindow: 5_000_000_000 }),
         ],
         onChange: rejectingSave(
             [
                 {
                     field: { model_context_window: { model_index: 1 } },
-                    rule: "required",
+                    rule: "out_of_range",
                 },
                 { field: { model_id: { model_index: 1 } }, rule: "taken" },
             ],
-            "context window must be positive",
+            "context window out of range",
         ),
     });
 
-    expect(contextWindows()).toEqual(["200K"]);
     await user.click(
         screen.getByRole("switch", { name: "gpt-4o Enable model" }),
     );
 
     const row = screen.getByRole("group", { name: "o3" });
     const alert = await within(row).findByRole("alert");
-    expect(alert.textContent).toContain("Context window is required");
+    expect(alert.textContent).toContain("Context window is out of range");
     expect(alert.textContent).toContain("Model ID is already taken");
     expect(
         within(row).getByRole("button", { name: "Copy details" }),

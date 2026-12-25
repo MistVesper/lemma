@@ -101,7 +101,10 @@ impl<E: ExecEnv, A: Adapter + 'static> SessionRun<E, A> {
             messages,
             self.tools.specs(turn.plan.tool_calling, turn.web_tools()),
         );
-        if let Some(failure) = context_limit::over_context(&request, turn.context_window) {
+        let over_context = turn
+            .context_window
+            .and_then(|window| context_limit::over_context(&request, window));
+        if let Some(failure) = over_context {
             return Err(failure);
         }
         let (message_id, started_at) = (Uuid::new_v4(), Utc::now());

@@ -28,7 +28,6 @@ impl<C: Connector> RequestHandler<C> {
         &self,
         request: CreateProviderRequest,
     ) -> Result<Provider, Failure> {
-        let (models, out_of_range) = model_rows::into_stored(request.models);
         let input = CreateProviderInput {
             api_format: request.api_format,
             identifier: request.identifier,
@@ -37,12 +36,10 @@ impl<C: Connector> RequestHandler<C> {
             api_key: request.api_key,
             api_path: request.api_path,
             models_path: request.models_path,
-            models,
+            models: model_rows::into_stored(request.models),
         };
         let created = self.providers.create(input).await;
-        created
-            .map(projection::provider)
-            .map_err(|e| from_provider(model_rows::mark_out_of_range(e, &out_of_range)))
+        created.map(projection::provider).map_err(from_provider)
     }
 
     pub(super) async fn update_provider(
@@ -50,7 +47,6 @@ impl<C: Connector> RequestHandler<C> {
         request: UpdateProviderRequest,
     ) -> Result<Provider, Failure> {
         let id = parse_id(&request.id)?;
-        let (models, out_of_range) = request.models.map(model_rows::into_stored).unzip();
         let input = UpdateProviderInput {
             api_format: request.api_format,
             name: request.name,
@@ -59,13 +55,10 @@ impl<C: Connector> RequestHandler<C> {
             api_path: request.api_path,
             models_path: request.models_path,
             enabled: request.enabled,
-            models,
+            models: request.models.map(model_rows::into_stored),
         };
-        let out_of_range = out_of_range.unwrap_or_default();
         let updated = self.providers.update(id, input).await;
-        updated
-            .map(projection::provider)
-            .map_err(|e| from_provider(model_rows::mark_out_of_range(e, &out_of_range)))
+        updated.map(projection::provider).map_err(from_provider)
     }
 
     pub(super) async fn reset_provider(&self, id: &str) -> Result<Provider, Failure> {
@@ -241,7 +234,7 @@ mod tests {
             .collect();
         assert_eq!(
             rows,
-            [("claude-a", true, 123_456), ("claude-b", true, 1_000_000)],
+            [("claude-a", true, Some(123_456)), ("claude-b", true, None)],
             "one enabled model per id in request order"
         );
         assert!(models[0].capabilities.tools, "{:?}", models[0]);

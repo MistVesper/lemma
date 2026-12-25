@@ -805,7 +805,7 @@ async fn deleting_a_provider_keeps_the_messages_and_sessions_that_used_it()
                 id: "model-a".to_owned(),
                 name: "model-a".to_owned(),
                 enabled: true,
-                context_window: 128_000,
+                context_window: Some(128_000),
                 vendor: String::new(),
                 release_date: String::new(),
                 capabilities: ModelCapabilities::default(),

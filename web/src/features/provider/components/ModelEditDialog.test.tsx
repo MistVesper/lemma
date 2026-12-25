@@ -7,7 +7,7 @@ import type { Model } from "@/gen/wire/Model";
 import {
     wireCapabilities,
     wireCapabilityItem,
-    wireModel,
+    wireModelWithoutWindow,
     wireParamItem,
 } from "@/testing/wire";
 
@@ -53,14 +53,15 @@ const paramCatalog = [
     }),
 ];
 
-const chatModel = (patch: Partial<Model> = {}): Model =>
-    wireModel({
+/** A chat model whose context window is unknown unless `patch` names one. */
+const chatModel = (patch: Partial<Model> = {}): Model => ({
+    ...wireModelWithoutWindow({
         id: "gpt-x",
         name: "GPT X",
-        contextWindow: 0,
         capabilities: wireCapabilities({ tools: true }),
-        ...patch,
-    });
+    }),
+    ...patch,
+});
 
 const renderDialog = (model: Model | null) => {
     const onSave = vi.fn<(model: Model) => void>();
@@ -122,11 +123,8 @@ it("edits the identity fields and falls back to the ID for a blank name", async 
     await user.clear(contextCount());
     await save(user);
 
-    expect(saved()).toMatchObject({
-        name: "Fancy",
-        vendor: "",
-        contextWindow: 0,
-    });
+    expect(saved()).toMatchObject({ name: "Fancy", vendor: "" });
+    expect(saved()).not.toHaveProperty("contextWindow");
 });
 
 it("snaps the context window slider to common sizes and never unsets it", async () => {
@@ -156,14 +154,18 @@ it("places a count between stops at the nearest stop", async () => {
     expect(saved()?.contextWindow).toBe(2_097_152);
 });
 
-it("shows an empty count for a model without a context window", async () => {
+it("leaves an unknown context window empty until the slider moves from its 128K stop", async () => {
     const { user, saved } = renderDialog(chatModel());
 
     expect(contextCount()).toHaveProperty("value", "");
-    await user.clear(contextCount());
     await save(user);
+    expect(saved()).not.toHaveProperty("contextWindow");
 
-    expect(saved()?.contextWindow).toBe(0);
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Context window" }), {
+        key: "ArrowRight",
+    });
+    await save(user);
+    expect(saved()?.contextWindow).toBe(200_000);
 });
 
 it("keeps an unlisted vendor selectable", () => {

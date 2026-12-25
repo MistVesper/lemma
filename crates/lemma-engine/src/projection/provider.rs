@@ -30,7 +30,7 @@ pub(crate) fn model(model: ProviderModel) -> wire::Model {
         id: model.id,
         name: model.name,
         enabled: model.enabled,
-        context_window: model.context_window.into(),
+        context_window: model.context_window.map(i64::from),
         vendor: model.vendor,
         release_date: model.release_date,
         capabilities: model.capabilities,

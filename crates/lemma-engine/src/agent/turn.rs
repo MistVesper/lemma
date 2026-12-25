@@ -12,8 +12,8 @@ pub(crate) struct Turn<A> {
     pub(crate) model: String,
     pub(crate) adapter: A,
     pub(crate) api_format: ApiFormat,
-    /// Context window in tokens of the bound model.
-    pub(crate) context_window: u32,
+    /// Context window in tokens of the bound model; `None` when unknown.
+    pub(crate) context_window: Option<u32>,
     pub(crate) plan: ResolvedTurnPlan,
 }
 

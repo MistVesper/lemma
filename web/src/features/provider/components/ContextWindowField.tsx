@@ -11,6 +11,9 @@ const STOPS = [
 
 const TICK_LABELS = STOPS.map(formatContextWindow);
 
+/** Where the slider stands while the context window is unknown. */
+const UNKNOWN_WINDOW_STOP = 131_072;
+
 const INTEGER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 /** The stop slider position `index` selects. */
@@ -25,13 +28,13 @@ function nearestStop(value: number): number {
 }
 
 interface ContextWindowFieldProps {
-    value: number;
-    onChange: (value: number) => void;
+    value: number | undefined;
+    onChange: (value: number | undefined) => void;
 }
 
 /**
  * Context window of a model: a slider snapping to common sizes beside an exact
- * token count; an empty count is zero, which the engine rejects.
+ * token count, which is empty while the window is unknown.
  */
 export function ContextWindowField({
     value,
@@ -49,7 +52,7 @@ export function ContextWindowField({
                 <div className="flex min-w-0 flex-1 flex-col gap-2 pt-2.5">
                     <Slider
                         aria-label={t("provider.contextWindow")}
-                        value={nearestStop(value)}
+                        value={nearestStop(value ?? UNKNOWN_WINDOW_STOP)}
                         min={0}
                         max={STOPS.length - 1}
                         step={1}
@@ -72,11 +75,13 @@ export function ContextWindowField({
                 <div className="w-32 shrink-0">
                     <NumberField
                         id={id}
-                        value={value > 0 ? value : null}
+                        value={value ?? null}
                         min={1}
                         format={INTEGER_FORMAT}
                         onValueChange={(next) =>
-                            onChange(next === null ? 0 : Math.round(next))
+                            onChange(
+                                next === null ? undefined : Math.round(next),
+                            )
                         }
                     />
                 </div>

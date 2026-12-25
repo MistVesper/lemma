@@ -142,7 +142,7 @@ fn provider_model(id: &str) -> ProviderModel {
         id: id.to_owned(),
         name: id.to_owned(),
         enabled: true,
-        context_window: 128_000,
+        context_window: Some(128_000),
         vendor: String::new(),
         release_date: String::new(),
         capabilities: ModelCapabilities {

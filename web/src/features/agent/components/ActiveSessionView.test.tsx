@@ -38,6 +38,7 @@ import {
     wireMessage,
     wireMessages,
     wireModel,
+    wireModelWithoutWindow,
     wireProvider,
     wireSession,
     wireSessionListFrame,
@@ -940,8 +941,15 @@ it("fills the context window with the active path and totals the whole session",
         ["Output", "340"],
     ]);
 
-    rerender(viewOf({ providers: [] }));
-    expect(button("13k in · 340 out")).toBeDefined();
+    const windowless = wireProvider({
+        id: "p1",
+        models: [wireModelWithoutWindow({ id: "m1" })],
+    });
+    for (const providers of [[windowless], []]) {
+        rerender(viewOf({ providers }));
+        expect(button("13k in · 340 out")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /context/u })).toBeNull();
+    }
 });
 
 it("shows no token usage while no reply reported any", async () => {

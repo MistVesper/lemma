@@ -104,7 +104,7 @@ fn emit_model(
 ) -> Result<(), fmt::Error> {
     writeln!(
         out,
-        "        ProviderModel {{ id: {:?}.to_owned(), name: {:?}.to_owned(), enabled: {}, context_window: {}, vendor: {:?}.to_owned(), release_date: {:?}.to_owned(), capabilities: {:?}, params: vec![",
+        "        ProviderModel {{ id: {:?}.to_owned(), name: {:?}.to_owned(), enabled: {}, context_window: Some({}), vendor: {:?}.to_owned(), release_date: {:?}.to_owned(), capabilities: {:?}, params: vec![",
         model.id,
         model.name,
         model.enabled,

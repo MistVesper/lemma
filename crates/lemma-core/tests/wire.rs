@@ -6,15 +6,15 @@ use std::fmt::Debug;
 use lemma_core::wire::{
     BranchTarget, ClientFrame, ContentBlock, CreateWorkspaceRequest, DeleteWorkspaceRequest,
     DirectoryEntry, EndedRun, EnvVar, Environment, InputDelivery, ListDirectoriesReply,
-    ListDirectoriesRequest, Message, MessageRole, MessageStatus, Provider, ProviderSource, Reply,
-    Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEvent,
+    ListDirectoriesRequest, Message, MessageRole, MessageStatus, Model, Provider, ProviderSource,
+    Reply, Request, SendInputRequest, ServerFrame, Session, SessionControl, SessionEvent,
     SessionEventKind, SessionFrame, SessionListFrame, SetSessionDirectoriesRequest,
     TakeControlRequest, ToolResult, TurnOutcome, UpdateEnvironmentRequest, UpdateProviderRequest,
     WatchFrame, WatchRequest, WatchSessionRequest, Workspace,
 };
 use lemma_core::{
-    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ParamValue, TurnParams,
-    Usage, WebSearchMode,
+    ApiFormat, Failure, FailureReason, Field, FieldRule, FieldViolation, ModelCapabilities,
+    ParamValue, TurnParams, Usage, WebSearchMode,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -173,6 +173,28 @@ fn a_provider_names_its_formats_and_an_update_switches_between_them()
             "presetModified": true
         }),
     )
+}
+
+#[test]
+fn a_model_leaves_out_an_unknown_context_window() -> Result<(), serde_json::Error> {
+    for (context_window, written) in [(Some(128_000), Some(json!(128_000))), (None, None)] {
+        let model = Model {
+            id: "m".to_owned(),
+            name: "M".to_owned(),
+            enabled: true,
+            context_window,
+            vendor: String::new(),
+            release_date: String::new(),
+            capabilities: ModelCapabilities::default(),
+            params: Vec::new(),
+        };
+
+        let line = serde_json::to_value(&model)?;
+
+        assert_eq!(line.get("contextWindow"), written.as_ref());
+        assert_eq!(serde_json::from_value::<Model>(line)?, model);
+    }
+    Ok(())
 }
 
 #[test]

@@ -157,7 +157,7 @@ fn provider_model(id: &str) -> ProviderModel {
         id: id.to_owned(),
         name: id.to_owned(),
         enabled: true,
-        context_window: 128_000,
+        context_window: Some(128_000),
         vendor: String::new(),
         release_date: String::new(),
         capabilities,
@@ -495,7 +495,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
                     id: "  m-1 ".to_owned(),
                     name: "  ".to_owned(),
                     enabled: true,
-                    context_window: 128_000,
+                    context_window: Some(128_000),
                     vendor: " openai ".to_owned(),
                     release_date: " 2026-05-01 ".to_owned(),
                     capabilities: ModelCapabilities {
@@ -552,7 +552,7 @@ async fn update_validates_base_url_normalizes_blank_names_and_validates_model_pa
     assert_eq!(normalized.name, "main");
     assert_eq!(normalized.models[0].id, "m-1");
     assert_eq!(normalized.models[0].name, "m-1");
-    assert_eq!(normalized.models[0].context_window, 128_000);
+    assert_eq!(normalized.models[0].context_window, Some(128_000));
     assert_eq!(normalized.models[0].vendor, "openai");
     assert_eq!(normalized.models[0].release_date, "2026-05-01");
     assert_eq!(normalized.models[0].params.len(), 1);
@@ -1217,30 +1217,37 @@ async fn a_predefined_provider_dropped_from_the_catalog_is_hidden_and_unusable()
 }
 
 #[tokio::test]
-async fn a_model_without_a_context_window_names_its_row() -> Result<(), Box<dyn Error>> {
+async fn a_context_window_may_be_unknown_but_not_zero() -> Result<(), Box<dyn Error>> {
     let dir = TempDir::new()?;
     let providers = service(&dir)?;
+    let with_window = |context_window| CreateProviderInput {
+        models: vec![
+            provider_model("m-1"),
+            ProviderModel {
+                context_window,
+                ..provider_model("m-2")
+            },
+        ],
+        ..new_provider("main")
+    };
 
-    let rejected = providers
-        .create(CreateProviderInput {
-            models: vec![
-                provider_model("m-1"),
-                ProviderModel {
-                    context_window: 0,
-                    ..provider_model("m-2")
-                },
-            ],
-            ..new_provider("main")
-        })
-        .await;
-
+    let rejected = providers.create(with_window(Some(0))).await;
     assert_eq!(
         violations(rejected.err()),
         vec![FieldViolation::new(
             Field::ModelContextWindow { model_index: 1 },
-            FieldRule::Required
+            FieldRule::OutOfRange
         )]
     );
+
+    let created = providers.create(with_window(None)).await?;
+    let windows: Vec<_> = created.models.iter().map(|m| m.context_window).collect();
+    assert_eq!(windows, [Some(128_000), None]);
+    let stored = fs::read_to_string(dir.file())?;
+    assert_eq!(stored.matches("context_window").count(), 1, "{stored}");
+    let reopened = service(&dir)?.list().await;
+    let reopened = reopened.iter().find(|provider| provider.id == created.id);
+    assert_eq!(reopened, Some(&created), "a restart keeps it unknown");
     Ok(())
 }
 
@@ -1270,8 +1277,8 @@ async fn new_models_carry_the_published_window_and_default_the_rest() -> Result<
         ["deepseek-chat", "unknown-model"],
         "one model per requested id, in request order"
     );
-    assert_eq!(built[0].context_window, 128_000, "models.dev window");
-    assert_eq!(built[1].context_window, 1_000_000, "default window");
+    assert_eq!(built[0].context_window, Some(128_000), "models.dev window");
+    assert_eq!(built[1].context_window, None, "unknown window");
     assert!(
         built.iter().all(|m| m.enabled
             && m.name == m.id
@@ -1320,8 +1327,8 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
             &ids,
         )
         .await;
-    assert_eq!(first[0].context_window, 128_000, "published window");
-    assert_eq!(cached[0].context_window, 128_000, "cached window");
+    assert_eq!(first[0].context_window, Some(128_000), "published window");
+    assert_eq!(cached[0].context_window, Some(128_000), "cached window");
     assert_eq!(
         fetches.load(Ordering::SeqCst),
         1,
@@ -1351,8 +1358,8 @@ async fn the_registry_is_fetched_once_per_ttl_and_a_failure_is_retried()
         )
         .await;
 
-    assert_eq!(built[0].context_window, 1_000_000, "default window");
-    assert_eq!(retried[0].context_window, 1_000_000, "default window");
+    assert_eq!(built[0].context_window, None, "unknown window");
+    assert_eq!(retried[0].context_window, None, "unknown window");
     assert_eq!(
         offline_fetches.load(Ordering::SeqCst),
         2,
@@ -1392,8 +1399,8 @@ async fn concurrent_new_models_calls_share_one_registry_fetch() -> Result<(), Bo
         1,
         "concurrent callers wait on one fetch"
     );
-    assert_eq!(first[0].context_window, 128_000, "published window");
-    assert_eq!(second[0].context_window, 128_000, "published window");
+    assert_eq!(first[0].context_window, Some(128_000), "published window");
+    assert_eq!(second[0].context_window, Some(128_000), "published window");
     Ok(())
 }
 
@@ -1726,7 +1733,7 @@ async fn published_metadata_fills_a_model_of_an_unknown_endpoint() -> Result<(),
         new_model(ApiFormat::AnthropicMessages, url, "m", published.clone()).await?;
     let (responses, _) = new_model(ApiFormat::OpenAiResponses, url, "m", published).await?;
 
-    assert_eq!(chat.context_window, 200_000);
+    assert_eq!(chat.context_window, Some(200_000));
     assert_eq!(chat.release_date, "2026-10-15");
     assert_eq!(
         chat.capabilities,
@@ -1787,6 +1794,8 @@ async fn a_published_output_limit_that_fills_the_window_leaves_room_for_the_prom
         (Some(128_000), 200_000, 32_768),
         (Some(8_192), 8_192, 8_192),
         (None, 1_000_000, 32_768),
+        (None, 64_000, 32_768),
+        (None, 8_192, 8_192),
     ] {
         let published = RegistryModel {
             context_window,
@@ -1881,7 +1890,7 @@ async fn published_reasoning_budgets_and_levels_follow_the_format() -> Result<()
         })
     );
     assert_eq!(domains(&plain, &keys)?, json!({}));
-    assert_eq!(plain.context_window, 1_000_000, "unknown window");
+    assert_eq!(plain.context_window, None, "unknown window");
     Ok(())
 }
 

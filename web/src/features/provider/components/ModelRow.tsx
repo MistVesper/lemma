@@ -110,7 +110,7 @@ export function ModelRow({
                                         capability={capability}
                                     />
                                 ))}
-                                {model.contextWindow > 0 && (
+                                {model.contextWindow !== undefined && (
                                     <span
                                         aria-label={t("provider.contextWindow")}
                                         className="rounded-sm bg-muted px-1.5 font-mono text-caption tabular-nums"

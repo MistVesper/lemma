@@ -1,5 +1,5 @@
 use lemma_core::wire;
-use lemma_store::provider::{
+use lemma_provider::{
     ProviderModel, ProviderSource, ProviderView, WebProviderKind, WebProviderView,
 };
 

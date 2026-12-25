@@ -4,21 +4,21 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Local, Utc};
 use lemma_core::Failure;
-use lemma_store::session::{
-    Message as StoredMessage, SessionEntry, SessionError, SessionLogWriter, SessionService,
+use lemma_session::{
+    LoadedTree, Message as StoredMessage, SessionEntry, SessionError, SessionLogWriter,
+    SessionService,
 };
+use lemma_workspace::WorkspaceService;
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
 use crate::agent::event_buffer::EventBuffer;
-use crate::agent::loaded_tree::LoadedTree;
 use crate::agent::open_sessions::OpenSessions;
 use crate::agent::run::Run;
 use crate::agent::send_input::{InputDelivery, InputDisposition};
 use crate::agent::session_event::{EndedRun, SessionEventKind, TurnOutcome};
 use crate::agent::session_table::SessionTable;
-use crate::agent::session_title;
 use crate::agent::transition::{self, Change, Input, UserInput};
 use crate::agent::work::{self, Work};
 use crate::failure_log;
@@ -29,29 +29,29 @@ use crate::failure_log;
 /// tree and the stored session list, publish events and the listed row, derive the next work.
 /// A failed append stops it before any of the later steps.
 #[derive(Debug)]
-pub(crate) struct SessionHandle<A> {
+pub(crate) struct SessionHandle {
     pub(crate) session_id: Uuid,
     pub(crate) events: watch::Sender<EventBuffer>,
     pub(crate) table: Arc<SessionTable>,
     sessions: SessionService,
-    state: Mutex<SessionState<A>>,
+    state: Mutex<SessionState>,
 }
 
 #[derive(Debug)]
-struct SessionState<A> {
+struct SessionState {
     deleting: bool,
-    loaded: Option<LoadedSession<A>>,
+    loaded: Option<LoadedSession>,
 }
 
 #[derive(Debug)]
-struct LoadedSession<A> {
+struct LoadedSession {
     tree: LoadedTree,
     log: SessionLogWriter,
-    run: Option<Run<A>>,
+    run: Option<Run>,
 }
 
-impl<A> SessionState<A> {
-    fn next_work(&self) -> Result<Option<Work<A>>, SessionError> {
+impl SessionState {
+    fn next_work(&self) -> Result<Option<Work>, SessionError> {
         let session = self.loaded.as_ref();
         session.map_or(Ok(None), |session| {
             work::next_work(&session.tree, session.run.as_ref())
@@ -59,7 +59,7 @@ impl<A> SessionState<A> {
     }
 }
 
-impl<A> SessionHandle<A> {
+impl SessionHandle {
     pub(crate) fn new(
         session_id: Uuid,
         sessions: SessionService,
@@ -81,8 +81,8 @@ impl<A> SessionHandle<A> {
     /// the active run.
     pub(crate) async fn send(
         self: &Arc<Self>,
-        input: UserInput<A>,
-        open_sessions: &OpenSessions<A>,
+        input: UserInput,
+        open_sessions: &OpenSessions,
     ) -> Result<InputDisposition, AgentError> {
         let mut state = self.state.lock().await;
         let session = self.load(&mut state).await?;
@@ -105,14 +105,14 @@ impl<A> SessionHandle<A> {
     }
 
     /// The first work of the run that has just started.
-    pub(crate) async fn first_work(&self) -> Result<Option<Work<A>>, SessionError> {
+    pub(crate) async fn first_work(&self) -> Result<Option<Work>, SessionError> {
         self.state.lock().await.next_work()
     }
 
     /// Applies what the active run reports and returns its next work, or `None` once it has
     /// ended. Both happen under one lock, so that a run started right after belongs to its own
     /// task alone.
-    pub(crate) async fn settle(&self, input: Input) -> Result<Option<Work<A>>, SessionError> {
+    pub(crate) async fn settle(&self, input: Input) -> Result<Option<Work>, SessionError> {
         let mut state = self.state.lock().await;
         self.apply(&mut state, input).await?;
         state.next_work()
@@ -134,10 +134,14 @@ impl<A> SessionHandle<A> {
         self.apply(&mut state, Input::Abort).await
     }
 
-    /// Aborts the active run, waits for it to end, then deletes the session's draft and log.
+    /// Aborts the active run, waits for it to end, then deletes the session's files.
     /// Unless that fails, the session answers as deleted from the start; it stays listed until
     /// its files are gone.
-    pub(crate) async fn delete(&self, open_sessions: &OpenSessions<A>) -> Result<(), SessionError> {
+    pub(crate) async fn delete(
+        &self,
+        open_sessions: &OpenSessions,
+        workspaces: &WorkspaceService,
+    ) -> Result<(), SessionError> {
         {
             let mut state = self.state.lock().await;
             if state.deleting {
@@ -149,7 +153,7 @@ impl<A> SessionHandle<A> {
         self.wait_idle().await;
         let mut state = self.state.lock().await;
         state.loaded = None;
-        let deleted = self.sessions.delete(self.session_id).await;
+        let deleted = self.delete_files(workspaces).await;
         state.deleting = deleted.is_ok();
         if deleted.is_ok() {
             open_sessions.release_run(self.session_id);
@@ -159,6 +163,15 @@ impl<A> SessionHandle<A> {
             self.table.set_draft(self.session_id, &draft);
         }
         deleted
+    }
+
+    /// Deletes the draft, then the scratch directory, then the log, which keeps the session
+    /// listed until the end.
+    async fn delete_files(&self, workspaces: &WorkspaceService) -> Result<(), SessionError> {
+        let id = self.session_id;
+        self.sessions.set_draft(Some(id), "").await?;
+        workspaces.delete_scratch(id).await?;
+        self.sessions.delete(id).await
     }
 
     pub(crate) async fn wait_idle(&self) {
@@ -176,8 +189,8 @@ impl<A> SessionHandle<A> {
     /// engine left open.
     async fn load<'state>(
         &self,
-        state: &'state mut SessionState<A>,
-    ) -> Result<&'state mut LoadedSession<A>, SessionError> {
+        state: &'state mut SessionState,
+    ) -> Result<&'state mut LoadedSession, SessionError> {
         if state.deleting {
             return Err(SessionError::NotFound);
         }
@@ -191,7 +204,7 @@ impl<A> SessionHandle<A> {
                 let run = None;
                 let mut session = LoadedSession { tree, log, run };
                 self.save_messages(&mut session, &closing).await?;
-                self.table.record(&session.tree.meta);
+                self.table.record(session.tree.meta());
                 session
             }
         };
@@ -200,13 +213,13 @@ impl<A> SessionHandle<A> {
 
     async fn save_messages(
         &self,
-        session: &mut LoadedSession<A>,
+        session: &mut LoadedSession,
         messages: &[Arc<StoredMessage>],
     ) -> Result<(), SessionError> {
         if messages.is_empty() {
             return Ok(());
         }
-        let title = session_title::initial_title(&session.tree.meta, messages);
+        let title = lemma_session::initial_title(session.tree.meta(), messages);
         let mut records: Vec<_> = messages
             .iter()
             .map(|message| SessionEntry::from(message.as_ref()))
@@ -228,12 +241,12 @@ impl<A> SessionHandle<A> {
     /// Saves `record`, then applies it to the tree and the listed row.
     async fn edit<R>(
         &self,
-        session: &mut LoadedSession<A>,
+        session: &mut LoadedSession,
         record: SessionEntry,
         apply: impl FnOnce(&mut LoadedTree) -> R,
     ) -> Result<R, SessionError> {
         let applied = self.save(session, &[record], apply).await?;
-        self.table.record(&session.tree.meta);
+        self.table.record(session.tree.meta());
         Ok(applied)
     }
 
@@ -241,19 +254,19 @@ impl<A> SessionHandle<A> {
     /// list.
     async fn save<R>(
         &self,
-        session: &mut LoadedSession<A>,
+        session: &mut LoadedSession,
         records: &[SessionEntry],
         apply: impl FnOnce(&mut LoadedTree) -> R,
     ) -> Result<R, SessionError> {
         session.log.append(records).await?;
         let applied = apply(&mut session.tree);
-        self.sessions.record_append(&session.tree.meta);
+        self.sessions.record_append(session.tree.meta());
         Ok(applied)
     }
 
     /// Applies `input` to the active run, if any. A failed run ends even when its closing
     /// records cannot be saved.
-    async fn apply(&self, state: &mut SessionState<A>, input: Input) -> Result<(), SessionError> {
+    async fn apply(&self, state: &mut SessionState, input: Input) -> Result<(), SessionError> {
         if let Some(session) = &mut state.loaded
             && let Some(run) = &session.run
         {
@@ -279,7 +292,7 @@ impl<A> SessionHandle<A> {
     /// Makes `change`, whose messages are saved, the current state, and publishes its events
     /// and the listed row together, so that a watcher that sees the last event of a run also
     /// sees its outcome.
-    fn publish(&self, session: &mut LoadedSession<A>, change: Change<A>) {
+    fn publish(&self, session: &mut LoadedSession, change: Change) {
         session.run = change.run;
         let active_message_id = session.run.as_ref().map(|run| run.turn.message_id);
         if let Some(TurnOutcome::Error { failure }) = &change.outcome {
@@ -294,7 +307,7 @@ impl<A> SessionHandle<A> {
                 buffer.push(at, kind);
             }
             self.table
-                .record_run(&session.tree.meta, active_message_id, ended);
+                .record_run(session.tree.meta(), active_message_id, ended);
         });
     }
 }
@@ -306,23 +319,24 @@ mod tests {
     use std::{env, fs, io};
 
     use futures::{StreamExt, future};
+    use lemma_ai::{ModelAdapter, resolve_turn_params};
     use lemma_core::{
         ApiFormat, ContentBlock, FailureReason, Message as CoreMessage, ModelCapabilities,
-        StopReason, TextContent, TurnParams, WebSearchMode, resolve_turn_params,
+        StopReason, TextContent, TurnParams, WebSearchMode,
     };
-    use lemma_exec::tool::CancelToken;
-    use lemma_store::session::MessageStatus;
+    use lemma_session::{BranchTarget, MessageStatus};
+    use lemma_workspace::CancelToken;
 
-    use super::*;
-    use crate::agent::branch_target::BranchTarget;
     use crate::agent::session_watch;
     use crate::agent::stream::{StepEnd, StepOutcome};
     use crate::agent::turn::Turn;
 
+    use super::*;
+
     struct StoredSession {
         dir: PathBuf,
-        open_sessions: Arc<OpenSessions<()>>,
-        handle: Arc<SessionHandle<()>>,
+        open_sessions: Arc<OpenSessions>,
+        handle: Arc<SessionHandle>,
     }
 
     impl StoredSession {
@@ -330,8 +344,7 @@ mod tests {
             let dir = env::temp_dir().join(format!("lemma-handle-{}", Uuid::new_v4()));
             fs::create_dir_all(&dir)?;
             let sessions = SessionService::open(&dir).await?;
-            let no_directories: [&str; 0] = [];
-            let session = sessions.create(&no_directories).await?;
+            let session = sessions.create(Vec::new()).await?;
             let open_sessions = Arc::new(OpenSessions::new(sessions));
             let handle = open_sessions.open(session.id)?;
             Ok(Self {
@@ -354,7 +367,7 @@ mod tests {
                 content: "hello".to_owned(),
                 provider_id: Uuid::new_v4(),
                 model: "m".to_owned(),
-                adapter: (),
+                adapter: ModelAdapter::scripted(|_| future::pending()),
                 api_format: ApiFormat::AnthropicMessages,
                 context_window: Some(1000),
                 plan,

@@ -7,6 +7,7 @@ use std::fs;
 
 use common::DataDir;
 use lemma_engine::{Engine, EngineOpenError};
+use lemma_fs::DataDirLockError;
 
 fn open_error(result: Result<Engine, EngineOpenError>) -> EngineOpenError {
     match result {
@@ -24,7 +25,7 @@ async fn a_data_dir_that_is_a_file_fails_the_lock_step() -> Result<(), Box<dyn E
     fs::remove_file(&dir.0)?;
 
     assert!(
-        matches!(&error, EngineOpenError::Lock { operation: "create", path, .. } if *path == dir.0),
+        matches!(&error, EngineOpenError::DataDirLock(DataDirLockError::Io { operation: "create", path, .. }) if *path == dir.0),
         "{error:?}"
     );
     assert!(
@@ -99,8 +100,11 @@ async fn a_second_engine_on_the_same_data_dir_is_rejected_by_lemma_lock()
 
     let second = open_error(Engine::open(&dir.0).await);
     assert!(
-        matches!(second, EngineOpenError::DataDirLocked(_)),
-        "expected DataDirLocked, got {second:?}"
+        matches!(
+            second,
+            EngineOpenError::DataDirLock(DataDirLockError::Held(_))
+        ),
+        "expected a held lock, got {second:?}"
     );
 
     first.close().await;
@@ -117,7 +121,7 @@ async fn a_lock_file_that_cannot_be_opened_is_not_reported_as_held() -> Result<(
     let error = open_error(Engine::open(&dir.0).await);
 
     assert!(
-        matches!(&error, EngineOpenError::Lock { operation: "open", path, .. } if *path == lock_path),
+        matches!(&error, EngineOpenError::DataDirLock(DataDirLockError::Io { operation: "open", path, .. }) if *path == lock_path),
         "{error:?}"
     );
     assert!(
@@ -142,7 +146,10 @@ async fn closing_frees_the_data_dir_while_clones_of_the_engine_remain() -> Resul
 
     let third = open_error(Engine::open(&dir.0).await);
     assert!(
-        matches!(third, EngineOpenError::DataDirLocked(_)),
+        matches!(
+            third,
+            EngineOpenError::DataDirLock(DataDirLockError::Held(_))
+        ),
         "closing the first engine again keeps the lock of the second: {third:?}"
     );
     reopened.close().await;

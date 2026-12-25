@@ -6,22 +6,21 @@ use std::error::Error;
 use std::sync::{Mutex, PoisonError};
 
 use futures::stream;
-use serde_json::json;
-
-use lemma_core::{Adapter, BoxEventStream, Failure, FailureReason, ModelError, ModelRequest};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
 use lemma_core::{
-    ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
-    WebSearchContent, WebSearchSource,
+    ContentBlock, Failure, FailureReason, StopReason, TextContent, ThinkingContent, ThinkingReplay,
+    ToolCall, WebSearchContent, WebSearchSource,
 };
 use lemma_engine::agent::{SessionEvent, SessionEventKind};
-use lemma_store::session::{Message as StoredMessage, MessageStatus};
+use lemma_session::{Message as StoredMessage, MessageStatus};
+use serde_json::json;
 
-use crate::common::{logged_messages, setup};
+use crate::common::{Script, logged_messages, setup};
 
 #[derive(Debug)]
 struct Scripted(Vec<Result<StreamEvent, Failure>>);
 
-impl Adapter for Scripted {
+impl Script for Scripted {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let events: Vec<_> = self
             .0
@@ -36,7 +35,7 @@ impl Adapter for Scripted {
 #[derive(Debug)]
 struct Steps(Mutex<Vec<Vec<StreamEvent>>>);
 
-impl Adapter for Steps {
+impl Script for Steps {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let events = self
             .0

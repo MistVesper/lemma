@@ -2,9 +2,8 @@
 #![allow(dead_code)]
 
 use std::error::Error;
-use std::fs;
-use std::io;
 use std::path::PathBuf;
+use std::{fs, io};
 
 use axum::Router;
 use axum::body::Body;
@@ -19,7 +18,7 @@ use lemma_core::wire::{
 };
 use lemma_core::{ApiFormat, Failure, ModelCapabilities, TurnParams, WebSearchMode};
 use lemma_engine::{Engine, Watch};
-use lemma_exec::tool::HostShell;
+use lemma_workspace::HostShell;
 use serde_json::{Value, json};
 
 use crate::common::{DataDir, call, flag, model, open_engine, param, serve};

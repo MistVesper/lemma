@@ -25,7 +25,7 @@ use lemma_core::{
     ApiFormat, Failure, FailureReason, Field, FieldRule, ModelCapabilities, ParamDomain, ParamSpec,
     ParamValue, TurnParams, WebSearchMode,
 };
-use lemma_store::session::{MessageStatus as StoredStatus, SessionLogWriter};
+use lemma_session::{MessageStatus as StoredStatus, SessionLogWriter};
 use serde_json::{Value, json};
 
 const UNKNOWN: &str = "00000000-0000-4000-8000-000000000000";

@@ -1,5 +1,5 @@
 use lemma_core::wire;
-use lemma_store::provider::ProviderModel;
+use lemma_provider::ProviderModel;
 
 /// `rows` in stored form. A context window the stored form cannot hold becomes 0, which the
 /// store rejects as out of range together with the other violations of the input.

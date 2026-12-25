@@ -8,17 +8,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::DateTime;
 use futures::stream;
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{
+    ApiFormat, ContentBlock, Message, StopReason, TextContent, ThinkingContent, ToolCall,
+    WebSearchContent,
+};
+use lemma_session::{Message as StoredMessage, MessageStatus};
 use serde_json::json;
 use uuid::Uuid;
 
-use lemma_core::{Adapter, ApiFormat, BoxEventStream, ModelError, ModelRequest};
-use lemma_core::{
-    ContentBlock, Message, StopReason, StreamEvent, TextContent, ThinkingContent, ToolCall,
-    WebSearchContent,
-};
-use lemma_store::session::{Message as StoredMessage, MessageStatus};
-
-use crate::common::{append_logged, logged_messages, setup, text_block};
+use crate::common::{Script, append_logged, logged_messages, setup, text_block};
 
 static NEXT_MILLIS: AtomicI64 = AtomicI64::new(1_700_000_000_000);
 
@@ -31,7 +30,7 @@ struct Recorded {
 #[derive(Debug)]
 struct RecordingAdapter(Arc<Mutex<Option<Recorded>>>);
 
-impl Adapter for RecordingAdapter {
+impl Script for RecordingAdapter {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Recorded {
             tools: req.tools.len(),

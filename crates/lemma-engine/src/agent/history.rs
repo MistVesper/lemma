@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use lemma_core::{ContentBlock, Message, ThinkingContent, ToolCall};
-use lemma_store::session::Message as StoredMessage;
+use lemma_session::Message as StoredMessage;
 use uuid::Uuid;
 
 /// The messages `entries` contribute to a model request. An assistant message is left out
@@ -102,7 +102,7 @@ mod tests {
     use lemma_core::{
         ContentBlock, Message, StopReason, TextContent, ThinkingContent, ThinkingReplay, ToolCall,
     };
-    use lemma_store::session::{Message as StoredMessage, MessageStatus};
+    use lemma_session::{Message as StoredMessage, MessageStatus};
     use serde_json::json;
     use uuid::Uuid;
 

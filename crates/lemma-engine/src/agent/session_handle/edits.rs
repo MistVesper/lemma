@@ -1,23 +1,22 @@
 use std::sync::Arc;
 
 use chrono::Utc;
-use lemma_store::session::{Message as StoredMessage, Session, SessionEntry, SessionError};
+use lemma_session::{Message as StoredMessage, Session, SessionEntry, SessionError, SessionTree};
 use uuid::Uuid;
 
 use crate::agent::agent_error::AgentError;
 use crate::agent::session_table::SessionRow;
-use crate::agent::session_tree::SessionTree;
 
 use super::SessionHandle;
 
-impl<A> SessionHandle<A> {
+impl SessionHandle {
     /// The messages of the session with its listed row, which belong to the same instant.
     pub(crate) async fn read(&self) -> Result<(SessionTree, SessionRow), SessionError> {
         let mut state = self.state.lock().await;
         let tree = &self.load(&mut state).await?.tree;
         let messages = SessionTree {
-            leaf_id: tree.meta.leaf_id,
-            messages: tree.messages.clone(),
+            leaf_id: tree.meta().leaf_id,
+            messages: tree.messages().to_vec(),
         };
         let row = self.table.find(self.session_id);
         Ok((messages, row.ok_or(SessionError::NotFound)?))
@@ -41,7 +40,7 @@ impl<A> SessionHandle<A> {
             tree.apply_leaf(leaf_id, updated_at);
         })
         .await?;
-        Ok(session.tree.meta.clone())
+        Ok(session.tree.meta().clone())
     }
 
     /// Binds the session to `directories`, which are normalized. A run keeps the directories it
@@ -64,7 +63,7 @@ impl<A> SessionHandle<A> {
             tree.apply_directories(directories, updated_at);
         })
         .await?;
-        Ok(session.tree.meta.clone())
+        Ok(session.tree.meta().clone())
     }
 
     pub(crate) async fn set_message_label(
@@ -74,7 +73,7 @@ impl<A> SessionHandle<A> {
     ) -> Result<Arc<StoredMessage>, SessionError> {
         let mut state = self.state.lock().await;
         let session = self.load(&mut state).await?;
-        let Some(&index) = session.tree.index_by_id.get(&message_id) else {
+        let Some(index) = session.tree.index_of(message_id) else {
             return Err(SessionError::MessageNotFound);
         };
         let trimmed = label.trim();
@@ -104,7 +103,7 @@ impl<A> SessionHandle<A> {
         };
         self.edit(session, record, |tree| tree.apply_rename(title.to_owned()))
             .await?;
-        Ok(session.tree.meta.clone())
+        Ok(session.tree.meta().clone())
     }
 
     /// Stores the session's draft under the session lock, so that a session being deleted

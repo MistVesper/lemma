@@ -1,16 +1,15 @@
 use chrono::{DateTime, Utc};
-
-use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
+use lemma_ai::{BoxEventStream, ModelAdapter, ModelError, ModelRequest};
 use lemma_core::{Failure, StopReason};
-use lemma_exec::tool::CancelToken;
+use lemma_workspace::CancelToken;
 
 use crate::agent::session_event::SessionEventKind;
 
 use super::accumulator::Accumulator;
 use super::step_outcome::{StepEnd, StepOutcome};
 
-pub(crate) async fn run_stream<A: Adapter, O: Fn(DateTime<Utc>, SessionEventKind)>(
-    adapter: &A,
+pub(crate) async fn run_stream<O: Fn(DateTime<Utc>, SessionEventKind)>(
+    adapter: &ModelAdapter,
     req: ModelRequest,
     has_tools: bool,
     observer: &O,
@@ -80,16 +79,16 @@ async fn drain<O: Fn(DateTime<Utc>, SessionEventKind)>(
 #[cfg(test)]
 mod tests {
     use futures::stream;
-    use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent};
-    use lemma_exec::tool::CancelToken;
+    use lemma_ai::{BoxEventStream, ModelAdapter, ModelRequest, StreamEvent};
+    use lemma_core::StopReason;
+    use lemma_workspace::CancelToken;
 
     use super::run_stream;
 
-    struct EmptyToolUseAdapter;
-
-    impl Adapter for EmptyToolUseAdapter {
-        async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-            Ok(Box::pin(stream::iter([
+    #[tokio::test]
+    async fn completed_tool_use_without_tool_calls_normalizes_stop_reason_to_stop() {
+        let adapter = ModelAdapter::scripted(|_| async {
+            let events: BoxEventStream = Box::pin(stream::iter([
                 Ok(StreamEvent::TextDelta {
                     delta: "ok".to_owned(),
                 }),
@@ -97,14 +96,12 @@ mod tests {
                     stop_reason: StopReason::ToolUse,
                     usage: None,
                 }),
-            ])))
-        }
-    }
+            ]));
+            Ok(events)
+        });
 
-    #[tokio::test]
-    async fn completed_tool_use_without_tool_calls_normalizes_stop_reason_to_stop() {
         let outcome = run_stream(
-            &EmptyToolUseAdapter,
+            &adapter,
             ModelRequest::default(),
             true,
             &|_, _| {},

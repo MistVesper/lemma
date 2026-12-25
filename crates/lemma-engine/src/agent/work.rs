@@ -1,19 +1,18 @@
 use std::sync::Arc;
 
 use lemma_core::{Message as CoreMessage, ToolCall};
-use lemma_store::session::{Message as StoredMessage, SessionError};
+use lemma_session::{LoadedTree, Message as StoredMessage, SessionError};
 use uuid::Uuid;
 
-use crate::agent::loaded_tree::LoadedTree;
 use crate::agent::run::Run;
 use crate::agent::turn::Turn;
 
 /// The next thing an active run does outside the session lock.
 #[derive(Debug)]
-pub(crate) enum Work<A> {
+pub(crate) enum Work {
     /// Ask the model for the reply that follows `parent_id`.
     Model {
-        turn: Arc<Turn<A>>,
+        turn: Arc<Turn>,
         parent_id: Uuid,
         /// Steps of this turn that came before.
         step: u32,
@@ -29,10 +28,10 @@ pub(crate) enum Work<A> {
 /// # Errors
 ///
 /// [`SessionError::Missing`] when a message above the leaf is absent from the tree.
-pub(crate) fn next_work<A>(
+pub(crate) fn next_work(
     tree: &LoadedTree,
-    run: Option<&Run<A>>,
-) -> Result<Option<Work<A>>, SessionError> {
+    run: Option<&Run>,
+) -> Result<Option<Work>, SessionError> {
     let Some((run, leaf)) = run.zip(tree.active_leaf()) else {
         return Ok(None);
     };
@@ -59,29 +58,31 @@ pub(crate) fn next_work<A>(
 mod tests {
     use std::collections::VecDeque;
     use std::error::Error;
+    use std::future;
 
     use chrono::{DateTime, Utc};
+    use lemma_ai::{ModelAdapter, resolve_turn_params};
     use lemma_core::{
         ApiFormat, ContentBlock, ModelCapabilities, StopReason, TextContent, ThinkingContent,
-        ThinkingReplay, TurnParams, WebSearchMode, resolve_turn_params,
+        ThinkingReplay, TurnParams, WebSearchMode,
     };
-    use lemma_exec::tool::CancelToken;
-    use lemma_store::session::Session as SessionMeta;
+    use lemma_session::{BranchTarget, Session as SessionMeta};
+    use lemma_workspace::CancelToken;
     use serde_json::json;
 
-    use super::*;
-    use crate::agent::branch_target::BranchTarget;
     use crate::agent::persist;
     use crate::agent::send_input::InputDelivery;
     use crate::agent::stream::{StepEnd, StepOutcome};
     use crate::agent::tool_runtime::ToolOutcome;
     use crate::agent::transition::{self, Change, Input, UserInput};
 
+    use super::*;
+
     type TestResult = Result<(), Box<dyn Error>>;
 
     struct Session {
         tree: LoadedTree,
-        run: Option<Run<()>>,
+        run: Option<Run>,
         ids: u128,
     }
 
@@ -135,7 +136,7 @@ mod tests {
             Ok(())
         }
 
-        fn apply(&mut self, change: Change<()>) {
+        fn apply(&mut self, change: Change) {
             for message in change.messages {
                 self.tree.push(message);
             }
@@ -172,7 +173,7 @@ mod tests {
         DateTime::UNIX_EPOCH
     }
 
-    fn turn(number: u128) -> Arc<Turn<()>> {
+    fn turn(number: u128) -> Arc<Turn> {
         let capabilities = ModelCapabilities {
             tools: true,
             ..ModelCapabilities::default()
@@ -189,7 +190,7 @@ mod tests {
             content: format!("input {number}"),
             provider_id: Uuid::from_u128(100),
             model: "model".to_owned(),
-            adapter: (),
+            adapter: ModelAdapter::scripted(|_| future::pending()),
             api_format: ApiFormat::AnthropicMessages,
             context_window: Some(1000),
             plan,

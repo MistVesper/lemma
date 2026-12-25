@@ -1,5 +1,5 @@
 use lemma_core::wire::ServerFrame;
-use lemma_exec::tool::CancelToken;
+use lemma_workspace::CancelToken;
 use tokio::sync::{Mutex, mpsc};
 use tokio::task;
 

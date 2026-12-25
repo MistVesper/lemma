@@ -6,9 +6,14 @@ version.workspace = true
 [dependencies]
 chrono = { workspace = true, features = ["clock"] }
 futures.workspace = true
+lemma-ai.workspace = true
 lemma-core.workspace = true
-lemma-exec.workspace = true
-lemma-store.workspace = true
+lemma-fs.workspace = true
+lemma-http.workspace = true
+lemma-provider.workspace = true
+lemma-session.workspace = true
+lemma-tool.workspace = true
+lemma-workspace.workspace = true
 rand.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -23,7 +28,10 @@ tracing-android.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+bytes.workspace = true
 dunce.workspace = true
+lemma-ai = { workspace = true, features = ["test-util"] }
+lemma-http = { workspace = true, features = ["test-util"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

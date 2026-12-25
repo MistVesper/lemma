@@ -8,19 +8,20 @@ use std::fs;
 use std::sync::Arc;
 
 use futures::{FutureExt, StreamExt, stream};
-use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest, StopReason, StreamEvent};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::StopReason;
 use lemma_engine::agent::{
     AgentError, ConnectionId, InputDelivery, InputDisposition, SendInputRequest, SessionEventKind,
 };
-use lemma_store::session::{MessageStatus, SessionError, SessionService};
+use lemma_session::{MessageStatus, SessionError, SessionService};
 use tokio::sync::Notify;
 
-use crate::common::{DataDir, setup, watch_events};
+use crate::common::{DataDir, Script, setup, watch_events};
 
 #[derive(Debug)]
 struct Answers;
 
-impl Adapter for Answers {
+impl Script for Answers {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         Ok(Box::pin(stream::iter([Ok(StreamEvent::Done {
             stop_reason: StopReason::Stop,
@@ -32,7 +33,7 @@ impl Adapter for Answers {
 #[derive(Debug)]
 struct NeverAnswers(Arc<Notify>);
 
-impl Adapter for NeverAnswers {
+impl Script for NeverAnswers {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         self.0.notify_one();
         Ok(Box::pin(stream::pending()))
@@ -44,7 +45,7 @@ async fn a_failed_deletion_keeps_the_session_usable_until_it_is_repeated()
 -> Result<(), Box<dyn Error>> {
     let env = setup(Answers, true).await?;
     env.run(env.request()).await?;
-    let scratch = env.sessions.scratch_path(env.session_id);
+    let scratch = env.workspaces.scratch_path(env.session_id);
     assert!(scratch.is_dir(), "the turn generated the scratch directory");
     env.agent.set_draft(Some(env.session_id), "unsent").await?;
     let obstacle = env.data_dir().join("drafts.json.tmp");
@@ -58,6 +59,7 @@ async fn a_failed_deletion_keeps_the_session_usable_until_it_is_repeated()
     let stored: Vec<_> = env.sessions.list_sessions().iter().map(|s| s.id).collect();
     assert_eq!(stored, [env.session_id], "the session stays listed");
     assert_eq!(changes.next().now_or_never(), None, "and so it does here");
+    assert!(scratch.is_dir(), "scratch outlives the draft");
     let events = env.run(env.request()).await?;
     assert!(
         matches!(
@@ -103,7 +105,8 @@ async fn deleting_a_running_session_stops_its_run_and_keeps_its_bound_directory(
     fs::write(bound.0.join("kept.txt"), "kept")?;
     let directories = [bound.0.display().to_string()];
     let creator = ConnectionId::ENGINE;
-    let session = env.agent.create_session(&directories, creator).await?;
+    let directories = env.agent.normalize_directories(&directories).await?;
+    let session = env.agent.create_session(directories, creator).await?;
     env.agent
         .send_input(SendInputRequest {
             session_id: session.id,
@@ -188,5 +191,25 @@ async fn a_running_session_whose_deletion_fails_is_idle_and_takes_the_next_input
         env.agent.active_message_id(env.session_id),
         Some(next.message_id)
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_scratch_directory_that_cannot_be_deleted_keeps_the_log() -> Result<(), Box<dyn Error>> {
+    let env = setup(Answers, true).await?;
+    env.agent.set_draft(Some(env.session_id), "unsent").await?;
+    let scratch = env.workspaces.scratch_path(env.session_id);
+    fs::create_dir_all(scratch.parent().ok_or("no parent")?)?;
+    fs::write(&scratch, "not a directory")?;
+
+    let failed = env.agent.delete_session(env.session_id).await;
+
+    assert!(matches!(failed, Err(SessionError::Store(_))), "{failed:?}");
+    assert!(env.session_log().exists(), "the log outlives it");
+    assert_eq!(env.agent.draft(Some(env.session_id)).await, "", "draft");
+
+    fs::remove_file(&scratch)?;
+    env.agent.delete_session(env.session_id).await?;
+    assert!(!env.session_log().exists(), "log");
     Ok(())
 }

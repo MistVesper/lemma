@@ -8,17 +8,17 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::stream;
-use lemma_core::{
-    Adapter, BoxEventStream, Message, ModelError, ModelRequest, StopReason, StreamEvent,
-};
-use lemma_engine::agent::{BranchTarget, SendInputRequest};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{Message, StopReason};
+use lemma_engine::agent::SendInputRequest;
+use lemma_session::BranchTarget;
 
-use crate::common::{DataDir, logged_messages, setup};
+use crate::common::{DataDir, Script, logged_messages, setup};
 
 #[derive(Debug)]
 struct RecordingAdapter(Arc<Mutex<Vec<ModelRequest>>>);
 
-impl Adapter for RecordingAdapter {
+impl Script for RecordingAdapter {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         self.0
             .lock()

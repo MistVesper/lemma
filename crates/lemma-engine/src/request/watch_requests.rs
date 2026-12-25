@@ -1,6 +1,6 @@
 use futures::StreamExt;
+use lemma_core::Failure;
 use lemma_core::wire::{WatchFrame, WatchRequest, WatchSessionRequest};
-use lemma_core::{Connector, Failure};
 
 use crate::projection;
 use crate::request::request_failure::{from_agent, internal, parse_id};
@@ -8,7 +8,7 @@ use crate::watch::Watch;
 
 use super::RequestHandler;
 
-impl<C: Connector> RequestHandler<C> {
+impl RequestHandler {
     /// A watch delivering the [`WatchFrame`] variant `request` has.
     ///
     /// # Errors

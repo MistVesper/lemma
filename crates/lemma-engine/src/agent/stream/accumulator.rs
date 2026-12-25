@@ -1,8 +1,7 @@
 use chrono::{DateTime, Utc};
-
+use lemma_ai::StreamEvent;
 use lemma_core::{
-    ContentBlock, StopReason, StreamEvent, ThinkingContent, ThinkingReplay, ToolCall, Usage,
-    WebSearchContent,
+    ContentBlock, StopReason, ThinkingContent, ThinkingReplay, ToolCall, Usage, WebSearchContent,
 };
 
 use crate::agent::session_event::SessionEventKind;
@@ -274,9 +273,8 @@ impl Accumulator {
 
 #[cfg(test)]
 mod tests {
-    use lemma_core::{
-        ContentBlock, StopReason, StreamEvent, TextContent, ThinkingContent, ThinkingReplay,
-    };
+    use lemma_ai::StreamEvent;
+    use lemma_core::{ContentBlock, StopReason, TextContent, ThinkingContent, ThinkingReplay};
 
     use super::Accumulator;
 

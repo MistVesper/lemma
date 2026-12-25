@@ -3,36 +3,36 @@
 
 mod common;
 
-use std::env;
 use std::error::Error;
-use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::{env, fs};
 
 use futures::{StreamExt, stream};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
 use lemma_core::wire::{EnvVar, UpdateEnvironmentRequest};
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
-    Message, ModelCapabilities, ModelError, ModelRegistry, ModelRequest, ParamDomain, ParamSpec,
-    StopReason, StreamEvent, TextContent, ToolCall, TurnParams, WebSearchMode,
+    ApiFormat, ContentBlock, Message, ModelCapabilities, ParamDomain, ParamSpec, StopReason,
+    TextContent, ToolCall, TurnParams, WebSearchMode,
 };
 use lemma_engine::agent::{
-    Agent, AgentError, BranchTarget, InputDelivery, InputDisposition, QueueDelivery,
-    SendInputRequest, SessionEvent, SessionEventKind, TurnOutcome,
+    Agent, AgentError, InputDelivery, InputDisposition, QueueDelivery, SendInputRequest,
+    SessionEvent, SessionEventKind, TurnOutcome,
 };
-use lemma_exec::adapter::ReqwestTransport;
-use lemma_store::environment::EnvironmentService;
-use lemma_store::provider::{
+use lemma_http::{HttpTransport, TransportError};
+use lemma_provider::{
     CreateProviderInput, ProviderModel, ProviderService, UpdateWebInput, WebProviderKind,
 };
-use lemma_store::session::{MessageStatus, SessionError, SessionService};
+use lemma_session::{BranchTarget, MessageStatus, Session, SessionService};
+use lemma_workspace::{EnvironmentService, HostShell, WorkspaceError, WorkspaceService};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
 use crate::common::{
-    NO_DIRECTORIES, default_shell, logged_messages, text_block, until_idle, watch_events,
+    Script, default_environment, logged_messages, open_agent, scripted_providers, text_block,
+    until_idle, watch_events,
 };
 
 type Requests = Arc<Mutex<Vec<ModelRequest>>>;
@@ -43,7 +43,7 @@ struct RecordingAdapter {
     call: Value,
 }
 
-impl Adapter for RecordingAdapter {
+impl Script for RecordingAdapter {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let mut requests = self.requests.lock().unwrap_or_else(|e| e.into_inner());
         let first = requests.is_empty();
@@ -74,37 +74,9 @@ impl Adapter for RecordingAdapter {
 }
 
 #[derive(Debug)]
-struct RecordingConnector {
-    requests: Requests,
-    call: Value,
-}
-
-impl Connector for RecordingConnector {
-    type Adapter = RecordingAdapter;
-
-    fn connect(&self, _endpoint: Endpoint) -> RecordingAdapter {
-        RecordingAdapter {
-            requests: Arc::clone(&self.requests),
-            call: self.call.clone(),
-        }
-    }
-
-    async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
-        Ok(vec![])
-    }
-
-    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
-        Err(ModelError::new(Failure::new(
-            FailureReason::ProviderUnreachable,
-            "models.dev unreachable".to_owned(),
-        )))
-    }
-}
-
-#[derive(Debug)]
 struct StalledAdapter;
 
-impl Adapter for StalledAdapter {
+impl Script for StalledAdapter {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let head = stream::iter([
             Ok(StreamEvent::TextStart),
@@ -113,28 +85,6 @@ impl Adapter for StalledAdapter {
             }),
         ]);
         Ok(Box::pin(head.chain(stream::pending())))
-    }
-}
-
-#[derive(Debug)]
-struct StalledConnector;
-
-impl Connector for StalledConnector {
-    type Adapter = StalledAdapter;
-
-    fn connect(&self, _endpoint: Endpoint) -> StalledAdapter {
-        StalledAdapter
-    }
-
-    async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
-        Ok(vec![])
-    }
-
-    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
-        Err(ModelError::new(Failure::new(
-            FailureReason::ProviderUnreachable,
-            "models.dev unreachable".to_owned(),
-        )))
     }
 }
 
@@ -158,7 +108,8 @@ fn provider_model(id: &str) -> ProviderModel {
 struct Setup {
     provider_id: Uuid,
     sessions: SessionService,
-    providers: Arc<ProviderService<RecordingConnector>>,
+    workspaces: WorkspaceService,
+    providers: Arc<ProviderService>,
     environment: Arc<EnvironmentService>,
     requests: Requests,
     _data: TempDir,
@@ -172,9 +123,9 @@ impl Setup {
     async fn with_model(call: Value, tool_calling: bool) -> Result<Self, Box<dyn Error>> {
         let data = TempDir::new("data")?;
         let requests = Requests::default();
-        let providers = ProviderService::open(
+        let providers = scripted_providers(
             &data.0,
-            RecordingConnector {
+            RecordingAdapter {
                 requests: Arc::clone(&requests),
                 call,
             },
@@ -209,19 +160,21 @@ impl Setup {
         Ok(Self {
             provider_id,
             sessions: SessionService::open(&data.0).await?,
-            providers: Arc::new(providers),
-            environment: Arc::new(EnvironmentService::open(&data.0, default_shell())?),
+            workspaces: WorkspaceService::open(&data.0).await?,
+            providers,
+            environment: default_environment(&data.0).await?,
             requests,
             _data: data,
         })
     }
 
-    fn agent(&self) -> Result<Agent<RecordingConnector>, ModelError> {
+    fn agent(&self) -> Result<Agent, TransportError> {
         Ok(Agent::new(
             self.sessions.clone(),
+            self.workspaces.clone(),
             Arc::clone(&self.providers),
             Arc::clone(&self.environment),
-            ReqwestTransport::new()?,
+            HttpTransport::new()?,
         ))
     }
 
@@ -238,6 +191,11 @@ impl Setup {
         }
     }
 
+    async fn bound_session(&self, directory: &Path) -> Result<Session, Box<dyn Error>> {
+        let directories = self.workspaces.normalize_directories(&[directory]).await?;
+        Ok(self.sessions.create(directories).await?)
+    }
+
     fn requests(&self) -> Vec<ModelRequest> {
         self.requests
             .lock()
@@ -246,8 +204,8 @@ impl Setup {
     }
 }
 
-async fn run_and_watch<C: Connector>(
-    agent: &Agent<C>,
+async fn run_and_watch(
+    agent: &Agent,
     req: SendInputRequest,
 ) -> Result<Vec<SessionEvent>, AgentError> {
     let session_id = req.session_id;
@@ -284,7 +242,7 @@ async fn commands_get_the_configured_environment_and_the_context_leaves_it_out()
         "echo \"$LEMMA_TEST_KEY/$PATH\""
     };
     let setup = Setup::new(json!({ "name": "shell", "arguments": { "command": print } })).await?;
-    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let session_id = setup.sessions.create(Vec::new()).await?.id;
     let agent = setup.agent()?;
     let variable = EnvVar {
         key: "LEMMA_TEST_KEY".to_owned(),
@@ -293,7 +251,7 @@ async fn commands_get_the_configured_environment_and_the_context_leaves_it_out()
     setup
         .environment
         .update(&UpdateEnvironmentRequest {
-            shell: None,
+            shell: Some(HostShell::default().id().to_owned()),
             extra_path: vec!["/lemma-extra-bin".to_owned()],
             variables: vec![variable],
         })
@@ -323,7 +281,7 @@ async fn commands_get_the_configured_environment_and_the_context_leaves_it_out()
 async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
-    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let session_id = setup.sessions.create(Vec::new()).await?.id;
     let agent = setup.agent()?;
 
     let idle_watch: Vec<_> = agent
@@ -369,7 +327,7 @@ async fn a_model_without_tool_calling_gets_no_workspace_tools_and_runs_none()
 #[tokio::test]
 async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
-    let s1 = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let s1 = setup.sessions.create(Vec::new()).await?.id;
     let agent = setup.agent()?;
     let _ = run_and_watch(&agent, setup.request(s1)).await?;
     let mut names: Vec<_> = setup.requests()[0]
@@ -399,7 +357,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    let s2 = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let s2 = setup.sessions.create(Vec::new()).await?.id;
     let _ = run_and_watch(&agent, setup.request(s2)).await?;
     let offered = &setup.requests()[0].tools;
     let mut names: Vec<_> = offered.iter().map(|t| t.name.clone()).collect();
@@ -437,7 +395,7 @@ async fn web_tools_follow_the_enabled_backends() -> Result<(), Box<dyn Error>> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    let s3 = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let s3 = setup.sessions.create(Vec::new()).await?.id;
     let _ = run_and_watch(&agent, setup.request(s3)).await?;
     let mut names: Vec<_> = setup.requests()[0]
         .tools
@@ -456,7 +414,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
     let bound = TempDir::new("bound")?;
     fs::write(bound.0.join("marker.txt"), "here")?;
     let setup = Setup::new(read_marker()).await?;
-    let session = setup.sessions.create(&[&bound.0]).await?;
+    let session = setup.bound_session(&bound.0).await?;
     let [directory] = &session.directories[..] else {
         return Err("the session stores its directory".into());
     };
@@ -488,10 +446,10 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
         tool_pair,
         Some(("here".to_owned(), Some(json!({ "path": "marker.txt" }))))
     );
-    assert!(!setup.sessions.scratch_path(session.id).exists());
+    assert!(!setup.workspaces.scratch_path(session.id).exists());
 
     let gone = TempDir::new("gone")?;
-    let s2 = setup.sessions.create(&[&gone.0]).await?;
+    let s2 = setup.bound_session(&gone.0).await?;
     drop(gone);
     let started = agent.send_input(setup.request(s2.id)).await;
     assert!(matches!(started, Err(AgentError::DirectoryNotFound(_))));
@@ -502,7 +460,7 @@ async fn a_bound_session_runs_its_tools_in_its_directory_and_rejects_missing_one
 async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_scratch_directories()
 -> Result<(), Box<dyn Error>> {
     let setup = Setup::new(read_marker()).await?;
-    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let session_id = setup.sessions.create(Vec::new()).await?.id;
     let agent = setup.agent()?;
 
     assert!(matches!(
@@ -542,9 +500,9 @@ async fn send_input_and_watch_validate_inputs_missing_entities_and_bad_scratch_d
         watch_events(&agent, unowned, 0),
         Err(AgentError::SessionNotFound)
     ));
-    assert!(!setup.sessions.scratch_path(unowned).exists());
+    assert!(!setup.workspaces.scratch_path(unowned).exists());
 
-    let scratch = setup.sessions.scratch_path(session_id);
+    let scratch = setup.workspaces.scratch_path(session_id);
     fs::create_dir_all(scratch.parent().ok_or("no parent")?)?;
     fs::write(&scratch, "x")?;
     assert!(matches!(
@@ -559,7 +517,7 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new("live")?;
     let sessions = SessionService::open(&data.0).await?;
-    let providers = Arc::new(ProviderService::open(&data.0, StalledConnector)?);
+    let providers = scripted_providers(&data.0, StalledAdapter)?;
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
@@ -573,9 +531,8 @@ async fn watch_session_replays_by_after_seq_until_its_watchers_leave_and_rejects
         })
         .await?
         .id;
-    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
-    let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
+    let session_id = sessions.create(Vec::new()).await?.id;
+    let agent = open_agent(&data.0, sessions, providers).await?;
 
     let started = agent
         .send_input(SendInputRequest {
@@ -646,7 +603,7 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new("mid-turn-abort")?;
     let sessions = SessionService::open(&data.0).await?;
-    let providers = Arc::new(ProviderService::open(&data.0, StalledConnector)?);
+    let providers = scripted_providers(&data.0, StalledAdapter)?;
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
@@ -660,14 +617,8 @@ async fn an_abort_mid_turn_clears_queued_items_and_logs_the_aborted_turn()
         })
         .await?
         .id;
-    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
-    let agent = Agent::new(
-        sessions.clone(),
-        providers,
-        environment,
-        ReqwestTransport::new()?,
-    );
+    let session_id = sessions.create(Vec::new()).await?.id;
+    let agent = open_agent(&data.0, sessions.clone(), providers).await?;
 
     agent
         .send_input(SendInputRequest {
@@ -737,7 +688,7 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new("busy")?;
     let sessions = SessionService::open(&data.0).await?;
-    let providers = Arc::new(ProviderService::open(&data.0, StalledConnector)?);
+    let providers = scripted_providers(&data.0, StalledAdapter)?;
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
@@ -751,9 +702,8 @@ async fn busy_session_rejects_start_and_explicit_branch_and_clears_active_messag
         })
         .await?
         .id;
-    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
-    let agent = Agent::new(sessions, providers, environment, ReqwestTransport::new()?);
+    let session_id = sessions.create(Vec::new()).await?.id;
+    let agent = open_agent(&data.0, sessions, providers).await?;
 
     assert_eq!(agent.active_message_id(session_id), None);
 
@@ -839,7 +789,7 @@ struct SteerAndFollowUpAdapter {
     seen_contexts: Arc<Mutex<Vec<Vec<Message>>>>,
 }
 
-impl Adapter for SteerAndFollowUpAdapter {
+impl Script for SteerAndFollowUpAdapter {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let step = self.step.fetch_add(1, Ordering::SeqCst);
         self.seen_contexts
@@ -909,50 +859,19 @@ impl Adapter for SteerAndFollowUpAdapter {
     }
 }
 
-#[derive(Debug)]
-struct SteerConnector(Arc<SteerAndFollowUpAdapter>);
-
-impl Connector for SteerConnector {
-    type Adapter = SharedSteerAdapter;
-
-    fn connect(&self, _endpoint: Endpoint) -> SharedSteerAdapter {
-        SharedSteerAdapter(Arc::clone(&self.0))
-    }
-
-    async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
-        Ok(vec![])
-    }
-
-    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
-        Err(ModelError::new(Failure::new(
-            FailureReason::ProviderUnreachable,
-            "models.dev unreachable".to_owned(),
-        )))
-    }
-}
-
-#[derive(Debug)]
-struct SharedSteerAdapter(Arc<SteerAndFollowUpAdapter>);
-
-impl Adapter for SharedSteerAdapter {
-    async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        self.0.stream(req).await
-    }
-}
-
 #[tokio::test]
 async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up()
 -> Result<(), Box<dyn Error>> {
     let data = TempDir::new("steer")?;
     let gate = Arc::new(Notify::new());
     let seen_contexts = Arc::new(Mutex::new(Vec::new()));
-    let adapter = Arc::new(SteerAndFollowUpAdapter {
+    let adapter = SteerAndFollowUpAdapter {
         step: AtomicUsize::new(0),
         gate: Arc::clone(&gate),
         seen_contexts: Arc::clone(&seen_contexts),
-    });
+    };
     let sessions = SessionService::open(&data.0).await?;
-    let providers = Arc::new(ProviderService::open(&data.0, SteerConnector(adapter))?);
+    let providers = scripted_providers(&data.0, adapter)?;
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
@@ -966,15 +885,10 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
         })
         .await?
         .id;
-    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let scratch = sessions.scratch_path(session_id);
-    let environment = Arc::new(EnvironmentService::open(&data.0, default_shell())?);
-    let agent = Agent::new(
-        sessions.clone(),
-        providers,
-        environment,
-        ReqwestTransport::new()?,
-    );
+    let session_id = sessions.create(Vec::new()).await?.id;
+    let workspaces = WorkspaceService::open(&data.0).await?;
+    let scratch = workspaces.scratch_path(session_id);
+    let agent = open_agent(&data.0, sessions.clone(), providers).await?;
 
     agent
         .send_input(SendInputRequest {
@@ -1102,7 +1016,7 @@ async fn steer_skips_remaining_tools_interrupts_text_stream_and_chains_follow_up
 #[tokio::test]
 async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(), Box<dyn Error>> {
     let setup = Setup::with_model(read_marker(), false).await?;
-    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
+    let session_id = setup.sessions.create(Vec::new()).await?.id;
     let agent = setup.agent()?;
 
     let first_events = run_and_watch(
@@ -1199,7 +1113,7 @@ async fn branch_targets_route_history_and_reject_invalid_targets() -> Result<(),
         Err(AgentError::InvalidBranchPoint)
     ));
     assert!(matches!(
-        AgentError::from(SessionError::DirectoryNotFound("missing".to_owned())),
+        AgentError::from(WorkspaceError::DirectoryNotFound("missing".to_owned())),
         AgentError::DirectoryNotFound(dir) if dir == "missing"
     ));
     Ok(())
@@ -1214,8 +1128,8 @@ async fn large_tool_output_stream_tombstones_middle_chunks_in_event_buffer()
         "i=1; while [ $i -le 24 ]; do printf 'Chunk-%d-\\n' \"$i\"; cat pad.txt; sleep 0.02; i=$((i+1)); done"
     };
     let setup = Setup::new(json!({ "name": "shell", "arguments": { "command": cmd } })).await?;
-    let session_id = setup.sessions.create(&NO_DIRECTORIES).await?.id;
-    let session_ws = setup.sessions.scratch_path(session_id);
+    let session_id = setup.sessions.create(Vec::new()).await?.id;
+    let session_ws = setup.workspaces.scratch_path(session_id);
     fs::create_dir_all(&session_ws)?;
     fs::write(session_ws.join("pad.txt"), "X".repeat(5_000))?;
     let agent = setup.agent()?;

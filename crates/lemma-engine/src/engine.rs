@@ -3,24 +3,22 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lemma_core::wire::{Reply, Request, ShellOption, WatchRequest};
+use lemma_ai::LlmClient;
+use lemma_core::wire::{Reply, Request, WatchRequest};
 use lemma_core::{Failure, FailureReason};
-use lemma_exec::adapter::{HttpConnector, ReqwestTransport};
-use lemma_exec::tool::{CancelToken, HostShell};
-use lemma_store::environment::EnvironmentService;
-use lemma_store::provider::{ProviderError, ProviderService};
-use lemma_store::session::SessionService;
+use lemma_fs::DataDirLock;
+use lemma_http::HttpTransport;
+use lemma_provider::{ProviderError, ProviderService};
+use lemma_session::SessionService;
+use lemma_workspace::{CancelToken, EnvironmentService, WorkspaceService};
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use tokio::{task, time};
 
 use crate::agent::{Agent, ConnectionId};
-use crate::data_dir_lock::DataDirLock;
 use crate::engine_open_error::EngineOpenError;
 use crate::logging;
 use crate::request::{self, RequestHandler};
 use crate::watch::Watch;
-
-type HostConnector = HttpConnector<ReqwestTransport>;
 
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
@@ -33,8 +31,8 @@ pub struct Engine {
 }
 
 struct EngineInner {
-    handler: RequestHandler<HostConnector>,
-    agent: Arc<Agent<HostConnector>>,
+    handler: RequestHandler,
+    agent: Arc<Agent>,
     /// Read by every local call while it runs, and written only by [`Engine::close`].
     local_calls: Arc<RwLock<()>>,
     data_dir_lock: DataDirLock,
@@ -50,21 +48,25 @@ impl Engine {
     ///
     /// [`EngineOpenError`] naming the startup step that failed.
     pub async fn open(data_dir: &Path) -> Result<Self, EngineOpenError> {
-        let data_dir_lock = DataDirLock::acquire(data_dir)?;
+        let data_dir_lock = DataDirLock::acquire(data_dir).map_err(EngineOpenError::DataDirLock)?;
         logging::attach_file(data_dir);
-        let transport = ReqwestTransport::new().map_err(EngineOpenError::HttpClient)?;
-        let providers = open_providers(data_dir, HttpConnector::new(transport.clone()))
+        let transport = HttpTransport::new().map_err(EngineOpenError::HttpClient)?;
+        let providers = open_providers(data_dir, transport.clone())
             .await
             .map(Arc::new)
             .map_err(EngineOpenError::Providers)?;
-        let environment = EnvironmentService::open(data_dir, available_shells())
+        let environment = EnvironmentService::open(data_dir)
             .map(Arc::new)
             .map_err(EngineOpenError::Environment)?;
+        let workspaces = WorkspaceService::open(data_dir)
+            .await
+            .map_err(EngineOpenError::Workspaces)?;
         let sessions = SessionService::open(data_dir)
             .await
             .map_err(EngineOpenError::Sessions)?;
         let agent = Arc::new(Agent::new(
             sessions,
+            workspaces,
             Arc::clone(&providers),
             Arc::clone(&environment),
             transport,
@@ -190,7 +192,7 @@ impl Debug for Engine {
 impl EngineInner {
     async fn call_until_shutdown(
         &self,
-        handler: RequestHandler<HostConnector>,
+        handler: RequestHandler,
         request: Request,
     ) -> Result<Reply, Failure> {
         tokio::select! {
@@ -202,7 +204,7 @@ impl EngineInner {
 
     async fn call_to_completion(
         &self,
-        handler: RequestHandler<HostConnector>,
+        handler: RequestHandler,
         admitted: Result<(), Failure>,
         request: Request,
     ) -> Result<Reply, Failure> {
@@ -230,21 +232,11 @@ impl EngineInner {
     }
 }
 
-fn available_shells() -> Vec<ShellOption> {
-    HostShell::installed()
-        .iter()
-        .map(|shell| ShellOption {
-            id: shell.id().to_owned(),
-            label: shell.label().to_owned(),
-        })
-        .collect()
-}
-
 async fn open_providers(
     data_dir: &Path,
-    connector: HostConnector,
-) -> Result<ProviderService<HostConnector>, ProviderError> {
-    let providers = ProviderService::open(data_dir, connector)?;
+    transport: HttpTransport,
+) -> Result<ProviderService, ProviderError> {
+    let providers = ProviderService::open(data_dir, LlmClient::new(transport.clone()), transport)?;
     providers.seed_defaults().await?;
     Ok(providers)
 }

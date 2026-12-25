@@ -7,21 +7,20 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use futures::{StreamExt, stream};
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{ContentBlock, Failure, FailureReason, Message, StopReason, ToolCall};
+use lemma_engine::agent::{InputDelivery, SendInputRequest, SessionEventKind};
+use lemma_session::{Message as StoredMessage, MessageStatus};
 use serde_json::json;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use lemma_core::{Adapter, BoxEventStream, Failure, FailureReason, ModelError, ModelRequest};
-use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
-use lemma_engine::agent::{InputDelivery, SendInputRequest, SessionEventKind};
-use lemma_store::session::{Message as StoredMessage, MessageStatus};
-
-use crate::common::{append_logged, logged_messages, setup, watch_events};
+use crate::common::{Script, append_logged, logged_messages, setup, watch_events};
 
 #[derive(Debug)]
 struct AsksForTool;
 
-impl Adapter for AsksForTool {
+impl Script for AsksForTool {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         Ok(Box::pin(stream::iter([
             Ok(StreamEvent::ThinkingDelta {
@@ -46,7 +45,7 @@ impl Adapter for AsksForTool {
 #[derive(Debug)]
 struct Refuses;
 
-impl Adapter for Refuses {
+impl Script for Refuses {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         Err(ModelError::new(Failure::new(
             FailureReason::RateLimited,
@@ -187,7 +186,7 @@ async fn a_leaf_missing_from_the_tree_ends_the_turn_as_not_found() -> Result<(),
 #[derive(Debug)]
 struct FailsAfterGate(Arc<Notify>);
 
-impl Adapter for FailsAfterGate {
+impl Script for FailsAfterGate {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let gate = Arc::clone(&self.0);
         let s = stream::once(async {

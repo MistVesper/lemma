@@ -1,10 +1,8 @@
 //! The engine's log file under a temporary data directory.
 
-use std::env;
 use std::error::Error;
-use std::fs;
-use std::panic;
 use std::path::Path;
+use std::{env, fs, panic};
 
 use lemma_engine::Engine;
 use lemma_engine::logging::{Console, install};

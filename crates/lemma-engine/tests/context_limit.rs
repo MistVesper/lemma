@@ -8,16 +8,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::stream;
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{Failure, FailureReason, Message, StopReason, ToolCall, Usage};
+use lemma_engine::agent::SessionEventKind;
+use lemma_session::MessageStatus;
 use serde_json::json;
 
-use lemma_core::{
-    Adapter, BoxEventStream, Failure, FailureReason, Message, ModelError, ModelRequest, StopReason,
-    StreamEvent, ToolCall, Usage,
-};
-use lemma_engine::agent::SessionEventKind;
-use lemma_store::session::MessageStatus;
-
-use crate::common::{logged_messages, setup_with_window};
+use crate::common::{Script, logged_messages, setup_with_window};
 
 /// Answers the first step with a tool call and the second with text; the second step reports a
 /// usage that pushes the next request over `window`.
@@ -27,7 +24,7 @@ struct ToolThenOverWindow {
     input_tokens: i64,
 }
 
-impl Adapter for ToolThenOverWindow {
+impl Script for ToolThenOverWindow {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let events = if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
             vec![
@@ -61,7 +58,7 @@ impl Adapter for ToolThenOverWindow {
 #[derive(Debug)]
 struct TextOnly(Arc<AtomicUsize>);
 
-impl Adapter for TextOnly {
+impl Script for TextOnly {
     async fn stream(&self, _req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(Box::pin(stream::iter([

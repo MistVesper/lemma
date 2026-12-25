@@ -1,44 +1,37 @@
 #![allow(dead_code, unused_imports, unused_macros)]
 
-use std::env;
 use std::error::Error;
 use std::fmt::Debug;
-use std::fs;
-use std::future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use std::{env, fs, future};
 
 use axum::Router;
 use futures::{Stream, StreamExt, stream};
+use lemma_ai::{BoxEventStream, Endpoint, LlmClient, ModelAdapter, ModelError, ModelRequest};
 use lemma_core::wire::{
     CheckProviderRequest, CreateProviderRequest, FetchModelsRequest, Model, Reply, Request,
-    Session, SessionListFrame, ShellOption, WatchFrame, WatchRequest,
+    Session, SessionListFrame, UpdateEnvironmentRequest, WatchFrame, WatchRequest,
 };
 use lemma_core::{
-    Adapter, ApiFormat, BoxEventStream, Connector, ContentBlock, Endpoint, Failure, FailureReason,
-    Field, FieldRule, FieldViolation, ModelCapabilities, ModelError, ModelRegistry, ModelRequest,
-    ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
+    ApiFormat, ContentBlock, Failure, FailureReason, Field, FieldRule, FieldViolation,
+    ModelCapabilities, ParamDomain, ParamSpec, TextContent, TurnParams, WebSearchMode,
 };
 use lemma_engine::agent::{
-    Agent, AgentError, BranchTarget, InputDelivery, SendInputRequest, SessionEvent,
-    SessionListChange,
+    Agent, AgentError, InputDelivery, SendInputRequest, SessionEvent, SessionListChange,
 };
 use lemma_engine::{Engine, Watch};
-use lemma_exec::adapter::ReqwestTransport;
-use lemma_exec::tool::HostShell;
-use lemma_store::environment::EnvironmentService;
-use lemma_store::provider::{CreateProviderInput, ProviderModel, ProviderService};
-use lemma_store::session::{
-    Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
+use lemma_http::HttpTransport;
+use lemma_provider::{CreateProviderInput, ModelRegistry, ProviderModel, ProviderService};
+use lemma_session::{
+    BranchTarget, Message as StoredMessage, SessionEntry, SessionLogWriter, SessionService,
 };
+use lemma_workspace::{EnvironmentError, EnvironmentService, HostShell, WorkspaceService};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio::time;
 use uuid::Uuid;
-
-/// Creates a session that works in its scratch directory.
-pub(crate) const NO_DIRECTORIES: [&str; 0] = [];
 
 pub(crate) async fn serve(router: Router) -> Result<String, Box<dyn Error>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -68,13 +61,34 @@ pub(crate) async fn open_engine() -> Result<(DataDir, Engine), Box<dyn Error>> {
     Ok((dir, engine))
 }
 
-/// Only the shell every host has, whose syntax the scripted commands use.
-pub(crate) fn default_shell() -> Vec<ShellOption> {
-    let shell = HostShell::default();
-    vec![ShellOption {
-        id: shell.id().to_owned(),
-        label: shell.label().to_owned(),
-    }]
+/// The environment in `data_dir` with the shell every host has, whose syntax the scripted
+/// commands use.
+pub(crate) async fn default_environment(
+    data_dir: &Path,
+) -> Result<Arc<EnvironmentService>, EnvironmentError> {
+    let environment = EnvironmentService::open(data_dir)?;
+    let request = UpdateEnvironmentRequest {
+        shell: Some(HostShell::default().id().to_owned()),
+        extra_path: Vec::new(),
+        variables: Vec::new(),
+    };
+    environment.update(&request).await?;
+    Ok(Arc::new(environment))
+}
+
+/// An agent over the services of `data_dir` that runs commands in the shell every host has.
+pub(crate) async fn open_agent(
+    data_dir: &Path,
+    sessions: SessionService,
+    providers: Arc<ProviderService>,
+) -> Result<Agent, Box<dyn Error>> {
+    Ok(Agent::new(
+        sessions,
+        WorkspaceService::open(data_dir).await?,
+        providers,
+        default_environment(data_dir).await?,
+        HttpTransport::new()?,
+    ))
 }
 
 /// The next batch of a watch of the session list.
@@ -264,11 +278,11 @@ pub(crate) async fn logged_messages(
 }
 
 /// Events of `session_id` with `seq > after_seq`, flattened from the engine's watch frames.
-pub(crate) fn watch_events<C: Connector>(
-    agent: &Agent<C>,
+pub(crate) fn watch_events(
+    agent: &Agent,
     session_id: Uuid,
     after_seq: u64,
-) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<C>, AgentError> {
+) -> Result<impl Stream<Item = SessionEvent> + Send + 'static + use<>, AgentError> {
     let frames = agent.watch_session_frames(session_id, after_seq, 0)?;
     Ok(frames.flat_map(|frame| stream::iter(frame.events)))
 }
@@ -286,35 +300,30 @@ pub(crate) async fn append_logged(
     Ok(())
 }
 
-#[derive(Debug)]
-pub(crate) struct SharedAdapter<A>(Arc<A>);
-
-impl<A: Adapter + 'static> Adapter for SharedAdapter<A> {
-    async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
-        self.0.stream(req).await
-    }
+/// Answers the model calls of a test.
+pub(crate) trait Script: Send + Sync + 'static {
+    fn stream(
+        &self,
+        req: ModelRequest,
+    ) -> impl Future<Output = Result<BoxEventStream, ModelError>> + Send;
 }
 
-#[derive(Debug)]
-pub(crate) struct SharedConnector<A>(Arc<A>);
-
-impl<A: Adapter + 'static> Connector for SharedConnector<A> {
-    type Adapter = SharedAdapter<A>;
-
-    fn connect(&self, _endpoint: Endpoint) -> SharedAdapter<A> {
-        SharedAdapter(Arc::clone(&self.0))
-    }
-
-    async fn list_models(&self, _endpoint: Endpoint) -> Result<Vec<String>, ModelError> {
-        Ok(Vec::new())
-    }
-
-    async fn fetch_model_registry(&self) -> Result<ModelRegistry, ModelError> {
-        Err(ModelError::new(Failure::new(
-            FailureReason::ProviderUnreachable,
-            "models.dev unreachable".to_owned(),
-        )))
-    }
+/// Providers in `data_dir` whose model calls `script` answers.
+pub(crate) fn scripted_providers(
+    data_dir: &Path,
+    script: impl Script,
+) -> Result<Arc<ProviderService>, Box<dyn Error>> {
+    let transport = HttpTransport::new()?;
+    let script = Arc::new(script);
+    let client = LlmClient::scripted(transport.clone(), move |_| {
+        let script = Arc::clone(&script);
+        ModelAdapter::scripted(move |request| {
+            let script = Arc::clone(&script);
+            async move { script.stream(request).await }
+        })
+    });
+    let providers = ProviderService::open(data_dir, client, transport)?;
+    Ok(Arc::new(providers))
 }
 
 pub(crate) struct TempDir(PathBuf);
@@ -333,16 +342,17 @@ impl Drop for TempDir {
     }
 }
 
-pub(crate) struct TestEnv<A: Adapter + 'static> {
-    pub(crate) agent: Agent<SharedConnector<A>>,
+pub(crate) struct TestEnv {
+    pub(crate) agent: Agent,
     pub(crate) sessions: SessionService,
+    pub(crate) workspaces: WorkspaceService,
     pub(crate) session_id: Uuid,
     #[allow(dead_code)]
     pub(crate) provider_id: Uuid,
     data_dir: TempDir,
 }
 
-impl<A: Adapter + 'static> TestEnv<A> {
+impl TestEnv {
     pub(crate) fn request(&self) -> SendInputRequest {
         SendInputRequest {
             session_id: self.session_id,
@@ -372,25 +382,23 @@ impl<A: Adapter + 'static> TestEnv<A> {
     }
 }
 
-pub(crate) async fn setup<A: Adapter + 'static>(
-    adapter: A,
+pub(crate) async fn setup(
+    script: impl Script,
     tool_calling: bool,
-) -> Result<TestEnv<A>, Box<dyn Error>> {
-    setup_with_window(adapter, tool_calling, Some(128_000)).await
+) -> Result<TestEnv, Box<dyn Error>> {
+    setup_with_window(script, tool_calling, Some(128_000)).await
 }
 
-pub(crate) async fn setup_with_window<A: Adapter + 'static>(
-    adapter: A,
+pub(crate) async fn setup_with_window(
+    script: impl Script,
     tool_calling: bool,
     context_window: Option<u32>,
-) -> Result<TestEnv<A>, Box<dyn Error>> {
+) -> Result<TestEnv, Box<dyn Error>> {
     let data_dir = TempDir::new()?;
     let sessions = SessionService::open(&data_dir.0).await?;
-    let session_id = sessions.create(&NO_DIRECTORIES).await?.id;
-    let providers = Arc::new(ProviderService::open(
-        &data_dir.0,
-        SharedConnector(Arc::new(adapter)),
-    )?);
+    let session_id = sessions.create(Vec::new()).await?.id;
+    let workspaces = WorkspaceService::open(&data_dir.0).await?;
+    let providers = scripted_providers(&data_dir.0, script)?;
     let provider_id = providers
         .create(CreateProviderInput {
             api_format: ApiFormat::OpenAiChatCompletions,
@@ -422,16 +430,11 @@ pub(crate) async fn setup_with_window<A: Adapter + 'static>(
         })
         .await?
         .id;
-    let environment = Arc::new(EnvironmentService::open(&data_dir.0, default_shell())?);
-    let agent = Agent::new(
-        sessions.clone(),
-        providers,
-        environment,
-        ReqwestTransport::new()?,
-    );
+    let agent = open_agent(&data_dir.0, sessions.clone(), providers).await?;
     Ok(TestEnv {
         agent,
         sessions,
+        workspaces,
         session_id,
         provider_id,
         data_dir,

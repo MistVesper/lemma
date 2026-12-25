@@ -2,7 +2,6 @@
 
 pub mod agent;
 mod client_connection;
-mod data_dir_lock;
 mod engine;
 mod engine_open_error;
 mod failure_log;

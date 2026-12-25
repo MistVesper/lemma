@@ -1,5 +1,6 @@
 use lemma_core::{ToolCall, ToolSpec};
-use lemma_exec::tool::{ExecEnv, ToolOutput, ToolProgress, ToolRegistry};
+use lemma_tool::{ToolOutput, ToolProgress, ToolRegistry};
+use lemma_workspace::ExecEnv;
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy)]
@@ -76,7 +77,8 @@ mod tests {
     use std::time::Duration;
 
     use lemma_core::ToolCall;
-    use lemma_exec::tool::{ExecCommandResult, ExecEnv, ReadFileTool, ToolError, ToolRegistry};
+    use lemma_tool::{ReadFileTool, ToolError, ToolRegistry};
+    use lemma_workspace::{ExecCommandResult, ExecEnv, ExecError};
     use serde_json::json;
 
     use super::ToolRuntime;
@@ -84,14 +86,14 @@ mod tests {
     struct NoopEnv;
 
     impl ExecEnv for NoopEnv {
-        async fn read_file(&self, path: &Path) -> Result<String, ToolError> {
+        async fn read_file(&self, path: &Path) -> Result<String, ExecError> {
             if path == Path::new("fail") {
-                return Err(ToolError::Execution("failed".to_owned()));
+                return Err(ExecError::Execution("failed".to_owned()));
             }
             Ok("ok".to_owned())
         }
 
-        async fn write_file(&self, _path: &Path, _content: &str) -> Result<(), ToolError> {
+        async fn write_file(&self, _path: &Path, _content: &str) -> Result<(), ExecError> {
             Ok(())
         }
 
@@ -101,7 +103,7 @@ mod tests {
             _workdir: Option<&Path>,
             _timeout: Duration,
             on_output: &(dyn Fn(&str) + Send + Sync),
-        ) -> Result<ExecCommandResult, ToolError> {
+        ) -> Result<ExecCommandResult, ExecError> {
             on_output("");
             Ok(ExecCommandResult {
                 exit_code: Some(0),

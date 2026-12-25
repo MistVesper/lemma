@@ -7,14 +7,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::stream;
+use lemma_ai::{BoxEventStream, ModelError, ModelRequest, StreamEvent};
+use lemma_core::{ContentBlock, Message, StopReason, ToolCall};
+use lemma_engine::agent::SessionEventKind;
+use lemma_session::MessageStatus;
 use serde_json::json;
 
-use lemma_core::{Adapter, BoxEventStream, ModelError, ModelRequest};
-use lemma_core::{ContentBlock, Message, StopReason, StreamEvent, ToolCall};
-use lemma_engine::agent::SessionEventKind;
-use lemma_store::session::MessageStatus;
-
-use crate::common::{logged_messages, setup, text_block};
+use crate::common::{Script, logged_messages, setup, text_block};
 
 #[derive(Debug)]
 struct ToolThenText {
@@ -22,7 +21,7 @@ struct ToolThenText {
     second_context: Arc<AtomicUsize>,
 }
 
-impl Adapter for ToolThenText {
+impl Script for ToolThenText {
     async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
         let events = if self.steps.fetch_add(1, Ordering::SeqCst) == 0 {
             vec![
@@ -157,7 +156,7 @@ async fn malformed_tool_arguments_return_an_in_step_error_result_and_replay_vali
         seen_second_step: Arc<Mutex<Option<Vec<Message>>>>,
     }
 
-    impl Adapter for MalformedToolAdapter {
+    impl Script for MalformedToolAdapter {
         async fn stream(&self, req: ModelRequest) -> Result<BoxEventStream, ModelError> {
             let mut guard = self
                 .seen_second_step

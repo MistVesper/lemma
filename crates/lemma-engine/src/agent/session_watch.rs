@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::{Stream, stream};
-use lemma_exec::tool::CancelToken;
+use lemma_workspace::CancelToken;
 use tokio::sync::watch;
 use tokio::time::{self, Instant};
 
@@ -14,15 +14,15 @@ use crate::agent::session_handle::SessionHandle;
 
 const COALESCE_WINDOW: Duration = Duration::from_millis(16);
 
-struct WatcherGuard<A> {
-    open_sessions: Arc<OpenSessions<A>>,
-    handle: Arc<SessionHandle<A>>,
+struct WatcherGuard {
+    open_sessions: Arc<OpenSessions>,
+    handle: Arc<SessionHandle>,
     id: u64,
     /// Sequence number up to which this watcher received events; 0 when it received none.
     received_seq: u64,
 }
 
-impl<A> Drop for WatcherGuard<A> {
+impl Drop for WatcherGuard {
     fn drop(&mut self) {
         self.handle.events.send_if_modified(|buffer| {
             buffer.unregister_watcher(self.id);
@@ -34,25 +34,25 @@ impl<A> Drop for WatcherGuard<A> {
     }
 }
 
-struct WatchCursor<A> {
+struct WatchCursor {
     rx: watch::Receiver<EventBuffer>,
     cursor_seq: u64,
     req_epoch: u64,
     initial: bool,
     shutdown: CancelToken,
-    guard: WatcherGuard<A>,
+    guard: WatcherGuard,
 }
 
-impl<A> WatchCursor<A> {
+impl WatchCursor {
     fn deliver(mut self, step: InspectStep, batch: Vec<SessionEvent>) -> (WatchFrame, Self) {
         self.guard.received_seq = self.cursor_seq;
         (step.frame(batch), self)
     }
 }
 
-pub(crate) fn watch_frames<A: Send + Sync + 'static>(
-    open_sessions: Arc<OpenSessions<A>>,
-    handle: Arc<SessionHandle<A>>,
+pub(crate) fn watch_frames(
+    open_sessions: Arc<OpenSessions>,
+    handle: Arc<SessionHandle>,
     after_seq: u64,
     req_epoch: u64,
 ) -> impl Stream<Item = WatchFrame> + Send + 'static {
@@ -77,7 +77,7 @@ pub(crate) fn watch_frames<A: Send + Sync + 'static>(
     stream::unfold(cursor, next_frame)
 }
 
-async fn next_frame<A>(mut cursor: WatchCursor<A>) -> Option<(WatchFrame, WatchCursor<A>)> {
+async fn next_frame(mut cursor: WatchCursor) -> Option<(WatchFrame, WatchCursor)> {
     let mut batch: Vec<SessionEvent> = Vec::new();
     let mut has_structural = false;
     let mut step;
@@ -155,8 +155,8 @@ impl InspectStep {
     }
 }
 
-fn inspect_state<A>(
-    cursor: &mut WatchCursor<A>,
+fn inspect_state(
+    cursor: &mut WatchCursor,
     initial: bool,
     batch: &mut Vec<SessionEvent>,
     has_structural: &mut bool,
@@ -284,12 +284,14 @@ fn push_coalesced(batch: &mut Vec<SessionEvent>, incoming: &SessionEvent) {
 #[cfg(test)]
 mod tests {
     use std::env;
+    use std::error::Error;
     use std::sync::Arc;
     use std::time::Duration;
 
     use chrono::Utc;
     use futures::{Stream, StreamExt};
-    use lemma_store::session::{Session, SessionError, SessionService};
+    use lemma_session::{Session, SessionError, SessionService};
+    use lemma_workspace::WorkspaceService;
     use tokio::time;
     use uuid::Uuid;
 
@@ -305,8 +307,8 @@ mod tests {
     #[derive(Clone)]
     struct WatchedSession {
         session: Session,
-        open_sessions: Arc<OpenSessions<()>>,
-        handle: Arc<SessionHandle<()>>,
+        open_sessions: Arc<OpenSessions>,
+        handle: Arc<SessionHandle>,
     }
 
     impl WatchedSession {
@@ -715,7 +717,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deleting_the_session_frees_an_unwatched_run() -> Result<(), SessionError> {
+    async fn deleting_the_session_frees_an_unwatched_run() -> Result<(), Box<dyn Error>> {
         let WatchedSession {
             open_sessions,
             handle,
@@ -724,7 +726,9 @@ mod tests {
         open_sessions.hold_unwatched_run(&handle);
         let held = Arc::downgrade(&handle);
 
-        handle.delete(&open_sessions).await?;
+        let data_dir = env::temp_dir().join("lemma-no-such-dir");
+        let workspaces = WorkspaceService::open(&data_dir).await?;
+        handle.delete(&open_sessions, &workspaces).await?;
         drop(handle);
 
         assert!(held.upgrade().is_none());

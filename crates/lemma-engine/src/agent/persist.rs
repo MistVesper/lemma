@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use lemma_core::{ContentBlock, Message, TextContent, ToolCall};
-use lemma_store::session::{Message as StoredMessage, MessageStatus};
+use lemma_session::{Message as StoredMessage, MessageStatus};
 use uuid::Uuid;
 
 use crate::agent::stream::{StepEnd, StepOutcome};
@@ -29,10 +29,10 @@ pub(crate) fn settled(
 }
 
 /// The reply that ends a model step of `turn`, or closes a turn whose binding is unknown.
-pub(crate) fn assistant<A>(
+pub(crate) fn assistant(
     id: Uuid,
     parent_id: Option<Uuid>,
-    turn: Option<&Turn<A>>,
+    turn: Option<&Turn>,
     outcome: StepOutcome,
     created_at: DateTime<Utc>,
 ) -> StoredMessage {

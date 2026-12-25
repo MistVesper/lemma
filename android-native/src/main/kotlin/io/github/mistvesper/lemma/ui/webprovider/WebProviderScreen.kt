@@ -37,7 +37,7 @@ internal fun WebProviderScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(title = stringResource(R.string.settings_web), onBack = onBack)
         FailureNoticeText(
             viewModel.actionError,
@@ -130,7 +130,7 @@ private fun WebProviderBackend(
         Text(
             text = provider.name,
             style = LemmaTheme.typography.title,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
         )
         ProviderEnabledRow(
@@ -147,7 +147,7 @@ private fun WebProviderBackend(
             Text(
                 text = stringResource(R.string.provider_web_native_desc),
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             )
         } else {

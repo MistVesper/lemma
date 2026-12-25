@@ -166,7 +166,7 @@ function ModelEditForm({
                         <h3 className="text-body font-medium">
                             {t("provider.extendedFeatures")}
                         </h3>
-                        <p className="text-small text-muted-foreground">
+                        <p className="text-small text-text-secondary">
                             {t("provider.extendedFeaturesDesc", {
                                 format: t(formatKey),
                             })}

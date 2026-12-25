@@ -31,7 +31,7 @@ internal fun UsageSheet(status: SurfaceStatus, contextWindow: Long?, onDismiss: 
                 Text(
                     text = it,
                     style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.foreground,
+                    color = LemmaTheme.colors.text,
                 )
             }
             status.totalUsage?.let { usage ->
@@ -52,13 +52,13 @@ private fun UsageRow(@StringRes label: Int, tokens: Long?) {
         Text(
             text = stringResource(label),
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.mutedForeground,
+            color = LemmaTheme.colors.textSecondary,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = formatTokens(tokens),
             style = LemmaTheme.typography.body.copy(fontFeatureSettings = "tnum"),
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
         )
     }
 }

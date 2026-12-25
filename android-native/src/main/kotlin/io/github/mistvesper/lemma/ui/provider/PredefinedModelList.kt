@@ -19,12 +19,12 @@ internal fun PredefinedModelList(models: List<Model>, modifier: Modifier = Modif
         Text(
             text = stringResource(R.string.provider_model_list),
             style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
         )
         Text(
             text = stringResource(R.string.provider_models_read_only),
             style = LemmaTheme.typography.caption,
-            color = LemmaTheme.colors.subtleForeground,
+            color = LemmaTheme.colors.textTertiary,
             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
         )
         ModelFeatureList(models = models)

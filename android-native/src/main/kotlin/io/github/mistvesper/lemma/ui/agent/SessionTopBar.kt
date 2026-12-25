@@ -44,7 +44,7 @@ internal fun SessionTopBar(
         Text(
             text = title,
             style = LemmaTheme.typography.title,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
@@ -53,7 +53,7 @@ internal fun SessionTopBar(
             Text(
                 text = stringResource(R.string.session_tree_title),
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 maxLines = 1,
                 modifier =
                     Modifier.minimumInteractiveComponentSize()

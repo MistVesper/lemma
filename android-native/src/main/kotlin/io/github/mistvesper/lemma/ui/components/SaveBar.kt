@@ -25,7 +25,7 @@ internal fun SaveBar(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxWidth().background(LemmaTheme.colors.surfaceLow)) {
         HorizontalDivider(color = LemmaTheme.colors.border)
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -35,7 +35,7 @@ internal fun SaveBar(
             Text(
                 text = message,
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 modifier = Modifier.weight(1f),
             )
             LemmaButton(

@@ -25,8 +25,8 @@ const TOKENS_PATH = fileURLToPath(
 const tokenRoot = readTokenFile(TOKENS_PATH);
 const themes = readThemes(tokenRoot, TOKENS_PATH);
 const BOOT_STYLE = `body { margin: 0; }
-html { background: ${themes.light.get("background")}; color: ${themes.light.get("foreground")}; }
-html.dark { background: ${themes.dark.get("background")}; color: ${themes.dark.get("foreground")}; }`;
+html { background: ${themes.light.get("canvas")}; color: ${themes.light.get("text")}; }
+html.dark { background: ${themes.dark.get("canvas")}; color: ${themes.dark.get("text")}; }`;
 
 /** Holds `surface.wasm`, which tests fetch without a dev server to serve it. */
 const GEN_DIR = fileURLToPath(new URL("./src/gen", import.meta.url));

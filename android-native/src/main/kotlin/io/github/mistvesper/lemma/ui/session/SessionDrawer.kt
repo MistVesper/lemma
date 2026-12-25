@@ -61,14 +61,14 @@ internal fun SessionDrawer(
     var deleting by remember { mutableStateOf<Session?>(null) }
     val timeZone = remember { ZoneId.systemDefault() }
     ModalDrawerSheet(
-        drawerContainerColor = LemmaTheme.colors.sidebar,
+        drawerContainerColor = LemmaTheme.colors.surfaceLow,
         modifier = Modifier.width(280.dp),
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             Text(
                 text = stringResource(R.string.session_list_title),
                 style = LemmaTheme.typography.display,
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
             )
             Spacer(modifier = Modifier.height(16.dp))
             LemmaButton(
@@ -113,7 +113,7 @@ internal fun SessionDrawer(
                                         LemmaTheme.typography.caption.copy(
                                             fontWeight = FontWeight.Medium
                                         ),
-                                    color = LemmaTheme.colors.subtleForeground,
+                                    color = LemmaTheme.colors.textTertiary,
                                     modifier =
                                         Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
                                 )

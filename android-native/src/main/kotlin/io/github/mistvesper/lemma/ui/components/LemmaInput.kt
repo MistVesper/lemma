@@ -61,7 +61,7 @@ fun LemmaInput(
                 .fillMaxWidth()
                 .clip(LemmaTheme.shapes.lg)
                 .background(LemmaTheme.colors.surface)
-                .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.lg)
+                .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.lg)
     ) {
         header()
         Box {
@@ -73,7 +73,7 @@ fun LemmaInput(
                     if (state.text.isEmpty()) {
                         Text(
                             text = placeholder,
-                            color = LemmaTheme.colors.subtleForeground,
+                            color = LemmaTheme.colors.textTertiary,
                             style = LemmaTheme.typography.reading,
                         )
                     }
@@ -81,9 +81,7 @@ fun LemmaInput(
                         state = state,
                         enabled = overlay == null,
                         textStyle =
-                            LemmaTheme.typography.reading.copy(
-                                color = LemmaTheme.colors.foreground
-                            ),
+                            LemmaTheme.typography.reading.copy(color = LemmaTheme.colors.text),
                         cursorBrush = SolidColor(LemmaTheme.colors.brand),
                         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
@@ -113,9 +111,9 @@ private fun SendButton(description: String, enabled: Boolean, onClick: () -> Uni
         colors =
             IconButtonDefaults.iconButtonColors(
                 containerColor = LemmaTheme.colors.primary,
-                contentColor = LemmaTheme.colors.primaryForeground,
+                contentColor = LemmaTheme.colors.onPrimary,
                 disabledContainerColor = LemmaTheme.colors.primary,
-                disabledContentColor = LemmaTheme.colors.primaryForeground,
+                disabledContentColor = LemmaTheme.colors.onPrimary,
             ),
         shape = CircleShape,
     ) {

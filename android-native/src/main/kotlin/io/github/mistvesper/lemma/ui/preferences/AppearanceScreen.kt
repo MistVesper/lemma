@@ -32,7 +32,7 @@ internal fun AppearanceScreen(
 ) {
     val theme by settings.theme.collectAsState()
     val language by settings.language.collectAsState()
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(title = stringResource(R.string.settings_appearance), onBack = onBack)
         Column(
             modifier =

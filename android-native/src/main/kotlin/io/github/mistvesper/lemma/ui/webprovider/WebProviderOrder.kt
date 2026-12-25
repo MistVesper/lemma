@@ -34,7 +34,7 @@ internal fun WebProviderOrder(
                 Text(
                     text = provider.name,
                     style = LemmaTheme.typography.body,
-                    color = LemmaTheme.colors.foreground,
+                    color = LemmaTheme.colors.text,
                     modifier = Modifier.weight(1f),
                 )
                 LemmaIconButton(
@@ -43,7 +43,7 @@ internal fun WebProviderOrder(
                         stringResource(R.string.provider_web_move_up, provider.name),
                     onClick = { onMove(provider.id, -1) },
                     enabled = index > 0,
-                    tint = LemmaTheme.colors.mutedForeground,
+                    tint = LemmaTheme.colors.textSecondary,
                 )
                 LemmaIconButton(
                     icon = R.drawable.icon_arrow_down,
@@ -51,7 +51,7 @@ internal fun WebProviderOrder(
                         stringResource(R.string.provider_web_move_down, provider.name),
                     onClick = { onMove(provider.id, 1) },
                     enabled = index < providers.lastIndex,
-                    tint = LemmaTheme.colors.mutedForeground,
+                    tint = LemmaTheme.colors.textSecondary,
                 )
             }
         }

@@ -57,7 +57,7 @@ internal fun EnvironmentScreen(
         onBackCompleted = { confirmingDiscard = true },
     )
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(
             title = stringResource(R.string.settings_environment),
             onBack = { if (viewModel.dirty) confirmingDiscard = true else onBack() },
@@ -90,7 +90,7 @@ internal fun EnvironmentScreen(
                         Text(
                             text = stringResource(R.string.environment_description),
                             style = LemmaTheme.typography.body,
-                            color = LemmaTheme.colors.mutedForeground,
+                            color = LemmaTheme.colors.textSecondary,
                         )
                         ShellSection(
                             available = state.saved.availableShells,
@@ -118,7 +118,7 @@ internal fun EnvironmentScreen(
             }
             LemmaSnackbarHost(
                 snackbar = snackbar,
-                contentColor = LemmaTheme.colors.foreground,
+                contentColor = LemmaTheme.colors.text,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

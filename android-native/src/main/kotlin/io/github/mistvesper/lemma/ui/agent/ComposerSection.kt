@@ -13,7 +13,7 @@ import io.github.mistvesper.lemma.theme.LemmaTheme
 /** A section that takes over the top of the composer box, above a border line. */
 @Composable
 internal fun ComposerSection(content: @Composable () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().background(LemmaTheme.colors.sidebar)) {
+    Column(modifier = Modifier.fillMaxWidth().background(LemmaTheme.colors.surfaceLow)) {
         content()
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(LemmaTheme.colors.border))
     }

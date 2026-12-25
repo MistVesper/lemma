@@ -81,7 +81,7 @@ function TrailingIndicator({
             <span
                 aria-hidden="true"
                 data-slot="session-error-dot"
-                className="size-1.5 shrink-0 rounded-full bg-destructive"
+                className="size-1.5 shrink-0 rounded-full bg-danger"
             />
         );
     }
@@ -97,7 +97,7 @@ function TrailingIndicator({
         return null;
     }
     return (
-        <span className="hidden shrink-0 text-caption text-subtle-foreground tabular-nums group-focus-within/menu-item:inline group-hover/menu-item:inline pointer-coarse:inline">
+        <span className="hidden shrink-0 text-caption text-text-tertiary tabular-nums group-focus-within/menu-item:inline group-hover/menu-item:inline pointer-coarse:inline">
             {timeText}
         </span>
     );
@@ -136,7 +136,7 @@ export function SessionItem({
                         {titleLabel}
                     </span>
                     {directoryCount > 1 && (
-                        <span className="shrink-0 text-caption text-subtle-foreground tabular-nums">
+                        <span className="shrink-0 text-caption text-text-tertiary tabular-nums">
                             +{directoryCount - 1}
                         </span>
                     )}

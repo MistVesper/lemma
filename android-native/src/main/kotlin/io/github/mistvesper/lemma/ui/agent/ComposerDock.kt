@@ -80,7 +80,7 @@ private fun DockSection(message: String?, actions: @Composable RowScope.() -> Un
             Text(
                 text = it,
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier =

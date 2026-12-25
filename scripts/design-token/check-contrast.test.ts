@@ -5,26 +5,81 @@ import test from "node:test";
 import { ROOT_DIR } from "../shared/repository.ts";
 import { checkThemeContrast, contrastRatio } from "./check-contrast.ts";
 import { readThemes } from "./read-theme.ts";
+import type { ThemeName } from "./read-theme.ts";
+import { generateDesktopTs } from "./render-tokens.ts";
 import { readGroup, readTokenFile } from "./token-tree.ts";
+
+function repositoryThemes() {
+    const tokensPath = path.join(ROOT_DIR, "design/tokens.json");
+    return readThemes(readTokenFile(tokensPath), tokensPath);
+}
 
 void test("contrastRatio computes WCAG luminance ratios", () => {
     assert.equal(contrastRatio("#ffffff", "#000000"), 21);
     assert.equal(contrastRatio("#161618", "#161618"), 1);
 });
 
-void test("repository tokens pass 4.5:1 contrast across all surfaces", () => {
-    const tokensPath = path.join(ROOT_DIR, "design/tokens.json");
-    const themes = readThemes(readTokenFile(tokensPath), tokensPath);
-    assert.doesNotThrow(() => checkThemeContrast(themes));
+void test("repository tokens pass the contrast standard", () => {
+    assert.doesNotThrow(() => checkThemeContrast(repositoryThemes()));
 });
 
-void test("checkThemeContrast rejects low-contrast text roles", () => {
-    const tokensPath = path.join(ROOT_DIR, "design/tokens.json");
-    const themes = readThemes(readTokenFile(tokensPath), tokensPath);
-    themes.light.set("brand", "#8abfff");
-    assert.throws(
-        () => checkThemeContrast(themes),
-        /light: brand \(#8abfff\) on background/u,
+const VIOLATIONS: [string, ThemeName, string, string, RegExp][] = [
+    [
+        "low-contrast text roles",
+        "light",
+        "brand",
+        "#8abfff",
+        /light: brand \(#8abfff\) on canvas/u,
+    ],
+    [
+        "tertiary text below 4.5:1 on a static surface",
+        "light",
+        "text-tertiary",
+        "#737373",
+        /light: text-tertiary \(#737373\) on fill .* \(< 4\.5:1\)/u,
+    ],
+    [
+        "tertiary text below 3.8:1 on an interactive surface",
+        "dark",
+        "selected",
+        "#3c3c3c",
+        /dark: text-tertiary \(#949494\) on selected .* \(< 3\.8:1\)/u,
+    ],
+    [
+        "low-contrast text on primary",
+        "dark",
+        "on-primary",
+        "#949494",
+        /dark: on-primary \(#949494\) on primary/u,
+    ],
+    [
+        "dark surfaces out of luminance order",
+        "dark",
+        "surface-high",
+        "#1f1f1f",
+        /dark: surface-high \(#1f1f1f\) must be lighter than surface/u,
+    ],
+    [
+        "an outline no stronger than the border",
+        "light",
+        "outline",
+        "#e8e8e8",
+        /light: outline \(#e8e8e8\) must contrast with surface/u,
+    ],
+];
+
+for (const [name, themeName, role, color, message] of VIOLATIONS) {
+    void test(`checkThemeContrast rejects ${name}`, () => {
+        const themes = repositoryThemes();
+        themes[themeName].set(role, color);
+        assert.throws(() => checkThemeContrast(themes), message);
+    });
+}
+
+void test("generateDesktopTs names window roles as plain identifiers", () => {
+    assert.match(
+        generateDesktopTs(repositoryThemes()),
+        /light: \{ canvas: "#\w{6}", surfaceLow: "#\w{6}", text: "#\w{6}" \}/u,
     );
 });
 

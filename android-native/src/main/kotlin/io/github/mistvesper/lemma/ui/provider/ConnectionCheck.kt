@@ -69,8 +69,8 @@ internal fun ConnectionCheck(
                             Modifier.fillMaxWidth()
                                 .heightIn(min = 52.dp)
                                 .clip(LemmaTheme.shapes.md)
-                                .background(LemmaTheme.colors.surface)
-                                .border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
+                                .background(LemmaTheme.colors.surfaceHigh)
+                                .border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.md)
                                 .clickable(
                                     enabled = models.isNotEmpty(),
                                     role = Role.DropdownList,
@@ -84,8 +84,8 @@ internal fun ConnectionCheck(
                             text = model ?: stringResource(R.string.provider_check_no_models),
                             style = LemmaTheme.typography.body,
                             color =
-                                if (model == null) LemmaTheme.colors.subtleForeground
-                                else LemmaTheme.colors.foreground,
+                                if (model == null) LemmaTheme.colors.textTertiary
+                                else LemmaTheme.colors.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -93,7 +93,7 @@ internal fun ConnectionCheck(
                         Icon(
                             painter = painterResource(R.drawable.icon_chevron_down),
                             contentDescription = null,
-                            tint = LemmaTheme.colors.subtleForeground,
+                            tint = LemmaTheme.colors.textTertiary,
                             modifier = Modifier.size(18.dp),
                         )
                     }

@@ -9,7 +9,7 @@ interface ConfigLineProps {
 export function ConfigLine({ label, children }: ConfigLineProps) {
     return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span className="w-36 shrink-0 text-small text-muted-foreground">
+            <span className="w-36 shrink-0 text-small text-text-secondary">
                 {label}
             </span>
             {children}

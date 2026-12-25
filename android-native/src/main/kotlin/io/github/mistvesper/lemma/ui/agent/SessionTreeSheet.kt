@@ -75,7 +75,7 @@ internal fun SessionTreeSheet(
         Text(
             text = stringResource(R.string.session_tree_hint_touch),
             style = LemmaTheme.typography.caption,
-            color = LemmaTheme.colors.subtleForeground,
+            color = LemmaTheme.colors.textTertiary,
         )
         Spacer(modifier = Modifier.height(8.dp))
         LemmaTextField(
@@ -100,7 +100,7 @@ internal fun SessionTreeSheet(
             Text(
                 text = stringResource(R.string.session_tree_empty),
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
             )
@@ -148,7 +148,7 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
             } else {
                 LemmaTheme.typography.caption
             },
-        color = if (selected) LemmaTheme.colors.foreground else LemmaTheme.colors.mutedForeground,
+        color = if (selected) LemmaTheme.colors.text else LemmaTheme.colors.textSecondary,
         modifier =
             Modifier.clip(LemmaTheme.shapes.sm)
                 .background(if (selected) LemmaTheme.colors.selected else Color.Transparent)
@@ -184,7 +184,7 @@ private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLong
                     .clip(if (row.isLeaf && row.onPath) RectangleShape else CircleShape)
                     .background(
                         when {
-                            !row.onPath -> LemmaTheme.colors.subtleForeground
+                            !row.onPath -> LemmaTheme.colors.textTertiary
                             row.isLeaf -> LemmaTheme.colors.completion
                             else -> LemmaTheme.colors.brand
                         }
@@ -200,9 +200,9 @@ private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLong
                 },
             color =
                 when {
-                    !row.onPath -> LemmaTheme.colors.subtleForeground
-                    row.kind == TreeRowKind.QUESTION -> LemmaTheme.colors.foreground
-                    else -> LemmaTheme.colors.mutedForeground
+                    !row.onPath -> LemmaTheme.colors.textTertiary
+                    row.kind == TreeRowKind.QUESTION -> LemmaTheme.colors.text
+                    else -> LemmaTheme.colors.textSecondary
                 },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -212,11 +212,11 @@ private fun TreeRowItem(row: TreeRow, title: String, onClick: () -> Unit, onLong
             Text(
                 text = it,
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
                 maxLines = 1,
                 modifier =
                     Modifier.clip(LemmaTheme.shapes.sm)
-                        .background(LemmaTheme.colors.selected)
+                        .background(LemmaTheme.colors.fill)
                         .padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }

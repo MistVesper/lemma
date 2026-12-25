@@ -64,8 +64,7 @@ internal fun SessionRow(
                 } else {
                     LemmaTheme.typography.body
                 },
-            color =
-                if (selected) LemmaTheme.colors.foreground else LemmaTheme.colors.mutedForeground,
+            color = if (selected) LemmaTheme.colors.text else LemmaTheme.colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -76,7 +75,7 @@ internal fun SessionRow(
             Text(
                 text = time,
                 style = LemmaTheme.typography.caption,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp),
             )
@@ -86,7 +85,7 @@ internal fun SessionRow(
                 icon = R.drawable.icon_ellipsis,
                 contentDescription = stringResource(R.string.session_actions),
                 onClick = { menuExpanded = true },
-                tint = LemmaTheme.colors.subtleForeground,
+                tint = LemmaTheme.colors.textTertiary,
             )
             LemmaDropdownMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
                 LemmaDropdownMenuItem(

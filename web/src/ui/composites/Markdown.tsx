@@ -1,5 +1,4 @@
 import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
 import { createContext, memo, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,10 +12,11 @@ import {
 } from "streamdown";
 
 import { cn } from "@/ui/lib/cn";
+import { codeHighlighter } from "@/ui/lib/code-highlighter";
 
 type CodeActions = (block: { code: string; language: string }) => ReactNode;
 
-const PLUGINS = { code, cjk };
+const PLUGINS = { code: codeHighlighter, cjk };
 const STREAMING_ANIMATION = {
     animation: "answerFadeIn",
     duration: 120,

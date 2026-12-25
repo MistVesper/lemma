@@ -44,7 +44,7 @@ export function SessionUsageIndicator({
                     <button
                         type="button"
                         aria-label={label}
-                        className="min-w-0 cursor-default truncate rounded-sm px-1 text-caption text-subtle-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                        className="min-w-0 cursor-default truncate rounded-sm px-1 text-caption text-text-tertiary tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                     />
                 }
             >

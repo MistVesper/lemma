@@ -14,15 +14,23 @@ English | [中文](README.zh.md)
 - `radius` and `typography` dimensions use pixel units (`lineHeight` is a pixel dimension rather than a unitless multiplier); font families stay with each client.
 - `motion` holds millisecond durations and cubic Bézier `[x1, y1, x2, y2]` easings (consumed by web only).
 
-Color roles fall into five families:
+Every neutral is a pure gray (equal red, green, and blue). Color roles fall into five families:
 
-- **Surfaces:** `background`, `sidebar`, `surface`, `muted`.
-- **Text:** `foreground`, `muted-foreground`, `subtle-foreground`.
-- **Interaction:** `primary`/`primary-foreground`, `accent`, `selected`.
-- **Status and brand:** `brand`, `completion`, `destructive`, `success`, `warning`.
-- **Other:** `border`, `input`, `thumb`, `scrim`, `shadow`.
+- **Surfaces:** `canvas` (page and desktop window), `surface-low` (sidebars, grouped settings pages, code-block and composer status headers), `surface` (cards, composer, code-block body, drawers), `surface-high` (popovers, menus, dialogs, tooltips, and inputs), and `fill` (user message bubbles, inline code, tags, table headers, unchecked switch tracks).
+- **Interaction:** `hover` (hover and pressed highlight), `selected` (only the active list row or chip), `primary`/`on-primary` (high-emphasis actions and checked switches).
+- **Text:** `text`, `text-secondary` (descriptions, metadata, inactive navigation), `text-tertiary` (captions, timestamps, placeholders, line numbers).
+- **Lines:** `border` (dividers and card borders), `outline` (inputs, secondary buttons, popovers, selected chips, scrollbars).
+- **Status, brand, and overlay:** `brand` (links, caret, focus ring, live and branch indicators), `completion` (end-of-reply marker), `success`, `warning`, `danger`, `scrim` (modal backdrop), `shadow` (elevation).
 
-**Contrast standard:** primary and secondary text (`foreground`, `muted-foreground`), `primary`, `brand`, and text status roles (`destructive`, `success`, `warning`) must reach at least a **4.5:1** contrast ratio on `background`, `sidebar`, `surface`, `muted`, `accent`, and `selected` in both themes; `subtle-foreground` must reach at least **4.5:1** on `background` and `surface` and **3.5:1** on interactive surfaces (`sidebar`, `muted`, `accent`, `selected`); `primary-foreground` must reach **4.5:1** on `primary` (`completion` is for non-text markers). [`check-contrast.ts`](../scripts/design-token/check-contrast.ts) enforces this during `just design-gen`, and [`read-theme.ts`](../scripts/design-token/read-theme.ts) rejects any unreferenced palette entry.
+**Contrast standard:** in both themes, [`check-contrast.ts`](../scripts/design-token/check-contrast.ts) enforces the following during `just design-gen`, and [`read-theme.ts`](../scripts/design-token/read-theme.ts) rejects any unreferenced palette entry:
+
+- `text`, `text-secondary`, `primary`, `brand`, `danger`, `success`, and `warning` reach at least **4.5:1** on all seven surfaces: `canvas`, `surface-low`, `surface`, `surface-high`, `fill`, `hover`, and `selected`.
+- `text-tertiary` reaches at least **4.5:1** on the five static surfaces (`canvas` through `fill`) and **3.8:1** on `hover` and `selected`.
+- `on-primary` reaches at least **4.5:1** on `primary`.
+- `outline` has a higher contrast against `surface` than `border` does.
+- Dark surfaces rise in luminance in the order `canvas`, `surface-low`, `surface`, `surface-high`, `fill`, `hover`, `selected`.
+
+`completion` is for non-text markers and has no contrast requirement.
 
 ## Outputs
 
@@ -31,7 +39,7 @@ Color roles fall into five families:
 | File                                                            | Consumer                                                                                                                             |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `web/src/ui/styles/tokens.gen.css`                              | Imported by `web/src/ui/styles/tokens.css` (Tailwind `@theme` radii/typography in `rem`, motion vars, light/dark/preview color vars) |
-| `desktop/src/gen/theme-colors.ts`                               | Read by `desktop/src/main-window.ts` (`background`, `sidebar`, `foreground` per theme)                                               |
+| `desktop/src/gen/theme-colors.ts`                               | Read by `desktop/src/main-window.ts` (`canvas`, `surfaceLow`, `text` per theme)                                                      |
 | `android-native/build/generated/source/tokens/…/LemmaTokens.kt` | Provided through `LemmaTheme` (`LemmaColorScheme`, `LemmaTypography` in `sp`, `LemmaShapes` in `dp`)                                 |
 
 ## Brand assets

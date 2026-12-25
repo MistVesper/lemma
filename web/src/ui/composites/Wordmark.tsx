@@ -44,7 +44,7 @@ export function Wordmark({ label, size = "default" }: WordmarkProps) {
             data-size={size}
             viewBox="0 0 440 104"
             className={cn(
-                "inline-block w-auto shrink-0 text-foreground select-none",
+                "inline-block w-auto shrink-0 text-text select-none",
                 SIZE_CLASSES[size],
             )}
         >

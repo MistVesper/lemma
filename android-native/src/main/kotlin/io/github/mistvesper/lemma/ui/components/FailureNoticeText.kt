@@ -35,7 +35,7 @@ internal fun ErrorLine(error: UiText?, modifier: Modifier = Modifier) {
         Text(
             text = it.text(),
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.destructive,
+            color = LemmaTheme.colors.danger,
             modifier = modifier,
         )
     }
@@ -68,7 +68,7 @@ internal fun FailureNoticeText(notice: FailureNotice?, modifier: Modifier = Modi
             Text(
                 text = notice.detail,
                 style = LemmaTheme.typography.small,
-                color = LemmaTheme.colors.subtleForeground,
+                color = LemmaTheme.colors.textTertiary,
                 modifier =
                     Modifier.heightIn(max = DETAIL_HEIGHT).verticalScroll(rememberScrollState()),
             )

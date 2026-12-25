@@ -67,7 +67,7 @@ fun LemmaCopyButton(
                 painter =
                     painterResource(if (done) R.drawable.icon_check else R.drawable.icon_copy),
                 contentDescription = null,
-                tint = LemmaTheme.colors.mutedForeground,
+                tint = LemmaTheme.colors.textSecondary,
                 modifier = Modifier.size(iconSize),
             )
         }

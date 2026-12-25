@@ -57,10 +57,9 @@ function RegenerateButton({ onRegenerate }: { onRegenerate: () => void }) {
 /**
  * Action row of a settled reply: copy, regenerate (its icon spins once per
  * click, and it stays disabled while the session runs or another client may be
- * writing in it), and `meta`. The row stays dimmed until the enclosing
- * `group/turn` is hovered or focused, except on touch screens. Only the
- * regenerate button follows the session status, so turns keep their rendering
- * when it changes.
+ * writing in it), and `meta`. The row takes a stronger text color while the
+ * enclosing `group/turn` is hovered or focused. Only the regenerate button
+ * follows the session status, so turns keep their rendering when it changes.
  */
 export function TurnReplyActions({
     text,
@@ -74,7 +73,7 @@ export function TurnReplyActions({
     const { t } = useTranslation();
 
     return (
-        <div className="stagger-children flex items-center gap-1 text-caption text-subtle-foreground opacity-60 transition-opacity duration-base ease-enter group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 motion-reduce:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
+        <div className="stagger-children flex items-center gap-1 text-caption text-text-tertiary transition-colors duration-base ease-enter group-focus-within/turn:text-text-secondary group-hover/turn:text-text-secondary motion-reduce:transition-none">
             {text !== "" && (
                 <CopyButton
                     text={text}

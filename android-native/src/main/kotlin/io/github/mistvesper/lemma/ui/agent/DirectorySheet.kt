@@ -67,7 +67,7 @@ internal fun DirectorySheet(
                 enabled = current !in bound,
             )
         }
-        LemmaSnackbarHost(snackbar, contentColor = LemmaTheme.colors.destructive)
+        LemmaSnackbarHost(snackbar, contentColor = LemmaTheme.colors.danger)
     }
     workspaces
         ?.find { it.name == deletingName }
@@ -148,7 +148,7 @@ private fun BoundDirectory(
             contentDescription = stringResource(R.string.session_remove_directory, name),
             onClick = onRemove,
             enabled = enabled,
-            tint = LemmaTheme.colors.mutedForeground,
+            tint = LemmaTheme.colors.textSecondary,
         )
     }
 }

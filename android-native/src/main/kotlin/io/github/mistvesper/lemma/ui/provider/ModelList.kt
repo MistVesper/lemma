@@ -56,7 +56,7 @@ internal fun ModelList(
             Text(
                 text = stringResource(R.string.provider_model_list),
                 style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-                color = LemmaTheme.colors.foreground,
+                color = LemmaTheme.colors.text,
                 modifier = Modifier.weight(1f),
             )
             LemmaButton(
@@ -76,7 +76,7 @@ internal fun ModelList(
         Text(
             text = stringResource(R.string.provider_tool_calling_desc),
             style = LemmaTheme.typography.caption,
-            color = LemmaTheme.colors.subtleForeground,
+            color = LemmaTheme.colors.textTertiary,
             modifier = Modifier.padding(top = 4.dp),
         )
         if (models.isNotEmpty()) {
@@ -123,7 +123,7 @@ internal fun ModelList(
                         else R.string.provider_no_models
                     ),
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.mutedForeground,
+                color = LemmaTheme.colors.textSecondary,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {

@@ -130,13 +130,13 @@ export function SessionTreePane({
                 title={t("session.treeTitle")}
                 closeLabel={t("common.close")}
                 meta={
-                    <span className="text-caption text-subtle-foreground tabular-nums">
+                    <span className="text-caption text-text-tertiary tabular-nums">
                         {t("session.treePaths", { count: pathCount })}
                     </span>
                 }
                 onClose={onClose}
             >
-                <span className="min-w-0 flex-1 truncate text-caption text-subtle-foreground">
+                <span className="min-w-0 flex-1 truncate text-caption text-text-tertiary">
                     {t("session.treeHint")}
                 </span>
             </DrawerHeader>
@@ -164,10 +164,10 @@ export function SessionTreePane({
                                     setCursor(0);
                                 }}
                                 className={cn(
-                                    "cursor-pointer rounded-full px-2.5 py-0.5 text-caption transition-colors duration-fast outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                                    "cursor-pointer rounded-full border px-2.5 py-0.5 text-caption transition-colors duration-fast outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
                                     active
-                                        ? "bg-selected font-medium text-foreground"
-                                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                                        ? "border-outline bg-selected font-medium text-text"
+                                        : "border-transparent text-text-secondary hover:bg-hover hover:text-text",
                                 )}
                             >
                                 {t(item.label)}
@@ -183,7 +183,7 @@ export function SessionTreePane({
                 className="min-h-0 flex-1 overflow-y-auto p-2"
             >
                 {visibleRows.length === 0 ? (
-                    <div className="px-2 py-8 text-center text-small text-muted-foreground">
+                    <div className="px-2 py-8 text-center text-small text-text-secondary">
                         {t("session.treeEmpty")}
                     </div>
                 ) : (

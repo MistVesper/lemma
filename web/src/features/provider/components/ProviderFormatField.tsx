@@ -51,10 +51,10 @@ export function ProviderFormatField({
                 </div>
             ) : (
                 <>
-                    <span className="text-small text-muted-foreground">
+                    <span className="text-small text-text-secondary">
                         {t(API_FORMAT_I18N_KEYS[apiFormat])}
                     </span>
-                    <span className="text-subtle-foreground">·</span>
+                    <span className="text-text-tertiary">·</span>
                     <ProviderId identifier={identifier} />
                 </>
             )}
@@ -64,11 +64,9 @@ export function ProviderFormatField({
 
 function ProviderId({ identifier }: Pick<Provider, "identifier">) {
     return (
-        <span className="text-small text-muted-foreground">
+        <span className="text-small text-text-secondary">
             ID{" "}
-            <code className="font-mono text-small text-foreground">
-                {identifier}
-            </code>
+            <code className="font-mono text-small text-text">{identifier}</code>
         </span>
     );
 }

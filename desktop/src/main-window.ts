@@ -95,7 +95,7 @@ export const createWindow = ({ dropsEdits, onRestart }: WindowOptions) => {
         height: 800,
         minWidth: 640,
         minHeight: 480,
-        backgroundColor: themeColors[theme].background,
+        backgroundColor: themeColors[theme].canvas,
         titleBarStyle: "hidden",
         titleBarOverlay: titleBarOverlay(theme),
         ...(process.platform === "darwin"
@@ -150,11 +150,11 @@ const pageThemeOf = (theme: TitleBarTheme): PageTheme =>
 
 const titleBarOverlay = (theme: TitleBarTheme) => {
     const page = pageThemeOf(theme);
-    const { background, foreground } = themeColors[page];
+    const { canvas, text } = themeColors[page];
     const opacity = theme === page ? 0 : SCRIM_OPACITY[page];
     return {
-        color: underScrim(background, opacity),
-        symbolColor: underScrim(foreground, opacity),
+        color: underScrim(canvas, opacity),
+        symbolColor: underScrim(text, opacity),
         height: TITLEBAR_HEIGHT,
     };
 };

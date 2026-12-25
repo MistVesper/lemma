@@ -77,7 +77,7 @@ it("shows the verb, title, note, and detail of the inspected step", () => {
     expect(screen.getByText("grep")).toBeDefined();
     expect(screen.getByText("Failed")).toBeDefined();
     expect(screen.queryByText("x")).toBeNull();
-    expect(screen.getByText("err").className).toContain("text-destructive");
+    expect(screen.getByText("err").className).toContain("text-danger");
 });
 
 it("lists web sources that share a URL without a duplicate key warning", () => {

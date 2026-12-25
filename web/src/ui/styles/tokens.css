@@ -60,25 +60,25 @@
     --font-mono:
         "Maple Mono NF CN", "Maple Mono CN", "Maple Mono Web", "Maple Mono",
         "Noto Sans Mono CJK SC", "PingFang SC", "Microsoft YaHei UI", monospace;
-    --color-background: var(--background);
-    --color-sidebar: var(--sidebar);
+    --color-canvas: var(--canvas);
+    --color-surface-low: var(--surface-low);
     --color-surface: var(--surface);
-    --color-muted: var(--muted);
-    --color-foreground: var(--foreground);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-subtle-foreground: var(--subtle-foreground);
-    --color-primary: var(--primary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-accent: var(--accent);
+    --color-surface-high: var(--surface-high);
+    --color-fill: var(--fill);
+    --color-hover: var(--hover);
     --color-selected: var(--selected);
+    --color-primary: var(--primary);
+    --color-on-primary: var(--on-primary);
+    --color-text: var(--text);
+    --color-text-secondary: var(--text-secondary);
+    --color-text-tertiary: var(--text-tertiary);
+    --color-border: var(--border);
+    --color-outline: var(--outline);
     --color-brand: var(--brand);
     --color-completion: var(--completion);
-    --color-destructive: var(--destructive);
     --color-success: var(--success);
     --color-warning: var(--warning);
-    --color-border: var(--border);
-    --color-input: var(--input);
-    --color-thumb: var(--thumb);
+    --color-danger: var(--danger);
     --color-scrim: var(--scrim);
     --color-vendor-openai: var(--vendor-openai);
     --color-vendor-deepseek: var(--vendor-deepseek);

@@ -32,7 +32,7 @@ fun LemmaConfirmDialog(
         Text(
             text = description,
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.mutedForeground,
+            color = LemmaTheme.colors.textSecondary,
         )
     }
 }

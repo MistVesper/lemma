@@ -27,7 +27,7 @@ internal fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(title = stringResource(R.string.common_settings), onBack = onBack)
         Column(
             modifier =

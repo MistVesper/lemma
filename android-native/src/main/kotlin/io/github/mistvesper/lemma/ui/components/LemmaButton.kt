@@ -44,7 +44,7 @@ fun LemmaButton(
                 .background(backgroundColor)
                 .then(
                     if (variant == LemmaButtonVariant.Secondary) {
-                        Modifier.border(1.dp, LemmaTheme.colors.input, LemmaTheme.shapes.md)
+                        Modifier.border(1.dp, LemmaTheme.colors.outline, LemmaTheme.shapes.md)
                     } else {
                         Modifier
                     }

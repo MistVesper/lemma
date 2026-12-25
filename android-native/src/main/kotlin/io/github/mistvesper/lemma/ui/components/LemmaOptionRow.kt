@@ -47,7 +47,7 @@ fun LemmaOptionRow(
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                tint = LemmaTheme.colors.mutedForeground,
+                tint = LemmaTheme.colors.textSecondary,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -55,7 +55,7 @@ fun LemmaOptionRow(
         Text(
             text = title,
             style = LemmaTheme.typography.body,
-            color = LemmaTheme.colors.foreground,
+            color = LemmaTheme.colors.text,
             modifier = Modifier.weight(1f),
         )
         if (selected) {

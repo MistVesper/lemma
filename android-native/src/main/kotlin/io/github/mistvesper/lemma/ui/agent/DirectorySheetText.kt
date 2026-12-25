@@ -17,7 +17,7 @@ internal fun DirectorySectionTitle(text: String, modifier: Modifier = Modifier) 
     Text(
         text = text,
         style = LemmaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-        color = LemmaTheme.colors.foreground,
+        color = LemmaTheme.colors.text,
         modifier = modifier.semantics { heading() },
     )
 }
@@ -28,7 +28,7 @@ internal fun DirectoryNote(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = LemmaTheme.typography.body,
-        color = LemmaTheme.colors.mutedForeground,
+        color = LemmaTheme.colors.textSecondary,
         modifier = modifier.padding(vertical = 8.dp),
     )
 }
@@ -39,7 +39,7 @@ internal fun DirectoryNameText(name: String, modifier: Modifier = Modifier) {
     Text(
         text = name,
         style = LemmaTheme.typography.body,
-        color = LemmaTheme.colors.foreground,
+        color = LemmaTheme.colors.text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
@@ -52,7 +52,7 @@ internal fun DirectoryPathText(path: String, modifier: Modifier = Modifier) {
     Text(
         text = path,
         style = LemmaTheme.typography.caption,
-        color = LemmaTheme.colors.subtleForeground,
+        color = LemmaTheme.colors.textTertiary,
         maxLines = 1,
         overflow = TextOverflow.StartEllipsis,
         modifier = modifier,

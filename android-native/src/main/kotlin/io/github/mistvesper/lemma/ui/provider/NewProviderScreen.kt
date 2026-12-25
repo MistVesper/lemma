@@ -49,7 +49,7 @@ internal fun NewProviderScreen(
         }?.bringIntoViewOnceLaidOut()
     }
 
-    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.background)) {
+    Column(modifier = modifier.fillMaxSize().background(LemmaTheme.colors.surfaceLow)) {
         LemmaTopBar(title = stringResource(R.string.provider_new_provider), onBack = onBack)
         Column(
             modifier =

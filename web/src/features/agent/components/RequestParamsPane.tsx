@@ -32,7 +32,7 @@ export function RequestParamsPane({
             />
             <div className="min-h-0 flex-1 overflow-y-auto px-4">
                 {params.length === 0 ? (
-                    <p className="py-6 text-center text-small text-muted-foreground">
+                    <p className="py-6 text-center text-small text-text-secondary">
                         {t("session.noRequestParams")}
                     </p>
                 ) : (

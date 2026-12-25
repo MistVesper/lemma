@@ -26,7 +26,7 @@ const DetailBody = memo(function DetailBody({
     switch (detail.case) {
         case "prose":
             return (
-                <div className="text-reading text-foreground">
+                <div className="text-reading text-text">
                     <Markdown>{detail.value}</Markdown>
                 </div>
             );
@@ -55,9 +55,7 @@ const DetailBody = memo(function DetailBody({
             return (
                 <div className="flex flex-col gap-2">
                     {note !== undefined && (
-                        <p className="text-small text-muted-foreground">
-                            {note}
-                        </p>
+                        <p className="text-small text-text-secondary">{note}</p>
                     )}
                     {sources.map(({ key, source }) => (
                         <a
@@ -65,16 +63,16 @@ const DetailBody = memo(function DetailBody({
                             href={source.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="flex flex-col gap-1 rounded-md border border-border p-3 transition-colors duration-fast hover:bg-accent"
+                            className="flex flex-col gap-1 rounded-md border border-border p-3 transition-colors duration-fast hover:bg-hover"
                         >
-                            <span className="text-body font-medium text-foreground">
+                            <span className="text-body font-medium text-text">
                                 {source.title}
                             </span>
                             <span className="truncate font-mono text-caption text-brand">
                                 {source.url}
                             </span>
                             {source.snippet !== "" && (
-                                <span className="text-small text-muted-foreground">
+                                <span className="text-small text-text-secondary">
                                     {source.snippet}
                                 </span>
                             )}
@@ -87,8 +85,8 @@ const DetailBody = memo(function DetailBody({
             return (
                 <pre
                     className={cn(
-                        "overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-small whitespace-pre-wrap",
-                        warn ? "text-destructive" : "text-foreground",
+                        "overflow-x-auto rounded-md border border-border bg-fill p-3 font-mono text-small whitespace-pre-wrap",
+                        warn ? "text-danger" : "text-text",
                     )}
                 >
                     {detail.value}
@@ -135,7 +133,7 @@ export function StepDetailPane({
                 closeLabel={t("common.close")}
                 meta={
                     meta === undefined ? undefined : (
-                        <span className="text-caption text-subtle-foreground tabular-nums">
+                        <span className="text-caption text-text-tertiary tabular-nums">
                             {meta}
                         </span>
                     )

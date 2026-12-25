@@ -85,7 +85,7 @@ fun App(
                 modifier =
                     modifier
                         .fillMaxSize()
-                        .background(LemmaTheme.colors.background)
+                        .background(LemmaTheme.colors.canvas)
                         .safeDrawingPadding(),
             ) {
                 appRoutes(navController, appViewModel, settings, onBackAtRoot)
@@ -183,7 +183,7 @@ private fun EngineFailedView(error: String, onRetry: () -> Unit) {
             Text(
                 text = error,
                 style = LemmaTheme.typography.body,
-                color = LemmaTheme.colors.destructive,
+                color = LemmaTheme.colors.danger,
                 textAlign = TextAlign.Center,
             )
             LemmaButton(text = stringResource(R.string.common_retry), onClick = onRetry)

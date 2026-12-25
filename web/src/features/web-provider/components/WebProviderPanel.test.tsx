@@ -371,9 +371,9 @@ it("reorders via up and down buttons and drag-and-drop while ignoring cross-list
     fireEvent.dragLeave(searchExa);
     fireEvent.dragOver(searchDeepSeek);
     fireEvent.dragOver(searchDeepSeek);
-    expect(searchDeepSeek.className).toContain("bg-accent");
+    expect(searchDeepSeek.className).toContain("bg-hover");
     fireEvent.dragLeave(searchDeepSeek);
-    expect(searchDeepSeek.className).not.toContain("bg-accent");
+    expect(searchDeepSeek.className).not.toContain("bg-hover");
     fireEvent.drop(searchExa);
     expect(rpc.setWebProviderOrder).toHaveBeenCalledTimes(2);
 

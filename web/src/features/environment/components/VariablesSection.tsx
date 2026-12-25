@@ -10,10 +10,10 @@ import type { EnvVar } from "../store";
 interface VariablesSectionProps {
     rows: readonly VariableRow[];
     disabled: boolean;
-    /** What the engine refused in `field` of row `id`, if anything. */
+    /** What the engine refused in `field` of `row`, if anything. */
     errorOf: (
         field: "environment_variable_key" | "environment_variable_value",
-        id: number,
+        row: VariableRow,
     ) => ReactNode | undefined;
     onChange: (rows: VariableRow[]) => void;
 }
@@ -60,11 +60,8 @@ export function VariablesSection({
                 </p>
             )}
             {rows.map((row) => {
-                const keyError = errorOf("environment_variable_key", row.id);
-                const valueError = errorOf(
-                    "environment_variable_value",
-                    row.id,
-                );
+                const keyError = errorOf("environment_variable_key", row);
+                const valueError = errorOf("environment_variable_value", row);
                 return (
                     <div
                         key={row.id}

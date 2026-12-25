@@ -9,8 +9,8 @@ import type { PathRow } from "../environment-draft";
 interface ExtraPathSectionProps {
     rows: readonly PathRow[];
     disabled: boolean;
-    /** What the engine refused in row `id`, if anything. */
-    errorOf: (id: number) => ReactNode | undefined;
+    /** What the engine refused in `row`, if anything. */
+    errorOf: (row: PathRow) => ReactNode | undefined;
     onChange: (rows: PathRow[]) => void;
 }
 
@@ -45,7 +45,7 @@ export function ExtraPathSection({
                 </p>
             )}
             {rows.map((row) => {
-                const error = errorOf(row.id);
+                const error = errorOf(row);
                 return (
                     <div
                         key={row.id}

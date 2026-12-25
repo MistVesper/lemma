@@ -167,7 +167,7 @@ it("offers to save only while the draft differs, and cancels it", async () => {
     expect(rpc.updateEnvironment).not.toHaveBeenCalled();
 });
 
-it("marks the refused rows, also after another row is removed", async () => {
+it("marks the refused rows until they are edited, also after another row is removed", async () => {
     rpc.updateEnvironment
         .mockRejectedValueOnce(
             rpcFailure({
@@ -210,6 +210,15 @@ it("marks the refused rows, also after another row is removed", async () => {
     await user.click(await button("Remove /opt/tools"));
     expect(errorBeside(pathInput(0))).toEqual([]);
     expect(errorBeside(pathInput(1))).toEqual(["PATH directory is required"]);
+
+    await user.type(pathInput(1), "/");
+    expect(errorBeside(pathInput(1))).toEqual([]);
+    expect(pathInput(1).getAttribute("aria-invalid")).toBe("false");
+    await user.type(valueInput(0), "/");
+    expect(errorBeside(valueInput(0))).toEqual([]);
+    expect(errorBeside(keyInput(1))).toEqual([
+        "Variable name is already taken",
+    ]);
 
     await user.click(await button("Save"));
     await waitFor(() => {

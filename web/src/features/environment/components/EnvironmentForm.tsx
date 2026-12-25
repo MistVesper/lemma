@@ -13,7 +13,11 @@ import { failureLinesNode } from "@/store/failure-lines-node";
 import { FieldError, SaveBar, toast } from "@/ui";
 
 import { draftOf, isChanged, settingsOf } from "../environment-draft";
-import type { EnvironmentDraft } from "../environment-draft";
+import type {
+    EnvironmentDraft,
+    PathRow,
+    VariableRow,
+} from "../environment-draft";
 import type { Environment, EnvironmentSettings } from "../store";
 import { ExtraPathSection } from "./ExtraPathSection";
 import { ShellSection } from "./ShellSection";
@@ -26,7 +30,10 @@ const ON_SCREEN_FIELDS: readonly FieldName[] = [
     "environment_variable_value",
 ];
 
-/** A draft the engine did not store; the rows of `failure` index this draft. */
+/**
+ * A draft the engine did not store; the rows of `failure` index this draft. An
+ * edit replaces the row object, so an edited row is no longer in it.
+ */
 interface RefusedDraft {
     failure: ClientFailure;
     draft: EnvironmentDraft;
@@ -40,7 +47,8 @@ interface EnvironmentFormProps {
 
 /**
  * Edits a copy of `environment` until it is saved. A refused save keeps the
- * copy and marks the rows the engine names, also after other rows are removed.
+ * copy and marks the rows the engine names until they are edited, also after
+ * other rows are removed.
  */
 export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
     const { t } = useTranslation();
@@ -65,21 +73,22 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
         setSaving(false);
     };
 
-    const rowError = (field: EnvironmentRowField, id: number) => {
+    const rowError = (field: EnvironmentRowField, index: number) => {
         const lines =
             refused === undefined
                 ? []
                 : environmentRowViolationTexts(
                       refused.failure,
                       field,
-                      (field === "environment_path"
-                          ? refused.draft.paths
-                          : refused.draft.variables
-                      ).findIndex((row) => row.id === id),
+                      index,
                       t,
                   );
         return failureLinesNode(refused?.failure, lines, t);
     };
+    const refusedPathIndex = (row: PathRow) =>
+        refused?.draft.paths.indexOf(row) ?? -1;
+    const refusedVariableIndex = (row: VariableRow) =>
+        refused?.draft.variables.indexOf(row) ?? -1;
     const shellError =
         refused === undefined || refused.draft.shell !== draft.shell
             ? undefined
@@ -109,13 +118,17 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
             <ExtraPathSection
                 rows={draft.paths}
                 disabled={saving}
-                errorOf={(id) => rowError("environment_path", id)}
+                errorOf={(row) =>
+                    rowError("environment_path", refusedPathIndex(row))
+                }
                 onChange={(paths) => setDraft({ ...draft, paths })}
             />
             <VariablesSection
                 rows={draft.variables}
                 disabled={saving}
-                errorOf={rowError}
+                errorOf={(field, row) =>
+                    rowError(field, refusedVariableIndex(row))
+                }
                 onChange={(variables) => setDraft({ ...draft, variables })}
             />
             {isChanged(draft, environment) && (

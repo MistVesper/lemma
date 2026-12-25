@@ -21,6 +21,7 @@ import type {
 import type { Environment, EnvironmentSettings } from "../store";
 import { ExtraPathSection } from "./ExtraPathSection";
 import { ShellSection } from "./ShellSection";
+import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 import { VariablesSection } from "./VariablesSection";
 
 const ON_SCREEN_FIELDS: readonly FieldName[] = [
@@ -106,8 +107,11 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
                   t,
               );
 
+    const dirty = isChanged(draft, environment);
+
     return (
         <>
+            <UnsavedChangesGuard active={dirty && !saving} />
             <ShellSection
                 available={environment.availableShells}
                 value={draft.shell}
@@ -131,7 +135,7 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
                 }
                 onChange={(variables) => setDraft({ ...draft, variables })}
             />
-            {isChanged(draft, environment) && (
+            {dirty && (
                 <div className="flex flex-col gap-3">
                     {formError !== undefined && (
                         <FieldError>{formError}</FieldError>

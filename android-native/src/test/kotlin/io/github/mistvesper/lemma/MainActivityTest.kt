@@ -4,8 +4,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.test.espresso.Espresso
 import io.github.mistvesper.lemma.data.ThemePreference
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,6 +44,16 @@ class MainActivityTest {
         compose.runOnUiThread { application.settings.setTheme(ThemePreference.Dark) }
 
         compose.onNodeWithText("How can I help you today?").assertIsDisplayed()
+    }
+
+    @Test
+    fun backOnTheSessionKeepsTheActivity() {
+        waitForTheSession()
+
+        Espresso.pressBackUnconditionally()
+
+        assertFalse(compose.activity.isFinishing)
+        compose.onNodeWithText("How can I help you today?").assertExists()
     }
 
     @Test

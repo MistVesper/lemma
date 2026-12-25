@@ -287,8 +287,7 @@ async fn every_installed_shell_runs_commands_and_reports_their_exit_code()
 }
 
 #[cfg(windows)]
-#[tokio::test]
-async fn powershell_keeps_exit_codes_and_table_output() -> Result<(), Box<dyn Error>> {
+async fn assert_powershell_cases(cases: &[(&str, i32, &str)]) -> Result<(), Box<dyn Error>> {
     let workspace = Workspace::new()?;
     let shells = HostShell::installed()
         .iter()
@@ -301,20 +300,7 @@ async fn powershell_keeps_exit_codes_and_table_output() -> Result<(), Box<dyn Er
                 ..ExecEnvironment::default()
             })
             .await?;
-        for (command, exit_code, stdout) in [
-            ("cmd /c exit 7", 7, ""),
-            ("Get-Item missing", 1, ""),
-            ("cmd /c exit 0; Get-Item missing", 1, ""),
-            ("cmd /c exit 7; Write-Output ok", 0, "ok"),
-            ("Write-Output 'a \"b\"' # note", 0, "a \"b\""),
-            ("begin { 'x' } end { 'y' }", 0, "x\r\ny"),
-            ("[pscustomobject]@{ a = 5 }", 0, "a\r\n-\r\n5"),
-            (
-                "[pscustomobject]@{ a = 5 }; cmd /c exit 7",
-                7,
-                "a\r\n-\r\n5",
-            ),
-        ] {
+        for &(command, exit_code, stdout) in cases {
             let ran = env
                 .exec_command(command, None, Duration::from_secs(60), &|_| {})
                 .await?;
@@ -327,6 +313,34 @@ async fn powershell_keeps_exit_codes_and_table_output() -> Result<(), Box<dyn Er
         }
     }
     Ok(())
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn powershell_keeps_exit_codes() -> Result<(), Box<dyn Error>> {
+    assert_powershell_cases(&[
+        ("cmd /c exit 7", 7, ""),
+        ("Get-Item missing", 1, ""),
+        ("cmd /c exit 0; Get-Item missing", 1, ""),
+        ("cmd /c exit 7; Write-Output ok", 0, "ok"),
+    ])
+    .await
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn powershell_keeps_table_and_block_output() -> Result<(), Box<dyn Error>> {
+    assert_powershell_cases(&[
+        ("Write-Output 'a \"b\"' # note", 0, "a \"b\""),
+        ("begin { 'x' } end { 'y' }", 0, "x\r\ny"),
+        ("[pscustomobject]@{ a = 5 }", 0, "a\r\n-\r\n5"),
+        (
+            "[pscustomobject]@{ a = 5 }; cmd /c exit 7",
+            7,
+            "a\r\n-\r\n5",
+        ),
+    ])
+    .await
 }
 
 #[cfg(windows)]

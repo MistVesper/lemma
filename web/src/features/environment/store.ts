@@ -2,23 +2,35 @@ import { create } from "zustand";
 
 import type { Environment } from "@/gen/wire/Environment";
 import type { EnvVar } from "@/gen/wire/EnvVar";
+import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
 import { environmentClient } from "@/rpc/clients";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
 import type { LoadState } from "@/store/loaded-hook";
 
 export type { Environment, EnvVar };
 
+/** What the user can set of an environment. */
+export type EnvironmentSettings = UpdateEnvironmentRequest;
+
 export interface EnvironmentState {
     /** What the engine stores; empty until it is loaded. */
     environment: Environment;
     loadState: LoadState;
     refresh: () => Promise<void>;
-    /** Replaces the whole environment and returns it as the engine stored it. */
-    update: (next: Environment) => Promise<Environment>;
+    /**
+     * Replaces all settings of the environment and returns it as the engine
+     * stored it.
+     */
+    update: (next: EnvironmentSettings) => Promise<Environment>;
 }
 
 export const useEnvironmentStore = create<EnvironmentState>()((set, get) => ({
-    environment: { extraPath: [], variables: [] },
+    environment: {
+        resolvedShell: "",
+        availableShells: [],
+        extraPath: [],
+        variables: [],
+    },
     loadState: LOADING_STATE,
 
     refresh: singleFlight(async () => {

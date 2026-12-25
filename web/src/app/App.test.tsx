@@ -167,7 +167,12 @@ beforeEach(() => {
         paramCatalog: [],
     });
     rpc.listWebProviders.mockResolvedValue([]);
-    rpc.getEnvironment.mockResolvedValue({ extraPath: [], variables: [] });
+    rpc.getEnvironment.mockResolvedValue({
+        resolvedShell: "bash",
+        availableShells: [{ id: "bash", label: "Bash" }],
+        extraPath: [],
+        variables: [],
+    });
 });
 
 afterEach(() => {

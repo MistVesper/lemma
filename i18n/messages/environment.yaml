@@ -53,6 +53,19 @@ environment:
     platforms: [web, android]
     en: "Environment saved"
     zh: "执行环境已保存"
+  shellAuto:
+    platforms: [web, android]
+    params: { name: string }
+    en: "Auto ({name})"
+    zh: "自动（{name}）"
+  shellDescription:
+    platforms: [web, android]
+    en: "Runs the agent's commands. Its name is part of the environment information sent to the model."
+    zh: "用于执行智能体的命令。终端名称会写入发送给模型的环境信息。"
+  shellTitle:
+    platforms: [web, android]
+    en: "Shell"
+    zh: "终端"
   valuePlaceholder:
     platforms: [web, android]
     en: "Value"

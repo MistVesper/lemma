@@ -4,20 +4,23 @@ import { useTranslation } from "react-i18next";
 import type { ClientFailure } from "@/gen/surface/ClientFailure";
 import {
     environmentRowViolationTexts,
+    fieldViolationTexts,
     formFailureTexts,
 } from "@/i18n/failure-text";
-import type { EnvironmentRowField } from "@/i18n/failure-text";
+import type { EnvironmentRowField, FieldName } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
 import { FieldError, SaveBar, toast } from "@/ui";
 
-import { draftOf, environmentOf, isChanged } from "../environment-draft";
+import { draftOf, isChanged, settingsOf } from "../environment-draft";
 import type { EnvironmentDraft } from "../environment-draft";
-import type { Environment } from "../store";
+import type { Environment, EnvironmentSettings } from "../store";
 import { ExtraPathSection } from "./ExtraPathSection";
+import { ShellSection } from "./ShellSection";
 import { VariablesSection } from "./VariablesSection";
 
-const ON_SCREEN_FIELDS: readonly EnvironmentRowField[] = [
+const ON_SCREEN_FIELDS: readonly FieldName[] = [
+    "environment_shell",
     "environment_path",
     "environment_variable_key",
     "environment_variable_value",
@@ -31,8 +34,8 @@ interface RefusedDraft {
 
 interface EnvironmentFormProps {
     environment: Environment;
-    /** Stores the whole environment and returns it as it was stored. */
-    onSave: (next: Environment) => Promise<Environment>;
+    /** Stores all settings and returns the environment as it was stored. */
+    onSave: (next: EnvironmentSettings) => Promise<Environment>;
 }
 
 /**
@@ -53,7 +56,7 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
     const save = async () => {
         setSaving(true);
         try {
-            reset(await onSave(environmentOf(draft)));
+            reset(await onSave(settingsOf(draft)));
             toast.success(t("environment.saved"));
         } catch (cause) {
             const failure = toFailure(cause);
@@ -77,6 +80,14 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
                   );
         return failureLinesNode(refused?.failure, lines, t);
     };
+    const shellError =
+        refused === undefined || refused.draft.shell !== draft.shell
+            ? undefined
+            : failureLinesNode(
+                  refused.failure,
+                  fieldViolationTexts(refused.failure, "environment_shell", t),
+                  t,
+              );
     const formError =
         refused === undefined
             ? undefined
@@ -88,6 +99,13 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
 
     return (
         <>
+            <ShellSection
+                available={environment.availableShells}
+                value={draft.shell}
+                disabled={saving}
+                error={shellError}
+                onChange={(shell) => setDraft({ ...draft, shell })}
+            />
             <ExtraPathSection
                 rows={draft.paths}
                 disabled={saving}

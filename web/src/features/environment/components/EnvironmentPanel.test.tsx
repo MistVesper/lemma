@@ -19,14 +19,25 @@ const rpc = vi.hoisted(() => ({
 
 vi.mock("@/rpc/clients", () => ({ environmentClient: rpc }));
 
+const SHELLS = [
+    { id: "pwsh", label: "PowerShell 7 (pwsh)" },
+    { id: "git-bash", label: "Git Bash" },
+];
 const STORED: Environment = {
+    resolvedShell: "pwsh",
+    availableShells: SHELLS,
     extraPath: ["/opt/tools", "/opt/node/bin"],
     variables: [
         { key: "HTTP_PROXY", value: "http://proxy:8080" },
         { key: "TOKEN", value: "secret" },
     ],
 };
-const EMPTY: Environment = { extraPath: [], variables: [] };
+const EMPTY: Environment = {
+    resolvedShell: "pwsh",
+    availableShells: SHELLS,
+    extraPath: [],
+    variables: [],
+};
 
 const renderPanel = () => {
     render(
@@ -52,6 +63,7 @@ const errorBeside = (input: HTMLInputElement) => {
         .queryAllByRole("alert")
         .map(({ textContent }) => textContent);
 };
+const shell = () => screen.getByRole("combobox", { name: "Shell" });
 const unsaved = () => screen.queryByText("You have unsaved changes.");
 
 beforeEach(() => {
@@ -93,6 +105,7 @@ it("loads again after a failure and notes empty lists", async () => {
 
 it("saves added, edited, and removed rows and shows them as stored", async () => {
     const normalized: Environment = {
+        ...EMPTY,
         extraPath: ["/opt/node/current", "/opt/go/bin"],
         variables: [
             { key: "TOKEN", value: " new " },
@@ -221,4 +234,78 @@ it("keeps the draft and names the failure when saving fails", async () => {
     await user.click(await button("Cancel"));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(values("Name")).toEqual(["HTTP_PROXY", "TOKEN"]);
+});
+
+it("offers the installed shells and saves the chosen one", async () => {
+    rpc.updateEnvironment
+        .mockResolvedValueOnce({
+            ...STORED,
+            shell: "git-bash",
+            resolvedShell: "git-bash",
+        })
+        .mockResolvedValueOnce(STORED);
+    const user = renderPanel();
+    await button("Add directory");
+    expect(shell().textContent).toBe("Auto (PowerShell 7 (pwsh))");
+
+    await user.click(shell());
+    await user.click(await screen.findByRole("option", { name: "Git Bash" }));
+    await user.click(await button("Save"));
+
+    const settings = {
+        extraPath: STORED.extraPath,
+        variables: STORED.variables,
+    };
+    expect(rpc.updateEnvironment).toHaveBeenLastCalledWith({
+        shell: "git-bash",
+        ...settings,
+    });
+    await waitFor(() => {
+        expect(unsaved()).toBeNull();
+    });
+    expect(shell().textContent).toBe("Git Bash");
+
+    await user.click(shell());
+    await user.click(
+        await screen.findByRole("option", {
+            name: "Auto (PowerShell 7 (pwsh))",
+        }),
+    );
+    await user.click(await button("Save"));
+    expect(rpc.updateEnvironment.mock.lastCall).toStrictEqual([settings]);
+});
+
+it("fixes the shell of a host that has only one", async () => {
+    rpc.getEnvironment.mockResolvedValue({
+        ...EMPTY,
+        resolvedShell: "sh",
+        availableShells: [{ id: "sh", label: "POSIX sh" }],
+    });
+    renderPanel();
+    await button("Add directory");
+
+    expect(shell().textContent).toBe("Auto (POSIX sh)");
+    expect(shell().hasAttribute("disabled")).toBe(true);
+});
+
+it("marks a refused shell until another one is chosen", async () => {
+    rpc.updateEnvironment.mockRejectedValueOnce(
+        rpcFailure({
+            invalid_fields: [{ field: "environment_shell", rule: "malformed" }],
+        }),
+    );
+    const user = renderPanel();
+    await button("Add directory");
+    await user.click(shell());
+    await user.click(await screen.findByRole("option", { name: "Git Bash" }));
+    await user.click(await button("Save"));
+
+    expect(
+        await screen.findAllByText("Shell is not in a valid format"),
+    ).toHaveLength(1);
+    expect(shell().getAttribute("aria-invalid")).toBe("true");
+
+    await user.click(shell());
+    await user.click(await screen.findByRole("option", { name: /^Auto/u }));
+    expect(screen.queryByText("Shell is not in a valid format")).toBeNull();
 });

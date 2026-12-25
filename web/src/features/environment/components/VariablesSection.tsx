@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -5,6 +6,7 @@ import { Button, FieldError, Input, SettingsSection, XIcon } from "@/ui";
 
 import { newVariableRow } from "../environment-draft";
 import type { VariableRow } from "../environment-draft";
+import { focusOnMount } from "../focus-on-mount";
 import type { EnvVar } from "../store";
 
 interface VariablesSectionProps {
@@ -26,11 +28,18 @@ export function VariablesSection({
     onChange,
 }: VariablesSectionProps) {
     const { t } = useTranslation();
+    const [addedId, setAddedId] = useState<number | undefined>(undefined);
 
     const edit = (id: number, patch: Partial<EnvVar>) =>
         onChange(
             rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
         );
+
+    const add = () => {
+        const row = newVariableRow({ key: "", value: "" });
+        setAddedId(row.id);
+        onChange([...rows, row]);
+    };
 
     return (
         <SettingsSection
@@ -43,12 +52,7 @@ export function VariablesSection({
                     size="sm"
                     className="self-start"
                     disabled={disabled}
-                    onClick={() =>
-                        onChange([
-                            ...rows,
-                            newVariableRow({ key: "", value: "" }),
-                        ])
-                    }
+                    onClick={add}
                 >
                     {t("environment.addVariable")}
                 </Button>
@@ -70,6 +74,11 @@ export function VariablesSection({
                         <div className="flex items-center gap-2 font-mono">
                             <div className="w-2/5 shrink-0">
                                 <Input
+                                    ref={
+                                        row.id === addedId
+                                            ? focusOnMount
+                                            : undefined
+                                    }
                                     value={row.key}
                                     onChange={(event) =>
                                         edit(row.id, {

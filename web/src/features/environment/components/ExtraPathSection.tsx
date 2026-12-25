@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -5,6 +6,7 @@ import { Button, FieldError, Input, SettingsSection, XIcon } from "@/ui";
 
 import { newPathRow } from "../environment-draft";
 import type { PathRow } from "../environment-draft";
+import { focusOnMount } from "../focus-on-mount";
 
 interface ExtraPathSectionProps {
     rows: readonly PathRow[];
@@ -22,6 +24,13 @@ export function ExtraPathSection({
     onChange,
 }: ExtraPathSectionProps) {
     const { t } = useTranslation();
+    const [addedId, setAddedId] = useState<number | undefined>(undefined);
+    const add = () => {
+        const row = newPathRow("");
+        setAddedId(row.id);
+        onChange([...rows, row]);
+    };
+
     return (
         <SettingsSection
             title={t("environment.pathTitle")}
@@ -33,7 +42,7 @@ export function ExtraPathSection({
                     size="sm"
                     className="self-start"
                     disabled={disabled}
-                    onClick={() => onChange([...rows, newPathRow("")])}
+                    onClick={add}
                 >
                     {t("environment.addPath")}
                 </Button>
@@ -53,6 +62,11 @@ export function ExtraPathSection({
                     >
                         <div className="flex items-center gap-2 font-mono">
                             <Input
+                                ref={
+                                    row.id === addedId
+                                        ? focusOnMount
+                                        : undefined
+                                }
                                 value={row.path}
                                 onChange={(event) =>
                                     onChange(

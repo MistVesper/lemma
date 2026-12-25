@@ -148,6 +148,17 @@ it("saves added, edited, and removed rows and shows them as stored", async () =>
     expect(unsaved()).toBeNull();
 });
 
+it("focuses the row that was added", async () => {
+    const user = renderPanel();
+    await user.click(await button("Add directory"));
+    expect(document.activeElement).toBe(pathInput(2));
+    await user.keyboard("/opt/go/bin");
+    expect(paths()).toEqual([...STORED.extraPath, "/opt/go/bin"]);
+
+    await user.click(await button("Add variable"));
+    expect(document.activeElement).toBe(keyInput(2));
+});
+
 it("offers to save only while the draft differs, and cancels it", async () => {
     const user = renderPanel();
     await button("Add directory");

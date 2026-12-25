@@ -1049,3 +1049,65 @@ it("asks on the way to and from the new provider page", async () => {
     await answerDiscard("Discard");
     expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
 });
+
+it("asks before leaving while a save can still fail", async () => {
+    const user = userEvent.setup();
+    const saving = Promise.withResolvers<Provider>();
+    rpc.updateProvider.mockReturnValue(saving.promise);
+    renderTwoProviders();
+    await editName(" 2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    await answerDiscard("Keep editing");
+    saving.reject(new RpcError(ENGINE_DISCONNECTED));
+
+    await vi.waitFor(() => {
+        expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
+            "disabled",
+            false,
+        );
+    });
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "Acme 2",
+    );
+});
+
+it("asks before leaving a provider being created, but not once it is", async () => {
+    const user = userEvent.setup();
+    const refused = Promise.withResolvers<Provider>();
+    const created = Promise.withResolvers<Provider>();
+    rpc.createProvider
+        .mockReturnValueOnce(refused.promise)
+        .mockReturnValueOnce(created.promise);
+    renderTwoProviders();
+    await user.click(
+        await screen.findByRole("button", { name: "New provider" }),
+    );
+    await editName("Corp");
+    const save = () =>
+        user.click(screen.getByRole("button", { name: "Save and create" }));
+
+    await save();
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    await answerDiscard("Keep editing");
+    refused.reject(new RpcError(ENGINE_DISCONNECTED));
+    await vi.waitFor(() => {
+        expect(
+            screen.getByRole("button", { name: "Save and create" }),
+        ).toHaveProperty("disabled", false);
+    });
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "Corp",
+    );
+
+    await save();
+    created.resolve(provider("corp", "Corp"));
+    expect(await screen.findByRole("button", { name: /^Corp/u })).toBeDefined();
+    expect(discardDialog()).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    expect(discardDialog()).toBeNull();
+    expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
+});

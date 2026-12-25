@@ -111,7 +111,7 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
     return (
         <>
             <UnsavedChangesGuard
-                unsaved={dirty && !saving}
+                unsaved={dirty}
                 description={t("environment.discardDescription")}
             />
             <ShellSection

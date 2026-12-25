@@ -361,6 +361,17 @@ it("asks before leaving with unsaved changes until they are saved", async () => 
     });
     expect(paths()).toEqual(["/opt/node/bin"]);
 
+    const saving = Promise.withResolvers<Environment>();
+    rpc.updateEnvironment.mockReturnValueOnce(saving.promise);
+    await user.click(await button("Save"));
+    await user.click(screen.getByRole("link", { name: "Leave" }));
+    await user.click(await button("Keep editing"));
+    saving.reject(new RpcError(ENGINE_DISCONNECTED));
+    await waitFor(async () => {
+        expect(await button("Save")).toHaveProperty("disabled", false);
+    });
+    expect(paths()).toEqual(["/opt/node/bin"]);
+
     rpc.updateEnvironment.mockResolvedValue({
         ...STORED,
         extraPath: ["/opt/node/bin"],

@@ -68,7 +68,7 @@ export function NewProviderForm({
         connection.apiPath,
         connection.modelsPath,
     ].some((value) => value.trim() !== "");
-    const { guardLeave, guard } = useUnsavedGuard(filled && !busy);
+    const { guardLeave, guard } = useUnsavedGuard(filled);
 
     const handleSave = async () => {
         const trimmedIdentifier = identifier.trim();

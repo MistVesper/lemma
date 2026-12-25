@@ -118,7 +118,7 @@ export function ProviderDetail({
             : { ...connPatch, name: nextName };
     const dirty = Object.keys(patch).length > 0;
     const missingKey = predefined && provider.apiKey === "";
-    const { guardLeave, guard } = useUnsavedGuard(dirty && !busy);
+    const { guardLeave, guard } = useUnsavedGuard(dirty);
 
     const discardDrafts = () => {
         setApiKeyDraft(null);

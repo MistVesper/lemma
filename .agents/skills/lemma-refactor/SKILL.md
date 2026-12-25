@@ -14,7 +14,7 @@ Restructuring modules across interfaces belongs to [lemma-improve-architecture](
 - **Diff or file cleanup** (default after finishing a change, `git diff` against base, or when the user names files): inspect each block's responsibility, callers, callees, tests, and `git log` rationale first. Target deep nesting, multi-responsibility functions, boolean mode flags, forwarding wrappers, single-implementation indirection, checks already excluded by types, vague names, and orphaned code.
 - **Measured passes** (when cleaning up accumulated debt across a directory or the repository): run `npx --no-install jscpd --health --reporters ai --no-tips` from the repository root (`.jscpd.json`; `npx --no-install jscpd --help` lists CLI flags), then run one pass at a time — duplication, dead code, complexity — per [references/passes.md](references/passes.md). Merging clones first updates the call sites dead-code tracing follows, and removing dead code first keeps complexity rankings on live files. Defer findings of another kind to their own pass so every edit has one cause.
 
-Entry points outside `package.json` must appear in both `.jscpd.json` (`deadCode.entry`) and `knip.json`, or Electron and `scripts/` files and their imports report as dead. No tool detects dead Kotlin code in `mobile/`; search by hand or state that `mobile/` was skipped.
+Entry points outside `package.json` must appear in both `.jscpd.json` (`deadCode.entry`) and `knip.json`, or Electron and `scripts/` files and their imports report as dead. No tool detects dead Kotlin code in `android-native/`; search by hand or state that `android-native/` was skipped.
 
 ## Invariants
 

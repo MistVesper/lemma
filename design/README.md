@@ -28,12 +28,12 @@ Color roles fall into five families:
 
 `just design-gen` validates `tokens.json` before writing three Git-ignored files (client build/lint/test scripts run it automatically; `web/vite.config.ts` also reads `tokens.json` directly for first-paint colors):
 
-| File                                                           | Consumer                                                                                                                             |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `web/src/ui/styles/tokens.gen.css`                             | Imported by `web/src/ui/styles/tokens.css` (Tailwind `@theme` radii/typography in `rem`, motion vars, light/dark/preview color vars) |
-| `desktop/src/gen/theme-colors.ts`                              | Read by `desktop/src/main-window.ts` (`background`, `sidebar`, `foreground` per theme)                                               |
-| `mobile/shared/build/generated/source/tokens/…/LemmaTokens.kt` | Provided through `LemmaTheme` (`LemmaColorScheme`, `LemmaTypography` in `sp`, `LemmaShapes` in `dp`)                                 |
+| File                                                            | Consumer                                                                                                                             |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `web/src/ui/styles/tokens.gen.css`                              | Imported by `web/src/ui/styles/tokens.css` (Tailwind `@theme` radii/typography in `rem`, motion vars, light/dark/preview color vars) |
+| `desktop/src/gen/theme-colors.ts`                               | Read by `desktop/src/main-window.ts` (`background`, `sidebar`, `foreground` per theme)                                               |
+| `android-native/build/generated/source/tokens/…/LemmaTokens.kt` | Provided through `LemmaTheme` (`LemmaColorScheme`, `LemmaTypography` in `sp`, `LemmaShapes` in `dp`)                                 |
 
 ## Brand assets
 
-[`gen-brand.ts`](../scripts/brand/gen-brand.ts) (`just brand-gen`, verified by `just brand-check`) reads the fixed artwork colors in [`brand-geometry.ts`](../scripts/brand/brand-geometry.ts) and writes the committed vector masters (`logo-mark.svg`, `logo-mark-mono.svg`, `hero-banner.svg`), GitHub raster assets (`avatar.png`, `social-preview.png`), and derived client icons (`web/public/favicon.svg`, `desktop/icons/icon.{png,ico,icns}`, and the Android adaptive vectors under `mobile/androidApp/src/main/res/drawable/`).
+[`gen-brand.ts`](../scripts/brand/gen-brand.ts) (`just brand-gen`, verified by `just brand-check`) reads the fixed artwork colors in [`brand-geometry.ts`](../scripts/brand/brand-geometry.ts) and writes the committed vector masters (`logo-mark.svg`, `logo-mark-mono.svg`, `hero-banner.svg`), GitHub raster assets (`avatar.png`, `social-preview.png`), and derived client icons (`web/public/favicon.svg`, `desktop/icons/icon.{png,ico,icns}`, and the Android adaptive vectors under `android-native/src/main/res/drawable/`).

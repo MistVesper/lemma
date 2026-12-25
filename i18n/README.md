@@ -51,11 +51,11 @@ Every entry covers both platforms, and every `failure.rule.*` entry declares exa
 ## Adding a string
 
 1. Add the entry with both `en` and `zh` under its namespace file and nested key, declaring any `params`, `platforms`, or `plural` forms.
-2. Run `just scripts-test` and the affected client tests (`just web-test`, `just mobile-android-test`); client builds regenerate outputs automatically, or run `just i18n-gen` directly to validate and refresh them without building.
+2. Run `just scripts-test` and the affected client tests (`just web-test`, `just android-test`); client builds regenerate outputs automatically, or run `just i18n-gen` directly to validate and refresh them without building.
 
 ## Outputs
 
 Web build/test scripts and the Android Gradle build run [`gen-i18n.ts`](../scripts/i18n/gen-i18n.ts) automatically (`just i18n-gen` invokes it directly), writing Git-ignored locale files at the paths configured in that script:
 
 - **Web:** i18next JSON locale bundles loaded by [`web/src/i18n/index.ts`](../web/src/i18n/index.ts) (with compile-time key checking in [`web/src/i18n/i18next.d.ts`](../web/src/i18n/i18next.d.ts)).
-- **Android:** `strings.xml` string and plural resources compiled by Compose into `Res.string` and `Res.plurals` accessors. Resource names convert each key segment from `camelCase` to `snake_case` joined with underscores (`provider.apiKeyDesc` → `provider_api_key_desc`), and generation fails if two entries map to the same name.
+- **Android:** `strings.xml` string and plural resources compiled by the Android build into `R.string` and `R.plurals` identifiers. Resource names convert each key segment from `camelCase` to `snake_case` joined with underscores (`provider.apiKeyDesc` → `provider_api_key_desc`), and generation fails if two entries map to the same name.

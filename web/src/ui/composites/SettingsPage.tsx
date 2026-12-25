@@ -80,14 +80,14 @@ export function SettingsPage({
             {index === undefined ? (
                 <div
                     data-slot="settings-page"
-                    className="mx-auto flex w-full max-w-190 flex-col px-4 pt-12 pb-16 md:px-8"
+                    className="mx-auto flex w-full max-w-190 flex-col px-4 pt-4 pb-16 md:px-8 md:pt-12"
                 >
                     {detail}
                 </div>
             ) : (
                 <div
                     data-slot="settings-page"
-                    className="mx-auto flex w-full max-w-210 flex-col gap-6 px-4 pt-12 pb-16 md:px-8 lg:flex-row lg:items-start lg:gap-11"
+                    className="mx-auto flex w-full max-w-210 flex-col gap-6 px-4 pt-4 pb-16 md:px-8 md:pt-12 lg:flex-row lg:items-start lg:gap-11"
                 >
                     <div className="w-full shrink-0 lg:sticky lg:top-0 lg:w-55">
                         {index}

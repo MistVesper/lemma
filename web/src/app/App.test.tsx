@@ -281,6 +281,7 @@ it("remembers a collapsed sidebar and reopens it from the floating trigger", asy
     const view = await start("/sessions/c1");
 
     await sessionRows();
+    expect(document.querySelector("main .pt-13")).toBeNull();
     await user.click(
         within(sidebar()).getByRole("button", { name: "Collapse sidebar" }),
     );
@@ -289,6 +290,7 @@ it("remembers a collapsed sidebar and reopens it from the floating trigger", asy
     expect(
         mainArea().getByRole("button", { name: "Expand sidebar" }),
     ).toBeDefined();
+    expect(document.querySelector("main .pt-13")).not.toBeNull();
     view.unmount();
 
     await start("/");

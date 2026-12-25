@@ -191,7 +191,7 @@ it("loads no page when quitting while the engine is still starting", async () =>
     await boot();
     const event = quitEvent();
 
-    mocks.handlers.get("before-quit")?.(event);
+    mocks.handlers.get("will-quit")?.(event);
     opening.reject(new Error("engine exited before ready (code 0)"));
 
     await vi.waitFor(() => {
@@ -201,6 +201,28 @@ it("loads no page when quitting while the engine is still starting", async () =>
     expect(mocks.engine.stop).toHaveBeenCalled();
     expect(mocks.loadFatalPage).not.toHaveBeenCalled();
     expect(mocks.loadApp).not.toHaveBeenCalled();
+});
+
+it("stops the engine only once every window has closed", async () => {
+    await boot();
+    const options = mocks.createWindow.mock.lastCall?.[0];
+    const quit = quitEvent();
+
+    mocks.handlers.get("before-quit")?.(quit);
+    expect(quit.preventDefault).not.toHaveBeenCalled();
+    expect(options?.dropsEdits()).toBe(false);
+    expect(mocks.engine.stop).not.toHaveBeenCalled();
+
+    mocks.handlers.get("will-quit")?.(quit);
+    expect(quit.preventDefault).toHaveBeenCalledOnce();
+    expect(options?.dropsEdits()).toBe(true);
+    await vi.waitFor(() => {
+        expect(mocks.app.quit).toHaveBeenCalledOnce();
+    });
+
+    mocks.handlers.get("will-quit")?.(quit);
+    expect(quit.preventDefault).toHaveBeenCalledOnce();
+    expect(mocks.engine.stop).toHaveBeenCalledOnce();
 });
 
 const requestConnection = (senderFrame: FakeFrame | null): void => {

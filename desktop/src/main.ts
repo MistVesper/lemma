@@ -149,7 +149,7 @@ if (gotTheLock) {
         boot();
     });
 
-    app.on("before-quit", (event) => {
+    app.on("will-quit", (event) => {
         if (engineStopping) {
             return;
         }

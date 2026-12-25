@@ -11,7 +11,7 @@ use tokio::task;
 /// A value of type `T` held in memory and persisted as one JSON file that is replaced
 /// atomically; clones share the value, which changes only after its file does.
 #[derive(Debug, Clone)]
-pub(crate) struct JsonFile<T> {
+pub struct JsonFile<T> {
     path: PathBuf,
     /// Held during an update, from reading the value to replacing it.
     updating: Arc<Mutex<()>>,
@@ -26,7 +26,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
     ///
     /// [`io::Error`] naming `path` when the file cannot be read or parsed; the
     /// file is left as it was.
-    pub(crate) fn open(path: PathBuf) -> io::Result<Self> {
+    pub fn open(path: PathBuf) -> io::Result<Self> {
         let value = match fs::read(&path) {
             Ok(json) => {
                 serde_json::from_slice(&json).map_err(|e| with_path("parse", &path, &e.into()))?
@@ -43,14 +43,14 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
 
     /// Returns what `view` extracts from the current value, after any update in
     /// progress.
-    pub(crate) async fn read<R>(&self, view: impl FnOnce(&T) -> R) -> R {
+    pub async fn read<R>(&self, view: impl FnOnce(&T) -> R) -> R {
         let _settled = self.updating.lock().await;
         self.peek(view)
     }
 
     /// Returns what `view` extracts from the current value, which is the one before
     /// the update in progress, if any.
-    pub(crate) fn peek<R>(&self, view: impl FnOnce(&T) -> R) -> R {
+    pub fn peek<R>(&self, view: impl FnOnce(&T) -> R) -> R {
         view(&self.value.read().unwrap_or_else(PoisonError::into_inner))
     }
 
@@ -62,7 +62,7 @@ impl<T: Clone + Default + Serialize + DeserializeOwned> JsonFile<T> {
     ///
     /// The error of `change`, or an [`io::Error`] naming the file when it cannot
     /// be written. The value is unchanged in both cases.
-    pub(crate) async fn update<R, E: From<io::Error>>(
+    pub async fn update<R, E: From<io::Error>>(
         &self,
         change: impl FnOnce(&mut T) -> Result<R, E>,
     ) -> Result<R, E>

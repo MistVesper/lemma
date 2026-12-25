@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { Environment } from "@/gen/wire/Environment";
@@ -328,4 +329,44 @@ it("marks a refused shell until another one is chosen", async () => {
     await user.click(shell());
     await user.click(await screen.findByRole("option", { name: /^Auto/u }));
     expect(screen.queryByText("Shell is not in a valid format")).toBeNull();
+});
+
+it("asks before leaving with unsaved changes until they are saved", async () => {
+    const router = createMemoryRouter([
+        {
+            path: "/",
+            element: (
+                <TooltipProvider>
+                    <Toaster />
+                    <Link to="/other">Leave</Link>
+                    <EnvironmentPanel />
+                </TooltipProvider>
+            ),
+        },
+        { path: "/other", element: <p>Another page</p> },
+    ]);
+    render(<RouterProvider router={router} />);
+    const user = userEvent.setup();
+    await user.click(await button("Remove /opt/tools"));
+
+    await user.click(screen.getByRole("link", { name: "Leave" }));
+    expect(
+        await screen.findByText(
+            "The environment changes on this page will be lost.",
+        ),
+    ).toBeDefined();
+    await user.click(await button("Keep editing"));
+    await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(paths()).toEqual(["/opt/node/bin"]);
+
+    rpc.updateEnvironment.mockResolvedValue({
+        ...STORED,
+        extraPath: ["/opt/node/bin"],
+    });
+    await user.click(await button("Save"));
+    await screen.findByText("Environment saved");
+    await user.click(screen.getByRole("link", { name: "Leave" }));
+    expect(await screen.findByText("Another page")).toBeDefined();
 });

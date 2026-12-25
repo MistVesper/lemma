@@ -7,7 +7,15 @@ import type { ApiFormat } from "@/gen/wire/ApiFormat";
 import { fieldViolationTexts, formFailureTexts } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
-import { Input, SaveBar, SettingsField, SettingsSectionCompact } from "@/ui";
+import {
+    Input,
+    SaveBar,
+    SettingsField,
+    SettingsSectionCompact,
+    UnsavedChangesGuard,
+    useUnsavedGuard,
+} from "@/ui";
+import type { GuardLeave } from "@/ui";
 
 import { clearFieldViolations } from "../clear-field-violations";
 import { connectionPatch } from "../connection";
@@ -19,15 +27,12 @@ import type {
     Provider,
     ProviderPatch,
 } from "../store";
-import { useUnsavedGuard } from "../useUnsavedGuard";
-import type { GuardLeave } from "../useUnsavedGuard";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConnectionCheck } from "./ConnectionCheck";
 import { ConnectionFields } from "./ConnectionFields";
 import { ModelList } from "./ModelList";
 import { ProviderFormatField } from "./ProviderFormatField";
 import { ProviderHeader } from "./ProviderHeader";
-import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 interface ProviderDetailProps {
     /** Draws the directory, whose controls leave this page by `guardLeave`. */
@@ -271,7 +276,10 @@ export function ProviderDetail({
                     />
                 </div>
             )}
-            <UnsavedChangesGuard {...guard} />
+            <UnsavedChangesGuard
+                {...guard}
+                description={t("provider.discardDesc")}
+            />
         </ProviderHeader>
     );
 }

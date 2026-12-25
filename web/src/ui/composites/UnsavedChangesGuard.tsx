@@ -11,19 +11,29 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from "@/ui";
+} from "../primitives/alert-dialog";
 
-import type { UnsavedGuard } from "../useUnsavedGuard";
+interface UnsavedChangesGuardProps {
+    /** Whether leaving the form would lose edits. */
+    unsaved: boolean;
+    /** Names the edits that would be lost. */
+    description: string;
+    /** The leave that waits for the user's answer. */
+    pendingLeave?: (() => void) | null;
+    /** Called once the user has answered for `pendingLeave`. */
+    onSettle?: () => void;
+}
 
 /**
  * Asks before unsaved edits are lost to a pending leave, to a route change when
- * the form is under a router, or to closing the page.
+ * the form is under a router, or to closing the page or the desktop window.
  */
 export function UnsavedChangesGuard({
     unsaved,
-    pendingLeave,
+    description,
+    pendingLeave = null,
     onSettle,
-}: UnsavedGuard) {
+}: UnsavedChangesGuardProps) {
     const inRouter = useInRouterContext();
 
     useEffect(() => {
@@ -40,12 +50,18 @@ export function UnsavedChangesGuard({
 
     return (
         <>
-            {inRouter && <RouteChangeGuard unsaved={unsaved} />}
+            {inRouter && (
+                <RouteChangeGuard
+                    unsaved={unsaved}
+                    description={description}
+                />
+            )}
             <DiscardChangesDialog
                 open={pendingLeave !== null}
-                onKeep={onSettle}
+                description={description}
+                onKeep={() => onSettle?.()}
                 onDiscard={() => {
-                    onSettle();
+                    onSettle?.();
                     pendingLeave?.();
                 }}
             />
@@ -53,12 +69,16 @@ export function UnsavedChangesGuard({
     );
 }
 
-function RouteChangeGuard({ unsaved }: Pick<UnsavedGuard, "unsaved">) {
+function RouteChangeGuard({
+    unsaved,
+    description,
+}: Pick<UnsavedChangesGuardProps, "unsaved" | "description">) {
     const blocker = useBlocker(unsaved);
 
     return (
         <DiscardChangesDialog
             open={blocker.state === "blocked"}
+            description={description}
             onKeep={() => blocker.reset?.()}
             onDiscard={() => blocker.proceed?.()}
         />
@@ -67,10 +87,12 @@ function RouteChangeGuard({ unsaved }: Pick<UnsavedGuard, "unsaved">) {
 
 function DiscardChangesDialog({
     open,
+    description,
     onKeep,
     onDiscard,
 }: {
     open: boolean;
+    description: string;
     onKeep: () => void;
     onDiscard: () => void;
 }) {
@@ -87,7 +109,7 @@ function DiscardChangesDialog({
                         {t("provider.discardTitle")}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                        {t("provider.discardDesc")}
+                        {description}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

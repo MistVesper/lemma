@@ -188,6 +188,11 @@ it("asks before closing over unsaved edits unless the page is lost anyway", asyn
 
     mocks.showMessageBoxSync.mockReturnValue(1);
     expect(fire("will-prevent-unload")).toBe(false);
+    expect(mocks.showMessageBoxSync.mock.lastCall?.[1]).toMatchObject({
+        message: "Discard unsaved changes?",
+        detail: "Unsaved changes on this page will be lost.",
+        buttons: ["Discard", "Keep editing"],
+    });
     mocks.showMessageBoxSync.mockReturnValue(0);
     expect(fire("will-prevent-unload")).toBe(true);
     expect(mocks.showMessageBoxSync).toHaveBeenCalledTimes(2);

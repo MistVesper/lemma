@@ -968,3 +968,84 @@ it("renders load failure with retry action that recovers the provider panel", as
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("heading", { name: "Acme" })).toBeDefined();
 });
+
+const discardDialog = () => screen.queryByRole("alertdialog");
+
+const answerDiscard = async (name: "Discard" | "Keep editing") => {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name }));
+    await vi.waitFor(() => {
+        expect(discardDialog()).toBeNull();
+    });
+};
+
+const editName = async (text: string) => {
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Provider name"), text);
+};
+
+const renderTwoProviders = () => {
+    rpc.listProviders.mockResolvedValue({
+        providers: [provider("acme", "Acme"), provider("beta", "Beta")],
+        capabilityCatalog: [],
+        paramCatalog: [],
+    });
+    render(
+        <TooltipProvider>
+            <ProviderPanel initialSelectedId={null} />
+        </TooltipProvider>,
+    );
+};
+
+it("asks before another provider replaces unsaved edits", async () => {
+    const user = userEvent.setup();
+    renderTwoProviders();
+    await editName(" 2");
+
+    await user.click(screen.getByRole("button", { name: /^Acme/u }));
+    expect(discardDialog()).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    expect(
+        await screen.findByText(
+            "The connection changes on this page will be lost.",
+        ),
+    ).toBeDefined();
+    await answerDiscard("Keep editing");
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "Acme 2",
+    );
+
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    await answerDiscard("Discard");
+    expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: /^Acme/u }));
+    expect(discardDialog()).toBeNull();
+    expect(screen.getByLabelText("Provider name")).toHaveProperty(
+        "value",
+        "Acme",
+    );
+});
+
+it("asks on the way to and from the new provider page", async () => {
+    const user = userEvent.setup();
+    renderTwoProviders();
+    await editName(" 2");
+
+    await user.click(screen.getByRole("button", { name: "New provider" }));
+    await answerDiscard("Discard");
+    expect(screen.getByRole("heading", { name: "New provider" })).toBeDefined();
+
+    await editName("Corp");
+    await user.click(screen.getByRole("button", { name: "New provider" }));
+    expect(discardDialog()).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    await answerDiscard("Keep editing");
+    expect(screen.getByRole("heading", { name: "Corp" })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: /^Beta/u }));
+    await answerDiscard("Discard");
+    expect(screen.getByRole("heading", { name: "Beta" })).toBeDefined();
+});

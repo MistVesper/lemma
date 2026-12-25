@@ -39,6 +39,10 @@ common:
     platforms: [web]
     en: "Copy link"
     zh: "复制链接"
+  discardChangesDesc:
+    platforms: [web]
+    en: "Unsaved changes on this page will be lost."
+    zh: "本页未保存的更改将会丢失。"
   downloadImage:
     platforms: [web]
     en: "Download image"

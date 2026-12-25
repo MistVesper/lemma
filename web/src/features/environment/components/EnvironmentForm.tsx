@@ -10,7 +10,7 @@ import {
 import type { EnvironmentRowField, FieldName } from "@/i18n/failure-text";
 import { toFailure } from "@/rpc/errors";
 import { failureLinesNode } from "@/store/failure-lines-node";
-import { FieldError, SaveBar, toast } from "@/ui";
+import { FieldError, SaveBar, toast, UnsavedChangesGuard } from "@/ui";
 
 import { draftOf, isChanged, settingsOf } from "../environment-draft";
 import type {
@@ -21,7 +21,6 @@ import type {
 import type { Environment, EnvironmentSettings } from "../store";
 import { ExtraPathSection } from "./ExtraPathSection";
 import { ShellSection } from "./ShellSection";
-import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 import { VariablesSection } from "./VariablesSection";
 
 const ON_SCREEN_FIELDS: readonly FieldName[] = [
@@ -111,7 +110,10 @@ export function EnvironmentForm({ environment, onSave }: EnvironmentFormProps) {
 
     return (
         <>
-            <UnsavedChangesGuard active={dirty && !saving} />
+            <UnsavedChangesGuard
+                unsaved={dirty && !saving}
+                description={t("environment.discardDescription")}
+            />
             <ShellSection
                 available={environment.availableShells}
                 value={draft.shell}

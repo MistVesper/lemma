@@ -13,17 +13,17 @@ import {
     SettingsField,
     SettingsPage,
     SettingsSectionCompact,
+    UnsavedChangesGuard,
+    useUnsavedGuard,
 } from "@/ui";
+import type { GuardLeave } from "@/ui";
 
 import { API_FORMATS } from "../api-format";
 import { clearFieldViolations } from "../clear-field-violations";
 import type { ConnectionValues } from "../connection";
 import type { NewProvider } from "../store";
-import { useUnsavedGuard } from "../useUnsavedGuard";
-import type { GuardLeave } from "../useUnsavedGuard";
 import { ApiFormatSelect } from "./ApiFormatSelect";
 import { ConnectionFields } from "./ConnectionFields";
-import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 interface NewProviderFormProps {
     /** Draws the directory, whose controls leave this page by `guardLeave`. */
@@ -196,7 +196,10 @@ export function NewProviderForm({
                     }}
                 />
             </SettingsSectionCompact>
-            <UnsavedChangesGuard {...guard} />
+            <UnsavedChangesGuard
+                {...guard}
+                description={t("provider.discardDesc")}
+            />
         </SettingsPage>
     );
 }

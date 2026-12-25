@@ -12,10 +12,10 @@ import {
     EmptyTitle,
     SettingsPage,
 } from "@/ui";
+import type { GuardLeave } from "@/ui";
 
 import type { NewProvider } from "../store";
 import { useProviders } from "../useProviders";
-import type { GuardLeave } from "../useUnsavedGuard";
 import { NewProviderForm } from "./NewProviderForm";
 import { ProviderDetail } from "./ProviderDetail";
 import { ProviderListPane } from "./ProviderListPane";

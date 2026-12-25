@@ -174,11 +174,11 @@ const underScrim = (color: string, opacity: number): string =>
 
 /** Asks whether to close the page over its unsaved edits, as browsers do. */
 const confirmDiscard = (window: BrowserWindow): boolean => {
-    const { provider } = systemMessages();
+    const { common, provider } = systemMessages();
     const discard = dialog.showMessageBoxSync(window, {
         type: "question",
         message: provider.discardTitle,
-        detail: provider.discardDesc,
+        detail: common.discardChangesDesc,
         buttons: [provider.discard, provider.keepEditing],
         defaultId: 1,
         cancelId: 1,

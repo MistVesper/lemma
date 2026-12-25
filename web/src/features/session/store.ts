@@ -1,9 +1,12 @@
 import { create } from "zustand";
 
 import type { ListedSession } from "@/gen/surface/ListedSession";
+import type { CreateWorkspaceRequest } from "@/gen/wire/CreateWorkspaceRequest";
+import type { DeleteWorkspaceRequest } from "@/gen/wire/DeleteWorkspaceRequest";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { sessionClient } from "@/rpc/clients";
 import { abortableDelay } from "@/store/abortable-delay";
 import { LOADING_STATE, READY_STATE, singleFlight } from "@/store/loaded-hook";
@@ -142,6 +145,28 @@ export function followSession(
     return () => {
         followers.delete(follower);
     };
+}
+
+/** Lists the workspaces, sorted by name regardless of case. */
+export function listWorkspaces(signal: AbortSignal): Promise<Workspace[]> {
+    return sessionClient.listWorkspaces(signal);
+}
+
+/** Creates an empty workspace; the engine trims and checks its name. */
+export function createWorkspace(
+    request: CreateWorkspaceRequest,
+): Promise<Workspace> {
+    return sessionClient.createWorkspace(request);
+}
+
+/**
+ * Deletes a workspace with every file in it; the engine refuses it while a
+ * session is bound to it.
+ */
+export async function deleteWorkspace(
+    request: DeleteWorkspaceRequest,
+): Promise<void> {
+    await sessionClient.deleteWorkspace(request);
 }
 
 /**

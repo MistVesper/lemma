@@ -1,8 +1,10 @@
 import type { CheckProviderRequest } from "@/gen/wire/CheckProviderRequest";
 import type { CreateProviderRequest } from "@/gen/wire/CreateProviderRequest";
 import type { CreateSessionRequest } from "@/gen/wire/CreateSessionRequest";
+import type { CreateWorkspaceRequest } from "@/gen/wire/CreateWorkspaceRequest";
 import type { DeleteProviderRequest } from "@/gen/wire/DeleteProviderRequest";
 import type { DeleteSessionRequest } from "@/gen/wire/DeleteSessionRequest";
+import type { DeleteWorkspaceRequest } from "@/gen/wire/DeleteWorkspaceRequest";
 import type { FetchModelsRequest } from "@/gen/wire/FetchModelsRequest";
 import type { GetDraftRequest } from "@/gen/wire/GetDraftRequest";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
@@ -42,6 +44,12 @@ export const sessionClient = {
         call({ method: "setSessionDirectories", params }),
     listDirectories: (params: ListDirectoriesRequest, signal: AbortSignal) =>
         call({ method: "listDirectories", params }, signal),
+    listWorkspaces: (signal: AbortSignal) =>
+        call({ method: "listWorkspaces" }, signal),
+    createWorkspace: (params: CreateWorkspaceRequest) =>
+        call({ method: "createWorkspace", params }),
+    deleteWorkspace: (params: DeleteWorkspaceRequest) =>
+        call({ method: "deleteWorkspace", params }),
     renameSession: (params: RenameSessionRequest) =>
         call({ method: "renameSession", params }),
     deleteSession: (params: DeleteSessionRequest) =>

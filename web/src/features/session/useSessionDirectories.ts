@@ -64,8 +64,8 @@ export function useSessionDirectories(id: string): string[] | undefined {
 }
 
 /**
- * The shared directory selection of the new session, empty for a generated
- * workspace, with the recent directories to choose from.
+ * The shared directory selection of the new session, empty for a scratch
+ * directory of its own, with the recent directories to choose from.
  */
 export function useNewSessionDirectories(): NewSessionDirectories {
     const sessions = useSessionStore((state) => state.list);

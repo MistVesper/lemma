@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useNewSessionDirectories } from "@/features/session";
 import type { ListDirectoriesReply } from "@/gen/wire/ListDirectoriesReply";
 import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { listHostDirectories } from "@/testing/host-directories";
 import { Toaster, TooltipProvider } from "@/ui";
 
@@ -13,6 +14,7 @@ import { SessionDirectoryPicker } from "./SessionDirectoryPicker";
 const rpc = vi.hoisted(() => ({
     listDirectories:
         vi.fn<(req: ListDirectoriesRequest) => Promise<ListDirectoriesReply>>(),
+    listWorkspaces: vi.fn<(signal: AbortSignal) => Promise<Workspace[]>>(),
 }));
 
 vi.mock("@/rpc/clients", () => ({ sessionClient: rpc }));
@@ -33,6 +35,7 @@ const option = (name: RegExp) => screen.findByRole("option", { name });
 
 beforeEach(() => {
     rpc.listDirectories.mockImplementation(listHostDirectories);
+    rpc.listWorkspaces.mockResolvedValue([]);
     localStorage.setItem(
         "lemma.recentDirectories",
         JSON.stringify(["/work/alpha", "/work/beta"]),

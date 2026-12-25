@@ -9,6 +9,7 @@ import type { ListDirectoriesRequest } from "@/gen/wire/ListDirectoriesRequest";
 import type { Session } from "@/gen/wire/Session";
 import type { SessionListFrame } from "@/gen/wire/SessionListFrame";
 import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
+import type { Workspace } from "@/gen/wire/Workspace";
 import { frameSource, rpcFailure } from "@/testing/engine";
 import { listHostDirectories } from "@/testing/host-directories";
 import { wireSession, wireSessionListFrame } from "@/testing/wire";
@@ -21,6 +22,7 @@ const rpc = vi.hoisted(() => ({
         vi.fn<(signal: AbortSignal) => AsyncIterable<SessionListFrame>>(),
     listDirectories:
         vi.fn<(req: ListDirectoriesRequest) => Promise<ListDirectoriesReply>>(),
+    listWorkspaces: vi.fn<(signal: AbortSignal) => Promise<Workspace[]>>(),
     setSessionDirectories:
         vi.fn<(req: SetSessionDirectoriesRequest) => Promise<Session>>(),
 }));
@@ -62,6 +64,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     toast.dismiss();
     rpc.listDirectories.mockImplementation(listHostDirectories);
+    rpc.listWorkspaces.mockResolvedValue([]);
     rpc.setSessionDirectories.mockImplementation(({ sessionId, directories }) =>
         Promise.resolve(wireSession({ id: sessionId, directories })),
     );
@@ -126,7 +129,7 @@ it("rebinds an idle session and names the directories the engine lists", async (
 it.each([
     [
         "data_dir_forbidden",
-        "Lemma's data directory can't be added to a session, choose another directory",
+        "Lemma's internal data outside workspaces can't be added to a session, choose another directory",
     ],
     ["session_busy", "Wait for the current reply to finish"],
 ] satisfies [FailureReason, string][])(

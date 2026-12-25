@@ -7,13 +7,14 @@ import { SettingsRow } from "./SettingsField";
 import { SettingsPage } from "./SettingsPage";
 import { SettingsSection, SettingsSectionCompact } from "./SettingsSection";
 
-it("heads a page with its index slot, title, badge, and actions", () => {
+it("heads a page with its index slot, title, badge, actions, and description", () => {
     const { rerender } = render(
         <SettingsPage
             index={<aside aria-label="Providers index">Index</aside>}
             title="Acme"
             badge="Custom provider"
             actions={<Button>Delete</Button>}
+            description="Used by every session."
         >
             <SettingsSectionCompact error={null}>
                 <SettingsRow label="gpt-4o">
@@ -30,6 +31,7 @@ it("heads a page with its index slot, title, badge, and actions", () => {
     expect(header.getByRole("heading", { level: 1 }).textContent).toBe("Acme");
     expect(header.getByText("Custom provider")).toBeDefined();
     expect(header.getByRole("button", { name: "Delete" })).toBeDefined();
+    expect(header.getByText("Used by every session.")).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("gpt-4o")).toBeDefined();
     rerender(

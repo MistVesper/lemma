@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { Window as HappyWindow } from "happy-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { Environment } from "@/gen/wire/Environment";
 import type { InputDisposition } from "@/gen/wire/InputDisposition";
 import type { ListMessagesReply } from "@/gen/wire/ListMessagesReply";
 import type { Provider } from "@/gen/wire/Provider";
@@ -42,6 +43,7 @@ const rpc = vi.hoisted(() => ({
             }>
         >(),
     listWebProviders: vi.fn<(req: object) => Promise<WebProvider[]>>(),
+    getEnvironment: vi.fn<() => Promise<Environment>>(),
     sendInput:
         vi.fn<
             (
@@ -65,6 +67,7 @@ vi.mock("@/rpc/clients", async () => {
             listProviders: rpc.listProviders,
             listWebProviders: rpc.listWebProviders,
         },
+        environmentClient: { getEnvironment: rpc.getEnvironment },
         agentClient: {
             execute: executeWith({
                 listMessages: rpc.listMessages,
@@ -160,6 +163,7 @@ beforeEach(() => {
         paramCatalog: [],
     });
     rpc.listWebProviders.mockResolvedValue([]);
+    rpc.getEnvironment.mockResolvedValue({ extraPath: [], variables: [] });
 });
 
 afterEach(() => {
@@ -370,6 +374,17 @@ it("navigates settings with active counts and returns to the active session", as
     expect(
         await screen.findByRole("heading", { level: 2, name: "Backends" }),
     ).toBeDefined();
+
+    const environmentLink = screen.getByRole("link", { name: "Environment" });
+    await user.click(environmentLink);
+    await atPath("/settings/environment");
+    expect(
+        await screen.findByRole("heading", {
+            level: 2,
+            name: "Extra PATH directories",
+        }),
+    ).toBeDefined();
+    expect(environmentLink.getAttribute("aria-current")).toBe("page");
 
     await user.click(screen.getByRole("link", { name: "Back to sessions" }));
     await sessionRows();

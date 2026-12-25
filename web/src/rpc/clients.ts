@@ -15,6 +15,7 @@ import type { ResetProviderRequest } from "@/gen/wire/ResetProviderRequest";
 import type { SetDraftRequest } from "@/gen/wire/SetDraftRequest";
 import type { SetSessionDirectoriesRequest } from "@/gen/wire/SetSessionDirectoriesRequest";
 import type { SetWebProviderOrderRequest } from "@/gen/wire/SetWebProviderOrderRequest";
+import type { UpdateEnvironmentRequest } from "@/gen/wire/UpdateEnvironmentRequest";
 import type { UpdateProviderRequest } from "@/gen/wire/UpdateProviderRequest";
 import type { UpdateWebProviderRequest } from "@/gen/wire/UpdateWebProviderRequest";
 import type { WatchSessionRequest } from "@/gen/wire/WatchSessionRequest";
@@ -81,6 +82,12 @@ export const providerClient = {
         call({ method: "updateWebProvider", params }),
     setWebProviderOrder: (params: SetWebProviderOrderRequest) =>
         call({ method: "setWebProviderOrder", params }),
+};
+
+export const environmentClient = {
+    getEnvironment: () => call({ method: "getEnvironment" }),
+    updateEnvironment: (params: UpdateEnvironmentRequest) =>
+        call({ method: "updateEnvironment", params }),
 };
 
 function providerDeadline(): AbortSignal {

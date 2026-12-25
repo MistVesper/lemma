@@ -10,19 +10,21 @@ import {
 /**
  * A scrolling settings page: one centered 760px column, or an 840px two-pane
  * workbench when `index` supplies a 220px sticky directory before the detail
- * canvas.
+ * canvas. `description` stands under the title.
  */
 export function SettingsPage({
     index,
     title,
     badge,
     actions,
+    description,
     children,
 }: {
     index?: ReactNode;
     title?: ReactNode;
     badge?: ReactNode;
     actions?: ReactNode;
+    description?: ReactNode;
     children: ReactNode;
 }) {
     const hasHeader =
@@ -31,34 +33,41 @@ export function SettingsPage({
     const detail = (
         <>
             {hasHeader && (
-                <header className="mb-3.5 flex min-h-9 items-center gap-3.5 border-b border-border pb-4">
-                    {title !== undefined && (
-                        <h1 className="min-w-0 truncate text-display">
-                            {typeof title === "string" ? (
-                                <Tooltip>
-                                    <TooltipTrigger
-                                        render={
-                                            <span className="block truncate" />
-                                        }
-                                    >
-                                        {title}
-                                    </TooltipTrigger>
-                                    <TooltipContent>{title}</TooltipContent>
-                                </Tooltip>
-                            ) : (
-                                title
-                            )}
-                        </h1>
-                    )}
-                    {badge !== undefined && (
-                        <span className="shrink-0 text-small text-subtle-foreground">
-                            {badge}
-                        </span>
-                    )}
-                    {actions !== undefined && (
-                        <div className="ml-auto flex shrink-0 items-center gap-2.5">
-                            {actions}
-                        </div>
+                <header className="mb-3.5 flex min-h-9 flex-col justify-center gap-2 border-b border-border pb-4">
+                    <div className="flex items-center gap-3.5">
+                        {title !== undefined && (
+                            <h1 className="min-w-0 truncate text-display">
+                                {typeof title === "string" ? (
+                                    <Tooltip>
+                                        <TooltipTrigger
+                                            render={
+                                                <span className="block truncate" />
+                                            }
+                                        >
+                                            {title}
+                                        </TooltipTrigger>
+                                        <TooltipContent>{title}</TooltipContent>
+                                    </Tooltip>
+                                ) : (
+                                    title
+                                )}
+                            </h1>
+                        )}
+                        {badge !== undefined && (
+                            <span className="shrink-0 text-small text-subtle-foreground">
+                                {badge}
+                            </span>
+                        )}
+                        {actions !== undefined && (
+                            <div className="ml-auto flex shrink-0 items-center gap-2.5">
+                                {actions}
+                            </div>
+                        )}
+                    </div>
+                    {description !== undefined && (
+                        <p className="text-small text-muted-foreground">
+                            {description}
+                        </p>
                     )}
                 </header>
             )}

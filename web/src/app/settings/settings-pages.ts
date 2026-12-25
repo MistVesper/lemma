@@ -51,6 +51,12 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
                 loadPage: async () =>
                     (await import("@/features/web-provider")).WebProviderPanel,
             },
+            {
+                segment: "environment",
+                titleKey: "settings.environment",
+                loadPage: async () =>
+                    (await import("@/features/environment")).EnvironmentPanel,
+            },
         ],
     },
 ];

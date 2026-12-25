@@ -44,6 +44,7 @@ export function SettingsNav() {
                     ? webProviders.list.filter(isWebProviderActive).length
                     : undefined;
             case "appearance":
+            case "environment":
                 return undefined;
         }
     };

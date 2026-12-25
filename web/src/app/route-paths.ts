@@ -1,5 +1,9 @@
 /** The final path segment of each settings page. */
-export type SettingsSegment = "appearance" | "providers" | "web";
+export type SettingsSegment =
+    | "appearance"
+    | "providers"
+    | "web"
+    | "environment";
 
 /** Search parameter of the provider settings page naming the provider it opens. */
 export const PROVIDER_PARAM = "provider";
